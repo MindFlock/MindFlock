@@ -51,7 +51,7 @@ import { replayPeopleTour } from "../settings/screens/peer/replayPeopleTour";
 import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
-import { openTodo } from "../../lib/todoHub";
+import { openTodo, YOUR_LIST } from "../../lib/todoHub";
 import {
   MIN_QUERY,
   openPastSession,
@@ -210,12 +210,13 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     keywords: "intake sources tickets pull requests issues waiting to fly jira linear shortcut asana github",
     run: () => ui.openDialogFor("intake"),
   });
-  // To-do: the other end of the same arc — work coming back to you.
+  // Your list (Decisions' tab; To-do folded into Decisions): your own
+  // to-dos and notes. What waits on you is Decisions, below.
   acts.push({
-    label: "To-do…",
+    label: YOUR_LIST + "…",
     hint: "Alt+T",
     top: TOP.todo,
-    keywords: "todo to do needs you blocked waiting approve answer check review ready follow-ups watching list",
+    keywords: "todo to do to-do list notes note my list your list add remind reminder follow-ups watching",
     run: () => openTodo(),
   });
   acts.push({ label: "Incoming work: Tickets", keywords: "intake", run: () => ui.openDialogFor("intake", "tickets") });
@@ -273,9 +274,9 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     ui.view === "decisions"
       ? { label: "Leave Decisions (back to Terminals)", hint: "Alt+J", keywords: "view decisions cards deck terminals grid", run: () => setView("grid") }
       : {
-          label: "Decisions — one card at a time",
+          label: "Decisions — everything waiting on you",
           hint: "Alt+J",
-          keywords: "view decisions cards deck approve reject steer swipe tinder needs you waiting inbox triage",
+          keywords: "view decisions cards deck list approve reject steer swipe tinder needs you waiting inbox triage todo to do blocked answer check review ready",
           run: () => setView("decisions"),
         }
   );
@@ -283,7 +284,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // (once out) back.
   if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) {
     for (const v of ["sky", "todo"] as const) {
-      const name = v === "sky" ? "the Overview" : "To-do";
+      const name = v === "sky" ? "the Overview" : "Decisions";
       acts.push(
         isViewPoppedOut(v)
           ? { label: "Bring " + name + " back to the main window", keywords: "dock pop in window screen monitor" + (v === "sky" ? " sky" : ""), run: () => dockView(v) }

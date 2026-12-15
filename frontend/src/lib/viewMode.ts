@@ -51,6 +51,9 @@ export const VIEW_BLURB: Record<MainView, string> = {
 };
 
 export function setView(v: MainView) {
+  // Into Decisions from elsewhere: a door — it starts at the focused
+  // session's item (store openDecisions), like the top bar's count.
+  if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions();
   useUi.getState().setView(v);
 }
 

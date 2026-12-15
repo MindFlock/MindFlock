@@ -28,7 +28,7 @@ const {
 } = await import("../lib/needsYou");
 const { deriveSessionState } = await import("../lib/sessionState");
 const { chipOf } = await import("../lib/stateWords");
-const { todoPill, todoTally, BLOCKING_KINDS } = await import("../lib/todoHub");
+const { placePill, todoTally, BLOCKING_KINDS } = await import("../lib/todoHub");
 const { HALT_POINT_REASON } = await import("../lib/flightDiagram");
 
 const FLEET = {
@@ -69,8 +69,8 @@ describe("the fleet scenario (the judge's B2 screen)", () => {
   });
 
   it("every surface's count is the same number", () => {
-    // The top bar To-do badge (the fleet's GET /api/todo/badge answer).
-    const pill = todoPill(todoTally(needsYouCount(rows), { count: 2, needs_you: 2, open: 2, ready: 3 }));
+    // The top bar Decisions badge (the fleet's GET /api/todo/badge answer).
+    const pill = placePill(todoTally(needsYouCount(rows), { count: 2, needs_you: 2, open: 2, ready: 3 }));
     expect(pill).toEqual({ n: 6, tone: "need", label: "6 need you" });
     // Ctrl+K N walks the same six sessions.
     expect(needsYouTitles(FLEET.instances, FLEET.waiting, FLEET.flights)).toHaveLength(6);

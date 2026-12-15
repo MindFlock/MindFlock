@@ -42,6 +42,16 @@ export type ViewMode = "auto" | "2" | "4" | "9";
  * of panes, or the sky — every session a line on one pannable plane
  * (components/flights/SkyView.tsx). Per device, `mf_view`. */
 export type MainView = "grid" | "sky" | "decisions";
+
+/** Your list's views by the dialog target each had (lib/couldntDo,
+ * tidy/tidyModel — the strings, so the store imports neither). */
+const TAB_TARGET = { todo: "todo:list", couldnt: "couldnt-do", leftovers: "leftovers", history: "todo:history" } as const;
+/** The view an old To-do dialog target names, or null (a row or session:
+ * what needs you, started there). */
+export function tabForTarget(target: string | null | undefined): "todo" | "couldnt" | "leftovers" | "history" | null {
+  for (const [k, v] of Object.entries(TAB_TARGET)) if (v === target) return k as "todo" | "couldnt" | "leftovers" | "history";
+  return null;
+}
 /** The saved view, read back: anything this build doesn't know (a view a
  * later build cut — lib/decisions is one seam) is the grid. */
 function loadView(v: string): MainView {
@@ -245,6 +255,14 @@ interface UiState {
    * card of `plan` when one is named ("new" = a fresh card). The sky takes
    * it once (takeSkyShelf); `n` makes a repeat of the same request new. */
   skyShelf: { plan: string; n: number } | null;
+  /** Where the Decisions view starts (lib/waiting `startIndex`): a session
+   * title, a row or card key, or "run:<id>" — the session you were on, the
+   * rail chip or bell row you pressed. `n` makes a repeat of the same request
+   * new. Set by `openDecisions`; the view reads it. Transient. */
+  deckStart: { target: string; n: number; tab?: "todo" | "couldnt" | "leftovers" | "history" } | null;
+  /** The Decisions view narrowed to one device or repo (a rail device
+   * header's count); null = everything. Said on screen with "Show all". */
+  deckScope: { device?: string; repo?: string } | null;
   /** Persisted row layout: array of arrays of titles. */
   gridRows: string[][];
   sidebarHidden: boolean;
@@ -463,6 +481,16 @@ interface UiState {
   showFlyways(plan?: string): void;
   /** The sky took the shelf request: clear it. */
   takeSkyShelf(): void;
+  /** Open Decisions — the one place for what waits on you — starting at
+   * `target` (default: the focused session's item, when it has one), in
+   * `scope` when given (undefined keeps the current one). */
+  openDecisions(opts?: {
+    target?: string | null;
+    scope?: { device?: string; repo?: string } | null;
+    /** Open on one of your list's views instead of what needs you. */
+    tab?: "todo" | "couldnt" | "leftovers" | "history";
+  }): void;
+  setDeckScope(scope: { device?: string; repo?: string } | null): void;
   setGridRows(rows: string[][]): void;
   toggleSidebar(): void;
   /** Set the sidebar width (clamped + persisted). */
@@ -597,6 +625,8 @@ export const useUi = create<UiState>((set, get) => ({
   view: popoutView() === "sky" ? "sky" : loadView(load<string>("mf_view", "grid", false)),
   skyMode: loadSkyMode(),
   skyShelf: null,
+  deckStart: null,
+  deckScope: null,
   gridRows: load<string[][]>("cs_gridrows", []),
   sidebarHidden: load<string>("cs_sidebar", "", false) === "hidden",
   sidebarWidth: clampSidebarWidth(load<number>("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
@@ -728,6 +758,21 @@ export const useUi = create<UiState>((set, get) => ({
     set({ skyShelf: { plan, n: (get().skyShelf?.n || 0) + 1 } });
   },
   takeSkyShelf: () => set({ skyShelf: null }),
+  openDecisions: (opts = {}) => {
+    const target = opts.target ?? get().focused ?? "";
+    const deckStart = { target: target || "", n: (get().deckStart?.n || 0) + 1, ...(opts.tab ? { tab: opts.tab } : {}) };
+    // Decisions in a window of its own (lib/popout "todo"): that window
+    // comes forward on the same start.
+    if (!isPopoutWindow() && isViewPoppedOut("todo")) {
+      postLink({ t: "todo", target: opts.tab ? TAB_TARGET[opts.tab] : target || null });
+      focusViewPopout("todo");
+      return;
+    }
+    set({ deckStart, ...(opts.scope !== undefined ? { deckScope: opts.scope } : {}) });
+    if (get().openDialog) get().closeDialog();
+    if (!isPopoutWindow()) get().setView("decisions");
+  },
+  setDeckScope: (scope) => set({ deckScope: scope }),
   setGridRows: (rows) => {
     save("cs_gridrows", rows);
     set({ gridRows: rows });
@@ -1004,11 +1049,12 @@ export const useUi = create<UiState>((set, get) => ({
     set({ lastTab });
   },
   openDialogFor: (name, target = null) => {
-    // To-do in a window of its own (lib/popout): that window comes forward,
-    // on the same target (lib/windowLink "todo").
-    if (name === "todo" && !isPopoutWindow() && isViewPoppedOut("todo")) {
-      postLink({ t: "todo", target });
-      focusViewPopout("todo");
+    // To-do is no dialog of its own any more: what waits on you and your list
+    // live in Decisions (lib/todoHub openTodoTarget) — every old door, link
+    // and extension that asks for the "todo" dialog lands there.
+    if (name === "todo") {
+      const tab = tabForTarget(target);
+      get().openDecisions(tab ? { tab } : { target: target || "", ...(target ? {} : { tab: "todo" as const }) });
       return;
     }
     if (name !== "flights") {

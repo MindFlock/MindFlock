@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **One place for what waits on you: To-do folded into Decisions.** To-do and
+  Decisions showed the same agents and the same work to check, each with its
+  own count, order and buttons, so a plan sorted one way in one and another
+  way in the other. Now there is one list (`lib/waiting`). The top bar's
+  **Needs you** (the item right after Incoming work, where To-do was) carries
+  its one count and opens Decisions **at the session you are on**: that session's card on top, or
+  its row picked in the list, then the rest, most urgent first. The same goes
+  for Alt+J, the View switch, `#decisions`, the bell's line and a rail chip.
+  Picking a session on the rail while Decisions shows brings its card up.
+  **List** shows everything on one screen and is the default; **One at a
+  time** shows the cards and is one click away, remembered. Your own to-dos and
+  notes, **Couldn't do**, **Left over** and **History** are Decisions' tabs.
+  **Your list** sits on the top bar too (Alt+T, no count). Nothing was taken
+  away: + Add, every row action, New window and Pin your list as a pane are
+  in Decisions' head, and the old doors (Alt+T, the palette, voice *open
+  to-do*, `#todo` links, the due reminder) land on the right tab. The phone
+  page sorts what needs you in the same order and calls the list **Your
+  list**. The layout came out of a simulated usability study (five
+  layouts, 20 personas), described in the docs.
+
+### Fixed
+
+- **"Turned off" for an extension that is on.** Built-in chrome that asks
+  whether an extension is on (Decisions' Your list tab, + Add, the embedded
+  list) could keep the answer from before the extension list arrived and say
+  the To-do extension was turned off until something else redrew it. The
+  first extension list, and any change to it, now reaches every reader;
+  until it arrives the list says Loading….
+
 ## [0.18.0] - 2026-12-14
 
 ### Added

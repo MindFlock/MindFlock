@@ -65,12 +65,32 @@ def test_every_kind_the_phone_returns_is_on_the_list():
     assert returned and returned <= set(_js_kinds())
     # The rail's order and "what needs me" both read it.
     assert "return k ? NEEDS_YOU_RANK[k] : 9;" in js
-    # The ranks rise in NEEDS_YOU_KINDS order (ties allowed) and name every kind.
+    # The ranks are THE urgency order (lib/needsYou.ts urgencyRank, byUrgency):
+    # an agent asking, then the steps that are yours (approval, wait_for_me,
+    # plan, in that order), then halted, then a route paused at its halt
+    # point; the kinds that don't count after every counted one, in
+    # NEEDS_YOU_KINDS order.
     table = js.split("  var NEEDS_YOU_RANK = {")[1].split("};")[0]
     rank = {k: float(v) for k, v in re.findall(r"(\w+): ([\d.]+)", table)}
     kinds = _js_kinds()
     assert set(rank) == set(kinds)
-    assert [rank[k] for k in kinds] == sorted(rank[k] for k in kinds)
+    assert (
+        rank["asking"]
+        < rank["approval"]
+        < rank["wait_for_me"]
+        < rank["plan"]
+        < rank["halted"]
+    )
+    paused = float(re.search(r"var PAUSED_RANK = ([\d.]+);", js).group(1))
+    assert rank["halted"] < paused < rank["broken"]
+    uncounted = [
+        k
+        for k in kinds
+        if k not in ("asking", "approval", "wait_for_me", "halted", "plan")
+    ]
+    assert [rank[k] for k in uncounted] == sorted(rank[k] for k in uncounted)
+    ts = TS.read_text()
+    assert "export function urgencyRank(" in ts and "NEEDS_YOU_RANK" in ts
     needs = js[
         js.index("  function voiceNeedsMe() {") : js.index("  function voiceStatus() {")
     ]
@@ -122,6 +142,16 @@ def test_asking_wait_for_me_halted_in_the_desktops_order():
         },
         {"title": "ready", "activity": "idle", "stage": "pushed"},
         {"title": "done", "activity": "idle"},
+        {
+            "title": "paused",
+            "activity": "idle",
+            "flight": {**flight("paused", "Push"), "reason": "halt point"},
+        },
+        {
+            "title": "plan",
+            "activity": "idle",
+            "redzone": {"plan_pending": 2},
+        },
     ]
     script = (
         "var localStorage = { getItem: function () { return null; }, setItem: function () {} };\n"
@@ -141,10 +171,14 @@ def test_asking_wait_for_me_halted_in_the_desktops_order():
     out = json.loads(res.stdout)
     # The same rows, in the same order, as lib/needsYou.ts needsYouRows over
     # the same sessions (frontend/src/__tests__/r21-needsyou.test.ts).
+    # THE urgency order: asking, your steps (a Wait for me stop, a plan's Go),
+    # halted, paused at its halt point; then the uncounted.
     assert out["list"] == [
         ["ask", "asking"],
         ["you", "wait_for_me"],
+        ["plan", "plan"],
         ["halt", "halted"],
+        ["paused", "wait_for_me"],
         ["ready", "ready"],
     ]
     assert out["halted"] == "Step failed at CI checks"

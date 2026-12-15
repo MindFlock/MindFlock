@@ -1725,16 +1725,23 @@
   }
 
   // O1: attention rank (lower = more urgent), by the session's Needs-you
-  // kind: rising in NEEDS_YOU_KINDS order — the bell's order — and 9 for
+  // kind — THE one urgency order (lib/needsYou.ts `urgencyRank`, which the
+  // desktop's Decisions, its list and the bell read): an agent asking, then a
+  // step that is yours (an approval, a Wait for me stop, a plan's Go — in that
+  // order), then a halted route, then a route paused at its halt point (attnRank below);
+  // after them what doesn't count, in NEEDS_YOU_KINDS order, and 9 for
   // everything that doesn't need you. The whole numbers are the rail's old
-  // ranks (a question 0, broken or a plan waiting for Go 1, failing checks 2,
-  // ready for its PR 3), so a plan and a broken session share 1.
+  // ranks (a question 0, broken 1, failing checks 2, ready for its PR 3).
   var NEEDS_YOU_RANK = {
-    asking: 0, approval: 0.25, wait_for_me: 0.5, halted: 0.75,
-    plan: 1, broken: 1, checks: 2, behaviors: 2.5, ready: 3,
+    asking: 0, approval: 0.2, wait_for_me: 0.3, plan: 0.4, halted: 0.5,
+    broken: 1, checks: 2, behaviors: 2.5, ready: 3,
   };
+  // A route paused at its own halt point stopped on purpose: after a halted
+  // one (lib/needsYou.ts urgencyRank's 3).
+  var PAUSED_RANK = 0.75;
   function attnRank(inst) {
     var k = needsYouKind(inst);
+    if (k === "wait_for_me" && atHaltPoint(inst) && !(rowFlight(inst) && rowFlight(inst).state === "waiting_you")) return PAUSED_RANK;
     return k ? NEEDS_YOU_RANK[k] : 9;
   }
   // The row's marker: its tone class — the same colour the rail's dot wears.

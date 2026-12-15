@@ -112,6 +112,9 @@ const records = new Map<string, ExtRecord>();
 /** The current manifest snapshot (enabled extensions only), fed by
  * syncExtensions() from the useExtensions() query. */
 let known = new Map<string, ExtensionInfo>();
+/** Whether the manifest has arrived once: before it, "not enabled" means "not
+ * known yet", not "turned off". */
+let synced = false;
 
 /** Global staleness counter — every surface open takes the next token. */
 let epochCounter = 0;
@@ -209,7 +212,9 @@ function getRecord(ext: ExtensionInfo): ExtRecord {
  * another tab lands here on the next manifest refetch). Deactivates every
  * record whose extension is now disabled or gone from the manifest. */
 export function syncExtensions(list: ExtensionInfo[]) {
+  const before = synced ? [...known.keys()].sort().join("\n") : null;
   known = new Map(list.filter((e) => e.enabled).map((e) => [e.id, e]));
+  synced = true;
   for (const id of [...records.keys()]) {
     if (!known.has(id)) deactivateExtension(id);
   }
@@ -219,6 +224,11 @@ export function syncExtensions(list: ExtensionInfo[]) {
     const ext = known.get(id);
     if (ext) rec.ext = ext;
   }
+  // Tell subscribers when the enabled set changed (the first sync included):
+  // built-in chrome that reads extensionEnabled() — Decisions' Your list tab,
+  // its + Add, the embedded list — would otherwise keep the answer it had
+  // before the manifest came ("turned off") until something else re-renders.
+  if (before !== [...known.keys()].sort().join("\n")) bump();
 }
 
 function injectStylesheet(rec: ExtRecord, spec: ExtensionSpec) {
@@ -422,6 +432,12 @@ export async function runCommand(extId: string, commandId: string, ...args: unkn
  * syncExtensions was last fed). */
 export function extensionEnabled(extId: string): boolean {
   return known.has(extId);
+}
+
+/** Whether the manifest has been synced once (extensionEnabled's false means
+ * "off" only after it has). */
+export function extensionsSynced(): boolean {
+  return synced;
 }
 
 /** What the app says when built-in chrome reaches for an extension that is

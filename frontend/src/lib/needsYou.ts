@@ -40,7 +40,10 @@
  * tests/unit/test_mobile_needs_you.py; the counted kinds are
  * `COUNTED_KINDS` below.
  *
- * The broad list's kinds, in this order (`NEEDS_YOU_KINDS`; counted ones *):
+ * The broad list's kinds (`NEEDS_YOU_KINDS`; counted ones *). The list is in
+ * urgency order (`urgencyRank`): asking, then your steps (approval,
+ * wait_for_me, plan), then halted, then a route paused at a halt point; the
+ * uncounted kinds after, in this order:
  *  * asking      a session whose agent asks you something (a dialog, or a
  *                question in plain words)
  *  * approval    the server's waiting rows: an approval you asked for, an
@@ -293,6 +296,36 @@ function kindOf(r: NeedsRow, byTitle: Map<string, Instance>): NeedsYouKind {
 
 const ORDER = new Map<string, number>(NEEDS_YOU_KINDS.map((k, i) => [k, i]));
 
+/** THE urgency order of what needs you (one order for To-do's old list, the
+ * Decisions deck and list, the bell, Ctrl+K N and the phone — lib/waiting):
+ *   0  an agent asking (a permission, a question: one press frees it)
+ *   1  a step that is yours (an approval or escalation, a Wait for me stop,
+ *      a plan's Go — in that order)
+ *   2  a route halted on a failure (it needs a decision)
+ *   3  a route paused at its own halt point (it stopped on purpose)
+ * Rows that don't count (offline/broken, checks, behaviors, ready) come after
+ * every counted one, in `NEEDS_YOU_KINDS` order. static/mobile.js
+ * `NEEDS_YOU_RANK` mirrors it (tests/unit/test_mobile_needs_you.py). */
+export function urgencyRank(r: Pick<NeedsYouRow, "kind" | "waiting">): number {
+  if (!countsAsNeedsYou(r.kind)) return 10 + (ORDER.get(r.kind) ?? 9);
+  if (r.kind === "asking") return 0;
+  if (r.kind === "halted") return 2;
+  if (r.kind === "wait_for_me" && r.waiting?.kind === FLIGHT_PAUSED) return 3;
+  return 1;
+}
+
+/** Rows by urgency; within a tier by kind (`NEEDS_YOU_KINDS`: an approval,
+ * then a Wait for me stop, then a plan's Go); ties keep their order. */
+export function byUrgency<T extends Pick<NeedsYouRow, "kind" | "waiting">>(rows: readonly T[]): T[] {
+  return rows
+    .map((r, i) => [r, i] as const)
+    .sort(
+      (a, b) =>
+        urgencyRank(a[0]) - urgencyRank(b[0]) || (ORDER.get(a[0].kind) ?? 9) - (ORDER.get(b[0].kind) ?? 9) || a[1] - b[1]
+    )
+    .map(([r]) => r);
+}
+
 /** The BROAD attention list: what needs you plus offline/broken sessions,
  * failing checks, behaviors and work ready for a PR (see the file's comment
  * for the order). For a list that also shows those; never for a number
@@ -334,11 +367,8 @@ export function attentionRows(src: NeedsYouSources): NeedsYouRow[] {
     if (!behaviorsStillAsk(p, instances)) continue;
     rows.push({ key: "behaviors:" + p.id, title: "", rank: 3, kind: "behaviors", behaviors: p });
   }
-  // Stable: within a kind, the order the parts came in.
-  return rows
-    .map((r, i) => [r, i] as const)
-    .sort((a, b) => ORDER.get(a[0].kind)! - ORDER.get(b[0].kind)! || a[1] - b[1])
-    .map(([r]) => r);
+  // THE one order (urgencyRank); stable: ties keep the order the parts came in.
+  return byUrgency(rows);
 }
 
 /** THE Needs-you list: the rows that are stopped until you act (the file's

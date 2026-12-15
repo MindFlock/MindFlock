@@ -27890,7 +27890,7 @@ var MIN_MAIN_WIDTH = 760;
 var POP_VIEWS = ["sky", "todo"];
 var VIEW_LABEL = {
 	sky: "Overview",
-	todo: "To-do"
+	todo: "Decisions"
 };
 var VIEW_KEY_PREFIX = "view:";
 function viewKey(v) {
@@ -28896,6 +28896,16 @@ function installVerifyRedirect() {
 }
 //#endregion
 //#region src/state/store.ts
+var TAB_TARGET = {
+	todo: "todo:list",
+	couldnt: "couldnt-do",
+	leftovers: "leftovers",
+	history: "todo:history"
+};
+function tabForTarget(target) {
+	for (const [k, v] of Object.entries(TAB_TARGET)) if (v === target) return k;
+	return null;
+}
 function loadView(v) {
 	return v === "sky" || v === "decisions" ? v : "grid";
 }
@@ -28961,6 +28971,8 @@ var useUi = create((set, get) => ({
 	view: popoutView() === "sky" ? "sky" : loadView(load$1("mf_view", "grid", false)),
 	skyMode: loadSkyMode(),
 	skyShelf: null,
+	deckStart: null,
+	deckScope: null,
 	gridRows: load$1("cs_gridrows", []),
 	sidebarHidden: load$1("cs_sidebar", "", false) === "hidden",
 	sidebarWidth: clampSidebarWidth(load$1("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
@@ -29095,6 +29107,29 @@ var useUi = create((set, get) => ({
 		} });
 	},
 	takeSkyShelf: () => set({ skyShelf: null }),
+	openDecisions: (opts = {}) => {
+		const target = opts.target ?? get().focused ?? "";
+		const deckStart = {
+			target: target || "",
+			n: (get().deckStart?.n || 0) + 1,
+			...opts.tab ? { tab: opts.tab } : {}
+		};
+		if (!isPopoutWindow() && isViewPoppedOut("todo")) {
+			postLink({
+				t: "todo",
+				target: opts.tab ? TAB_TARGET[opts.tab] : target || null
+			});
+			focusViewPopout("todo");
+			return;
+		}
+		set({
+			deckStart,
+			...opts.scope !== void 0 ? { deckScope: opts.scope } : {}
+		});
+		if (get().openDialog) get().closeDialog();
+		if (!isPopoutWindow()) get().setView("decisions");
+	},
+	setDeckScope: (scope) => set({ deckScope: scope }),
 	setGridRows: (rows) => {
 		save("cs_gridrows", rows);
 		set({ gridRows: rows });
@@ -29404,12 +29439,12 @@ var useUi = create((set, get) => ({
 		set({ lastTab });
 	},
 	openDialogFor: (name, target = null) => {
-		if (name === "todo" && !isPopoutWindow() && isViewPoppedOut("todo")) {
-			postLink({
-				t: "todo",
-				target
+		if (name === "todo") {
+			const tab = tabForTarget(target);
+			get().openDecisions(tab ? { tab } : {
+				target: target || "",
+				...target ? {} : { tab: "todo" }
 			});
-			focusViewPopout("todo");
 			return;
 		}
 		if (name !== "flights") {
@@ -30784,7 +30819,7 @@ function isNoCommits(plan) {
 	const text = String(plan?.error || "").toLowerCase();
 	return text.includes("this branch has no commits") || text.includes("this branch changed nothing");
 }
-function repoName$1(repoRoot) {
+function repoName$2(repoRoot) {
 	const parts = (repoRoot || "").replace(/[/\\]+$/, "").split(/[/\\]/);
 	return parts[parts.length - 1] || "";
 }
@@ -30862,7 +30897,7 @@ function planForSession$1(plans, inst) {
 	const branch = (inst.branch || "").trim();
 	const repo = (inst.repo || "").trim();
 	if (!branch || !repo) return null;
-	return list.find((p) => p.branch === branch && repoName$1(p.repo_root) === repo) || null;
+	return list.find((p) => p.branch === branch && repoName$2(p.repo_root) === repo) || null;
 }
 function checkTally(plan) {
 	const steps = plan?.steps || [];
@@ -33902,6 +33937,7 @@ function popOutView(v, at) {
 		const ui = useUi.getState();
 		if (v === "sky" && ui.view === "sky") ui.setView("grid");
 		if (v === "todo" && ui.openDialog === "todo") ui.closeDialog();
+		if (v === "todo" && ui.view === "decisions") ui.setView("grid");
 	};
 	openViewPopout(v, place).then((ok) => {
 		if (ok) {
@@ -33926,18 +33962,18 @@ function dockView(v) {
 	focusMainWindow();
 	const ui = useUi.getState();
 	if (v === "sky") ui.setView("sky");
-	else ui.openDialogFor("todo");
+	else ui.openDecisions();
 }
 function popOutCurrent() {
 	const ui = useUi.getState();
-	if (ui.openDialog === "todo") return popOutView("todo");
 	if (ui.openDialog) return;
 	if (ui.view === "sky") return popOutView("sky");
+	if (ui.view === "decisions") return popOutView("todo");
 	if (ui.focused) popOutSession(ui.focused);
 }
 function viewScreenRect(v) {
 	if (typeof document === "undefined") return {};
-	const el = document.querySelector(v === "todo" ? "#todo-card" : "#sky-view");
+	const el = document.querySelector(v === "todo" ? "#decisions-view" : "#sky-view");
 	return el ? screenRectOf(el) : {};
 }
 function screenRectOf(el) {
@@ -41253,6 +41289,16 @@ function kindOf$1(r, byTitle) {
 	return rowWaitsOnYou(fl) ? "wait_for_me" : "broken";
 }
 var ORDER = new Map(NEEDS_YOU_KINDS.map((k, i) => [k, i]));
+function urgencyRank(r) {
+	if (!countsAsNeedsYou(r.kind)) return 10 + (ORDER.get(r.kind) ?? 9);
+	if (r.kind === "asking") return 0;
+	if (r.kind === "halted") return 2;
+	if (r.kind === "wait_for_me" && r.waiting?.kind === FLIGHT_PAUSED) return 3;
+	return 1;
+}
+function byUrgency(rows) {
+	return rows.map((r, i) => [r, i]).sort((a, b) => urgencyRank(a[0]) - urgencyRank(b[0]) || (ORDER.get(a[0].kind) ?? 9) - (ORDER.get(b[0].kind) ?? 9) || a[1] - b[1]).map(([r]) => r);
+}
 function attentionRows(src) {
 	const instances = src.instances || [];
 	const byTitle = new Map(instances.map((i) => [i.title, i]));
@@ -41292,7 +41338,7 @@ function attentionRows(src) {
 			behaviors: p
 		});
 	}
-	return rows.map((r, i) => [r, i]).sort((a, b) => ORDER.get(a[0].kind) - ORDER.get(b[0].kind) || a[1] - b[1]).map(([r]) => r);
+	return byUrgency(rows);
 }
 function needsYouRows(src) {
 	return attentionRows(src).filter(countsAsNeedsYou);
@@ -41399,6 +41445,7 @@ function openSession$1(title) {
 var HOST_API_VERSION = 2;
 var records = /* @__PURE__ */ new Map();
 var known = /* @__PURE__ */ new Map();
+var synced = false;
 var epochCounter = 0;
 var version$1 = 0;
 var listeners$10 = /* @__PURE__ */ new Set();
@@ -41460,12 +41507,15 @@ function getRecord(ext) {
 	return rec;
 }
 function syncExtensions(list) {
+	const before = synced ? [...known.keys()].sort().join("\n") : null;
 	known = new Map(list.filter((e) => e.enabled).map((e) => [e.id, e]));
+	synced = true;
 	for (const id of [...records.keys()]) if (!known.has(id)) deactivateExtension(id);
 	for (const [id, rec] of records) {
 		const ext = known.get(id);
 		if (ext) rec.ext = ext;
 	}
+	if (before !== [...known.keys()].sort().join("\n")) bump();
 }
 function injectStylesheet(rec, spec) {
 	if (rec.style || typeof document === "undefined") return;
@@ -41612,6 +41662,9 @@ async function runCommand(extId, commandId, ...args) {
 }
 function extensionEnabled(extId) {
 	return known.has(extId);
+}
+function extensionsSynced() {
+	return synced;
 }
 function extensionOffText(label) {
 	return "The " + label + " extension is turned off (Settings → Extensions)";
@@ -42112,23 +42165,6 @@ function todoTally(blocked, resp) {
 		open: num$7(r.open) ?? num$7(r.count) ?? 0
 	};
 }
-function todoPill(t) {
-	if (t.needYou > 0) return {
-		n: t.needYou,
-		tone: "need",
-		label: needYouWords(t.needYou)
-	};
-	const n = t.mine + t.toCheck;
-	if (n <= 0) return null;
-	const what = [];
-	if (t.mine > 0) what.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
-	if (t.toCheck > 0) what.push(t.toCheck + " to check");
-	return {
-		n,
-		tone: "check",
-		label: n + " in To-do: " + what.join(", ")
-	};
-}
 function needYouWords(n) {
 	return n + (n === 1 ? " needs you" : " need you");
 }
@@ -42140,22 +42176,32 @@ function todoTallyLine(t) {
 	else if (t.mine > 0) parts.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
 	return parts.join(" · ");
 }
-function todoTitle(t, keys = "") {
-	const pill = todoPill(t);
-	const lines = [];
-	if (pill?.tone === "need") {
-		lines.push("To-do — what's waiting on you. " + pill.label + ": agents stopped until you answer or approve. Also here: finished work to check, and your own list." + keys);
-		lines.push("Counted: sessions and routes stopped until you act.");
-	} else {
-		lines.push("To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list." + keys);
-		if (pill) lines.push("The number: " + pill.label);
-	}
+var NEEDS_YOU_DOOR = "Needs you";
+var YOUR_LIST = "Your list";
+function waitingLine(n) {
+	return needYouWords(n) + " → Decisions";
+}
+function placePill(t) {
+	if (t.needYou > 0) return {
+		n: t.needYou,
+		tone: "need",
+		label: needYouWords(t.needYou)
+	};
+	if (t.toCheck > 0) return {
+		n: t.toCheck,
+		tone: "check",
+		label: t.toCheck + " to check"
+	};
+	return null;
+}
+function placeTitle(t, keys = "") {
+	const pill = placePill(t);
+	const lines = ["Needs you — everything waiting on you, in Decisions: agents stopped until you answer or approve, and finished work to check; your own list too." + keys];
+	if (pill?.tone === "need") lines.push("The number: " + pill.label + " — sessions and routes stopped until you act.");
+	else if (pill) lines.push("The number: " + pill.label + ".");
 	const line = todoTallyLine(t);
 	if (line) lines.push(line);
 	return lines.join("\n");
-}
-function waitingLine(n) {
-	return needYouWords(n) + " → To-do";
 }
 var TODO_PANE_KEY = "todo:list";
 var TODO_PINNED_KEY = "mf_todo_pinned";
@@ -42184,16 +42230,18 @@ function todoDoor(pinned, extOn) {
 }
 function openTodo() {
 	if (todoDoor(todoPinned(), extensionEnabled("todo")) === "pane") openTodoList();
-	else useUi.getState().openDialogFor("todo");
+	else useUi.getState().openDialogFor("todo", "todo:list");
+}
+function openWaiting(target) {
+	useUi.getState().openDecisions(target ? { target } : {});
 }
 function pinTodoAsPane() {
 	setTodoPinned(true);
-	if (useUi.getState().openDialog === "todo") useUi.getState().closeDialog();
 	openTodoList();
 }
 function openTodoAsDialog() {
 	setTodoPinned(false);
-	useUi.getState().openDialogFor("todo");
+	useUi.getState().openDialogFor("todo", "todo:list");
 }
 //#endregion
 //#region src/lib/viewMode.ts
@@ -42215,6 +42263,7 @@ var VIEW_BLURB = {
 	decisions: "One card at a time: everything waiting on you — approve, reject or steer"
 };
 function setView(v) {
+	if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions();
 	useUi.getState().setView(v);
 }
 function toggleView() {
@@ -42777,7 +42826,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+J",
-			"Decisions — one card at a time for everything waiting on you (→ approve, ← reject, ↑ steer, ↓ later)"
+			"Decisions — everything waiting on you, starting at the session you are on (cards: → approve, ← reject, ↑ steer, ↓ later)"
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions")
@@ -42813,7 +42862,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+T",
-			"To-do — agents blocked on you, work to check, your own list"
+			"Your list — your own to-dos and notes (in Decisions)"
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => openTodo()
@@ -42825,7 +42874,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+O",
-			"Open in new window — the focused session, the Overview or To-do, in a window of its own"
+			"Open in new window — the focused session, the Overview or Decisions, in a window of its own"
 		],
 		when: () => popoutKeyAllowed(),
 		run: () => popOutCurrent()
@@ -49220,8 +49269,8 @@ function showGroup(runId) {
 //#region src/lib/movedHints.ts
 var MOVED_HINTS = [{
 	id: "bell-needs-you",
-	text: "Needs you moved to To-do.",
-	link: "Open To-do",
+	text: "Needs you moved to Decisions.",
+	link: "Open Decisions",
 	release: "0.15.4",
 	since: "2026-12-08",
 	removeAfter: "2027-03-08"
@@ -51678,7 +51727,7 @@ function NotificationsBell() {
 			const row = blockingRowFor(attnRef.current, title);
 			if (row) {
 				setOpen(false);
-				useUi.getState().openDialogFor("todo", row.key);
+				openWaiting(row.key);
 				return;
 			}
 			openRef.current();
@@ -51697,7 +51746,7 @@ function NotificationsBell() {
 	}, [open]);
 	const toTodo = (rowKey) => {
 		setOpen(false);
-		useUi.getState().openDialogFor("todo", rowKey || null);
+		openWaiting(rowKey || null);
 	};
 	const jump = (title) => {
 		if (byTitle.has(title)) {
@@ -51859,7 +51908,7 @@ function NotificationsBell() {
 				type: "button",
 				className: "notif-waiting",
 				id: "notif-waiting",
-				title: "Open To-do — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : ""),
+				title: "Open Decisions — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : ""),
 				onClick: () => toTodo(),
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "notif-waiting-dot",
@@ -56930,10 +56979,10 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => ui.openDialogFor("intake")
 	});
 	acts.push({
-		label: "To-do…",
+		label: YOUR_LIST + "…",
 		hint: "Alt+T",
 		top: TOP.todo,
-		keywords: "todo to do needs you blocked waiting approve answer check review ready follow-ups watching list",
+		keywords: "todo to do to-do list notes note my list your list add remind reminder follow-ups watching",
 		run: () => openTodo()
 	});
 	acts.push({
@@ -56999,13 +57048,13 @@ function buildPaletteActions({ config, host, extensions }) {
 		keywords: "view decisions cards deck terminals grid",
 		run: () => setView("grid")
 	} : {
-		label: "Decisions — one card at a time",
+		label: "Decisions — everything waiting on you",
 		hint: "Alt+J",
-		keywords: "view decisions cards deck approve reject steer swipe tinder needs you waiting inbox triage",
+		keywords: "view decisions cards deck list approve reject steer swipe tinder needs you waiting inbox triage todo to do blocked answer check review ready",
 		run: () => setView("decisions")
 	});
 	if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) for (const v of ["sky", "todo"]) {
-		const name = v === "sky" ? "the Overview" : "To-do";
+		const name = v === "sky" ? "the Overview" : "Decisions";
 		acts.push(isViewPoppedOut(v) ? {
 			label: "Bring " + name + " back to the main window",
 			keywords: "dock pop in window screen monitor" + (v === "sky" ? " sky" : ""),
@@ -64793,7 +64842,7 @@ var ASSISTANT_DIALOGS = {
 	"new-session": "New session",
 	settings: "Settings",
 	intake: "Incoming work",
-	todo: "To-do",
+	todo: "Your list",
 	customize: "Customize",
 	verify: "Verify",
 	recent: "Recently closed",
@@ -71424,7 +71473,7 @@ function TopBar() {
 	const needs = useNeedsYou();
 	const perch = needsYouBadge(needs);
 	const todo = todoTally(needsYouCount(needs), useTodoBadge());
-	const todoCount = todoPill(todo);
+	const todoCount = placePill(todo);
 	const quiet = topBarQuiet({
 		calm: useCalm(),
 		templates: sched.templates.length
@@ -71473,6 +71522,15 @@ function TopBar() {
 			failing: false,
 			need: true,
 			open: () => toggleView()
+		},
+		{
+			key: "mylist",
+			label: YOUR_LIST,
+			title: YOUR_LIST + " — your own to-dos and notes, in Decisions",
+			count: 0,
+			failing: false,
+			need: false,
+			open: () => openTodo()
 		},
 		{
 			key: "schedule",
@@ -71739,17 +71797,26 @@ function TopBar() {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "todo-btn",
-							className: "tb-item",
+							className: "tb-item" + (ui.view === "decisions" ? " active" : ""),
 							type: "button",
-							title: todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : ""),
-							"aria-label": todoCount ? "To-do, " + todoCount.label : "To-do",
-							onClick: () => openTodo(),
+							title: placeTitle(todo, keys("decisions")) + (outViews.has("todo") ? " — in its own window: click to show it" : ""),
+							"aria-label": todoCount ? NEEDS_YOU_DOOR + ", " + todoCount.label : NEEDS_YOU_DOOR,
+							onClick: () => openWaiting(),
 							...viewTearProps("todo"),
-							children: ["To-do", todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							children: [NEEDS_YOU_DOOR, todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet"),
 								"aria-hidden": "true",
 								children: todoCount.n
 							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "mylist-btn",
+							className: "tb-item" + (isFolded("mylist") ? " tb-folded" : ""),
+							"data-fold": "mylist",
+							type: "button",
+							title: YOUR_LIST + " — your own to-dos and notes, in Decisions" + keys("todo"),
+							onClick: () => openTodo(),
+							children: YOUR_LIST
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "schedule-btn",
@@ -75047,7 +75114,7 @@ function ideInstalled() {
 	}
 	return ideKnown;
 }
-function openTab(title, tab) {
+function openTab$1(title, tab) {
 	selectSession(title, { noKeyboard: true });
 	useUi.getState().setLastTab(title, tab);
 }
@@ -75209,7 +75276,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "terminal",
 			label: "Terminal",
 			title: "A shell in this session's folder",
-			run: () => openTab(title, "shell")
+			run: () => openTab$1(title, "shell")
 		},
 		ctx.caps.git !== false && !inst.general && !tabs.has("diff") && {
 			key: "diff",
@@ -75222,7 +75289,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "flyway",
 			label: "Add a stop…",
 			title: "Open this session's Route tab: add a stop, or a saved route, to its route",
-			run: () => openTab(title, "flight")
+			run: () => openTab$1(title, "flight")
 		},
 		!remote && !peer && !inst.pending && {
 			key: "sky",
@@ -124910,13 +124977,13 @@ function ExtBody({ desc, headDrag }) {
 				className: "actions",
 				children: [extKey === TODO_PANE_KEY && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					className: "act todo-pane-unpin",
-					title: "Open To-do as a dialog again (and stop opening it here)",
+					title: "Open your list in Decisions again (and stop opening it here)",
 					onClick: (e) => {
 						e.stopPropagation();
 						closeExtPaneByKey(extKey);
 						openTodoAsDialog();
 					},
-					children: "Open as dialog"
+					children: "Open in Decisions"
 				}), backCommand && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					className: "act ext-pane-back",
 					title: backTitle || "Back",
@@ -131858,7 +131925,7 @@ function byGroup(items) {
 }
 //#endregion
 //#region src/components/flights/useWaiting.ts
-function useWaiting(fetch = true) {
+function useWaiting$1(fetch = true) {
 	const tickets = usePanelQuery("tickets", { enabled: fetch });
 	const prs = usePanelQuery("github-prs", { enabled: fetch });
 	const issues = usePanelQuery("github-issues", { enabled: fetch });
@@ -132125,7 +132192,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 	const settings = useSettingsDoc(true).data;
 	const status = useMindflockStatus().data;
 	const providers = useTicketingCatalog(true).data;
-	const { waiting } = useWaiting(true);
+	const { waiting } = useWaiting$1(true);
 	const tickets = usePanelQuery("tickets").data;
 	const prs = usePanelQuery("github-prs").data;
 	const issues = usePanelQuery("github-issues").data;
@@ -159629,7 +159696,7 @@ function connectLayout(st) {
 		ghFolded: !device && gh
 	};
 }
-function repoName(path) {
+function repoName$1(path) {
 	const p = (path || "").replace(/[\\/]+$/, "");
 	return p.split(/[\\/]/).pop() || p;
 }
@@ -160192,7 +160259,7 @@ function ConnectGitHub({ onChange, onDone }) {
 						id: "gh-push-result",
 						role: "status",
 						children: [
-							(push.ok ? "✓ " : push.ok === false ? "✗ " : "") + (push.ok === false && push.repo && push.id !== "no_origin" ? repoName(push.repo) + ": " : "") + (push.message || ""),
+							(push.ok ? "✓ " : push.ok === false ? "✗ " : "") + (push.ok === false && push.repo && push.id !== "no_origin" ? repoName$1(push.repo) + ": " : "") + (push.message || ""),
 							push.ok === false && push.remote ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "muted",
 								children: [
@@ -160530,7 +160597,7 @@ function TodoReminder() {
 							setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
 							openTodo();
 						},
-						children: "Open the To-do list"
+						children: "Open your list"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => setHiddenUntil(Date.now() + CLOSE_HIDE_MS),
@@ -162172,10 +162239,18 @@ function viewHash(s) {
 	return s.skyMode === "one" && s.focused ? "#sky/" + encodeURIComponent(s.focused) : "#sky";
 }
 function parseViewHash(hash) {
-	if (/^#decisions\/?$/.test(hash || "")) return {
-		view: "decisions",
-		focus: ""
-	};
+	const d = /^#decisions(?:\/(.*))?$/.exec(hash || "");
+	if (d) try {
+		return {
+			view: "decisions",
+			focus: d[1] ? decodeURIComponent(d[1]) : ""
+		};
+	} catch {
+		return {
+			view: "decisions",
+			focus: ""
+		};
+	}
 	const m = /^#sky(?:\/(.*))?$/.exec(hash || "");
 	if (!m) return null;
 	let focus = "";
@@ -162190,7 +162265,7 @@ function parseViewHash(hash) {
 	};
 }
 function showView(v) {
-	if (v.view === "decisions") useUi.getState().setView("decisions");
+	if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
 	else useUi.getState().showSky(v.focus);
 }
 function parseBehaviorsLink(hash) {
@@ -165690,7 +165765,7 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 	const plans = useFlightPlans().data || [];
 	const kinds = useFlightKinds().data;
 	const settings = useSettingsDoc(true).data;
-	const { waiting, refresh } = useWaiting(true);
+	const { waiting, refresh } = useWaiting$1(true);
 	const [landedOpen, setLandedOpen] = (0, import_react.useState)(false);
 	const flights = flightsQ.data || [];
 	const needs = useNeedsYou();
@@ -168423,7 +168498,7 @@ function skyEmptyShows(o) {
 var SKY_EMPTY_TITLE = "Nothing in the Overview yet";
 var ADD_TICKET_SOURCE = "Add a ticket source";
 function SkyEmpty({ blank, className, children, newSession = false }) {
-	const { waiting } = useWaiting(false);
+	const { waiting } = useWaiting$1(false);
 	const open = (d, target) => useUi.getState().openDialogFor(d, target);
 	if (!skyEmptyShows({
 		blank,
@@ -168571,7 +168646,7 @@ function chainSize(d, head) {
 	};
 }
 var NO_KINDS = [];
-var NO_ROWS = [];
+var NO_ROWS$1 = [];
 var NO_PLANS = [];
 var memo = null;
 var SKY_FLIGHTS_UNREACHABLE = "Can't reach the server — routes may be out of date.";
@@ -168584,7 +168659,7 @@ function SkyView() {
 	const flights = flightsQ.data;
 	const flightsNote = skyFlightsNote(flightsQ);
 	const kinds = useFlightKinds().data || NO_KINDS;
-	const rows = (0, import_react.useMemo)(() => withLiveFlights(instQ.data || NO_ROWS, flights, kinds), [
+	const rows = (0, import_react.useMemo)(() => withLiveFlights(instQ.data || NO_ROWS$1, flights, kinds), [
 		instQ.data,
 		flights,
 		kinds
@@ -171725,14 +171800,6 @@ function useReviewQuery() {
 		refetchInterval: REVIEW_POLL_MS
 	});
 }
-function useReviewCards() {
-	const q = useReviewQuery();
-	return {
-		cards: listedCards(q.data),
-		loading: q.isLoading,
-		error: q.error ? q.error.message || "Couldn't load the cards" : ""
-	};
-}
 function patchCard(id, fn) {
 	const prev = queryClient.getQueryData(REVIEW_KEY);
 	if (prev) queryClient.setQueryData(REVIEW_KEY, prev.map((c) => c.id === id ? fn(c) : c));
@@ -171808,6 +171875,112 @@ async function postCheck(id) {
 	} finally {
 		refreshReviewCards();
 	}
+}
+//#endregion
+//#region src/lib/waiting.ts
+var checkKey = (id) => "check:" + id;
+function waitingList(rows, cards) {
+	const needs = byUrgency(rows.filter((r) => countsAsNeedsYou(r)));
+	const ready = rows.filter((r) => r.kind === "ready");
+	const checks = listedCards(cards);
+	return {
+		items: [
+			...needs.map((r) => ({
+				key: r.key,
+				group: "needs",
+				title: r.title || "",
+				row: r
+			})),
+			...checks.map((c) => ({
+				key: checkKey(c.id),
+				group: "check",
+				title: c.session || "",
+				card: c
+			})),
+			...ready.map((r) => ({
+				key: r.key,
+				group: "pr",
+				title: r.title || "",
+				row: r
+			}))
+		],
+		needs,
+		checks,
+		ready,
+		count: needsYouCount(needs)
+	};
+}
+function useWaiting() {
+	const rows = useAttentionRows();
+	const { data } = useReviewQuery();
+	return (0, import_react.useMemo)(() => waitingList(rows, data), [rows, data]);
+}
+function itemMatches(it, target) {
+	const t = String(target || "");
+	if (!t) return false;
+	if (it.key === t || !!it.title && it.title === t) return true;
+	const run = it.run || it.row?.waiting?.run?.id || "";
+	return t.startsWith("run:") && !!run && run === t.slice(4);
+}
+function startIndex(items, target) {
+	const t = String(target || "");
+	if (!t) return -1;
+	const byKey = items.findIndex((it) => it.key === t);
+	return byKey >= 0 ? byKey : items.findIndex((it) => itemMatches(it, t));
+}
+function startAt(items, at) {
+	if (at <= 0 || at >= items.length) return items.slice();
+	return [
+		items[at],
+		...items.slice(0, at),
+		...items.slice(at + 1)
+	];
+}
+function repoName(inst) {
+	if (!inst || inst.general) return "";
+	return String(inst.repo || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || inst.folder_label || "";
+}
+function inScope(title, scope, byTitle) {
+	if (!scope || scope.device === void 0 && !scope.repo) return true;
+	if (scope.device !== void 0 && deviceOfTitle(title) !== scope.device) return false;
+	if (scope.repo) return !!title && repoName(byTitle?.get(title)) === scope.repo;
+	return true;
+}
+function scopeWords(scope) {
+	if (!scope) return "";
+	const dev = scope.device === void 0 ? "" : scope.device || "this device";
+	if (scope.repo && dev) return "Only " + scope.repo + " on " + dev;
+	if (scope.repo) return "Only " + scope.repo;
+	return dev ? "Only " + dev : "";
+}
+function scoped(list, scope, instances) {
+	if (!scope || scope.device === void 0 && !scope.repo) return list;
+	const byTitle = new Map(instances.map((i) => [i.title, i]));
+	const keep = (t) => inScope(t, scope, byTitle);
+	const needs = list.needs.filter((r) => keep(r.title || ""));
+	return {
+		items: list.items.filter((it) => keep(it.title)),
+		needs,
+		checks: list.checks.filter((c) => keep(c.session || "")),
+		ready: list.ready.filter((r) => keep(r.title || "")),
+		count: needsYouCount(needs)
+	};
+}
+function useScopedWaiting(scope) {
+	const list = useWaiting();
+	const { data: instances } = useInstances();
+	return (0, import_react.useMemo)(() => scoped(list, scope, instances || []), [
+		list,
+		scope,
+		instances
+	]);
+}
+function focusLead(at, total) {
+	const of = total > 1 && at >= 0 ? at + 1 + " of " + total + " that need you" : "";
+	return {
+		label: at <= 0 ? "Start here" : "Needs you",
+		of
+	};
 }
 //#endregion
 //#region src/lib/decisions.ts
@@ -172699,23 +172872,29 @@ function progressWords(decided, left) {
 function decisionCards(src) {
 	const instances = src.instances || [];
 	const byTitle = new Map(instances.map((i) => [i.title, i]));
-	const rows = attentionRows({
+	const list = waitingList(attentionRows({
 		instances,
 		waiting: src.waiting,
 		flights: src.flights,
 		testPlans: src.testPlans
-	});
+	}), src.reviews);
+	const rows = [...list.needs, ...list.ready];
 	const out = [];
 	const later = [];
 	const seen = /* @__PURE__ */ new Set();
+	let rowKey = "";
 	const push = (c, to = out) => {
 		if (!c || seen.has(c.key)) return;
 		seen.add(c.key);
-		to.push(c);
+		to.push(rowKey ? {
+			...c,
+			rowKey
+		} : c);
 	};
 	const dialogs = src.dialogs || {};
 	for (const r of rows) {
 		const inst = byTitle.get(r.title);
+		rowKey = r.key;
 		switch (r.kind) {
 			case "asking":
 			case "approval": {
@@ -172741,8 +172920,8 @@ function decisionCards(src) {
 			case "ready": if (inst) push(readyForPrCard(inst), later);
 		}
 	}
-	for (const c of src.reviews || []) {
-		if (c.verdict?.state !== "open") continue;
+	for (const c of list.checks) {
+		rowKey = checkKey(c.id);
 		push({
 			...reviewCard(c, byTitle.get(c.session)),
 			where: {
@@ -172758,12 +172937,24 @@ function decisionCards(src) {
 		return withPresence(c, p.presence, p.where);
 	});
 }
-function deckOrder(cards, later, done = /* @__PURE__ */ new Set()) {
+function deckOrder(cards, later, done = /* @__PURE__ */ new Set(), start = "") {
 	const live = cards.filter((c) => !done.has(c.key));
 	const back = new Map(later.map((k, i) => [k, i]));
 	const front = live.filter((c) => !back.has(c.key));
 	const rear = live.filter((c) => back.has(c.key)).sort((a, b) => back.get(a.key) - back.get(b.key));
-	return front.concat(rear);
+	return startAt(front, start ? front.findIndex((c) => c.key === start) : -1).concat(rear);
+}
+function cardFor(cards, target) {
+	const t = String(target || "");
+	if (!t) return null;
+	const items = cards.map((c) => ({
+		key: c.rowKey || c.key,
+		title: c.title,
+		run: c.run?.id
+	}));
+	const own = cards.findIndex((c) => c.key === t);
+	const at = own >= 0 ? own : startIndex(items, t);
+	return at >= 0 ? cards[at] : null;
 }
 function titlesToRead(src) {
 	const byTitle = new Map((src.instances || []).map((i) => [i.title, i]));
@@ -173130,6 +173321,1803 @@ function DecisionIcon({ family, size = 16 }) {
 	});
 }
 //#endregion
+//#region src/components/todo/todoWords.ts
+function isQuestion(r, inst, dialog) {
+	if (r.attn?.question !== void 0) return true;
+	if (dialog?.kind === "select" || dialog?.kind === "question") return true;
+	return inst?.asking?.kind === "question";
+}
+function rowChip(r, inst, dialog) {
+	if (r.kind === "halted") return {
+		label: STATE_WORDS.halted.label,
+		tone: "failed"
+	};
+	if (r.kind === "asking") return {
+		label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label,
+		tone: "attention"
+	};
+	if (r.kind === "wait_for_me" && (r.waiting ? r.waiting.kind === FLIGHT_PAUSED : inst?.flight?.state === "paused")) return {
+		label: STATE_WORDS.paused.label,
+		tone: "attention"
+	};
+	return {
+		label: STATE_WORDS.your_step.label,
+		tone: "attention"
+	};
+}
+function rowPurpose(r, inst) {
+	const p = String(inst?.purpose || inst?.task_headline || "").trim();
+	if (p) return p;
+	if (r.flight) return r.flight.subject?.title || r.flight.plan_name || "";
+	if (r.behaviors) return r.behaviors.title || "";
+	return String(r.waiting?.text || "").trim();
+}
+function rowAsk(r, inst, dialog) {
+	if (r.kind === "asking") {
+		const code = String(dialog?.command || "").trim();
+		const q = String(dialog?.question || "").trim();
+		if (code || q) return {
+			code,
+			text: q
+		};
+		if (r.attn?.question !== void 0) return {
+			code: "",
+			text: String(r.attn.question || "").trim()
+		};
+		return {
+			code: "",
+			text: String(inst?.asking?.text || "").trim()
+		};
+	}
+	if (r.plan) return {
+		code: "",
+		text: r.plan + " planned file" + (r.plan === 1 ? "" : "s") + " — review the plan and press Go"
+	};
+	const w = r.waiting;
+	const step = String(w?.flight?.step_title || "").trim();
+	if (r.kind === "halted") {
+		const why = String(w?.reason || "").trim();
+		if (why && !/^halted\b/i.test(why)) return {
+			code: "",
+			text: (step ? step + ": " : "") + why
+		};
+		return {
+			code: "",
+			text: step ? "At " + step : ""
+		};
+	}
+	if (r.kind === "wait_for_me") {
+		if (w?.kind === FLIGHT_PAUSED) return {
+			code: "",
+			text: step ? "Before " + step : "At its halt point"
+		};
+		return {
+			code: "",
+			text: step
+		};
+	}
+	return {
+		code: "",
+		text: String(w?.reason || w?.text || "").trim()
+	};
+}
+//#endregion
+//#region src/components/todo/TodoRow.tsx
+function useRowInstance(it) {
+	const { data: instances = [] } = useInstances();
+	return it.title ? instances.find((i) => i.title === it.title) : void 0;
+}
+function useRowPrompt(it, inst) {
+	const prompt = it.kind === "asking" && it.attn?.question === void 0 && inst?.asking?.kind !== "question";
+	return useAnswerStrip(it.title, prompt && !!it.title, { activity: inst?.activity || "" });
+}
+function pressable(d) {
+	return !!d && d.parsed && d.options.length > 0 && !(isSelect(d) && (d.multi || selectStage(d) === "review"));
+}
+function PromptChoices({ state, pick, wide }) {
+	const d = state.dialog;
+	const size = wide ? "md" : "sm";
+	if (!pressable(d)) return null;
+	const busy = state.phase === "sending" || state.phase === "answered";
+	const prim = primaryIndex(d.options);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		d.options.map((o, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: btnClass(i === prim ? "primary" : "secondary", size) + " todo-choice" + (state.picked === o.key ? " picked" : ""),
+			"data-key": o.key,
+			"data-kind": o.kind,
+			disabled: busy,
+			title: "Press " + o.key + ": " + o.label,
+			onClick: () => void pick(o.key),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "todo-choice-key",
+				children: o.key
+			}), wide ? fullLabel(o) : optionLabel(o, "bell", d)]
+		}, o.key)),
+		state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "todo-choice-state muted",
+			children: "Sending…"
+		}),
+		state.phase === "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "todo-choice-state muted",
+			children: "Answered"
+		})
+	] });
+}
+function fullLabel(o) {
+	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim() || optionLabel(o, "thread");
+	return o.kind === "no" && !words.endsWith("…") ? words + "…" : words;
+}
+function rowKey(e) {
+	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
+	e.preventDefault();
+	e.currentTarget.click();
+}
+function TodoRow({ it, onSelect, leave, selected, flashing }) {
+	const [more, setMore] = (0, import_react.useState)(false);
+	const inst = useRowInstance(it);
+	useUi((s) => s.aliases);
+	const strip = useRowPrompt(it, inst);
+	const d = strip.state.dialog;
+	const chip = rowChip(it, inst, d);
+	const ask = rowAsk(it, inst, d);
+	const name = blockingName(it);
+	const device = inst?.device ? String(inst.device) : "";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-row" + (selected ? " is-selected" : "") + (flashing ? " flash" : ""),
+		role: "button",
+		tabIndex: 0,
+		onKeyDown: rowKey,
+		onClick: onSelect,
+		"aria-current": selected ? "true" : void 0,
+		"data-needs": it.key,
+		"data-kind": it.kind,
+		"data-attn": it.title || void 0,
+		"data-run": it.waiting?.run?.id || void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-row-top",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-row-name",
+						children: name
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						label: chip.label,
+						tone: chip.tone,
+						title: ask.text || void 0,
+						className: "todo-chip"
+					}),
+					device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-row-device muted",
+						title: "Runs on " + device,
+						children: device
+					})
+				]
+			}),
+			(ask.code || ask.text) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-row-ask",
+				title: [ask.code, ask.text].filter(Boolean).join(" — "),
+				children: [
+					ask.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ask.code }),
+					ask.code && ask.text ? " — " : "",
+					ask.text
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-row-acts" + (more ? " is-open" : ""),
+				onClick: (e) => e.stopPropagation(),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowActions, {
+					it,
+					inst,
+					strip,
+					leave
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("secondary", "sm") + " todo-more",
+					"aria-expanded": more,
+					"aria-label": more ? "Fewer actions" : "More actions",
+					title: more ? "Fewer actions" : "More actions: the other choices, Skip, Open",
+					onClick: () => setMore((m) => !m),
+					children: more ? "‹" : "⋯"
+				})]
+			})
+		]
+	});
+}
+function RowActions({ it, inst, strip, leave }) {
+	const openBtn = (lead) => inst ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass(lead ? "primary" : "secondary", "sm") + " todo-open",
+		title: "Open " + windowName(it.title),
+		onClick: () => {
+			leave();
+			openSession$1(it.title);
+		},
+		children: "Open"
+	}) : null;
+	const open = openBtn(false);
+	if (it.kind === "asking") {
+		const d = strip.state.dialog;
+		if (pressable(d) && !isQuestion(it, inst, d)) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptChoices, {
+			state: strip.state,
+			pick: strip.pick
+		}), open] });
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: btnClass("primary", "sm"),
+			onClick: () => {
+				leave();
+				openAsk(it.title);
+			},
+			children: ACTION_WORDS.answer
+		}), open] });
+	}
+	if (it.kind === "wait_for_me" || it.kind === "halted") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteActions, {
+		it,
+		inst,
+		open,
+		openLead: openBtn(true)
+	});
+	if (it.plan) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("primary", "sm"),
+		title: "Read the plan on the session's Map and press Go",
+		onClick: () => {
+			leave();
+			useUi.getState().openMap(it.title, { section: "plan" });
+		},
+		children: "Open"
+	}) });
+	const v = inst ? verifyOf(inst) : null;
+	if (v?.state === "needs_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("primary", "sm"),
+		title: "See its Verify steps and confirm them",
+		onClick: () => {
+			leave();
+			openBehaviors({
+				planId: v.plan || it.title,
+				title: it.title
+			});
+		},
+		children: "Open"
+	}) });
+	return openBtn(true);
+}
+function RouteActions({ it, inst, open, openLead }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const flights = useFlights().data;
+	const kinds = useFlightKinds().data;
+	const { data: instances } = useInstances();
+	const w = it.waiting;
+	const id = w?.flight?.id || inst?.flight?.id || it.flight?.id || "";
+	const full = (0, import_react.useMemo)(() => flights?.find((f) => f.id === id) || it.flight, [
+		it.flight,
+		flights,
+		id
+	]);
+	const stepId = (full ? full.steps[full.cursor]?.id : "") || w?.flight?.step_id || inst?.flight?.step?.id || "";
+	const step = full?.steps.find((s) => s.id === stepId);
+	const at = step?.title || w?.flight?.step_title || "";
+	const gone = !inst && !!full && sessionGone(full, instances);
+	const run = async (fn) => {
+		setBusy(true);
+		try {
+			await fn();
+		} finally {
+			setBusy(false);
+		}
+	};
+	if (!id || !stepId) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
+	const skip = (fn, title) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("secondary", "sm"),
+		disabled: busy,
+		title,
+		onClick: () => void run(fn),
+		children: "Skip"
+	});
+	if (it.kind === "halted") {
+		const kind = step?.kind || "";
+		const remedies = haltedRemedies({
+			kind,
+			state: full?.state || "halted",
+			canFix: !!full && !gone && canFixStep(full),
+			gone,
+			retryWorks: retryWorksGone(kind, kinds)
+		});
+		const lead = remedies[0];
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			lead === "again" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: btnClass("primary", "sm"),
+				disabled: busy,
+				title: "Run the route again — its session reopens",
+				onClick: () => void run(() => flyAgain(id)),
+				children: "Run again"
+			}) : lead === "fix" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: btnClass("primary", "sm"),
+				disabled: busy,
+				title: "Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix",
+				onClick: () => void run(() => stepFix(id, stepId)),
+				children: "Ask agent to fix"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: btnClass("primary", "sm"),
+				disabled: busy,
+				title: "Run “" + (at || "this stop") + "” again",
+				onClick: () => void run(() => stepRetry(id, stepId)),
+				children: "Retry"
+			}),
+			remedies.includes("skip") && skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+			open
+		] });
+	}
+	if (w ? w.kind === FLIGHT_PAUSED : (full?.state || inst?.flight?.state) === "paused") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: btnClass("primary", "sm"),
+			disabled: busy,
+			title: "Carry on — “" + (at || "this stop") + "” runs and the route goes on",
+			onClick: () => void run(() => controlFlight(id, "resume")),
+			children: "Carry on"
+		}),
+		skip(() => skipPausedStop({
+			id,
+			step: { id: stepId }
+		}, full), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+		open
+	] });
+	const ask = full && full.steps[full.cursor]?.id === stepId ? flightAsk(full) : "";
+	if (step?.kind === "verify") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("primary", "sm"),
+		title: "Open the Verify of “" + at + "” — the route goes on once you confirm it",
+		onClick: () => openBehaviors({ title: it.title }),
+		children: "Open"
+	}), skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")] });
+	if (askOffers(ask)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: btnClass("primary", "sm"),
+			disabled: busy,
+			title: "Mark “" + (at || "this stop") + "” done — the route goes on",
+			onClick: () => void run(() => stepDone(id, stepId)),
+			children: "Done"
+		}),
+		skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+		open
+	] });
+}
+//#endregion
+//#region src/components/todo/BlockingDetail.tsx
+function BlockingDetail({ it, leave }) {
+	const inst = useRowInstance(it);
+	const kinds = useFlightKinds().data;
+	const { data: runs } = useRuns();
+	const strip = useRowPrompt(it, inst);
+	const d = strip.state.dialog;
+	const chip = rowChip(it, inst, d);
+	const name = blockingName(it);
+	const purpose = rowPurpose(it, inst);
+	const ask = rowAsk(it, inst, d);
+	const question = it.kind === "asking" && isQuestion(it, inst, d);
+	const canPress = it.kind === "asking" && !question && pressable(d);
+	const showOnSky = (title) => {
+		leave();
+		useUi.getState().showSky(title);
+	};
+	const runId = it.waiting?.run?.id || "";
+	const teamCard = !!it.waiting && !it.flight && it.kind === "approval";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-detail todo-blocking-detail",
+		"data-needs": it.key,
+		"data-kind": it.kind,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+					label: chip.label,
+					tone: chip.tone,
+					size: "md",
+					className: "todo-chip"
+				}), inst?.device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "todo-row-device muted",
+					children: String(inst.device)
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "todo-detail-title",
+				children: name
+			}),
+			purpose && purpose !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "todo-detail-purpose",
+				children: purpose
+			}),
+			it.title && it.title !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-sub muted mono",
+				children: it.title
+			}),
+			it.kind === "asking" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "todo-prompt",
+				"aria-label": question ? "The question" : "The prompt",
+				"data-dialog": d?.id || void 0,
+				children: [
+					d?.heading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-prompt-heading",
+						children: d.heading
+					}),
+					ask.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "todo-prompt-cmd",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ask.code })
+					}),
+					ask.text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-q",
+						children: ask.text
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-q muted",
+						children: strip.state.phase === "loading" ? "Reading the prompt…" : "It is waiting on you."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-prompt-acts",
+						children: canPress ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptChoices, {
+							state: strip.state,
+							pick: strip.pick,
+							wide: true
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("primary"),
+							onClick: () => {
+								leave();
+								openAsk(it.title);
+							},
+							children: ACTION_WORDS.answer
+						})
+					}),
+					strip.state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-note",
+						children: strip.state.note
+					}),
+					!canPress && !question && !!d && strip.state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-note muted",
+						children: "Its choices couldn’t be read from the screen — answer it in the pop-up or open the session."
+					})
+				]
+			}),
+			it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "todo-detail-reason",
+				children: ask.text
+			}),
+			it.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-stop",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-detail-label",
+					children: it.flight.plan_name
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PerchRow, {
+					flight: it.flight,
+					kinds,
+					onFocus: (t) => showOnSky(t),
+					onFocusFlight: () => {
+						leave();
+						useUi.getState().showSky();
+					}
+				})]
+			}),
+			teamCard && it.waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-card",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow$1, {
+					w: it.waiting,
+					row: inst,
+					shown: windowName,
+					group: runId ? it.waiting.run?.name || runs?.find((r) => r.id === runId)?.name || "" : "",
+					runInfo: runId ? runs?.find((r) => r.id === runId) : void 0
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-acts",
+				children: [
+					it.plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("primary"),
+						onClick: () => {
+							leave();
+							useUi.getState().openMap(it.title, { section: "plan" });
+						},
+						children: "Open the plan"
+					}) : null,
+					inst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("secondary") + " todo-open-session",
+						onClick: () => {
+							leave();
+							openSession$1(it.title);
+						},
+						children: "Open session"
+					}),
+					inst && (it.kind === "wait_for_me" || it.kind === "halted") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("ghost"),
+						onClick: () => showOnSky(it.title),
+						children: "Show its route"
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/todo/TodoListEmbed.tsx
+function embedCtx(tab, pane, calm = false) {
+	const base = tab === "history" ? {
+		embedded: true,
+		tab: "history"
+	} : { embedded: true };
+	if (calm) base.calm = true;
+	if (!pane) return base;
+	if (pane.host) base.detailHost = pane.host;
+	base.onPick = pane.onPick;
+	base.onControls = pane.onControls;
+	return base;
+}
+function TodoExtOff() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "todo-ext-off muted",
+		id: "todo-ext-off",
+		children: [
+			"Your own to-dos and follow-ups come from the ",
+			TODO_LABEL,
+			" extension, which is turned off.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => openSettings("extensions"),
+				children: "Turn it on in Settings → Extensions"
+			})
+		]
+	});
+}
+function TodoListEmbed({ tab, onClose, pane, calm = false }) {
+	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
+	const mountRef = (0, import_react.useRef)(null);
+	const [key, setKey] = (0, import_react.useState)("");
+	const on = extensionEnabled(TODO_EXT_ID);
+	const closeRef = (0, import_react.useRef)(onClose);
+	closeRef.current = onClose;
+	const paneRef = (0, import_react.useRef)(pane);
+	paneRef.current = pane;
+	const paneHost = pane ? pane.host : void 0;
+	(0, import_react.useEffect)(() => {
+		const el = mountRef.current;
+		if (!el || !on || paneHost === null) return;
+		const p = paneRef.current;
+		const m = mountExtEmbed(TODO_EXT_ID, "list", el, embedCtx(tab, p ? {
+			host: p.host,
+			onPick: (id) => paneRef.current?.onPick(id),
+			onControls: (c) => paneRef.current?.onControls(c)
+		} : null, calm), () => closeRef.current());
+		setKey(m.key);
+		return () => {
+			m.dispose();
+			paneRef.current?.onControls(null);
+			setKey("");
+		};
+	}, [
+		tab,
+		on,
+		paneHost,
+		calm
+	]);
+	if (!on) return extensionsSynced() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoExtOff, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "muted",
+		children: "Loading…"
+	});
+	const view = key ? extEmbedView(key) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-ext-embed",
+		children: [
+			view?.status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "ext-surface-status muted",
+				children: [
+					"Loading ",
+					view.label,
+					"…"
+				]
+			}),
+			view?.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtSurfaceError, {
+				label: view.label,
+				error: view.error,
+				onRetry: () => retryExtSurface(key, "embed")
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ext-surface-mount",
+				ref: mountRef
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/todo/review/ReadyToCheckGroup.tsx
+function SessChip({ session }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "rv-sess",
+		title: "Session " + session,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rv-sess-dot",
+			"aria-hidden": "true"
+		}), session]
+	});
+}
+function StatusChip({ card }) {
+	const s = cardStatus(card);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "rv-status rv-status-" + s.kind,
+		children: s.label
+	});
+}
+function ReadyToCheckList({ cards, selectedId, onSelect }) {
+	if (!cards.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "rv-rows",
+		role: "listbox",
+		"aria-label": "Ready to check",
+		children: cards.map((c) => {
+			const sel = c.id === selectedId;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+				role: "option",
+				"aria-selected": sel,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "rv-row" + (sel ? " selected" : ""),
+					title: (c.title || c.session) + " — " + cardStatus(c).label + ", " + filesLabel(c.diff?.files || 0),
+					onClick: () => onSelect(c.id),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rv-row-title",
+						children: c.title || c.session
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rv-dim rv-row-sess",
+						children: c.session
+					})]
+				})
+			}, c.id);
+		})
+	});
+}
+//#endregion
+//#region src/components/todo/review/CheckCardDetail.tsx
+function CheckCardDetail(p) {
+	const q = useReviewQuery();
+	const sessions = useInstances();
+	const card = (q.data || []).find((c) => c.id === p.id) || null;
+	if (!card) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rv-detail rv-empty",
+		children: q.isLoading ? "Loading…" : "This card is gone — it was checked, or its session closed."
+	});
+	const inst = (sessions.data || []).find((s) => s.title === card.session) || null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardView, {
+		card,
+		lane: inst?.lane?.target ?? null,
+		sessionLive: sessions.data ? !!inst : true,
+		onClose: p.onClose,
+		onOpenDiff: () => {
+			useUi.getState().openDiff(card.session);
+			p.onOpened?.();
+		},
+		onOpenSession: () => {
+			selectSession(card.session);
+			p.onOpened?.();
+		}
+	});
+}
+var isPicture = (link) => /\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(link);
+function CheckCardView(p) {
+	const { card } = p;
+	const [busy, setBusy] = (0, import_react.useState)("");
+	const [err, setErr] = (0, import_react.useState)("");
+	const [sending, setSending] = (0, import_react.useState)(!!p.initialSendBack);
+	const [note, setNote] = (0, import_react.useState)("");
+	const checking = checkInFlight(card);
+	const { proved, total } = proofCount(card.claims);
+	const run = async (what, fn, after) => {
+		setBusy(what);
+		setErr("");
+		try {
+			const r = await fn();
+			after?.(r);
+		} catch (e) {
+			setErr(e?.message || "That didn't work.");
+		} finally {
+			setBusy("");
+		}
+	};
+	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text), (r) => {
+		toast(verdictToast(v, card, r));
+		setSending(false);
+		p.onClose?.();
+	});
+	const check = () => run("check", () => postCheck(card.id), () => toast("An agent is checking “" + (card.title || card.session) + "”"));
+	const step = (i, s, result) => run("step" + i, () => postStep(card.id, i, s.result === result ? null : result));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rv-detail",
+		"aria-label": "Check card: " + (card.title || card.session),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "rv-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rv-head-top",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+								className: "rv-title",
+								children: card.title || card.session
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusChip, { card }),
+							p.onClose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "rv-x",
+								"aria-label": "Close",
+								title: "Close",
+								onClick: p.onClose,
+								children: "×"
+							}) : null
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rv-meta",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessChip, { session: card.session }),
+							card.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rv-branch",
+								title: card.ahead + " commit" + (card.ahead === 1 ? "" : "s") + " not on " + (card.base || "its base"),
+								children: [card.branch, card.base ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "rv-dim",
+									children: [" → ", card.base]
+								}) : null]
+							}) : null,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rv-stat",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "rv-add",
+										children: ["+", card.diff?.added || 0]
+									}),
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "rv-del",
+										children: "−" + (card.diff?.removed || 0)
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rv-dim",
+								children: filesLabel(card.diff?.files || 0)
+							}),
+							card.pr ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+								className: "rv-link",
+								href: card.pr.url,
+								target: "_blank",
+								rel: "noreferrer",
+								children: [
+									"PR #",
+									card.pr.number,
+									card.pr.state && card.pr.state !== "open" ? " · " + card.pr.state : ""
+								]
+							}) : null,
+							card.finished_at ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rv-dim",
+								children: ["finished ", relTime(card.finished_at)]
+							}) : null
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rv-head-acts",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: !p.sessionLive,
+							title: p.sessionLive ? "What this session changed" : "The session is closed",
+							onClick: p.onOpenDiff,
+							children: "Open diff"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: !p.sessionLive,
+							title: p.sessionLive ? "Go to the session" : "The session is closed",
+							onClick: p.onOpenSession,
+							children: "Open session"
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rv-body",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "rv-sec",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "What the agent says it did" }), card.claims.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "rv-says",
+							children: card.claims.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c.text }, i))
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "rv-dim",
+							children: "The agent didn't say."
+						})]
+					}),
+					card.claims.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "rv-sec",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", { children: ["Checked ", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "rv-dim",
+							children: [
+								"· ",
+								proved,
+								" of ",
+								total,
+								" claim",
+								total === 1 ? " has" : "s have",
+								" proof"
+							]
+						})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "rv-claims",
+							children: card.claims.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClaimRow, {
+								claim: c,
+								checking,
+								busy: busy === "check",
+								onCheck: check
+							}, i))
+						})]
+					}) : null,
+					card.steps.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "rv-sec",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "Check it yourself" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+							className: "rv-steps",
+							children: card.steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+								className: "rv-step" + (s.result ? " rv-step-" + s.result : ""),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rv-step-text",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: s.text }), s.expect ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rv-expect",
+										children: ["Expect: ", s.expect]
+									}) : null]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rv-step-acts",
+									role: "group",
+									"aria-label": "Step " + (i + 1),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "rv-btn rv-works" + (s.result === "works" ? " on" : ""),
+										"aria-pressed": s.result === "works",
+										disabled: busy === "step" + i,
+										onClick: () => void step(i, s, "works"),
+										children: "Works"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "rv-btn rv-doesnt" + (s.result === "doesnt" ? " on" : ""),
+										"aria-pressed": s.result === "doesnt",
+										disabled: busy === "step" + i,
+										onClick: () => void step(i, s, "doesnt"),
+										children: "Doesn't"
+									})]
+								})]
+							}, i))
+						})]
+					}) : null
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", {
+				className: "rv-verdict",
+				children: [err ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rv-err",
+					role: "alert",
+					children: err
+				}) : null, sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-sendback",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "rv-dim",
+							htmlFor: "rv-note-" + card.id,
+							children: [
+								"What should ",
+								card.session,
+								" fix? (failed claims and steps go along)"
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+							id: "rv-note-" + card.id,
+							rows: 3,
+							autoFocus: true,
+							value: note,
+							placeholder: sendBackDefault(card) || "e.g. the empty state still shows the old copy",
+							onChange: (e) => setNote(e.target.value),
+							onKeyDown: (e) => {
+								if (e.key === "Escape") {
+									e.stopPropagation();
+									setSending(false);
+								} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) verdict("send_back", note.trim() || sendBackDefault(card));
+							}
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "rv-acts",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "rv-btn",
+								disabled: !!busy,
+								onClick: () => setSending(false),
+								children: "Cancel"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "rv-btn rv-btn-warn",
+								disabled: !!busy,
+								onClick: () => void verdict("send_back", note.trim() || sendBackDefault(card)),
+								children: busy === "send_back" ? "Sending…" : "Send back"
+							})]
+						})
+					]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rv-note",
+					children: looksGoodNote(p.lane)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-acts",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: checking || !!busy,
+							onClick: () => void check(),
+							children: checking ? "Agent checking…" : "Have an agent check all"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "rv-grow" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: !!busy,
+							onClick: () => setSending(true),
+							children: "Send back…"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn rv-btn-primary",
+							disabled: !!busy,
+							onClick: () => void verdict("looks_good"),
+							children: busy === "looks_good" ? "Working…" : "✓ Looks good"
+						})
+					]
+				})] })]
+			})
+		]
+	});
+}
+function ClaimRow({ claim, checking, busy, onCheck }) {
+	const e = claim.evidence || { result: "none" };
+	const mark = e.result === "pass" ? "✓" : e.result === "fail" ? "✗" : "?";
+	const who = byLabel(e.by);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "rv-claim rv-claim-" + e.result,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rv-mark",
+			"aria-label": e.result === "none" ? "no proof" : e.result,
+			children: mark
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rv-claim-body",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rv-claim-text",
+					children: claim.text
+				}),
+				e.result === "none" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-claim-proof",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rv-dim",
+						children: "no proof — claim only"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "rv-btn rv-btn-sm",
+						disabled: checking || busy,
+						onClick: onCheck,
+						children: checking ? "Agent checking…" : "Have an agent check"
+					})]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-claim-proof",
+					children: [
+						e.how ? looksLikeCommand(e.how) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "rv-how",
+							children: e.how
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: e.how }) : null,
+						who ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rv-who",
+							children: who
+						}) : null,
+						e.at ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rv-dim",
+							children: relTime(e.at)
+						}) : null,
+						e.link ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							className: "rv-link",
+							href: e.link,
+							target: "_blank",
+							rel: "noreferrer",
+							children: isPicture(e.link) ? "picture" : "link"
+						}) : null
+					]
+				}),
+				e.output ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+					className: "rv-output",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "output" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: e.output })]
+				}) : null
+			]
+		})]
+	});
+}
+//#endregion
+//#region src/components/todo/CouldntDoView.tsx
+function modelLabel(it) {
+	if (it.model) return it.model;
+	return it.program ? `${it.program} · default model` : "";
+}
+function CouldntDoView({ onLeave }) {
+	const q = useCouldntDo();
+	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
+	const [pick, setPick] = (0, import_react.useState)(null);
+	const shown = items.find((i) => i.id === pick) ?? items[0] ?? null;
+	(0, import_react.useEffect)(() => {
+		if (pick && !items.some((i) => i.id === pick)) setPick(null);
+	}, [items, pick]);
+	const summary = reasonSummary(q.data?.counts);
+	const fixable = fixableNote(q.data?.counts);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-body cd-body",
+		id: "couldnt-do-view",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-list",
+			"aria-label": "Couldn’t do",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "todo-group cd-group",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						className: "todo-group-head mf-section-label",
+						children: ["Couldn’t do", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count",
+							children: items.length
+						})]
+					}),
+					summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-summary",
+						id: "couldnt-do-summary",
+						children: summary
+					}),
+					fixable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-fixable muted",
+						children: fixable
+					}),
+					q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-empty muted",
+						children: "Loading…"
+					}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "cd-empty muted",
+						children: ["Couldn’t load the list: ", errMsg(q.error)]
+					}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-empty muted",
+						id: "couldnt-do-empty",
+						children: "Nothing here. When an agent can’t finish a task, put it here from the session’s menu (Couldn’t do this…), or let it land here by itself when a worker reports it failed."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "cd-rows",
+						children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoRow, {
+							it,
+							selected: shown?.id === it.id,
+							onSelect: () => setPick(it.id)
+						}) }, it.id))
+					})
+				]
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-detail-pane",
+			"aria-live": "polite",
+			children: shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDetail, {
+				it: shown,
+				onLeave
+			}, shown.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-empty muted",
+				children: "Pick something on the left to see it here."
+			})
+		})]
+	});
+}
+function ReasonChip({ reason }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "cd-chip cd-chip-" + (reason || "unsorted"),
+		children: REASON_LABEL[reason]
+	});
+}
+function CouldntDoRow({ it, selected, onSelect }) {
+	const newer = newestNewer(it);
+	const model = modelLabel(it);
+	const tries = triesLabel(it.tries);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "cd-row" + (selected ? " selected" : ""),
+		"aria-pressed": selected,
+		onClick: onSelect,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "cd-row-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "cd-row-task",
+					children: firstLine$1(it.task)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReasonChip, { reason: it.reason })]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "cd-row-meta",
+				children: [
+					model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: model }),
+					tries ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tries }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "not tried again yet" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: relTime(it.created) })
+				]
+			}),
+			newer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "cd-newer",
+				children: ["A newer model is available: ", newer]
+			})
+		]
+	});
+}
+function CouldntDoDetail({ it, onLeave }) {
+	const [wrong, setWrong] = (0, import_react.useState)(it.what_went_wrong);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const newer = newestNewer(it);
+	const last = it.tries[it.tries.length - 1];
+	const act = async (what, fn) => {
+		setBusy(true);
+		try {
+			await fn();
+		} catch (err) {
+			toast(`${what}: ${errMsg(err)}`, { duration: 6e3 });
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-detail cd-detail",
+		id: "couldnt-do-detail",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-kind",
+				children: [
+					"Couldn’t do · ",
+					it.source === "report" ? "a worker reported it failed" : "added by you",
+					it.session ? ` · ${displayName(it.session)}` : ""
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "todo-detail-title cd-task",
+				children: it.task
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "cd-reason-pick",
+				role: "radiogroup",
+				"aria-label": "Why it wasn’t done",
+				children: REASONS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": it.reason === r,
+					className: "cd-chip cd-chip-" + r + (it.reason === r ? " on" : ""),
+					disabled: busy,
+					onClick: () => void act("Couldn’t sort it", () => patchItem(it.id, { reason: it.reason === r ? "" : r })),
+					children: REASON_LABEL[r]
+				}, r))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "todo-detail-label cd-wrong-label",
+				children: ["What went wrong", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					className: "cd-wrong",
+					rows: 6,
+					value: wrong,
+					onChange: (e) => setWrong(e.target.value),
+					onBlur: () => {
+						if (wrong.trim() !== it.what_went_wrong.trim()) act("Couldn’t save it", () => patchItem(it.id, { what_went_wrong: wrong }));
+					}
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "cd-facts muted",
+				children: [
+					modelLabel(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Ran on ", modelLabel(it)] }),
+					it.repo && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						title: it.repo,
+						children: ["in ", it.repo.split(/[\\/]/).filter(Boolean).pop()]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["added ", relTime(it.created)] })
+				]
+			}),
+			newer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "cd-newer",
+				children: [
+					"A newer model is available: ",
+					newer,
+					". Try again starts on it."
+				]
+			}),
+			it.tries.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "cd-tries",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-detail-label",
+					children: "Tries"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: it.tries.slice().reverse().map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+					displayName(t.session),
+					" · ",
+					t.model || "default model",
+					" · ",
+					outcomeWord(t.outcome),
+					" · ",
+					relTime(t.ts)
+				] }, i)) })]
+			}),
+			last?.outcome === "done" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "cd-last-done",
+				children: "The last try reported done. If its work holds up, mark this done."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-acts",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary",
+						disabled: busy,
+						title: "Opens New with the task, what went wrong last time, and a request to say first how the result will be checked",
+						onClick: () => {
+							onLeave();
+							tryAgain(it);
+						},
+						children: "Try again…"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: busy,
+						onClick: () => void act("Couldn’t mark it done", () => markDone(it.id)),
+						children: "Mark done"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: busy,
+						title: "Takes it off the list",
+						onClick: () => void act("Couldn’t remove it", () => dropItem(it.id)),
+						children: "Remove from the list"
+					})
+				]
+			})
+		]
+	});
+}
+function firstLine$1(s) {
+	const line = s.split("\n").find((l) => l.trim()) || s;
+	return line.length > 140 ? line.slice(0, 139) + "…" : line;
+}
+function outcomeWord(o) {
+	if (o === "done") return "reported done";
+	if (o === "failed") return "failed";
+	if (o === "blocked") return "blocked";
+	return "started";
+}
+//#endregion
+//#region src/components/tidy/TidyView.tsx
+var TIDY_INTRO = "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
+function TidyView({ onLeave }) {
+	const q = useLeftovers();
+	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
+	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
+	const [keepBranch, setKeepBranch] = (0, import_react.useState)(false);
+	const [sel, setSel] = (0, import_react.useState)(/* @__PURE__ */ new Set());
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [result, setResult] = (0, import_react.useState)("");
+	const seeded = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		if (seeded.current || !q.data) return;
+		seeded.current = true;
+		setSel(selectAllSafe(items, false));
+	}, [q.data, items]);
+	const sending = toClose(items, sel);
+	const tally = tallyLine(items);
+	const onKeepBranch = (on) => {
+		setKeepBranch(on);
+		setSel((prev) => {
+			const next = new Set(prev);
+			for (const it of items) if (it.action === "close_keep_branch") on ? next.add(it.title) : next.delete(it.title);
+			return next;
+		});
+	};
+	const doClose = async () => {
+		if (!sending.length || busy) return;
+		setBusy(true);
+		setResult("");
+		try {
+			const r = await closeLeftovers(sending);
+			setResult(resultLine(r));
+			setSel((prev) => {
+				const next = new Set(prev);
+				for (const c of r.closed) next.delete(c.title);
+				return next;
+			});
+		} catch (err) {
+			setResult("Couldn’t close: " + errMsg(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const open = (title) => {
+		openSession$1(title);
+		onLeave();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tidy-body",
+		id: "tidy-view",
+		children: [
+			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-intro muted",
+					children: TIDY_INTRO
+				}), tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-tally",
+					id: "tidy-tally",
+					children: tally
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tidy-list",
+				"aria-label": "Left over sessions",
+				children: q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-empty muted",
+					children: "Loading…"
+				}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "tidy-empty muted",
+					children: ["Couldn’t load the list: ", errMsg(q.error)]
+				}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-empty muted",
+					id: "tidy-empty",
+					children: "Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops."
+				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "tidy-group" + (g.gone ? " is-gone" : ""),
+					"aria-label": groupLabel(g),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
+						className: "tidy-group-head",
+						children: [g.parent ? g.gone ? g.parent : displayName(g.parent) : "", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "muted",
+							children: [
+								g.gone ? " · parent gone" : g.parent ? "" : "No parent",
+								" · ",
+								g.items.length
+							]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "tidy-rows",
+						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyRow, {
+							it,
+							ticked: sel.has(it.title),
+							onTick: () => setSel((s) => toggle(s, it)),
+							onOpen: () => open(it.title)
+						}) }, it.title))
+					})]
+				}, (g.gone ? "gone:" : "live:") + g.parent))
+			}),
+			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-foot",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "tidy-select-safe",
+						title: "Tick every row with nothing to lose",
+						onClick: () => setSel(selectAllSafe(items, keepBranch)),
+						children: "Select all safe"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "tidy-keep",
+						title: "Also close sessions whose commits are not merged — their branch stays in git",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: keepBranch,
+							onChange: (e) => onKeepBranch(e.target.checked)
+						}), "Include unmerged work (keep branch)"]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tidy-result muted",
+						id: "tidy-result",
+						"aria-live": "polite",
+						children: result
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary",
+						id: "tidy-close",
+						disabled: !sending.length || busy,
+						onClick: doClose,
+						children: busy ? "Closing…" : closeLabel(sending.length)
+					})
+				]
+			})
+		]
+	});
+}
+function TidyRow({ it, ticked, onTick, onOpen }) {
+	const can = tickable(it);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : ""),
+		"data-leftover": it.title,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				className: "tidy-tick",
+				checked: can && ticked,
+				disabled: !can,
+				title: can ? ACTION_LABEL[it.action] : "Never closed from here — open it",
+				"aria-label": (can ? "Close " : "Can’t close ") + displayName(it.title),
+				onChange: onTick
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-main",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "tidy-top",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tidy-title",
+								children: displayName(it.title)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tidy-chip tidy-chip-" + it.kind,
+								children: KIND_LABEL[it.kind]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "tidy-age muted",
+								title: it.asleep ? "Asleep" : "Idle",
+								children: ["quiet ", ageText$1(it.age_s)]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "tidy-reason",
+						children: it.reason
+					}),
+					(it.branch || it.report) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "tidy-meta muted",
+						children: [it.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "tidy-branch",
+							children: it.branch
+						}), it.report && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "tidy-report",
+							children: [
+								" ",
+								"· reported ",
+								it.report.status,
+								it.report.summary ? ": " + it.report.summary : ""
+							]
+						})]
+					}),
+					it.kind === "job" && it.jobs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "tidy-jobs",
+						children: it.jobs.map((j) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "muted",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: (j.command.split("\n")[0] || "").slice(0, 100) }),
+								j.state ? ` · ${j.state}` : "",
+								j.age_s != null ? ` · started ${ageText$1(j.age_s)} ago` : ""
+							]
+						}, j.id || j.command))
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "tidy-action tidy-action-" + it.action,
+					children: ACTION_LABEL[it.action]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "tidy-open",
+					onClick: onOpen,
+					title: "Open " + displayName(it.title),
+					children: "Open"
+				})]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/todo/TodoDialog.tsx
+function pickForTarget(rows, cards, target) {
+	const at = startIndex([...rows.map((r) => ({
+		key: r.key,
+		title: r.title || "",
+		row: r
+	})), ...cards.map((c) => ({
+		key: checkKey(c.id),
+		title: c.session || ""
+	}))], target);
+	if (at < 0) return null;
+	return at < rows.length ? {
+		group: "blocking",
+		key: rows[at].key
+	} : {
+		group: "ready",
+		id: cards[at - rows.length].id
+	};
+}
+function settlePick(pick, rows, cards) {
+	if (pick?.group === "blocking" && rows.some((r) => r.key === pick.key)) return pick;
+	if (pick?.group === "ready" && cards.some((c) => c.id === pick.id)) return pick;
+	if (pick?.group === "yours") return pick;
+	if (rows.length) return {
+		group: "blocking",
+		key: rows[0].key
+	};
+	if (cards.length) return {
+		group: "ready",
+		id: cards[0].id
+	};
+	return null;
+}
+var LEFT_OVER = "Left over";
+var COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
+function focusAddBox(root) {
+	setTimeout(() => {
+		const box = document.querySelector(root + " .mfx-todo-add input");
+		box?.scrollIntoView({ block: "nearest" });
+		box?.focus();
+	}, 30);
+}
+function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords }) {
+	const all = useWaiting();
+	const list = given || all;
+	const rows = parts.needs ? list.needs : NO_ROWS;
+	const cards = parts.check ? list.checks : NO_CARDS;
+	const hist = listTab === "history";
+	const [flash, setFlash] = (0, import_react.useState)(null);
+	const [pick, setPick] = (0, import_react.useState)(() => pickForTarget(rows, cards, target));
+	const shown = (0, import_react.useMemo)(() => hist ? settlePick(pick, [], []) : settlePick(pick, rows, cards), [
+		hist,
+		pick,
+		rows,
+		cards
+	]);
+	const [listHost, setListHost] = (0, import_react.useState)(null);
+	const [listCtl, setListCtl] = (0, import_react.useState)(null);
+	const onListPick = (0, import_react.useCallback)((id) => {
+		setPick((p) => id ? {
+			group: "yours",
+			id
+		} : p?.group === "yours" ? null : p);
+	}, []);
+	const pickHere = (next) => {
+		setPick(next);
+		listCtl?.pick?.(null);
+	};
+	const nothingShown = shown === null;
+	const autoFirst = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		if (!parts.yours || !nothingShown || hist || !listCtl?.pick) {
+			autoFirst.current = false;
+			return;
+		}
+		if (autoFirst.current) return;
+		autoFirst.current = true;
+		listCtl.pick("first");
+	}, [
+		parts.yours,
+		nothingShown,
+		hist,
+		listCtl
+	]);
+	(0, import_react.useEffect)(() => {
+		const hit = pickForTarget(rows, cards, target);
+		if (!hit) return;
+		setPick(hit);
+		const k = hit.group === "blocking" ? hit.key : hit.group === "ready" ? checkKey(hit.id) : "";
+		setFlash(k);
+		const t = setTimeout(() => setFlash(null), 1600);
+		return () => clearTimeout(t);
+	}, [target, nonce]);
+	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
+	const empty = rows.length === 0 && cards.length === 0;
+	const at = selRow ? rows.indexOf(selRow) : -1;
+	const lead = selRow ? focusLead(at, rows.length) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-body",
+		"data-layout": "list",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-list",
+			"aria-label": parts.needs ? "What waits on you" : YOUR_LIST,
+			children: [
+				parts.needs && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+					className: "todo-group todo-blocking",
+					id: "todo-group-blocking",
+					"aria-label": "Needs you",
+					children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
+						it: r,
+						selected: shown?.group === "blocking" && shown.key === r.key,
+						flashing: flash === r.key,
+						onSelect: () => pickHere({
+							group: "blocking",
+							key: r.key
+						}),
+						leave
+					}, r.key))
+				}),
+				parts.check && cards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "todo-group",
+					id: "todo-group-ready",
+					"aria-labelledby": "todo-group-ready-h",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						className: "todo-group-head mf-section-label",
+						id: "todo-group-ready-h",
+						children: ["Ready to check", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count is-quiet",
+							children: cards.length
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckList, {
+						cards,
+						selectedId: shown?.group === "ready" ? shown.id : null,
+						onSelect: (id) => pickHere({
+							group: "ready",
+							id
+						})
+					})]
+				}),
+				parts.needs && !parts.yours && empty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "todo-detail-empty muted",
+					id: "todo-list-empty",
+					children: emptyWords || "Nothing needs you and nothing is waiting to be checked."
+				}),
+				parts.yours && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+					className: "todo-group todo-yours",
+					id: "todo-group-yours",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
+						tab: listTab,
+						onClose: leave,
+						pane: {
+							host: listHost,
+							onPick: onListPick,
+							onControls: setListCtl
+						},
+						calm: true
+					})
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-detail-pane",
+			"aria-live": "polite",
+			children: [
+				lead && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "todo-focus-lead",
+					id: "todo-focus-lead",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-focus-label",
+						children: lead.label
+					}), lead.of && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: lead.of
+					})]
+				}),
+				selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
+					it: selRow,
+					leave
+				}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
+					id: shown.id,
+					onClose: () => setPick(null)
+				}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-detail-empty muted",
+					id: "todo-detail-empty",
+					children: empty && !hist && parts.needs ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
+				}),
+				parts.yours && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-ext-detail",
+					id: "todo-ext-detail",
+					ref: setListHost,
+					hidden: shown?.group !== "yours"
+				})
+			]
+		})]
+	});
+}
+var NO_ROWS = [];
+var NO_CARDS = [];
+function useListTabs() {
+	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
+	const extOn = extensionEnabled(TODO_EXT_ID);
+	const open = todoTally(0, useTodoBadge()).open;
+	const couldntCount = useCouldntDo().data?.open ?? 0;
+	const leftoverCount = useLeftovers().data?.count ?? 0;
+	return [
+		{
+			key: "todo",
+			label: YOUR_LIST,
+			count: open,
+			id: "todo-yours-tab",
+			disabled: !extOn,
+			title: extOn ? "Your own to-dos and notes, and the ones agents asked of you" : "Your list is the To-do extension's — it is turned off"
+		},
+		{
+			key: "couldnt",
+			label: "Couldn’t do",
+			count: couldntCount,
+			id: "todo-couldnt",
+			title: COULDNT_DO_INTRO
+		},
+		{
+			key: "leftovers",
+			label: LEFT_OVER,
+			count: leftoverCount,
+			id: "todo-leftovers",
+			title: TIDY_INTRO
+		},
+		{
+			key: "history",
+			label: "History",
+			id: "todo-history",
+			disabled: !extOn,
+			title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"
+		}
+	];
+}
+function ListView({ view, leave }) {
+	if (view === "couldnt") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: leave });
+	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: leave });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
+		parts: { yours: true },
+		listTab: view === "history" ? "history" : "todo",
+		leave
+	});
+}
+function AddDoor({ onAdd, id = "todo-add-door" }) {
+	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
+	const extOn = extensionEnabled(TODO_EXT_ID);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("secondary", "md") + " todo-add-door",
+		id,
+		disabled: !extOn,
+		title: extOn ? "Add a to-do or a note for later — it goes on your list" : "Your list is the To-do extension's — it is turned off",
+		onClick: onAdd,
+		children: "+ Add"
+	});
+}
+//#endregion
+//#region src/lib/deckMode.ts
+var DECK_MODE_KEY = "mf_decisions_mode";
+var OLD_TODO_LAYOUT_KEY = "mf_todo_layout";
+var DEFAULT_DECK_MODE = "list";
+function deckMode(kv = safeStorage()) {
+	try {
+		const v = kv?.getItem(DECK_MODE_KEY);
+		if (v === "cards" || v === "list") return v;
+		if (kv?.getItem(OLD_TODO_LAYOUT_KEY) === "focus") return "cards";
+		return DEFAULT_DECK_MODE;
+	} catch {
+		return DEFAULT_DECK_MODE;
+	}
+}
+function setDeckMode(v, kv = safeStorage()) {
+	try {
+		kv?.setItem(DECK_MODE_KEY, v);
+		kv?.removeItem(OLD_TODO_LAYOUT_KEY);
+	} catch {}
+}
+function safeStorage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+var DECK_MODE_WORDS = {
+	cards: {
+		label: "One at a time",
+		title: "One card at a time: approve, reject, steer or later (→ ← ↑ ↓) — the session you were on first"
+	},
+	list: {
+		label: "List",
+		title: "Everything waiting on one screen, most urgent first: one button a row, the picked one whole on the right"
+	}
+};
+//#endregion
 //#region src/components/decisions/DecisionsView.tsx
 var UNDO_MS = 4e3;
 var DONE_HIDE_MS = 2e4;
@@ -173228,9 +175216,43 @@ function useDeckSources(gone) {
 		sigs
 	};
 }
-function DecisionsView() {
+var START_WINDOW_MS = 4e3;
+function Deck({ frame, start, nonce, scope, windowed }) {
 	const [gone, setGone] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
-	const { cards, instances, dialogs, read, sigs } = useDeckSources(gone);
+	const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
+	const cards = (0, import_react.useMemo)(() => {
+		if (!scope) return allCards;
+		const byTitle = new Map(instances.map((i) => [i.title, i]));
+		return allCards.filter((c) => inScope(c.title, scope, byTitle));
+	}, [
+		allCards,
+		scope,
+		instances
+	]);
+	const [startKey, setStartKey] = (0, import_react.useState)("");
+	const asked = (0, import_react.useRef)({
+		target: start,
+		at: Date.now()
+	});
+	(0, import_react.useEffect)(() => {
+		asked.current = {
+			target: start,
+			at: Date.now()
+		};
+		setStartKey("");
+	}, [start, nonce]);
+	(0, import_react.useEffect)(() => {
+		const a = asked.current;
+		if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
+		const hit = cardFor(cards, a.target);
+		if (hit) {
+			setStartKey(hit.key);
+			asked.current = {
+				target: "",
+				at: 0
+			};
+		}
+	}, [cards, nonce]);
 	const [dismissed, setDismissed] = (0, import_react.useState)(loadDismissed);
 	const [decided, setDecided] = (0, import_react.useState)([]);
 	const [reviving, setReviving] = (0, import_react.useState)([]);
@@ -173246,10 +175268,11 @@ function DecisionsView() {
 	const pending = (0, import_react.useRef)(null);
 	const undoStack = (0, import_react.useRef)([]);
 	const doneSet = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...done.keys(), ...dismissed]), [done, dismissed]);
-	const deck = (0, import_react.useMemo)(() => deckOrder(cards, later, doneSet), [
+	const deck = (0, import_react.useMemo)(() => deckOrder(cards, later, doneSet, startKey), [
 		cards,
 		later,
-		doneSet
+		doneSet,
+		startKey
 	]);
 	const top = deck[0] || null;
 	const topKey = top?.key || "";
@@ -173455,7 +175478,7 @@ function DecisionsView() {
 	const openCard = (card) => {
 		if (!card.title) return toast("This one is about a whole team run — open it from the bell");
 		openSession(card.title, card.kind === "plan" ? "map" : void 0);
-		setView("grid");
+		if (!windowed) setView("grid");
 	};
 	const run = (0, import_react.useCallback)((c) => {
 		if (c.cmd === "undo") return void undo();
@@ -173520,91 +175543,275 @@ function DecisionsView() {
 		done: false
 	}))], [decided, deck]);
 	const doneN = strip.filter((x) => x.done).length;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
+	return frame(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "dc-count",
+		"aria-live": "polite",
+		children: left ? progressWords(doneN, left) : leftWords(0)
+	}), top && !narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "dc-keys",
+		"aria-hidden": "true",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "←" }),
+			" reject ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "→" }),
+			" approve ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↑" }),
+			" steer ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↓" }),
+			" later ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Z" }),
+			" undo"
+		]
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [strip.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressStrip, {
+		items: strip,
+		current: top?.key || ""
+	}), top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "dc-stage",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-stack" + (exit ? " dc-advancing" : ""),
+				children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dc-ghost dc-ghost-" + (i + 1),
+					"data-tone": c.chip.tone,
+					"data-family": FAMILY_OF[c.kind],
+					"aria-hidden": "true"
+				}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
+					card: top,
+					instances,
+					now,
+					exit: exit && exit.key === top.key ? exit.dir : null,
+					shake,
+					details,
+					onDetails: () => setDetails((v) => !v),
+					steering,
+					steerText,
+					onSteerText: setSteerText,
+					onSteerClose: () => setSteering(false),
+					onSteerSend: () => {
+						const t = steerText.trim();
+						if (!t) return;
+						decide(top, "steer", t, "up");
+					},
+					onReply: (t) => decide(top, "steer", t, "up"),
+					onCommand: run,
+					onOpen: () => openCard(top)
+				}, top.key)]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }),
+			deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-next",
+				title: "The next card",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+					family: FAMILY_OF[deck[1].kind],
+					size: 13
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-next-text",
+					children: [
+						"Next: ",
+						deck[1].title ? windowName(deck[1].title) + " — " : "",
+						deck[1].want
+					]
+				})]
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })] })] }));
+}
+var WAITING_TAB = "waiting";
+function openTab(tab) {
+	return tab || WAITING_TAB;
+}
+function DecisionsView({ windowed = false }) {
+	const narrow = useUi((s) => s.narrow);
+	const [mode, setModeState] = (0, import_react.useState)(() => deckMode());
+	const chooseMode = (m) => {
+		setDeckMode(m);
+		setModeState(m);
+	};
+	const deckStart = useUi((s) => s.deckStart);
+	const scope = useUi((s) => s.deckScope);
+	const focused = useUi((s) => s.focused);
+	const [req, setReq] = (0, import_react.useState)(() => ({
+		target: deckStart ? deckStart.target : useUi.getState().focused || "",
+		n: 0
+	}));
+	const seenFocus = (0, import_react.useRef)(focused);
+	(0, import_react.useEffect)(() => {
+		if (deckStart) setReq((r) => ({
+			target: deckStart.target,
+			n: r.n + 1
+		}));
+	}, [deckStart]);
+	(0, import_react.useEffect)(() => {
+		if (focused === seenFocus.current) return;
+		seenFocus.current = focused;
+		if (focused) setReq((r) => ({
+			target: focused,
+			n: r.n + 1
+		}));
+	}, [focused]);
+	const start = req.target;
+	const nonce = req.n;
+	const [tab, setTab] = (0, import_react.useState)(() => openTab(deckStart?.tab));
+	(0, import_react.useEffect)(() => {
+		if (deckStart) setTab(openTab(deckStart.tab));
+	}, [deckStart]);
+	const list = useScopedWaiting(scope);
+	const all = useWaiting();
+	(0, import_react.useEffect)(() => {
+		if (scope && start && startIndex(list.items, start) < 0 && startIndex(all.items, start) >= 0) useUi.getState().setDeckScope(null);
+	}, [nonce]);
+	const leave = windowed ? () => {} : () => setView("grid");
+	const listTabs = useListTabs();
+	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
+	const extOn = extensionEnabled(TODO_EXT_ID);
+	const menuRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const away = (e) => {
+			const m = menuRef.current;
+			if (m?.open && !m.contains(e.target)) m.open = false;
+		};
+		document.addEventListener("pointerdown", away, true);
+		return () => document.removeEventListener("pointerdown", away, true);
+	}, []);
+	const closeMenu = () => {
+		if (menuRef.current) menuRef.current.open = false;
+	};
+	const addToList = () => {
+		setTab("todo");
+		focusAddBox("#decisions-view");
+	};
+	const modeToggle = tab === WAITING_TAB && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "dc-mode",
+		role: "group",
+		"aria-label": "Show",
+		id: "dc-mode",
+		children: ["cards", "list"].map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: "dc-mode-" + m,
+			className: "dc-mode-btn" + (mode === m ? " active" : ""),
+			"aria-pressed": mode === m,
+			title: DECK_MODE_WORDS[m].title,
+			onClick: () => chooseMode(m),
+			children: DECK_MODE_WORDS[m].label
+		}, m))
+	});
+	const menu = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "todo-menu dc-menu",
+		id: "dc-menu",
+		ref: menuRef,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+			className: btnClass("ghost", "md"),
+			title: "More",
+			"aria-label": "More Decisions options",
+			children: "⋯"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-menu-pop",
+			role: "group",
+			"aria-label": "More Decisions options",
+			children: [!windowed && viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				id: "dc-popout",
+				className: btnClass("secondary", "md"),
+				title: "Open Decisions in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
+				onClick: () => popOutView("todo"),
+				...viewTearProps("todo"),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"aria-hidden": "true",
+					children: "⧉ "
+				}), "New window"]
+			}), !windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "dc-pin",
+				className: btnClass("secondary", "md"),
+				disabled: !extOn,
+				title: extOn ? "Open your list as a pane in Terminals from now on (the pane’s “Open in Decisions” brings it back here)" : "The pane is the To-do extension's — it is turned off",
+				onClick: () => {
+					closeMenu();
+					pinTodoAsPane();
+				},
+				children: "Pin your list as a pane"
+			})]
+		})]
+	});
+	const tabs = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
+		tabs: [{
+			key: WAITING_TAB,
+			label: "Needs you",
+			count: list.count,
+			tone: "attention",
+			id: "dc-tab-waiting",
+			title: "Agents stopped until you act, and finished work to check"
+		}, ...listTabs],
+		value: tab,
+		onChange: (k) => setTab(k),
+		label: "Decisions views",
+		idPrefix: "dc",
+		id: "dc-tabs"
+	});
+	const scopeLine = scope && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "dc-scope",
+		id: "dc-scope",
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+			scopeWords(scope),
+			" — ",
+			all.count - list.count > 0 ? all.count - list.count + " more need you elsewhere" : "nothing else needs you"
+		] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "linklike",
+			id: "dc-scope-all",
+			onClick: () => useUi.getState().setDeckScope(null),
+			children: "Show all"
+		})]
+	});
+	const frame = (meta, hint, body) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
 		id: "decisions-view",
-		className: "dc-view" + (narrow ? " dc-narrow" : ""),
+		className: "dc-view" + (narrow ? " dc-narrow" : "") + (tab !== WAITING_TAB || mode === "list" ? " dc-has-board" : ""),
 		"aria-label": "Decisions",
+		"data-mode": mode,
+		"data-tab": tab,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
 				className: "dc-head",
 				title: "Decisions",
-				meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dc-count",
-					"aria-live": "polite",
-					children: left ? progressWords(doneN, left) : leftWords(0)
+				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
+					id: "dc-help",
+					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."
 				}),
-				actions: top && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "dc-keys",
-					"aria-hidden": "true",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "←" }),
-						" reject ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "→" }),
-						" approve ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↑" }),
-						" steer ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↓" }),
-						" later ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Z" }),
-						" undo"
-					]
-				})
+				meta,
+				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					hint,
+					modeToggle,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddDoor, { onAdd: addToList }),
+					menu
+				] })
 			}),
-			strip.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressStrip, {
-				items: strip,
-				current: top?.key || ""
-			}),
-			top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-stage",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "dc-stack" + (exit ? " dc-advancing" : ""),
-						children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "dc-ghost dc-ghost-" + (i + 1),
-							"data-tone": c.chip.tone,
-							"data-family": FAMILY_OF[c.kind],
-							"aria-hidden": "true"
-						}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
-							card: top,
-							instances,
-							now,
-							exit: exit && exit.key === top.key ? exit.dir : null,
-							shake,
-							details,
-							onDetails: () => setDetails((v) => !v),
-							steering,
-							steerText,
-							onSteerText: setSteerText,
-							onSteerClose: () => setSteering(false),
-							onSteerSend: () => {
-								const t = steerText.trim();
-								if (!t) return;
-								decide(top, "steer", t, "up");
-							},
-							onReply: (t) => decide(top, "steer", t, "up"),
-							onCommand: run,
-							onOpen: () => openCard(top)
-						}, top.key)]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }),
-					deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "dc-next",
-						title: "The next card",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
-							family: FAMILY_OF[deck[1].kind],
-							size: 13
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "dc-next-text",
-							children: [
-								"Next: ",
-								deck[1].title ? windowName(deck[1].title) + " — " : "",
-								deck[1].want
-							]
-						})]
-					})
-				]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })] })
+			tabs,
+			scopeLine,
+			body
 		]
+	});
+	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
+		view: tab,
+		leave
+	}));
+	if (mode === "list") return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
+		parts: {
+			needs: true,
+			check: true
+		},
+		list,
+		target: start,
+		nonce,
+		leave,
+		emptyWords: scope ? "Nothing here needs you." : void 0
+	}));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Deck, {
+		frame,
+		start,
+		nonce,
+		scope,
+		windowed
 	});
 }
 function ProgressStrip({ items, current }) {
@@ -175051,7 +177258,7 @@ function dayLabel(ts, now = Date.now() / 1e3) {
 		month: "short"
 	});
 }
-function firstLine$1(it) {
+function firstLine(it) {
 	return ((it.preview || "").split("\n").find((x) => x.trim()) || "").trim() || it.name;
 }
 function HubPanel() {
@@ -175952,7 +178159,7 @@ function HubCard(props) {
 		setMenu(false);
 		useThen([item], (here) => fn(here[0]));
 	};
-	const title = item.kind === "text" ? firstLine$1(item) : item.name;
+	const title = item.kind === "text" ? firstLine(item) : item.name;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 		className: "hub-card" + (item.pinned ? " is-pinned" : "") + (compact ? " is-compact" : "") + (checked ? " is-selected" : "") + (rem ? " is-remote" : ""),
 		draggable: !editing,
@@ -177453,2015 +179660,6 @@ function AskHelp() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [typeof document === "undefined" ? box : (0, import_react_dom.createPortal)(box, document.body), coachLayer] });
 }
 //#endregion
-//#region src/components/todo/todoWords.ts
-function isQuestion(r, inst, dialog) {
-	if (r.attn?.question !== void 0) return true;
-	if (dialog?.kind === "select" || dialog?.kind === "question") return true;
-	return inst?.asking?.kind === "question";
-}
-function rowChip(r, inst, dialog) {
-	if (r.kind === "halted") return {
-		label: STATE_WORDS.halted.label,
-		tone: "failed"
-	};
-	if (r.kind === "asking") return {
-		label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label,
-		tone: "attention"
-	};
-	if (r.kind === "wait_for_me" && (r.waiting ? r.waiting.kind === FLIGHT_PAUSED : inst?.flight?.state === "paused")) return {
-		label: STATE_WORDS.paused.label,
-		tone: "attention"
-	};
-	return {
-		label: STATE_WORDS.your_step.label,
-		tone: "attention"
-	};
-}
-function rowPurpose(r, inst) {
-	const p = String(inst?.purpose || inst?.task_headline || "").trim();
-	if (p) return p;
-	if (r.flight) return r.flight.subject?.title || r.flight.plan_name || "";
-	if (r.behaviors) return r.behaviors.title || "";
-	return String(r.waiting?.text || "").trim();
-}
-function rowAsk(r, inst, dialog) {
-	if (r.kind === "asking") {
-		const code = String(dialog?.command || "").trim();
-		const q = String(dialog?.question || "").trim();
-		if (code || q) return {
-			code,
-			text: q
-		};
-		if (r.attn?.question !== void 0) return {
-			code: "",
-			text: String(r.attn.question || "").trim()
-		};
-		return {
-			code: "",
-			text: String(inst?.asking?.text || "").trim()
-		};
-	}
-	if (r.plan) return {
-		code: "",
-		text: r.plan + " planned file" + (r.plan === 1 ? "" : "s") + " — review the plan and press Go"
-	};
-	const w = r.waiting;
-	const step = String(w?.flight?.step_title || "").trim();
-	if (r.kind === "halted") {
-		const why = String(w?.reason || "").trim();
-		if (why && !/^halted\b/i.test(why)) return {
-			code: "",
-			text: (step ? step + ": " : "") + why
-		};
-		return {
-			code: "",
-			text: step ? "At " + step : ""
-		};
-	}
-	if (r.kind === "wait_for_me") {
-		if (w?.kind === FLIGHT_PAUSED) return {
-			code: "",
-			text: step ? "Before " + step : "At its halt point"
-		};
-		return {
-			code: "",
-			text: step
-		};
-	}
-	return {
-		code: "",
-		text: String(w?.reason || w?.text || "").trim()
-	};
-}
-//#endregion
-//#region src/components/todo/TodoRow.tsx
-function useRowInstance(it) {
-	const { data: instances = [] } = useInstances();
-	return it.title ? instances.find((i) => i.title === it.title) : void 0;
-}
-function useRowPrompt(it, inst) {
-	const prompt = it.kind === "asking" && it.attn?.question === void 0 && inst?.asking?.kind !== "question";
-	return useAnswerStrip(it.title, prompt && !!it.title, { activity: inst?.activity || "" });
-}
-function pressable(d) {
-	return !!d && d.parsed && d.options.length > 0 && !(isSelect(d) && (d.multi || selectStage(d) === "review"));
-}
-function PromptChoices({ state, pick, wide }) {
-	const d = state.dialog;
-	const size = wide ? "md" : "sm";
-	if (!pressable(d)) return null;
-	const busy = state.phase === "sending" || state.phase === "answered";
-	const prim = primaryIndex(d.options);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		d.options.map((o, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			type: "button",
-			className: btnClass(i === prim ? "primary" : "secondary", size) + " todo-choice" + (state.picked === o.key ? " picked" : ""),
-			"data-key": o.key,
-			"data-kind": o.kind,
-			disabled: busy,
-			title: "Press " + o.key + ": " + o.label,
-			onClick: () => void pick(o.key),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "todo-choice-key",
-				children: o.key
-			}), wide ? fullLabel(o) : optionLabel(o, "bell", d)]
-		}, o.key)),
-		state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "todo-choice-state muted",
-			children: "Sending…"
-		}),
-		state.phase === "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "todo-choice-state muted",
-			children: "Answered"
-		})
-	] });
-}
-function fullLabel(o) {
-	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim() || optionLabel(o, "thread");
-	return o.kind === "no" && !words.endsWith("…") ? words + "…" : words;
-}
-function rowKey(e) {
-	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
-	e.preventDefault();
-	e.currentTarget.click();
-}
-function TodoRow({ it, onSelect, leave, selected, flashing }) {
-	const [more, setMore] = (0, import_react.useState)(false);
-	const inst = useRowInstance(it);
-	useUi((s) => s.aliases);
-	const strip = useRowPrompt(it, inst);
-	const d = strip.state.dialog;
-	const chip = rowChip(it, inst, d);
-	const ask = rowAsk(it, inst, d);
-	const name = blockingName(it);
-	const device = inst?.device ? String(inst.device) : "";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-row" + (selected ? " is-selected" : "") + (flashing ? " flash" : ""),
-		role: "button",
-		tabIndex: 0,
-		onKeyDown: rowKey,
-		onClick: onSelect,
-		"aria-current": selected ? "true" : void 0,
-		"data-needs": it.key,
-		"data-kind": it.kind,
-		"data-attn": it.title || void 0,
-		"data-run": it.waiting?.run?.id || void 0,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-row-top",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-row-name",
-						children: name
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-						label: chip.label,
-						tone: chip.tone,
-						title: ask.text || void 0,
-						className: "todo-chip"
-					}),
-					device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-row-device muted",
-						title: "Runs on " + device,
-						children: device
-					})
-				]
-			}),
-			(ask.code || ask.text) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-row-ask",
-				title: [ask.code, ask.text].filter(Boolean).join(" — "),
-				children: [
-					ask.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ask.code }),
-					ask.code && ask.text ? " — " : "",
-					ask.text
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-row-acts" + (more ? " is-open" : ""),
-				onClick: (e) => e.stopPropagation(),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowActions, {
-					it,
-					inst,
-					strip,
-					leave
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("secondary", "sm") + " todo-more",
-					"aria-expanded": more,
-					"aria-label": more ? "Fewer actions" : "More actions",
-					title: more ? "Fewer actions" : "More actions: the other choices, Skip, Open",
-					onClick: () => setMore((m) => !m),
-					children: more ? "‹" : "⋯"
-				})]
-			})
-		]
-	});
-}
-function RowActions({ it, inst, strip, leave }) {
-	const openBtn = (lead) => inst ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: btnClass(lead ? "primary" : "secondary", "sm") + " todo-open",
-		title: "Open " + windowName(it.title),
-		onClick: () => {
-			leave();
-			openSession$1(it.title);
-		},
-		children: "Open"
-	}) : null;
-	const open = openBtn(false);
-	if (it.kind === "asking") {
-		const d = strip.state.dialog;
-		if (pressable(d) && !isQuestion(it, inst, d)) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptChoices, {
-			state: strip.state,
-			pick: strip.pick
-		}), open] });
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: btnClass("primary", "sm"),
-			onClick: () => {
-				leave();
-				openAsk(it.title);
-			},
-			children: ACTION_WORDS.answer
-		}), open] });
-	}
-	if (it.kind === "wait_for_me" || it.kind === "halted") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteActions, {
-		it,
-		inst,
-		open,
-		openLead: openBtn(true)
-	});
-	if (it.plan) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: btnClass("primary", "sm"),
-		title: "Read the plan on the session's Map and press Go",
-		onClick: () => {
-			leave();
-			useUi.getState().openMap(it.title, { section: "plan" });
-		},
-		children: "Open"
-	}) });
-	const v = inst ? verifyOf(inst) : null;
-	if (v?.state === "needs_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: btnClass("primary", "sm"),
-		title: "See its Verify steps and confirm them",
-		onClick: () => {
-			leave();
-			openBehaviors({
-				planId: v.plan || it.title,
-				title: it.title
-			});
-		},
-		children: "Open"
-	}) });
-	return openBtn(true);
-}
-function RouteActions({ it, inst, open, openLead }) {
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const flights = useFlights().data;
-	const kinds = useFlightKinds().data;
-	const { data: instances } = useInstances();
-	const w = it.waiting;
-	const id = w?.flight?.id || inst?.flight?.id || it.flight?.id || "";
-	const full = (0, import_react.useMemo)(() => flights?.find((f) => f.id === id) || it.flight, [
-		it.flight,
-		flights,
-		id
-	]);
-	const stepId = (full ? full.steps[full.cursor]?.id : "") || w?.flight?.step_id || inst?.flight?.step?.id || "";
-	const step = full?.steps.find((s) => s.id === stepId);
-	const at = step?.title || w?.flight?.step_title || "";
-	const gone = !inst && !!full && sessionGone(full, instances);
-	const run = async (fn) => {
-		setBusy(true);
-		try {
-			await fn();
-		} finally {
-			setBusy(false);
-		}
-	};
-	if (!id || !stepId) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
-	const skip = (fn, title) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: btnClass("secondary", "sm"),
-		disabled: busy,
-		title,
-		onClick: () => void run(fn),
-		children: "Skip"
-	});
-	if (it.kind === "halted") {
-		const kind = step?.kind || "";
-		const remedies = haltedRemedies({
-			kind,
-			state: full?.state || "halted",
-			canFix: !!full && !gone && canFixStep(full),
-			gone,
-			retryWorks: retryWorksGone(kind, kinds)
-		});
-		const lead = remedies[0];
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			lead === "again" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: btnClass("primary", "sm"),
-				disabled: busy,
-				title: "Run the route again — its session reopens",
-				onClick: () => void run(() => flyAgain(id)),
-				children: "Run again"
-			}) : lead === "fix" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: btnClass("primary", "sm"),
-				disabled: busy,
-				title: "Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix",
-				onClick: () => void run(() => stepFix(id, stepId)),
-				children: "Ask agent to fix"
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: btnClass("primary", "sm"),
-				disabled: busy,
-				title: "Run “" + (at || "this stop") + "” again",
-				onClick: () => void run(() => stepRetry(id, stepId)),
-				children: "Retry"
-			}),
-			remedies.includes("skip") && skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
-			open
-		] });
-	}
-	if (w ? w.kind === FLIGHT_PAUSED : (full?.state || inst?.flight?.state) === "paused") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: btnClass("primary", "sm"),
-			disabled: busy,
-			title: "Carry on — “" + (at || "this stop") + "” runs and the route goes on",
-			onClick: () => void run(() => controlFlight(id, "resume")),
-			children: "Carry on"
-		}),
-		skip(() => skipPausedStop({
-			id,
-			step: { id: stepId }
-		}, full), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
-		open
-	] });
-	const ask = full && full.steps[full.cursor]?.id === stepId ? flightAsk(full) : "";
-	if (step?.kind === "verify") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: btnClass("primary", "sm"),
-		title: "Open the Verify of “" + at + "” — the route goes on once you confirm it",
-		onClick: () => openBehaviors({ title: it.title }),
-		children: "Open"
-	}), skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")] });
-	if (askOffers(ask)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: btnClass("primary", "sm"),
-			disabled: busy,
-			title: "Mark “" + (at || "this stop") + "” done — the route goes on",
-			onClick: () => void run(() => stepDone(id, stepId)),
-			children: "Done"
-		}),
-		skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
-		open
-	] });
-}
-//#endregion
-//#region src/components/todo/BlockingDetail.tsx
-function BlockingDetail({ it, leave }) {
-	const inst = useRowInstance(it);
-	const kinds = useFlightKinds().data;
-	const { data: runs } = useRuns();
-	const strip = useRowPrompt(it, inst);
-	const d = strip.state.dialog;
-	const chip = rowChip(it, inst, d);
-	const name = blockingName(it);
-	const purpose = rowPurpose(it, inst);
-	const ask = rowAsk(it, inst, d);
-	const question = it.kind === "asking" && isQuestion(it, inst, d);
-	const canPress = it.kind === "asking" && !question && pressable(d);
-	const showOnSky = (title) => {
-		leave();
-		useUi.getState().showSky(title);
-	};
-	const runId = it.waiting?.run?.id || "";
-	const teamCard = !!it.waiting && !it.flight && it.kind === "approval";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-detail todo-blocking-detail",
-		"data-needs": it.key,
-		"data-kind": it.kind,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-detail-top",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-					label: chip.label,
-					tone: chip.tone,
-					size: "md",
-					className: "todo-chip"
-				}), inst?.device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "todo-row-device muted",
-					children: String(inst.device)
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-				className: "todo-detail-title",
-				children: name
-			}),
-			purpose && purpose !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "todo-detail-purpose",
-				children: purpose
-			}),
-			it.title && it.title !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "todo-detail-sub muted mono",
-				children: it.title
-			}),
-			it.kind === "asking" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "todo-prompt",
-				"aria-label": question ? "The question" : "The prompt",
-				"data-dialog": d?.id || void 0,
-				children: [
-					d?.heading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "todo-prompt-heading",
-						children: d.heading
-					}),
-					ask.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-						className: "todo-prompt-cmd",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ask.code })
-					}),
-					ask.text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "todo-prompt-q",
-						children: ask.text
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "todo-prompt-q muted",
-						children: strip.state.phase === "loading" ? "Reading the prompt…" : "It is waiting on you."
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "todo-prompt-acts",
-						children: canPress ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptChoices, {
-							state: strip.state,
-							pick: strip.pick,
-							wide: true
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: btnClass("primary"),
-							onClick: () => {
-								leave();
-								openAsk(it.title);
-							},
-							children: ACTION_WORDS.answer
-						})
-					}),
-					strip.state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "todo-prompt-note",
-						children: strip.state.note
-					}),
-					!canPress && !question && !!d && strip.state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "todo-prompt-note muted",
-						children: "Its choices couldn’t be read from the screen — answer it in the pop-up or open the session."
-					})
-				]
-			}),
-			it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "todo-detail-reason",
-				children: ask.text
-			}),
-			it.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-detail-stop",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "todo-detail-label",
-					children: it.flight.plan_name
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PerchRow, {
-					flight: it.flight,
-					kinds,
-					onFocus: (t) => showOnSky(t),
-					onFocusFlight: () => {
-						leave();
-						useUi.getState().showSky();
-					}
-				})]
-			}),
-			teamCard && it.waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "todo-detail-card",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow$1, {
-					w: it.waiting,
-					row: inst,
-					shown: windowName,
-					group: runId ? it.waiting.run?.name || runs?.find((r) => r.id === runId)?.name || "" : "",
-					runInfo: runId ? runs?.find((r) => r.id === runId) : void 0
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-detail-acts",
-				children: [
-					it.plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("primary"),
-						onClick: () => {
-							leave();
-							useUi.getState().openMap(it.title, { section: "plan" });
-						},
-						children: "Open the plan"
-					}) : null,
-					inst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("secondary") + " todo-open-session",
-						onClick: () => {
-							leave();
-							openSession$1(it.title);
-						},
-						children: "Open session"
-					}),
-					inst && (it.kind === "wait_for_me" || it.kind === "halted") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("ghost"),
-						onClick: () => showOnSky(it.title),
-						children: "Show its route"
-					})
-				]
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/todo/TodoListEmbed.tsx
-function embedCtx(tab, pane, calm = false) {
-	const base = tab === "history" ? {
-		embedded: true,
-		tab: "history"
-	} : { embedded: true };
-	if (calm) base.calm = true;
-	if (!pane) return base;
-	if (pane.host) base.detailHost = pane.host;
-	base.onPick = pane.onPick;
-	base.onControls = pane.onControls;
-	return base;
-}
-function TodoExtOff() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "todo-ext-off muted",
-		id: "todo-ext-off",
-		children: [
-			"Your own to-dos and follow-ups come from the ",
-			TODO_LABEL,
-			" extension, which is turned off.",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "linklike",
-				onClick: () => openSettings("extensions"),
-				children: "Turn it on in Settings → Extensions"
-			})
-		]
-	});
-}
-function TodoListEmbed({ tab, onClose, pane, calm = false }) {
-	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
-	const mountRef = (0, import_react.useRef)(null);
-	const [key, setKey] = (0, import_react.useState)("");
-	const on = extensionEnabled(TODO_EXT_ID);
-	const closeRef = (0, import_react.useRef)(onClose);
-	closeRef.current = onClose;
-	const paneRef = (0, import_react.useRef)(pane);
-	paneRef.current = pane;
-	const paneHost = pane ? pane.host : void 0;
-	(0, import_react.useEffect)(() => {
-		const el = mountRef.current;
-		if (!el || !on || paneHost === null) return;
-		const p = paneRef.current;
-		const m = mountExtEmbed(TODO_EXT_ID, "list", el, embedCtx(tab, p ? {
-			host: p.host,
-			onPick: (id) => paneRef.current?.onPick(id),
-			onControls: (c) => paneRef.current?.onControls(c)
-		} : null, calm), () => closeRef.current());
-		setKey(m.key);
-		return () => {
-			m.dispose();
-			paneRef.current?.onControls(null);
-			setKey("");
-		};
-	}, [
-		tab,
-		on,
-		paneHost,
-		calm
-	]);
-	if (!on) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoExtOff, {});
-	const view = key ? extEmbedView(key) : null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-ext-embed",
-		children: [
-			view?.status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "ext-surface-status muted",
-				children: [
-					"Loading ",
-					view.label,
-					"…"
-				]
-			}),
-			view?.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtSurfaceError, {
-				label: view.label,
-				error: view.error,
-				onRetry: () => retryExtSurface(key, "embed")
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ext-surface-mount",
-				ref: mountRef
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/todo/review/ReadyToCheckGroup.tsx
-function ReadyToCheckGroup(p) {
-	const { cards } = useReviewCards();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckList, {
-		cards,
-		selectedId: p.selectedId,
-		onSelect: p.onSelect
-	});
-}
-function SessChip({ session }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "rv-sess",
-		title: "Session " + session,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "rv-sess-dot",
-			"aria-hidden": "true"
-		}), session]
-	});
-}
-function StatusChip({ card }) {
-	const s = cardStatus(card);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "rv-status rv-status-" + s.kind,
-		children: s.label
-	});
-}
-function ReadyToCheckList({ cards, selectedId, onSelect }) {
-	if (!cards.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: "rv-rows",
-		role: "listbox",
-		"aria-label": "Ready to check",
-		children: cards.map((c) => {
-			const sel = c.id === selectedId;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-				role: "option",
-				"aria-selected": sel,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "rv-row" + (sel ? " selected" : ""),
-					title: (c.title || c.session) + " — " + cardStatus(c).label + ", " + filesLabel(c.diff?.files || 0),
-					onClick: () => onSelect(c.id),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "rv-row-title",
-						children: c.title || c.session
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "rv-dim rv-row-sess",
-						children: c.session
-					})]
-				})
-			}, c.id);
-		})
-	});
-}
-//#endregion
-//#region src/components/todo/review/CheckCardDetail.tsx
-function CheckCardDetail(p) {
-	const q = useReviewQuery();
-	const sessions = useInstances();
-	const card = (q.data || []).find((c) => c.id === p.id) || null;
-	if (!card) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "rv-detail rv-empty",
-		children: q.isLoading ? "Loading…" : "This card is gone — it was checked, or its session closed."
-	});
-	const inst = (sessions.data || []).find((s) => s.title === card.session) || null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardView, {
-		card,
-		lane: inst?.lane?.target ?? null,
-		sessionLive: sessions.data ? !!inst : true,
-		onClose: p.onClose,
-		onOpenDiff: () => {
-			useUi.getState().openDiff(card.session);
-			p.onOpened?.();
-		},
-		onOpenSession: () => {
-			selectSession(card.session);
-			p.onOpened?.();
-		}
-	});
-}
-var isPicture = (link) => /\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(link);
-function CheckCardView(p) {
-	const { card } = p;
-	const [busy, setBusy] = (0, import_react.useState)("");
-	const [err, setErr] = (0, import_react.useState)("");
-	const [sending, setSending] = (0, import_react.useState)(!!p.initialSendBack);
-	const [note, setNote] = (0, import_react.useState)("");
-	const checking = checkInFlight(card);
-	const { proved, total } = proofCount(card.claims);
-	const run = async (what, fn, after) => {
-		setBusy(what);
-		setErr("");
-		try {
-			const r = await fn();
-			after?.(r);
-		} catch (e) {
-			setErr(e?.message || "That didn't work.");
-		} finally {
-			setBusy("");
-		}
-	};
-	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text), (r) => {
-		toast(verdictToast(v, card, r));
-		setSending(false);
-		p.onClose?.();
-	});
-	const check = () => run("check", () => postCheck(card.id), () => toast("An agent is checking “" + (card.title || card.session) + "”"));
-	const step = (i, s, result) => run("step" + i, () => postStep(card.id, i, s.result === result ? null : result));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "rv-detail",
-		"aria-label": "Check card: " + (card.title || card.session),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "rv-head",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rv-head-top",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-								className: "rv-title",
-								children: card.title || card.session
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusChip, { card }),
-							p.onClose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "rv-x",
-								"aria-label": "Close",
-								title: "Close",
-								onClick: p.onClose,
-								children: "×"
-							}) : null
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rv-meta",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessChip, { session: card.session }),
-							card.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "rv-branch",
-								title: card.ahead + " commit" + (card.ahead === 1 ? "" : "s") + " not on " + (card.base || "its base"),
-								children: [card.branch, card.base ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "rv-dim",
-									children: [" → ", card.base]
-								}) : null]
-							}) : null,
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "rv-stat",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										className: "rv-add",
-										children: ["+", card.diff?.added || 0]
-									}),
-									" ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "rv-del",
-										children: "−" + (card.diff?.removed || 0)
-									})
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "rv-dim",
-								children: filesLabel(card.diff?.files || 0)
-							}),
-							card.pr ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
-								className: "rv-link",
-								href: card.pr.url,
-								target: "_blank",
-								rel: "noreferrer",
-								children: [
-									"PR #",
-									card.pr.number,
-									card.pr.state && card.pr.state !== "open" ? " · " + card.pr.state : ""
-								]
-							}) : null,
-							card.finished_at ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "rv-dim",
-								children: ["finished ", relTime(card.finished_at)]
-							}) : null
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rv-head-acts",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "rv-btn",
-							disabled: !p.sessionLive,
-							title: p.sessionLive ? "What this session changed" : "The session is closed",
-							onClick: p.onOpenDiff,
-							children: "Open diff"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "rv-btn",
-							disabled: !p.sessionLive,
-							title: p.sessionLive ? "Go to the session" : "The session is closed",
-							onClick: p.onOpenSession,
-							children: "Open session"
-						})]
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rv-body",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "rv-sec",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "What the agent says it did" }), card.claims.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-							className: "rv-says",
-							children: card.claims.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c.text }, i))
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "rv-dim",
-							children: "The agent didn't say."
-						})]
-					}),
-					card.claims.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "rv-sec",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", { children: ["Checked ", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "rv-dim",
-							children: [
-								"· ",
-								proved,
-								" of ",
-								total,
-								" claim",
-								total === 1 ? " has" : "s have",
-								" proof"
-							]
-						})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-							className: "rv-claims",
-							children: card.claims.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClaimRow, {
-								claim: c,
-								checking,
-								busy: busy === "check",
-								onCheck: check
-							}, i))
-						})]
-					}) : null,
-					card.steps.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "rv-sec",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "Check it yourself" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-							className: "rv-steps",
-							children: card.steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-								className: "rv-step" + (s.result ? " rv-step-" + s.result : ""),
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "rv-step-text",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: s.text }), s.expect ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "rv-expect",
-										children: ["Expect: ", s.expect]
-									}) : null]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "rv-step-acts",
-									role: "group",
-									"aria-label": "Step " + (i + 1),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "rv-btn rv-works" + (s.result === "works" ? " on" : ""),
-										"aria-pressed": s.result === "works",
-										disabled: busy === "step" + i,
-										onClick: () => void step(i, s, "works"),
-										children: "Works"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "rv-btn rv-doesnt" + (s.result === "doesnt" ? " on" : ""),
-										"aria-pressed": s.result === "doesnt",
-										disabled: busy === "step" + i,
-										onClick: () => void step(i, s, "doesnt"),
-										children: "Doesn't"
-									})]
-								})]
-							}, i))
-						})]
-					}) : null
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", {
-				className: "rv-verdict",
-				children: [err ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "rv-err",
-					role: "alert",
-					children: err
-				}) : null, sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rv-sendback",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "rv-dim",
-							htmlFor: "rv-note-" + card.id,
-							children: [
-								"What should ",
-								card.session,
-								" fix? (failed claims and steps go along)"
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-							id: "rv-note-" + card.id,
-							rows: 3,
-							autoFocus: true,
-							value: note,
-							placeholder: sendBackDefault(card) || "e.g. the empty state still shows the old copy",
-							onChange: (e) => setNote(e.target.value),
-							onKeyDown: (e) => {
-								if (e.key === "Escape") {
-									e.stopPropagation();
-									setSending(false);
-								} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) verdict("send_back", note.trim() || sendBackDefault(card));
-							}
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "rv-acts",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "rv-btn",
-								disabled: !!busy,
-								onClick: () => setSending(false),
-								children: "Cancel"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "rv-btn rv-btn-warn",
-								disabled: !!busy,
-								onClick: () => void verdict("send_back", note.trim() || sendBackDefault(card)),
-								children: busy === "send_back" ? "Sending…" : "Send back"
-							})]
-						})
-					]
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "rv-note",
-					children: looksGoodNote(p.lane)
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rv-acts",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "rv-btn",
-							disabled: checking || !!busy,
-							onClick: () => void check(),
-							children: checking ? "Agent checking…" : "Have an agent check all"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "rv-grow" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "rv-btn",
-							disabled: !!busy,
-							onClick: () => setSending(true),
-							children: "Send back…"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "rv-btn rv-btn-primary",
-							disabled: !!busy,
-							onClick: () => void verdict("looks_good"),
-							children: busy === "looks_good" ? "Working…" : "✓ Looks good"
-						})
-					]
-				})] })]
-			})
-		]
-	});
-}
-function ClaimRow({ claim, checking, busy, onCheck }) {
-	const e = claim.evidence || { result: "none" };
-	const mark = e.result === "pass" ? "✓" : e.result === "fail" ? "✗" : "?";
-	const who = byLabel(e.by);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "rv-claim rv-claim-" + e.result,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "rv-mark",
-			"aria-label": e.result === "none" ? "no proof" : e.result,
-			children: mark
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "rv-claim-body",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "rv-claim-text",
-					children: claim.text
-				}),
-				e.result === "none" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rv-claim-proof",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "rv-dim",
-						children: "no proof — claim only"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "rv-btn rv-btn-sm",
-						disabled: checking || busy,
-						onClick: onCheck,
-						children: checking ? "Agent checking…" : "Have an agent check"
-					})]
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rv-claim-proof",
-					children: [
-						e.how ? looksLikeCommand(e.how) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-							className: "rv-how",
-							children: e.how
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: e.how }) : null,
-						who ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "rv-who",
-							children: who
-						}) : null,
-						e.at ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "rv-dim",
-							children: relTime(e.at)
-						}) : null,
-						e.link ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-							className: "rv-link",
-							href: e.link,
-							target: "_blank",
-							rel: "noreferrer",
-							children: isPicture(e.link) ? "picture" : "link"
-						}) : null
-					]
-				}),
-				e.output ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-					className: "rv-output",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "output" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: e.output })]
-				}) : null
-			]
-		})]
-	});
-}
-//#endregion
-//#region src/components/todo/CouldntDoView.tsx
-function modelLabel(it) {
-	if (it.model) return it.model;
-	return it.program ? `${it.program} · default model` : "";
-}
-function CouldntDoView({ onLeave }) {
-	const q = useCouldntDo();
-	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
-	const [pick, setPick] = (0, import_react.useState)(null);
-	const shown = items.find((i) => i.id === pick) ?? items[0] ?? null;
-	(0, import_react.useEffect)(() => {
-		if (pick && !items.some((i) => i.id === pick)) setPick(null);
-	}, [items, pick]);
-	const summary = reasonSummary(q.data?.counts);
-	const fixable = fixableNote(q.data?.counts);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-body cd-body",
-		id: "couldnt-do-view",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-list",
-			"aria-label": "Couldn’t do",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "todo-group cd-group",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-						className: "todo-group-head mf-section-label",
-						children: ["Couldn’t do", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "todo-count",
-							children: items.length
-						})]
-					}),
-					summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "cd-summary",
-						id: "couldnt-do-summary",
-						children: summary
-					}),
-					fixable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "cd-fixable muted",
-						children: fixable
-					}),
-					q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "cd-empty muted",
-						children: "Loading…"
-					}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "cd-empty muted",
-						children: ["Couldn’t load the list: ", errMsg(q.error)]
-					}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "cd-empty muted",
-						id: "couldnt-do-empty",
-						children: "Nothing here. When an agent can’t finish a task, put it here from the session’s menu (Couldn’t do this…), or let it land here by itself when a worker reports it failed."
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "cd-rows",
-						children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoRow, {
-							it,
-							selected: shown?.id === it.id,
-							onSelect: () => setPick(it.id)
-						}) }, it.id))
-					})
-				]
-			})
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-detail-pane",
-			"aria-live": "polite",
-			children: shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDetail, {
-				it: shown,
-				onLeave
-			}, shown.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "todo-detail-empty muted",
-				children: "Pick something on the left to see it here."
-			})
-		})]
-	});
-}
-function ReasonChip({ reason }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "cd-chip cd-chip-" + (reason || "unsorted"),
-		children: REASON_LABEL[reason]
-	});
-}
-function CouldntDoRow({ it, selected, onSelect }) {
-	const newer = newestNewer(it);
-	const model = modelLabel(it);
-	const tries = triesLabel(it.tries);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		className: "cd-row" + (selected ? " selected" : ""),
-		"aria-pressed": selected,
-		onClick: onSelect,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "cd-row-top",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "cd-row-task",
-					children: firstLine(it.task)
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReasonChip, { reason: it.reason })]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "cd-row-meta",
-				children: [
-					model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: model }),
-					tries ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tries }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "not tried again yet" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: relTime(it.created) })
-				]
-			}),
-			newer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "cd-newer",
-				children: ["A newer model is available: ", newer]
-			})
-		]
-	});
-}
-function CouldntDoDetail({ it, onLeave }) {
-	const [wrong, setWrong] = (0, import_react.useState)(it.what_went_wrong);
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const newer = newestNewer(it);
-	const last = it.tries[it.tries.length - 1];
-	const act = async (what, fn) => {
-		setBusy(true);
-		try {
-			await fn();
-		} catch (err) {
-			toast(`${what}: ${errMsg(err)}`, { duration: 6e3 });
-		} finally {
-			setBusy(false);
-		}
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-detail cd-detail",
-		id: "couldnt-do-detail",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-detail-kind",
-				children: [
-					"Couldn’t do · ",
-					it.source === "report" ? "a worker reported it failed" : "added by you",
-					it.session ? ` · ${displayName(it.session)}` : ""
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-				className: "todo-detail-title cd-task",
-				children: it.task
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "cd-reason-pick",
-				role: "radiogroup",
-				"aria-label": "Why it wasn’t done",
-				children: REASONS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					role: "radio",
-					"aria-checked": it.reason === r,
-					className: "cd-chip cd-chip-" + r + (it.reason === r ? " on" : ""),
-					disabled: busy,
-					onClick: () => void act("Couldn’t sort it", () => patchItem(it.id, { reason: it.reason === r ? "" : r })),
-					children: REASON_LABEL[r]
-				}, r))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "todo-detail-label cd-wrong-label",
-				children: ["What went wrong", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					className: "cd-wrong",
-					rows: 6,
-					value: wrong,
-					onChange: (e) => setWrong(e.target.value),
-					onBlur: () => {
-						if (wrong.trim() !== it.what_went_wrong.trim()) act("Couldn’t save it", () => patchItem(it.id, { what_went_wrong: wrong }));
-					}
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "cd-facts muted",
-				children: [
-					modelLabel(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Ran on ", modelLabel(it)] }),
-					it.repo && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						title: it.repo,
-						children: ["in ", it.repo.split(/[\\/]/).filter(Boolean).pop()]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["added ", relTime(it.created)] })
-				]
-			}),
-			newer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "cd-newer",
-				children: [
-					"A newer model is available: ",
-					newer,
-					". Try again starts on it."
-				]
-			}),
-			it.tries.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "cd-tries",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "todo-detail-label",
-					children: "Tries"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: it.tries.slice().reverse().map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-					displayName(t.session),
-					" · ",
-					t.model || "default model",
-					" · ",
-					outcomeWord(t.outcome),
-					" · ",
-					relTime(t.ts)
-				] }, i)) })]
-			}),
-			last?.outcome === "done" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "cd-last-done",
-				children: "The last try reported done. If its work holds up, mark this done."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-detail-acts",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn-primary",
-						disabled: busy,
-						title: "Opens New with the task, what went wrong last time, and a request to say first how the result will be checked",
-						onClick: () => {
-							onLeave();
-							tryAgain(it);
-						},
-						children: "Try again…"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						disabled: busy,
-						onClick: () => void act("Couldn’t mark it done", () => markDone(it.id)),
-						children: "Mark done"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						disabled: busy,
-						title: "Takes it off the list",
-						onClick: () => void act("Couldn’t remove it", () => dropItem(it.id)),
-						children: "Remove from the list"
-					})
-				]
-			})
-		]
-	});
-}
-function firstLine(s) {
-	const line = s.split("\n").find((l) => l.trim()) || s;
-	return line.length > 140 ? line.slice(0, 139) + "…" : line;
-}
-function outcomeWord(o) {
-	if (o === "done") return "reported done";
-	if (o === "failed") return "failed";
-	if (o === "blocked") return "blocked";
-	return "started";
-}
-//#endregion
-//#region src/components/tidy/TidyView.tsx
-var TIDY_INTRO = "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
-function TidyView({ onLeave }) {
-	const q = useLeftovers();
-	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
-	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
-	const [keepBranch, setKeepBranch] = (0, import_react.useState)(false);
-	const [sel, setSel] = (0, import_react.useState)(/* @__PURE__ */ new Set());
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [result, setResult] = (0, import_react.useState)("");
-	const seeded = (0, import_react.useRef)(false);
-	(0, import_react.useEffect)(() => {
-		if (seeded.current || !q.data) return;
-		seeded.current = true;
-		setSel(selectAllSafe(items, false));
-	}, [q.data, items]);
-	const sending = toClose(items, sel);
-	const tally = tallyLine(items);
-	const onKeepBranch = (on) => {
-		setKeepBranch(on);
-		setSel((prev) => {
-			const next = new Set(prev);
-			for (const it of items) if (it.action === "close_keep_branch") on ? next.add(it.title) : next.delete(it.title);
-			return next;
-		});
-	};
-	const doClose = async () => {
-		if (!sending.length || busy) return;
-		setBusy(true);
-		setResult("");
-		try {
-			const r = await closeLeftovers(sending);
-			setResult(resultLine(r));
-			setSel((prev) => {
-				const next = new Set(prev);
-				for (const c of r.closed) next.delete(c.title);
-				return next;
-			});
-		} catch (err) {
-			setResult("Couldn’t close: " + errMsg(err));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const open = (title) => {
-		openSession$1(title);
-		onLeave();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-body",
-		id: "tidy-view",
-		children: [
-			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-intro muted",
-					children: TIDY_INTRO
-				}), tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-tally",
-					id: "tidy-tally",
-					children: tally
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tidy-list",
-				"aria-label": "Left over sessions",
-				children: q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-empty muted",
-					children: "Loading…"
-				}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "tidy-empty muted",
-					children: ["Couldn’t load the list: ", errMsg(q.error)]
-				}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-empty muted",
-					id: "tidy-empty",
-					children: "Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops."
-				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "tidy-group" + (g.gone ? " is-gone" : ""),
-					"aria-label": groupLabel(g),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
-						className: "tidy-group-head",
-						children: [g.parent ? g.gone ? g.parent : displayName(g.parent) : "", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "muted",
-							children: [
-								g.gone ? " · parent gone" : g.parent ? "" : "No parent",
-								" · ",
-								g.items.length
-							]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "tidy-rows",
-						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyRow, {
-							it,
-							ticked: sel.has(it.title),
-							onTick: () => setSel((s) => toggle(s, it)),
-							onOpen: () => open(it.title)
-						}) }, it.title))
-					})]
-				}, (g.gone ? "gone:" : "live:") + g.parent))
-			}),
-			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-foot",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						id: "tidy-select-safe",
-						title: "Tick every row with nothing to lose",
-						onClick: () => setSel(selectAllSafe(items, keepBranch)),
-						children: "Select all safe"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: "tidy-keep",
-						title: "Also close sessions whose commits are not merged — their branch stays in git",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "checkbox",
-							checked: keepBranch,
-							onChange: (e) => onKeepBranch(e.target.checked)
-						}), "Include unmerged work (keep branch)"]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tidy-result muted",
-						id: "tidy-result",
-						"aria-live": "polite",
-						children: result
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn-primary",
-						id: "tidy-close",
-						disabled: !sending.length || busy,
-						onClick: doClose,
-						children: busy ? "Closing…" : closeLabel(sending.length)
-					})
-				]
-			})
-		]
-	});
-}
-function TidyRow({ it, ticked, onTick, onOpen }) {
-	const can = tickable(it);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : ""),
-		"data-leftover": it.title,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				className: "tidy-tick",
-				checked: can && ticked,
-				disabled: !can,
-				title: can ? ACTION_LABEL[it.action] : "Never closed from here — open it",
-				"aria-label": (can ? "Close " : "Can’t close ") + displayName(it.title),
-				onChange: onTick
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-main",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "tidy-top",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tidy-title",
-								children: displayName(it.title)
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tidy-chip tidy-chip-" + it.kind,
-								children: KIND_LABEL[it.kind]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "tidy-age muted",
-								title: it.asleep ? "Asleep" : "Idle",
-								children: ["quiet ", ageText$1(it.age_s)]
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "tidy-reason",
-						children: it.reason
-					}),
-					(it.branch || it.report) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "tidy-meta muted",
-						children: [it.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-							className: "tidy-branch",
-							children: it.branch
-						}), it.report && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "tidy-report",
-							children: [
-								" ",
-								"· reported ",
-								it.report.status,
-								it.report.summary ? ": " + it.report.summary : ""
-							]
-						})]
-					}),
-					it.kind === "job" && it.jobs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "tidy-jobs",
-						children: it.jobs.map((j) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-							className: "muted",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: (j.command.split("\n")[0] || "").slice(0, 100) }),
-								j.state ? ` · ${j.state}` : "",
-								j.age_s != null ? ` · started ${ageText$1(j.age_s)} ago` : ""
-							]
-						}, j.id || j.command))
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tidy-acts",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "tidy-action tidy-action-" + it.action,
-					children: ACTION_LABEL[it.action]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "tidy-open",
-					onClick: onOpen,
-					title: "Open " + displayName(it.title),
-					children: "Open"
-				})]
-			})
-		]
-	});
-}
-//#endregion
-//#region src/lib/todoLayout.ts
-var TODO_LAYOUT_KEY = "mf_todo_layout";
-function todoLayout(kv = safeStorage()) {
-	try {
-		return kv?.getItem(TODO_LAYOUT_KEY) === "focus" ? "focus" : "list";
-	} catch {
-		return "list";
-	}
-}
-function setTodoLayout(v, kv = safeStorage()) {
-	try {
-		if (v === "focus") kv?.setItem(TODO_LAYOUT_KEY, "focus");
-		else kv?.removeItem(TODO_LAYOUT_KEY);
-	} catch {}
-}
-function safeStorage() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-function urgencyRank(r) {
-	if (r.kind === "asking") return 0;
-	if (r.kind === "halted") return 2;
-	if (r.kind === "wait_for_me" && r.waiting?.kind === FLIGHT_PAUSED) return 3;
-	return 1;
-}
-function byUrgency(rows) {
-	return rows.map((r, i) => [r, i]).sort((a, b) => urgencyRank(a[0]) - urgencyRank(b[0]) || a[1] - b[1]).map(([r]) => r);
-}
-function focusLead(at, total) {
-	const of = total > 1 && at >= 0 ? at + 1 + " of " + total + " that need you" : "";
-	return {
-		label: at <= 0 ? "Start here" : "Needs you",
-		of
-	};
-}
-//#endregion
-//#region src/components/todo/TodoFold.tsx
-function TodoFold({ id, label, count, tone = "quiet", open, onToggle, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		className: "todo-fold" + (open ? " is-open" : ""),
-		id,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-fold-line",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "todo-fold-head",
-				"aria-expanded": open,
-				"aria-controls": id + "-body",
-				onClick: onToggle,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-fold-chev",
-						"aria-hidden": "true",
-						children: open ? "▾" : "▸"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-fold-label",
-						children: label
-					}),
-					count !== void 0 && count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-count" + (tone === "need" ? " mf-count-need-you" : " is-quiet"),
-						children: count
-					})
-				]
-			})
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-fold-body",
-			id: id + "-body",
-			hidden: !open,
-			children
-		})]
-	});
-}
-//#endregion
-//#region src/components/todo/TodoDialog.tsx
-function rowForTarget(rows, target) {
-	const t = String(target || "");
-	if (!t) return null;
-	const runId = t.startsWith("run:") ? t.slice(4) : "";
-	return rows.find((r) => r.key === t || !!r.title && r.title === t) || (runId ? rows.find((r) => r.waiting?.run?.id === runId) || null : null);
-}
-function settlePick(pick, rows, cards) {
-	const open = cards.filter((c) => !c.verdict || c.verdict.state === "open");
-	if (pick?.group === "blocking" && rows.some((r) => r.key === pick.key)) return pick;
-	if (pick?.group === "ready" && cards.some((c) => c.id === pick.id)) return pick;
-	if (pick?.group === "yours") return pick;
-	if (rows.length) return {
-		group: "blocking",
-		key: rows[0].key
-	};
-	if (open.length) return {
-		group: "ready",
-		id: open[0].id
-	};
-	return null;
-}
-var TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
-var LEFT_OVER = "Left over";
-var TODO_HELP = "What waits on you: agents blocked on you, work to check, and your own list. Left over holds finished agent sessions you can tidy up; Couldn’t do, tasks an agent couldn’t finish; History, what your list did.";
-var COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
-function viewForTarget(target) {
-	if (target === COULDNT_DO_TODO_TARGET) return "couldnt";
-	if (target === TIDY_TODO_TARGET) return "leftovers";
-	return null;
-}
-function TodoDialog() {
-	const open = useUi((s) => s.openDialog === "todo");
-	const target = useUi((s) => s.openDialog === "todo" ? s.dialogTarget : null);
-	if (!open) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialogBody, { target });
-}
-function TodoDialogBody({ target, windowed = false }) {
-	const close = windowed ? () => {} : () => useUi.getState().closeDialog();
-	const needs = useNeedsYou();
-	const [layout, setLayoutState] = (0, import_react.useState)(() => todoLayout());
-	const chooseLayout = (v) => {
-		setTodoLayout(v);
-		setLayoutState(v);
-	};
-	const rows = (0, import_react.useMemo)(() => byUrgency(blockingRows(needs)), [needs]);
-	const { cards } = useReviewCards();
-	const tallyOf = todoTally(rows.length, useTodoBadge());
-	const extOn = extensionEnabled(TODO_EXT_ID);
-	const [view, setView] = (0, import_react.useState)(viewForTarget(target) ?? "todo");
-	const listTab = view === "history" ? "history" : "todo";
-	(0, import_react.useEffect)(() => {
-		const v = viewForTarget(target);
-		if (v) setView(v);
-	}, [target]);
-	const couldntCount = useCouldntDo().data?.open ?? 0;
-	const leftoverCount = useLeftovers().data?.count ?? 0;
-	const [flash, setFlash] = (0, import_react.useState)(null);
-	const [folds, setFolds] = (0, import_react.useState)({
-		need: null,
-		ready: null,
-		yours: null
-	});
-	const [pick, setPick] = (0, import_react.useState)(() => {
-		const hit = rowForTarget(rows, target);
-		return hit ? {
-			group: "blocking",
-			key: hit.key
-		} : null;
-	});
-	const hist = view === "history";
-	const shown = (0, import_react.useMemo)(() => hist ? settlePick(pick, [], []) : settlePick(pick, rows, cards), [
-		hist,
-		pick,
-		rows,
-		cards
-	]);
-	const [listHost, setListHost] = (0, import_react.useState)(null);
-	const [listCtl, setListCtl] = (0, import_react.useState)(null);
-	const onListPick = (0, import_react.useCallback)((id) => {
-		setPick((p) => id ? {
-			group: "yours",
-			id
-		} : p?.group === "yours" ? null : p);
-	}, []);
-	const pickHere = (next) => {
-		setPick(next);
-		listCtl?.pick?.(null);
-	};
-	const nothingShown = shown === null;
-	const autoFirst = (0, import_react.useRef)(false);
-	(0, import_react.useEffect)(() => {
-		if (!nothingShown || listTab !== "todo" || !listCtl?.pick) {
-			autoFirst.current = false;
-			return;
-		}
-		if (autoFirst.current) return;
-		autoFirst.current = true;
-		listCtl.pick("first");
-	}, [
-		nothingShown,
-		listTab,
-		listCtl
-	]);
-	const menuRef = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		const away = (e) => {
-			const m = menuRef.current;
-			if (m?.open && !m.contains(e.target)) m.open = false;
-		};
-		document.addEventListener("pointerdown", away, true);
-		return () => document.removeEventListener("pointerdown", away, true);
-	}, []);
-	(0, import_react.useEffect)(() => {
-		const hit = rowForTarget(rows, target);
-		if (!hit) return;
-		setPick({
-			group: "blocking",
-			key: hit.key
-		});
-		setFlash(hit.key);
-		const t = setTimeout(() => setFlash(null), 1600);
-		return () => clearTimeout(t);
-	}, [target]);
-	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
-	const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
-	const foldOpen = (k) => {
-		const v = folds[k];
-		if (v !== null && v !== void 0) return v;
-		return k === "yours" ? empty : false;
-	};
-	const setFold = (k, on) => setFolds((f) => ({
-		...f,
-		[k]: on ?? !foldOpen(k)
-	}));
-	const tabs = [
-		{
-			key: "todo",
-			label: "To-do",
-			count: rows.length,
-			tone: "attention",
-			title: TODO_INTRO
-		},
-		{
-			key: "leftovers",
-			label: LEFT_OVER,
-			count: leftoverCount,
-			id: "todo-leftovers",
-			title: TIDY_INTRO
-		},
-		{
-			key: "couldnt",
-			label: "Couldn’t do",
-			count: couldntCount,
-			id: "todo-couldnt",
-			title: COULDNT_DO_INTRO
-		},
-		{
-			key: "history",
-			label: "History",
-			id: "todo-history",
-			disabled: !extOn,
-			title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"
-		}
-	];
-	const openCards = cards.filter((c) => !c.verdict || c.verdict.state === "open");
-	const yourList = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
-		tab: listTab,
-		onClose: close,
-		pane: {
-			host: listHost,
-			onPick: onListPick,
-			onControls: setListCtl
-		},
-		calm: true
-	});
-	const extDetail = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "todo-ext-detail",
-		id: "todo-ext-detail",
-		ref: setListHost,
-		hidden: shown?.group !== "yours"
-	});
-	const at = selRow ? rows.indexOf(selRow) : -1;
-	const lead = selRow ? focusLead(at, rows.length) : null;
-	const detailBody = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		lead && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "todo-focus-lead",
-			id: "todo-focus-lead",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "todo-focus-label",
-				children: lead.label
-			}), lead.of && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				children: lead.of
-			})]
-		}),
-		selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
-			it: selRow,
-			leave: close
-		}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
-			id: shown.id,
-			onClose: () => setPick(null)
-		}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-detail-empty muted",
-			id: "todo-detail-empty",
-			children: empty && !hist ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
-		}),
-		extDetail
-	] });
-	const blockingList = rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
-		it: r,
-		selected: shown?.group === "blocking" && shown.key === r.key,
-		flashing: flash === r.key,
-		onSelect: () => pickHere({
-			group: "blocking",
-			key: r.key
-		}),
-		leave: close
-	}, r.key));
-	const readyList = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
-		selectedId: shown?.group === "ready" ? shown.id : null,
-		onSelect: (id) => pickHere({
-			group: "ready",
-			id
-		})
-	});
-	const addToList = () => {
-		if (view !== "todo") setView("todo");
-		setFold("yours", true);
-		setTimeout(() => {
-			const box = document.querySelector("#todo-card .mfx-todo-add input");
-			box?.scrollIntoView({ block: "nearest" });
-			box?.focus();
-		}, 30);
-	};
-	const focus = layout === "focus";
-	let body;
-	if (focus) body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-body is-focus",
-		"data-layout": "focus",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-focus",
-			"aria-live": "polite",
-			id: "todo-focus",
-			children: detailBody
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "todo-folds",
-			children: [
-				view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoFold, {
-					id: "todo-group-blocking",
-					label: "Need you",
-					count: rows.length,
-					tone: "need",
-					open: foldOpen("need"),
-					onToggle: () => setFold("need"),
-					children: blockingList
-				}),
-				view === "todo" && openCards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoFold, {
-					id: "todo-group-ready",
-					label: "Ready to check",
-					count: openCards.length,
-					open: foldOpen("ready"),
-					onToggle: () => setFold("ready"),
-					children: readyList
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoFold, {
-					id: "todo-group-yours",
-					label: hist ? "History" : "Your list",
-					count: hist ? void 0 : tallyOf.open,
-					open: foldOpen("yours"),
-					onToggle: () => setFold("yours"),
-					children: yourList
-				})
-			]
-		})]
-	});
-	else body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "todo-body",
-		"data-layout": "list",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "todo-list",
-			"aria-label": "To-do",
-			children: [
-				view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "todo-group todo-blocking",
-					id: "todo-group-blocking",
-					"aria-labelledby": "todo-group-blocking-h",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-						className: "todo-group-head mf-section-label",
-						id: "todo-group-blocking-h",
-						children: ["Need you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "todo-count " + NEED_YOU_COUNT_CLASS,
-							children: needsYouCount(rows)
-						})]
-					}), blockingList]
-				}),
-				view === "todo" && openCards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "todo-group",
-					id: "todo-group-ready",
-					"aria-labelledby": "todo-group-ready-h",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-						className: "todo-group-head mf-section-label",
-						id: "todo-group-ready-h",
-						children: ["Ready to check", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "todo-count is-quiet",
-							children: openCards.length
-						})]
-					}), readyList]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-					className: "todo-group todo-yours",
-					id: "todo-group-yours",
-					children: yourList
-				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "todo-detail-pane",
-			"aria-live": "polite",
-			children: detailBody
-		})]
-	});
-	const addDoor = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: btnClass("secondary", "md") + " todo-add-door",
-		id: "todo-add-door",
-		disabled: !extOn,
-		title: extOn ? "Add a to-do or a note for later — it goes on your list" : "Your list is the To-do extension's — it is turned off",
-		onClick: addToList,
-		children: "+ Add"
-	});
-	const more = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-		className: "todo-menu",
-		id: "todo-menu",
-		ref: menuRef,
-		onKeyDown: (e) => {
-			if (e.key === "Escape" && menuRef.current?.open) {
-				e.stopPropagation();
-				menuRef.current.open = false;
-			}
-		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
-			className: btnClass("ghost", "md"),
-			title: "More: one thing at a time, a window of its own, pin as a pane",
-			"aria-label": "More To-do options",
-			children: "⋯"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "todo-menu-pop",
-			role: "group",
-			"aria-label": "More To-do options",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					id: "todo-layout-focus",
-					className: btnClass("secondary", "md"),
-					"aria-pressed": focus,
-					title: focus ? "Back to the list: everything waiting, most urgent first, the picked one on the right" : "Show the most urgent thing whole, with everything else folded under it (remembered in this browser)",
-					onClick: () => chooseLayout(focus ? "list" : "focus"),
-					children: (focus ? "✓ " : "") + "One thing at a time"
-				}),
-				!windowed && viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					id: "todo-popout",
-					className: btnClass("secondary", "md"),
-					title: "Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
-					onClick: () => popOutView("todo"),
-					...viewTearProps("todo"),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						children: "⧉ "
-					}), "New window"]
-				}),
-				!windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					id: "todo-pin",
-					className: btnClass("secondary", "md"),
-					disabled: !extOn,
-					title: extOn ? "Open To-do as a pane in Terminals from now on (the pane’s “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
-					onClick: pinTodoAsPane,
-					children: "Pin as pane"
-				})
-			]
-		})]
-	});
-	const card = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "todo-card",
-		role: windowed ? "region" : "dialog",
-		"aria-labelledby": "todo-title",
-		"data-view": view,
-		"data-layout": layout,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-				className: "todo-head",
-				title: "To-do",
-				titleId: "todo-title",
-				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
-					id: "todo-help",
-					children: TODO_HELP
-				}),
-				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [addDoor, more] }),
-				onClose: windowed ? void 0 : close,
-				closeId: "todo-close"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
-				tabs,
-				value: view,
-				onChange: (k) => setView(k),
-				label: "To-do views",
-				idPrefix: "todo",
-				id: "todo-tabs"
-			}),
-			view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : body
-		]
-	});
-	if (windowed) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		id: "todo-dialog",
-		className: "todo-window",
-		children: card
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-		id: "todo-dialog",
-		className: "top-dialog",
-		onClose: close,
-		children: card
-	});
-}
-//#endregion
 //#region src/App.tsx
 var GUEST_FOCUS_HEARTBEAT_MS = 3e4;
 function App() {
@@ -179613,7 +179811,9 @@ function App() {
 	(0, import_react.useEffect)(() => installVerifyRedirect(), []);
 	(0, import_react.useEffect)(() => installViewFlip(), []);
 	const view = useUi((s) => s.view);
-	const skyOut = usePoppedViews().has("sky");
+	const popped = usePoppedViews();
+	const skyOut = popped.has("sky");
+	const deckOut = popped.has("todo");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -179623,12 +179823,11 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateNotice, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sidebar, { onOpenChat: () => toggleSpecial("chat") }),
-		view === "sky" && !skyOut ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : view === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalGrid, { specialPanes }),
+		view === "sky" && !skyOut ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : view === "decisions" && !deckOut ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalGrid, { specialPanes }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TearOffEdge, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewSessionDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, { onOpenSysLogsPane: () => toggleSpecial("syslogs") }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IntakeDialog, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomizeDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptsDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommitDialog, {}),
@@ -179980,7 +180179,6 @@ function ViewApp({ view }) {
 	const { macLights, shellButtons } = useWindowChrome();
 	const label = VIEW_LABEL[view];
 	useOwnTitle(label + " — MindFlock");
-	const [todoTarget, setTodoTarget] = (0, import_react.useState)(null);
 	(0, import_react.useEffect)(() => announcePopout(() => viewKey(view), { onClose: () => closeThisPopout() }), [view]);
 	(0, import_react.useEffect)(() => installPopoutRegistry(), []);
 	(0, import_react.useEffect)(() => installPopoutLink({
@@ -179991,7 +180189,13 @@ function ViewApp({ view }) {
 			if (raise) raiseThisWindow();
 		} : void 0,
 		todo: view === "todo" ? (target) => {
-			setTodoTarget(target);
+			const tab = tabForTarget(target);
+			const ui = useUi.getState();
+			useUi.setState({ deckStart: {
+				target: tab ? "" : target || "",
+				n: (ui.deckStart?.n || 0) + 1,
+				...tab ? { tab } : {}
+			} });
 			raiseThisWindow();
 		} : void 0
 	}), [view]);
@@ -180028,7 +180232,6 @@ function ViewApp({ view }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewWindow, {
 		view,
 		ready: extReady,
-		todoTarget,
 		macLights,
 		shellButtons
 	});
@@ -180038,7 +180241,7 @@ function raiseThisWindow() {
 		window.focus();
 	} catch {}
 }
-function ViewWindow({ view, ready = true, todoTarget = null, macLights = false, shellButtons = false }) {
+function ViewWindow({ view, ready = true, macLights = false, shellButtons = false }) {
 	const label = VIEW_LABEL[view];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "popout-root",
@@ -180058,10 +180261,7 @@ function ViewWindow({ view, ready = true, todoTarget = null, macLights = false, 
 				children: !ready ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "popout-loading",
 					children: "Loading…"
-				}) : view === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialogBody, {
-					target: todoTarget,
-					windowed: true
-				})
+				}) : view === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsView, { windowed: true })
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommitDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),

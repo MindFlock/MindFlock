@@ -74,7 +74,6 @@ import { AskHelp } from "./components/helpAsk/AskHelp";
 // Last: its rows reuse the Sky's and the bell's parts, and a module first
 // reached through it would move their sheets in the bundle (CSS order follows
 // the import graph).
-import { TodoDialog } from "./components/todo/TodoDialog";
 
 /** At or under this window width the main screen goes single-column. */
 const NARROW_PX = 760;
@@ -351,7 +350,10 @@ export default function App() {
   useEffect(() => installViewFlip(), []);
   const view = useUi((s) => s.view);
   // The Sky in a window of its own (lib/popout): this window keeps the grid.
-  const skyOut = usePoppedViews().has("sky");
+  const popped = usePoppedViews();
+  const skyOut = popped.has("sky");
+  // Decisions in a window of its own (its key is "todo"): the grid here.
+  const deckOut = popped.has("todo");
 
   return (
     <>
@@ -368,7 +370,7 @@ export default function App() {
           the same focused one, drawn as lines (lib/viewMode.ts). */}
       {view === "sky" && !skyOut ? (
         <SkyView />
-      ) : view === "decisions" ? (
+      ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
       ) : (
@@ -382,7 +384,6 @@ export default function App() {
       <SettingsDialog onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
       <IntakeDialog />
       {/* To-do: what waits on you (the top bar's item after Intake). */}
-      <TodoDialog />
       <CustomizeDialog />
       <PromptsDialog />
       <CommitDialog />

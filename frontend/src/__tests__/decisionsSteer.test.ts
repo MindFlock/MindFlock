@@ -26,6 +26,9 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => void storage.delete(k),
   clear: () => storage.clear(),
 });
+// These pin the deck (one card at a time); the view opens on the List unless
+// the person picked the cards (lib/deckMode).
+storage.set("mf_decisions_mode", "cards");
 
 /** Each POST's path and body; `reply` answers by path (a thrown value is a
  * failed request). */

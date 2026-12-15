@@ -41,7 +41,7 @@ import { ruleOn, runLookups, useNotifyConfig, useRuns } from "../state/runs";
 import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
 import { STATE_WORDS, askWordKey } from "../lib/stateWords";
-import { blockingRows, waitingLine } from "../lib/todoHub";
+import { blockingRows, openWaiting, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
 import { MovedHint } from "./tips/MovedHint";
 import { approvableRequest, deviceEventNote, updateNote } from "../lib/fleet";
@@ -608,7 +608,7 @@ export function NotificationsBell() {
       const row = blockingRowFor(attnRef.current, title);
       if (row) {
         setOpen(false);
-        useUi.getState().openDialogFor("todo", row.key);
+        openWaiting(row.key);
         return;
       }
       openRef.current();
@@ -629,10 +629,11 @@ export function NotificationsBell() {
     popRef.current?.querySelector<HTMLElement>(BELL_FIRST_ITEM)?.focus({ preventScroll: true });
   }, [open]);
 
-  /** Close the bell and open To-do (on a row, when one is named). */
+  /** Close the bell and open Decisions — on a row when one is named, else
+   * on the focused session's item. */
   const toTodo = (rowKey?: string) => {
     setOpen(false);
-    useUi.getState().openDialogFor("todo", rowKey || null);
+    openWaiting(rowKey || null);
   };
 
   const jump = (title: string) => {
@@ -822,12 +823,12 @@ export function NotificationsBell() {
               </button>
             </div>
             {attn.length > 0 && (
-              // What blocks an agent lives in To-do now: one line pointing there.
+              // What blocks an agent lives in Decisions: one line pointing there.
               <button
                 type="button"
                 className="notif-waiting"
                 id="notif-waiting"
-                title={"Open To-do — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
+                title={"Open Decisions — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
                 onClick={() => toTodo()}
               >
                 <span className="notif-waiting-dot" aria-hidden="true" />
