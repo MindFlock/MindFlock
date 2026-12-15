@@ -23,7 +23,16 @@ finds what causes it.
   systemd, a command that detached and left its scope): its own
   ``/proc/<pid>/environ`` still names the session — ``TMUX_PANE`` (the agent
   pane's id), ``MINDFLOCK_SESSION_TITLE``, or ``MINDFLOCK_PORT_BASE`` (the
-  session's port block, ``ports.json``). (``"env"``.)
+  session's port block, ``ports.json``). (``"env"``.) None of the three is
+  unique on the machine, so each counts only for a process that can be the
+  session's (:meth:`Watch._env_session`): a pane id like ``%3`` is unique
+  only within ONE tmux server, so ``TMUX_PANE`` counts only when the
+  process's own ``$TMUX`` names this server's tmux socket; a process whose
+  ``$TMUX`` names ANOTHER tmux server (a person's own tmux, another
+  MindFlock on the machine — a preview sandbox's panes start at ``%0`` too)
+  is never matched by any marker; and a process that started before the
+  session was created is not its (a closed session's orphan keeps its title
+  and port block, which a later session may reuse).
 
 **Which process is "the command".** A *root*: a process of a session that
 is not its agent CLI, an MCP server, or anything above the agent in the pane
@@ -131,6 +140,7 @@ ENABLED: Optional[bool] = None
 _SCOPE_RE = re.compile(r"/mindflock-(.+)-(\d+)\.scope(?:/|$)")
 #: The environment a session's processes carry (only these are read).
 _ENV_KEYS = (
+    "TMUX",
     "TMUX_PANE",
     "MINDFLOCK_SESSION_TITLE",
     "MINDFLOCK_PORT_BASE",
@@ -467,6 +477,28 @@ def _persistent_shell(p: P, argv: List[str]) -> bool:
     return not any(not a.startswith("-") for a in argv[1:]) and "-c" not in argv[1:]
 
 
+#: A process that started this long before its session was created is not
+#: that session's (clock ticks vs. the session's stamp, rounding).
+CREATED_SLACK_S = 5.0
+
+
+def _norm_socket(path: str) -> str:
+    """A tmux socket path, comparable ("" when unknown)."""
+    path = (path or "").strip()
+    if not path:
+        return ""
+    try:
+        return os.path.realpath(path)
+    except (OSError, ValueError):
+        return os.path.normpath(path)
+
+
+def _socket_of(tmux_env: str) -> str:
+    """The socket path in a ``$TMUX`` value (``<socket>,<server pid>,<session
+    index>``), comparable; "" when unset."""
+    return _norm_socket((tmux_env or "").rsplit(",", 2)[0] if tmux_env else "")
+
+
 # --------------------------------------------------------------------------- #
 # the sessions, for one look
 # --------------------------------------------------------------------------- #
@@ -477,12 +509,16 @@ class Sessions:
     ``titles``: ``{tmux name: title}`` of the AGENT sessions (never the
     ``_sh`` shell panes: what a person types there is theirs).
     ``panes``: ``{tmux name: [pane pid]}``; ``pane_ids``: ``{"%54": tmux
-    name}``; ``ports``: ``{"5470": title}`` (``MINDFLOCK_PORT_BASE``)."""
+    name}``; ``ports``: ``{"5470": title}`` (``MINDFLOCK_PORT_BASE``);
+    ``socket``: the tmux server's socket path those pane ids belong to;
+    ``created``: ``{title: creation time (epoch)}``."""
 
     titles: Dict[str, str] = field(default_factory=dict)
     panes: Dict[str, List[int]] = field(default_factory=dict)
     pane_ids: Dict[str, str] = field(default_factory=dict)
     ports: Dict[str, str] = field(default_factory=dict)
+    socket: str = ""
+    created: Dict[str, float] = field(default_factory=dict)
 
     def safe_names(self) -> Dict[str, str]:
         """``{scope-safe name: title}``: the name as the launch wrote it
@@ -500,14 +536,24 @@ class Sessions:
 
 
 def sessions_from_server(srv) -> Sessions:
-    """The live server's sessions: titles from its engine, panes from one
-    ``tmux list-panes -a``, port blocks from ``ports.json``. Never raises."""
+    """The live server's sessions: titles from its engine, panes (and their
+    tmux server's socket) from one ``tmux list-panes -a``, port blocks from
+    ``ports.json``. Never raises."""
     out = Sessions()
     try:
         for title, tmux_name in _mw._sessions(srv):
             out.titles[tmux_name] = title
     except Exception:  # noqa: BLE001
         return out
+    try:
+        for inst in list(srv.ENGINE.instances.values()):
+            title = getattr(inst, "Title", "") or ""
+            try:
+                out.created[title] = float(inst.CreatedAt.timestamp())
+            except Exception:  # noqa: BLE001 — unknown: no start-time check
+                pass
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from backend.web.core import proc as _proc
 
@@ -517,7 +563,7 @@ def sessions_from_server(srv) -> Sessions:
                 "list-panes",
                 "-a",
                 "-F",
-                "#{session_name}\t#{pane_id}\t#{pane_pid}",
+                "#{session_name}\t#{pane_id}\t#{pane_pid}\t#{socket_path}",
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -525,10 +571,14 @@ def sessions_from_server(srv) -> Sessions:
         )
         if cp.returncode == 0:
             for line in (cp.stdout or b"").decode("utf-8", "replace").splitlines():
-                parts = line.rsplit("\t", 2)
-                if len(parts) != 3 or parts[0] not in out.titles:
+                parts = line.rsplit("\t", 3)
+                if len(parts) != 4:
                     continue
-                name, pane_id, pid = parts
+                if parts[3] and not out.socket:
+                    out.socket = parts[3]
+                if parts[0] not in out.titles:
+                    continue
+                name, pane_id, pid = parts[:3]
                 out.pane_ids[pane_id] = name
                 if pid.strip().isdigit():
                     out.panes.setdefault(name, []).append(int(pid))
@@ -638,8 +688,9 @@ class Watch:
         #: root key → it was blocked on I/O at the previous tick
         self._blocked: Dict[str, bool] = {}
         self._prev_up: Optional[float] = None
-        #: (pid, start) → (title, how) | None (the environment never changes)
-        self._env_owner: Dict[Tuple[int, int], Optional[Tuple[str, str]]] = {}
+        #: (pid, start) → its markers (_ENV_KEYS): a process's environment
+        #: never changes; which session they name is resolved on every look.
+        self._env_owner: Dict[Tuple[int, int], Dict[str, str]] = {}
         self.found: List[dict] = []
         self.at = 0.0
         self._ticks = 0
@@ -678,28 +729,61 @@ class Watch:
         sessions: Sessions,
         under: Dict[int, str],
         safe: Dict[str, str],
+        started: Optional[float] = None,
     ) -> Optional[Tuple[str, str]]:
-        """``(title, how)`` of the session that started ``p``, or None."""
+        """``(title, how)`` of the session that started ``p``, or None.
+        ``started``: when ``p`` started (epoch; read from ``/proc`` when
+        None)."""
         name = scope_session(_cgroup(p.pid, self.root))
         if name and name in safe:
             return safe[name], "scope"
         if p.pid in under:
             return under[p.pid], "pane"
         key = (p.pid, p.start)
-        if key in self._env_owner:
-            return self._env_owner[key]
-        env = _environ(p.pid, self.root)
-        got: Optional[Tuple[str, str]] = None
+        env = self._env_owner.get(key)
+        if env is None:
+            env = self._env_owner[key] = _environ(p.pid, self.root)
+        if not env:
+            return None
+        if started is None:
+            up = _uptime(self.root)
+            started = time.time() - (up - p.start / float(_hz())) if up else None
         live = set(sessions.titles.values())
         pane = env.get("TMUX_PANE", "")
-        if pane and sessions.titles.get(sessions.pane_ids.get(pane, "")):
-            got = (sessions.titles[sessions.pane_ids[pane]], "env")
-        elif env.get("MINDFLOCK_SESSION_TITLE", "") in live:
-            got = (env["MINDFLOCK_SESSION_TITLE"], "env")
-        elif env.get("MINDFLOCK_PORT_BASE", "") in sessions.ports:
-            got = (sessions.ports[env["MINDFLOCK_PORT_BASE"]], "env")
-        self._env_owner[key] = got
-        return got
+        title = ""
+        if pane and _socket_of(env.get("TMUX", "")) == _norm_socket(sessions.socket):
+            title = sessions.titles.get(sessions.pane_ids.get(pane, ""), "")
+        if not title and env.get("MINDFLOCK_SESSION_TITLE", "") in live:
+            title = env["MINDFLOCK_SESSION_TITLE"]
+        if not title and env.get("MINDFLOCK_PORT_BASE", "") in sessions.ports:
+            title = sessions.ports[env["MINDFLOCK_PORT_BASE"]]
+        if title and self._env_session(env, title, sessions, started):
+            return title, "env"
+        return None
+
+    def _env_session(
+        self,
+        env: Dict[str, str],
+        title: str,
+        sessions: Sessions,
+        started: Optional[float],
+    ) -> bool:
+        """Whether a process whose environment markers name ``title`` can be
+        that session's at all: not one living in ANOTHER tmux server (its
+        ``$TMUX`` socket is not this server's — the markers then name a
+        session of that other server: a person's own tmux, a preview sandbox
+        or another MindFlock on the machine), and not one that started
+        before the session was created (a closed session's orphan, whose
+        title or port block a later session reuses)."""
+        theirs = _socket_of(env.get("TMUX", ""))
+        ours = _norm_socket(sessions.socket)
+        if theirs and ours and theirs != ours:
+            return False
+        made = sessions.created.get(title)
+        if made is not None and started is not None:
+            if started < made - CREATED_SLACK_S:
+                return False
+        return True
 
     def _server_tree(self, table: Dict[int, P], kids) -> Set[int]:
         """The server, everything above it, and everything below it."""
@@ -828,7 +912,7 @@ class Watch:
                 continue
             if age(p) < threshold:
                 continue
-            got = self.owner(p, table, sessions, under, safe)
+            got = self.owner(p, table, sessions, under, safe, now - age(p))
             if got and not self._is_machinery(p, got[0], sessions, infra):
                 owners[p.pid] = got
         # 2. Roots: a command whose parent is not a command of the same session.

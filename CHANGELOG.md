@@ -23,6 +23,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
 
+### Fixed
+
+- **A moved copy's idle screen no longer counts as "in use".** A late
+  rollback refused to close an untouched copy whenever its agent redrew its
+  screen (a spinner, a clock), leaving a "runs on two devices" To-do. Only a
+  person's input into its terminal counts now.
+- **A moved copy whose record could not be read gets a To-do.** It used to
+  stay parked with only a log line, while its sender reported a clean
+  rollback.
+- **A copy being closed no longer offers Cancel move.** Its row says
+  `closing`, and a cancel answers why it can't.
+- **Long commands are never pinned on the wrong session.** A process of
+  another tmux server (your own tmux, a preview sandbox) whose pane number
+  matched a session's, or an old process whose port block a newer session
+  reused, showed (and could be stopped) as that session's long command.
+
 ## [0.19.0] - 2026-12-15
 
 ### Added

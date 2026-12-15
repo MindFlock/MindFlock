@@ -34,7 +34,7 @@ _REAL_TMUX_ACTIVITY = Hd._tmux_activity
 @pytest.fixture(autouse=True)
 def _no_real_tmux_activity(monkeypatch):
     """_in_use reads the copy's tmux activity: never the developer's real
-    tmux server here (the real read: test_tmux_activity_after_the_hold)."""
+    tmux server here (the real read: test_tmux_activity_is_a_clients_input)."""
     monkeypatch.setattr(Hd, "_tmux_activity", lambda name: None)
 
 
@@ -1601,6 +1601,80 @@ class TestRound4:
         assert any(r["kind"] == "move.record_dropped" for r in L.rows())
         assert Hd.received("ccc123def456")["state"] == "expired"  # still swept
 
+    # -- a dropped record still tells the person about its copy -------------
+    def _open_todos(self, key):
+        from backend.web.addons.todo import store as todos
+
+        return [
+            i for i in todos.list_items() if not i.get("done") and i.get("key") == key
+        ]
+
+    def test_a_dropped_record_leaves_one_todo_naming_its_copy(self, expired):
+        """The sender, told "gone", closes nothing: the copy parked here
+        must not be left with only a log line. ONE To-do per record."""
+        from backend.web.addons.todo import store as todos
+
+        key = Hd.DROPPED_TODO_KEY + expired.hid
+        with Hd._LOCK:
+            Hd._RECEIVED[expired.hid]["expired_at"] = "soon"  # unreadable
+        Hd.receiving("moved")  # the sweep drops it
+        assert Hd.received(expired.hid) is None
+        got = self._open_todos(key)
+        assert len(got) == 1, got
+        assert got[0]["session"] == "moved"
+        assert "moved" in got[0]["text"] and "parked here" in got[0]["text"]
+        d = got[0]["details"]
+        assert "laptop" in d and "close this copy" in d and "resume" in d
+        # Its "may still be running" To-do is superseded, not doubled.
+        assert self._open_todos(Hd.PARKED_TODO_KEY + "moved") == []
+        # More sweeps, and the same record dropped again (a save that never
+        # landed), even after the person ticked it off: still that one.
+        for _ in range(3):
+            Hd.receiving("moved")
+        todos.patch_item(got[0]["id"], {"done": True})
+        with Hd._LOCK:
+            Hd._RECEIVED[expired.hid] = {
+                "title": "moved",
+                "state": "x",
+                "armed_at": "soon",
+                "from": "laptop",
+            }
+            Hd._RECEIVED_INST[expired.hid] = expired.srv.ENGINE.instances["moved"]
+        Hd.receiving("moved")
+        assert Hd.received(expired.hid) is None
+        assert self._open_todos(key) == []
+        assert len([i for i in todos.list_items() if i.get("key") == key]) == 1
+
+    def test_a_dropped_record_without_a_copy_here_raises_none(self, expired):
+        with Hd._LOCK:
+            Hd._RECEIVED["bbb123def456"] = {
+                "title": "nothere",
+                "state": "closing",
+                "closing_at": "soon",  # unreadable: the first field read
+                "from": "laptop",
+            }
+        Hd.receiving("moved")
+        assert Hd.received("bbb123def456") is None
+        assert any(
+            r["kind"] == "move.record_dropped" and r.get("session") == "nothere"
+            for r in L.rows()
+        )
+        assert self._open_todos(Hd.DROPPED_TODO_KEY + "bbb123def456") == []
+
+    # -- a copy being closed is not offered Cancel move ---------------------
+    def test_a_closing_copy_says_so_and_refuses_cancel_plainly(self, expired):
+        assert Hd.row_state("moved") is None  # expired: not arriving
+        assert Hd.abort(expired.hid)["ok"]  # the sender's abort: closing
+        assert Hd.received(expired.hid)["state"] == "closing"
+        row = Hd.row_state("moved")
+        assert row["receiving"] is True and row["from"] == "laptop"
+        assert row["closing"] is True
+        got = Hd.cancel_receiving("moved")
+        assert got["ok"] is False and got["code"] == "closing"
+        assert "already being closed" in got["error"] and "laptop" in got["error"]
+        Hd.abort_failed(expired.hid)  # the close failed: given back
+        assert Hd.row_state("moved") is None
+
     # -- R6: Cancel this move -------------------------------------------
     @pytest.fixture
     def arriving(self, monkeypatch):
@@ -1653,6 +1727,14 @@ class TestRound4:
         assert any(r["kind"] == "move.cancelled" for r in L.rows())
         # The sender, still checking, rolls back: an untouched copy closes.
         assert Hd.abort(arriving.hid)["ok"]
+
+    def test_an_arriving_row_is_not_closing(self, arriving):
+        assert Hd.row_state("moved") == {
+            "receiving": True,
+            "from": "laptop",
+            "since": Hd.received(arriving.hid)["armed_at"],
+            "closing": False,
+        }
 
     def test_the_row_says_it_is_arriving(self, arriving, monkeypatch):
         """R6: the rail row and tile read ``handoff`` off the session's row."""
@@ -1832,33 +1914,94 @@ class TestFinalReview:
         got = Hd.abort(expired.hid)
         assert got["ok"] is (act in ("before", "none")), got
 
-    def test_tmux_activity_after_the_hold(self, monkeypatch, tmp_path):
-        """The real read, on a private tmux server ($TMUX unset, its own
-        socket dir; its session killed by name, never kill-server)."""
+    def test_tmux_activity_is_a_clients_input(self, monkeypatch, tmp_path):
+        """The real read, on a private tmux server ($TMUX unset, its own 0700
+        socket dir; its session killed by name, never kill-server): output
+        written to the pane with no client (an idle CLI redrawing its screen)
+        does NOT count; keys from an attached client do."""
+        import pty
         import shutil
         import tempfile
 
         if not shutil.which("tmux"):
             pytest.skip("no tmux")
         d = tempfile.mkdtemp(prefix="mfha", dir="/tmp")
+        os.chmod(d, 0o700)
         monkeypatch.delenv("TMUX", raising=False)
         monkeypatch.setenv("TMUX_TMPDIR", d)
         name = "mfha_copy"
+
+        def window_activity():
+            return int(
+                subprocess.run(
+                    [
+                        "tmux",
+                        "display-message",
+                        "-p",
+                        "-t",
+                        "=" + name + ":",
+                        "#{window_activity}",
+                    ],
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+            )
+
+        client = None
+        master = None
         try:
             assert _REAL_TMUX_ACTIVITY(name) is None
+            # A screen that redraws every 0.2 s, nobody attached.
             subprocess.run(
-                ["tmux", "new-session", "-d", "-s", name, "-c", str(tmp_path), "cat"],
+                [
+                    "tmux",
+                    "new-session",
+                    "-d",
+                    "-s",
+                    name,
+                    "-x",
+                    "80",
+                    "-y",
+                    "24",
+                    "-c",
+                    str(tmp_path),
+                    "sh -c 'while :; do date +%s%N; sleep 0.2; done'",
+                ],
                 check=True,
             )
-            before = time.time()
+            created = _REAL_TMUX_ACTIVITY(name)
+            time.sleep(2.3)
+            assert window_activity() >= created + 2  # it did redraw
+            assert _REAL_TMUX_ACTIVITY(name) == created  # …and that is no input
+            # A person attaches (a terminal of its own) and types.
+            master, slave = pty.openpty()
+            client = subprocess.Popen(
+                ["tmux", "attach-session", "-t", "=" + name],
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                start_new_session=True,
+            )
+            os.close(slave)
             time.sleep(1.2)
-            subprocess.run(["tmux", "send-keys", "-t", "=" + name + ":", "hi"])
-            time.sleep(0.5)
-            assert _REAL_TMUX_ACTIVITY(name) >= int(before)
+            attached = _REAL_TMUX_ACTIVITY(name)
+            time.sleep(1.2)
+            assert _REAL_TMUX_ACTIVITY(name) == attached  # output still isn't
+            before = time.time()
+            os.write(master, b"x")
+            time.sleep(0.6)
+            assert _REAL_TMUX_ACTIVITY(name) >= int(before) > attached
         finally:
             subprocess.run(
                 ["tmux", "kill-session", "-t", "=" + name], capture_output=True
             )
+            if client is not None:
+                try:
+                    client.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    client.kill()
+            if master is not None:
+                os.close(master)
             shutil.rmtree(d, ignore_errors=True)
 
     # -- S4: the shell's tmux session needs the same certainty --------------
@@ -2498,6 +2641,33 @@ class TestRoutes4:
         monkeypatch.setattr(remote, "from_remote", lambda r: False)
         r = c.post("/api/instances/moved/handoff/cancel")
         assert r.status_code == 200 and calls == ["moved"]
+
+    def test_cancel_of_a_closing_copy_is_a_readable_409(self, client, monkeypatch):
+        """Its sender's abort is closing it: no cancel, and the reason says so."""
+        from backend.web.core import auth, remote
+
+        c, _inst = client
+        monkeypatch.setattr(auth, "privileged", lambda scope: _aw(True))
+        monkeypatch.setattr(remote, "from_remote", lambda r: False)
+        with Hd._LOCK:
+            Hd._RECEIVED_LOADED = True
+            Hd._RECEIVED["abc123def456"] = {
+                "title": "moved",
+                "state": "closing",
+                "closing_from": "expired",
+                "closing_at": time.time(),
+                "armed_at": time.time() - 60,
+                "from": "ML-Rig",
+            }
+        r = c.post("/api/instances/moved/handoff/cancel")
+        assert r.status_code == 409
+        body = r.json()
+        assert body["code"] == "closing" and body["ok"] is False
+        assert body["error"] == (
+            "moved is already being closed here: ML-Rig took the move back, "
+            "and the original stays there"
+        )
+        assert Hd.received("abc123def456")["state"] == "closing"  # untouched
 
     def test_settings_say_which_agents_move_by_themselves(self, client):
         """R2: the agents whose prompt box can be read move by themselves."""

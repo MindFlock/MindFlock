@@ -162,12 +162,18 @@ def world(tmp_path):
     return w
 
 
+#: This server's tmux socket, and ``$TMUX`` as tmux sets it in its panes.
+SOCK = "/tmp/tmux-1000/default"
+IN_OUR_TMUX = SOCK + ",4242,0"
+
+
 def sessions():
     return lc.Sessions(
         titles={"mindflock_fix": "fix"},
         panes={"mindflock_fix": [100]},
         pane_ids={"%5": "mindflock_fix"},
         ports={"5470": "fix"},
+        socket=SOCK,
     )
 
 
@@ -223,7 +229,7 @@ def test_a_reparented_command_without_a_scope_is_found_by_its_environment(world)
         "find",
         1,
         argv=["find", "/", "-type", "d", "-name", "sitecheck-bot7"],
-        env={"TMUX_PANE": "%5", "HOME": "/home/u"},
+        env={"TMUX": IN_OUR_TMUX, "TMUX_PANE": "%5", "HOME": "/home/u"},
     )
     world.add(
         301,
@@ -238,15 +244,130 @@ def test_a_reparented_command_without_a_scope_is_found_by_its_environment(world)
 
 
 def test_a_busy_process_of_no_session_is_not_ours(world):
-    world.add(600, "cc1plus", 1, argv=["cc1plus", "big.cpp"], env={"TMUX_PANE": "%99"})
+    world.add(
+        600,
+        "cc1plus",
+        1,
+        argv=["cc1plus", "big.cpp"],
+        env={"TMUX": IN_OUR_TMUX, "TMUX_PANE": "%99"},
+    )
     assert look(watch(world), world, burn={600: 30.0}) == []
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        {"TMUX_PANE": "%5"},
+        {"TMUX_PANE": "%5", "MINDFLOCK_SESSION_TITLE": "fix"},
+        {"TMUX_PANE": "%9", "MINDFLOCK_PORT_BASE": "5470"},
+    ],
+)
+def test_a_process_of_another_tmux_server_is_never_a_sessions(world, marker):
+    """Pane ids are per tmux server: ``%5`` of a person's own tmux, or of
+    the host when this is a preview sandbox (whose panes start at %0 too),
+    is not this server's pane %5. Nor are that server's sessions' title and
+    port block ours — and Stop must never reach such a process."""
+    other = "/tmp/mfpv-abc/tmux/sock"
+    world.add(
+        800,
+        "bash",
+        1,
+        argv=["bash", "/home/u/other-project/train.sh"],
+        env=dict(marker, TMUX=other + ",77,0"),
+    )
+    wa = watch(world)
+    assert look(wa, world, burn={800: 30.0}) == []
+    # Stop re-reads the owner by the same rules: even a row that named it
+    # (a look before this fix) reaches no process.
+    start = int(OLD * HZ)
+    wa.found = [
+        {
+            "key": lc._key(800, start),
+            "pid": 800,
+            "start": start,
+            "title": "fix",
+            "command": "train.sh",
+        }
+    ]
+    got = wa.stop("fix", 800, sessions(), kill=_no_kill, grace_s=0)
+    assert got == {"ok": False, "error": "that process is not this session's"}
+    # The same process in THIS server's tmux is the session's.
+    world.remove(800)
+    world.add(
+        801,
+        "bash",
+        1,
+        argv=["bash", "/home/u/other-project/train.sh"],
+        env=dict(marker, TMUX=IN_OUR_TMUX),
+    )
+    rows = look(watch(world), world, burn={801: 30.0})
+    assert [(r["pid"], r["how"], r["title"]) for r in rows] == [(801, "env", "fix")]
+
+
+def test_a_pane_id_without_its_tmux_server_is_not_proof(world):
+    world.add(802, "make", 1, argv=["make", "-j8"], env={"TMUX_PANE": "%5"})
+    assert look(watch(world), world, burn={802: 30.0}) == []
+
+
+@pytest.mark.parametrize("made_ago, ours", [(60.0, False), (20_000.0, True)])
+def test_a_process_older_than_its_session_is_not_its(world, made_ago, ours):
+    """A closed session's orphan keeps its port block and title; a session
+    made later that reuses them did not start it."""
+    world.add(803, "rg", 1, argv=["rg", "x", "/"], env={"MINDFLOCK_PORT_BASE": "5470"})
+    import time as _t
+
+    s = sessions()
+    s.created["fix"] = _t.time() - made_ago  # the process is ~2.5 h old
+    rows = look(watch(world), world, burn={803: 30.0}, s=s)
+    assert pids(rows) == ([803] if ours else [])
+
+
+def test_the_sessions_carry_their_tmux_socket_and_creation(monkeypatch, tmp_path):
+    """sessions_from_server: the socket the pane ids belong to (one
+    list-panes, any line), and each session's creation time."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from backend.web.core import proc as _proc
+
+    made = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    srv = SimpleNamespace(
+        ENGINE=SimpleNamespace(
+            instances={"fix": SimpleNamespace(Title="fix", CreatedAt=made)}
+        )
+    )
+    out = (
+        "someone_else\t%1\t50\t/tmp/tmux-1000/default\n"
+        "mindflock_fix\t%5\t100\t/tmp/tmux-1000/default\n"
+    ).encode()
+    monkeypatch.setattr(
+        _proc,
+        "run_capped",
+        lambda argv, **k: SimpleNamespace(returncode=0, stdout=out),
+    )
+    monkeypatch.setenv("MINDFLOCK_PORTS_FILE", str(tmp_path / "ports.json"))
+    got = lc.sessions_from_server(srv)
+    assert got.socket == lc._norm_socket("/tmp/tmux-1000/default")
+    assert got.pane_ids == {"%5": "mindflock_fix"}
+    assert got.panes == {"mindflock_fix": [100]}
+    assert got.created == {"fix": made.timestamp()}
+
+
+def _no_kill(pid, sig):
+    raise AssertionError("signalled %d" % pid)
 
 
 def test_the_person_shell_pane_is_not_an_agent_session(world):
     """What a person runs in the session's ``_sh`` pane is theirs."""
     s = sessions()
     s.pane_ids["%6"] = "mindflock_fix_sh"  # never in titles
-    world.add(700, "make", 1, argv=["make", "-j8"], env={"TMUX_PANE": "%6"})
+    world.add(
+        700,
+        "make",
+        1,
+        argv=["make", "-j8"],
+        env={"TMUX": IN_OUR_TMUX, "TMUX_PANE": "%6"},
+    )
     assert look(watch(world), world, burn={700: 30.0}, s=s) == []
 
 
@@ -358,7 +479,13 @@ def test_a_background_job_with_an_expectation_on_file_is_left_alone(
 
 
 def test_the_servers_own_tree_is_never_counted(world):
-    world.add(901, "node", SERVER, argv=["node", "build.js"], env={"TMUX_PANE": "%5"})
+    world.add(
+        901,
+        "node",
+        SERVER,
+        argv=["node", "build.js"],
+        env={"TMUX": IN_OUR_TMUX, "TMUX_PANE": "%5"},
+    )
     assert look(watch(world), world, burn={901: 30.0}) == []
 
 
@@ -530,7 +657,9 @@ def test_stop_never_signals_another_users_process(world, monkeypatch):
 
 def test_stop_refuses_a_process_that_is_no_longer_the_sessions(world):
     wa = watch(world)
-    world.add(300, "find", 1, argv=["find", "/"], env={"TMUX_PANE": "%5"})
+    world.add(
+        300, "find", 1, argv=["find", "/"], env={"TMUX": IN_OUR_TMUX, "TMUX_PANE": "%5"}
+    )
     look(wa, world, burn={300: 30.0})
     s = sessions()
     s.pane_ids = {}  # the session is gone: nothing ties pid 300 to it now

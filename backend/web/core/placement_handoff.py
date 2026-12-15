@@ -536,6 +536,68 @@ def _raise_parked_todo(title: str, sender: str) -> None:
         pass
 
 
+#: The To-do key of a copy whose move record was dropped unread (+ move id).
+DROPPED_TODO_KEY = "handoff-dropped:"
+#: Move ids whose dropped-record To-do was raised (this process): once each,
+#: even after a person ticks it off.
+_DROPPED_TODO: set = set()
+
+
+def _raise_dropped_todo(hid: str, title: str, sender: str) -> None:
+    """ONE To-do (per move id) for a copy left here when its move record was
+    dropped unread: it names the session (and the device it came from when
+    known), says its brief waits, parked, and how to open or close it. None
+    when no session of that name is here (nothing is parked); an unreadable
+    session list raises it anyway."""
+    with _LOCK:
+        if hid in _DROPPED_TODO:
+            return
+        _DROPPED_TODO.add(hid)
+    try:
+        if title and title not in _srv().ENGINE.instances:
+            return
+    except Exception:  # noqa: BLE001 — can't tell: say it
+        pass
+    try:
+        from backend.web.addons.todo import store as _todos
+
+        there = sender or "another of your devices"
+        name = title or "a session moved here"
+        if title:
+            # Its "may still be running" To-do (an expired copy) says less.
+            _close_parked_todo(title)
+        _todos.add_items(
+            [
+                {
+                    "text": "Check %s: a moved copy is parked here" % name,
+                    "details": (
+                        "%s was moved here from %s, but MindFlock could not "
+                        "read the record of that move, so it dropped it: %s "
+                        "will not hear about this copy any more. Its brief "
+                        "waits, parked, in its queue, and the original may "
+                        "still be running on %s. Check there first. If the "
+                        "original still runs, close this copy (open %s here "
+                        "from the rail, then Close in its menu); if it is "
+                        "gone, open it here and resume its queue to start it."
+                        % (
+                            title or "A session",
+                            there,
+                            sender or "that device",
+                            there,
+                            title or "it",
+                        )
+                    ),
+                    "kind": "needs_you",
+                    "session": str(title),
+                    "source": "placement",
+                    "key": DROPPED_TODO_KEY + str(hid),
+                }
+            ]
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _close_parked_todo(title: str) -> None:
     try:
         from backend.web.addons.todo import store as _todos
@@ -691,12 +753,18 @@ def _log_line(kind: str, title: str, device: str, msg: str, hid: str) -> None:
 
 def _drop_unreadable(hid: str, rec: Any, err: Exception) -> None:
     """A record the sweep can't read (a bad field): it goes, its hold is
-    freed (its brief stays parked in the queue), and a line says so."""
+    freed (its brief stays parked in the queue), a line says so, and — when
+    its copy may still be here — ONE To-do per record says a moved copy is
+    parked here and how to open or close it (:func:`_raise_dropped_todo`):
+    the sender, asking about it now, is told "gone" and closes nothing."""
     title = ""
+    sender = ""
     try:
-        title = str((rec or {}).get("title") or "") if isinstance(rec, dict) else ""
+        if isinstance(rec, dict):
+            title = str(rec.get("title") or "")
+            sender = str(rec.get("from") or "")
     except Exception:  # noqa: BLE001
-        title = ""
+        pass
     with _LOCK:
         _RECEIVED.pop(hid, None)
         _RECEIVED_INST.pop(hid, None)
@@ -704,10 +772,11 @@ def _drop_unreadable(hid: str, rec: Any, err: Exception) -> None:
         _save_received()
     if title:
         _rehold(title)
+    _raise_dropped_todo(hid, title, sender)
     _log_line(
         "move.record_dropped",
         title,
-        str((rec or {}).get("from") or "") if isinstance(rec, dict) else "",
+        sender,
         "a record of the move of %s here could not be read (%s): it was "
         "dropped and %s's input freed; its brief, if any, stays parked in its "
         "queue" % (title or "a session", err, title or "the session"),
@@ -1189,8 +1258,9 @@ def _in_use(rec: Dict[str, Any]) -> str:
         except Exception:  # noqa: BLE001
             return "its files could not be read"
     # Typed straight into its terminal (a tmux attach, SSH): MindFlock never
-    # saw it. Its tmux session's last activity after the hold ended counts
-    # (the agent's own output too: refusing is the safe side).
+    # saw it. A CLIENT's input into its tmux session after the hold ended
+    # counts — never the agent's own output (a spinner, a clock, a status
+    # line redrawing an idle screen): see :func:`_tmux_activity`.
     from backend.session import tmux as _tmux
 
     ended = float(rec.get("expired_at") or 0.0)
@@ -1210,9 +1280,26 @@ def _in_use(rec: Dict[str, Any]) -> str:
 
 
 def _tmux_activity(name: str) -> Optional[float]:
-    """The tmux session ``name``'s last activity (a client's keys, or output
-    in its window), or None when there is no such session. Raises when tmux
-    can't answer."""
+    """The last time a CLIENT put input into the tmux session ``name`` (its
+    keys, or attaching to it), or None when there is no such session. Raises
+    when tmux can't answer.
+
+    Measured on tmux 3.4 (a private server, tests/unit/
+    test_placement_handoff.py ``test_tmux_activity_is_a_clients_input``):
+
+    * ``window_activity`` follows the PANE's OUTPUT — it moves every second
+      for a CLI that redraws an idle screen, with or without a client — so
+      it is never read here;
+    * ``client_activity`` is the attach time, then each key from that
+      client; it is gone once the client detaches (``list-clients`` no
+      longer lists it), so keys typed then a detach would be missed;
+    * ``session_activity`` is the session's creation, then every attach and
+      every key from ANY of its clients, and it survives the detach;
+      neither pane output nor a ``tmux send-keys`` from the command line
+      moves it. It is the latest ``client_activity`` the session ever had:
+      what is read. An attach alone counts too (a person opened its
+      terminal): the safe side. The MindFlock session host on Windows
+      (backend.session.winmux) keeps it the same way."""
     from backend.session import mux
 
     has = mux.run(
@@ -1227,7 +1314,7 @@ def _tmux_activity(name: str) -> Optional[float]:
             "-p",
             "-t",
             "=" + name + ":",
-            "#{session_activity}\t#{window_activity}",
+            "#{session_activity}",
         ],
         capture_output=True,
         text=True,
@@ -1384,8 +1471,25 @@ def cancel_receiving(title: str) -> Dict[str, Any]:
             if r.get("title") == title and _active(r) and r.get("state") != "closing"
         ]
         senders = [str(_RECEIVED[h].get("from") or "") for h in hids]
+        closing = [
+            str(r.get("from") or "")
+            for r in _RECEIVED.values()
+            if r.get("title") == title and r.get("state") == "closing"
+        ]
+    if not hids and closing:
+        there = next((x for x in closing if x), "") or "the device it came from"
+        return {
+            "ok": False,
+            "code": "closing",
+            "error": "%s is already being closed here: %s took the move back, "
+            "and the original stays there" % (title, there),
+        }
     if not hids:
-        return {"ok": False, "error": "%s is not being moved here" % title}
+        return {
+            "ok": False,
+            "code": "not_moving",
+            "error": "%s is not being moved here" % title,
+        }
     try:
         _park(title)
     except Exception as err:  # noqa: BLE001 — still held: say so
@@ -1409,18 +1513,26 @@ def cancel_receiving(title: str) -> Dict[str, Any]:
 
 
 def row_state(title: str) -> Optional[Dict[str, Any]]:
-    """The rows' ``handoff``: ``{receiving: true, from, since}`` while a move
-    into ``title`` holds it here (the rail's "arriving from …", with Cancel
-    move); None otherwise. Memory only; never raises."""
+    """The rows' ``handoff``: ``{receiving: true, from, since, closing}``
+    while a move into ``title`` holds it here (the rail's "arriving from …",
+    with Cancel move); None otherwise. ``closing: true`` while its sender's
+    abort is closing it (the record is "closing", up to CLOSING_MAX_S): Cancel
+    move is refused then (:func:`cancel_receiving`), so it is not offered.
+    Memory only; never raises."""
     try:
         with _LOCK:
-            for r in _RECEIVED.values():
-                if r.get("title") == title and _active(r):
-                    return {
-                        "receiving": True,
-                        "from": str(r.get("from") or ""),
-                        "since": float(r.get("armed_at") or 0.0),
-                    }
+            hits = [
+                r for r in _RECEIVED.values() if r.get("title") == title and _active(r)
+            ]
+            if hits:
+                # One that can still be cancelled wins over one closing.
+                r = min(hits, key=lambda x: x.get("state") == "closing")
+                return {
+                    "receiving": True,
+                    "from": str(r.get("from") or ""),
+                    "since": float(r.get("armed_at") or 0.0),
+                    "closing": r.get("state") == "closing",
+                }
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -2592,6 +2704,7 @@ def _reset_for_tests() -> None:
         _RECEIVED.clear()
         _RECEIVED_INST.clear()
         _ELSEWHERE.clear()
+        _DROPPED_TODO.clear()
         _PENDING = None
         _RECEIVED_LOADED = False
     _input_hold._reset_for_tests()
