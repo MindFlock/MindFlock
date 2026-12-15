@@ -493,3 +493,25 @@ def test_every_restart_button_goes_through_one_path():
     html = (STATIC / "mobile.html").read_text()
     for el in ('id="picker-line"', 'id="picker-where"', 'id="picker-purpose"'):
         assert el in html
+
+
+@needs_node
+def test_a_cards_restart_pill_says_the_headers_word():
+    """Home's card and the session's header name one action one way: a
+    session held offline after a crash is **Start** on both (the desktop's
+    word, lib/decisions.ts), a plain closed agent **Restart** (sweep
+    2026-12-14: the card said Restart while the header said Start)."""
+    js = (STATIC / "mobile.js").read_text()
+    flock = (STATIC / "mobile-flock.js").as_posix()
+    out = _phone(
+        "(function () { var FL = require(" + json.dumps(flock) + ");"
+        " var FLOCK_NEEDS_WORDS = {}; function nextAct() { return ''; }"
+        " function flockToCheck() { return {}; }"
+        + _whole(js, "flockWordsOf")
+        + _whole(js, "flockVerb")
+        + " function v(i) { return flockVerb(i, '', sessionState(i)); }"
+        " return [v({title: 'a', activity: 'offline'}),"
+        " v({title: 'c', activity: 'offline', held_offline: true}),"
+        " (restarting['c'] = {how: 'revive', phase: 'sending'}, v({title: 'c', activity: 'offline', held_offline: true}))]; })()"
+    )
+    assert out == ["Restart", "Start", "Starting…"]

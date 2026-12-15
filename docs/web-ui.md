@@ -10574,8 +10574,14 @@ session that needs you inside each fold and checks it is still on top.
   behind **Show N more**. Each card has a question or permission, a route stop
   waiting on you, a route paused at its halt point, a halt, a plan to approve,
   or work ready to ship. **An offline agent is not one**: it is listed with
-  its device, red, with **Restart** on its row, and no count counts it. The
-  header (*6 need you*), this list's count, the device headers and the ‹
+  its device, red, with **Restart** on its row (**Start** for one held
+  offline after a crash: the session's header and the desktop say the same),
+  and no need-you count counts it. The line under the title stays *6 need
+  you · 3 working · 8 quiet*: a *2 closed* there was tried and dropped
+  (usability sweep, 2026-12-14), because asked to reopen a session they had
+  closed, 18 of 20 simulated people tapped that count, which is not a
+  button and is not Recently closed; with *8 quiet*, 16 of 20 opened ⋯. The
+  header's *6 need you*, this list's count, the device headers and the ‹
   badge are one number (`fold()`, `columns()` and `home()` count the same
   rows). Every card's first action is a filled pill (the primary), a second
   one (**No…**) outlined; every Home button has the same pill radius. With
@@ -10643,6 +10649,23 @@ and its stop, the change count and the repo. Tap a card to open the session. Tap
 the sheet's **Open the session** goes to the session. Long-press a card for its ⋯.
 What you type stays with the screen you typed it on: each session keeps its
 own draft, and Home its own.
+
+With no sessions, Home says what MindFlock is in two layers
+(`docs/vocabulary.md`): *MindFlock runs AI agents for you, several at once.*,
+then what to do (*Tell one what to do in the box below…*), then, smaller,
+*Each session is one agent on one task, on its own branch (its own copy of
+the code).* and **Start a session**.
+
+Every control a thumb reaches takes a 44 px tap. The small pills (a compact
+card's 36 px pill, the ask sheet's ‹ ›, landscape Home's + and ⋯) are drawn
+the size they were, with a transparent border around the paint and a
+negative margin, so nothing moves. A landscape row's 26–28 px Yes / No… /
+Done gets 40 px: its card clips at its top edge, and growing it down would
+put Yes over the row's own text. A landscape quiet row (30 px, on a 36 px
+pitch) and its *Show N workers* line (26 px, on the card above it) keep
+their size: a 44 px box would overlap the next row's.
+`tests/unit/test_mobile_sweep_targets.py` counts the pixels a finger really
+gets (`elementFromPoint`), not the box.
 
 The box at the bottom of Home starts a new session, and its button says
 **Start**. The sentence goes straight to the plan step (*Start this
@@ -10773,9 +10796,31 @@ A session opens on Chat, or on Agent with Home ⋯ → *Open a session's termina
 first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
 has no Terminal or Diff. ⋯ keeps every old action and adds:
 
+- **Stop** while the agent works (above the git steps and Close session;
+  on Chat it is also on the screen itself, below):
+  it interrupts the turn and keeps the session, writing the provider's stop
+  key (`GET /keys` → `stop`: Esc for Claude Code) to the agent's terminal,
+  the agent keys' **Stop** that Chat does not show. Only on the session on
+  screen, through its Agent socket; with none it says so. Close session is
+  not a stop: the usability sweep (2026-12-14) found every persona would tap
+  Close session to stop a working agent until Stop was there;
 - all four git steps, the next one marked;
-- *Chat text* (the reader's A− / A+);
+- under *This phone*, **Shared files** first (where people look for it from
+  a session: 14 of 20 in the first-click test), then Recently closed, Keys…;
+- *Chat text* (the reader's A− / A+, side by side);
 - *Classic layout*.
+
+On Chat, while the agent works, **■ Stop** sits above the message box at
+the left, 44 px, with *Stops what it's doing now. The session stays.* beside
+it: the same Stop, one tap (`chatStopSync`). It shows only on the session on
+screen, never a peer's, and goes when the turn ends; the Agent tab has its
+own Stop key. It is never under Send (the other end of the box).
+
+The Sessions sheet switches sessions. In the Flock its footer is
+**Recently closed** and Done: New session is Home's + and box, Shared files
+is in the session's ⋯ and Home ⋯ (in the first-click test nobody took the
+Sessions sheet for either). The classic layout, where it is the hub, keeps
+all four.
 
 The voice ⚙ sits beside the mic. The terminal socket follows the session on
 screen (`connect()` refuses any other), and Send goes only to that session.
@@ -11167,7 +11212,8 @@ never pops up on its own — a reply that merely says "question" is not a
 prompt: it keeps its **Question** chip on the row, its notification and its
 ntfy push, and its sheet opens when you tap the row or the notification. It
 shows the session's number (the Sessions sheet's, so "session two" by
-voice is the same one) and name, the kind of ask (**Permission**, **Question**,
+voice is the same one; in the Flock only while voice is on, so it never
+sits beside *1 of 3* for a hand that taps) and name, the kind of ask (**Permission**, **Question**,
 **Plan approval**, plus *from &lt;agent&gt;* for a background sub-agent's
 prompt), the question, and the command in monospace. Then the way to answer it
 right there:
@@ -11244,8 +11290,9 @@ or already answered, nor while you are typing into that session's compose box
 (it opens once you stop), and not by itself at all with the ask pop-up
 setting off (`notifications.ask_popup`, read from `GET /api/notify/ntfy`; on
 when absent) — that setting is the switch for dialogs. Whatever that setting says, an asking
-row in the Sessions sheet reads **Question** with the question under it (a
-prose question no longer reads *Idle*), tapping it opens the session with its
+row in the Sessions sheet reads **Asks permission** (a dialog) or **Question**
+(prose), the desktop's words, with the ask under it (a prose question no
+longer reads *Idle*), tapping it opens the session with its
 ask sheet on top, and the tab's title counts the asking sessions
 (`(2) MindFlock — Mobile`). Asks arrive with the 4 s session poll; while voice
 is on, the events socket's `session.question` / clarify frames bring them at
