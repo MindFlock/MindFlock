@@ -80658,6 +80658,7 @@ function saveQuietOpen(s) {
 		localStorage.setItem(QUIET_OPEN_KEY, JSON.stringify([...s]));
 	} catch {}
 }
+var RAIL_EMPTY_TEXT = "No sessions yet — New (Alt+N) starts one.";
 //#endregion
 //#region src/components/sidebar/FooterCustomize.tsx
 function FooterCustomize() {
@@ -82441,7 +82442,7 @@ function Sidebar({ onOpenChat }) {
 		window.addEventListener(MODAL_OPEN_EVENT, on);
 		return () => window.removeEventListener(MODAL_OPEN_EVENT, on);
 	}, []);
-	const { data: instances = [] } = useInstances();
+	const { data: instances = [], isSuccess: instancesRead } = useInstances();
 	const instancesRef = (0, import_react.useRef)(instances);
 	instancesRef.current = instances;
 	(0, import_react.useEffect)(() => installPeerFocus(() => instancesRef.current), []);
@@ -82995,6 +82996,11 @@ function Sidebar({ onOpenChat }) {
 								] }, sec.dkey);
 							})
 						]
+					}),
+					instancesRead && instances.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "rail-empty",
+						id: "rail-empty",
+						children: RAIL_EMPTY_TEXT
 					}),
 					farNeeds.map((f) => {
 						const words = farNeedsText(f);

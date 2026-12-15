@@ -55,6 +55,7 @@ import {
   loadQuietOpen,
   pinNeedsYou,
   quietText,
+  RAIL_EMPTY_TEXT,
   remoteKids,
   saveQuietOpen,
   type FarNeeds,
@@ -280,7 +281,7 @@ export function Sidebar({ onOpenChat }: Props) {
     window.addEventListener(MODAL_OPEN_EVENT, on);
     return () => window.removeEventListener(MODAL_OPEN_EVENT, on);
   }, []);
-  const { data: instances = [] } = useInstances();
+  const { data: instances = [], isSuccess: instancesRead } = useInstances();
   // Selecting a peer's row tells that peer (their rail shows our name on it).
   const instancesRef = useRef(instances);
   instancesRef.current = instances;
@@ -1088,6 +1089,14 @@ export function Sidebar({ onOpenChat }: Props) {
                     );
                   })}
               </ul>
+              {/* No sessions at all (read, not still loading): ONE quiet line
+                  — the main area holds the New session button; a second one
+                  here said the same thing twice (workspace sweep, pass 2). */}
+              {instancesRead && instances.length === 0 && (
+                <p className="rail-empty" id="rail-empty">
+                  {RAIL_EMPTY_TEXT}
+                </p>
+              )}
               {farNeeds.map((f) => {
                 const words = farNeedsText(f);
                 return (

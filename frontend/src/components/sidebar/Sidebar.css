@@ -952,3 +952,12 @@ body.narrow .sidebar-resizer {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* The empty rail's one quiet line (no sessions at all): words, not a second
+   New session button — the main area has that. */
+#sidebar .rail-empty {
+  margin: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}

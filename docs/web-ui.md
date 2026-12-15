@@ -938,6 +938,11 @@ or your own prompt as typed), else its task headline, else its newest prompt.
 It spans the row's width and may take two lines. A worker nested under its
 parent shows its purpose too: the indent says whose worker it is.
 
+**An empty rail says so, once.** With no sessions at all (the list read,
+not still loading) the rail holds one quiet line, *No sessions yet — New
+(Alt+N) starts one.* (`#rail-empty`) — words, not a second New session
+button; the main area's empty state has that.
+
 **Marks beside the chip, and "+N".** Besides its state chip a row can carry
 marks: a stuck background job, checks, Verify's verdict, a red zone, a long
 command, **slowed**, a shared-folder peer, listening ports, ⧉ (in its own
