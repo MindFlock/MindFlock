@@ -348,9 +348,14 @@ function measureMarks(box: HTMLElement, title: HTMLElement | null): { marks: Fol
   const order = foldOrder(bad);
   let n = 0;
   while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
-  // Even with every quiet mark folded the state chip itself doesn't fit
-  // beside the name at its floor: the name gives way (the chip is never cut).
-  if (meta && title && !fits(false)) {
+  // A row's only mark never folds into a "+1": that saves nothing.
+  if (n === 1 && present.length === 1) {
+    present[0].removeAttribute("data-folded");
+    n = 0;
+  }
+  // Still no room (the state chip, the marks left and the "+N" beside the
+  // name at its floor): the name gives way — the state chip is never cut.
+  if (meta && title && !fits(n > 0)) {
     meta.style.minWidth = "";
     title.style.minWidth = "";
   }

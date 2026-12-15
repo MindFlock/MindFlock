@@ -76955,7 +76955,11 @@ function measureMarks(box, title) {
 	const order = foldOrder(bad);
 	let n = 0;
 	while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
-	if (meta && title && !fits(false)) {
+	if (n === 1 && present.length === 1) {
+		present[0].removeAttribute("data-folded");
+		n = 0;
+	}
+	if (meta && title && !fits(n > 0)) {
 		meta.style.minWidth = "";
 		title.style.minWidth = "";
 	}
