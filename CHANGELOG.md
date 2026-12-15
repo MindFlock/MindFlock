@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Phone: a page-by-page usability sweep.** ⋯ on a working session now has
-  **Stop**: it interrupts the turn and keeps the session, with the agent's
-  own stop key (Esc for Claude Code), which only the Agent tab's keys had.
+- **Phone: a page-by-page usability sweep.** A working session has **Stop**,
+  on Chat above the message box (one tap, away from Send) and in ⋯: it
+  interrupts the turn and keeps the session, with the agent's own stop key
+  (Esc for Claude Code), which only the Agent tab's keys had.
   Before, the only row that stopped anything was Close session, and in the
   usability study every simulated person (20 of 20) would have tapped it to
   stop an agent. Home with no sessions says what MindFlock is (*MindFlock
@@ -21,7 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quiet* (on a portrait phone the first three, so it stays one line). Every small control takes a 44 px tap and is drawn the same size:
   a compact card's pill, landscape rows' Yes / No… / Done, the ask sheet's
   ‹ ›, landscape Home's + and ⋯, every sheet's Done and *Notify me when a
-  session asks*. The phone uses the desktop's words: a permission is **Asks
+  session asks* (a landscape row's pills 40 px, as far as its card allows).
+  Shared files moved into the session's ⋯, where people look for it, and the
+  Flock's Sessions sheet no longer repeats Shared files and New session. The phone uses the desktop's words: a permission is **Asks
   permission** in the Sessions sheet and the classic layout (it said
   *Question*), a session held offline after a crash is **Start** on Home's
   card (it said Restart while the header said Start), the new-session box's

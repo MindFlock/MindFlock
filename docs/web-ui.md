@@ -10616,10 +10616,15 @@ then what to do (*Tell one what to do in the box below…*), then, smaller,
 the code).* and **Start a session**.
 
 Every control a thumb reaches takes a 44 px tap. The small pills (a compact
-card's 36 px pill, a landscape row's 26–28 px Yes / No… / Done, the ask
-sheet's ‹ ›, landscape Home's + and ⋯) are drawn the size they were, with a
-transparent border around the paint and a negative margin, so nothing moves
-(`tests/unit/test_mobile_sweep_targets.py` measures them).
+card's 36 px pill, the ask sheet's ‹ ›, landscape Home's + and ⋯) are drawn
+the size they were, with a transparent border around the paint and a
+negative margin, so nothing moves. A landscape row's 26–28 px Yes / No… /
+Done gets 40 px: its card clips at its top edge, and growing it down would
+put Yes over the row's own text. A landscape quiet row (30 px, on a 36 px
+pitch) and its *Show N workers* line (26 px, on the card above it) keep
+their size: a 44 px box would overlap the next row's.
+`tests/unit/test_mobile_sweep_targets.py` counts the pixels a finger really
+gets (`elementFromPoint`), not the box.
 
 The box at the bottom of Home starts a new session, and its button says
 **Start**. The sentence goes straight to the plan step (*Start this
@@ -10750,7 +10755,8 @@ A session opens on Chat, or on Agent with Home ⋯ → *Open a session's termina
 first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
 has no Terminal or Diff. ⋯ keeps every old action and adds:
 
-- **Stop** while the agent works (above the git steps and Close session):
+- **Stop** while the agent works (above the git steps and Close session;
+  on Chat it is also on the screen itself, below):
   it interrupts the turn and keeps the session, writing the provider's stop
   key (`GET /keys` → `stop`: Esc for Claude Code) to the agent's terminal,
   the agent keys' **Stop** that Chat does not show. Only on the session on
@@ -10758,8 +10764,22 @@ has no Terminal or Diff. ⋯ keeps every old action and adds:
   not a stop: the usability sweep (2026-12-14) found every persona would tap
   Close session to stop a working agent until Stop was there;
 - all four git steps, the next one marked;
+- under *This phone*, **Shared files** first (where people look for it from
+  a session: 14 of 20 in the first-click test), then Recently closed, Keys…;
 - *Chat text* (the reader's A− / A+, side by side);
 - *Classic layout*.
+
+On Chat, while the agent works, **■ Stop** sits above the message box at
+the left, 44 px, with *Stops what it's doing now. The session stays.* beside
+it: the same Stop, one tap (`chatStopSync`). It shows only on the session on
+screen, never a peer's, and goes when the turn ends; the Agent tab has its
+own Stop key. It is never under Send (the other end of the box).
+
+The Sessions sheet switches sessions. In the Flock its footer is
+**Recently closed** and Done: New session is Home's + and box, Shared files
+is in the session's ⋯ and Home ⋯ (in the first-click test nobody took the
+Sessions sheet for either). The classic layout, where it is the hub, keeps
+all four.
 
 The voice ⚙ sits beside the mic. The terminal socket follows the session on
 screen (`connect()` refuses any other), and Send goes only to that session.
