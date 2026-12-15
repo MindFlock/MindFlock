@@ -1331,7 +1331,9 @@ export function NewSessionDialog() {
   if (baseBranch) moreBits.push("from " + baseBranch);
   if (planFirst && planOk) moreBits.push("plan first");
   if (launchArgs.trim()) moreBits.push("flags");
-  const moreSummary = moreBits.length ? moreBits.join(" · ") : "name, how far it goes, save as template";
+  // The model lives in More options too (workspace sweep): a pick says so here.
+  if (profileModel) moreBits.unshift("model " + profileModel);
+  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, how far it goes, templates";
   // A General session has no repo: every git choice of the form rests.
   const gitOn = config?.caps?.git !== false && !general;
   /** Open PR / Merge can be done for you (GitHub connected) — another
@@ -1914,16 +1916,18 @@ export function NewSessionDialog() {
             </>
           ) : (
             <>
-              <TemplatesStrip
-                templates={templates}
-                activeTemplate={activeTemplate}
-                onPick={pickTpl}
-                onRun={runTpl}
-                onSchedule={scheduleTpl}
+              {/* The form reads in the order a person thinks (workspace sweep,
+                  pass 2): what (the task), where (the place, the folder and
+                  how it works in it), who (the agent, beside the folder),
+                  then the extras under More options — the model, templates,
+                  a name, how far it goes. "Runs on" stays above it all. */}
+              <TaskField
+                prompt={prompt}
+                setPrompt={setPrompt}
+                presetValue={presetValue}
+                setPresetValue={setPresetValue}
+                savedPresets={savedPresets}
               />
-              <p className="nf-tpl-hint muted" id="new-templates-hint">
-                Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule.
-              </p>
 
               <WhereRow
                 guess={placeGuess}
@@ -1996,28 +2000,6 @@ export function NewSessionDialog() {
               />
               )}
 
-              {/* Under the folder's own aids (chips, matches), never between the
-                  Folder field and them. */}
-              <ModelRow
-                agentModels={agentModels}
-                accountPin={(!device && effectiveProfile?.model) || ""}
-                selectedProfile={selectedProfile}
-                profileId={profileId}
-                profileModel={profileModel}
-                setProfileModel={setProfileModel}
-                profileModels={profileModels}
-                program={program}
-                canonAgent={canonAgent}
-              />
-
-              <TaskField
-                prompt={prompt}
-                setPrompt={setPrompt}
-                presetValue={presetValue}
-                setPresetValue={setPresetValue}
-                savedPresets={savedPresets}
-              />
-
               {gitOn && (
                 <WorksIn
                   inPlace={inPlace}
@@ -2064,6 +2046,31 @@ export function NewSessionDialog() {
                   </span>
                 </summary>
                 <div className="nf-advanced-body">
+                  <TemplatesStrip
+                    templates={templates}
+                    activeTemplate={activeTemplate}
+                    onPick={pickTpl}
+                    onRun={runTpl}
+                    onSchedule={scheduleTpl}
+                  />
+                  <p className="nf-tpl-hint muted" id="new-templates-hint">
+                    Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule.
+                  </p>
+
+                  {/* The model: most sessions keep the agent's own (a rare
+                      choice, so it lives here). */}
+                  <ModelRow
+                    agentModels={agentModels}
+                    accountPin={(!device && effectiveProfile?.model) || ""}
+                    selectedProfile={selectedProfile}
+                    profileId={profileId}
+                    profileModel={profileModel}
+                    setProfileModel={setProfileModel}
+                    profileModels={profileModels}
+                    program={program}
+                    canonAgent={canonAgent}
+                  />
+
                   <label>
                     <span>
                       Name{" "}

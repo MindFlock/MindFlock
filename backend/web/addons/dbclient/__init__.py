@@ -70,7 +70,7 @@ class DbClientAddon(Addon):
             buttons=[
                 ExtensionButton(
                     command="dbclient.explorer",
-                    label="Explorer",
+                    label="Browse",
                     title="Browse connections, tables and data",
                 ),
             ],

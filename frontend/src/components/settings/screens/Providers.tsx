@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../api/client";
 import type { ProviderStatus, ProvidersStatusResponse } from "../../../api/types";
 import { agentName } from "../../../lib/agentNames";
-import { providerRows, type ProviderRow, type Row } from "../../../lib/providerRows";
+import { providerRows, splitProviderRows, type ProviderRow, type Row } from "../../../lib/providerRows";
 import { toast } from "../../../lib/toast";
 import { InlineConfirm } from "../../InlineConfirm";
 import { flashSaved } from "../savedCue";
@@ -283,6 +283,76 @@ export function Providers({ gotoScreen }: ScreenProps) {
 
   const rows: Row[] = providerRows(statuses, loadErrors);
 
+  const { shown, folded } = splitProviderRows(rows, (name) => !!managed[name]?.editable);
+  const renderRow = (row: Row) => {
+    if (row.kind === "error") {
+      // A TOML in the providers dir that didn't load: say which and why,
+      // so the fix is a file edit rather than a hunt for a missing CLI.
+      return (
+        <div className="prov-conn prov-conn-error" key={"error:" + row.file} data-error-file={row.file}>
+          <div className="prov-conn-head">
+            <span className="prov-name error">{row.file}</span>
+            <span className="prov-badge prov-badge-src">custom</span>
+            <span className="prov-dot bad" title="this provider TOML did not load">
+              failed to load
+            </span>
+          </div>
+          <p className="error">{row.error}</p>
+        </div>
+      );
+    }
+    const mgr = managed[row.name];
+    return (
+      <div className="prov-conn" key={row.name} data-provider={row.name}>
+        <div className="prov-conn-head">
+          <span className="prov-name">{agentName(row.name)}</span>
+          {row.isDefault && <span className="prov-badge">default</span>}
+          {mgr?.source && <span className="prov-badge prov-badge-src">{sourceBadge(mgr.source)}</span>}
+        </div>
+
+        {/* Status and the one next action: the same card as everywhere. */}
+        <AgentCard provider={row.name} here="providers" gotoScreen={gotoScreen} onChanged={() => void load()} />
+
+        {/* Where the CLI was found — the path the launcher will run. */}
+        {row.installed && row.installTitle && (
+          <p className="set-hint prov-path">
+            Runs <code>{row.installTitle}</code>
+          </p>
+        )}
+
+        {/* Why a custom CLI can't be found (usually a shell alias the
+            launch shell cannot see) is the card's detail line — the row
+            repeating it printed the same paragraph twice. */}
+
+        <BinaryPathField row={row} onSaved={replaceStatus} />
+
+        {mgr?.editable && (
+          <div className="prov-conn-actions">
+            <button type="button" onClick={() => edit(mgr)}>
+              Edit
+            </button>
+            <button type="button" onClick={() => setConfirmDel(row.name)} disabled={confirmDel === row.name}>
+              Delete
+            </button>
+          </div>
+        )}
+        {/* Delete removes the agent's TOML file: ask first, like every
+            other removal in Settings. */}
+        {mgr?.editable && confirmDel === row.name && (
+          <InlineConfirm
+            id="prov-delete-confirm"
+            title={"Delete custom agent " + agentName(row.name) + "?"}
+            body="Its file is removed."
+            confirmLabel={delBusy ? "Deleting…" : "Delete"}
+            busy={delBusy}
+            onConfirm={() => void del(row.name)}
+            onCancel={() => setConfirmDel(null)}
+          />
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
       {/* The form first: adding an agent is what a person comes here for, and
@@ -364,76 +434,21 @@ export function Providers({ gotoScreen }: ScreenProps) {
         </p>
       )}
 
-      <div className="prov-conn-list">
-        {rows.map((row) => {
-          if (row.kind === "error") {
-            // A TOML in the providers dir that didn't load: say which and why,
-            // so the fix is a file edit rather than a hunt for a missing CLI.
-            return (
-              <div className="prov-conn prov-conn-error" key={"error:" + row.file} data-error-file={row.file}>
-                <div className="prov-conn-head">
-                  <span className="prov-name error">{row.file}</span>
-                  <span className="prov-badge prov-badge-src">custom</span>
-                  <span className="prov-dot bad" title="this provider TOML did not load">
-                    failed to load
-                  </span>
-                </div>
-                <p className="error">{row.error}</p>
-              </div>
-            );
-          }
-          const mgr = managed[row.name];
-          return (
-            <div className="prov-conn" key={row.name} data-provider={row.name}>
-              <div className="prov-conn-head">
-                <span className="prov-name">{agentName(row.name)}</span>
-                {row.isDefault && <span className="prov-badge">default</span>}
-                {mgr?.source && <span className="prov-badge prov-badge-src">{sourceBadge(mgr.source)}</span>}
-              </div>
-
-              {/* Status and the one next action: the same card as everywhere. */}
-              <AgentCard provider={row.name} here="providers" gotoScreen={gotoScreen} onChanged={() => void load()} />
-
-              {/* Where the CLI was found — the path the launcher will run. */}
-              {row.installed && row.installTitle && (
-                <p className="set-hint prov-path">
-                  Runs <code>{row.installTitle}</code>
-                </p>
-              )}
-
-              {/* Why a custom CLI can't be found (usually a shell alias the
-                  launch shell cannot see) is the card's detail line — the row
-                  repeating it printed the same paragraph twice. */}
-
-              <BinaryPathField row={row} onSaved={replaceStatus} />
-
-              {mgr?.editable && (
-                <div className="prov-conn-actions">
-                  <button type="button" onClick={() => edit(mgr)}>
-                    Edit
-                  </button>
-                  <button type="button" onClick={() => setConfirmDel(row.name)} disabled={confirmDel === row.name}>
-                    Delete
-                  </button>
-                </div>
-              )}
-              {/* Delete removes the agent's TOML file: ask first, like every
-                  other removal in Settings. */}
-              {mgr?.editable && confirmDel === row.name && (
-                <InlineConfirm
-                  id="prov-delete-confirm"
-                  title={"Delete custom agent " + agentName(row.name) + "?"}
-                  body="Its file is removed."
-                  confirmLabel={delBusy ? "Deleting…" : "Delete"}
-                  busy={delBusy}
-                  onConfirm={() => void del(row.name)}
-                  onCancel={() => setConfirmDel(null)}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <div className="prov-conn-list">{shown.map(renderRow)}</div>
+      {/* The built-in agents that aren't on this computer: one closed fold,
+          so the agents you have read first (search opens it: revealInSettings). */}
+      {folded.length ? (
+        <details className="pr-advanced set-adv-fold" id="prov-not-installed">
+          <summary>{`Not installed on this computer (${folded.length})`}</summary>
+          <div className="pr-advanced-body set-adv-fold-body">
+            <p className="set-hint">
+              Agents MindFlock can run once they are installed. Each card has the install command; a Binary path points
+              at one MindFlock doesn't find by itself.
+            </p>
+            <div className="prov-conn-list">{folded.map(renderRow)}</div>
+          </div>
+        </details>
+      ) : null}
 
     </>
   );

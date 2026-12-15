@@ -1,32 +1,32 @@
-/** To-do, the place for what waits on you (docs/vision/todo.md): the pure
- * rules behind the top bar's To-do item, its one count and the doors that
- * open it — split out so vitest covers them in node.
+/** The rules behind the doors into what waits on you — Decisions, where
+ * To-do folded in (docs/web-ui.md "Decisions: what waits on you, in one
+ * place") — split out so vitest covers them in node.
  *
  *  - Blocking an agent = the Needs-you rows (lib/needsYou `useNeedsYou`):
  *    asking, approval, wait_for_me, halted, plan — the kinds the one rule
  *    counts (`COUNTED_KINDS`). Offline, `checks`, `behaviors` and `ready`
- *    stay on the sessions (their chips, the Sky) and are not To-do items.
- *  - The top bar's ONE count (`todoTally` → `todoPill`): what needs you now
+ *    stay on the sessions (their chips, the Sky).
+ *  - The top bar's ONE count (`todoTally` → `placePill`): what needs you now
  *    = exactly lib/needsYou's count, in the attention tone — the same number
- *    the rail, the Sky and the phone show. Your own to-dos are not in it
- *    (they are not an agent stopped on you): with nothing needing you, the
- *    to-dos marked for you plus the work to check are a quiet outlined
- *    count instead, labelled for what it is ("5 in To-do"), never "need
- *    you"; nothing at all, no count. Never two pills: the breakdown ("6 need
- *    you · 3 to check · 2 open to-dos, 2 marked for you") is the tooltip's
- *    and the dialog head's. The to-do numbers come from `GET /api/todo/badge`
- *    (`needs_you`, `ready`, `open`, read defensively: an older server
- *    answers only `{count, title}`).
- *  - Pin as pane: the person can keep the old To-do grid pane instead of the
- *    dialog; every door (the top bar, Alt+T, voice, the due reminder, the
- *    sidebar's To-do bar) honours it. */
+ *    the rail, the Sky, Decisions and the phone show. With nothing needing
+ *    you, the work to check is a quiet outlined count labelled for what it is
+ *    ("3 to check"), never "need you"; your own to-dos are never on the bar
+ *    (they wait for you; nothing is stopped). The breakdown ("6 need you · 3
+ *    to check · 2 open to-dos, 2 marked for you") is the tooltip's. The to-do
+ *    numbers come from `GET /api/todo/badge` (`needs_you`, `ready`, `open`,
+ *    read defensively: an older server answers only `{count, title}`).
+ *  - The doors: `openWaiting` (Decisions at the focused session's item — the
+ *    top bar, the bell, a rail chip) and `openTodo` (your list — Alt+T, the
+ *    palette, voice, the due reminder, the sidebar's To-do bar).
+ *  - Pin as pane: the person can keep your list as the To-do grid pane
+ *    instead; `openTodo` honours it. */
 
 import { useUi } from "../state/store";
 import { extensionEnabled } from "../extensions/host";
 import { COUNTED_KINDS, type NeedsYouKind, type NeedsYouRow } from "./needsYou";
 import { openTodoList } from "./todoExt";
 
-/** The Needs-you kinds that block an agent — the dialog's first group and
+/** The Needs-you kinds that block an agent — the board's first group and
  * the count. lib/needsYou's counted kinds, by definition the same. */
 export const BLOCKING_KINDS: readonly NeedsYouKind[] = COUNTED_KINDS;
 
@@ -71,20 +71,6 @@ export function todoTally(blocked: number, resp: unknown): TodoTally {
   return { needYou: b, blocked: b, mine, toCheck: num(r.ready) ?? 0, open: num(r.open) ?? num(r.count) ?? 0 };
 }
 
-/** The top bar item's one count, with what it counts in words (its
- * aria-label): what needs you now ("6 need you", attention tone — the
- * selector's number); else your to-dos marked for you plus the work to check
- * ("5 in To-do: 2 to-dos marked for you, 3 to check", quiet); else nothing. */
-export function todoPill(t: TodoTally): { n: number; tone: "need" | "check"; label: string } | null {
-  if (t.needYou > 0) return { n: t.needYou, tone: "need", label: needYouWords(t.needYou) };
-  const n = t.mine + t.toCheck;
-  if (n <= 0) return null;
-  const what: string[] = [];
-  if (t.mine > 0) what.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
-  if (t.toCheck > 0) what.push(t.toCheck + " to check");
-  return { n, tone: "check", label: n + " in To-do: " + what.join(", ") };
-}
-
 /** "1 needs you" / "6 need you": the words of THE count (lib/needsYou). */
 export function needYouWords(n: number): string {
   return n + (n === 1 ? " needs you" : " need you");
@@ -106,37 +92,42 @@ export function todoTallyLine(t: TodoTally): string {
   return parts.join(" · ");
 }
 
-/** The top bar item's tooltip, in two layers (the usability study, E10 —
- * its B beat the old line 19-1): what it is and what the number means in
- * plain verbs first ("3 need you: agents stopped until you answer or
- * approve"), then the precise definition of what is counted, which the
- * power users asked to keep, then the breakdown. */
-export function todoTitle(t: TodoTally, keys = ""): string {
-  const pill = todoPill(t);
-  const lines: string[] = [];
-  if (pill?.tone === "need") {
-    lines.push(
-      "To-do — what's waiting on you. " +
-        pill.label +
-        ": agents stopped until you answer or approve. Also here: finished work to check, and your own list." +
-        keys
-    );
-    lines.push("Counted: sessions and routes stopped until you act.");
-  } else {
-    lines.push(
-      "To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list." + keys
-    );
-    if (pill) lines.push("The number: " + pill.label);
-  }
+/** The top bar's door to Decisions: the word for what it holds (the unity
+ * A/B: "Needs you" beat "Decisions" and "To-do" for "what is waiting on me",
+ * 20–0 each) — the same word as its first tab and every need-you count. */
+export const NEEDS_YOU_DOOR = "Needs you";
+
+/** Your own list's ONE name: Decisions' tab and the top bar's door to it. */
+export const YOUR_LIST = "Your list";
+
+/** The bell's one line pointing there: "3 need you → Decisions" — n is
+ * lib/needsYou's count. */
+export function waitingLine(n: number): string {
+  return needYouWords(n) + " → Decisions";
+}
+
+/** The top bar's Decisions item: ONE count — what needs you now (attention,
+ * lib/waiting's count, the same number everywhere); with none, the work to
+ * check as a quiet count labelled for what it is ("3 to check"); else none.
+ * Your own to-dos are not in it: they wait for you, nothing is stopped. */
+export function placePill(t: TodoTally): { n: number; tone: "need" | "check"; label: string } | null {
+  if (t.needYou > 0) return { n: t.needYou, tone: "need", label: needYouWords(t.needYou) };
+  if (t.toCheck > 0) return { n: t.toCheck, tone: "check", label: t.toCheck + " to check" };
+  return null;
+}
+
+/** The Decisions item's tooltip: what it is in plain verbs, then what the
+ * number counts, then the breakdown. */
+export function placeTitle(t: TodoTally, keys = ""): string {
+  const pill = placePill(t);
+  const lines = [
+    NEEDS_YOU_DOOR + " — everything waiting on you, in Decisions: agents stopped until you answer or approve, and finished work to check; your own list too." + keys,
+  ];
+  if (pill?.tone === "need") lines.push("The number: " + pill.label + " — sessions and routes stopped until you act.");
+  else if (pill) lines.push("The number: " + pill.label + ".");
   const line = todoTallyLine(t);
   if (line) lines.push(line);
   return lines.join("\n");
-}
-
-/** The bell's one line pointing here: "3 need you → To-do" — n is
- * lib/needsYou's count. */
-export function waitingLine(n: number): string {
-  return needYouWords(n) + " → To-do";
 }
 
 // --- Pin as pane --------------------------------------------------------- //
@@ -173,28 +164,34 @@ function safeStorage(): Storage | null {
   }
 }
 
-/** Where a door into To-do lands: the grid pane when it is pinned and the
- * extension is on, else the dialog (Blocking and Ready to check work with
- * the extension off). */
+/** Where a door into your list lands: the grid pane when it is pinned and
+ * the extension is on, else Decisions' Your list ("dialog": its old name). */
 export function todoDoor(pinned: boolean, extOn: boolean): "pane" | "dialog" {
   return pinned && extOn ? "pane" : "dialog";
 }
 
-/** Open To-do the way the person chose: every door calls this. */
+/** Open your list the way the person chose (the pinned pane, else
+ * Decisions' Your list): Alt+T, the palette, voice, the due reminder and the
+ * sidebar To-do bar call this. */
 export function openTodo(): void {
   if (todoDoor(todoPinned(), extensionEnabled("todo")) === "pane") openTodoList();
-  else useUi.getState().openDialogFor("todo");
+  else useUi.getState().openDialogFor("todo", "todo:list");
 }
 
-/** Pin as pane: remember it, close the dialog, open the grid pane. */
+/** Open what waits on you — Decisions — starting at the focused session's
+ * item (or `target`'s): the top bar's count, the bell's line, a rail chip. */
+export function openWaiting(target?: string | null): void {
+  useUi.getState().openDecisions(target ? { target } : {});
+}
+
+/** Pin as pane: remember it, open the grid pane. */
 export function pinTodoAsPane(): void {
   setTodoPinned(true);
-  if (useUi.getState().openDialog === "todo") useUi.getState().closeDialog();
   openTodoList();
 }
 
-/** The pane's way back: forget the pin and open the dialog. */
+/** The pane's way back: forget the pin and open your list in Decisions. */
 export function openTodoAsDialog(): void {
   setTodoPinned(false);
-  useUi.getState().openDialogFor("todo");
+  useUi.getState().openDialogFor("todo", "todo:list");
 }

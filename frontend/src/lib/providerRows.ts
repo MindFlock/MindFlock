@@ -116,6 +116,25 @@ export function providerRows(
   return [...statuses.map(providerRow), ...(errors || []).map(errorRow)];
 }
 
+/** Custom agents' two lists: the rows that stay open — a broken TOML, the
+ * default, an installed CLI, a custom agent of your own (`custom(name)`), a
+ * CLI with a binary path saved — and the rest, the ~40 built-in agents that
+ * are not on this computer, which the screen folds into one closed "Not
+ * installed on this computer (N)". All 44 open made a 12,000 px screen where
+ * the one agent in use was one card among many. Each list keeps its order. */
+export function splitProviderRows(
+  rows: readonly Row[],
+  custom: (name: string) => boolean = () => false
+): { shown: Row[]; folded: ProviderRow[] } {
+  const shown: Row[] = [];
+  const folded: ProviderRow[] = [];
+  for (const r of rows) {
+    if (r.kind === "provider" && !r.isDefault && !r.installed && !r.binaryPath && !custom(r.name)) folded.push(r);
+    else shown.push(r);
+  }
+  return { shown, folded };
+}
+
 /** Settings → Agent CLI's default picker: every known provider, with the
  * not-installed ones disabled and saying why (you can't launch what isn't
  * there, but hiding them made "where's codex?" a mystery). */

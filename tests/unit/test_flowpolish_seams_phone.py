@@ -82,7 +82,10 @@ def test_a_halt_point_needs_you_a_hand_pause_does_not():
     )
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
-    assert out["list"] == [["point", "wait_for_me"], ["halt", "halted"]]
+    # Both need you; a halted route first, the one paused on purpose at its
+    # halt point after it — THE order (lib/needsYou urgencyRank), as on the
+    # desktop.
+    assert out["list"] == [["halt", "halted"], ["point", "wait_for_me"]]
     assert out["words"] == "Paused before Push — Carry on"
     assert "reached its halt point before Push" in out["hint"]
     assert out["calm"] is False

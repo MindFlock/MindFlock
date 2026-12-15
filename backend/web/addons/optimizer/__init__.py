@@ -119,7 +119,7 @@ class OptimizerAddon(Addon):
             buttons=[
                 ExtensionButton(
                     command="optimizer.open",
-                    label="Optimizer",
+                    label="Pacing",
                     title="Usage score, window pacing and uptime across providers",
                 ),
             ],

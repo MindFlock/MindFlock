@@ -254,18 +254,18 @@ function ExtBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadDrag
         <span className="title">{desc.title}</span>
         <div className="actions">
           {extKey === TODO_PANE_KEY && (
-            // The pinned To-do pane's way back to the dialog (lib/todoHub):
-            // un-pins, closes this pane and opens the To-do dialog.
+            // The pinned To-do pane's way back (lib/todoHub): un-pins,
+            // closes this pane and opens your list in Decisions.
             <button
               className="act todo-pane-unpin"
-              title="Open To-do as a dialog again (and stop opening it here)"
+              title="Open your list in Decisions again (and stop opening it here)"
               onClick={(e) => {
                 e.stopPropagation();
                 closeExtPaneByKey(extKey);
                 openTodoAsDialog();
               }}
             >
-              Open as dialog
+              Open in Decisions
             </button>
           )}
           {backCommand && (

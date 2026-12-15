@@ -49,6 +49,7 @@ import { isSelect, selectStage } from "./askSelect";
 import { shipVerb, statText, waitingActions, type WaitAction } from "../components/outbox/outbox";
 import { STATE_WORDS, type StateTone } from "./stateWords";
 import type { Flight } from "./flights";
+import { checkKey, startAt, startIndex, waitingList } from "./waiting";
 
 // --- Types ----------------------------------------------------------------------
 
@@ -174,6 +175,9 @@ export interface DecisionCard {
   presence?: Presence;
   /** Where its work lives: repo · branch, the agent, the folder. */
   where?: CardWhere;
+  /** The item of lib/waiting's one list this card is (a Needs-you row's
+   * key, "check:<id>", a ready row's key): what a door names to start here. */
+  rowKey?: string;
 }
 
 /** Whether a card's session can take words now:
@@ -875,23 +879,27 @@ export function progressWords(decided: number, left: number): string {
 
 // --- The deck ---------------------------------------------------------------------
 
-/** One card per row that waits on a decision, in the "needs you" order,
- * then Ready to check, then pushed-ready-for-a-PR. Pure. */
+/** One card per item of lib/waiting's ONE list, in its order: what needs
+ * you (most urgent first), then Ready to check, then pushed-ready-for-a-PR.
+ * Pure. */
 export function decisionCards(src: DecisionSources): DecisionCard[] {
   const instances = src.instances || [];
   const byTitle = new Map(instances.map((i) => [i.title, i]));
-  const rows = attentionRows({ instances, waiting: src.waiting, flights: src.flights, testPlans: src.testPlans });
+  const list = waitingList(attentionRows({ instances, waiting: src.waiting, flights: src.flights, testPlans: src.testPlans }), src.reviews);
+  const rows = [...list.needs, ...list.ready];
   const out: DecisionCard[] = [];
   const later: DecisionCard[] = [];
   const seen = new Set<string>();
+  let rowKey = "";
   const push = (c: DecisionCard | null, to = out) => {
     if (!c || seen.has(c.key)) return;
     seen.add(c.key);
-    to.push(c);
+    to.push(rowKey ? { ...c, rowKey } : c);
   };
   const dialogs = src.dialogs || {};
   for (const r of rows) {
     const inst = byTitle.get(r.title);
+    rowKey = r.key;
     switch (r.kind) {
       case "asking":
       case "approval": {
@@ -922,8 +930,8 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
         break; // broken, checks, behaviors: on their session's chip, not a decision
     }
   }
-  for (const c of src.reviews || []) {
-    if (c.verdict?.state !== "open") continue;
+  for (const c of list.checks) {
+    rowKey = checkKey(c.id);
     const rc = reviewCard(c, byTitle.get(c.session));
     push({ ...rc, where: { repo: "", repoPath: "", branch: c.branch || "", provider: "" } });
   }
@@ -935,13 +943,33 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
 
 /** The deck as shown: `done` cards (decided, the server not caught up yet)
  * left out, `later` ones moved to the back in the order they were put
- * there. Pure. */
-export function deckOrder(cards: readonly DecisionCard[], later: readonly string[], done: ReadonlySet<string> = new Set()): DecisionCard[] {
+ * there, and the `start` card (where a door opened it: the session you were
+ * on) on top, the rest in THE order after it. Pure. */
+export function deckOrder(
+  cards: readonly DecisionCard[],
+  later: readonly string[],
+  done: ReadonlySet<string> = new Set(),
+  start = ""
+): DecisionCard[] {
   const live = cards.filter((c) => !done.has(c.key));
   const back = new Map(later.map((k, i) => [k, i]));
   const front = live.filter((c) => !back.has(c.key));
   const rear = live.filter((c) => back.has(c.key)).sort((a, b) => back.get(a.key)! - back.get(b.key)!);
-  return front.concat(rear);
+  const at = start ? front.findIndex((c) => c.key === start) : -1;
+  return startAt(front, at).concat(rear);
+}
+
+/** The card a door names — a row or card key (`rowKey`, or the card's own
+ * key), else the first card of a session's title, else a team run's
+ * ("run:<id>") — or null. A key wins over a title, so a bell row opens on
+ * that very row. */
+export function cardFor(cards: readonly DecisionCard[], target: string | null | undefined): DecisionCard | null {
+  const t = String(target || "");
+  if (!t) return null;
+  const items = cards.map((c) => ({ key: c.rowKey || c.key, title: c.title, run: c.run?.id }));
+  const own = cards.findIndex((c) => c.key === t);
+  const at = own >= 0 ? own : startIndex(items, t);
+  return at >= 0 ? cards[at] : null;
 }
 
 /** The sessions whose prompt the deck needs read (permission / choice). */

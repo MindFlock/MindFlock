@@ -42,9 +42,10 @@ export const ASSISTANT_DIALOGS: Partial<Record<DialogName, string>> = {
   "new-session": "New session",
   settings: "Settings",
   intake: "Incoming work",
-  // The To-do dialog (what waits on you) — or the To-do extension's grid
-  // pane when the person pinned it (lib/todoHub openTodo).
-  todo: "To-do",
+  // Your list — Decisions' Your list tab (To-do folded into Decisions) — or
+  // the To-do extension's grid pane when the person pinned it (lib/todoHub
+  // openTodo).
+  todo: "Your list",
   customize: "Customize",
   verify: "Verify",
   recent: "Recently closed",
@@ -60,13 +61,13 @@ export const ASSISTANT_DIALOGS: Partial<Record<DialogName, string>> = {
 /** The `{do:"open"}` targets that are an extension's window rather than a
  * dialog: the name the voice catalog uses (backend voice_assistant_catalog
  * EXTENSION_TARGETS) → the extension command that opens it, and the name a
- * chip says. None today: "todo" was the To-do extension's window and is the
- * To-do dialog again (ASSISTANT_DIALOGS), which opens that window instead
+ * chip says. None today: "todo" was the To-do extension's window and is your
+ * list in Decisions now (ASSISTANT_DIALOGS), which opens that window instead
  * when the person pinned it. */
 export const ASSISTANT_EXT_TARGETS: Record<string, { ext: string; command: string; label: string }> = {};
 
-/** Open a dialog the assistant named: To-do through its door (the dialog, or
- * the pinned pane), every other one by its name. */
+/** Open a dialog the assistant named: your list through its door (Decisions'
+ * Your list, or the pinned pane), every other one by its name. */
 function openNamedDialog(name: string, target: string | null = null): void {
   if (name === "todo") openTodo();
   else useUi.getState().openDialogFor(name as DialogName, target);
@@ -83,7 +84,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic
   localmodel: "Local model",
   orchestration: "Agent orchestration",
   workspace: "Workspace",
-  ide: "IDE",
+  ide: "Editor",
   cleanup: "Disk cleanup",
   security: "Security",
   appearance: "Appearance",
@@ -94,7 +95,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic
   extensions: "Extensions",
   doctor: "Doctor",
   logs: "System logs",
-  advanced: "Engine & updates",
+  advanced: "Updates & restart",
 };
 
 // --- names ----------------------------------------------------------------------- //

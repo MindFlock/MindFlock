@@ -108,7 +108,15 @@ export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string 
 
 /** A view hash: `#sky` / `#sky/<title>` → the sky on `focus` ("" = all). */
 export function parseViewHash(hash: string): { view: "sky" | "decisions"; focus: string } | null {
-  if (/^#decisions\/?$/.test(hash || "")) return { view: "decisions", focus: "" };
+  // `#decisions` — or `#decisions/<title>`, started on that session's item.
+  const d = /^#decisions(?:\/(.*))?$/.exec(hash || "");
+  if (d) {
+    try {
+      return { view: "decisions", focus: d[1] ? decodeURIComponent(d[1]) : "" };
+    } catch {
+      return { view: "decisions", focus: "" };
+    }
+  }
   const m = /^#sky(?:\/(.*))?$/.exec(hash || "");
   if (!m) return null;
   let focus = "";
@@ -122,7 +130,7 @@ export function parseViewHash(hash: string): { view: "sky" | "decisions"; focus:
 
 /** Land on what a view hash asks for. */
 function showView(v: { view: "sky" | "decisions"; focus: string }) {
-  if (v.view === "decisions") useUi.getState().setView("decisions");
+  if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
   else useUi.getState().showSky(v.focus);
 }
 

@@ -11,9 +11,10 @@ The main area has two views of the same sessions (Ctrl+Y switches):
   flight, the route it's cleared to fly, and the ones that need you.
 - **Terminals** — inside the work: your sessions side by side, talk to the agents.
 
-A third view, **Decisions** (Alt+J), shows everything waiting on you as cards,
-one at a time: approve, reject or steer each (see
-[Decisions](#decisions-one-card-at-a-time)).
+A third view, **Decisions** (Alt+J, the top bar's **Needs you**), is the one
+place for everything waiting on you — as cards, one at a time (approve,
+reject or steer each), or as a list — and your own list beside it (see
+[Decisions](#decisions-what-waits-on-you-in-one-place)).
 
 A first launch says exactly this: the welcome card (the picture above plus a
 three-part sketch, session → route → Needs you), then three coach marks over
@@ -74,10 +75,12 @@ URL `/api/hooks/flyway/`.
 
 ## One need-you count
 
-Every number labelled "need you" — the top bar's To-do badge, the bell's
-*N need you → To-do* line, the Overview toggle, the rail's device and group
-headers, the To-do dialog's tab and its Need you group, `Ctrl+K N`'s *2 of 6 that need you* — is
-`lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
+Every number labelled "need you" — the top bar's **Needs you** badge, the bell's
+*N need you → Decisions* line, the Overview toggle, the rail's device and group
+headers, Decisions' Needs you tab and its list's Needs you group, `Ctrl+K N`'s
+*2 of 6 that need you*, the phone's — is `lib/needsYou.ts`'s `needsYouCount`
+(through `lib/waiting`'s one list), so they are the same number, and every
+list of them is in the same order (`byUrgency`). Something
 counts when it is **stopped until you act**: a permission prompt (**Asks permission**) or a
 **Question**, an approval or a plan waiting for Go, a route stop waiting on
 you (**Your turn**), a route **Paused** before a step at its halt point, or a
@@ -121,7 +124,7 @@ crash loop. The chip says **Agent closed** and nothing more; **Restart** is the
 button (on a pane left to a shell, Restart closes that shell and starts the
 agent again). *Ready to check* is an idle row whose `ready_to_check`
 (`{card, since}`, `backend/web/core/ready_to_check.py`) names an open check
-card — the cards To-do's *Ready to check* lists and "N to check" counts. It
+card — the cards Decisions' *Ready to check* lists and "N to check" counts. It
 replaces the git stage's old **Committed** chip: an idle committed branch
 without a card reads **Awaiting task**, with *Committed* in the tooltip.
 
@@ -133,16 +136,16 @@ included: the count is one idea.
 
 ## Design system
 
-One look for the pieces every surface repeats, so the rail, the Terminals view, To-do,
+One look for the pieces every surface repeats, so the rail, the Terminals view, Decisions,
 Overview, the finder and the phone read as one app. Use them; don't restyle them.
 
 - **StateChip** (`components/ui/StateChip.tsx`, look in `styles/system.css`
   `.mf-chip`): the chip that names a session's state. Its word and tone come
   from the table above (`chipOf` / `STATE_WORDS`). It has one shape: a fixed
   height, the control radius, semibold, and a tinted fill with the tone's own
-  ink. It comes in two sizes: `sm` for list rows (rail, To-do rows, the
+  ink. It comes in two sizes: `sm` for list rows (rail, Decisions' list rows, the
   finder, Overview) and `md` for a heading (the Terminals view tile, a detail pane). The
-  rail row, the Terminals view tile and To-do use it. `stateChipClass(tone, size)` gives
+  rail row, the Terminals view tile and Decisions use it. `stateChipClass(tone, size)` gives
   the classes to a host that draws its own element, such as a `<button>`
   chip.
 - **Buttons** (`components/ui/Button.tsx`, `btnClass(variant, size)`):
@@ -177,8 +180,9 @@ which carries only the daily loop — **New**, the **Terminals · Overview** tog
 (`Ctrl+Y`; see [Two views](#two-views-terminals-and-overview) — on the bar only
 on a phone-narrow window; its home is the sidebar, and a desktop with the
 sidebar hidden switches with `Ctrl+Y` or the palette), **Incoming work**
-(`Alt+I`; see [Incoming work (formerly Intake)](#incoming-work)), **To-do** (`Alt+T`; see
-[To-do (dialog)](#to-do-dialog)), **Schedule**
+(`Alt+I`; see [Incoming work (formerly Intake)](#incoming-work)), **Needs you** (it opens Decisions, `Alt+J`; see
+[Decisions](#decisions-what-waits-on-you-in-one-place)), **Your list** (`Alt+T`; Decisions'
+Your list tab, [above it](#decisions-list-and-your-list)), **Schedule**
 (`Alt+S`; see [Schedule](#schedule)) and **Settings** — and ends in a
 monochrome magnifier icon (`#palette-btn`, *Find a session*) that opens the
 same session finder as the rail's **Find a session** box and `/` — every
@@ -187,18 +191,19 @@ Overview keeps its own route finder. The bar's centre shows only *MindFlock*: th
 version lives in the logo's tooltip (*MindFlock v0.17.2 — What's new*; a click
 opens the release notes) and beside **What's new** in **? Help**. **Incoming work** sits beside **New**
 because both are about starting sessions — one from scratch, one from what came
-in; **To-do** sits right after **Incoming work** because it is the other end of the
-same arc — Incoming work is work coming in, To-do is work coming back to you. To-do
-carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): in the
+in; **Needs you** sits right after **Incoming work** because it is the other end of the
+same arc — Incoming work is work coming in, Decisions is work coming back to you
+(it opens at the session you are on). It
+carries **one** count (`lib/todoHub` `todoTally` / `placePill`): in the
 **attention** yellow, what needs you now — exactly the
 [one need-you count](#one-need-you-count) the rail, the Overview and the phone
-show; with nothing needing you, your to-dos marked for you (`needs_you` from
-`GET /api/todo/badge`) plus the work ready to check (`ready`) as a quiet
-outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
-3 to check*); nothing at all, no count. Never two pills side by side. Its
+show; with nothing needing you, the work ready to check (`ready` from
+`GET /api/todo/badge`) as a quiet outlined count, named for what it is (*3 to
+check*); nothing at all, no count. **Your list** has no count: your own
+to-dos wait for you, nothing is stopped on them. Never two pills side by side. Its
 name and tooltip say what the number counts, then the breakdown — *6 need
 you · 3 to check · 2 open to-dos, 2 marked for you*. An older server
-that sends only `count` reads as open to-dos. Like New and Incoming work it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
+that sends only `count` reads as open to-dos. Like New and Incoming work it never folds into ⋯ on a narrow window (Your list does fold: after Settings and Schedule, before the view toggle). The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
@@ -236,9 +241,9 @@ tooltips (↑/↓ move, Esc closes). A folded item keeps its id (`#verify-btn`
 decides which items are on the bar at all. While the ⋯ is there, one more
 row joins its menu when it has a count: **Left over — tidy up** (N finished
 sessions agents started that are still open;
-[Tidy up](#tidy-up-left-over-sessions)), which opens To-do on its Left over
-view. The ⋯ stays only the fold — at full width there is none and Left over
-is reached from To-do; no new button on the bar.
+[Tidy up](#tidy-up-left-over-sessions)), which opens Decisions on its Left over
+tab. The ⋯ stays only the fold — at full width there is none and Left over
+is reached from Decisions; no new button on the bar.
 
 **Verify has no top-bar button any more** (docs/behaviors.md §4; `TopBar.tsx`
 keeps only its poll): Verify is a session's own agent checking its work,
@@ -938,6 +943,31 @@ or your own prompt as typed), else its task headline, else its newest prompt.
 It spans the row's width and may take two lines. A worker nested under its
 parent shows its purpose too: the indent says whose worker it is.
 
+**An empty rail says so, once.** With no sessions at all (the list read,
+not still loading) the rail holds one quiet line, *No sessions yet — New
+(Alt+N) starts one.* (`#rail-empty`) — words, not a second New session
+button; the main area's empty state has that.
+
+**Marks beside the chip, and "+N".** Besides its state chip a row can carry
+marks: a stuck background job, checks, Verify's verdict, a red zone, a long
+command, **slowed**, a shared-folder peer, listening ports, ⧉ (in its own
+window), who else is here, ⑂ (a shared branch) and a guest's pill — drawn in
+that order, the one you must act on first. The name keeps its first 12
+characters and the state chip its whole words; marks show while they fit on
+the name's line, and the rest fold into a **+N** chip, least urgent first
+(`lib/rowMarks.ts`). Its tooltip and its menu (**Also on this session**) say
+each folded mark in words; one that did something (a job's or a long
+command's menu, Verify's checklist, ⧉) still does it from there. A mark that
+says something went wrong — failed checks, a failing verdict, a stuck job —
+never folds: it wraps under the name instead, and a **+N** holding one is red.
+What still can't fit on the name's line (a lone mark, or the **+N**) wraps
+under the name too; only when the state chip itself can't fit beside 12
+characters does the name give way. Simulated people, asked to find why billing-export wouldn't push,
+went straight to its red **Checks ✗** 5 times in 20 with this rule, 3 with
+every mark in a pile, and 0 with the failure folded into **+4**; programmers
+preferred the pile 9–0 to one mark plus a cut state chip, and are split 4–5
+on this one (non-programmers 9–0 for it).
+
 **Sessions on other devices.** Sessions from another of your devices (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
 rail's rows come from two or more devices, it groups them under a small header
@@ -1001,7 +1031,7 @@ agent only. If the file can't be read the editor says *Couldn't load the
 instructions.* with a **Retry**, and Save stays off until it loads, so an empty
 box never overwrites the real file; a failed restart is reported, and a click
 outside never drops unsaved edits. The to-do list that used to sit here is the **To-do** bar now —
-off by default, since the top bar's **To-do** opens the same list; turn it on in Customize →
+off by default, since the top bar's **Your list** opens the same list; turn it on in Customize →
 Sidebar; see [To-do](#to-do)), the **Shared files** row (**Open** · **Add**, right
 under To-do — or under the Assistant when To-do is off; see
 [Shared files](#shared-files)), the **Prompts** bar (your saved prompts, one click from any
@@ -1436,7 +1466,7 @@ changed on that connection, like the Terminals view panes (`repaintNoResize.test
 
 ## Pop-out windows
 
-Any session, and the Overview and To-do views, can live in a window of its own,
+Any session, and the Overview and Decisions views, can live in a window of its own,
 so it can sit on another screen, the way a browser tab is dragged out of its
 window.
 
@@ -1454,15 +1484,15 @@ window.
   (`components/grid/TearOffEdge.tsx`, `grid/tearOff.ts` `useTearDrag`).
 - **Views:** the Overview goes out by dragging the Overview button (sidebar or top
   bar) out of the window, the ⧉ button in the Overview's toolbar, or Alt+O while
-  the Overview is showing. To-do goes out by dragging the top bar's To-do, its
-  dialog's **⧉ New window**, or Alt+O while its dialog is open. Alt+O takes
-  whatever is in front: To-do's dialog, else the Overview, else the focused
+  the Overview is showing. Decisions goes out by dragging the top bar's
+  Decisions, its ⋯ **⧉ New window**, or Alt+O while it shows. Alt+O takes
+  whatever is in front: Decisions or the Overview, else the focused
   session. While a view is out, the main window shows the Terminals view, and asking
-  for that view (its button, Ctrl+Y, Alt+T, a notification) raises its
-  window instead, on the same session or To-do target. To-do's list in its
-  window is the full dialog (Blocking, Ready to check, your list, Couldn't
-  do, Left over); "open that session" there brings the session up in the
-  main window.
+  for that view (its button, Ctrl+Y, Alt+J, Alt+T, a notification) raises its
+  window instead, on the same session or tab. Decisions in its window is the
+  whole view (Needs you, Your list, Couldn't do, Left over, History; cards or
+  list; its pop-out key is still `todo`); "open that session" there brings
+  the session up in the main window.
 - **In it:** a slim bar (the drag handle ⠿, the session's state dot and name
   or the view's name, **Back to main window**) over the session's whole pane
   (every tab, the terminals, the queue) or over the view. It follows the
@@ -1889,7 +1919,10 @@ Under the header, the **second line** says what the session is for: the
 same state chip the rail row shows (*Working*, *Question*, *Halted*,
 *Offline*…, `components/grid/tileState.ts`, built on `chipState` and
 `railChipWords`; the band's tone and the **!** come from the shared table,
-`lib/stateWords` `chipOf`), then the session's **purpose** — the one plain sentence on
+`lib/stateWords` `chipOf`; the **!** stays beside the name even though the
+amber band is always drawn — a workspace-sweep test of dropping it lost 0–9
+with non-programmers, who read it as the quick cue and as one that doesn't
+rest on colour alone), then the session's **purpose** — the one plain sentence on
 the instance row (`purpose` on `/api/instances`), at body size. Without a
 purpose yet it shows the newest prompt from the agent's transcript, or, until
 there is one (or for an agent MindFlock can't read a transcript of), the task
@@ -1937,8 +1970,12 @@ that headline came from, as typed.
   **Browse history** and **Copy entire history** under **More**, the hidden
   next step first under **Ship** (*Commit…*, *Push*, *Open PR*, *Re-commit*… —
   once, if Ship already lists it), **Fast-track…** and **Hide window** always.
-  Read-outs the header leaves out — the cost (*Claude · ~$0.42 · 79k/200k*)
-  and the diff stats (*+19 −4 · 2 files*) — head the popover. It opens over
+  Read-outs the header leaves out head the popover as labelled rows
+  (`lib/paneMenuReadout.ts`): **Cost** *~$0.42 · Claude*, **Context** *79k of
+  200k (40%)*, **Changes** *+19 −4 in 2 files*, **Memory** *812 MB*, each
+  with its long form as a tooltip. They were one monospace line
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) until the workspace sweep; in a
+  simulated preference test the labelled rows won 20–0. It opens over
   the whole window — a 2×2 grid's lower pane used to paint over its lower
   half.
 - **The memory number** (*812 MB*, *1.4 GB*) is what the session's whole
@@ -2043,22 +2080,43 @@ that headline came from, as typed.
   filled, while the agent is working, asking a question or at its usage limit,
   and while it offers **Commit…** with nothing uncommitted. It turns accent
   once the agent is idle with changes to commit.
-- **⏩ alone while Off.** The Fast-track button shows just the glyph while it
-  is Off (its screen-reader name still says *Fast-track: off*) and
-  names the target once one is set.
+- **⏩ says what it is while Off.** Off, the button reads **⏩ Goes as far
+  as…** while the header has room and just the glyph once it is short of it
+  (its screen-reader name is *Goes as far as: Agent only*); once a target is
+  set it names it (*⏩ Push*). In the usability lab's first-click test
+  (simulated personas, 2026-12-14) 3 of 20 found the bare glyph when asked to
+  make a session commit and push by itself (14 went to Settings); 19 of 20
+  found it with the words.
 - **− hides, ✕ closes.** The session pane's last button is **−** (*Hide window —
   the session keeps running*); ✕ is kept for closing a session (the rail row's
   ✕) and closing a non-session window.
-- **Words while they fit, icons once they don't.** The header measures
+- **Words while they fit, icons once they don't — in four steps.** Roomiest
+  first: **every word** (`.head-words`: *Agent · Terminal · Diff · Map ·
+  Route*, ⏩ Off as *⏩ Goes as far as…*, **Workers** and the memory number);
+  then **Workers and the memory number give way** (`.head-lean`: the raven
+  alone, the number gone unless it is warning-coloured — every tab still
+  named, ⏩ still in words); then **the tab you are on and Diff named**, the
+  others icons, **⏩ as its glyph** (`.head-tight`); then **icons only**
+  (`.head-icons`). In the first-click test non-programmers found Diff 6/9
+  with only the active tab named and 9/9 with every tab named (2/9 in a
+  3×3 tile of icons, 9/9 in a 3×3 at `.head-tight` with Diff named — 20/20
+  overall).
+  3×3 tile of icons). The header measures
   itself (`headNeed` in `grid/Pane.tsx`: every item at its drawn width, the
   name at a reserved 110px — or its own width when shorter — plus gaps and
   padding) before paint, on every resize (a ResizeObserver) and whenever what
-  it holds changes. When the words would overflow, the tabs become icons — a
+  it holds changes, and steps down one step per overflow (`fitStep` in
+  `lib/paneHeader.ts`, one `fitDecision` per step). At the last step the tabs become icons — a
   sparkle, `>_`, `±`, a folded map, a list, two bubbles — and **History**
   its glyph (**Copy all** is a glyph at every width), each with a tooltip naming it and its word kept
   for screen readers, the active tab still filled; ▶ Resume becomes ▶. The
   words come back only once there is room for them **plus 24px**
-  (`fitDecision`'s hysteresis), so a header at the edge never flickers. With
+  (`fitDecision`'s hysteresis, at each step), so a header at the edge never
+  flickers. A 3×3 at 1440px draws `.head-tight` (the tab you're on and
+  **Diff** named, ⏩ a glyph); a tile alone across the screen, or two across
+  at 1920px, gets every word. The Diff tab's own toolbar (↻, Collapse all,
+  Notes, All changes / Uncommitted, Split / Unified) wraps onto a second
+  line in a narrow tile instead of running off its edge. With
   the default set, two panes side by side at 1440px keep their words (heads
   ~573px; the switch is at ~466px, back at ~490px); a 2×2 at 1044×904 (heads
   ~375px) draws icons, and the same 2×2 with the sidebar hidden (heads
@@ -2185,12 +2243,16 @@ A session has **one menu**, opened from its sidebar row or the pane header's
 **⋯** — one model (`lib/sessionMenu.ts`) drawn by one component
 (`sidebar/SessionMenu.tsx`). On the row:
 
-- **⋮** at the row's right end, beside the **✕**. It is drawn on hover, on
-  keyboard focus anywhere in the row, on the selected row and while its menu
-  is open, and always on a touch screen (no hover); otherwise it is invisible
-  but keeps its 16px slot, so no title reflows when it appears. A window row
-  holds the same empty slot, so its chip lines up. Pending (force-started)
-  rows have no menu.
+- **⋮** at the row's bottom-right corner, beside the **✕**. It is drawn on
+  hover, on keyboard focus anywhere in the row, on the selected row and while
+  its menu is open, and always on a touch screen (no hover). Where a pointer
+  can hover, the ⋮ and ✕ float over the corner on the row's own fill (the end
+  of the purpose line), so they cost the name no width and nothing reflows
+  when they appear; hidden, they don't catch the pointer. Before the
+  workspace sweep (2026-12) they held invisible slots that took ~45px from
+  every row and cut names to "billing-…" at the rail's default width. On a
+  touch screen they stay in the row. Pending (force-started) rows have no
+  menu.
 - **Right-click** anywhere on the row opens the same menu at the pointer — except
   in the inline rename box and on links, which keep the browser's own menu.
 - **Shift+F10** or the **Menu** key, with focus on anything in the row (its ⋮,
@@ -2502,7 +2564,7 @@ What it looks like in the app:
   **▸ 3 workers**: its workers (and their workers) are off the rail until you
   click it (**▾ 3 workers**; click again to fold them). While folded, a gold
   **1 needs you** beside it counts the workers on the Needs you list — the
-  same list the bell and To-do read — and a worker that needs you is never
+  same list the bell and Decisions read — and a worker that needs you is never
   folded away: it is drawn at the top of its device's section with the other
   rows that need you, and a click on the mark opens it. Workers on another
   of your devices fold under their orchestrator the same way. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
@@ -2540,7 +2602,13 @@ What it looks like in the app:
   (green), **✗ blocked** / **✗ failed** (red), **? needs you · question**
   (gold), **working · 6m**, **waiting · after w1** (MindFlock holds its task
   until its turn), or **idle — no report**. A worker that is not
-  directly under its family names it: **`↳ api · ✓ reported`**.
+  directly under its family names it: **`↳ api · ✓ reported`**. A worker
+  drawn under its family that waits on you shows no **? needs you ·
+  question** line: its chip and the answer strip right under it say so
+  (the words stay in the name's tooltip). A worker's purpose has a line of
+  its own under the whole row, like a top-level row's, one nest step (14px)
+  further in — beside its chip it read "Dra…" at the default rail width
+  (workspace sweep, 2026-12).
 - **The orchestrator's roll-up**, most urgent first: **1 needs you ·
   3 workers**, **2 of 3 reported**, **all 3 reported**, **3 working**. Hover
   it for every worker's status; click it (or Tab to it and press Enter) to
@@ -2562,7 +2630,7 @@ What it looks like in the app:
   other prompt — a broader standing option such as "allow all edits during
   this session" or "Allow always", a plan, a trust folder — keeps **1 Yes**,
   **2 Always**, **3 No…**; `optionLabel` / `grantsPair` in
-  `components/AnswerStrip.tsx`, the same in the bell, To-do and the ask
+  `components/AnswerStrip.tsx`, the same in the bell, Decisions and the ask
   pop-up). A session
   created with **Split across workers** counts as an orchestrator from its
   first prompt (the row's `playbook`), so its first `spawn_session` prompt
@@ -3256,21 +3324,21 @@ edit" notification rule is off by default, the other two are on.
 ## Notifications (🔔)
 
 **The bell is a feed of what happened.** What waits on you is
-[To-do](#to-do-dialog)'s: the bell used to carry a **Needs you** section, and
+[Decisions](#decisions-what-waits-on-you-in-one-place)': the bell used to carry a **Needs you** section, and
 its rows that block an agent (a question, an approval or escalation, a route
 at a Wait for me stop, halted or paused at its halt point, a plan waiting for
-Go) are To-do's **Need you** group now; a broken session, failing
+Go) are Decisions' **Needs you** now (To-do's, before To-do folded into it); a broken session, failing
 checks, behaviors and *ready for PR* stay on the sessions (their chips, the
 Overview's Needs you strip). Its panel (*Notifications — what happened while you
 were away*, about 400px wide) starts with one line while that group isn't
-empty — **N waiting on you → To-do** (`#notif-waiting`, its tooltip naming
+empty — **N need you → Decisions** (`#notif-waiting`, its tooltip naming
 the first few) — then the history feed. While nothing waits there, that line
-is replaced by **Needs you moved to To-do. Open To-do** until 2027-03-08 or
+is replaced by **Needs you moved to Decisions. Open Decisions** until 2027-03-08 or
 until you click it (a [moved hint](#moved-hints)). Opening it puts focus on its first
 row; `Esc` closes only the panel (select mode, if on, stays on) and gives
 focus back to the bell.
 
-**What the Needs-you rows were** (they are To-do's Blocking rows now, the same
+**What the Needs-you rows were** (they are Decisions' Needs you now, the same
 rows with the same actions, described here because every surface still reads
 the one list — `lib/needsYou`). The list merges two sources, one row per session: the
 sessions whose [one state](#one-session-state) is "in the bell" — **Question**,
@@ -3342,9 +3410,9 @@ the bell turns into a row, so a new kind must be classified:
 that need you. The panel lists those first under **Needs you**, then the rest
 under **Everything else**, dimmed (hover brings a row back to full ink); with
 no row that needs you there are no headings. What blocks an agent right now is
-To-do's count on the top bar. A usage limit, memory or disk trouble and a
+Decisions' count on the top bar. A usage limit, memory or disk trouble and a
 halted route make no bell row (their chips, the usage meter, the memory gauge
-and To-do say them); if one ever gets a row it is classed *needs you*. The desktop-notification on/off toggle lives only in Settings →
+and Decisions say them); if one ever gets a row it is classed *needs you*. The desktop-notification on/off toggle lives only in Settings →
 Notifications.
 
 **The switches govern every in-app channel.** The per-rule switches in
@@ -3357,8 +3425,8 @@ quietens the interruptions. A rule the server does not list counts as on.
 **Opening it from elsewhere.** Anything can open the panel by dispatching a
 `mf-open-bell` DOM event (`document.dispatchEvent(new CustomEvent("mf-open-bell",
 {detail: {title}}))`); with a `title` that names a row blocking an agent (a
-session's title, a row key, `run:<id>` for a group's own rows) **To-do** opens
-instead, on that row, flashing it. The rail's clickable **— open the bell** lines and a team run
+session's title, a row key, `run:<id>` for a group's own rows) **Decisions** opens
+instead, on that row (its card on top, its row picked and flashed). The rail's clickable **— open the bell** lines and a team run
 `run.needs_you` toast without a lead use it.
 
 **History** keeps a running feed of notable session events — finished,
@@ -3366,7 +3434,7 @@ needs-input, stage changes, cost-over-budget, auto-sent queued prompts — fed b
 the events bus, **including the backlog replayed on connect** so it answers
 "what happened while I was away." Events since you last opened it are marked
 unread (keyed on timestamp so it survives server restarts); the unread ones
-that need you are counted by the bell's badge. A team run's *needs you* row opens To-do on what it asks for
+that need you are counted by the bell's badge. A team run's *needs you* row opens Decisions on what it asks for
 while that still waits. Clicking an entry focuses that session. Verify adds three rows,
 named **Verify · <checklist>** and opening that checklist in Verify: *ready to
 check* (`session.test_plan_due`), *couldn't write the checklist*
@@ -3734,6 +3802,15 @@ forward, selects the session and opens the pop-up on it. The browser
 notification addon leaves these two to the desktop app, so nothing pops twice.
 In the window, the **Question** toast does the same on click. Both follow the
 *needs input* rule.
+
+**No toast for what is in front of you.** The in-app toast for a question, a
+permission prompt or a crashed agent is skipped when the window has focus,
+Terminals is the view and that session's tile is one of the panes on screen:
+its amber band, its chip and the rail's chip already say it
+(`lib/toastOnScreen.ts`, workspace sweep 2026-12). A hidden pane, a session
+past the layout's panes, one in a window of its own, the Overview and a
+window in the background all still get it; the bell row and the desktop
+notification are unchanged.
 
 **The switch.** Settings → Notifications → *Pop up a session's permission and
 choice prompts in the middle of the screen* (`notifications.ask_popup`, on by
@@ -4260,9 +4337,9 @@ built-in alias.
 | `Ctrl+B` | Toggle sidebar |
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
 | `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
-| `Alt+T` | To-do — agents blocked on you, work to check, your own list (the pinned pane instead, if To-do is pinned) |
+| `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — the Terminals view of panes ⇄ the Overview of lines (see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
-| `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-one-card-at-a-time)); fires from a terminal too, never from a text field or behind a dialog |
+| `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
@@ -4970,7 +5047,16 @@ Two actions sit under it — ONE primary:
   an earlier trip is kept). Nothing is read and no model runs; it is where you
   pick the folder yourself (the **Folder** field, with Browse…, the suggestion
   chips and New folder, holding the last-used folder), and the only route to
-  the form for someone with no coding CLI installed.
+  the form for someone with no coding CLI installed. The form reads in the order a person
+  thinks: **what** (the Task, first), **where** (General or a project, the
+  Folder, **Works in**), **who** (the Agent, beside the Folder), then **More
+  options** — the **Model** (most sessions keep the agent's own), the
+  templates strip and its note, a name, how far it goes. **Runs on** stays
+  above it all. In a simulated preference test against the old order (Runs
+  on, templates note, Where, Folder/Agent, Model, Task, Works in),
+  non-programmers preferred it 9–0 and programmers 4–2 — the two who didn't
+  wanted the Model in view; it is one click away, and More options' summary
+  names a picked model (*model opus · …*).
 - **Start ↵** — the primary (accent, the tour's `new-start`), and what
   **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. First, with
   no model turn, it looks for **one project the sentence names**
@@ -5140,49 +5226,39 @@ are not stored. A browser's old per-browser list (`localStorage`
 (`mf_presets_migrated`): a prompt already there by name and text is skipped,
 a same-named different one is saved as *<name> (saved prompt)*.
 
-## To-do (dialog)
+## Decisions' List and Your list
 
-**To-do is where work comes back to you** (docs/vision/todo.md) — the top
-bar's item right after Incoming work, `Alt+T`, the palette's **To-do…**, voice *open
-To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
-**Open** all open it (`components/todo/TodoDialog.tsx`, `openDialogFor("todo")`,
-the `#todo` address). A wide top-bar dialog, at the same top edge as Incoming work and
-Schedule.
+What To-do's dialog was — the calm list of what waits on you, your own list,
+Couldn't do, Left over, History — is
+[Decisions](#decisions-what-waits-on-you-in-one-place)' **List** mode and its
+tabs now (`components/todo/TodoDialog.tsx`: `TodoBoard`, `ListView`,
+`useListTabs`; no dialog). Everything waiting is listed **most urgent first**,
+and each waiting item is one line of what it asks with **one** button; the
+rest are a press away, never gone. This layout came out of a simulated A/B of
+four layouts with 20 personas (`~/MindFlock/ux-lab/orla-ab/TODO-REPORT.md`);
+where it lives, its name and the default mode came out of a second one
+(`UNITY-REPORT.md`).
 
-**Calm by default.** Everything waiting is listed **most urgent first**, and
-each waiting item is one line of what it asks with **one** button; the rest
-are a press away, never gone. This layout came out of a simulated A/B of four
-layouts with 20 personas (`~/MindFlock/ux-lab/orla-ab/TODO-REPORT.md`). The
-list won overall and with programmers. *One thing at a time* won with
-non-programmers, so it is a choice in **⋯**, not a second default.
-
-- **Frame.** The shared dialog title row (`DialogHead` in
-  `components/Modal.tsx`, used by every dialog with a Close — To-do, Incoming work,
-  Settings, New, Schedule, the Shared files drawer, Prompts, Recently closed,
-  Favorites, Zones, Setup, Customize, the sign-in and install windows, Connect
-  GitHub; `dialogFrame.test.ts` lists every `<Modal>` and which kind of head
-  it has). The five top-bar cards use one 16px top inset, so their titles sit
-  at one height under the shared top edge: the title, a **?** (`HelpTip`, `#todo-help`: what each tab
-  holds), a spacer, **+ Add** (`#todo-add-door`: straight to your list's Add
-  box, unfolding your list if it is folded), **⋯** (`#todo-menu`: **One thing
-  at a time**, **New window**, **Pin as pane**; it closes on a press outside
-  or Escape) and **Close**. The head has no counts: each number is said once,
-  by its tab or its group. Under it the views are tabs
-  (`DialogTabs`, the Incoming work look, `#todo-tabs`): **To-do** (its Need-you count,
-  in the attention tone), **Left over** (`#todo-leftovers`;
-  [below](#tidy-up-left-over-sessions) — finished agent sessions you can tidy
-  up), **Couldn't do** (`#todo-couldnt`; [below](#couldnt-do)) and **History**
-  (`#todo-history`, the list's History tab in place; off while the extension
-  is off). Arrow keys, Home and End move between tabs.
-- **Left, a list in groups** (a group with nothing in it is not drawn):
-  1. **Need you** (`#todo-group-blocking`; its count wears the shared need-you
-     fill, `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows
-     of the kinds an agent or a route is stopped on: *asking*, *approval*,
-     *wait_for_me*, *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`), **most
-     urgent first** (`lib/todoLayout` `byUrgency`): a prompt or question (one
-     press frees the agent), then your steps (a Wait for me stop, a plan's
-     Go, a team run's approval), then a halted route, then a route paused at
-     its own halt point; ties keep their order. Every one is the same calm
+- **Frame.** Decisions' own head and tabs
+  ([above](#decisions-what-waits-on-you-in-one-place)); the head is the shared
+  title row (`DialogHead` in `components/Modal.tsx`, the one every dialog
+  with a Close uses — Incoming work, Settings, New, Schedule, the Shared files
+  drawer, Prompts, Recently closed, Favorites, Zones, Setup, Customize, the
+  sign-in and install windows, Connect GitHub; `dialogFrame.test.ts` lists
+  every `<Modal>` and which kind of head it has). No head line repeats the
+  counts: the tabs and the groups carry them (the Needs you tab and its group
+  show the same number, from one list). Arrow keys, Home and End move between tabs.
+- **List mode, left: a list in groups** (a group with nothing in it is not drawn):
+  1. **Needs you** (`#todo-group-blocking`, headed like Ready to check
+     below it, since the Needs you tab holds both; its count — THE count, the
+     tab's number too — wears the shared need-you fill) — the
+     Needs-you rows of the kinds an agent or a route is stopped on: *asking*,
+     *approval*, *wait_for_me*, *halted*, *plan* (`lib/todoHub`
+     `BLOCKING_KINDS`), in THE order (`lib/waiting`; `lib/needsYou`
+     `byUrgency`): a prompt or question (one press frees the agent), then your
+     steps (a team run's approval, a Wait for me stop, a plan's Go), then a
+     halted route, then a route paused at its own halt point; ties keep their
+     order. Every one is the same calm
      row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
      — **Asks permission** / **Question** / **Your turn** / **Paused** in the
      attention tone, **Step failed** in the failed tone — one line of what exactly
@@ -5201,19 +5277,20 @@ non-programmers, so it is a choice in **⋯**, not a second default.
      that word them so), **Skip**, **Open**; **‹** folds them again. A row with
      nothing more has no ⋯. Pressing the row itself picks it; its buttons
      never do.
-  2. **Ready to check** (`#todo-group-ready`) — the check cards, one line
-     each: the work's title and its session. The proof status, the diff
-     and the PR are on the card (the right side, and the row's tooltip).
-  3. **Your list** — the To-do extension's own list, mounted calm
-     (`ctx.calm`, `view.js` `isCalm`): its **Add a to-do…** box first, then
-     the filter (no To do / History switch of its own: History is the
-     dialog's tab), then its groups. The to-dos an agent asked of you are
-     headed **For you**, not *Needs you*: *Need you* is the dialog's word for
-     agents stopped on you (a plain ask drops its *Needs you* chip there;
-     *Manual test* keeps its chip).
-- **Right, the picked item, whole.** Over a Blocking row: **Start here** ·
+  2. **Ready to check** (`#todo-group-ready`) — the check cards (the same
+     ones the deck has: open, or sent back and finished again; newest first),
+     one line each: the work's title and its session. The proof status, the
+     diff and the PR are on the card (the right side, and the row's tooltip).
+- **Your list** (its tab; `#mylist-btn`, Alt+T) — the To-do extension's own
+  list, mounted calm (`ctx.calm`, `view.js` `isCalm`): its **Add a to-do…** box
+  first, then the filter (no To do / History switch of its own: History is
+  Decisions' tab), then its groups, the picked to-do whole on the right. The
+  to-dos an agent asked of you are headed **For you**, not *Needs you*: *Needs
+  you* is the word for agents stopped on you (a plain ask drops its *Needs you*
+  chip there; *Manual test* keeps its chip).
+- **Right, the picked item, whole.** Over a Needs-you row: **Start here** ·
   *1 of 6 that need you* on the first (the most urgent), *3 of 6 that need
-  you* on another (`lib/todoLayout` `focusLead`). Then its chip, name,
+  you* on another (`lib/waiting` `focusLead`). Then its chip, name,
   purpose; for a prompt the prompt itself — the command in a code block, the
   question, every choice as a full-width button (or **Answer**); for a route
   its stop with the Overview's own buttons (a Wait for me checklist with Done /
@@ -5230,23 +5307,15 @@ non-programmers, so it is a choice in **⋯**, not a second default.
   code`, `[text](url)` and bare URLs as links (http, https and mailto only;
   they open in a new window), fenced code with Copy; the to-do's own text
   shows its inline code and links in the row and the pane title.
-  The most urgent Blocking row is picked on open (else the first card, else
-  your first to-do — the pane is never left empty while there is something); a dialog
-  target (a row key or session title — the bell's line, `mf-open-bell`)
-  picks and flashes that row. A narrow window stacks the two: the list, then
-  the picked item.
-- **One thing at a time** (⋯; `#todo-layout-focus`, pressed while on;
-  remembered in this browser as `mf_todo_layout = focus`, `lib/todoLayout`).
-  One column: the picked item whole on top (`#todo-focus`, under the same
-  *Start here* line), then the three groups **folded**, each a line with its
-  name and count (`TodoFold`: **Need you**, **Ready to check**, **Your
-  list**). A press unfolds a group; picking an item in it shows it whole on
-  top. With nothing waiting, Your list is unfolded. Pressing it again goes
-  back to the list.
-- **Pin as pane** (in ⋯) closes the dialog, opens the To-do extension's grid window
-  and remembers it in this browser (`mf_todo_pinned`): from then on every door
-  opens the pane. The pane's head has **Open as dialog**, which un-pins and
-  brings the dialog back.
+  The door's row is picked on open — the session you were on, or the row the
+  bell or a chip named (`pickForTarget`), flashed — else the most urgent row,
+  else the first card (Your list: your first to-do; the pane is never left
+  empty while there is something). A narrow window stacks the two: the list,
+  then the picked item.
+- **Pin your list as a pane** (in ⋯) opens the To-do extension's grid window
+  and remembers it in this browser (`mf_todo_pinned`): from then on every
+  door to your list opens the pane. The pane's head has **Open in Decisions**,
+  which un-pins and opens the Your list tab again.
 
 ## Tidy up (Left over sessions)
 
@@ -5355,7 +5424,7 @@ something an agent asked of you (a manual test, a decision), a note to self —
 each entry saying which session it came from, one click from going back to it.
 What an agent is **blocked** on right now (a Verify step waiting on you, a
 route at a Wait-for-me stop, a team-run escalation) is not copied into the
-list any more: the To-do dialog's *Need you* group shows the real
+list any more: Decisions' *Needs you* shows the real
 thing, live, with its own buttons (one item per thing). Old copies of those
 are closed by the server (marked `auto_closed`) and stay in **History**; the
 to-dos agents and people added are never touched. It is the built-in **To-do extension**
@@ -5378,8 +5447,8 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   dialog without clearing it until the item is added. **Add** opens
   the quick-add dialog. Both are also in the command palette (*To-do: Open the
   list*, *To-do: Add an item*). The bar's **Open**, like the voice assistant's
-  *open To-do*, now opens the [To-do dialog](#to-do-dialog) (which shows this
-  list), or this window when To-do is pinned as a pane.
+  *open To-do* / *open my list*, now opens Decisions' [Your list](#decisions-list-and-your-list)
+  tab (which shows this list), or this window when your list is pinned as a pane.
 - **Follow-ups are in the same window** (there is no Follow-ups bar or window
   of their own): their needs-you cards lead **Needs you**, the ones being
   checked or watched sit in a **Follow-ups** section under the to-dos, closed
@@ -5719,7 +5788,7 @@ and its next-runs line, **▶ Run now**; hooks `schedule-new`, `schedule-name`,
 **Settings** (seven steps across four screens: Connections' status header,
 GitHub's **Connect** — the whole GitHub card once connected — and the search
 box; Agents' default-agent picker; Workspace's *Where sessions keep their code*;
-**Show advanced settings · N more screens** at the nav's foot; General's Help
+**Show all settings · N more: …** at the nav's foot; General's Help
 block. Hooks `settings-status`, `settings-github`, `settings-default-agent`,
 `settings-worktrees`, `settings-advanced`, `settings-tours`. Its first step's
 screen is Connections, so the **?** always restarts it there) and **People**
@@ -6338,8 +6407,11 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
   filled; the Overview segment wears the count of what needs you (nothing at
   zero). The Overview segment is `data-tour="view-sky"`. At its start,
   **Terminals' pane counts** `Auto 1 2 4 9`, only while Terminals is the view
-  (a number sets how many panes show); in the Overview and Decisions the start
-  just says *View*. The row is always there: the calm first hour hides only
+  (a number sets how many panes show), under a quiet caption, *Panes on
+  screen* (`#vm-caption`, shown only with the numbers — alone they read as
+  page numbers; a simulated preference test chose the caption 20–0, and the
+  bare numbers 19–0 over mini grid glyphs); in the Overview and Decisions the
+  start just says *View*. The row is always there: the calm first hour hides only
   the numbers (unless a count other than Auto was picked), never the views.
   Before the usability round (2026-12) the row read
   `View  Auto 1 2 4 9 │ ⊞ Grid  🐦 Sky  Decisions` with a word on each view
@@ -6670,22 +6742,106 @@ drawer, then the lines as a plain list, each line's canvas running top to
 bottom, and the flyway shelf under them (a flyway's card opens above the
 list). Ctrl/Alt+N opens the New dialog there.
 
-## Decisions: one card at a time
+## Decisions: what waits on you, in one place
 
-A third view of the main area, beside the Terminals view and the Overview. It shows
-everything across every session that waits on you as a **deck of cards**,
-one card at a time. You **approve**, **reject** or **steer** each card,
-or put it at the back of the deck. The top line of a card is plain words
-("Wants to run a command", "Finished: Fix the login form — does it look
-right?"), so anyone can read it. The technical detail is one click below,
-under **Details**.
+A third view of the main area, beside the Terminals view and the Overview, and
+the ONE place for what waits on you. To-do used to be a second place, with
+its own count, order and buttons for the same items; it folded into Decisions
+(the owner: "does the To-do menu need to exist at all if we have
+decisions?"). What it held is still here, as tabs.
 
-**Opening it.** Use the **Decisions** button on the sidebar's View row (after
-Terminals and Overview), **Alt+J** (press it again to go back to the Terminals view), the palette
-("Decisions — one card at a time") or a `#decisions` link. On a phone-narrow
-window, open it from the sidebar drawer's View row. On the phone page (`/m`),
-the home ⋯ menu has a **Decisions** row that opens it. Ctrl+Y from Decisions
-goes back to the Terminals view.
+The shape — tabs inside Decisions, a top-bar **Needs you** with the count and
+a separate **Your list** door, List first — won a simulated first-click study
+of five layouts (20 personas: non-programmers, programmers, switchers;
+`~/MindFlock/ux-lab/orla-ab/UNITY-REPORT.md`): 138 of 140 first clicks right,
+against 89–124 for the others. Without a door of its own, people trying to
+"add a note for later" clicked **New**; with the door named *Decisions*,
+non-programmers looking for "everything waiting on you" took *Your list*.
+Simulated people: hypotheses to check with real ones.
+
+**One list.** `lib/waiting.ts` is the single source of truth: `waitingList`
+turns the Needs-you rows (`lib/needsYou` `attentionRows`) and the check cards
+(`GET /api/todo/review`, through `review/model` `listedCards`) into one ordered
+list — what needs you, **most urgent first** (`needsYou` `byUrgency`: an agent
+asking; then a step that is yours — an approval, a Wait for me stop, a plan's
+Go, in that order; then a halted route; then a route paused at its own halt
+point), then the work ready to check (newest first), then pushed work ready
+for a PR — and ONE count (`needsYouCount`). The deck (`lib/decisions`
+`decisionCards`), the List mode, the top bar's number, the bell's line,
+`Ctrl+K N` and the phone (`static/mobile.js` `NEEDS_YOU_RANK`, kept in step by
+`tests/unit/test_mobile_needs_you.py`) all read it: no second order, no second
+count, no second filter for "ready to check".
+
+**The doors, and where they start.** Every door opens Decisions **at the
+session you are on** (its card on top in the deck, its row picked in the
+list), then the rest in the one order (`useUi` `openDecisions`, `deckStart`;
+`lib/decisions` `cardFor` and `deckOrder(…, start)`; a session with nothing
+waiting just starts at the most urgent):
+
+- the top bar's **Needs you** (`#todo-btn`, the item right after Incoming
+  work, with the [one count](#one-need-you-count); its word is the one every
+  need-you count and the first tab use — the door-word study picked it over
+  *Decisions* and *To-do*);
+- **Alt+J** (again goes back to the Terminals view), the sidebar's View row
+  (after Terminals and Overview; on a phone-narrow window the drawer's), the
+  palette (*Decisions — everything waiting on you*), a `#decisions` link
+  (`#decisions/<session>` starts at that session);
+- the bell's *N need you → Decisions* line and a row it names
+  (`mf-open-bell`), a rail chip — these start at *their* row;
+- picking a session on the rail while Decisions shows brings its card on top
+  (its row in the list).
+
+The old To-do doors land in the right spot: the top bar's **Your list**
+(`#mylist-btn`, no count), **Alt+T**, the palette's **Your list…**, voice *open
+my list* / *open to-do*, the due reminder's **Open your list** and the sidebar
+To-do bar's **Open** open the **Your list** tab (`lib/todoHub` `openTodo`;
+the pinned pane instead when the person pinned it); `#todo`, the
+`openDialogFor("todo", …)` name and the extension's own calls still work —
+`"couldnt-do"`, `"leftovers"` and `"todo:history"` open those tabs, a row key
+or session title opens Needs you on it (`store` `tabForTarget`). On the phone
+page (`/m`), the home ⋯ menu has a **Decisions** row. Ctrl+Y from Decisions
+goes back to the Terminals view; **Open session** goes to the terminal, and
+coming back (Alt+J, the button) starts on the same session's card.
+
+**The head.** **Decisions**, a **?** (`#dc-help`), the counter, **One at a
+time | List** (`#dc-mode`, the person's choice, remembered in this browser as
+`mf_decisions_mode`. Until they pick it is settled once, when the app loads
+(`lib/deckMode` `settleDeckMode`, before anything sets the view): **One at a
+time** for a person who used the deck before List existed — a card dismissed
+for good, or Decisions the view the app last showed — or had To-do's *One
+thing at a time*; the **List** for everyone else. The first open shows a
+one-time note under the toggle, `#dc-mode-hint`, saying where the other way
+of looking is; ✕ or using the toggle closes it), **+ Add** (`#todo-add-door`: the Your list tab, its
+Add box focused) and **⋯** (`#dc-menu`: **New window**, **Pin your list as a
+pane**). Under it the tabs (`#dc-tabs`): **Needs you** (THE count, in the
+attention fill) · **Your list** · **Couldn't do** · **Left over** · **History**
+(the list's own history; off while the To-do extension is off).
+
+**One at a time** is the deck below. **List** is the same items on one screen
+([Decisions' List and Your list](#decisions-list-and-your-list)).
+
+**A scope.** A rail device header's need-you count (*· 2 need you*, its own
+button `.dev-needs-btn` beside the header's fold toggle) opens Decisions with
+only that device's items (`deckScope`; `lib/waiting` `scoped`): the head says
+so (*Only mac-mini — 2 more need you elsewhere*, `#dc-scope`) with **Show
+all** (`#dc-scope-all`). Every other door opens unscoped — the top bar's
+**Needs you** always means everything — and a door that names something
+outside the scope clears it. The rail has no repo or device filter to follow
+(its old filter box is gone; the session finder jumps rather than filters),
+so the header's count is the one scope door; the store takes a repo scope
+too, for a future one.
+
+**What's new waits.** The What's new window never opens by itself over
+Decisions (as it never did over the To-do dialog): it holds back while the
+view shows and opens when you leave it.
+
+### The deck: one card at a time
+
+Everything that waits on you as a **deck of cards**, one card at a time. You
+**approve**, **reject** or **steer** each card, or put it at the back of the
+deck. The top line of a card is plain words ("Wants to run a command",
+"Finished: Fix the login form — does it look right?"), so anyone can read it.
+The technical detail is one click below, under **Details**.
 
 **On each card.** A card has a look per type: a coloured band across its top
 and a line-drawn icon (`components/decisions/DecisionIcons.tsx`) beside the
@@ -6747,12 +6903,11 @@ after that, it comes back. A decision that fails brings its card back at
 once, with the error. The counter in the head says which card you are on
 ("3 of 10").
 
-**What becomes a card.** Decisions adds no detector of its own. It reads the
-same rows every "needs you" surface reads (`lib/needsYou`
-`attentionRows`) and To-do's Ready to check cards (`GET /api/todo/review`).
-It reads a prompt's own options the way the AnswerStrip does (`GET
-/instances/{t}/dialog`). The order: what needs you (asking, approvals, your
-step, halted, a plan), then Ready to check, then pushed work ready for a PR.
+**What becomes a card.** Decisions adds no detector of its own: one card per
+item of the [one list](#decisions-what-waits-on-you-in-one-place)
+(`lib/waiting`), in its order — what needs you, most urgent first, then Ready
+to check, then pushed work ready for a PR. It reads a prompt's own options the
+way the AnswerStrip does (`GET /instances/{t}/dialog`).
 Failing checks, offline sessions and failed behaviors are not decisions.
 They stay on their session's chip.
 
@@ -8617,28 +8772,31 @@ in Modal.css, which lists the whole heading scale); the tour's **?** sits
 beside the title and **Close** at the far right (`.dlg-close`) in New,
 Incoming work and Settings.
 
-**Basic first, advanced on request.** Out of the box the nav lists only the
-seven screens a new user needs to point MindFlock at a repo and a tracker,
-run agents and talk to them — **General**, **Connections**, **Notifications**,
-**Agents**, **Workspace**, **Appearance** and **Voice** — as one flat list
-with no headings. **Show
-advanced settings** at the foot of the nav (`#settings-advanced-toggle`, with
-"*N* more screens" under it) reveals every other screen; **Hide advanced
-settings** puts them away again. The choice is the synced pref
-`prefs.settings_advanced` (cached in localStorage `mf_settings_advanced`), so it
-follows the person to all their devices, like the theme. There is ONE
-advanced mechanism: the power-user controls that live on a basic screen sit
-in an **Advanced** section (`AdvancedFold`) that basic mode does not render
-at all, and advanced mode shows as an open fold — General's plan window
-budget and terminal scroll speed, Agents' keep-usage-windows-warm schedule,
-Workspace's live branch, fast-track depth and
-retryable pre-commit hooks, and Connections' rows beyond
-what you use under **More connections** (devices and people, orchestration,
-databases, phone push, extensions, system — so basic mode never calls a merely
-enabled extension "Connected"; folded even in advanced mode,
-`defaultOpen={false}`). Only Notifications' two optional folds — **Phone alerts
-(ntfy)** and **More alerts** — opt back into basic mode (`basic`), as closed
-folds. A control's long explanation sits behind a small circled-i at the end
+**Basic first, the rest on request.** Out of the box the nav lists the ten
+screens most people need: **General**, **Appearance** and **Notifications**
+first, then **Agents** (Agents, Accounts), **Projects** (Connections,
+Workspace, Disk cleanup) and **Devices and people** (Voice, Your phone),
+under the same non-clickable group headings (`.set-nav-group`) as the full
+list. **Show all settings** at the foot of the nav
+(`#settings-advanced-toggle`) reveals every other screen; the line under it
+names the first few (`.set-mode-more`, *11 more: Custom agents, Local model,
+Agent orchestration, Editor, …*), so a person can tell whether what they want
+is behind it. **Show fewer settings** puts them away again. The choice is the
+synced pref `prefs.settings_advanced` (cached in localStorage
+`mf_settings_advanced`), so it follows the person to all their devices, like
+the theme. A screen's power-user controls sit in an **Advanced** section
+(`AdvancedFold`): a CLOSED fold in basic mode and an open one in advanced
+mode, so a rare setting is one click away on the screen it belongs to rather
+than missing until the person finds the nav's switch — General's *Cost,
+restarts, memory and sleep* (budgets, resume after a usage reset, revive
+after a restart, keep awake, CPU fair share, the long-command warning, idle
+sleep), Agents' keep-usage-windows-warm schedule, Workspace's live branch,
+fast-track depth and retryable pre-commit hooks, Notifications' **Phone
+alerts (ntfy)** and **More alerts**, and Connections' rows beyond what you use
+under **More connections** (devices and people, orchestration, databases,
+phone push, extensions, system — so basic mode never calls a merely enabled
+extension "Connected"; folded even in advanced mode, `defaultOpen={false}`).
+A control's long explanation sits behind a small circled-i at the end
 of its one-line hint (`InfoTip`, components/InfoTip.tsx): hovering or
 focusing it shows the text in a bubble in the app's popover style (a 100 ms
 grace lets the pointer cross onto it), Escape or leaving closes it, and on a
@@ -8646,30 +8804,31 @@ phone a tap toggles it and a tap elsewhere closes it. The bubble is drawn on
 `<body>` with fixed positioning — flipping above the icon near the bottom of
 the window and shifting sideways near an edge, so a scrolling screen never
 clips it — and the text also stays in place, visually hidden, as the
-button's description. A deep link to an
-advanced screen — the palette, a Connections card, an in-screen link,
-`openSettings(...)`, a legacy key — still opens it in basic mode: the open
-screen is added at the END of the nav under an **Advanced** heading (so the
-heading never sits over Workspace or Appearance), and the saved mode does not
-change. The rules live in `components/settings/settingsMode.tsx`.
+button's description. A deep link to a screen basic mode leaves out — the
+palette, a Connections card, an in-screen link, `openSettings(...)`, a legacy
+key — still opens it in basic mode: the open screen is added at the END of
+the nav under an **Advanced** heading (so the heading never sits over a basic
+screen), and the saved mode does not change. The rules live in
+`components/settings/settingsMode.tsx`.
 
 Labels follow the shared glossary; keys never change: **Agents** is key
 `coding` (was "Agent CLI"), **Custom agents** is `providers` (was "Agent
-providers"), **Engine & updates** is `advanced` (was "Advanced").
+providers"), **Editor** is `ide` (was "IDE"), **Updates & restart** is
+`advanced` (was "Engine & updates", before that "Advanced"). A renamed
+screen's old name stays in its nav tooltip and in Settings search's terms.
 
-In advanced mode the nav is grouped under non-clickable headings
-(`.set-nav-group`) so it scans: **General**, **Connections** and
-**Notifications** first, then **Agents** (Agents, Custom agents, Accounts,
-Local model, Agent orchestration), **Code** (Workspace, IDE, Disk cleanup), **This device**
-(Security, Appearance), **Devices and people** (**Your devices**, **Your
-phone**, **Voice**, **People** — the two ways to trust another machine:
-yours, and someone else's, with Voice, the only basic screen in the group,
-next to the phone it used to live under), **Extensions** (its own group: loaded extensions and any
-that failed to load) and **Troubleshooting** (Doctor, System logs, Engine &
-updates, and Site traffic in a `--mindflock-dev` shell only). The list is
-`SCREENS` in `components/settings/SettingsDialog.tsx`. Every screen key is
-stable — Your devices is still `devices`, Your phone `mobile`, People `peer` —
-and the new names and the moved controls' names (`your-devices`,
+The full nav (2026-12 settings sweep; the usability lab's simulated
+personas preferred it to the old one 17-0, a hypothesis rather than a
+measurement): **General**, **Appearance**, **Notifications**; **Agents**
+(Agents, Accounts, Custom agents, Local model, Agent orchestration);
+**Projects** (Connections, Workspace, Editor, Disk cleanup); **Devices and
+people** (Voice, **Your devices**, **Your phone**, **People**, Security — the
+two ways to trust another machine, yours and someone else's, beside who may
+open this one); **Help and upkeep** (Extensions, Doctor, System logs,
+Updates & restart, and Site traffic in a `--mindflock-dev` shell only). The
+list is `SCREENS` in `components/settings/SettingsDialog.tsx`. Every screen
+key is stable — Your devices is still `devices`, Your phone `mobile`, People
+`peer` — and the new names and the moved controls' names (`your-devices`,
 `your-phone`, `people`, `remote-control`, `tailnet-trust`, `settings-sync`,
 `mobile-voice`, `speech`, `microphone`, …) route to the right screen too, so deep links, the palette (**Your devices**,
 **Your phone**, **People…**), the legacy Incoming work hand-off and the Connections
@@ -8678,8 +8837,13 @@ cards' **Configure** buttons land where they always did.
 A few screens got quieter:
 
 - **General** opens with **Tours** (a **Replay** per tour and the **Show
-  hints** switch); the per-session budget, resume when usage comes back,
-  revive after a restart and idle sleep wait in its Advanced fold. The
+  hints** switch; the **?** Help menu's *Tours and how it works* opens the
+  same block); the rarer rows wait in its closed fold *Cost, restarts, memory
+  and sleep*, under three subheadings: **Cost** (session and plan-window
+  budgets), **When usage runs out or MindFlock restarts** (resume, revive,
+  keep earlier output) and **This computer** (keep awake, make room when the
+  CPU is busy, the long-command warning, idle sleep). Each of those rows is
+  in Settings search by its job ("awake", "slow", "long command", "crash"). The
   MindFlock MCP rows (the on/off switch, the scope and the spawn limits) are
   their own screen, **Agents → Agent orchestration** (see
   [Agent teams](#agent-teams-mindflock-mcp)).
@@ -8721,9 +8885,10 @@ A few screens got quieter:
   welcome tour and the menu tours*, "dark" → **Appearance → Mode** *Light or
   dark*); ↑/↓ and Enter (or a click) open the
   screen, scroll to the control (opening a fold around it) and outline it for
-  a moment — a control that only exists in advanced mode (General's *Budgets,
-  resume and sleep*) turns **Show advanced settings** on first; Escape clears
-  the box before it closes Settings.
+  a moment; Escape clears the box before it closes Settings. Everyday words
+  find the technical rows: "log in" / "second login" → Accounts, "quiet" /
+  "do not disturb" → Notifications, "darker" → Appearance, "pre-commit" →
+  Workspace's retryable hooks, "ticket source" → Connections.
 - **Notifications** opens on **Where alerts go**: In MindFlock (the bell,
   always on), **Desktop notifications** (the only desktop on/off toggle; the
   bell carries no copy) and **Phone alerts** (**Set up** opens the ntfy fold),
@@ -8731,13 +8896,22 @@ A few screens got quieter:
   below seem to do nothing. Then **What you're alerted about** in three
   groups — **Needs you** (a question, a session finishing, a session
   stopping, a computer asking to join), **Pull requests**, **Usage & cost** —
-  and **More alerts** (team runs, hooks, Verify, zones) folded with an "*N* of
-  *M* on" count. Each row's words come from `screens/notifyCopy.ts`, keyed by
+  and **More alerts** folded — its summary names what is inside (*More alerts:
+  routes, to-dos, Verify, team runs and this computer (N of M on)*) and the
+  list sits under subheadings: **Routes and to-dos**, **Verify and commits**,
+  **Team runs**, **Protected files**, **This computer** and **Schedule**
+  (`MORE_SUBGROUPS` in `notifyCopy.ts`; an id it doesn't name lands under
+  **Other**). **This computer** opens with a pointer to the warning itself
+  (*General › Long-running commands*, `#notif-long-command-pointer`): its
+  switch below only silences the alert. Each row's words come from `screens/notifyCopy.ts`, keyed by
   rule id; the server's `title`/`body` are the alert's own templates
   (`{session}`, `{detail}`) and are never shown as a description.
 - **General** keeps one plain line per control (no event ids); **Reduce
   motion**, **Take a break** and **Idle flock** moved to **Appearance →
   Comfort**.
+- **Agents** ends *Sessions running at once* with *Agents slowed down while
+  the computer is busy? General › Make room for new work when the CPU is
+  busy* (`#coding-fair-share-pointer`), since that is where people look for it.
 - **Agents** shows the default agent's own Connections row (status, Test,
   Sign in) so the two screens give one answer. The picker greys out every
   agent that isn't installed, and right under it **Not installed — how to
@@ -8754,10 +8928,14 @@ A few screens got quieter:
   orchestration's spawn limits for sessions an agent starts.
 - **Connections** leads with **What you use** — the default agent, GitHub
   and the ticket tracker — and its header count covers exactly those rows in
-  both modes. Every other agent CLI on the machine is folded under **Other
-  agents on this computer** with neutral pills (**Not set up**, **Not
-  installed**, **Installed** when its sign-in can't be checked), never the
-  warning gold. Agent rows read "Agent · Claude Code" with no file paths;
+  both modes. Every other agent CLI installed on the machine is folded under
+  **Other agents on this computer (N)** with neutral pills (**Not set up**,
+  **Installed** when its sign-in can't be checked), never the warning gold.
+  The bundled agents that are not installed are not listed here (they were
+  43 rows, the same list as Agents' *Other agents you can install*): one line
+  says *N more agents can be installed.* with **Set one up in Agents ›**
+  (`#connections-installable`, `otherAgentsView` / `installableLine` in
+  `screens/Connections.tsx`). Agent rows read "Agent · Claude Code" with no file paths;
   GitHub's row is a plain status ("Not connected. Agents can't open pull
   requests yet." / "Connected as @you"), with no `gh` output or Copy chip and
   no Test until something is connected. A failing Test outranks an agent
@@ -8787,8 +8965,8 @@ A few screens got quieter:
   be created*, an unwritable one or a file is flagged in red under the field,
   and `MINDFLOCK_WORKSPACE_DIR` is named when it overrides the field. **How
   ticket sessions copy the repo** (worktree or full clone, `engine.mode`)
-  moved here from Engine & updates.
-- **Disk cleanup** (key `cleanup`, advanced; `screens/Cleanup.tsx`,
+  moved here from Updates & restart (then Engine & updates).
+- **Disk cleanup** (key `cleanup`, basic since the 2026-12 sweep; `screens/Cleanup.tsx`,
   `lib/cleanup.ts`) is the worktree garbage collector: what agents left
   behind, how much space it takes, what would be removed and why the rest is
   kept (`GET /api/cleanup`, docs/web-api.md *Disk cleanup*). The header line
@@ -9221,7 +9399,11 @@ labels above the inputs.
   agent** picker (product names) that shows any other agent's card; the
   default agent's card follows.
 - **Custom agents** — one row per CLI, built-in or custom
-  (`GET /api/providers/status`), named by its product name: its agent card
+  (`GET /api/providers/status`), named by its product name. Rows for agents
+  that are installed, set as the default, given a binary path, or custom are
+  listed; every other bundled agent waits in a closed fold, *Not installed on
+  this computer (N)* (`#prov-not-installed`, `splitProviderRows` in
+  `lib/providerRows.ts`), so the screen no longer opens on 44 cards. Its agent card
   (status + Install / Sign in / Test — the sign-in runs the CLI's own login
   in an in-app terminal, so MindFlock still never sees your credentials; see
   [providers.md](providers.md)) and *Runs <path>* where it was found. Every
@@ -10009,7 +10191,12 @@ being served from the shared cache through a rate-limit backoff, the popover's
 **Live reading** row (and the readout's tooltip) says how old it is ("as of 12
 min ago").
 
-The **Usage** bar (the built-in Usage Optimizer extension) goes a step
+The Tools fold's extension buttons say what they open in plain words:
+**Database → Browse**, **Usage → Pacing**, **Workflow → Where time goes**
+(they read *Explorer*, *Optimizer* and *Bottlenecks* until the workspace
+sweep; the palette's commands keep their names, *Usage: Optimizer* and so on).
+
+The **Usage** bar (the built-in Usage Optimizer extension, button **Pacing**) goes a step
 further for subscription plans: a capacity score (how much of the plan
 windows you could have filled you actually did), the live window and weekly
 cap with a pace reading and the time the limit would land, advice (cheaper
@@ -10019,7 +10206,7 @@ window fill, uptime (working / idle / locked out) and attended vs.
 unattended time. See [extensions.md](extensions.md#worked-example-2-the-usage-optimizer).
 
 The **Workflow** bar (the built-in Workflow Optimizer extension, button
-**Bottlenecks**) breaks every ticket's time down from first work to the PR:
+**Where time goes**) breaks every ticket's time down from first work to the PR:
 the median (and active) time to PR and to merge, a stacked bar of where that
 time went — agent working, waiting on your answer, your turn, idle while you
 were away, setup, pre-commit hooks, recovering from failed hooks, committed

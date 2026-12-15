@@ -45,6 +45,25 @@ const EXT: ExtensionInfo = {
 
 const settle = () => new Promise((r) => setTimeout(r, 50));
 
+describe("the first manifest reaches every reader", () => {
+  it("a sync that changes the enabled set tells subscribers; the same set again does not", () => {
+    // Decisions' Your list tab and its embedded list read extensionEnabled()
+    // under subscribeHost: without this they kept "turned off" from before the
+    // manifest came.
+    let heard = 0;
+    const off = host.subscribeHost(() => (heard += 1));
+    host.syncExtensions([EXT]);
+    expect(host.extensionsSynced()).toBe(true);
+    expect(host.extensionEnabled("retryfix")).toBe(true);
+    expect(heard).toBe(1);
+    host.syncExtensions([{ ...EXT }]);
+    expect(heard).toBe(1);
+    host.syncExtensions([]);
+    expect(heard).toBe(2);
+    off();
+  });
+});
+
 describe("Try again on a failed extension window", () => {
   it("loads the module again in place and renders the window", async () => {
     host.syncExtensions([EXT]);

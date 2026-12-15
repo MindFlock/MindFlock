@@ -23,11 +23,122 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
 
+## [0.19.0] - 2026-12-15
+
+### Added
+
 - **`scripts/preview.py --scenario schedule`**: scheduled templates and saved
   routes on a schedule, a hook and a watched main branch, for shooting
   Schedule and the trigger dialog.
 
 ### Changed
+
+- **One place for what waits on you: To-do folded into Decisions.** To-do and
+  Decisions showed the same agents and the same work to check, each with its
+  own count, order and buttons, so a plan sorted one way in one and another
+  way in the other. Now there is one list (`lib/waiting`). The top bar's
+  **Needs you** (the item right after Incoming work, where To-do was) carries
+  its one count and opens Decisions **at the session you are on**: that session's card on top, or
+  its row picked in the list, then the rest, most urgent first. The same goes
+  for Alt+J, the View switch, `#decisions`, the bell's line and a rail chip.
+  Picking a session on the rail while Decisions shows brings its card up.
+  **List** shows everything on one screen and is the default; **One at a
+  time** shows the cards and is one click away, remembered. Your own to-dos and
+  notes, **Couldn't do**, **Left over** and **History** are Decisions' tabs.
+  A device header's need-you count on the rail opens Decisions with only
+  that device's, said on screen with **Show all**. A person who used the deck
+  before keeps **One at a time**; the first open points at the toggle once.
+  **Your list** sits on the top bar too (Alt+T, no count). Nothing was taken
+  away: + Add, every row action, New window and Pin your list as a pane are
+  in Decisions' head, and the old doors (Alt+T, the palette, voice *open
+  to-do*, `#todo` links, the due reminder) land on the right tab. The phone
+  page sorts what needs you in the same order and calls the list **Your
+  list**. The layout came out of a simulated usability study (five
+  layouts, 20 personas), described in the docs.
+- **"Auto 1 2 4 9" says what it counts.** A quiet *Panes on screen*
+  caption sits over the layout buttons while they show.
+- **An empty rail says so.** With no sessions the rail was blank; it now
+  shows one quiet line, *No sessions yet — New (Alt+N) starts one.*
+- **A session's ⋯ menu labels its numbers.** The line at its top
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) is now rows: Cost, Context,
+  Changes and Memory, each with a tooltip in full.
+- **Tools buttons say what they open.** Database *Explorer* → **Browse**,
+  Usage *Optimizer* → **Pacing**, Workflow *Bottlenecks* → **Where time
+  goes**. Command ids, palette titles and tooltips are unchanged.
+- **The rail's device header shows the whole name.** "This device
+  (preview-…" was cut; when the name and its counts don't fit on one line,
+  the counts drop under it.
+- **The top bar's agent gauge says "0%" before any use.** With no plan
+  window open it read "Claude —", which looked broken; it now reads
+  "Claude 0%" with an empty meter, and its tooltip says nothing is used yet.
+- **"Set it up myself" asks for the task first.** The New form now reads
+  what (the Task), where (the place, the Folder, Works in), who (the Agent),
+  then More options — which now holds the Model picker and the templates
+  strip. Runs on is unchanged. The form fits without scrolling on a laptop.
+- **A busy row keeps its name: extra marks fold into "+N".** A session with
+  ports, checks, a long command and a shared branch drew them all beside its
+  name, cutting names like docs-refresh to "doc…". Now the name keeps its
+  first 12 characters and the state chip its whole words; marks show, most
+  urgent first, while they fit, and the rest fold into a **+N** whose tooltip
+  and menu say each in words (and still do what each did). A failure (failed
+  checks, a failing Verify, a stuck job) never folds; a **+N** holding one is
+  red.
+- **Session names read whole in the sidebar.** A row's ⋮ and ✕ no longer hold
+  hidden space: where a pointer can hover they float over the row's
+  bottom-right corner, on the row's own fill, when you hover, focus or select
+  the row. At the default sidebar width, names that read "billing-…",
+  "db-migrat…" or "invoice-cl…" now read in full. A worker's purpose has a
+  line of its own under the row (it read "Dra…"), and a worker waiting on you
+  no longer repeats its chip with a "? needs you · question" line. Touch
+  screens keep the buttons in the row, always drawn.
+- **Session tabs say their names when there is room.** A session's header
+  names every tab (*Agent · Terminal · Diff · Map · Route*) while they fit.
+  When they don't, it first shows only the open tab's name, then only icons,
+  as before. While it is off, ⏩ reads **⏩ Goes as far as…** where there is
+  room. In a simulated first-click test, 19 of 20 personas found it with the
+  words and 3 of 20 with the bare glyph. A tile alone across the screen gets
+  every word. The **Workers** word and the memory number give way before
+  any tab's word; in a narrow tile the open tab and **Diff** keep their
+  names (simulated non-programmers found Diff in a 3×3 grid 2 of 9 times as
+  an icon, 9 of 9 named). The Diff tab's toolbar wraps onto a second line in
+  a narrow tile instead of running off its edge.
+- **No toast for a question you can already see.** The toast for a question,
+  a permission prompt or a crashed agent is skipped while that session's tile
+  is on screen in the focused window. The tile's band and chip already show
+  it. Every other case still gets the toast, and the bell and the desktop
+  notification don't change.
+
+- **Settings: a nav you can scan, and nothing hidden behind one switch.**
+  The short list now has ten screens under headings: General, Appearance and
+  Notifications, then **Agents** (Agents, Accounts), **Projects**
+  (Connections, Workspace, Disk cleanup) and **Devices and people** (Voice,
+  Your phone). **Show all settings** (was *Show advanced settings*) names
+  what it adds (*11 more: Custom agents, Local model, …*). The full list
+  groups the rest: Security moves beside devices and people, and Extensions,
+  Doctor, System logs and updates share **Help and upkeep**. Two renames:
+  **Engine & updates** is **Updates & restart**, and **IDE** is **Editor**.
+  Screen keys, deep links and the old names in search all still work. In
+  simulated usability tests, the personas preferred the new nav 17 to 0.
+  These are model-simulated people, so treat it as a hint.
+- **Settings: rare settings are one click away, not missing.** In the short
+  view, a screen's Advanced section is now a closed fold instead of
+  nothing. Keep this computer awake, Make room for new work when the CPU is
+  busy and the long-command warning could only be reached through *Show
+  advanced settings*. General's fold is now *Cost, restarts, memory and
+  sleep*, under three subheadings. Search finds each of these rows by its
+  job ("awake", "slow", "long command", "crash", "pre-commit", "ticket
+  source", "second login", "quiet", "darker").
+- **Settings → Notifications: More alerts is grouped.** The 29 switches sit
+  under Routes and to-dos, Verify and commits, Team runs, Protected files,
+  This computer and Schedule. The fold's summary says what is inside.
+- **Settings → Custom agents** lists the agents you have. The bundled
+  agents that are not installed wait in a fold, *Not installed on this
+  computer (N)*, so the screen no longer opens on 44 cards. **Connections**
+  stops listing those 43 agents as well and links to Agents instead.
+- **Help menu: Tours and how it works** opens General's tours, so the
+  tours can be found without going through Settings. **Customize** names the
+  Usage Optimizer, Workflow and database extensions' rows instead of
+  showing *From an extension*.
 
 - **Phone: a page-by-page usability sweep.** A working session has **Stop**,
   on Chat above the message box (one tap, away from Send) and in ⋯: it
@@ -78,6 +189,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now.
 
 ### Fixed
+
+- **"Turned off" for an extension that is on.** Built-in chrome that asks
+  whether an extension is on (Decisions' Your list tab, + Add, the embedded
+  list) could keep the answer from before the extension list arrived and say
+  the To-do extension was turned off until something else redrew it. The
+  first extension list, and any change to it, now reaches every reader;
+  until it arrives the list says Loading….
 
 - **Phone: tapping an asking session in the Sessions sheet opened its ask
   and closed it again.** Closing one sheet and opening another in the same
@@ -9350,7 +9468,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.19.0
 [0.18.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.18.0
 [0.17.4]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.4
 [0.17.3]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.3

@@ -206,9 +206,10 @@ def test_session_state_reads_like_the_rail():
     # Outside the table, as on the rail.
     assert out["paused"][:3] == ["Paused", "muted", False]
     assert out["missing"][:3] == ["Missing", "broken", False]
-    # Halted: red, ranked with the halted Needs-you kind, and its tooltip says
+    # Halted: red, ranked with the halted Needs-you kind (after your steps and
+    # a plan's Go: THE order, lib/needsYou byUrgency), and its tooltip says
     # what failed without the stop's name twice.
-    assert out["halted"][:4] == ["Step failed", "broken", False, 0.75]
+    assert out["halted"][:4] == ["Step failed", "broken", False, 0.5]
     assert out["halted"][4].startswith("Step failed at CI checks — Failed: 2 of 14 red")
     assert out["halted_noid"][:2] == ["Awaiting task", "neutral"]
 

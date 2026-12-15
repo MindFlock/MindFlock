@@ -55,6 +55,7 @@ import {
   loadQuietOpen,
   pinNeedsYou,
   quietText,
+  RAIL_EMPTY_TEXT,
   remoteKids,
   saveQuietOpen,
   type FarNeeds,
@@ -142,6 +143,16 @@ export function ViewRow({ calm }: { calm: boolean }) {
     perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
   const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
   return (
+    <>
+    {/* What the numbers count, in words over them (workspace sweep, pass
+        2): "Auto 1 2 4 9" alone read as page numbers. A simulated preference
+        test chose this caption 20–0 over the bare row, and the bare row 19–0
+        over mini grid glyphs. The group keeps its aria-label. */}
+    {showNums && (
+      <div className="vm-caption" id="vm-caption" aria-hidden="true">
+        Panes on screen
+      </div>
+    )}
     <div id="view-modes">
       {showNums ? (
         <span className="vm-nums" role="group" aria-label="Terminals layout" title={LAYOUT_TITLE}>
@@ -203,6 +214,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
         ))}
       </span>
     </div>
+    </>
   );
 }
 
@@ -280,7 +292,7 @@ export function Sidebar({ onOpenChat }: Props) {
     window.addEventListener(MODAL_OPEN_EVENT, on);
     return () => window.removeEventListener(MODAL_OPEN_EVENT, on);
   }, []);
-  const { data: instances = [] } = useInstances();
+  const { data: instances = [], isSuccess: instancesRead } = useInstances();
   // Selecting a peer's row tells that peer (their rail shows our name on it).
   const instancesRef = useRef(instances);
   instancesRef.current = instances;
@@ -1014,6 +1026,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
+                    onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: "" } })}
                   />
                 )}
                 {renderRail(local.pinned)}
@@ -1054,6 +1067,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           note={note}
                           action={action}
                           onToggle={() => ui.toggleDeviceCollapsed(dkey)}
+                          onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: dkey } })}
                         />
                         {renderRail(sec.pinned)}
                         {!sec.collapsed && renderRail(sec.rest)}
@@ -1088,6 +1102,14 @@ export function Sidebar({ onOpenChat }: Props) {
                     );
                   })}
               </ul>
+              {/* No sessions at all (read, not still loading): ONE quiet line
+                  — the main area holds the New session button; a second one
+                  here said the same thing twice (workspace sweep, pass 2). */}
+              {instancesRead && instances.length === 0 && (
+                <p className="rail-empty" id="rail-empty">
+                  {RAIL_EMPTY_TEXT}
+                </p>
+              )}
               {farNeeds.map((f) => {
                 const words = farNeedsText(f);
                 return (
@@ -1226,6 +1248,8 @@ function DeviceHeader(props: {
    * preselected, for a MindFlock too old to join. */
   action?: "add" | "connect" | null;
   onToggle(): void;
+  /** The need-you count's door: Decisions with only this device's items. */
+  onNeeds?(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
   // way back — so it asks first, on a strip under the header (the row ✕'s
@@ -1263,8 +1287,7 @@ function DeviceHeader(props: {
           aria-label={
             props.label +
             (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") +
-            (props.offline ? ", " + props.offline : "") +
-            (counts.needs ? ", " + counts.needs : "")
+            (props.offline ? ", " + props.offline : "")
           }
           onClick={props.onToggle}
         >
@@ -1287,14 +1310,26 @@ function DeviceHeader(props: {
             ) : (
               <span className="dev-count">{counts.total}</span>
             )}
-            {counts.needs && (
-              <>
-                <span className="dev-sep">·</span>
-                <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>
-              </>
-            )}
+            {counts.needs && <span className="dev-sep">·</span>}
           </span>
         </button>
+        {counts.needs && !props.onNeeds && <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>}
+        {counts.needs && props.onNeeds && (
+          // Its own button (not the fold toggle's): Decisions with only this
+          // device's items, the scope said on screen with a Show all.
+          <button
+            type="button"
+            className={"dev-needs dev-needs-btn " + NEED_YOU_COUNT_CLASS}
+            title={"Open Decisions with only " + props.label + "'s — " + counts.needs}
+            aria-label={counts.needs + " on " + props.label + ": open them in Decisions"}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onNeeds?.();
+            }}
+          >
+            {counts.needs}
+          </button>
+        )}
         {hasMenu && (
           <button
             type="button"

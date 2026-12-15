@@ -13343,6 +13343,21 @@ details.fl-group-waiting > summary {
   width: 96px;
 }
 
+/* A phone-width window: three narrower cells still fit on one line (at
+   112px the third wrapped under the first two, its arrow left dangling at
+   the start of the new line). */
+@media (max-width: 480px) {
+  .vp-cell,
+  .vision-picture.is-compact .vp-cell {
+    width: 88px;
+  }
+  .vp-sketch,
+  .vision-picture.is-compact .vp-sketch {
+    height: 40px;
+    max-width: 84px;
+  }
+}
+
 .vp-ink {
   fill: none;
   stroke: currentColor;
@@ -19650,6 +19665,941 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     height: 40px;
   }
 }
+/* Check cards (components/todo/review): the "Ready to check" rows and
+   the card's detail with its verdict bar. Everything through the theme's
+   variables, so the accent and light themes follow. Card look matches the
+   Intake/Schedule cards (.tpl-card): --panel-2 fill, --border, --radius-lg. */
+
+/* ---- the rows -------------------------------------------------------- */
+
+.rv-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-row {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.rv-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+
+.rv-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.rv-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---- chips ----------------------------------------------------------- */
+
+.rv-sess {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rv-sess-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone-neutral);
+}
+
+.rv-status {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1.5;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.rv-status-all_checked {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 50%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.rv-status-failed {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 50%, transparent);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+.rv-status-unchecked,
+.rv-status-no_proof {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+}
+
+.rv-status-checking {
+  color: var(--tone-waiting);
+  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
+  background: color-mix(in srgb, var(--tone-waiting) 10%, transparent);
+}
+
+.rv-status-sent_back {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.rv-stat {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+.rv-add {
+  color: var(--green);
+}
+
+.rv-del {
+  color: var(--red);
+}
+
+.rv-dim {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.rv-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.rv-link:hover {
+  text-decoration: underline;
+}
+
+/* ---- the detail ------------------------------------------------------ */
+
+.rv-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.rv-empty {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rv-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rv-head-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rv-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rv-x {
+  flex: none;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rv-x:hover {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.rv-branch {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text);
+}
+
+.rv-head-acts {
+  display: flex;
+  gap: 6px;
+}
+
+.rv-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 16px 12px;
+}
+
+.rv-sec {
+  padding: 10px 0 4px;
+}
+
+.rv-sec + .rv-sec {
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.rv-sec h4 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rv-sec h4 .rv-dim {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.rv-says {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rv-claims,
+.rv-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-claim {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.rv-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.rv-claim-pass .rv-mark {
+  color: var(--green-ink);
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.rv-claim-fail .rv-mark {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.rv-claim-fail {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.rv-claim-none .rv-mark {
+  border-style: dashed;
+}
+
+.rv-claim-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rv-claim-text {
+  font-size: 13px;
+}
+
+.rv-claim-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-how {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  overflow-wrap: anywhere;
+}
+
+.rv-who {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+}
+
+.rv-output summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--accent);
+}
+
+.rv-output pre {
+  margin: 6px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.rv-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.rv-step-works {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+
+.rv-step-doesnt {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.rv-step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.rv-expect {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-step-acts {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+/* ---- buttons --------------------------------------------------------- */
+
+.rv-btn {
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  padding: var(--ctl-pad, 5px 12px);
+  min-height: var(--ctl-h, 28px);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.rv-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.rv-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.rv-btn-sm {
+  font-size: 11px;
+  padding: var(--ctl-pad-sm, 3px 10px);
+  min-height: var(--ctl-h-sm, 24px);
+}
+
+.rv-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.rv-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: var(--accent);
+}
+
+.rv-btn-warn {
+  border-color: color-mix(in srgb, var(--red) 60%, var(--border));
+  color: var(--red);
+}
+
+.rv-works.on {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--green-ink);
+}
+
+.rv-doesnt.on {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+/* ---- the verdict bar ------------------------------------------------- */
+
+.rv-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.rv-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.rv-grow {
+  flex: 1;
+}
+
+.rv-err {
+  font-size: 12px;
+  color: var(--red);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+}
+
+.rv-sendback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.rv-sendback textarea {
+  resize: vertical;
+  min-height: 56px;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.rv-sendback textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rv-row .rv-row-sess {
+  flex: none;
+  font-size: 11.5px;
+}
+/* --- To-do → Couldn't do (CouldntDoView.tsx) ------------------------------ */
+/* The To-do body's two panes (.todo-body), its rows shaped like the check
+   cards' (review.css .rv-row), reasons as chips. */
+
+.cd-summary {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cd-fixable {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.cd-empty {
+  margin: 8px 0;
+  font-size: 12.5px;
+}
+
+.cd-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cd-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  cursor: pointer;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.cd-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+
+.cd-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cd-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.cd-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cd-row-task {
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cd-row-meta,
+.cd-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cd-newer {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--green);
+}
+
+/* ---- reason chips ------------------------------------------------------ */
+.cd-chip {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1.6;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: transparent;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.cd-chip-unclear {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+}
+
+.cd-chip-no_check {
+  color: var(--tone-waiting);
+  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
+}
+
+.cd-chip-model_limit {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
+
+.cd-chip-unsorted {
+  border-style: dashed;
+}
+
+/* The detail's reason picker: the same chips, as buttons. */
+.cd-reason-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cd-reason-pick .cd-chip {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 10px;
+}
+
+.cd-reason-pick .cd-chip:not(.on) {
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.cd-reason-pick .cd-chip.on {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-weight: 600;
+}
+
+/* ---- detail ------------------------------------------------------------ */
+.cd-task {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.cd-wrong-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cd-wrong {
+  padding: 6px 8px;
+  resize: vertical;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.cd-tries ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.cd-last-done {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--green);
+}
+/* --- To-do → Left over (components/tidy/TidyView.tsx) -------------------- */
+/* One column: the groups (by the session that started them), then a foot
+   with Select all safe, the keep-branch switch and the one Close button.
+   Rows shaped like Couldn't do's (.cd-row), kinds as chips. */
+
+.tidy-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tidy-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tidy-intro {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.tidy-tally {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tidy-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 2px;
+}
+
+.tidy-empty {
+  margin: 8px 0;
+  font-size: 12.5px;
+  max-width: 70ch;
+}
+
+.tidy-group-head {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tidy-group.is-gone .tidy-group-head {
+  color: var(--muted);
+}
+
+.tidy-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tidy-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.tidy-row.is-ticked {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.tidy-tick {
+  margin-top: 3px;
+}
+
+.tidy-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tidy-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tidy-title {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-age {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tidy-chip {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1.6;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.tidy-chip-finished,
+.tidy-chip-ticket_done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
+}
+
+.tidy-chip-unmerged,
+.tidy-chip-pushed_orphan {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+}
+
+.tidy-chip-dirty,
+.tidy-chip-job {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, transparent);
+}
+
+.tidy-reason {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.tidy-meta {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-branch {
+  font-size: 11px;
+}
+
+.tidy-jobs {
+  margin: 0;
+  padding: 0 0 0 14px;
+  font-size: 11.5px;
+}
+
+.tidy-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.tidy-action {
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tidy-action-open {
+  color: var(--red);
+}
+
+.tidy-open {
+  font-size: 12px;
+}
+
+.tidy-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.tidy-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tidy-result {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tidy-foot .btn-primary {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .tidy-foot {
+    flex-wrap: wrap;
+  }
+}
 /* Decisions — the deck view (components/decisions/DecisionsView.tsx).
    Tokens only (styles/tokens.css, tones.css): both themes follow. */
 
@@ -20757,6 +21707,138 @@ p.dc-muted {
 .dc-narrow .dc-steer-row input {
   flex-basis: 100%;
   height: 40px;
+}
+
+/* --- One place: the head's toggle, the scope line, the board -------------- */
+
+/* The head wraps on a narrow window rather than pushing its buttons off. */
+.dc-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-2);
+}
+
+/* The toggle and, on the first open, its hint under it (a note, not a
+   dialog: nothing waits on it). */
+.dc-mode-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dc-mode-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 280px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
+}
+
+.dc-mode-hint::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 24px;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid var(--accent);
+  border-top: 1px solid var(--accent);
+  background: var(--panel);
+  transform: rotate(45deg);
+}
+
+.dc-mode-hint-x {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.dc-mode-hint-x:hover {
+  color: var(--text);
+}
+
+/* One at a time | List (lib/deckMode): one segmented control, the picked
+   half lit. */
+.dc-mode {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex: none;
+}
+.dc-mode-btn {
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dc-mode-btn + .dc-mode-btn {
+  border-left: 1px solid var(--border);
+}
+.dc-mode-btn:hover {
+  color: var(--text);
+}
+.dc-mode-btn.active {
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.dc-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* "Only mac-mini — 2 more need you elsewhere · Show all". */
+.dc-scope {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.dc-scope {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+
+/* The board (List, Your list, Couldn't do, Left over, History) fills the view
+   under the head and scrolls inside its own columns. */
+#decisions-view.dc-has-board {
+  overflow: hidden;
+}
+#decisions-view > .todo-body,
+#decisions-view > .tidy-body,
+#decisions-view > .todo-body.cd-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+}
+#decisions-view .todo-menu-pop button {
+  justify-content: flex-start;
 }
 /* The Shared files drawer (HubPanel.tsx): on the right, under the top bar.
    Every colour is a theme token, so it follows dark / light / the coloured
@@ -22553,941 +23635,6 @@ p.dc-muted {
   max-height: 220px;
   overflow-y: auto;
 }
-/* Check cards (components/todo/review): the "Ready to check" rows and
-   the card's detail with its verdict bar. Everything through the theme's
-   variables, so the accent and light themes follow. Card look matches the
-   Intake/Schedule cards (.tpl-card): --panel-2 fill, --border, --radius-lg. */
-
-/* ---- the rows -------------------------------------------------------- */
-
-.rv-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rv-row {
-  width: 100%;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-  padding: 7px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.rv-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-}
-
-.rv-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.rv-row.selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.rv-row-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-weight: 500;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rv-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-/* ---- chips ----------------------------------------------------------- */
-
-.rv-sess {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 220px;
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rv-sess-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tone-neutral);
-}
-
-.rv-status {
-  flex: none;
-  font-size: 10.5px;
-  line-height: 1.5;
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.rv-status-all_checked {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 50%, transparent);
-  background: color-mix(in srgb, var(--green) 10%, transparent);
-}
-
-.rv-status-failed {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 50%, transparent);
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-}
-
-.rv-status-unchecked,
-.rv-status-no_proof {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
-}
-
-.rv-status-checking {
-  color: var(--tone-waiting);
-  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
-  background: color-mix(in srgb, var(--tone-waiting) 10%, transparent);
-}
-
-.rv-status-sent_back {
-  color: var(--muted);
-  border-style: dashed;
-}
-
-.rv-stat {
-  font-variant-numeric: tabular-nums;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-}
-
-.rv-add {
-  color: var(--green);
-}
-
-.rv-del {
-  color: var(--red);
-}
-
-.rv-dim {
-  color: var(--muted);
-  font-weight: normal;
-}
-
-.rv-link {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.rv-link:hover {
-  text-decoration: underline;
-}
-
-/* ---- the detail ------------------------------------------------------ */
-
-.rv-detail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-  overflow: hidden;
-}
-
-.rv-empty {
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.rv-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.rv-head-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.rv-title {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.rv-x {
-  flex: none;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.rv-x:hover {
-  color: var(--text);
-  background: var(--panel);
-}
-
-.rv-branch {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  color: var(--text);
-}
-
-.rv-head-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.rv-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 16px 12px;
-}
-
-.rv-sec {
-  padding: 10px 0 4px;
-}
-
-.rv-sec + .rv-sec {
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-
-.rv-sec h4 {
-  margin: 0 0 8px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.rv-sec h4 .rv-dim {
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.rv-says {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.rv-claims,
-.rv-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rv-claim {
-  display: flex;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  border: 1px solid var(--border);
-}
-
-.rv-mark {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
-.rv-claim-pass .rv-mark {
-  color: var(--green-ink);
-  background: var(--green);
-  border-color: var(--green);
-}
-
-.rv-claim-fail .rv-mark {
-  color: var(--red-ink);
-  background: var(--red);
-  border-color: var(--red);
-}
-
-.rv-claim-fail {
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-}
-
-.rv-claim-none .rv-mark {
-  border-style: dashed;
-}
-
-.rv-claim-body {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.rv-claim-text {
-  font-size: 13px;
-}
-
-.rv-claim-proof {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rv-how {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
-  overflow-wrap: anywhere;
-}
-
-.rv-who {
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  font-size: 10.5px;
-}
-
-.rv-output summary {
-  cursor: pointer;
-  font-size: 11.5px;
-  color: var(--accent);
-}
-
-.rv-output pre {
-  margin: 6px 0 0;
-  max-height: 220px;
-  overflow: auto;
-  padding: 8px 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  white-space: pre-wrap;
-}
-
-.rv-step {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.rv-step-works {
-  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
-}
-
-.rv-step-doesnt {
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-}
-
-.rv-step-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.rv-expect {
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rv-step-acts {
-  flex: none;
-  display: flex;
-  gap: 4px;
-}
-
-/* ---- buttons --------------------------------------------------------- */
-
-.rv-btn {
-  cursor: pointer;
-  font-size: 12px;
-  font-family: inherit;
-  padding: var(--ctl-pad, 5px 12px);
-  min-height: var(--ctl-h, 28px);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.rv-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.rv-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.rv-btn-sm {
-  font-size: 11px;
-  padding: var(--ctl-pad-sm, 3px 10px);
-  min-height: var(--ctl-h-sm, 24px);
-}
-
-.rv-btn-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.rv-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  border-color: var(--accent);
-}
-
-.rv-btn-warn {
-  border-color: color-mix(in srgb, var(--red) 60%, var(--border));
-  color: var(--red);
-}
-
-.rv-works.on {
-  border-color: var(--green);
-  background: var(--green);
-  color: var(--green-ink);
-}
-
-.rv-doesnt.on {
-  border-color: var(--red);
-  background: var(--red);
-  color: var(--red-ink);
-}
-
-/* ---- the verdict bar ------------------------------------------------- */
-
-.rv-verdict {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-}
-
-.rv-note {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rv-acts {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.rv-grow {
-  flex: 1;
-}
-
-.rv-err {
-  font-size: 12px;
-  color: var(--red);
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
-  background: color-mix(in srgb, var(--red) 8%, transparent);
-}
-
-.rv-sendback {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.rv-sendback textarea {
-  resize: vertical;
-  min-height: 56px;
-  padding: 7px 9px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12.5px;
-}
-
-.rv-sendback textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.rv-row .rv-row-sess {
-  flex: none;
-  font-size: 11.5px;
-}
-/* --- To-do → Couldn't do (CouldntDoView.tsx) ------------------------------ */
-/* The To-do body's two panes (.todo-body), its rows shaped like the check
-   cards' (review.css .rv-row), reasons as chips. */
-
-.cd-summary {
-  margin: 0 0 2px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.cd-fixable {
-  margin: 0 0 8px;
-  font-size: 12px;
-}
-
-.cd-empty {
-  margin: 8px 0;
-  font-size: 12.5px;
-}
-
-.cd-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cd-row {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  text-align: left;
-  cursor: pointer;
-  padding: 9px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.cd-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-}
-
-.cd-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.cd-row.selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.cd-row-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cd-row-task {
-  font-weight: 600;
-  font-size: 13px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.cd-row-meta,
-.cd-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.cd-newer {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--green);
-}
-
-/* ---- reason chips ------------------------------------------------------ */
-.cd-chip {
-  flex: none;
-  font-size: 10.5px;
-  line-height: 1.6;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  background: transparent;
-  white-space: nowrap;
-  font-family: inherit;
-}
-
-.cd-chip-unclear {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-}
-
-.cd-chip-no_check {
-  color: var(--tone-waiting);
-  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
-}
-
-.cd-chip-model_limit {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 45%, transparent);
-}
-
-.cd-chip-unsorted {
-  border-style: dashed;
-}
-
-/* The detail's reason picker: the same chips, as buttons. */
-.cd-reason-pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.cd-reason-pick .cd-chip {
-  cursor: pointer;
-  font-size: 12px;
-  padding: 2px 10px;
-}
-
-.cd-reason-pick .cd-chip:not(.on) {
-  color: var(--muted);
-  border-color: var(--border);
-}
-
-.cd-reason-pick .cd-chip.on {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  font-weight: 600;
-}
-
-/* ---- detail ------------------------------------------------------------ */
-.cd-task {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-}
-
-.cd-wrong-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cd-wrong {
-  padding: 6px 8px;
-  resize: vertical;
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.cd-tries ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
-  font-size: 12px;
-}
-
-.cd-last-done {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--green);
-}
-/* --- To-do → Left over (components/tidy/TidyView.tsx) -------------------- */
-/* One column: the groups (by the session that started them), then a foot
-   with Select all safe, the keep-branch switch and the one Close button.
-   Rows shaped like Couldn't do's (.cd-row), kinds as chips. */
-
-.tidy-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.tidy-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tidy-intro {
-  flex: 1 1 100%;
-  margin: 0;
-  font-size: 12.5px;
-}
-
-.tidy-tally {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.tidy-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-right: 2px;
-}
-
-.tidy-empty {
-  margin: 8px 0;
-  font-size: 12.5px;
-  max-width: 70ch;
-}
-
-.tidy-group-head {
-  margin: 0 0 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.tidy-group.is-gone .tidy-group-head {
-  color: var(--muted);
-}
-
-.tidy-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.tidy-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-}
-
-.tidy-row.is-ticked {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.tidy-tick {
-  margin-top: 3px;
-}
-
-.tidy-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tidy-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tidy-title {
-  font-weight: 600;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tidy-age {
-  margin-left: auto;
-  flex: none;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tidy-chip {
-  flex: none;
-  font-size: 10.5px;
-  line-height: 1.6;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
-.tidy-chip-finished,
-.tidy-chip-ticket_done {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 40%, transparent);
-}
-
-.tidy-chip-unmerged,
-.tidy-chip-pushed_orphan {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-}
-
-.tidy-chip-dirty,
-.tidy-chip-job {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 40%, transparent);
-}
-
-.tidy-reason {
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-
-.tidy-meta {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tidy-branch {
-  font-size: 11px;
-}
-
-.tidy-jobs {
-  margin: 0;
-  padding: 0 0 0 14px;
-  font-size: 11.5px;
-}
-
-.tidy-acts {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.tidy-action {
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.tidy-action-open {
-  color: var(--red);
-}
-
-.tidy-open {
-  font-size: 12px;
-}
-
-.tidy-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.tidy-keep {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.tidy-result {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 12px;
-}
-
-.tidy-foot .btn-primary {
-  flex: none;
-}
-
-@media (max-width: 720px) {
-  .tidy-foot {
-    flex-wrap: wrap;
-  }
-}
 /* A pop-out window (popout/PopoutApp.tsx): a window bar over one pane.
 
    The page skeleton (styles/base.css) is the main window's — a 260px/1fr
@@ -24890,6 +25037,7 @@ body #mf-winctl {
 #topbar #new-btn.tb-new,
 #topbar #intake-btn,
 #topbar #todo-btn,
+#topbar #mylist-btn,
 #topbar #verify-btn,
 #topbar #schedule-btn,
 #topbar #settings-btn {
@@ -25543,6 +25691,14 @@ body.narrow .sidebar-resizer {
   gap: 6px;
 }
 
+/* "Panes on screen" over Auto 1 2 4 9 (only while they show). */
+#sidebar .vm-caption {
+  margin: 0 0 -2px 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
 #view-modes .vm-nums {
   display: flex;
   flex: 1;
@@ -25757,6 +25913,11 @@ body.narrow .sidebar-resizer {
 
 #sidebar .device-group .dev-toggle {
   gap: 4px;
+  /* The name is never cut ("This device (preview-…"): when it and the
+     counts don't fit on one line, the counts drop under it (workspace
+     sweep, pass 2). */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 
 #sidebar .device-group .dev-caret {
@@ -25769,6 +25930,9 @@ body.narrow .sidebar-resizer {
   color: var(--text);
   flex: 0 1 auto;
   min-width: 4em;
+  /* Whole, not "…": a host longer than the rail wraps rather than cuts. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #sidebar .device-group .dev-counts {
@@ -25795,6 +25959,25 @@ body.narrow .sidebar-resizer {
   font-weight: 700;
   line-height: 1.5;
   white-space: nowrap;
+}
+
+/* The count as a door (Decisions, only this device's): the same pill,
+   pressable. */
+#sidebar .device-group .dev-needs-btn {
+  flex: none;
+  border: 0;
+  font-family: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+#sidebar .device-group .dev-needs-btn:hover {
+  filter: brightness(0.95);
+}
+
+#sidebar .device-group .dev-needs-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 #sidebar .device-group .dev-more {
@@ -25966,6 +26149,15 @@ body.narrow .sidebar-resizer {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The empty rail's one quiet line (no sessions at all): words, not a second
+   New session button — the main area has that. */
+#sidebar .rail-empty {
+  margin: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 }
 
@@ -29215,6 +29407,80 @@ p.set-hint {
   background: rgba(222, 97, 62, 0.12);
 }
 
+/* Workspace sweep (2026-12-14): the ⋮ and ✕ cost the name no width. Held as
+   invisible slots they took ~45px from every row, so at the rail's default
+   width a name beside a chip read "billing-…", "db-migrat…", "invoice-cl…".
+   Where a pointer can hover they sit OVER the row's bottom-right corner, on
+   the row's own fill: on a row with its purpose under it, that is the end of
+   the purpose line (the least-read words), never the name or the chip. Still
+   drawn on hover, keyboard focus, the selected row and an open menu, and
+   still nothing reflows when they appear. Touch (no hover) keeps them in
+   the row, always drawn. */
+@media (hover: hover) {
+  .inst-row > .row-kebab,
+  .inst-row > .kill {
+    position: absolute;
+    bottom: 2px;
+    z-index: 2;
+    height: 17px;
+    min-height: 0;
+    margin: 0;
+    background: var(--panel-2);
+  }
+
+  /* Fixed widths, butted together, so no purpose text shows between them;
+     the ⋮'s left edge fades the text it covers instead of cutting it. */
+  .inst-row > .kill {
+    right: 4px;
+    width: 26px;
+    padding: 0;
+    text-align: center;
+  }
+
+  /* A window row's empty stand-in for the ⋮ costs nothing either, so its
+     chip still lines up with the session rows'. */
+  .inst-row > .row-kebab-slot {
+    width: 0;
+    margin: 0;
+  }
+
+  .inst-row > .row-kebab {
+    right: 30px;
+    width: 20px;
+    box-shadow: -8px 0 6px -2px var(--panel-2);
+  }
+
+  .inst-row > .kill:hover {
+    background: color-mix(in srgb, var(--red) 14%, var(--panel-2));
+  }
+
+  .inst-row > .row-kebab:hover {
+    background: color-mix(in srgb, var(--text) 10%, var(--panel-2));
+  }
+
+  .inst-row > .row-kebab.open {
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  }
+
+  /* Hidden, they are not there for the pointer either: a click on the
+     row's corner selects the row, as everywhere else on it. */
+  .inst-row > .row-kebab:not(.open),
+  .inst-row > .kill:not(.cleanup) {
+    pointer-events: none;
+  }
+
+  .inst-row:hover > .row-kebab,
+  .inst-row:has(:focus-visible) > .row-kebab,
+  .inst:focus-visible .inst-row > .row-kebab,
+  .inst.active .inst-row > .row-kebab,
+  .inst-row:hover > .kill,
+  .inst-row:has(:focus-visible) > .kill,
+  .inst:focus-visible .inst-row > .kill,
+  .inst.active .inst-row > .kill {
+    pointer-events: auto;
+  }
+}
+
 /* The row's session menu (RowMenu.tsx): a popover over the whole window,
    placed by lib/menuPlace so all of it is on screen, scrolling only when the
    window is shorter than the menu. Its items are SessionMenu.css's (the same
@@ -29909,6 +30175,46 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    still separates them). */
 #sidebar #instance-list > .inst {
   margin-bottom: 2px;
+}
+
+/* The row's marks beside its state chip (lib/rowMarks, workspace sweep
+   2026-12-14): as many as fit on the name's line show, the rest fold into
+   "+N". The wrapper costs the row
+   nothing (its marks stay the row's own flex items); a folded mark is not
+   drawn, and its words are in the "+N" menu. */
+.inst-row > .row-marks {
+  display: contents;
+}
+.inst-row > .row-marks > [data-folded] {
+  display: none !important;
+}
+.inst .stagechip.row-more {
+  flex: none;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.inst .stagechip.row-more:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+.more-marks-menu .more-marks-line {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  max-width: 320px;
+}
+/* A "+N" holding something that went wrong (lib/rowMarks markIsBad) reads
+   red, like the chip it holds. */
+.inst .stagechip.row-more.row-more-bad {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+.more-marks-menu .more-marks-bad {
+  color: var(--red);
 }
 }
 
@@ -33608,6 +33914,69 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   margin-left: 3px;
 }
 
+/* The roomiest step (lib/paneHeader fitStep, workspace sweep 2026-12-14):
+   every tab says its word beside its icon — "Agent · Terminal · Diff · Map"
+   — while the whole row fits, and while it fits with the Workers word and
+   the memory number gone (.head-lean); the step below names only the tab
+   you are on and Diff. Simulated non-programmers found Diff 9/9 named, 6/9
+   as an icon. */
+.pane-head.head-words .tabs button:not(.active) .tab-label,
+.pane-head.head-lean .tabs button:not(.active) .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-words .tabs button,
+.pane-head.head-lean .tabs button {
+  padding: 4px 8px 4px 6px;
+}
+
+/* What gives way first (workspace sweep, pass 2): the Workers button's word
+   and the memory number (a warning-coloured one stays), at .head-lean —
+   every tab still named, ⏩ still in words. */
+.pane-head.head-lean .nextstep-flock .wk-word,
+.pane-head.head-tight .nextstep-flock .wk-word,
+.pane-head.head-icons .nextstep-flock .wk-word {
+  display: none;
+}
+
+.pane-head.head-lean .nextstep-flock .flock-bird,
+.pane-head.head-tight .nextstep-flock .flock-bird,
+.pane-head.head-icons .nextstep-flock .flock-bird {
+  margin-right: 0;
+}
+
+.pane-head.head-lean .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-tight .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-icons .ctxline.mem-chip:not(.mem-warn):not(.mem-crit) {
+  display: none !important;
+}
+
+/* The middle step (.head-tight) keeps Diff named beside the tab you are on:
+   the tab simulated non-programmers looked for (2/9 as an icon in a 3×3). */
+.pane-head.head-tight .tabs button[data-tab="diff"] .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-tight .tabs button[data-tab="diff"] {
+  padding: 4px 8px 4px 6px;
+}
+
+/* ⏩ off says what it is ("⏩ Goes as far as…") until the header is short
+   of room: then the glyph alone (.head-tight), before the tabs lose the
+   active tab's word (.head-icons). */
+.pane-head.head-tight .nextstep-fast .ft-word,
+.pane-head.head-icons .nextstep-fast .ft-word {
+  display: none;
+}
+
 /* History: a word in a roomy header, the glyph in a tight one (the
    aria-label names it either way). Copy all is ALWAYS its clipboard glyph —
    the owner preferred the icon to the words. */
@@ -33870,16 +34239,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 /* ⋯'s read-outs the header leaves out (cost, diff-stat), above its items. */
+/* The read-outs the header leaves out, labelled (Cost / Context / Changes /
+   Memory): a two-column list, the words in the UI font, the numbers in
+   tabular figures. */
 .pane-more-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0 0 4px;
   padding: 4px 10px 7px;
-  margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.pane-more-summary .pms-row {
+  display: contents;
+}
+
+.pane-more-summary dt {
+  color: var(--muted);
+}
+
+.pane-more-summary dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pane-more-menu {
@@ -34307,14 +34693,17 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 10px 12px;
 }
 
-/* sticky toolbar: diffstat + split/unified toggle */
+/* sticky toolbar: diffstat + split/unified toggle. It wraps onto a second
+   line in a narrow tile (a 3×3 cut it at "Unc…": All changes / Uncommitted
+   and the split/unified switch were off the edge — workspace sweep). */
 .diff-toolbar {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 6px 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
@@ -53673,39 +54062,10 @@ input.path-miss {
 
 @layer components{
 /* --- To-do (components/todo/TodoDialog.tsx) ------------------------------ */
-/* A wide top-bar dialog: a list on the left in groups (Need you, Ready to
+/* The board (TodoBoard): a list on the left in groups (Needs you, Ready to
    check, then the To-do extension's own list), the selected item's detail
-   on the right — or, "One thing at a time", the picked item on top and the
-   groups folded under it. Its top edge and ceiling are the top-bar dialogs'
-   shared ones (.modal.top-dialog, Modal.css) — never set here; its title
-   row and tabs are every dialog's (DialogHead, DialogTabs). Every Blocking
-   item is one TodoRow. */
-
-#todo-card {
-  width: min(1120px, 96vw);
-  min-height: min(520px, var(--dlg-max-h));
-  padding: 16px 18px 18px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
-
-.todo-head button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* The Left over view with nothing in it: no blank half-window under one
-   sentence — the card is as tall as what it says. */
-#todo-card[data-view="leftovers"]:has(#tidy-empty) {
-  min-height: 0;
-}
+   on the right — in Decisions' List mode and its list tabs (Decisions.css
+   sizes it there). Every Needs-you item is one TodoRow. */
 
 .todo-body {
   flex: 1 1 auto;
@@ -54055,77 +54415,6 @@ input.path-miss {
 }
 
 /* A group that folds (TodoFold): its name and count, one line. */
-.todo-fold-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-
-.todo-fold-head {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  text-align: left;
-  cursor: pointer;
-}
-
-.todo-fold-head:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-
-.todo-fold-head:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.todo-fold-chev {
-  width: 12px;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.todo-fold.is-open > .todo-fold-line > .todo-fold-head {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.todo-fold-body {
-  padding: var(--sp-3) 0 var(--sp-2);
-}
-
-/* Focus: one column — the next thing whole, then the folds. */
-.todo-body.is-focus {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
-  max-width: 760px;
-  width: 100%;
-  margin: 0 auto;
-  padding-right: 4px;
-}
-
-.todo-focus {
-  flex: none;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel-2);
-}
-
-.todo-focus:has(.todo-ext-detail:not([hidden])) {
-  background: var(--panel);
-}
-
 .todo-focus-lead {
   display: flex;
   align-items: baseline;
@@ -54139,14 +54428,8 @@ input.path-miss {
   color: var(--tone-attention-text);
 }
 
-.todo-folds {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* The head's ⋯: One thing at a time, New window and Pin as pane, out of
-   the way. */
+/* The head's ⋯ (My list's, Decisions'): New window and Pin as pane, out
+   of the way. */
 .todo-menu {
   position: relative;
 }
@@ -54188,24 +54471,6 @@ input.path-miss {
     padding: 12px 0 0;
   }
 
-}
-
-/* To-do in a window of its own (popout/ViewApp, `TodoDialogBody windowed`):
-   the card fills the window under its bar — no modal, no shadow, no rounded
-   frame floating over nothing. */
-#todo-dialog.todo-window {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  --dlg-max-h: 100%;
-}
-#todo-dialog.todo-window #todo-card {
-  width: 100%;
-  min-height: 0;
-  flex: 1 1 auto;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 }
 

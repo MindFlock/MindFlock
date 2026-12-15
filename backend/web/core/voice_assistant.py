@@ -801,7 +801,9 @@ _DIALOG_ALIASES: Dict[str, Tuple[str, ...]] = {
     "shortcuts": ("keyboard shortcuts", "shortcuts", "hotkeys", "key bindings"),
     "recent": ("recent", "recently closed", "workspaces", "recent sessions"),
     "red-zones": ("red zones", "zones"),
-    "todo": ("to do", "todo", "to do list", "todos"),
+    # Your list (Decisions' tab; To-do folded into Decisions): its old name
+    # still opens it.
+    "todo": ("to do", "todo", "to do list", "todos", "your list", "my list", "notes"),
     "assistant-agent": ("assistant agent", "assistant chat"),
     "schedule": ("schedule", "templates", "scheduled sessions"),
     "prompts": ("prompts", "saved prompts", "prompt library"),

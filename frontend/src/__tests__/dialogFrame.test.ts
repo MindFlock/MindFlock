@@ -46,9 +46,9 @@ describe("the dialog title row", () => {
     expect(html).not.toContain("Close");
   });
 
-  it("every dialog of the pass uses it: To-do, Intake, Settings, New, Shared files", () => {
+  it("every dialog of the pass uses it: Decisions (where To-do folded in), Intake, Settings, New, Shared files", () => {
     for (const f of [
-      "components/todo/TodoDialog.tsx",
+      "components/decisions/DecisionsView.tsx",
       "components/intake/IntakeDialog.tsx",
       "components/settings/SettingsDialog.tsx",
       "components/dialogs/NewSessionDialog.tsx",
@@ -84,7 +84,6 @@ const FRAMED = [
   "components/hub/HubPanel.tsx",
   "components/intake/IntakeDialog.tsx",
   "components/settings/SettingsDialog.tsx",
-  "components/todo/TodoDialog.tsx",
 ];
 /** A question or a short form: a title, the fields, and its buttons
  * (Cancel among them) at the foot — no head row, no Close. */
@@ -149,7 +148,7 @@ describe("every dialog's head (pass 2, M9)", () => {
     expect(hand.sort()).toEqual([...NOT_YET].sort());
   });
 
-  it("the five top-bar dialogs share one top inset, so their titles sit at one height", () => {
+  it("the top-bar dialogs share one top inset, so their titles sit at one height", () => {
     const top = (sheet: string, sel: string) => {
       const body = css(sheet).match(new RegExp(sel.replace(/[#-]/g, "\\$&") + " \\{([^}]*)\\}"))?.[1] ?? "";
       return body.match(/(?:^|;|\s)padding:\s*([\d.]+px)/)?.[1];
@@ -158,7 +157,6 @@ describe("every dialog's head (pass 2, M9)", () => {
     expect(top("components/intake/IntakeDialog.css", "#intake-panel")).toBe("16px");
     expect(top("components/dialogs/NewSessionDialog.css", "#new-form")).toBe("16px");
     expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");
-    expect(top("components/todo/TodoDialog.css", "#todo-card")).toBe("16px");
   });
 
   it("Schedule: ? after the title, + New template in the primary slot, the hero only for an empty list", () => {
@@ -205,9 +203,10 @@ describe("tabs under the title", () => {
     expect(tabKeyTarget("ArrowRight", 0, 0)).toBe(-1);
   });
 
-  it("To-do's views are tabs, and the leftovers view has one name", () => {
+  it("Decisions' views are tabs (your list's among them), and the leftovers view has one name", () => {
     const todo = code("components/todo/TodoDialog.tsx");
-    expect(todo).toContain('<DialogTabs');
+    expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs");
+    expect(code("components/decisions/DecisionsView.tsx")).toContain("...listTabs,");
     expect(todo).toContain('export const LEFT_OVER = "Left over";');
     expect(todo).toContain("finished agent sessions you can tidy up");
     for (const id of ["todo-leftovers", "todo-couldnt", "todo-history"]) expect(todo).toContain('id: "' + id + '"');
@@ -255,9 +254,14 @@ describe("one To-do row, its words", () => {
 });
 
 describe("the shared words and count fill (lib/stateWords)", () => {
-  it("To-do's Blocking badge wears the need-you fill and counts with needsYouCount", () => {
-    const dlg = code("components/todo/TodoDialog.tsx");
-    expect(dlg).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{needsYouCount(rows)}</span>');
+  it("the Needs you tab's badge wears the need-you fill and counts with needsYouCount (lib/waiting's count)", () => {
+    // Said once, on Decisions' tab; the group under it has no count of its own.
+    expect(code("components/decisions/DecisionsView.tsx")).toContain(
+      '{ key: WAITING_TAB, label: "Needs you", count: list.count, tone: "attention", id: "dc-tab-waiting",'
+    );
+    // The group under it is headed with the same number (lib/waiting's count).
+    expect(code("components/todo/TodoDialog.tsx")).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>');
+    expect(code("lib/waiting.ts")).toContain("count: needsYouCount(");
     expect(code("components/todo/TodoDialog.css")).toContain(".todo-count.mf-count-need-you {");
     expect(code("components/Modal.tsx")).toContain('t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS');
   });
@@ -274,7 +278,6 @@ describe("the small fixes", () => {
   it("an empty Left over drops its footer and the window shrinks", () => {
     const tidy = code("components/tidy/TidyView.tsx");
     expect(tidy).toMatch(/\{items\.length > 0 && \(\s*<div className="tidy-foot">/);
-    expect(code("components/todo/TodoDialog.css")).toContain('#todo-card[data-view="leftovers"]:has(#tidy-empty)');
   });
 
   it("Intake hides + Add source while the add wizard is open", () => {

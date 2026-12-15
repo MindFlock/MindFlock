@@ -80,9 +80,9 @@ DIALOGS = (
 )
 #: Open targets that are not dialogs: an extension's window, opened by its
 #: command (frontend ``ASSISTANT_EXT_TARGETS`` in lib/assistantHost.ts).
-#: None today: "todo" is a dialog again — the To-do dialog (what waits on
-#: you), which opens the To-do extension's grid pane instead when the person
-#: pinned it there.
+#: None today: "todo" is a dialog name — your list, Decisions' Your list tab
+#: (To-do folded into Decisions), or the To-do extension's grid pane when the
+#: person pinned it there.
 EXTENSION_TARGETS: tuple = ()
 #: The dialogs ``{"do": "open"}`` may name: those that open without a
 #: target. The per-session ones (commit, make-pr, rename, move, couldnt-do) are
@@ -122,7 +122,7 @@ DIALOG_LABELS: Dict[str, str] = {
     "favorites": "Favorites (starred sessions)",
     "prompts": "Saved prompts",
     "setup": "Setup",
-    "todo": "To-do list",
+    "todo": "Your list (to-dos and notes)",
     "assistant-agent": "Assistant agent chat",
     "palette": "Command palette",
     "shortcuts": "Keyboard shortcuts",
@@ -141,7 +141,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "localmodel": "Local model",
     "orchestration": "Agent orchestration",
     "workspace": "Workspace",
-    "ide": "IDE",
+    "ide": "Editor",
     "cleanup": "Disk cleanup",
     "security": "Security",
     "appearance": "Appearance",
@@ -152,7 +152,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "extensions": "Extensions",
     "doctor": "Doctor",
     "logs": "System logs",
-    "advanced": "Engine & updates",
+    "advanced": "Updates & restart",
     "traffic": "Site traffic",
 }
 #: Screens the assistant never opens ("traffic" is a maintainer-only screen).

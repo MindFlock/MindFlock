@@ -28,7 +28,12 @@ vi.stubGlobal("localStorage", {
 
 const {
   FIT_HYSTERESIS_PX,
+  FIT_LEVELS,
+  FIT_START,
   fitDecision,
+  fitForget,
+  fitLevelOf,
+  fitStep,
   headerItems,
   movePaneItem,
   placePaneItem,
@@ -185,9 +190,9 @@ describe("hidden items stay reachable from ⋯", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain('onHistory: shows("history") ? undefined : openHistory,');
     expect(pane).toContain('onNextStep: shows("next") ? undefined : shownStep ?? undefined,');
-    expect(pane).toContain('!shows("cost") && usageHeadline(inst),');
-    expect(pane).toContain('!shows("diffstat") && hasDiffStat && diffStatText(inst),');
-    expect(pane).toContain('<div className="pane-more-summary" role="note">');
+    expect(pane).toContain('cost: !shows("cost"),');
+    expect(pane).toContain('diff: !shows("diffstat") && !!hasDiffStat,');
+    expect(pane).toContain('<dl className="pane-more-summary" role="note" aria-label="This session">');
   });
 
   it("⋯ is the last thing in the header, after the person's buttons", () => {
@@ -328,7 +333,84 @@ describe("words until they don't fit, then icons", () => {
     expect(pane).not.toContain("useLayoutEffect(measureFit);");
     expect(pane).toContain("const ro = new ResizeObserver(() => measureFit());");
     expect(pane).toContain("data-fit-key={fitKeyNow}");
-    expect(pane).toContain('className={"pane-head pane-head-fit" + (icons ? " head-icons" : "")}');
+    expect(pane).toContain('className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}');
+    expect(pane).toContain('const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;');
+    expect(pane).toContain("const icons = fitLevel === 3;");
     expect(pane).toContain('{icons ? "▶" : "▶ Resume"}');
+  });
+});
+
+// Workspace sweep (2026-12-14): four steps instead of two, so a roomy tile
+// names every tab and ⏩ off says "Goes as far as…", and a tight one looks
+// exactly as before (the tab you're on named, ⏩ a glyph), then icons.
+describe("the header's four steps: every word, ⏩ words, the old look, icons", () => {
+  it("starts at every word and steps down one overflow at a time", () => {
+    expect(FIT_LEVELS).toBe(4);
+    let s = FIT_START;
+    expect(fitLevelOf(s)).toBe(0);
+    s = fitStep(s, 400, 640); // every word needs 640: too much
+    expect(fitLevelOf(s)).toBe(1);
+    s = fitStep(s, 400, 520); // ⏩ words still too much
+    expect(fitLevelOf(s)).toBe(2);
+    s = fitStep(s, 400, 390); // the old look fits: it stays
+    expect(fitLevelOf(s)).toBe(2);
+    expect(fitStep(s, 400, 390)).toEqual(s);
+  });
+
+  it("a header too narrow for the old look goes to icons, and comes back past the hysteresis only", () => {
+    let s = fitStep(fitStep(fitStep(FIT_START, 300, 640), 300, 520), 300, 390);
+    expect(fitLevelOf(s)).toBe(3);
+    s = fitStep(s, 390 + FIT_HYSTERESIS_PX - 1, 250);
+    expect(fitLevelOf(s)).toBe(3);
+    s = fitStep(s, 390 + FIT_HYSTERESIS_PX, 250);
+    expect(fitLevelOf(s)).toBe(2);
+  });
+
+  it("widening climbs back one step per measure, to the roomiest that fits", () => {
+    let s = fitStep(fitStep(fitStep(FIT_START, 300, 640), 300, 520), 300, 390);
+    s = fitStep(s, 700, 250);
+    expect(fitLevelOf(s)).toBe(2);
+    s = fitStep(s, 700, 390);
+    expect(fitLevelOf(s)).toBe(1);
+    s = fitStep(s, 700, 520);
+    expect(fitLevelOf(s)).toBe(0);
+  });
+
+  it("new contents forget every need, so the next measure tries the step above", () => {
+    const tight = fitStep(fitStep(FIT_START, 400, 640), 400, 520);
+    expect(fitLevelOf(tight)).toBe(2);
+    const fresh = fitForget(tight);
+    expect(fresh.every((x) => x.textNeed === null)).toBe(true);
+    expect(fitLevelOf(fitStep(fresh, 400, 390))).toBe(1);
+  });
+
+  it("a header with no width changes nothing", () => {
+    expect(fitStep(FIT_START, 0, 900)).toBe(FIT_START);
+  });
+
+  it("the classes name the steps, and ⏩ off carries its words until .head-tight", () => {
+    const pane = code("components/grid/Pane.tsx");
+    expect(pane).toContain('⏩<span className="ft-word"> Goes as far as…</span>');
+    const css = code("components/grid/Pane.css");
+    expect(css).toMatch(/\.pane-head\.head-words \.tabs button:not\(\.active\) \.tab-label,\s*\.pane-head\.head-lean \.tabs button:not\(\.active\) \.tab-label \{\s*position: static;/);
+    expect(css).toMatch(/\.pane-head\.head-tight \.nextstep-fast \.ft-word,\s*\.pane-head\.head-icons \.nextstep-fast \.ft-word \{\s*display: none;/);
+  });
+  it("the Workers word and the memory number give way before any tab word (.head-lean)", () => {
+    const pane = code("components/grid/Pane.tsx");
+    expect(pane).toContain('<span className="wk-word">{flockChipLabel(flockOn)}</span>');
+    const css = code("components/grid/Pane.css");
+    expect(css).toMatch(/\.pane-head\.head-lean \.nextstep-flock \.wk-word,[^{]*\{\s*display: none;/);
+    // A warning-coloured memory number stays: that is when it must be seen.
+    expect(css).toMatch(/\.pane-head\.head-lean \.ctxline\.mem-chip:not\(\.mem-warn\):not\(\.mem-crit\),[^{]*\{\s*display: none !important;/);
+    // .head-lean still names every tab.
+    expect(css).not.toMatch(/\.pane-head\.head-lean \.tabs [^{]*\{\s*position: absolute/);
+  });
+  it("the Diff tab's toolbar wraps in a narrow tile instead of running off the edge", () => {
+    const css = code("components/grid/DiffTab.css");
+    expect(css).toMatch(/\.diff-toolbar \{[^}]*flex-wrap: wrap;/);
+  });
+  it("the middle step keeps Diff named beside the tab you are on", () => {
+    const css = code("components/grid/Pane.css");
+    expect(css).toMatch(/\.pane-head\.head-tight \.tabs button\[data-tab="diff"\] \.tab-label \{\s*position: static;/);
   });
 });

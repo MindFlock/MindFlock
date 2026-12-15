@@ -60,6 +60,10 @@ function useAutoWhatsNew() {
   const welcomeSeen = useUi((s) => s.welcomeTourSeen);
   const touring = useUi((s) => s.tourOpen || !!s.coachTour);
   const dialog = useUi((s) => s.openDialog);
+  // Decisions is where you act on what waits (it took over the To-do
+  // dialog, which held this back the same way): a card is never covered
+  // mid-decision; it opens when you leave the view.
+  const deciding = useUi((s) => s.view === "decisions");
   const onboarded = welcomeSeen || config?.onboarded === true;
   const running = isReleaseVersion(rawVersion) ? rawVersion!.trim() : "";
   const [pulled, setPulled] = useState(false);
@@ -126,14 +130,14 @@ function useAutoWhatsNew() {
       whatsNew: "due",
       askOpen: dialog === "ask",
       askWaiting: false,
-      otherOpen: touring || (!!dialog && dialog !== "ask"),
+      otherOpen: touring || deciding || (!!dialog && dialog !== "ask"),
       sinceLoadMs: 0,
     });
     if (turn !== "whats-new") return;
     st.open(pending);
     useWhatsNew.setState({ auto: "done" });
     setPending(null);
-  }, [pending, touring, dialog]);
+  }, [pending, touring, deciding, dialog]);
 }
 
 function FeatureRow({ f }: { f: WhatsNewFeature }) {
