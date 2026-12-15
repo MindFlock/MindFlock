@@ -514,21 +514,25 @@ class ClaudeProvider(BaseProvider):
         from . import mcp_attach
 
         path = mcp_attach.write_claude_config(
-            spec, self.shared_mcp_entries(spec.workdir)
+            spec,
+            self.shared_mcp_entries(
+                spec.workdir, client=getattr(spec, "tmux_name", "") or ""
+            ),
         )
         return (
             "--mcp-config=" + path,
             "--allowedTools=" + ",".join(mcp_attach.claude_tool_names()),
         )
 
-    def shared_mcp_entries(self, workdir: str) -> dict:
+    def shared_mcp_entries(self, workdir: str, client: str = "") -> dict:
         """``{name: http entry}`` for the user's shared MCP servers
         (:func:`backend.providers.claude_mcp.shared_mcp_entries`); ``{}`` when
-        none are shared or anything fails — the session then runs its own."""
+        none are shared or anything fails — the session then runs its own.
+        ``client`` (the session's tmux name) names its calls at the bridge."""
         try:
             from . import claude_mcp
 
-            return claude_mcp.shared_mcp_entries(workdir)
+            return claude_mcp.shared_mcp_entries(workdir, client=client)
         except Exception:  # noqa: BLE001 — sharing is best-effort
             return {}
 

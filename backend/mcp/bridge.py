@@ -41,6 +41,26 @@ Multiplexing rules — what makes N clients look like ONE client upstream:
   More than :data:`RESTART_BURST` crashes inside :data:`RESTART_WINDOW_S` and it
   fails fast instead of crash-looping.
 * Upstream stderr goes to ``<state dir>/logs/<name>.log``.
+* **Abandoned calls.** A call whose client cancels it (``notifications/
+  cancelled``), disconnects, or outlives :data:`REQUEST_TIMEOUT_S` is
+  cancelled upstream with ``notifications/cancelled`` (the spec's way; a
+  server MAY ignore it) and kept as *abandoned* until the server answers it
+  anyway, exits, or :data:`ABANDONED_FORGET_S` passes. Before 2026-12-15 the
+  bridge sent the same notification but then forgot the call, so a server
+  still grinding on it (the AWS proxy that grew to 16.6 GB holding a 14 MB
+  file it was fetching for a client that had given up) read as idle with
+  nothing to show why. ``/health`` now says, per upstream, the live calls,
+  the abandoned ones and whether it is ``busy`` (a live call, or an abandoned
+  one younger than :data:`ABANDONED_GRACE_S`).
+* **Restart on request.** ``POST /restart/<name>`` (same bearer token) stops
+  that server's process group; the next call starts it again, exactly as
+  after a crash, without counting as one. ``?if_idle=1`` refuses with 409
+  while it is ``busy`` — MindFlock's memory watch
+  (:mod:`backend.web.core.self_watch`) uses that to restart a server holding
+  memory with nothing running, and leaves one with a call in flight to the
+  person. Clients may name themselves with an ``X-MindFlock-Client`` header
+  on ``initialize`` (the session's tmux name), so a call in flight can say
+  whose it is.
 
 Lifetime: an upstream starts on the first client ``initialize`` and stops once
 it has had no live client for :data:`UPSTREAM_IDLE_S`. A client is live while
@@ -107,6 +127,26 @@ IDLE_EXIT_S = 900.0
 REAP_EVERY_S = 30.0
 RESTART_WINDOW_S = 60.0
 RESTART_BURST = 5
+#: An abandoned call still counts as "a call in flight" for this long after
+#: its client gave up: a well-behaved server stops on ``notifications/
+#: cancelled`` within a second or two, and one that answers late is still
+#: answering, not stuck.
+ABANDONED_GRACE_S = 60.0
+#: An abandoned call the server never answers is forgotten after this long
+#: (a server that ignores cancellation must not grow the table forever).
+ABANDONED_FORGET_S = 6 * 3600.0
+#: Calls listed per upstream in ``/health`` (live first, then abandoned).
+HEALTH_CALLS = 10
+#: What a call stopped by a restart is told.
+RESTARTED_MESSAGE = (
+    "shared MCP server %r was restarted by MindFlock to free memory; retry the call"
+)
+#: The header a client names itself with on ``initialize``.
+CLIENT_HEADER = "X-MindFlock-Client"
+#: What this bridge can do beyond serving MCP (``/health`` → ``features``):
+#: the server checks it before it calls ``/restart`` on a bridge started by
+#: an older MindFlock that is still running.
+FEATURES = ("restart", "abandoned", "client")
 #: ``MINDFLOCK_MCP_BRIDGE_DEBUG=1`` logs every HTTP request line to stderr.
 _DEBUG = (os.environ.get("MINDFLOCK_MCP_BRIDGE_DEBUG") or "").strip() in (
     "1",
@@ -161,14 +201,32 @@ def _result(mid: Any, result: Any) -> dict:
 class _Pending:
     """One client request in flight upstream."""
 
-    __slots__ = ("session", "client_id", "out", "token", "done")
+    __slots__ = ("session", "client_id", "out", "token", "done", "method", "tool", "at")
 
-    def __init__(self, session: "Session", client_id: Any, out: "queue.Queue"):
+    def __init__(
+        self,
+        session: "Session",
+        client_id: Any,
+        out: "queue.Queue",
+        method: str = "",
+        tool: str = "",
+    ):
         self.session = session
         self.client_id = client_id
         self.out = out  # receives progress notifications, then the response
         self.token: Any = None  # the client's own progressToken, if any
         self.done = False
+        self.method = method
+        self.tool = tool  # tools/call: the tool's name
+        self.at = time.time()
+
+    def describe(self, now: float) -> dict:
+        return {
+            "method": self.method,
+            "tool": self.tool,
+            "client": getattr(self.session, "client", "") or "",
+            "age_s": round(max(0.0, now - self.at), 1),
+        }
 
 
 class Upstream:
@@ -200,7 +258,13 @@ class Upstream:
         self._tokens: Dict[str, _Pending] = {}
         self._init_wait: Optional["queue.Queue"] = None
         self._subs: Dict[str, set] = {}
+        #: upstream id → {"call": _Pending, "since": when it was given up,
+        #: "why"}: cancelled for its client, maybe still running upstream.
+        self._abandoned: Dict[int, dict] = {}
         self.sessions: Dict[str, "Session"] = {}
+        self.started_at: Optional[float] = None
+        self.last_done: Optional[float] = None  # the last answer upstream gave
+        self.restarts = 0  # stopped on request (POST /restart), not crashes
         self.starts = 0
         self.crashes: List[float] = []
         self.refused: Dict[str, int] = {}
@@ -261,6 +325,7 @@ class Upstream:
             if logf is not subprocess.DEVNULL:
                 logf.close()
         self.starts += 1
+        self.started_at = time.time()
         proc = self._proc
         threading.Thread(
             target=self._read_loop,
@@ -269,11 +334,13 @@ class Upstream:
             daemon=True,
         ).start()
 
-    def stop(self) -> None:
-        """Kill the process group (the server may be ``npx`` → ``node``)."""
+    def stop(self, message: str = "") -> None:
+        """Kill the process group (the server may be ``npx`` → ``node``).
+        Calls in flight fail with ``message`` (default: it stopped)."""
         with self._lock:
             proc, self._proc = self._proc, None
             self._ready = False
+            self._abandoned.clear()
         if proc is None:
             return
         try:
@@ -293,7 +360,7 @@ class Upstream:
                 break
             except Exception:  # noqa: BLE001
                 continue
-        self._fail_pending("shared MCP server %r stopped" % self.name)
+        self._fail_pending(message or "shared MCP server %r stopped" % self.name)
 
     # -- I/O ---------------------------------------------------------------- #
     def _send(self, msg: dict) -> None:
@@ -336,6 +403,7 @@ class Upstream:
                 return
             self._proc = None
             self._ready = False
+            self._abandoned.clear()
             self.crashes.append(time.time())
         try:
             proc.wait(timeout=5)
@@ -369,6 +437,18 @@ class Upstream:
                 p = self._pending.pop(mid, None) if isinstance(mid, int) else None
                 if p is not None and p.token is not None:
                     self._tokens.pop(self._token_for(mid), None)
+                gone = self._abandoned.pop(mid, None) if isinstance(mid, int) else None
+                self.last_done = time.time()
+            if gone is not None:
+                _log(
+                    "%s: answered call %s %ds after its client gave up (%s)"
+                    % (
+                        self.name,
+                        gone["call"].tool or gone["call"].method,
+                        int(time.time() - gone["since"]),
+                        gone["why"],
+                    )
+                )
             if p is None or p.done:
                 return
             out = dict(msg)
@@ -525,10 +605,13 @@ class Upstream:
         any progress) arrives on ``out`` with the client's id restored."""
         self.ensure_ready(None)
         uid = next(self._ids)
-        p = _Pending(session, msg.get("id"), out)
+        params = msg.get("params")
+        tool = ""
+        if msg.get("method") == "tools/call" and isinstance(params, dict):
+            tool = str(params.get("name") or "")[:80]
+        p = _Pending(session, msg.get("id"), out, str(msg.get("method") or ""), tool)
         fwd = dict(msg)
         fwd["id"] = uid
-        params = msg.get("params")
         if isinstance(params, dict) and isinstance(params.get("_meta"), dict):
             meta = params["_meta"]
             if "progressToken" in meta:
@@ -558,7 +641,8 @@ class Upstream:
         return p
 
     def cancel(self, session: "Session", client_id: Any, reason: str = "") -> None:
-        """Forward ``notifications/cancelled`` for ``session``'s ``client_id``."""
+        """Forward ``notifications/cancelled`` for ``session``'s ``client_id``
+        and keep the call as abandoned (the server may go on working on it)."""
         with self._lock:
             hit = None
             for uid, p in self._pending.items():
@@ -570,6 +654,11 @@ class Upstream:
             p = self._pending.pop(hit)
             self._tokens.pop(self._token_for(hit), None)
             p.done = True
+            self._abandoned[hit] = {
+                "call": p,
+                "since": time.time(),
+                "why": reason or "cancelled by its client",
+            }
         params: dict = {"requestId": hit}
         if reason:
             params["reason"] = reason
@@ -577,10 +666,46 @@ class Upstream:
             {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params}
         )
 
-    def drop_pending(self, p: _Pending) -> None:
-        """A client went away mid-request: cancel it upstream."""
+    def drop_pending(self, p: _Pending, reason: str = "client disconnected") -> None:
+        """A client went away (or gave up) mid-request: cancel it upstream."""
         if not p.done:
-            self.cancel(p.session, p.client_id, "client disconnected")
+            self.cancel(p.session, p.client_id, reason)
+
+    def forget_abandoned(self, now: Optional[float] = None) -> int:
+        """Drop abandoned calls older than :data:`ABANDONED_FORGET_S`."""
+        now = time.time() if now is None else now
+        with self._lock:
+            old = [
+                uid
+                for uid, a in self._abandoned.items()
+                if now - a["since"] > ABANDONED_FORGET_S
+            ]
+            for uid in old:
+                self._abandoned.pop(uid, None)
+        return len(old)
+
+    def busy(self, now: Optional[float] = None) -> bool:
+        """A call in flight: a live one, or one abandoned less than
+        :data:`ABANDONED_GRACE_S` ago (the server may still be finishing)."""
+        now = time.time() if now is None else now
+        with self._lock:
+            if self._pending:
+                return True
+            return any(
+                now - a["since"] < ABANDONED_GRACE_S for a in self._abandoned.values()
+            )
+
+    def restart(self, if_idle: bool = False) -> bool:
+        """Stop the process so the next call starts a fresh one (no crash is
+        counted). With ``if_idle``, refuse (False) while :meth:`busy`."""
+        with self._start_lock:  # never under a (re)start in progress
+            if if_idle and self.busy():
+                return False
+            pid = self.pid
+            self.stop(RESTARTED_MESSAGE % self.name)
+            self.restarts += 1
+        _log("%s: restarted on request (pid %s)" % (self.name, pid))
+        return True
 
     def subscribe(self, session: "Session", msg: dict, out: "queue.Queue") -> None:
         uri = str((msg.get("params") or {}).get("uri", ""))
@@ -632,15 +757,36 @@ class Upstream:
             self.drop_pending(p)
 
     def status(self) -> dict:
+        now = time.time()
+        busy = self.busy(now)
         with self._lock:
+            live = sorted(self._pending.values(), key=lambda p: p.at)
+            gone = sorted(self._abandoned.values(), key=lambda a: a["since"])
+            calls = [dict(p.describe(now), state="running") for p in live]
+            calls += [
+                dict(
+                    a["call"].describe(now),
+                    state="abandoned",
+                    abandoned_s=round(now - a["since"], 1),
+                    why=a["why"],
+                )
+                for a in gone
+            ]
             return {
                 "name": self.name,
                 "digest": self.digest,
                 "pid": self.pid if self.running else None,
                 "running": self.running,
+                "started_at": self.started_at if self.running else None,
                 "sessions": len(self.sessions),
                 "starts": self.starts,
+                "restarts": self.restarts,
                 "in_flight": len(self._pending),
+                "abandoned": len(self._abandoned),
+                "busy": busy,
+                "last_used": self.last_used,
+                "last_done": self.last_done,
+                "calls": calls[:HEALTH_CALLS],
                 "refused_requests": dict(self.refused),
                 "log": self.log_path,
             }
@@ -652,9 +798,10 @@ class Upstream:
 class Session:
     """One client (one agent window) of one :class:`Upstream`."""
 
-    def __init__(self, upstream: Upstream):
+    def __init__(self, upstream: Upstream, client: str = ""):
         self.sid = uuid.uuid4().hex
         self.upstream = upstream
+        self.client = client  # who it is (X-MindFlock-Client), "" if unsaid
         self.created = time.time()
         self.last_seen = self.created
         self.streams = 0  # open GET streams
@@ -736,7 +883,9 @@ class Hub:
         d = self._definitions().get(name)
         return d if isinstance(d, dict) and d.get("command") else None
 
-    def open_session(self, name: str, params: Optional[dict]) -> Tuple[Session, dict]:
+    def open_session(
+        self, name: str, params: Optional[dict], client: str = ""
+    ) -> Tuple[Session, dict]:
         """A new client session on ``name``'s upstream (started if need be)."""
         d = self.definition(name)
         if d is None:
@@ -755,7 +904,7 @@ class Hub:
             self.last_activity = time.time()
         try:
             result = up.ensure_ready(params)
-            s = Session(up)
+            s = Session(up, client)
             with self._lock:
                 self.sessions[s.sid] = s
                 with up._lock:
@@ -787,6 +936,10 @@ class Hub:
             dead = [sid for sid, s in self.sessions.items() if not s.live(now)]
         for sid in dead:
             self.close_session(sid)
+        with self._lock:
+            ups = list(self.upstreams.values())
+        for up in ups:
+            up.forget_abandoned(now)
         stopping = []
         with self._lock:
             for key, up in list(self.upstreams.items()):
@@ -826,6 +979,24 @@ class Hub:
         for up in ups:
             up.stop()
 
+    def restart(self, name: str, if_idle: bool = False) -> Optional[dict]:
+        """Restart every running upstream named ``name`` (an edited definition
+        may still be draining an old one). None when none runs; otherwise
+        ``{"restarted": [pid, …], "busy": [pid, …]}`` — ``busy`` are the ones
+        ``if_idle`` left alone."""
+        with self._lock:
+            ups = [u for u in self.upstreams.values() if u.name == name and u.running]
+        if not ups:
+            return None
+        out: dict = {"restarted": [], "busy": []}
+        for up in ups:
+            pid = up.pid
+            if up.restart(if_idle=if_idle):
+                out["restarted"].append(pid)
+            else:
+                out["busy"].append(pid)
+        return out
+
     def status(self) -> dict:
         with self._lock:
             ups = list(self.upstreams.values())
@@ -833,6 +1004,7 @@ class Hub:
         return {
             "pid": os.getpid(),
             "sessions": n,
+            "features": list(FEATURES),
             "upstreams": [u.status() for u in ups],
         }
 
@@ -962,9 +1134,31 @@ class _Handler(BaseHTTPRequestHandler):
         ok = self.hub.close_session(self.headers.get("Mcp-Session-Id", ""))
         self._json(200 if ok else 404, None)
 
+    def _restart(self) -> None:
+        """``POST /restart/<name>[?if_idle=1]`` — see the module docstring."""
+        path, _, query = self.path.partition("?")
+        name = path.rstrip("/")[len("/restart/") :]
+        if not name or "/" in name:
+            return self._json(404, {"error": "not found"})
+        if_idle = "if_idle=1" in query.split("&")
+        got = self.hub.restart(name, if_idle=if_idle)
+        if got is None:
+            return self._json(404, {"error": "%s is not running" % name})
+        if got["busy"] and not got["restarted"]:
+            return self._json(409, dict(got, error="a call is in flight"))
+        return self._json(200, got)
+
     def do_POST(self) -> None:  # noqa: N802
         if not self._authorized():
             return self._json(401, {"error": "unauthorized"})
+        if self.path.startswith("/restart/"):
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n:
+                    self.rfile.read(n)
+            except (ValueError, OSError):
+                pass
+            return self._restart()
         name = self._server_name()
         if name is None:
             return self._json(404, {"error": "not found"})
@@ -985,8 +1179,9 @@ class _Handler(BaseHTTPRequestHandler):
                     400, _error(None, INVALID_REQUEST, "initialize must be alone")
                 )
             msg = init[0]
+            client = str(self.headers.get(CLIENT_HEADER) or "")[:200]
             try:
-                s, result = self.hub.open_session(name, msg.get("params"))
+                s, result = self.hub.open_session(name, msg.get("params"), client)
             except KeyError:
                 return self._json(
                     404,
@@ -1071,10 +1266,12 @@ class _Handler(BaseHTTPRequestHandler):
                     msg = out.get(timeout=1.0)
                 except queue.Empty:
                     now = time.time()
-                    if now > deadline or (
-                        pend and all(p.done for p in pend) and out.empty()
-                    ):
-                        break  # timed out, or every forwarded request was cancelled
+                    if now > deadline:
+                        for p in pend:  # given up: cancel it upstream too
+                            up.drop_pending(p, "timed out in the bridge")
+                        break
+                    if pend and all(p.done for p in pend) and out.empty():
+                        break  # every forwarded request was cancelled
                     if now >= next_ping:  # also how a vanished client is noticed
                         self._chunk(": keepalive\n\n")
                         next_ping = now + KEEPALIVE_S
@@ -1103,6 +1300,8 @@ class _Handler(BaseHTTPRequestHandler):
                 continue
             if "method" not in msg:
                 replies.append(msg)  # progress is dropped without a stream
+        for p in pend:  # timed out: cancel what is left upstream too
+            up.drop_pending(p, "timed out in the bridge")
         if not replies:
             return self._json(202, None)
         self._json(200, replies if as_list else replies[0])

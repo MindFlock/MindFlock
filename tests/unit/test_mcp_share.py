@@ -226,6 +226,8 @@ def test_claude_run_file_carries_shared_entries_beside_mindflock(monkeypatch, tm
     servers = json.load(open(path))["mcpServers"]
     assert set(servers) == {"mindflock", "context7"}
     assert servers["context7"]["type"] == "http"
+    # The session names itself, so the bridge can say whose call is in flight.
+    assert servers["context7"]["headers"]["X-MindFlock-Client"] == "mindflock_t"
     assert servers["mindflock"]["type"] == "stdio"
     # No --strict-mcp-config: the user's other servers keep loading.
     assert "--strict-mcp-config" not in args

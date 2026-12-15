@@ -58,6 +58,8 @@ __all__ = [
     "ensure_bridge",
     "publish",
     "endpoint_entry",
+    "bridge_health",
+    "restart_server",
     "bridge_status",
     "bridge_pid",
     "stop_bridge",
@@ -411,12 +413,21 @@ def publish(definitions: dict) -> None:
         _write_private(path, definitions)
 
 
-def endpoint_entry(bridge: dict, name: str, timeout_ms: Optional[int] = None) -> dict:
-    """The Claude-style ``mcpServers`` entry pointing ``name`` at the bridge."""
+def endpoint_entry(
+    bridge: dict, name: str, timeout_ms: Optional[int] = None, client: str = ""
+) -> dict:
+    """The Claude-style ``mcpServers`` entry pointing ``name`` at the bridge.
+    ``client`` (the session's tmux name) rides in a header so the bridge can
+    say whose call is in flight (MindFlock's memory watch names it)."""
+    from backend.mcp import bridge as _bridge
+
+    headers = {"Authorization": "Bearer %s" % bridge["token"]}
+    if client:
+        headers[_bridge.CLIENT_HEADER] = str(client)
     entry = {
         "type": "http",
         "url": "http://127.0.0.1:%d/mcp/%s" % (int(bridge["port"]), name),
-        "headers": {"Authorization": "Bearer %s" % bridge["token"]},
+        "headers": headers,
     }
     if timeout_ms:
         entry["timeout"] = int(timeout_ms)
@@ -457,6 +468,67 @@ def bridge_status() -> dict:
         }
     except Exception:  # noqa: BLE001
         return {"running": False, "upstreams": []}
+
+
+def bridge_health() -> Optional[dict]:
+    """The live bridge's whole ``/health`` (every upstream with its calls in
+    flight and abandoned) plus its ``pid``, or None when none runs. Never
+    raises. What MindFlock's memory watch reads."""
+    try:
+        info = _read_json(os.path.join(state_dir(), "bridge.json"))
+        port, token = info.get("port"), info.get("token")
+        if not (_pid_alive(info.get("pid")) and isinstance(port, int) and token):
+            return None
+        health = _health(port, str(token))
+        if health is None:
+            return None
+        return dict(health, pid=info.get("pid"), version=info.get("version"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def restart_server(name: str, if_idle: bool = False) -> dict:
+    """Ask the bridge to restart the shared server ``name``
+    (``POST /restart/<name>``): ``{"ok": bool, "status": http status,
+    "restarted": [pid…], "busy": [pid…], "error"}``. ``status`` 409: a call
+    is in flight and ``if_idle`` held back; 404: not running, or a bridge
+    too old to know the route (it has no ``restart`` in ``features``).
+    Never raises."""
+    try:
+        info = _read_json(os.path.join(state_dir(), "bridge.json"))
+        port, token = info.get("port"), info.get("token")
+        if not (_pid_alive(info.get("pid")) and isinstance(port, int) and token):
+            return {
+                "ok": False,
+                "status": 0,
+                "error": "the shared-server bridge is not running",
+            }
+        url = "http://127.0.0.1:%d/restart/%s%s" % (
+            port,
+            urllib.request.quote(name, safe=""),
+            "?if_idle=1" if if_idle else "",
+        )
+        req = urllib.request.Request(
+            url,
+            data=b"",
+            method="POST",
+            headers={"Authorization": "Bearer " + str(token)},
+        )
+        try:
+            with _DIRECT.open(req, timeout=15) as resp:  # noqa: S310 — loopback
+                body = json.loads(resp.read() or b"{}")
+                status = resp.status
+        except urllib.error.HTTPError as e:
+            status = e.code
+            try:
+                body = json.loads(e.read() or b"{}")
+            except ValueError:
+                body = {}
+        if not isinstance(body, dict):
+            body = {}
+        return dict(body, ok=status == 200, status=status)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "status": 0, "error": str(e)}
 
 
 def bridge_pid() -> Optional[int]:

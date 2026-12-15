@@ -435,3 +435,163 @@ def test_binding_never_does_a_reverse_dns_lookup(monkeypatch, tmp_path):
         assert srv.server_port == srv.server_address[1] > 0
     finally:
         srv.server_close()
+
+
+# --------------------------------------------------------------------------- #
+# Abandoned calls, restart on request, who a call belongs to (2026-12-15: an
+# AWS proxy kept working for a client that had given up and grew to 16.6 GB;
+# the bridge had cancelled the call and then forgotten it).
+# --------------------------------------------------------------------------- #
+def _upstream(env, name="fake"):
+    for u in env.hub.status()["upstreams"]:
+        if u["name"] == name:
+            return u
+    raise AssertionError("no upstream %s" % name)
+
+
+def _call_in_thread(port, sid, mid, **args):
+    box = {}
+
+    def run():
+        box["res"] = _call(port, sid, mid, "echo", **args)
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t, box
+
+
+def _wait(pred, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if pred():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_a_cancelled_call_is_kept_as_abandoned_until_the_server_answers(env):
+    sid, _ = _init(env.port)
+    t, _box = _call_in_thread(env.port, sid, 7, v="x", sleep=1.5)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    _post(
+        env.port,
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 7},
+        },
+        sid,
+    )
+    up = _upstream(env)
+    assert up["in_flight"] == 0  # the client is done with it…
+    assert up["abandoned"] == 1  # …but the server may still be working on it
+    assert up["busy"] is True  # inside the grace period
+    call = [c for c in up["calls"] if c["state"] == "abandoned"][0]
+    assert call["tool"] == "echo" and call["why"] == "cancelled by its client"
+    # The server answers anyway: no longer abandoned, and nothing is in flight.
+    assert _wait(lambda: _upstream(env)["abandoned"] == 0)
+    assert _upstream(env)["busy"] is False
+    t.join(5)
+
+
+def test_an_abandoned_call_past_its_grace_is_not_a_call_in_flight(env, monkeypatch):
+    monkeypatch.setattr(bridge, "ABANDONED_GRACE_S", 0.2)
+    sid, _ = _init(env.port)
+    t, _box = _call_in_thread(env.port, sid, 8, v="x", sleep=3)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    _post(
+        env.port,
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 8},
+        },
+        sid,
+    )
+    assert _wait(lambda: _upstream(env)["busy"] is False, timeout=2)
+    assert _upstream(env)["abandoned"] == 1
+    t.join(5)
+
+
+def test_a_timed_out_call_is_cancelled_upstream_and_kept_as_abandoned(env, monkeypatch):
+    monkeypatch.setattr(bridge, "REQUEST_TIMEOUT_S", 0.5)
+    sid, _ = _init(env.port)
+    status, msgs = _call(env.port, sid, 9, "echo", v="x", sleep=2)
+    assert status == 200 and not [m for m in msgs if "result" in m]
+    up = _upstream(env)
+    assert up["in_flight"] == 0 and up["abandoned"] == 1
+    assert up["calls"][0]["why"] == "timed out in the bridge"
+    # The server was told (it reads the notification after its sleep).
+    assert _wait(lambda: _log_lines(env, "msg notifications/cancelled"))
+
+
+def test_restart_if_idle_refuses_a_live_call_and_restarts_an_idle_server(env):
+    sid, _ = _init(env.port)
+    _, msgs = _call(env.port, sid, 2, "echo", v="a")
+    pid1 = _text(msgs[-1])["pid"]
+    t, _box = _call_in_thread(env.port, sid, 3, v="b", sleep=1.5)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    status, _, msgs = _post(env.port, {}, path="/restart/fake?if_idle=1")
+    assert status == 409 and msgs[0]["busy"] == [pid1]
+    t.join(5)
+    status, _, msgs = _post(env.port, {}, path="/restart/fake?if_idle=1")
+    assert status == 200 and msgs[0]["restarted"] == [pid1]
+    assert _upstream(env)["running"] is False
+    # The session survives; the next call starts a fresh process, and a
+    # restart on request is not counted as a crash.
+    _, msgs = _call(env.port, sid, 4, "echo", v="c")
+    assert _text(msgs[-1])["pid"] != pid1
+    up = _upstream(env)
+    assert up["restarts"] == 1 and up["starts"] == 2
+    assert (
+        env.hub.upstreams[("fake", bridge.definition_digest(env.defs["fake"]))].crashes
+        == []
+    )
+
+
+def test_a_forced_restart_fails_the_live_call_with_a_plain_message(env):
+    sid, _ = _init(env.port)
+    t, box = _call_in_thread(env.port, sid, 5, v="b", sleep=3)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    status, _, _ = _post(env.port, {}, path="/restart/fake")
+    assert status == 200
+    t.join(10)
+    msg = box["res"][1][-1]
+    assert "restarted by MindFlock to free memory" in msg["error"]["message"]
+
+
+def test_restart_of_an_unknown_server_and_without_the_token(env):
+    assert _post(env.port, {}, path="/restart/nope")[0] == 404
+    assert _post(env.port, {}, path="/restart/fake", token="bad")[0] == 401
+
+
+def test_the_client_header_names_whose_call_is_in_flight(env):
+    conn = http.client.HTTPConnection("127.0.0.1", env.port, timeout=30)
+    conn.request(
+        "POST",
+        "/mcp/fake",
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "capabilities": {}},
+            }
+        ),
+        {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": "Bearer " + TOKEN,
+            bridge.CLIENT_HEADER: "mindflock_worker-a",
+        },
+    )
+    resp = conn.getresponse()
+    resp.read()
+    sid = resp.getheader("Mcp-Session-Id")
+    conn.close()
+    t, _box = _call_in_thread(env.port, sid, 6, v="b", sleep=1)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    call = _upstream(env)["calls"][0]
+    assert call == dict(call, state="running", tool="echo", client="mindflock_worker-a")
+    assert "restart" in env.hub.status()["features"]
+    t.join(5)
