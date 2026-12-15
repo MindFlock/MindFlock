@@ -571,7 +571,8 @@ describe("what still pastes", () => {
 describe("the Thread tab", () => {
   it("threadOpen and its last-seen marks", () => {
     const store = mod("state/store.ts");
-    expect(has(store, "_selectSession(title, { noKeyboard: true })")).toBe(true);
+    // open: a tab of the session goes to it, Decisions or not (lib/decisionsPick).
+    expect(has(store, "_selectSession(title, { noKeyboard: true, open: true })")).toBe(true);
     expect(has(store, 'get().setLastTab(title, "thread")')).toBe(true);
     expect(has(store, "to: opts?.composeTo || title")).toBe(true);
     expect(store).toMatch(/threadLastSeen: load<Record<string, number>>\("mf_thread_seen", \{\}\)/);

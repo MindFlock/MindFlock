@@ -42,6 +42,7 @@ TOML shape::
     idle_pattern = "(Y)es/(N)o"
     working_patterns = ["(?i)esc to interrupt"]   # status line of a LIVE turn
     waiting_patterns = ["Apply this change\\?"]   # paused-for-the-human prompts
+    signed_out_patterns = ["Please run /login"]   # its "not signed in" screen
     dialog_layout = "aider"     # read its dialogs as one of the known CLIs'
     progress_pattern = "([\\d.,]+\\s*[kmKM]?)\\s*tokens"  # climbing turn counter
 """
@@ -105,6 +106,10 @@ class ProviderConfig:
     #: (permission prompt / plan approval / clarifying question). Feeds
     #: :meth:`BaseProvider.waiting_prompt_patterns` -> the UI's 'clarify' state.
     waiting_patterns: Tuple[str, ...] = ()
+    #: Regexes for the CLI's own signed-out screen (a login menu, "run
+    #: /login"). Feeds :meth:`BaseProvider.signed_out_patterns`: an
+    #: unattended run parked on one is told as "logged out" with the fix.
+    signed_out_patterns: Tuple[str, ...] = ()
     #: Which known CLI's dialogs this one draws — a key of
     #: :data:`backend.providers.dialogs.LAYOUTS` ("aider", "opencode", "cline",
     #: "goose", "antigravity"). Set, :meth:`GenericProvider.parse_dialog` reads
@@ -1112,6 +1117,11 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
             # "Allow access to this file?" over Yes/No), captured live — its
             # footer keeps "esc to cancel", so without this it read working.
             r"Allow access to .+\?",
+        ),
+        # Signed out: the login-method menu (captured live, agy 1.1.10).
+        signed_out_patterns=(
+            "You are currently not signed in",
+            "Select login method:",
         ),
         # Its dialogs as data: the ">" numbered permission / question menus.
         dialog_layout="antigravity",
@@ -2569,6 +2579,11 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         idle_pattern=classify.get("idle_pattern", ""),
         working_patterns=tuple(classify.get("working_patterns", ()) or ()),
         waiting_patterns=tuple(classify.get("waiting_patterns", ()) or ()),
+        signed_out_patterns=tuple(
+            p
+            for p in (classify.get("signed_out_patterns", ()) or ())
+            if _valid_regex(str(p))
+        ),
         dialog_layout=validate_dialog_layout(classify.get("dialog_layout", "")),
         input_prompt=_valid_regex(classify.get("input_prompt", "")),
         progress_pattern=classify.get("progress_pattern", ""),

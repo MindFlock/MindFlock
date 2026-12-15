@@ -22,8 +22,13 @@ def test_the_browser_channel_dedupes_per_RULE_like_the_server_does():
     rule's still-visible popup with it.
     """
     js = client.get("/addons/notify.js").text
-    assert 'const key = env.session + "|" + rule.id;' in js
+    assert ': env.session + "|" + rule.id;' in js
     assert "tag: key" in js or "tag:key" in js
+    # Except a run that started by itself: one per item, since its items
+    # without a session (a missed schedule, a ticket) share an empty session
+    # — the server keys its push the same way (addons/notify.py).
+    assert '"unattended:" + env.data.key + "|" + rule.id' in js
+    assert "if (env.data && env.data.quiet) continue;" in js
 
 
 def test_the_two_channels_collapse_a_flap_over_the_same_window():

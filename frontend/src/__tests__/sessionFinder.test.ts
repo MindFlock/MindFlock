@@ -127,7 +127,7 @@ describe("opening it", () => {
   it("the palette's finder mode lists sessions only and opens the one picked", () => {
     const src = paletteSrc as string;
     expect(src).toContain("findSessions(sessions, query, needsYouNow())");
-    expect(src).toContain("run: () => selectSession(r.title)");
+    expect(src).toContain("run: () => selectSession(r.title, { open: true })");
     expect(src).toContain('label: "Find a session…"');
   });
 });

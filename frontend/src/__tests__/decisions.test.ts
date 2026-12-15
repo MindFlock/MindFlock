@@ -17,6 +17,8 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 const { decisionCards, deckOrder, deckKey, swipeCommand, dialogWant, agentWords, pickOption, titlesToRead, leftWords } = await import(
   "../lib/decisions"
 );
+const D = await import("../lib/decisions");
+const U = await import("../lib/unattended");
 
 const NOW = 1_797_000_000;
 
@@ -262,14 +264,61 @@ describe("each source becomes a card", () => {
     expect(p.reject.op).toEqual({ op: "flight", verb: "skip_paused" });
   });
 
-  it("another device's route: no route buttons here — disabled, naming the device", () => {
+  it("another of your devices' route: its buttons act from here (the device moves it on)", () => {
     const [c] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("waiting_you"), device: "mini" })] });
     expect(c.device).toBe("mini");
-    expect(c.approve.op).toBeNull();
-    expect(c.approve.why).toBe("This route runs on mini — open it there to move it on");
-    expect(c.reject.op).toBeNull();
+    expect(c.approve.op).toEqual({ op: "flight", verb: "done" });
+    expect(c.reject.op).toEqual({ op: "flight", verb: "skip" });
+    expect(c.flight).toEqual({ id: "f_waiting_you", step_id: "s2", verify: false });
     // Words still reach the session (the send path forwards).
     expect(c.steer.op).toEqual({ op: "send" });
+    const [h] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("halted"), device: "mini" })] });
+    expect(h.approve.op).toEqual({ op: "flight", verb: "retry" });
+    expect(h.reject.op).toEqual({ op: "flight", verb: "skip" });
+  });
+
+  it("a device that isn't answering keeps the route's buttons: the click says so", () => {
+    const [c] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("halted"), device: "mini" })] });
+    const away = D.withPresence(c, "away", { repo: "", repoPath: "", branch: "", provider: "" });
+    expect(away.approve.op).toEqual({ op: "flight", verb: "retry" });
+    expect(away.reject.op).toEqual({ op: "flight", verb: "skip" });
+  });
+
+  it("a peer's shared session stays read-only: its route's buttons are off, naming the peer", () => {
+    const [c] = decisionCards({
+      instances: [inst("Bob::r", { flight: flightRow("halted"), device: "Bob", remote_peer: true } as Partial<Instance>)],
+    });
+    expect(c.approve.op).toBeNull();
+    expect(c.approve.why).toBe("This session is shared with you from Bob's machine — only they can move its route on");
+  });
+
+  it("a scheduled run that failed says why, when, the fix and what Retry does — not the agent's words", () => {
+    const failure = {
+      code: "signed_out",
+      text: "Couldn't start: Claude is logged out on ethans-mac-mini",
+      fix: "Log in there, then press Retry",
+      retry: "Retry starts the agent again with the same task",
+      step: "Draft the post",
+      at: 1765800000,
+      device: "ethans-mac-mini",
+    };
+    const fl = { ...(flightRow("halted") as object), plan_name: "Weekly blog post", reason: "Halted at Draft the post", by: "schedule", failure } as Instance["flight"];
+    const [c] = decisionCards({ instances: [inst("ethans-mac-mini::are-drafting-week-s-post", { flight: fl, device: "ethans-mac-mini" })] });
+    expect(c.kind).toBe("halted");
+    expect(c.want).toBe("Scheduled run of “Weekly blog post” didn't succeed");
+    expect(c.reason).toBe("Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry");
+    expect(c.failure).toEqual(failure);
+    expect(c.since).toBe(1765800000);
+    expect(c.approve.why).toBe("Retry starts the agent again with the same task");
+    // The deck card draws the facts, not the agent quote.
+    const { failureFacts } = U;
+    expect(failureFacts(c.failure, 1765800000 + 7200).map((f) => f.label)).toEqual(["What happened", "Stopped at", "When", "What to do", "Retry"]);
+  });
+
+  it("a remote halted route without a failure still shows the server's reason", () => {
+    const fl = { ...(flightRow("halted") as object), reason: "Run the tests: exited 1" } as Instance["flight"];
+    const [c] = decisionCards({ instances: [inst("mini::r", { flight: fl, device: "mini" })] });
+    expect(c.reason).toBe("Run the tests: exited 1");
   });
 
   it("Plan first waiting for Go: Go lives on the Map — Approve says so", () => {

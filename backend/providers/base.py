@@ -966,6 +966,14 @@ class BaseProvider:
             credits_patterns=self.usage_credits_patterns(),
         )
 
+    def signed_out_patterns(self) -> Sequence[str]:
+        """Regexes for this CLI's own "you are not signed in" screen (a
+        login-method menu, "Please run /login") — matched against a prompt on
+        its screen. An unattended run parked on one is said as "<agent> is
+        logged out on <device>" with the fix (core.unattended). Default: none
+        (the CLI's signed-out screen is not known)."""
+        return ()
+
     def turn_failure(
         self, session_name: str, since: Optional[float] = None
     ) -> Optional[dict]:

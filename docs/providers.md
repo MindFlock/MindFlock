@@ -520,6 +520,9 @@ name = "config-read"
 pattern = "cannot read (?P<path>/\\S+): (?P<errno>E[A-Z]+)"
 # cause = "io_error"               # only when the pattern has no errno group
 # retry = true                     # overrides the errno's own answer
+signed_out_patterns = ["Please run /login"]  # optional: regexes of its logged-out
+                                   # screen — a scheduled run stuck there is told
+                                   # as "Couldn't start: <CLI> is logged out on <device>"
 
 [activity]                         # opt-in: activity via the CLI's own hooks
 hooks_file = ".mycli/hooks.json"   # repo-local hooks config, merged into at launch

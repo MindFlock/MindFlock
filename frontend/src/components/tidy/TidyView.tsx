@@ -42,7 +42,7 @@ import "./TidyView.css";
 export const TIDY_INTRO =
   "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
 
-export function TidyView({ onLeave }: { onLeave(): void }) {
+export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void; target?: string; nonce?: number }) {
   const q = useLeftovers();
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
   const groups = useMemo(() => groupByParent(items), [items]);
@@ -59,6 +59,18 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
     seeded.current = true;
     setSel(selectAllSafe(items, false));
   }, [q.data, items]);
+
+  // A session picked on the rail (Decisions, lib/decisionsPick): its row is
+  // marked and scrolled into view.
+  const picked = target && items.some((i) => i.title === target) ? target : "";
+  useEffect(() => {
+    if (!picked) return;
+    requestAnimationFrame(() =>
+      [...document.querySelectorAll<HTMLElement>("#tidy-view [data-leftover]")]
+        .find((el) => el.dataset.leftover === picked)
+        ?.scrollIntoView({ block: "nearest" })
+    );
+  }, [picked, nonce]);
 
   const sending = toClose(items, sel);
   const tally = tallyLine(items);
@@ -138,6 +150,7 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
                     <TidyRow
                       it={it}
                       ticked={sel.has(it.title)}
+                      picked={picked === it.title}
                       onTick={() => setSel((s) => toggle(s, it))}
                       onOpen={() => open(it.title)}
                     />
@@ -187,17 +200,24 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
 function TidyRow({
   it,
   ticked,
+  picked = false,
   onTick,
   onOpen,
 }: {
   it: Leftover;
   ticked: boolean;
+  /** The session picked on the rail: marked. */
+  picked?: boolean;
   onTick(): void;
   onOpen(): void;
 }) {
   const can = tickable(it);
   return (
-    <div className={"tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "")} data-leftover={it.title}>
+    <div
+      className={"tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "") + (picked ? " is-picked" : "")}
+      data-leftover={it.title}
+      aria-current={picked ? "true" : undefined}
+    >
       {/* A row that is never closed from here has no box to tick at all —
           an empty cell keeps the rows' text in one column. */}
       {can ? (
