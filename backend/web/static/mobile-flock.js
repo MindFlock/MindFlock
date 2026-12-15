@@ -68,6 +68,24 @@ var MindFlockFlock = (function () {
     return order.map(function (w) { return n[w] + " " + w; }).join(" · ");
   }
 
+  // The count line under Home's title: "6 need you · 3 working · 2 closed ·
+  // 6 quiet". An agent that closed (crashed, or stopped and not running) is
+  // red on its row with its Restart, so the line says so rather than count
+  // it as quiet: the usability study (sweep 2026-12-14, 20 personas) chose
+  // this line over "… · 8 quiet" 20–0 in every group. Still not "need you":
+  // its action is Restart. home: home()'s output; rows of `quiet` carry `ss`.
+  // → the parts, in order, the empty ones left out.
+  function headCounts(home) {
+    home = home || {};
+    var quiet = home.quiet || [], closed = 0;
+    quiet.forEach(function (r) { if (r && r.ss && r.ss.state === "offline") closed++; });
+    var n = home.count || 0, w = (home.working || []).length, q = quiet.length - closed;
+    return [n ? n + " need" + (n === 1 ? "s" : "") + " you" : "",
+            w ? w + " working" : "",
+            closed ? closed + " closed" : "",
+            q ? q + " quiet" : ""].filter(Boolean);
+  }
+
   // The split of sessions by device, for the strip at the top of Home:
   // [{ key, label, total, needs }], this device ("" key) first, then each
   // other device in the order its first session came. [] when every session
@@ -588,7 +606,7 @@ var MindFlockFlock = (function () {
 
   return {
     GROUPS: GROUPS, VIEWS: VIEWS,
-    group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
+    group: group, home: home, quietBreakdown: quietBreakdown, headCounts: headCounts, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
     fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,

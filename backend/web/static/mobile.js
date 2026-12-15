@@ -16326,9 +16326,7 @@
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
       : !all.total ? "No sessions yet"
       : flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy
-      : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
-         all.working.length ? all.working.length + " working" : "",
-         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
+      : FL.headCounts(all).slice(0, window.innerWidth < 375 && all.count ? 1 : 4).join(" · ");
     // The first count must be the true one: until every session of yours has
     // a known activity (the server's first scan), keep the skeleton (6 s max).
     if (!flockEls.bootAt) flockEls.bootAt = Date.now();
