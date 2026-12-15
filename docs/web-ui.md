@@ -1914,7 +1914,10 @@ Under the header, the **second line** says what the session is for: the
 same state chip the rail row shows (*Working*, *Question*, *Halted*,
 *Offline*…, `components/grid/tileState.ts`, built on `chipState` and
 `railChipWords`; the band's tone and the **!** come from the shared table,
-`lib/stateWords` `chipOf`), then the session's **purpose** — the one plain sentence on
+`lib/stateWords` `chipOf`; the **!** stays beside the name even though the
+amber band is always drawn — a workspace-sweep test of dropping it lost 0–9
+with non-programmers, who read it as the quick cue and as one that doesn't
+rest on colour alone), then the session's **purpose** — the one plain sentence on
 the instance row (`purpose` on `/api/instances`), at body size. Without a
 purpose yet it shows the newest prompt from the agent's transcript, or, until
 there is one (or for an agent MindFlock can't read a transcript of), the task

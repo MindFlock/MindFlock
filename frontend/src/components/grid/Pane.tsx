@@ -1400,7 +1400,10 @@ function PaneImpl({
           {titleText}
         </span>
         {/* The one needs-you marker, the same on every tile that waits on
-            you (a question, a permission, your step, a pause, a halt). */}
+            you (a question, a permission, your step, a pause, a halt). Kept
+            beside the amber band on purpose: a simulated test of dropping
+            it where the band shows lost 0–9 with non-programmers (the quick
+            cue, and one that isn't colour alone). Workspace sweep, pass 2. */}
         {tile.needsYou && (
           <span
             className="tile-needs-mark"
