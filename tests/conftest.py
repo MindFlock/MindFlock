@@ -445,6 +445,14 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # A session moving between devices holds its input (core.input_hold) —
     # and its handoff records (core.placement_handoff) — process-wide: no
     # hold carried over from the test before.
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_RECEIVED_FILE",
+        str(tmp_path / "mindflock" / "placement_received.json"),
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_MOVES_FILE",
+        str(tmp_path / "mindflock" / "placement_moves.json"),
+    )
     try:
         from backend.web.core import placement_handoff as _placement_handoff
 

@@ -150,6 +150,13 @@ HELD_REFUSED = "offline since a crash — press Start to bring it back"
 #: pane reads as waiting, not gone.
 WAITING_TURN_REFUSED = "waiting its turn — press Start to start it early"
 
+#: ``_ensure_agent_session``'s error while a session moves between devices
+#: (core.input_hold): its agent is never (re)launched meanwhile — a relaunch
+#: can re-seed its first prompt, and on the receiving side it would start a
+#: second agent on the branch before the sender closed its own. One whose
+#: agent is alive is just attached.
+MOVING_REFUSED = "being moved between devices — it starts once the move is done"
+
 #: How recently a person's start must have been noted
 #: (``launch_gate.note_start``) for a waiting worker's launch to go ahead.
 START_NOTED_S = 30.0
@@ -350,6 +357,8 @@ def _ensure_agent_session(inst, title: str):
         return live, None
     if _is_paused(inst):
         return name, PAUSED_REFUSED
+    if _input_hold.reason(title):
+        return name, MOVING_REFUSED
     if _held.is_held(title):
         return name, HELD_REFUSED
     if _waiting_turn(inst, title):
@@ -820,8 +829,9 @@ def _send_escape_to_agent(name: str) -> bool:
     Used by the queue drain to dismiss a lingering usage-limit menu the CLI
     leaves on screen after the window reopens — pressing Esc drops back to a
     normal prompt so the next queued message lands instead of selecting a menu
-    entry. Returns False if the session is gone or tmux errored."""
-    if not name:
+    entry. Returns False if the session is gone or tmux errored, or while it
+    moves between devices (core.input_hold)."""
+    if not name or _input_hold.reason(name):
         return False
     exists = (
         _proc.run_capped(

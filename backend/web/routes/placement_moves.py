@@ -229,6 +229,9 @@ async def post_handoff(title: str, request: Request) -> JSONResponse:
     device = str(body.get("device") or "").strip()
     reason = str(body.get("reason") or "")[:300]
     note = str(body.get("note") or "")[:1500]
+    # The person saw what couldn't be checked (409 "unchecked") and said
+    # move anyway.
+    unchecked_ok = body.get("unchecked_ok") is True
     srv = _server()
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
@@ -283,15 +286,25 @@ async def post_handoff(title: str, request: Request) -> JSONResponse:
         await asyncio.sleep(0.5)
     if body.get("wait"):
         res = await _handoff.move(
-            title, device, reason=reason, note=note, last_reply=_last_reply
+            title,
+            device,
+            reason=reason,
+            note=note,
+            last_reply=_last_reply,
+            unchecked_ok=unchecked_ok,
         )
         code = {"done": 200, "refused": 409}.get(res.get("state"), 502)
         return JSONResponse(res, status_code=code)
     try:
-        _handoff.checks(title)
+        _handoff.checks(title, unchecked_ok=unchecked_ok)
     except _handoff.Refusal as r:
         return JSONResponse(r.body(), status_code=r.status)
     started = _handoff.start_background(
-        title, device, reason=reason, note=note, last_reply=_last_reply
+        title,
+        device,
+        reason=reason,
+        note=note,
+        last_reply=_last_reply,
+        unchecked_ok=unchecked_ok,
     )
     return JSONResponse(started, status_code=202)

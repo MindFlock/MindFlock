@@ -254,6 +254,8 @@ class _World:
         monkeypatch.setattr(
             Hd, "_row", lambda t: {"title": t, "activity": "idle", "status": "ready"}
         )
+        # No fence of its own (the real check: TestFailsClosed).
+        monkeypatch.setattr(Hd, "_fenced", lambda inst, t: False)
         # Nothing typed and left unsent in its prompt box.
         self.draft = False
         monkeypatch.setattr(Hd, "_draft_in_box", lambda inst, t: self.draft)
@@ -477,7 +479,7 @@ class TestMove:
         monkeypatch.setattr(type(prov), "input_draft", lambda self, s: s == "SCREEN")
         assert Hd._draft_in_box(inst, "x") is True
         monkeypatch.setattr(D, "_capture", lambda t: None)
-        assert Hd._draft_in_box(inst, "x") is False
+        assert Hd._draft_in_box(inst, "x") is None  # no screen: can't tell
 
     def test_a_moved_sources_queue_is_left_as_it_was(self, tmp_path, monkeypatch):
         """N7: reopened from Recently closed, its queue works as before."""
@@ -520,7 +522,7 @@ class TestMove:
 
         async def post_json(dev, path, body, timeout=0):
             posted.append(path)
-            return 200, {"ok": True, "title": "build", "queued": ["BRIEF", "also lint"]}
+            return 200, {"ok": True, "title": "build", "queued": ["also lint"]}
 
         monkeypatch.setattr(R, "post_json", post_json)
         srv = SimpleNamespace(
@@ -529,7 +531,7 @@ class TestMove:
         monkeypatch.setattr(Hd, "_srv", lambda: srv)
         got = asyncio.run(
             Hd._rollback_remote(
-                {"key": "rig"}, "", hid="abc123def456", keep_into="build", brief="BRIEF"
+                {"key": "rig"}, "", hid="abc123def456", keep_into="build"
             )
         )
         assert got == ""
@@ -785,7 +787,7 @@ class TestReceiving:
         from backend.session.tmux import tmux
 
         assert IH.reason("moved") and IH.reason(tmux.to_mindflock_tmux_name("moved"))
-        Hd._received(self.HID, state="applied", tree="t")
+        Hd._received(self.HID, state="applied", tree="t", verified=True)
         assert Hd.release(self.HID)["ok"]
         assert not IH.reason("moved") and Hd.received(self.HID) is None
 
@@ -800,17 +802,134 @@ class TestReceiving:
         assert IH.reason("moved")
 
     def test_an_unreleased_handoff_expires_into_a_parked_brief(self, here, monkeypatch):
-        """N3: never released (the sender died, the release got lost): the
-        hold ends after RECEIVED_TTL, checked on read — the brief stays
-        parked in its queue for a person."""
+        """N3 / L2 / L4: never released (the sender died, the release got
+        lost): after RECEIVED_TTL, checked on read, the brief is PARKED while
+        the input is still held, then the hold ends; a To-do says plainly the
+        original may still run on the sender; the record stays (expired) so
+        that sender can still release or abort it."""
+        from backend.web.addons.todo import store as todos
         from backend.web.core import input_hold as IH
 
+        Hd._received(self.HID, **{"from": "laptop"})
+        seen_held = []
+        here.srv._prompt_queue.set_flags = lambda t, **k: (
+            seen_held.append(bool(IH._HELD.get(t))),
+            here.flags.append((t, k)),
+        )
         with Hd._LOCK:
             Hd._RECEIVED[self.HID]["armed_at"] = time.time() - Hd.RECEIVED_TTL - 1
         assert IH.reason("moved") == ""
-        assert ("moved", {"held": True}) in here.flags
-        assert Hd.received(self.HID) is None
+        assert ("moved", {"held": True, "enabled": False}) in here.flags
+        assert seen_held == [True]  # parked BEFORE the hold went
+        assert Hd.received(self.HID)["state"] == "expired"
         assert any(r["kind"] == "move.expired" for r in L.rows())
+        todo = [i for i in todos.list_items() if i.get("session") == "moved"]
+        assert todo and "the original may still be running on laptop" in todo[0]["text"]
+        # The sender comes back (it had closed its own): release unparks it.
+        with Hd._LOCK:
+            Hd._RECEIVED[self.HID]["verified"] = True
+        assert Hd.release(self.HID)["ok"]
+        assert here.flags[-1] == ("moved", {"held": False, "enabled": True})
+        assert not [
+            i
+            for i in todos.list_items()
+            if i.get("session") == "moved" and not i.get("done")
+        ]
+
+    def test_a_sender_back_after_expiry_can_still_abort(self, here):
+        """L2: the sender was offline past the TTL, restarts, finds its
+        source alive and rolls back: the expired copy is still known by id,
+        so it is aborted (and closed) — and the To-do with it."""
+        from backend.web.addons.todo import store as todos
+        from backend.web.core import input_hold as IH
+
+        Hd._received(self.HID, **{"from": "laptop"})
+        with Hd._LOCK:
+            Hd._RECEIVED[self.HID]["armed_at"] = time.time() - Hd.RECEIVED_TTL - 1
+        assert IH.reason("moved") == ""  # expired: parked, hold off
+        got = Hd.abort(self.HID)
+        assert got["ok"] and not got.get("gone") and got["title"] == "moved"
+        Hd.forget_received("moved")  # the route closes the copy, then this
+        assert Hd.received(self.HID) is None
+        assert not [
+            i
+            for i in todos.list_items()
+            if i.get("session") == "moved" and not i.get("done")
+        ]
+
+    def test_an_expired_copy_renamed_here_keeps_its_record(self, here):
+        """Rename: an expired copy may be renamed (it is no longer held); its
+        record and To-do follow it, so the sender's release reaches it."""
+        from backend.web.addons.todo import store as todos
+        from backend.web.core import input_hold as IH
+        from backend.web.core import rename as RN
+
+        Hd._received(self.HID, **{"from": "laptop"})
+        with Hd._LOCK:
+            Hd._RECEIVED[self.HID]["armed_at"] = time.time() - Hd.RECEIVED_TTL - 1
+        IH.reason("moved")  # the sweep: expired
+        assert "placement_received.json" in RN.registered_files()
+        here.srv.ENGINE.instances["renamed"] = here.srv.ENGINE.instances.pop("moved")
+        RN._rename_stores("moved", "renamed")
+        assert Hd.received(self.HID)["title"] == "renamed"
+        open_ = [i for i in todos.list_items() if not i.get("done")]
+        assert [i["session"] for i in open_ if "laptop" in i["text"]] == ["renamed"]
+
+    def test_the_hold_survives_a_restart_of_this_device(self, here, monkeypatch):
+        """L1: the record is on disk; a restart (memory gone) holds the
+        copy again before anything can type, and binds it to its session."""
+        import json
+
+        from backend.web.core import input_hold as IH
+
+        Hd._received(self.HID, state="applied", tree="t", verified=True)
+        assert json.load(open(Hd.received_path()))[self.HID]["title"] == "moved"
+        # The restart: every in-memory trace is gone.
+        with Hd._LOCK:
+            Hd._RECEIVED.clear()
+            Hd._RECEIVED_INST.clear()
+            Hd._RECEIVED_LOADED = False
+        IH._reset_for_tests()
+        assert IH.reason("moved")  # held again, from the file
+        assert Hd.status_of(self.HID)["state"] in ("ok", "pending")
+        assert Hd.release(self.HID)["ok"]  # its sender can still release it
+        assert not IH.reason("moved")
+
+    def test_a_copy_that_was_never_saved_is_closed_after_a_restart(
+        self, here, monkeypatch
+    ):
+        """L1 (4g): this device restarted before the copy was saved, so no
+        session came back — but its agent may still run in tmux. It ends;
+        the original stays with the sender (which waits, then rolls back)."""
+        from backend.web.core import input_hold as IH
+
+        killed, removed = [], []
+        here.srv._kill_agent_session = lambda t: killed.append(t)
+        here.srv._kill_named_session = lambda n: killed.append(n)
+        here.srv._shell_tmux_name = lambda t: "shell_" + t
+        here.srv._prompt_queue.remove_item = lambda t, i: removed.append((t, i))
+        Hd.note_brief("moved", "BRIEF")
+        with Hd._LOCK:
+            Hd._RECEIVED.clear()
+            Hd._RECEIVED_INST.clear()
+            Hd._RECEIVED_LOADED = False
+        IH._reset_for_tests()
+        here.srv.ENGINE.instances.pop("moved")
+        assert IH.reason("moved") == ""
+        assert killed == ["moved", "shell_moved"] and removed == [("moved", "1")]
+        assert Hd.received(self.HID) is None
+        assert any(r["kind"] == "move.orphan_closed" for r in L.rows())
+
+    def test_release_unparks_only_what_the_move_parked(self, here):
+        """A worker order that parked the brief keeps it parked."""
+        Hd.note_brief("moved", "BRIEF", order_held=True)
+        Hd._received(self.HID, state="applied", tree="t", verified=True)
+        here.flags.clear()
+        assert Hd.release(self.HID)["ok"] and here.flags == []
+
+    def test_a_failed_tree_is_never_released(self, here):
+        Hd._received(self.HID, state="failed", tree="other", verified=False)
+        assert not Hd.release(self.HID)["ok"]
 
     def test_a_create_that_failed_after_arming_leaves_nothing(self, here):
         """N8: the armed session is not the one under that title (the create
@@ -823,10 +942,22 @@ class TestReceiving:
         assert IH.reason("moved") == ""
 
     def test_abort_reads_the_queue_but_holds_until_closed(self, here):
+        """L5: the brief is tagged by its queue item's id: it never comes
+        back to the sender as a person's prompt, whatever its text became."""
         from backend.web.core import input_hold as IH
 
+        here.srv._prompt_queue.list_queue = lambda t: [
+            {"id": "1", "text": "BRIEF"},
+            {"id": "2", "text": "typed on the phone"},
+        ]
+        Hd.note_brief("moved", "BRIEF")
+        assert Hd.received(self.HID)["brief_ids"] == ["1"]
+        here.srv._prompt_queue.list_queue = lambda t: [
+            {"id": "1", "text": "BRIEF\n\n(sent from laptop)"},  # a footer here
+            {"id": "2", "text": "typed on the phone"},
+        ]
         got = Hd.abort(self.HID)
-        assert got["queued"] == ["BRIEF"] and got["title"] == "moved"
+        assert got["queued"] == ["typed on the phone"] and got["title"] == "moved"
         assert IH.reason("moved")  # still held: the route closes it first
         Hd.forget_received("moved")
         assert not IH.reason("moved")
@@ -873,6 +1004,257 @@ class TestInputPaths:
         monkeypatch.setattr(QD, "_typing_held", lambda i, t: False)
         QD._drain_one_queue("moving-one")
         assert [i["text"] for i in PQ.list_queue("moving-one")] == ["later"]
+
+
+class TestRelaunchAndHelpers:
+    """L7: no relaunch, Escape, shell keys or autopilot step while held."""
+
+    @pytest.fixture
+    def held(self):
+        from backend.web.core import input_hold as IH
+
+        IH.hold("moving-one", "being moved to rig")
+        yield
+        IH.release("moving-one")
+
+    def test_no_agent_is_relaunched_while_it_moves(self, held, monkeypatch):
+        from backend.web import server
+        from backend.web.core import agent_sessions as AS
+
+        monkeypatch.setattr(server, "_live_session_name", lambda n: None)
+        inst = SimpleNamespace(
+            Title="moving-one",
+            GetWorktreePath=lambda: (_ for _ in ()).throw(
+                AssertionError("went on to relaunch it")
+            ),
+        )
+        monkeypatch.setattr(AS, "_is_paused", lambda i: False)
+        name, err = AS._ensure_agent_session(inst, "moving-one")
+        assert err == AS.MOVING_REFUSED
+
+    def test_a_live_agent_is_still_attached(self, held, monkeypatch):
+        from backend.web import server
+        from backend.web.core import agent_sessions as AS
+
+        monkeypatch.setattr(server, "_live_session_name", lambda n: n)
+        name, err = AS._ensure_agent_session(SimpleNamespace(), "moving-one")
+        assert err is None
+
+    def test_the_terminals_drop_keys_and_say_why(self, held, monkeypatch):
+        """Both terminals (the agent's and its shell's ``_gate``) drop a key
+        with this notice; a held agent's socket closes 4410 "being moved"."""
+        import inspect
+        import json
+
+        from fastapi.testclient import TestClient
+        from starlette.websockets import WebSocketDisconnect
+
+        from backend.web import server
+        from backend.web.core import agent_sessions as AS
+
+        assert server._moving_notice("moving-one") == (
+            "moving-one is being moved to rig — type once the move is done"
+        )
+        assert server._moving_notice("not-moving") == ""
+        src = inspect.getsource(server.shell_ws) + inspect.getsource(server.terminal_ws)
+        assert src.count("_moving_notice(title)") == 2
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        inst = SimpleNamespace(Title="moving-one", Program="claude", Path="/x")
+        monkeypatch.setattr(server.ENGINE, "instances", {"moving-one": inst})
+        monkeypatch.setattr(
+            server,
+            "ensure_terminal_session",
+            lambda inst, title: ("mindflock_moving-one", AS.MOVING_REFUSED),
+        )
+        with TestClient(server.app).websocket_connect(
+            "/api/instances/moving-one/terminal"
+        ) as ws:
+            assert json.loads(ws.receive_text())["message"] == AS.MOVING_REFUSED
+            with pytest.raises(WebSocketDisconnect) as ei:
+                ws.receive_text()
+        assert ei.value.code == 4410 and ei.value.reason == "being moved"
+
+    def test_no_escape_into_it(self, held, monkeypatch):
+        from backend.session.tmux import tmux
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import proc
+
+        monkeypatch.setattr(
+            proc,
+            "run_capped",
+            lambda *a, **k: (_ for _ in ()).throw(AssertionError("typed Escape")),
+        )
+        name = tmux.to_mindflock_tmux_name("moving-one")
+        assert AS._send_escape_to_agent(name) is False
+
+    def test_autopilot_waits_for_the_move(self, held, monkeypatch):
+        from backend.web.core import autopilot_driver as AP
+
+        monkeypatch.setattr(
+            AP,
+            "_autopilot_observe",
+            lambda t: (_ for _ in ()).throw(AssertionError("autopilot acted")),
+        )
+        asyncio.run(AP._autopilot_step("moving-one"))
+
+
+class TestFailsClosed:
+    """L6: a fence or a prompt box that can't be read never lets it move by
+    itself, and a person is asked first."""
+
+    def test_the_fence_is_read_from_every_store(self, tmp_path, monkeypatch):
+        from backend.config import red_zones as rz
+        from backend.web.core import autopilot_driver as AP
+        from backend.web.core import worker_order as WO
+
+        inst = SimpleNamespace(
+            Started=lambda: True, GetWorktreePath=lambda: str(tmp_path), Parent=""
+        )
+        monkeypatch.setattr(AP, "_run_member", lambda t: None)
+        monkeypatch.setattr(rz, "session_fences", lambda wt: {})
+        assert Hd._fenced(inst, "w") is False
+        key = rz._session_key("mindflock_w")
+        monkeypatch.setattr(rz, "session_fences", lambda wt: {key: {}})
+        assert Hd._fenced(inst, "w") is True  # written by worker order / team run
+        monkeypatch.setattr(rz, "session_fences", lambda wt: {})
+        inst.Parent = "lead"
+        monkeypatch.setattr(WO, "load", lambda: {})
+        monkeypatch.setattr(WO, "parent_rec", lambda d, p, c: {"workers": {}})
+        monkeypatch.setattr(
+            WO, "worker_rec", lambda rec, t: {"fence": {"only": ["src/"]}}
+        )
+        assert Hd._fenced(inst, "w") is True  # kept for a folder not made yet
+        monkeypatch.setattr(WO, "worker_rec", lambda rec, t: None)
+        monkeypatch.setattr(AP, "_run_member", lambda t: {"id": "r1"})
+        assert Hd._fenced(inst, "w") is True  # its team run fences it
+
+        def boom(wt):
+            raise OSError("unreadable")
+
+        monkeypatch.setattr(rz, "session_fences", boom)
+        assert Hd._fenced(inst, "w") is None
+
+    def test_a_box_that_cant_be_read_is_unknown(self, monkeypatch):
+        from backend import providers
+        from backend.web.core import draft as D
+
+        monkeypatch.setattr(D, "_capture", lambda t: "SCREEN")
+        # A CLI whose box can't be read (the base provider's answer).
+        assert Hd._draft_in_box(SimpleNamespace(Program="no-such-cli"), "x") is None
+        prov = providers.resolve("claude")
+        monkeypatch.setattr(type(prov), "input_draft", lambda self, s: None)
+        assert Hd._draft_in_box(SimpleNamespace(Program="claude"), "x") is None
+
+    @pytest.mark.parametrize("what", ["fence", "box"])
+    def test_auto_never_moves_and_a_person_is_asked(self, tmp_path, monkeypatch, what):
+        w = _World(tmp_path, monkeypatch)
+        if what == "fence":
+            monkeypatch.setattr(Hd, "_fenced", lambda inst, t: None)
+        else:
+            monkeypatch.setattr(Hd, "_draft_in_box", lambda inst, t: None)
+        with pytest.raises(Hd.Refusal) as auto:
+            Hd.checks("build", auto=True)
+        assert auto.value.code == "unchecked" and not auto.value.extra.get("ask")
+        with pytest.raises(Hd.Refusal) as ask:
+            Hd.checks("build")
+        assert ask.value.code == "unchecked" and ask.value.extra.get("ask")
+        assert "Move it anyway?" in ask.value.message
+        Hd.checks("build", unchecked_ok=True)  # the person said move anyway
+        res = w.move(unchecked_ok=True)
+        assert res["state"] == "done", res
+
+    def test_an_unreadable_box_at_the_close_keeps_it_here(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch)
+        calls = []
+
+        def box(inst, t):
+            calls.append(1)
+            return False if len(calls) == 1 else None
+
+        monkeypatch.setattr(Hd, "_draft_in_box", box)
+        res = w.move()
+        assert res["state"] == "rolled_back" and "could not be read" in res["error"]
+
+
+class TestSenderSurvives:
+    def test_gone_is_never_taken_for_closed(self, monkeypatch):
+        """L1/L2: the device has no record of the move ("gone": it forgot it,
+        or it expired) — the copy is closed by NAME, never assumed closed."""
+        from backend.web.core import remote as R
+
+        posted = []
+
+        async def post_json(dev, path, body, timeout=0):
+            posted.append(path)
+            if path.endswith("/abort"):
+                return 200, {"ok": True, "gone": True}
+            return 200, {"ok": True}
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        got = asyncio.run(
+            Hd._rollback_remote({"key": "rig"}, "build", hid="abc123def456")
+        )
+        assert got == ""
+        assert posted == [
+            "/api/placement/handoff/abc123def456/abort",
+            "/api/instances/build/close",
+        ]
+
+    def test_the_proof_rides_out_a_device_restart(self, monkeypatch):
+        """L1: a device restarting mid-move stops answering for a while; the
+        sender waits (its record survives) instead of rolling back at once."""
+        from backend.web.core import remote as R
+
+        answers = [(0, None)] * 12 + [(200, {"state": "ok", "tree": "t"})]
+
+        async def get_json(dev, path, timeout=0):
+            return answers.pop(0)
+
+        monkeypatch.setattr(R, "get_json", get_json)
+        monkeypatch.setattr(Hd, "VERIFY_POLL", 0.0)
+        got = asyncio.run(Hd._wait_verified({"key": "rig"}, "abc123def456"))
+        assert got["state"] == "ok"
+
+    def test_a_copy_lost_to_a_restart_fails_after_the_wait(self, monkeypatch):
+        """4g: the device came back without the copy (404): not an instant
+        failure — the same wait as silence — then a plain error."""
+        from backend.web.core import remote as R
+
+        async def get_json(dev, path, timeout=0):
+            return 404, {"error": "no such handoff"}
+
+        monkeypatch.setattr(R, "get_json", get_json)
+        monkeypatch.setattr(Hd, "VERIFY_POLL", 0.0)
+        monkeypatch.setattr(Hd, "VERIFY_SILENCE_S", 0.05)
+        got = asyncio.run(Hd._wait_verified({"key": "rig"}, "abc123def456"))
+        assert got == {"state": "failed", "error": "rig lost the copy (it restarted)"}
+
+    def test_a_cancelled_resolve_keeps_the_record(self, tmp_path, monkeypatch):
+        """L3: a shutdown that cancels the resolve of a cancelled move keeps
+        it written down for the next start."""
+        import json
+
+        async def never(m):
+            await asyncio.sleep(3600)
+
+        monkeypatch.setattr(Hd, "_resolve_one", never)
+        rec = {"title": "build", "id": "abc", "device": "rig", "creating": True}
+        with Hd._LOCK:
+            Hd._load_pending()["build"] = rec
+            Hd._persist()
+
+        async def go():
+            Hd._spawn_resolve(rec)
+            await asyncio.sleep(0.05)
+            for t in asyncio.all_tasks():
+                if t is not asyncio.current_task():
+                    t.cancel()
+            await asyncio.sleep(0.05)
+
+        asyncio.run(go())
+        assert "build" in json.load(open(Hd.moves_path()))
+        assert "build" in Hd._pending()
 
 
 class TestRoutes:
@@ -924,6 +1306,26 @@ class TestRoutes:
             assert [i["text"] for i in PQ.list_queue(inst.Title)] == ["hi"]
             res = RN.rename_session(server, inst.Title, inst.Title + "-2")
             assert res.status == 409 and res.body.get("moving")
+            # L7: nothing stops, relaunches, closes or sends it away meanwhile.
+            for verb, path, body in (
+                ("post", "pause", None),
+                ("post", "resume", {}),
+                ("post", "revive", {}),
+                ("post", "revive-send", {"text": "x"}),
+                ("post", "sleep", None),
+                ("post", "profile", {"profile_id": "work"}),
+                ("post", "close", None),
+                ("post", "send-to-device", {"device": "rig"}),
+                ("post", "move-to-repo", {"repo_path": "/x"}),
+                ("delete", "", None),
+            ):
+                url = "/api/instances/%s" % inst.Title + ("/" + path if path else "")
+                r = (
+                    c.delete(url)
+                    if verb == "delete"
+                    else c.post(url, json=body) if body is not None else c.post(url)
+                )
+                assert r.status_code == 409 and r.json().get("moving"), (path, r.text)
         finally:
             IH.release(inst.Title)
 
@@ -931,7 +1333,14 @@ class TestRoutes:
         from backend.web.core import remote, remote_origin
 
         c, inst = client
-        Hd._received("abc123def457", title="moved", state="applied", tree="t", want="t")
+        Hd._received(
+            "abc123def457",
+            title="moved",
+            state="applied",
+            tree="t",
+            want="t",
+            verified=True,
+        )
         Hd._RECEIVED_INST["abc123def457"] = inst
         monkeypatch.setattr(remote, "from_remote", lambda request: True)
         monkeypatch.setattr(
@@ -949,7 +1358,14 @@ class TestRoutes:
         from backend.web.core import remote, remote_origin
 
         c, inst = client
-        Hd._received("abc123def456", title="moved", state="applied", tree="t", want="t")
+        Hd._received(
+            "abc123def456",
+            title="moved",
+            state="applied",
+            tree="t",
+            want="t",
+            verified=True,
+        )
         Hd._RECEIVED_INST["abc123def456"] = inst
         monkeypatch.setattr(remote, "from_remote", lambda request: True)
         monkeypatch.setattr(
@@ -992,7 +1408,7 @@ class TestRoutes:
             lambda request: {"device": "laptop", "verified": True},
         )
         started = []
-        monkeypatch.setattr(Hd, "checks", lambda title, auto=False: (inst, {}))
+        monkeypatch.setattr(Hd, "checks", lambda title, **kw: (inst, {}))
         monkeypatch.setattr(
             Hd,
             "start_background",

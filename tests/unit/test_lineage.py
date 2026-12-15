@@ -1427,11 +1427,24 @@ def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
     the sender's release."""
     from backend.web.core import input_hold as IH
 
-    queued = []
+    from backend.web.core import placement_handoff as Hd
+
+    queued, calls = [], []
     monkeypatch.setattr(
-        server._prompt_queue, "enqueue", lambda t, p: queued.append((t, p))
+        server._prompt_queue,
+        "enqueue",
+        lambda t, p: (queued.append((t, p)), calls.append("enqueue")),
     )
-    monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
+    monkeypatch.setattr(
+        server._prompt_queue,
+        "set_flags",
+        lambda t, **k: calls.append(("flags", k)),
+    )
+    monkeypatch.setattr(
+        server._prompt_queue,
+        "list_queue",
+        lambda t: [{"id": "q1", "text": p} for (_t, p) in queued],
+    )
     monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
     r = create.post(
         title="h",
@@ -1449,6 +1462,10 @@ def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
     assert queued == [("h", "You are continuing build.")]
     assert server.ENGINE.instances["h"].Prompt == ""  # never seeded
     assert IH.reason("h")  # held from the create on
+    # L1: PARKED before it is queued — a restart that outlives the hold
+    # still starts nothing — and tagged as this move's brief (L5).
+    assert calls[:2] == [("flags", {"held": True, "enabled": False}), "enqueue"]
+    assert Hd.received("abc123def456")["brief_ids"] == ["q1"]
 
 
 def test_a_handoff_is_never_queued_on_the_receiving_side(create, monkeypatch):

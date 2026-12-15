@@ -770,19 +770,24 @@ async def _create(
                 order["agent_deferred"] = True
     # A session handed over from another device: its agent launches (so the
     # sender can see it is up) but its brief is NEVER seeded — it waits in
-    # the queue, which the input hold keeps from draining until the sender
-    # has closed its copy and releases it (core.placement_handoff.release):
-    # two agents never work on one branch at once. Already parked ("held" by
-    # its worker order): it is in the queue, not seeded, held all the same.
-    if payload.get("handoff") is not None and prompt and prompt_delivery != "held":
-        try:
-            inst.Prompt = ""
-            srv._prompt_queue.enqueue(title, prompt)
-            srv._prompt_queue.set_flags(title, enabled=True, held=False)
-            prompt_delivery = "held_for_handoff"
-        except Exception as err:  # noqa: BLE001 — refuse rather than seed it
-            from backend.web.core import placement_handoff as _handoff
+    # its queue, PARKED (held, drain off: a restart of this device that
+    # outlives the input hold still starts nothing), and only the sender's
+    # release for this move unparks it (core.placement_handoff.release): two
+    # agents never work on one branch at once. Already parked ("held" by its
+    # worker order): it is in the queue, not seeded; the order unparks it.
+    if payload.get("handoff") is not None and prompt:
+        from backend.web.core import placement_handoff as _handoff
 
+        try:
+            if prompt_delivery == "held":
+                _handoff.note_brief(title, prompt, order_held=True)
+            else:
+                inst.Prompt = ""
+                srv._prompt_queue.set_flags(title, held=True, enabled=False)
+                srv._prompt_queue.enqueue(title, prompt)
+                _handoff.note_brief(title, prompt)
+                prompt_delivery = "held_for_handoff"
+        except Exception as err:  # noqa: BLE001 — refuse rather than seed it
             with srv.ENGINE.lock:
                 if srv.ENGINE.instances.get(title) is inst:
                     srv.ENGINE.instances.pop(title, None)

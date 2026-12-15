@@ -27,6 +27,10 @@ _LOCK = threading.Lock()
 #: key (a title or its tmux session name) → (title, why)
 _HELD: Dict[str, Tuple[str, str]] = {}
 _SWEEPERS: List[Callable[[], None]] = []
+#: Run once, before the first read: they re-hold what a restart left held
+#: (core.placement_handoff's persisted receive records).
+_LOADERS: List[Callable[[], None]] = []
+_LOADED = False
 
 
 def _tmux_name(title: str) -> str:
@@ -43,6 +47,36 @@ def add_sweeper(fn: Callable[[], None]) -> None:
     with _LOCK:
         if fn not in _SWEEPERS:
             _SWEEPERS.append(fn)
+
+
+def add_loader(fn: Callable[[], None]) -> None:
+    """``fn()`` runs once, before the first read (or now, when reads have
+    begun): it re-holds what was held before a restart."""
+    with _LOCK:
+        if fn in _LOADERS:
+            return
+        _LOADERS.append(fn)
+        late = _LOADED
+    if late:
+        _run(fn)
+
+
+def _run(fn: Callable[[], None]) -> None:
+    try:
+        fn()
+    except Exception:  # noqa: BLE001 — a loader never blocks input checks
+        pass
+
+
+def _load_once() -> None:
+    global _LOADED
+    with _LOCK:
+        if _LOADED:
+            return
+        _LOADED = True
+        loaders = list(_LOADERS)
+    for fn in loaders:
+        _run(fn)
 
 
 def hold(title: str, why: str) -> None:
@@ -64,6 +98,7 @@ def reason(key: str) -> str:
     or "" when it may."""
     if not key:
         return ""
+    _load_once()
     with _LOCK:
         if not _HELD:
             return ""
@@ -84,5 +119,7 @@ def held_titles() -> List[str]:
 
 
 def _reset_for_tests() -> None:
+    global _LOADED
     with _LOCK:
         _HELD.clear()
+        _LOADED = False
