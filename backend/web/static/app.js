@@ -11714,6 +11714,7 @@ function partialMatchKey(a, b) {
 	if (a === b) return true;
 	if (typeof a !== typeof b) return false;
 	if (a && b && typeof a === "object" && typeof b === "object") {
+		if (Array.isArray(a) !== Array.isArray(b)) return false;
 		if (Array.isArray(a) && Array.isArray(b)) {
 			if (b.length > a.length) return false;
 			for (let i = 0; i < b.length; i++) if (!partialMatchKey(a[i], b[i])) return false;
@@ -11788,13 +11789,10 @@ function replaceData(prevData, data, options) {
 	else if (options.structuralSharing !== false) return replaceEqualDeep(prevData, data);
 	return data;
 }
-function addToEnd(items, item, max = 0) {
-	const newItems = [...items, item];
-	return max && newItems.length > max ? newItems.slice(-max) : newItems;
-}
-function addToStart(items, item, max = 0) {
-	const newItems = [item, ...items];
-	return max && newItems.length > max ? newItems.slice(0, max) : newItems;
+function addToArray(items, item, max, prepend) {
+	const newItems = prepend ? [item, ...items] : [...items, item];
+	if (max && newItems.length > max) return prepend ? newItems.slice(0, max) : newItems.slice(-max);
+	return newItems;
 }
 var skipToken = Symbol();
 function ensureQueryFn(options, fetchOptions) {
@@ -11867,10 +11865,9 @@ function infiniteQueryBehavior(pages) {
 				const queryFnContext = createQueryFnContext();
 				const page = await queryFn(queryFnContext);
 				const { maxPages } = context.options;
-				const addTo = previous ? addToStart : addToEnd;
 				return {
-					pages: addTo(data.pages, page, maxPages),
-					pageParams: addTo(data.pageParams, param, maxPages)
+					pages: addToArray(data.pages, page, maxPages, previous),
+					pageParams: addToArray(data.pageParams, param, maxPages, previous)
 				};
 			};
 			if (direction && oldPages.length) {
@@ -12233,8 +12230,8 @@ var Query = class extends Removable {
 		return promise ? promise.then(noop$1).catch(noop$1) : Promise.resolve();
 	}
 	destroy() {
-		super.destroy();
 		this.cancel({ silent: true });
+		super.destroy();
 	}
 	get resetState() {
 		return this.#initialState;
@@ -12296,7 +12293,7 @@ var Query = class extends Removable {
 					if (this.#abortSignalConsumed || this.state.fetchStatus === "paused" && this.state.status === "pending") this.#retryer.cancel({ revert: true });
 					else this.#retryer.cancelRetry();
 				}
-				this.scheduleGc();
+				this.#scheduleGcIfCached();
 			}
 			this.#cache.notify({
 				type: "observerRemoved",
@@ -12433,12 +12430,15 @@ var Query = class extends Removable {
 					this.#retryer = void 0;
 					this.#fetchPromise = void 0;
 				}
-				this.scheduleGc();
+				this.#scheduleGcIfCached();
 			}
 		})();
 		this.#fetchPromise = fetchPromise;
 		retryer.start();
 		return fetchPromise;
+	}
+	#scheduleGcIfCached() {
+		if (this.#cache.get(this.queryHash) === this) this.scheduleGc();
 	}
 	#dispatch(action) {
 		const reducer = (state) => {
@@ -12558,10 +12558,10 @@ var QueryObserver = class extends Subscribable {
 	#currentQuery = void 0;
 	#currentQueryInitialState = void 0;
 	#currentResult = void 0;
-	#currentResultState;
 	#currentResultOptions;
 	#selectError;
 	#selectFn;
+	#selectInput;
 	#selectResult;
 	#lastQueryWithDefinedData;
 	#staleTimeoutId;
@@ -12626,8 +12626,7 @@ var QueryObserver = class extends Subscribable {
 		const result = this.createResult(query, options);
 		if (!shallowEqualObjects(this.getCurrentResult(), result)) {
 			this.#currentResult = result;
-			this.#currentResultOptions = this.options;
-			this.#currentResultState = this.#currentQuery.state;
+			this.#currentResultOptions = options;
 		}
 		return result;
 	}
@@ -12730,7 +12729,6 @@ var QueryObserver = class extends Subscribable {
 		const prevQuery = this.#currentQuery;
 		const prevOptions = this.options;
 		const prevResult = this.#currentResult;
-		const prevResultState = this.#currentResultState;
 		const prevResultOptions = this.#currentResultOptions;
 		const queryInitialState = query !== prevQuery ? query.state : this.#currentQueryInitialState;
 		const { state } = query;
@@ -12752,20 +12750,22 @@ var QueryObserver = class extends Subscribable {
 		let skipSelect = false;
 		if (options.placeholderData !== void 0 && data === void 0 && status === "pending") {
 			let placeholderData;
-			if (prevResult?.isPlaceholderData && options.placeholderData === prevResultOptions?.placeholderData) {
+			const isMemoizedPlaceholder = prevResult?.isPlaceholderData && options.placeholderData === prevResultOptions?.placeholderData;
+			if (isMemoizedPlaceholder) {
 				placeholderData = prevResult.data;
 				skipSelect = true;
 			} else placeholderData = typeof options.placeholderData === "function" ? options.placeholderData(this.#lastQueryWithDefinedData?.state.data, this.#lastQueryWithDefinedData) : options.placeholderData;
-			if (placeholderData !== void 0) {
+			if (isMemoizedPlaceholder || placeholderData !== void 0) {
 				status = "success";
-				data = replaceData(prevResult?.data, placeholderData, options);
+				data = replaceData(options.select && !skipSelect ? this.#selectInput : prevResult?.data, placeholderData, options);
 				isPlaceholderData = true;
 			}
 		}
 		if (options.select && data !== void 0 && !skipSelect) {
-			if (prevResult && data === prevResultState?.data && options.select === this.#selectFn) data = this.#selectResult;
+			if (data === this.#selectInput && options.select === this.#selectFn) data = this.#selectResult;
 			else try {
 				this.#selectFn = options.select;
+				this.#selectInput = data;
 				data = options.select(data);
 				data = replaceData(prevResult?.data, data, options);
 				this.#selectResult = data;
@@ -12773,7 +12773,10 @@ var QueryObserver = class extends Subscribable {
 			} catch (selectError) {
 				this.#selectError = selectError;
 			}
-		} else if (data === void 0) this.#selectError = null;
+		} else if (data === void 0) {
+			this.#selectInput = void 0;
+			this.#selectError = null;
+		}
 		if (this.#selectError) {
 			error = this.#selectError;
 			data = this.#selectResult;
@@ -12817,9 +12820,8 @@ var QueryObserver = class extends Subscribable {
 	updateResult() {
 		const prevResult = this.#currentResult;
 		const nextResult = this.createResult(this.#currentQuery, this.options);
-		this.#currentResultState = this.#currentQuery.state;
 		this.#currentResultOptions = this.options;
-		if (this.#currentResultState.data !== void 0) this.#lastQueryWithDefinedData = this.#currentQuery;
+		if (this.#currentQuery.state.data !== void 0) this.#lastQueryWithDefinedData = this.#currentQuery;
 		if (shallowEqualObjects(nextResult, prevResult)) return;
 		this.#currentResult = nextResult;
 		const shouldNotifyListeners = () => {
@@ -12914,7 +12916,7 @@ var Mutation = class extends Removable {
 	}
 	removeObserver(observer) {
 		this.#observers = this.#observers.filter((x) => x !== observer);
-		this.scheduleGc();
+		if (this.#mutationCache.has(this)) this.scheduleGc();
 		this.#mutationCache.notify({
 			type: "observerRemoved",
 			mutation: this,
@@ -13134,6 +13136,7 @@ var MutationCache = class extends Subscribable {
 	}
 	remove(mutation) {
 		if (this.#mutations.delete(mutation)) {
+			mutation.destroy();
 			const scope = scopeFor(mutation);
 			if (typeof scope === "string") {
 				const scopedMutations = this.#scopes.get(scope);
@@ -13149,6 +13152,9 @@ var MutationCache = class extends Subscribable {
 			type: "removed",
 			mutation
 		});
+	}
+	has(mutation) {
+		return this.#mutations.has(mutation);
 	}
 	canRun(mutation) {
 		const scope = scopeFor(mutation);
@@ -13167,6 +13173,7 @@ var MutationCache = class extends Subscribable {
 			const mutations = this.getAll();
 			this.#mutations.clear();
 			this.#scopes.clear();
+			mutations.forEach((mutation) => mutation.destroy());
 			mutations.forEach((mutation) => {
 				this.notify({
 					type: "removed",
