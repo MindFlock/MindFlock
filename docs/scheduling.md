@@ -311,20 +311,28 @@ it holds, CPU since the last minute, age, children, and for a shared server
 the calls in flight from the bridge's `/health`. The agents' total is shown
 beside it for comparison; agents themselves stay with fair share and the gate.
 
-**What it holds** is what stopping it would free. Swap counts: a squeezed
-process is pushed to swap, so RSS alone would read small while swap fills.
-It is RSS + swap, or PSS + swap once RSS is above 80% of the budget, so the
-shared pages of a multi-process server (Chromium, forked workers) count once.
-PSS is never above RSS, so below that it cannot change a verdict and is not
-read; it is cached per process for 5 min, and a tick spends at most 250 ms
-reading it. A shared server in one of MindFlock's scopes is judged on the
-larger of that and the scope's anonymous memory + swap (`memory.stat` `anon`
-+ `memory.swap.current`). Not `memory.current`: it counts the page cache (an
-index server that read 1.5 GB of files holds none of it), and cgroup v2 does
-not move what a process ran up before it was moved in, so a server placed at
-16 GB would read near zero. The per-process reading is the floor. Measured cost: 9 ms a
-tick (median, 20 ms at most) on a machine with 311 processes, 43 of them
-per-session MindFlock tools, even with PSS read for every one.
+**What it holds** is the memory of its own that stopping it would free, and
+that is what budgets judge. On Linux it is `RssAnon + RssShmem + VmSwap`
+from `/proc/<pid>/status`, summed over the process tree. A file the process
+maps (an index server's 1.5 GB index) is resident, but it is no memory the
+process holds: the kernel drops it under pressure and reads it back, so RSS
+would call such a server over and restart it for nothing. Swap counts: a
+squeezed process is pushed to swap, so its resident size alone would read
+small while swap fills. On macOS and Windows it is psutil's unique set size
+(`uss`, or `private`), read only once RSS is above 80% of the budget (it
+walks the process's memory; below that it can't change a verdict). Only
+where neither exists (a kernel before 4.5, no psutil) is it RSS + swap, or
+PSS + swap above 80% of the budget, so the shared pages of a multi-process
+server (Chromium, forked workers) count once; PSS is cached per process for
+5 min, and a tick spends at most 250 ms reading it. The words name the
+figure: "holding 1.6 GB of its own memory". A shared server in one of
+MindFlock's scopes is judged on the larger of that and the scope's anonymous
+memory + swap (`memory.stat` `anon` + `memory.swap.current`). Not
+`memory.current`: it counts the page cache, and cgroup v2 does not move
+what a process ran up before it was moved in, so a server placed at 16 GB
+would read near zero. The per-process reading is the floor. Measured cost:
+9 ms a tick (median, 20 ms at most) on a machine with 311 processes, 43 of
+them per-session MindFlock tools, even with PSS read for every one.
 
 **What is normal.** Each kind has a budget: the larger of a floor and a share
 of RAM, overridable in `general.self_watch_budgets_mb`; a shared server the
@@ -342,7 +350,7 @@ against the budgets on a 25 GB machine:
 | terminal view | 5 MB each | 64 MB each |
 | voice assistant | (an agent CLI, ~300 MB) | 2 GB (8%) |
 
-A component is **over** above its budget, **growing** when its RSS + swap
+A component is **over** above its budget, **growing** when what it holds
 rose at every one of six samples (ten for the server, which warms caches
 after boot) by 200 MB or a quarter in all with no call in flight, and
 **holding** when it is a shared server over half its budget with no call for
@@ -353,10 +361,14 @@ the server starts, nor for 5 minutes after a wake from sleep or a clock
 jump (a gap of 5 minutes or more between two looks; the window runs on the
 monotonic clock).
 
-* **A runaway is restarted by itself.** A runaway is a shared server once
-  seen under its allowance that has grown past it, with no call in flight,
-  and quiet on its own too: its process tree used at most 3% of a CPU at
-  each of the last 3 minutes (no background indexing). It is restarted
+* **A runaway is restarted by itself.** A runaway is a shared server that
+  was once under its allowance for half an hour of samples in a row, past
+  its first 10 minutes (small while warming up, or for a moment, says
+  nothing about the size it settles at), and has since grown past it, with
+  no call in flight, and quiet on its own too: its process tree used at most
+  3% of a CPU at each of the last 3 minutes, and no process in it started or
+  ended between them (work done in short-lived subprocesses leaves no CPU
+  time behind once they exit). It is restarted
   (`POST /restart/<name>?if_idle=1` on the bridge, which re-checks under the
   lock that admits calls), logged and said once (`system.helper_restarted`,
   "Restarted the aws shared server: it was holding 16.6 GB with nothing
@@ -365,20 +377,22 @@ monotonic clock).
   restart the bridge refuses is tried again later, waiting longer each time,
   and after 3 in a row the popover and the doctor say "Couldn't restart aws:
   <reason>".
-* **First seen over its allowance, it is asked about.** A server name with no
-  history that is over its allowance the first time it is found (the first
-  run of this feature, a server that starts lazily later, the first bridge
-  able to restart after an upgrade) is taken as settled at that size, never
-  restarted: ONE item says "aws settles at about 1.3 GB, above its 1.0 GB
-  allowance" with **Allow it** (its own budget becomes that size plus a
-  quarter), **Keep restarting it** (restarts go on, with the doubling wait)
+* **Over before it was ever seen under, it is asked about.** A server name
+  that is over its allowance before it earned "under" (the first run of
+  this feature, a server that starts lazily later, the first bridge able to
+  restart after an upgrade) is taken as settled at that size, never
+  restarted: ONE item says "aws settles at about 1.3 GB of its own memory,
+  above its 1.0 GB allowance" with **Allow it** (its own budget becomes
+  that size plus a quarter, never less than its kind's default; refused
+  when no item about it is waiting), **Keep restarting it** (restarts go on, with the doubling wait)
   and **Change the allowance** (a number, in the bell). The answer is kept.
 * **It learns a size that is normal.** Over its allowance again after an
   automatic restart, however long that took, is a grow-back. After two, or 4
   restarts in a day, it is not restarted by itself again until that same
   item is answered.
-* **Busy on its own** (CPU, no call): an item with **Restart it** / **Leave it
-  alone**, never a restart.
+* **Busy on its own** (CPU, or processes that keep starting and ending, with
+  no call): an item with **Restart it** / **Leave it alone**, never a
+  restart.
 * **A bridge too old to restart** on MindFlock's word (one that survived the
   upgrade): nothing is said or done, and nothing learned, until one that can
   runs. The popover still shows the sizes.
@@ -426,14 +440,20 @@ bridge. What the person decided, the restart history behind the doubling
 wait and the learning, and the shared servers' items live in one file
 (`~/.mindflock/self_watch.json`, written atomically under a cross-process
 lock). A lease in it lets one server act at a time, so restarts, ceilings and
-items never double; the other shows the same items. A tick decides under the
+items never double; the other shows the same items. The lease is taken only
+while there is a shared server to act on, lasts 10 minutes and is renewed
+at most every 5, and the file is written only when something in it changed:
+with no shared server a tick takes no lease, writes nothing and never asks
+systemd whether it can place a ceiling. A tick decides under the
 lock and acts outside it (the restart call and `busctl` are slow; a click on
 **Allow it** must not wait on them), re-reading the person's answer just
 before each restart. Every field is checked for its type as it is read. A
 record that can't be read is copied to `self_watch.json.corrupt` and the
 watch only measures until it can be read, or a person answers an item,
 which starts it afresh. A tick that fails is logged once per distinct error,
-and "The memory watch stopped: <reason>" shows until one succeeds.
+and "The memory watch stopped: <reason>" shows until one succeeds; so does
+a read that fails (`GET /api/self/memory`, the doctor measuring with no
+server running), which answers with the last reading instead of an error.
 
 **Who may.** Only MindFlock itself can restart a shared server: the bridge's
 `/restart` takes a control token from `endpoint.json` that no agent's MCP

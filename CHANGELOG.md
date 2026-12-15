@@ -15,9 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (its server, the shared-server bridge and each shared server by name,
   the per-session MindFlock tools, the ticket pipeline, the voice assistant,
   tmux, terminal views) is measured each minute, swap included, against a
-  budget for its kind. A shared server once seen within its budget that
-  grows far past it, with no call running and nothing going on of its own,
-  is restarted by itself (never in its first 10 minutes or just after the
+  budget for its kind: the memory each holds of its own, never the files it
+  maps. A shared server that held within its budget for half an hour and
+  then grows far past it, with no call running and nothing going on of its
+  own, is restarted by itself (never in its first 10 minutes or just after the
   computer wakes, waiting longer each time, at most 4 times a day; the next
   call brings it back) and you are told in one line. One seen big from the
   start, or that keeps growing back, is asked about once instead: **Allow
