@@ -938,6 +938,25 @@ or your own prompt as typed), else its task headline, else its newest prompt.
 It spans the row's width and may take two lines. A worker nested under its
 parent shows its purpose too: the indent says whose worker it is.
 
+**Marks beside the chip, and "+N".** Besides its state chip a row can carry
+marks: a stuck background job, checks, Verify's verdict, a red zone, a long
+command, **slowed**, a shared-folder peer, listening ports, ⧉ (in its own
+window), who else is here, ⑂ (a shared branch) and a guest's pill — drawn in
+that order, the one you must act on first. The name keeps its first 12
+characters and the state chip its whole words; marks show while they fit on
+the name's line, and the rest fold into a **+N** chip, least urgent first
+(`lib/rowMarks.ts`). Its tooltip and its menu (**Also on this session**) say
+each folded mark in words; one that did something (a job's or a long
+command's menu, Verify's checklist, ⧉) still does it from there. A mark that
+says something went wrong — failed checks, a failing verdict, a stuck job —
+never folds: it wraps under the name instead, and a **+N** holding one is red.
+Only when the state chip itself can't fit beside 12 characters does the name
+give way. Simulated people, asked to find why billing-export wouldn't push,
+went straight to its red **Checks ✗** 5 times in 20 with this rule, 3 with
+every mark in a pile, and 0 with the failure folded into **+4**; programmers
+preferred the pile 9–0 to one mark plus a cut state chip, and are split 4–5
+on this one (non-programmers 9–0 for it).
+
 **Sessions on other devices.** Sessions from another of your devices (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
 rail's rows come from two or more devices, it groups them under a small header

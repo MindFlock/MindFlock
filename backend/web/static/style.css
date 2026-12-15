@@ -29676,6 +29676,46 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 #sidebar #instance-list > .inst {
   margin-bottom: 2px;
 }
+
+/* The row's marks beside its state chip (lib/rowMarks, workspace sweep
+   2026-12-14): as many as fit on the name's line show, the rest fold into
+   "+N". The wrapper costs the row
+   nothing (its marks stay the row's own flex items); a folded mark is not
+   drawn, and its words are in the "+N" menu. */
+.inst-row > .row-marks {
+  display: contents;
+}
+.inst-row > .row-marks > [data-folded] {
+  display: none !important;
+}
+.inst .stagechip.row-more {
+  flex: none;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.inst .stagechip.row-more:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+.more-marks-menu .more-marks-line {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  max-width: 320px;
+}
+/* A "+N" holding something that went wrong (lib/rowMarks markIsBad) reads
+   red, like the chip it holds. */
+.inst .stagechip.row-more.row-more-bad {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+.more-marks-menu .more-marks-bad {
+  color: var(--red);
+}
 }
 
 /* 080 */

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A busy row keeps its name: extra marks fold into "+N".** A session with
+  ports, checks, a long command and a shared branch drew them all beside its
+  name, cutting names like docs-refresh to "doc…". Now the name keeps its
+  first 12 characters and the state chip its whole words; marks show, most
+  urgent first, while they fit, and the rest fold into a **+N** whose tooltip
+  and menu say each in words (and still do what each did). A failure (failed
+  checks, a failing Verify, a stuck job) never folds; a **+N** holding one is
+  red.
 - **Session names read whole in the sidebar.** A row's ⋮ and ✕ no longer hold
   hidden space: where a pointer can hover they float over the row's
   bottom-right corner, on the row's own fill, when you hover, focus or select

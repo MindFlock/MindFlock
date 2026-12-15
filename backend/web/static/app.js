@@ -69386,7 +69386,7 @@ function shownShare(raw, c) {
 	const a = r.width * r.height;
 	return a > 0 ? w * h / a : 0;
 }
-function drawn(el) {
+function drawn$1(el) {
 	const r = el.getBoundingClientRect();
 	if (!(r.width > 0 && r.height > 0)) return false;
 	const check = el.checkVisibility;
@@ -69425,7 +69425,7 @@ function findTarget(root, selector) {
 		} catch {
 			continue;
 		}
-		const seen = Array.from(all).filter(drawn);
+		const seen = Array.from(all).filter(drawn$1);
 		if (!seen.length) continue;
 		if (seen.length === 1 || typeof window === "undefined" || typeof getComputedStyle !== "function") return seen[0];
 		const share = seen.map((el) => shownShare(el.getBoundingClientRect(), clipBox(el)));
@@ -72710,6 +72710,20 @@ function rowDndProps(key, cbs, draggable = true) {
 			cbs.onDropCue(key, null);
 		}
 	};
+}
+//#endregion
+//#region src/lib/rowMarks.ts
+var NAME_FLOOR = 12;
+function foldOrder(bad) {
+	const out = [];
+	for (let i = bad.length - 1; i >= 0; i--) if (!bad[i]) out.push(i);
+	return out;
+}
+function markWords(m) {
+	return (m.title || m.label || m.text || "").trim().split("\n")[0].trim().replace(/\s+[—-]\s+click\b.*$/i, "").trim() || "Mark";
+}
+function markIsBad(classes) {
+	return /(^|[\s-])(interrupt|fail|failed|failing|stuck|error|danger|bad)([\s-]|$)/.test(classes);
 }
 //#endregion
 //#region src/lib/sendPrompt.ts
@@ -76879,6 +76893,95 @@ function moveRowFocus(from, dir) {
 	const at = rows.indexOf(from);
 	(dir === "first" ? rows[0] : dir === "last" ? rows[rows.length - 1] : rows[at + (dir === "up" ? -1 : 1)])?.focus();
 }
+function sameFolded(a, b) {
+	return a.length === b.length && a.every((m, i) => m.words === b[i].words && m.acts === b[i].acts && m.bad === b[i].bad);
+}
+var measureCanvas = null;
+function floorWidth(el) {
+	const text = el.textContent || "";
+	if (!text) return 0;
+	measureCanvas ??= document.createElement("canvas");
+	const ctx = measureCanvas.getContext("2d");
+	if (!ctx) return 0;
+	ctx.font = getComputedStyle(el).font;
+	const shown = text.length > NAME_FLOOR ? text.slice(0, NAME_FLOOR) + "…" : text;
+	return Math.ceil(ctx.measureText(shown).width) + 1;
+}
+function drawn(el) {
+	const w = el.getBoundingClientRect().width;
+	if (w > 0) return w;
+	let sum = 0;
+	for (const c of Array.from(el.children)) sum += c.getBoundingClientRect().width;
+	return sum;
+}
+function classesOf(k) {
+	return [k, ...Array.from(k.querySelectorAll("*"))].map((el) => (el.getAttribute("class") || "") + " " + (el.getAttribute("data-tone") || "")).join(" ");
+}
+function measureMarks(box, title) {
+	const row = box.parentElement;
+	const kids = Array.from(box.children);
+	for (const k of kids) k.removeAttribute("data-folded");
+	const present = kids.filter((k) => drawn(k) > 0);
+	const bad = present.map((k) => markIsBad(classesOf(k)));
+	const badEls = new Set(present.filter((_, i) => bad[i]));
+	let fits = () => true;
+	let meta = null;
+	const more = row?.querySelector(":scope > .row-more") || null;
+	if (title && row) {
+		const m = metaOf(title, row);
+		meta = m;
+		const floor = floorWidth(title);
+		title.style.minWidth = floor ? floor + "px" : "";
+		const lead = title.getBoundingClientRect().left - m.getBoundingClientRect().left;
+		m.style.minWidth = floor ? Math.ceil(floor + Math.max(0, lead)) + "px" : "";
+		const cs = getComputedStyle(row);
+		const gap = parseFloat(cs.columnGap) || 0;
+		const reserve = (more ? more.getBoundingClientRect().width : 0) || 30;
+		if (more) more.style.display = "none";
+		const edge = row.getBoundingClientRect().right - parseFloat(cs.paddingRight);
+		fits = (folding) => {
+			const line = title.getBoundingClientRect();
+			const items = Array.from(row.querySelectorAll(":scope > .stagechip:not(.row-more), :scope > .row-marks > :not([data-folded])")).filter((el) => !badEls.has(el));
+			let right = m.getBoundingClientRect().right;
+			for (const el of items) {
+				const b = el.getBoundingClientRect();
+				if (b.width <= 0) continue;
+				if (b.top > line.top + line.height / 2) return false;
+				right = Math.max(right, b.right);
+			}
+			return !folding || badEls.size > 0 || right + gap + reserve <= edge + .5;
+		};
+	}
+	const order = foldOrder(bad);
+	let n = 0;
+	while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
+	if (meta && title && !fits(false)) {
+		meta.style.minWidth = "";
+		title.style.minWidth = "";
+	}
+	if (more) more.style.display = "";
+	const els = present.filter((k) => k.hasAttribute("data-folded"));
+	return {
+		marks: els.map((k) => {
+			const inner = k.matches("[title]") ? [k] : Array.from(k.querySelectorAll("[title]"));
+			return {
+				words: (inner.length ? inner : [k]).map((el) => markWords({
+					title: el.getAttribute("title"),
+					label: el.getAttribute("aria-label"),
+					text: el.textContent
+				})).join("; "),
+				acts: !!(k.matches("button") ? k : k.querySelector("button")),
+				bad: badEls.has(k)
+			};
+		}),
+		els
+	};
+}
+function metaOf(title, row) {
+	let m = title;
+	while (m.parentElement && m.parentElement !== row) m = m.parentElement;
+	return m;
+}
 var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbered = true, onScreen: onScreenHere, dropCue, onDragState, onDropCue, onDropRow, nest = FLAT, kids = NO_KIDS, fold, parentLive = false, runTask = null, leadRun = null }) {
 	const [menuAt, setMenuAt] = (0, import_react.useState)(null);
 	const expanded = !!menuAt;
@@ -76896,6 +76999,32 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const [leftMenuAt, setLeftMenuAt] = (0, import_react.useState)(null);
 	const leftChipRef = (0, import_react.useRef)(null);
 	const leftMenuId = (0, import_react.useId)();
+	const marksRef = (0, import_react.useRef)(null);
+	const titleRef = (0, import_react.useRef)(null);
+	const [foldedMarksShown, setFolded] = (0, import_react.useState)([]);
+	const foldedEls = (0, import_react.useRef)([]);
+	const [moreMenuAt, setMoreMenuAt] = (0, import_react.useState)(null);
+	const moreChipRef = (0, import_react.useRef)(null);
+	const moreMenuId = (0, import_react.useId)();
+	const anchorOf = (el) => {
+		const b = el?.getBoundingClientRect();
+		return b && b.width > 0 ? b : moreChipRef.current?.getBoundingClientRect();
+	};
+	(0, import_react.useLayoutEffect)(() => {
+		const box = marksRef.current;
+		const row = box?.parentElement;
+		if (!box || !row) return;
+		const run = () => {
+			const r = measureMarks(box, titleRef.current);
+			foldedEls.current = r.els;
+			setFolded((cur) => sameFolded(cur, r.marks) ? cur : r.marks);
+		};
+		run();
+		if (typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(run);
+		ro.observe(row);
+		return () => ro.disconnect();
+	});
 	const [closeArmed, setCloseArmed] = (0, import_react.useState)(false);
 	const [inUse, setInUse] = (0, import_react.useState)(null);
 	const strip = (0, import_react.useRef)(null);
@@ -77278,6 +77407,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 									}
 								}
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								ref: titleRef,
 								className: "title",
 								onDoubleClick: (e) => {
 									if (picking || pending) return;
@@ -77558,138 +77688,167 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						title: chip.title,
 						className: "stagechip " + chip.cls
 					}),
-					!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceDots, {
-						inst,
-						me
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "row-marks",
+						ref: marksRef,
+						children: [
+							bg && (bg.job ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								ref: jobChipRef,
+								className: "stagechip " + bg.cls,
+								title: bg.title,
+								"aria-label": bg.title,
+								"aria-haspopup": "menu",
+								"aria-expanded": !!jobMenuAt,
+								"aria-controls": jobMenuAt ? jobMenuId : void 0,
+								onClick: (e) => act(() => {
+									if (jobMenuAt) return setJobMenuAt(null);
+									const b = anchorOf(jobChipRef.current);
+									if (b) setJobMenuAt({
+										x: b.left,
+										y: b.bottom + 4,
+										flipY: b.top - 4,
+										align: "start",
+										keyboard: e.detail === 0
+									});
+								}, e),
+								onDoubleClick: (e) => e.stopPropagation(),
+								children: bg.label
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "stagechip " + bg.cls,
+								title: bg.title,
+								children: bg.label
+							})),
+							extra.check && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "stagechip checkchip " + extra.check.cls,
+								title: extra.check.title,
+								children: extra.check.label
+							}),
+							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "vchip-hook",
+								"data-tour": "verify-chip",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerdictChip, {
+									inst,
+									where: "row"
+								})
+							}),
+							rz && !pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "stagechip rzchip " + rz.cls,
+								title: rz.title,
+								"aria-label": rz.title,
+								onClick: (e) => act(() => useUi.getState().openMap(title, zoneChipFocus(inst.redzone, rz)), e),
+								children: rz.label
+							}),
+							long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								ref: longChipRef,
+								className: "stagechip bgchip bg-long",
+								title: long.title + (slowed ? ". " + slowedNote(inst) : ""),
+								"aria-label": long.title + (slowed ? ". " + slowedNote(inst) : ""),
+								"aria-haspopup": "menu",
+								"aria-expanded": !!longMenuAt,
+								"aria-controls": longMenuAt ? longMenuId : void 0,
+								onClick: (e) => act(() => {
+									if (longMenuAt) return setLongMenuAt(null);
+									const b = anchorOf(longChipRef.current);
+									if (b) setLongMenuAt({
+										x: b.left,
+										y: b.bottom + 4,
+										flipY: b.top - 4,
+										align: "start",
+										keyboard: e.detail === 0
+									});
+								}, e),
+								onDoubleClick: (e) => e.stopPropagation(),
+								children: long.label
+							}),
+							slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								ref: slowChipRef,
+								className: "stagechip bgchip bg-slowed",
+								"data-testid": "slowed-chip",
+								title: slowedTitle(slowed),
+								"aria-label": slowedTitle(slowed),
+								"aria-haspopup": "menu",
+								"aria-expanded": !!slowMenuAt,
+								"aria-controls": slowMenuAt ? slowMenuId : void 0,
+								onClick: (e) => act(() => {
+									if (slowMenuAt) return setSlowMenuAt(null);
+									const b = anchorOf(slowChipRef.current);
+									if (b) setSlowMenuAt({
+										x: b.left,
+										y: b.bottom + 4,
+										flipY: b.top - 4,
+										align: "start",
+										keyboard: e.detail === 0
+									});
+								}, e),
+								onDoubleClick: (e) => e.stopPropagation(),
+								children: SLOWED_LABEL
+							}),
+							peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: "stagechip peerchip" + (peer.connected === false ? " peer-offline" : ""),
+								title: peer.title,
+								"aria-label": peer.title,
+								onClick: (e) => act(() => openSettings(PEER_SCREEN), e),
+								onDoubleClick: (e) => e.stopPropagation(),
+								children: [peer.connected !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "peerchip-dot",
+									"aria-hidden": "true"
+								}), peer.label]
+							}),
+							peer && !isPeerRow(inst) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JointVerdictChip, {
+								linkId: inst.peer_with?.link_id,
+								peerName: inst.peer_with?.name,
+								where: "row"
+							}),
+							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PortChips, { inst }),
+							popped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "stagechip popchip",
+								title: "In its own window — click to show it",
+								"aria-label": "In its own window — show " + shown,
+								onClick: (e) => act(() => void focusPopout(title), e),
+								onDoubleClick: (e) => e.stopPropagation(),
+								children: "⧉"
+							}),
+							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceDots, {
+								inst,
+								me
+							}),
+							inst.shared_branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "shared-branch-mark",
+								title: "Shared branch " + (inst.branch || "") + " — others push to it too",
+								"aria-label": "shared branch",
+								children: "⑂"
+							}),
+							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestPills, { title: inst.title })
+						]
 					}),
-					inst.shared_branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "shared-branch-mark",
-						title: "Shared branch " + (inst.branch || "") + " — others push to it too",
-						"aria-label": "shared branch",
-						children: "⑂"
-					}),
-					!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestPills, { title: inst.title }),
-					!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PortChips, { inst }),
-					extra.check && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "stagechip checkchip " + extra.check.cls,
-						title: extra.check.title,
-						children: extra.check.label
-					}),
-					!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "vchip-hook",
-						"data-tour": "verify-chip",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerdictChip, {
-							inst,
-							where: "row"
-						})
-					}),
-					bg && (bg.job ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					foldedMarksShown.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						ref: jobChipRef,
-						className: "stagechip " + bg.cls,
-						title: bg.title,
-						"aria-label": bg.title,
+						ref: moreChipRef,
+						className: "stagechip row-more" + (foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : ""),
+						title: foldedMarksShown.map((f) => f.words).join("\n"),
+						"aria-label": foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; "),
 						"aria-haspopup": "menu",
-						"aria-expanded": !!jobMenuAt,
-						"aria-controls": jobMenuAt ? jobMenuId : void 0,
+						"aria-expanded": !!moreMenuAt,
+						"aria-controls": moreMenuAt ? moreMenuId : void 0,
 						onClick: (e) => act(() => {
-							if (jobMenuAt) return setJobMenuAt(null);
-							const b = jobChipRef.current?.getBoundingClientRect();
-							if (b) setJobMenuAt({
-								x: b.left,
+							if (moreMenuAt) return setMoreMenuAt(null);
+							const b = moreChipRef.current?.getBoundingClientRect();
+							if (b) setMoreMenuAt({
+								x: b.right,
 								y: b.bottom + 4,
 								flipY: b.top - 4,
-								align: "start",
+								align: "end",
 								keyboard: e.detail === 0
 							});
 						}, e),
 						onDoubleClick: (e) => e.stopPropagation(),
-						children: bg.label
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "stagechip " + bg.cls,
-						title: bg.title,
-						children: bg.label
-					})),
-					long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						ref: longChipRef,
-						className: "stagechip bgchip bg-long",
-						title: long.title + (slowed ? ". " + slowedNote(inst) : ""),
-						"aria-label": long.title + (slowed ? ". " + slowedNote(inst) : ""),
-						"aria-haspopup": "menu",
-						"aria-expanded": !!longMenuAt,
-						"aria-controls": longMenuAt ? longMenuId : void 0,
-						onClick: (e) => act(() => {
-							if (longMenuAt) return setLongMenuAt(null);
-							const b = longChipRef.current?.getBoundingClientRect();
-							if (b) setLongMenuAt({
-								x: b.left,
-								y: b.bottom + 4,
-								flipY: b.top - 4,
-								align: "start",
-								keyboard: e.detail === 0
-							});
-						}, e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: long.label
-					}),
-					slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						ref: slowChipRef,
-						className: "stagechip bgchip bg-slowed",
-						"data-testid": "slowed-chip",
-						title: slowedTitle(slowed),
-						"aria-label": slowedTitle(slowed),
-						"aria-haspopup": "menu",
-						"aria-expanded": !!slowMenuAt,
-						"aria-controls": slowMenuAt ? slowMenuId : void 0,
-						onClick: (e) => act(() => {
-							if (slowMenuAt) return setSlowMenuAt(null);
-							const b = slowChipRef.current?.getBoundingClientRect();
-							if (b) setSlowMenuAt({
-								x: b.left,
-								y: b.bottom + 4,
-								flipY: b.top - 4,
-								align: "start",
-								keyboard: e.detail === 0
-							});
-						}, e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: SLOWED_LABEL
-					}),
-					peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "stagechip peerchip" + (peer.connected === false ? " peer-offline" : ""),
-						title: peer.title,
-						"aria-label": peer.title,
-						onClick: (e) => act(() => openSettings(PEER_SCREEN), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: [peer.connected !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "peerchip-dot",
-							"aria-hidden": "true"
-						}), peer.label]
-					}),
-					peer && !isPeerRow(inst) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JointVerdictChip, {
-						linkId: inst.peer_with?.link_id,
-						peerName: inst.peer_with?.name,
-						where: "row"
-					}),
-					rz && !pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip rzchip " + rz.cls,
-						title: rz.title,
-						"aria-label": rz.title,
-						onClick: (e) => act(() => useUi.getState().openMap(title, zoneChipFocus(inst.redzone, rz)), e),
-						children: rz.label
-					}),
-					popped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip popchip",
-						title: "In its own window — click to show it",
-						"aria-label": "In its own window — show " + shown,
-						onClick: (e) => act(() => void focusPopout(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: "⧉"
+						children: ["+", foldedMarksShown.length]
 					}),
 					!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						ref: kebab,
@@ -77863,6 +78022,25 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				onDone: () => setSlowMenuAt(null)
 			})
 		}),
+		moreMenuAt && foldedMarksShown.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+			id: moreMenuId,
+			at: moreMenuAt,
+			label: "More about " + shown,
+			opener: moreChipRef.current,
+			onClose: (refocus) => {
+				setMoreMenuAt(null);
+				if (refocus) moreChipRef.current?.focus();
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreMarksMenu, {
+				marks: foldedMarksShown,
+				onPick: (i) => {
+					setMoreMenuAt(null);
+					const el = foldedEls.current[i];
+					const btn = el && (el.matches("button") ? el : el.querySelector("button"));
+					if (btn) requestAnimationFrame(() => btn.click());
+				}
+			})
+		}),
 		leftMenuAt && ss.uncommitted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
 			id: leftMenuId,
 			at: leftMenuAt,
@@ -77880,6 +78058,31 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		})
 	] });
 });
+function MoreMarksMenu({ marks, onPick }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "session-menu more-marks-menu",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "sm-head",
+			children: "Also on this session"
+		}), marks.map((m, i) => m.acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			role: "menuitem",
+			"data-menu": "mark-" + i,
+			className: m.bad ? "more-marks-bad" : void 0,
+			onClick: () => onPick(i),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "sm-verb",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sm-label",
+					children: m.words
+				})
+			})
+		}, i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "more-marks-line" + (m.bad ? " more-marks-bad" : ""),
+			children: m.words
+		}, i))]
+	});
+}
 function UncommittedMenu({ title, text, onDone }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "session-menu uncommitted-menu",
