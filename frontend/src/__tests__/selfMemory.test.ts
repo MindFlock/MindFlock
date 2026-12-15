@@ -3,7 +3,7 @@
  * it raises (outbox `helper_memory`: the bell's buttons and the Decisions
  * card's Approve / Reject). */
 import { describe, expect, it } from "vitest";
-import { selfRows, selfTotalLine, type SelfMemory } from "../lib/selfMemory";
+import { allowanceMb, selfRows, selfTotalLine, type SelfMemory } from "../lib/selfMemory";
 import { waitingActions, waitingChip } from "../components/outbox/outbox";
 import { decisionCards } from "../lib/decisions";
 import type { OutboxWaiting } from "../api/types";
@@ -81,5 +81,53 @@ describe("the needs-you row it raises", () => {
     expect(card!.reason).toBe(ASK.reason);
     expect(card!.approve.op).toEqual({ op: "wait", key: "restart_helper" });
     expect(card!.reject.op).toEqual({ op: "wait", key: "leave_helper" });
+  });
+});
+
+describe("what a helper holds, and the answers to one that settles high", () => {
+  it("shows what it holds (swap included), not its RSS alone", () => {
+    const rows = selfRows({
+      components: [
+        { id: "shared:aws", kind: "shared", label: "Shared server aws", mb: 1630, rss_mb: 130, swap_mb: 1500, budget_mb: 1024, state: "over", why: "holding 1.6 GB, over its 1.0 GB budget" },
+        { id: "bridge", kind: "bridge", label: "Shared-server bridge", mb: 40, rss_mb: 30, swap_mb: 10, budget_mb: 256, state: "ok" },
+      ],
+    });
+    expect(rows[0].value).toBe("1.6 GB");
+    expect(rows[1].sub).toBe("budget 256 MB · 10 MB in swap");
+  });
+
+  it("offers Allow it, Keep restarting it, Change the allowance", () => {
+    const settled: OutboxWaiting = {
+      ...ASK,
+      reason: "Shared server aws settles at about 1.3 GB, above its 1.0 GB allowance, so MindFlock stopped restarting it by itself",
+      actions: ["allow_helper", "keep_helper", "budget_helper"],
+      helper: { ...ASK.helper!, settled_mb: 1300, allow_mb: 1664, cause: false },
+    };
+    const acts = waitingActions(settled, { row: false, run: false, task: false });
+    expect(acts.map((a) => [a.key, a.label, a.primary])).toEqual([
+      ["allow_helper", "Allow it", true],
+      ["keep_helper", "Keep restarting it", false],
+      ["budget_helper", "Change the allowance", false],
+    ]);
+    expect(acts[0].title).toBe("Let it hold up to 1.6 GB; MindFlock stops asking");
+    const card = decisionCards({ instances: [], waiting: [settled], flights: [], testPlans: [] } as never).find((c) =>
+      c.key.startsWith("wait:helper::shared:aws@"),
+    )!;
+    expect(card.approve.op).toEqual({ op: "wait", key: "allow_helper" });
+    expect(card.reject.op).toEqual({ op: "wait", key: "keep_helper" });
+  });
+
+  it("takes an allowance the server takes, nothing else", () => {
+    expect(allowanceMb("2048")).toBe(2048);
+    expect(allowanceMb("10")).toBeNull();
+    expect(allowanceMb("lots")).toBeNull();
+    expect(allowanceMb("")).toBeNull();
+  });
+
+  it("Change the allowance is an inline field, never a prompt", () => {
+    const all = SRC["components/outbox/WaitingRow.tsx"];
+    const src = all.slice(all.indexOf("function HelperRow("), all.indexOf("function BudgetRow("));
+    expect(src).toContain('aria-label={"How much " + h.label + " may hold, in MB"}');
+    expect(src).not.toMatch(/prompt\(|confirm\(/);
   });
 });

@@ -2447,7 +2447,18 @@ export interface OutboxWaiting {
   actions?: string[];
   /** helper_memory: which of MindFlock's own processes (backend
    * core/self_watch) — its id for POST /api/self/restart|leave/{id}. */
-  helper?: { id: string; kind: string; label: string; mb: number; budget_mb: number; cause: boolean } | null;
+  helper?: {
+    id: string;
+    kind: string;
+    label: string;
+    mb: number;
+    budget_mb: number;
+    cause: boolean;
+    /** A server that settles above its allowance: the size it settles at,
+     * and what "Allow it" would set (MB). */
+    settled_mb?: number | null;
+    allow_mb?: number | null;
+  } | null;
 }
 
 export interface OutboxShipping {

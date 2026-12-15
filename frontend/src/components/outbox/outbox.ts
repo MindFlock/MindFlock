@@ -11,6 +11,7 @@
  * owner runs two windows on one branch ("foo" + "foo-copy"): one branch's PR is
  * one row, never two. */
 
+import { fmtMb } from "../../lib/sessionMemory";
 import type { OutboxResponse, OutboxSummary, OutboxWaiting } from "../../api/types";
 import { releaseChoices } from "../../lib/splitRun";
 import type { AttentionItem } from "../sidebar/ordering";
@@ -145,7 +146,10 @@ export interface WaitAction {
     | "cancel_group"
     | "restart_helper"
     | "restart_server"
-    | "leave_helper";
+    | "leave_helper"
+    | "allow_helper"
+    | "keep_helper"
+    | "budget_helper";
   label: string;
   primary: boolean;
   title?: string;
@@ -156,7 +160,7 @@ export interface WaitAction {
  * Retry · Open ↗ · Skip). Only what the server offered (`actions`) and what
  * this row can address (a run, a task, a live session) is listed. */
 export function waitingActions(
-  w: Pick<OutboxWaiting, "kind" | "actions" | "preview">,
+  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper">,
   can: { row: boolean; run: boolean; task: boolean }
 ): WaitAction[] {
   const a = new Set(w.actions || []);
@@ -206,7 +210,20 @@ export function waitingActions(
     if (a.has("restart_server"))
       out.push({ key: "restart_server", label: "Restart MindFlock", primary: true, title: "Restart the MindFlock server; sessions keep running and open views reconnect" });
     if (a.has("leave_helper"))
-      out.push({ key: "leave_helper", label: "Leave it alone", primary: false, title: "No more asks about it unless it grows by half again" });
+      out.push({ key: "leave_helper", label: "Leave it alone", primary: false, title: "No restart and no more asks about it unless it grows by half again" });
+    // One that settles above its allowance (it grew back after restarts).
+    const allow = w.helper?.allow_mb;
+    if (a.has("allow_helper"))
+      out.push({
+        key: "allow_helper",
+        label: "Allow it",
+        primary: true,
+        title: allow ? "Let it hold up to " + fmtMb(allow) + "; MindFlock stops asking" : "Let it hold what it settles at",
+      });
+    if (a.has("keep_helper"))
+      out.push({ key: "keep_helper", label: "Keep restarting it", primary: false, title: "MindFlock restarts it whenever it holds too much with nothing running, waiting longer each time" });
+    if (a.has("budget_helper"))
+      out.push({ key: "budget_helper", label: "Change the allowance", primary: false, title: "Set how much this server may hold" });
     return out;
   }
   if (w.kind === "check_failed") {

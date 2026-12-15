@@ -432,8 +432,10 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   const runId = w.run?.id || "";
   const task = w.run?.task || inst?.run?.task || "";
   const acts = waitingActions(w, { row: !!inst, run: !!runId, task: !!task }).filter((a) => a.key !== "open");
-  const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip" && a.key !== "leave_helper");
-  const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group" || a.key === "leave_helper");
+  const primary = acts.find(
+    (a) => a.primary && a.key !== "cancel_group" && a.key !== "skip" && a.key !== "leave_helper" && a.key !== "keep_helper",
+  );
+  const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group" || a.key === "leave_helper" || a.key === "keep_helper");
   const name = w.run?.name || "";
   const plan = w.kind === "plan" ? w.preview?.pieces : undefined;
   let want = w.reason || "Needs your call";

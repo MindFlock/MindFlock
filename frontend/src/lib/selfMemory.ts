@@ -24,8 +24,14 @@ export interface SelfComponent {
   kind: string;
   name?: string;
   label: string;
+  /** What it holds — what stopping it would free: RSS (PSS near its
+   * budget) + swap, or its scope's own count. Judged on. */
+  mb?: number;
   rss_mb: number;
+  swap_mb?: number;
   pss_mb?: number | null;
+  /** Being slowed at its soft ceiling right now. */
+  throttled?: boolean;
   cpu_pct?: number | null;
   age_s?: number | null;
   count?: number;
@@ -69,7 +75,8 @@ const TONE: Record<string, SelfRow["tone"]> = { over: "crit", growing: "warn", h
  * on MindFlock's own server. */
 export function selfRows(data: SelfMemory | null | undefined): SelfRow[] {
   const comps = data?.components || [];
-  const top = Math.max(1, ...comps.map((c) => c.rss_mb || 0));
+  const held = (c: SelfComponent) => (typeof c.mb === "number" ? c.mb : c.rss_mb || 0);
+  const top = Math.max(1, ...comps.map(held));
   return comps.map((c) => {
     const flagged = c.state && c.state !== "ok";
     const busy = c.kind === "shared" && c.busy;
@@ -85,13 +92,14 @@ export function selfRows(data: SelfMemory | null | undefined): SelfRow[] {
     else if (c.restartable && c.kind === "server" && flagged)
       restart = { label: "Restart MindFlock", server: true, tip: "Restart the MindFlock server; open views reconnect" };
     const cpu = typeof c.cpu_pct === "number" ? " · CPU " + Math.round(c.cpu_pct) + "%" : "";
+    const swap = (c.swap_mb || 0) >= 1 ? " · " + fmtMb(c.swap_mb || 0) + " in swap" : "";
     return {
       key: c.id,
       id: c.id,
       label: c.label,
-      sub: flagged ? c.why || c.state : "budget " + fmtMb(c.budget_mb) + cpu,
-      value: fmtMb(c.rss_mb),
-      frac: (c.rss_mb || 0) / top,
+      sub: flagged ? c.why || c.state : "budget " + fmtMb(c.budget_mb) + swap + cpu,
+      value: fmtMb(held(c)),
+      frac: held(c) / top,
       tone: TONE[c.state] || "",
       restart,
     };
@@ -135,4 +143,36 @@ export async function leaveSelf(id: string, label: string): Promise<boolean> {
     toast("Couldn't do that: " + errMsg(e));
     return false;
   }
+}
+
+async function answer(path: string, done: string, json?: unknown): Promise<boolean> {
+  try {
+    await api(path, { method: "POST", json });
+    toast(done);
+    return true;
+  } catch (e) {
+    toast("Couldn't do that: " + errMsg(e));
+    return false;
+  }
+}
+
+/** "Allow it": a server that settles above its allowance may hold that. */
+export function allowSelf(id: string, label: string, mb?: number | null): Promise<boolean> {
+  return answer("/api/self/allow/" + encodeURIComponent(id), mb ? label + " may hold up to " + fmtMb(mb) : "Allowed " + label);
+}
+
+/** "Keep restarting it": MindFlock goes on restarting it when it is idle. */
+export function keepSelf(id: string, label: string): Promise<boolean> {
+  return answer("/api/self/keep/" + encodeURIComponent(id), "MindFlock keeps restarting " + label + " when it holds too much");
+}
+
+/** "Change the allowance": this server's own budget, in MB. */
+export function budgetSelf(id: string, label: string, mb: number): Promise<boolean> {
+  return answer("/api/self/budget/" + encodeURIComponent(id), label + " may hold up to " + fmtMb(mb), { mb });
+}
+
+/** A typed allowance in MB, or null when it is not one the server takes. */
+export function allowanceMb(text: string): number | null {
+  const n = Math.round(Number(text));
+  return Number.isFinite(n) && n >= 64 && n <= 1024 * 1024 ? n : null;
 }

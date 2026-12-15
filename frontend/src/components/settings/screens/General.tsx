@@ -287,7 +287,7 @@ function FairShareRow() {
  * Unset reads as ON. The sizes are in the Mem gauge's popover. */
 export const SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
 export const SELF_WATCH_NOTE =
-  "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. Anything else, or one with a call running, is asked about instead. Sizes are in the Mem gauge.";
+  "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. One that keeps growing back, one with a call running, or MindFlock itself is asked about instead. Sizes are in the Mem gauge.";
 
 function SelfWatchRow() {
   const s = useSettings();
@@ -299,7 +299,7 @@ function SelfWatchRow() {
         <span className="set-label">{SELF_WATCH_LABEL}</span>
         <span className="set-hint notif-rule-desc">
           {SELF_WATCH_NOTE}
-          {on ? "" : " Off: MindFlock still measures and asks, but never restarts anything by itself."}
+          {on ? "" : " Off: MindFlock only measures. It restarts, caps and asks about nothing."}
         </span>
       </span>
       <label className="ca-switch">
