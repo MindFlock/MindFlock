@@ -4538,9 +4538,12 @@ def fix(flight_id: str, step_id: str) -> dict:
     return after
 
 
-def operate(flight_id: str, op: str, step: str = "", note: str = "") -> dict:
+def operate(
+    flight_id: str, op: str, step: str = "", note: str = "", by: str = ""
+) -> dict:
     """A route's operation on a flight (blocking). Raises
-    :class:`flights.FlightError` (404 unknown flight, 409 refusals)."""
+    :class:`flights.FlightError` (404 unknown flight, 409 refusals). ``by``
+    (a skip's): who asked, ``agent:<title>`` for an agent, else the person."""
     before = _flights.get(flight_id)
     if before is None:
         raise _flights.FlightError("unknown_flight", 404, "no such route")
@@ -4575,7 +4578,9 @@ def operate(flight_id: str, op: str, step: str = "", note: str = "") -> dict:
             f["step_states"][step]["state"] = "failed"
         if op == "done":
             fn(f, step, note)
-        elif op in ("skip", "retry", "jump"):
+        elif op == "skip":
+            fn(f, step, by=by)
+        elif op in ("retry", "jump"):
             fn(f, step)
         elif op == "rename":
             fn(f, note)
