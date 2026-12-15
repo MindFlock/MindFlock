@@ -190,20 +190,20 @@ function Box({ want, onClose }: { want: string | null; onClose(): void }) {
         )}
         <div className="feedback-actions">
           {others.length > 0 && (
-            <button type="button" className="feedback-next" disabled={busy} onClick={() => take(others[0])}>
+            <button type="button" className="btn btn-ghost feedback-next" disabled={busy} onClick={() => take(others[0])}>
               {others.length === 1 ? "1 more draft" : others.length + " more drafts"}
             </button>
           )}
           <span className="feedback-grow" />
           {draft && (
-            <button type="button" disabled={busy} onClick={() => void discard()}>
+            <button type="button" className="btn btn-ghost feedback-discard" disabled={busy} onClick={() => void discard()}>
               Discard draft
             </button>
           )}
-          <button type="button" disabled={busy} onClick={onClose}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="primary" disabled={!canSend} title="Ctrl+Enter" onClick={() => void send()}>
+          <button type="button" className="btn btn-primary" disabled={!canSend} title="Ctrl+Enter" onClick={() => void send()}>
             {busy ? "Sending…" : info && !info.signed_in ? "Open on GitHub" : "Send"}
           </button>
         </div>

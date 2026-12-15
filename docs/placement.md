@@ -446,8 +446,10 @@ copy still lives here is kept past the 7 days.
 (expired, cancelled, unsure), an abort is refused (409 `in_use`, nothing
 closed) when its brief was sent to its agent, its queue was resumed, anything
 was typed into it (through MindFlock, or straight into its terminal: a tmux
-attach or SSH moves its tmux session's activity time past the hold's end),
-or its files changed since it arrived; anything that can't be read counts as
+client's keys, or attaching one, move its tmux session's `session_activity`
+past the hold's end — the agent's own output, such as a spinner or a status
+line redrawing an idle screen, never does), or its files changed since it
+arrived; anything that can't be read counts as
 taken over. The sender then closes nothing, and says plainly that the
 session now exists twice, here and there (its rollback message, and a
 To-do). An abort that may go ahead first takes the input hold again (the
@@ -457,17 +459,31 @@ record and its input back.
 
 **Cancel move.** A copy still held for its sender shows "arriving from
 <device> · Cancel move" on its rail row and an "Arriving from …" strip on
-its tile. Cancel move (`POST /api/instances/<title>/handoff/cancel`, the
+its tile. The row's `handoff` field is `{receiving: true, from, since,
+closing}`; `closing: true` while its sender's abort is closing the copy (the
+record is `closing`, up to 2 minutes): Cancel move is not offered then, and
+a cancel is refused with 409 `{code: "closing", error}` ("<title> is already
+being closed here: <device> took the move back, and the original stays
+there"). Cancel move (`POST /api/instances/<title>/handoff/cancel`, the
 person at this device only) parks its brief, frees its input at once, and
 leaves a To-do saying the original may still be running on <device>
 (`move.cancelled`). The sender learns it the next time it asks: a sender
 still checking the copy (or re-checking right before its close) rolls back,
 and the copy closes, since it is untouched; a sender past its close gets
 its release refused, and its warning says the brief waits there, parked.
+While the sender is closing the original (the row's `handoff.closing`), it is
+too late to cancel: the rail row and the tile say **closing…** in place of
+Cancel move, and a cancel refused with 409 `{code: "closing"}` shows the
+server's own words.
 
 One record that can't be read (a bad field) is dropped on its own, with a
 `move.record_dropped` line, and its hold freed (its brief stays parked); the
-other records are still settled. A copy whose create failed after the hold
+other records are still settled. Its sender, asking about that move now, is
+told "gone" and closes nothing, so when a session of that name is here a
+To-do (once per record, key `handoff-dropped:<move id>`, replacing its "may
+still be running" To-do) names it and the device it came from and says a
+moved copy is parked here: open it, check the device it came from, then
+close this copy or resume its queue. A copy whose create failed after the hold
 began, or that was replaced by another session of that name, has its record
 dropped on the next read.
 

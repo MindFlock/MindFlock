@@ -6,7 +6,7 @@
  * session in its own worktree, and its agent decides. Not worth splitting →
  * it says so (`propose_run_plan` with no workers), the group dissolves and that
  * session just does the task. Worth it → it proposes up to N workers with
- * separate paths, the user approves the plan in its Thread tab, and the
+ * separate paths, the user approves the plan in its Team run tab, and the
  * server starts the workers, fences each to its paths and merges them back.
  * Nothing is pasted into an agent.
  *

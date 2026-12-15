@@ -217,7 +217,8 @@ describe("the paste playbooks and Ship & split are gone", () => {
     expect(palette).toContain('"message",');
     expect(palette).toContain('"queue",');
     const table = mod(TABLE);
-    expect(has(table, "run: (t) => useUi.getState().threadOpen(t, { composeTo: t })")).toBe(true);
+    // Message… opens the Queue box now (the Thread composer it opened is gone).
+    expect(has(table, "run: (t) => useUi.getState().threadOpen(t, { composeTo: t })")).toBe(false);
     expect(has(table, 'label: "Queue prompt…",')).toBe(true);
     expect(has(table, "run: (t) => focusQueueInput(t)")).toBe(true);
     expect(SESSION_ACTIONS.queue.label).toBe("Queue prompt…");
@@ -417,13 +418,13 @@ describe("the other doors: row › menu, palette, chords", () => {
     for (const [id, label] of [
       ["fastTrack", 'label: "Goes as far as…"'],
       ["split", 'label: "Workers: let the agent split this now"'],
-      ["thread", 'label: "Thread"'],
+      ["thread", 'label: "Team run"'],
     ]) {
       expect(palette, id).toContain(`"${id}",`);
       expect(has(table, label), label).toBe(true);
     }
     expect(SESSION_ACTIONS.split.label).toBe("Workers: let the agent split this now");
-    expect(SESSION_ACTIONS.thread.label).toBe("Thread");
+    expect(SESSION_ACTIONS.thread.label).toBe("Team run");
     // "Start several sessions…" was New under a second name (its box takes a
     // list on its own) — one action, one entry.
     expect(palette).not.toContain("Start several sessions…");
@@ -444,17 +445,17 @@ describe("the other doors: row › menu, palette, chords", () => {
       has(
         table,
         'label: "Message…", keys: "Ctrl+K S", chord: "s", enabled: () => true, ' +
-          "run: (t) => useUi.getState().threadOpen(t, { composeTo: t })"
+          "run: (t) => focusQueueInput(t)"
       )
     ).toBe(true);
     expect(has(table, 'label: "Goes as far as…", keys: "Ctrl+K F", chord: "f",')).toBe(true);
-    expect(has(table, 'label: "Thread", keys: "Ctrl+K T", chord: "t", note: "workers and messages",')).toBe(true);
+    expect(has(table, 'label: "Team run", keys: "Ctrl+K T", chord: "t", note: "the plan, the merge order and the workers of the run it leads",')).toBe(true);
     expect(SESSION_ACTIONS.message).toMatchObject({ label: "Message…", keys: "Ctrl+K S", chord: "s" });
     expect(SESSION_ACTIONS.thread).toMatchObject({
-      label: "Thread",
+      label: "Team run",
       keys: "Ctrl+K T",
       chord: "t",
-      note: "workers and messages",
+      note: "the plan, the merge order and the workers of the run it leads",
     });
     // Ctrl+K L only ever opened the removed menu.
     expect(table).not.toContain('chord: "l"');
@@ -632,7 +633,7 @@ describe("New dialog: auto-split is an optional split run", () => {
     expect(box).toContain("suggestionPill(sug)");
     // What the tick does is said once, by the summary sentence.
     expect(box).not.toContain("nf-split-nudge");
-    expect(has(fn("summarySentence"), "approve the split in its Thread tab")).toBe(true);
+    expect(has(fn("summarySentence"), "approve the split in its Team run tab")).toBe(true);
     expect(has(fn("suggestionPill"), '["suggested", ...sug.pieces].join(" · ")')).toBe(true);
     expect(suggestionPill({ pieces: ["billing", "search"] })).toBe("suggested · billing · search");
   });

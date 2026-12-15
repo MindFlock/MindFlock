@@ -161,10 +161,10 @@ describe("the rail's ✕ (m3)", () => {
     expect(kill).not.toContain("visibility");
   });
 
-  it("drawn on hover, keyboard focus in the row, the selected row; always on touch", () => {
+  it("drawn on hover, keyboard focus in the row, the selected row; on touch, the selected row (rowMenu.test.ts)", () => {
     for (const sel of [".inst-row:hover .kill", ".inst-row:has(:focus-visible) .kill", ".inst.active .kill", ".inst .kill:focus-visible", ".inst .kill.cleanup"])
       expect(ROW_CSS).toContain(sel);
-    expect(ROW_CSS).toMatch(/@media \(hover: none\) \{\s*\.inst \.kill \{\s*opacity: 1;/);
+    expect(ROW_CSS).toMatch(/@media \(hover: none\) \{\s*\.inst \.row-kebab,\s*\.inst \.kill \{\s*opacity: 1;/);
   });
 });
 

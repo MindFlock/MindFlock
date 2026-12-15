@@ -117,7 +117,7 @@ describe("the top bar's one count", () => {
   });
   it("say each count in the tooltip", () => {
     expect(hub.placeTitle(hub.todoTally(0, null), " (Alt+J)")).toBe(
-      "Needs you — everything waiting on you, in Decisions: agents stopped until you answer or approve, and finished work to check; your own list too. (Alt+J)"
+      "Needs you — what is waiting on you, and your own list: agents stopped until you answer or approve, finished work to check, and your own to-dos and notes (in Decisions). (Alt+J)"
     );
     // Two layers (E10): the plain verbs first, then exactly what is counted.
     expect(hub.placeTitle(hub.todoTally(1, null)).split("\n").slice(1)).toEqual([
@@ -155,17 +155,13 @@ describe("the top bar's one count", () => {
     expect(has(bar, "const todo = todoTally(needsYouCount(needs), useTodoBadge());")).toBe(true);
     expect(has(bar, "const todoCount = placePill(todo);")).toBe(true);
     expect(has(bar, 'title={placeTitle(todo, keys("decisions")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
-    // ONE count on the bar: Your list's door (right after it) carries none,
-    // and opens your list in Decisions (or its pinned pane).
-    const mine = bar.indexOf('id="mylist-btn"');
-    expect(mine).toBeGreaterThan(todo);
-    expect(mine).toBeLessThan(bar.indexOf('id="schedule-btn"'));
-    const door = bar.slice(mine - 40, bar.indexOf("</button>", mine));
-    expect(door).toContain("onClick={() => openTodo()}");
-    expect(door).toContain("{YOUR_LIST}");
-    expect(door).not.toContain("tb-count");
+    // Needs you is the ONE door (the owner, 2026-12-15: "having needs you
+    // and your list seems redundant"): no Your list button and no fold slot
+    // for it; its tooltip says your own list is in there.
+    expect(bar).not.toContain("mylist");
+    expect(bar).not.toContain("YOUR_LIST");
     const raw = src("components/TopBar.tsx");
-    expect(raw).toContain("New, Incoming work, Decisions and the palette never fold.");
+    expect(raw).toContain("New, Incoming work, Needs you and the palette never fold.");
     // The purple pill is gone: one colour (the attention fill) for what needs
     // you, an outline in the bar's own ink for work to check.
     expect(css("components/TopBar.css")).toContain("#topbar .tb-count.mf-count-need-you {");

@@ -38,7 +38,7 @@ export const BEHAVIORS_H = 200;
 export const BEHAVIORS_MIN = { w: 240, h: 110 };
 export const BEHAVIORS_MAX = { w: 900, h: 1600 };
 /** The line under its title: what the board is for. */
-export const BEHAVIORS_EXPLAIN = "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push";
+export const BEHAVIORS_EXPLAIN = "What to verify that has no session in the Overview — a closed session, another branch, a watched repo's push";
 /** "Verified today": verified in the last day. */
 export const VERIFIED_TODAY_S = 24 * 3600;
 /** After the camera's glide (~220 ms), the open card is brought whole into view. */
@@ -332,11 +332,11 @@ export function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, heigh
       ref={rootRef}
       className="sky-bh"
       data-tour="behaviors-board"
-      aria-label="Behaviors"
+      aria-label="Verify board"
       style={{ width: frameNow.w > 0 ? frameNow.w : undefined, height: frameNow.h > 0 ? frameNow.h : undefined }}
     >
-      <div className="sky-bh-bar" data-sky-head title={draggable && onHeadDown ? "Drag to move the Behaviors board" : undefined} onPointerDown={headDown}>
-        <span className="sky-bh-title">Behaviors</span>
+      <div className="sky-bh-bar" data-sky-head title={draggable && onHeadDown ? "Drag to move the Verify board" : undefined} onPointerDown={headDown}>
+        <span className="sky-bh-title">Verify</span>
         {urgent > 0 && (
           <span className="sky-bh-count" title={urgent + (urgent === 1 ? " needs" : " need") + " you or failed"}>
             {urgent}
@@ -345,7 +345,7 @@ export function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, heigh
         <span className="sky-bh-tools">
           <BoardSettingsButton />
           {onHide && (
-            <button type="button" className="fl-icon-btn sky-bh-hide" aria-label="Hide the Behaviors board" title="Hide the Behaviors board — ⋯ › Show the Behaviors board brings it back" onClick={onHide}>
+            <button type="button" className="fl-icon-btn sky-bh-hide" aria-label="Hide the Verify board" title="Hide the Verify board — ⋯ › Show the Verify board brings it back" onClick={onHide}>
               ×
             </button>
           )}
@@ -354,7 +354,7 @@ export function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, heigh
       <p className="sky-bh-explain">{BEHAVIORS_EXPLAIN}</p>
       <div className="sky-bh-rows sky-own-scroll">
         {!groups.length ? (
-          <p className="sky-bh-empty">Nothing here: every session's behaviors are on its frame in the Overview.</p>
+          <p className="sky-bh-empty">Nothing here: what each session should verify is on its frame in the Overview.</p>
         ) : (
           groups.map((g) => (
             <section key={g.tone} className={"sky-bh-group is-" + g.tone} aria-label={g.label}>
@@ -377,8 +377,8 @@ export function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, heigh
           role="separator"
           tabIndex={0}
           data-no-drag
-          aria-label="Resize the Behaviors board"
-          title="Drag to resize the Behaviors board"
+          aria-label="Resize the Verify board"
+          title="Drag to resize the Verify board"
           onPointerDown={resizeDown}
           onPointerMove={resizeMove}
           onPointerUp={resizeUp}
@@ -456,8 +456,8 @@ function BoardSettingsButton() {
         className={"fl-icon-btn sky-bh-more" + (open ? " is-open" : "")}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Behaviors settings"
-        title="Behaviors settings: write them on every push, watched repositories, check another branch"
+        aria-label="Verify settings"
+        title="Verify settings: write what to check on every push, watched repositories, check another branch"
         onClick={() => (open ? close(false) : setOpen(true))}
       >
         ⋯
@@ -470,7 +470,7 @@ function BoardSettingsButton() {
             ref={pop}
             className="sky-bh-pop"
             role="dialog"
-            aria-label="Behaviors settings"
+            aria-label="Verify settings"
             style={{ top: at.top, bottom: at.bottom, right: at.right }}
             data-no-drag
             onPointerDown={(e) => e.stopPropagation()}

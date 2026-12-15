@@ -1370,6 +1370,8 @@ class FlightTools:
                 q = urllib.parse.quote(step, safe="")
                 path = self._flight_path(fid, "/steps/%s/%s" % (q, op))
                 payload = {}
+                if op == "skip":
+                    payload["by"] = self._by(flock)
                 if op == "done" and args.get("note"):
                     payload["note"] = str(args["note"])
         resp = self._fl_api("POST", path, payload, what)
@@ -1399,10 +1401,20 @@ class FlightTools:
             op, ("failed", "waiting_you")
         )
         states = f.get("step_states") if isinstance(f.get("step_states"), dict) else {}
-        for s in steps[cur:hi]:
+
+        def _state(s: dict) -> str:
             st = states.get(s.get("id")) if isinstance(states, dict) else None
-            if isinstance(st, dict) and st.get("state") in want:
+            return str(st.get("state") or "") if isinstance(st, dict) else ""
+
+        for s in steps[cur:hi]:
+            if _state(s) in want:
                 return str(s.get("id") or "")
+        if op == "skip":
+            # Never a member that has finished: a skip would overwrite a done
+            # review with "skipped" (the server refuses it, 409 already_done).
+            for s in steps[cur:hi]:
+                if _state(s) not in ("done", "skipped"):
+                    return str(s.get("id") or "")
         return str(steps[cur].get("id") or "")
 
     def _again(self, flock: Flock, args: dict, f: dict, what: str) -> dict:

@@ -31,6 +31,14 @@ updates:
     groups:
       frontend:
         patterns: ["*"]
+    # vite is pinned exact and rolldown overridden (frontend/package.json):
+    # rolldown >= 1.2.16 stops writing the //#region markers the
+    # bundle-reading tests find modules by, and a newer vite refuses the old
+    # rolldown outright (#497: "Missing field optimizeModulePreloadRelativePaths").
+    # Lift both together once those tests no longer need the markers.
+    ignore:
+      - dependency-name: "vite"
+      - dependency-name: "rolldown"
 
   # Electron desktop shell — grouped for the same lockfile reason as /frontend
   # (no bundle to rebuild here, but electron/package-lock.json still conflicts

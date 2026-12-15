@@ -32,7 +32,7 @@ import { sortRows } from "../../lib/rowSort";
 import { toast } from "../../lib/toast";
 import { openSettings } from "../../lib/openSettings";
 import { isPeerShareRow, PEER_SCREEN } from "../../lib/peer";
-import { openPastSession } from "../../lib/sessionSearch";
+import { CONTINUE_LABEL, CONTINUE_TITLE, openPastSession } from "../../lib/sessionSearch";
 import { DialogFilter } from "./DialogFilter";
 import { DialogHead, Modal } from "../Modal";
 import { BulkRowBar, RowCheck, SelectAllCheck, useRowSelection } from "./rowSelect";
@@ -732,10 +732,10 @@ export function RecentDialog() {
                       <button
                         className="btn btn-secondary btn-sm recent-handoff"
                         disabled={busy}
-                        title="Build a prompt that lets a new session continue this one"
+                        title={CONTINUE_TITLE}
                         onClick={() => openPastSession({ target: { closed_id: e.id }, title: label(e) })}
                       >
-                        Hand off…
+                        {CONTINUE_LABEL + "…"}
                       </button>
                     )}
                     {deletable(e) && (

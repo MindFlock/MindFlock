@@ -418,3 +418,193 @@ def test_head_of_reads_the_sha_and_spots_a_rebase(tmp_path, monkeypatch):
     head, follows = R._head_of({"session": "s"}, second)
     assert head != second and follows is False
     assert R._head_of({"session": "gone"}, first) == ("", False)
+
+
+# --------------------------------------------------------------------------- #
+# 5. The record says what ran (issue #542): a clean round after answered
+#    findings is "done" with both rounds in its receipt, and a skip names the
+#    rounds it cut short — never a bare "skipped by you"
+# --------------------------------------------------------------------------- #
+ONE = "1. a.py:3 — off by one"
+
+
+def _route_line(f):
+    """The review stop's line in the next stop's "Route so far"."""
+    lines = F.route_so_far(f, f["steps"][1]).splitlines()
+    return next(ln for ln in lines if ln.startswith("- Second opinion"))
+
+
+def test_a_clean_round_after_answered_findings_is_done_with_both_rounds(spawned):
+    f = fly()
+    run(f, NOW)
+    review_finds(f, ONE, NOW + 10)
+    spawned["head"] = "sha2"
+    agent_fixes(f, NOW + 20)
+    a = review_finds(f, "No findings", NOW + 500)
+    assert a["action"] == "done" and f["cursor"] == 1
+    ss = ss_of(f)
+    assert ss["state"] == "done"
+    assert ss["detail"]["receipt"] == "1 finding, answered · round 2: no findings"
+    assert ss["note"] == "1 finding, answered · round 2: no findings"
+    assert [e["findings"] for e in ss["detail"]["review_log"]] == [1, 0]
+    assert _route_line(f) == (
+        "- Second opinion: done, 1 finding, answered · round 2: no findings"
+    )
+
+
+def test_every_answered_round_is_in_the_receipt(spawned):
+    f = fly()
+    run(f, NOW)
+    review_finds(f, FINDINGS, NOW + 10)
+    spawned["head"] = "sha2"
+    agent_fixes(f, NOW + 20)
+    review_finds(f, "1. c.py:1 — the fix leaks a handle", NOW + 500)
+    spawned["head"] = "sha3"
+    agent_fixes(f, NOW + 600)
+    review_finds(f, "No findings", NOW + 1100)
+    assert ss_of(f)["detail"]["receipt"] == (
+        "2 findings, answered · round 2: 1 finding, answered · round 3: no findings"
+    )
+
+
+def test_a_long_history_folds_into_a_total():
+    earlier = [{"findings": n} for n in (10, 9, 8, 7)]
+    text = R.clean_receipt(earlier)
+    assert text == "34 findings over 4 rounds, answered · round 5: no findings"
+    assert len(text) <= R.RECEIPT_CHARS
+    assert R.clean_receipt([]) == "no findings"
+
+
+def test_a_first_clean_round_reads_as_before(spawned):
+    f = fly()
+    run(f, NOW)
+    a = review_finds(f, "No findings", NOW + 10)
+    assert a["note"] == "no findings"
+    assert ss_of(f)["detail"]["receipt"] == "no findings"
+
+
+def test_a_retry_after_a_halt_counts_the_halted_round(spawned):
+    f = fly(on_fail="halt")
+    run(f, NOW)
+    review_finds(f, FINDINGS, NOW + 10)
+    F.op_retry(f, f["steps"][0]["id"], now=NOW + 20)
+    spawned["head"] = "sha2"
+    run(f, NOW + 21)
+    review_finds(f, "No findings", NOW + 30)
+    assert ss_of(f)["detail"]["receipt"] == (
+        "2 findings, answered · round 2: no findings"
+    )
+
+
+def test_a_skip_while_round_two_runs_says_what_ran(spawned):
+    f = fly()
+    run(f, NOW)
+    review_finds(f, ONE, NOW + 10)
+    spawned["head"] = "sha2"
+    agent_fixes(f, NOW + 20)  # round 2's reviewer is at work
+    F.op_skip(f, f["steps"][0]["id"], now=NOW + 30)
+    ss = ss_of(f)
+    note = "skipped by you after round 1: 1 finding, answered · round 2 not finished"
+    assert ss["state"] == "skipped" and ss["note"] == note
+    assert "receipt" not in ss["detail"]
+    assert any(h["event"] == "skipped" and h["note"] == note for h in f["history"])
+    assert _route_line(f) == "- Second opinion: skipped, " + note
+
+
+def test_a_skip_while_the_agent_answers_says_so(spawned):
+    f = fly()
+    run(f, NOW)
+    review_finds(f, FINDINGS, NOW + 10)  # handed to the agent
+    F.op_skip(f, f["steps"][0]["id"], now=NOW + 20)
+    assert ss_of(f)["note"] == (
+        "skipped by you after round 1: 2 findings, the agent was answering them"
+    )
+
+
+def test_a_skip_of_a_halted_review_keeps_its_findings_unanswered(spawned):
+    f = fly(on_fail="halt")
+    run(f, NOW)
+    review_finds(f, FINDINGS, NOW + 10)
+    assert ss_of(f)["detail"]["receipt"] == "2 findings"
+    F.op_skip(f, f["steps"][0]["id"], now=NOW + 20)
+    ss = ss_of(f)
+    assert ss["note"] == "skipped by you after round 1: 2 findings, not answered"
+    # The halted round's receipt no longer reads as the stop's outcome.
+    assert "receipt" not in ss["detail"]
+    assert ss["detail"]["findings"] == FINDINGS
+
+
+def test_a_skip_out_of_rounds_says_left_open(spawned):
+    f = fly(rounds=1)
+    t = _to_last_round(f, spawned, 1)
+    review_finds(f, FINDINGS, t + 10)  # parked on the person
+    F.op_skip(f, f["steps"][0]["id"], now=t + 20)
+    assert ss_of(f)["note"] == (
+        "skipped by you after round 1: 2 findings, answered · "
+        "round 2: 2 findings, left open"
+    )
+
+
+def test_a_skip_before_any_verdict(spawned):
+    f = fly()
+    run(f, NOW)
+    F.op_skip(f, f["steps"][0]["id"], now=NOW + 5)
+    assert ss_of(f)["note"] == "skipped by you before round 1's reviewer reported"
+
+
+def test_a_skip_of_a_stop_never_reached_stays_bare(spawned):
+    plan = F.save_plan(
+        {"name": "P", "steps": [{"kind": "notify"}, {"kind": "review"}]}, now=NOW
+    )
+    f = F.take_off(plan, session="s", now=NOW)
+    F.op_skip(f, f["steps"][1]["id"], now=NOW + 5)
+    assert f["step_states"][f["steps"][1]["id"]]["note"] == "skipped by you"
+
+
+def test_a_skip_by_an_agent_names_it(spawned):
+    f = fly()
+    run(f, NOW)
+    review_finds(f, ONE, NOW + 10)
+    F.op_skip(f, f["steps"][0]["id"], now=NOW + 20, by="agent:ticket-542")
+    assert ss_of(f)["note"].startswith(
+        'skipped by the agent "ticket-542" after round 1: 1 finding'
+    )
+    assert F.skipped_by("user") == "you" and F.skipped_by("") == "you"
+
+
+def test_a_skip_never_overwrites_a_done_review():
+    """The issue's record: the review passed, and a skip (on the group's
+    first member, where the cursor stands) turned it into "skipped by you".
+    A done stop stays done."""
+    pid = {"id": "p_rev"}
+    plan = F.save_plan(
+        {
+            "name": "reviews side by side",
+            "steps": [
+                {"kind": "review", "title": "Claude code review", "parallel": pid},
+                {
+                    "kind": "review",
+                    "title": "Security review",
+                    "config": {"mode": "security"},
+                    "parallel": pid,
+                },
+                {"kind": "notify", "title": "Proof of review"},
+            ],
+        },
+        now=NOW,
+    )
+    f = F.take_off(plan, session="s", now=NOW)
+    a, b = f["steps"][0]["id"], f["steps"][1]["id"]
+    f = F.apply_at(f, 0, {"action": "run", "note": ""}, NOW + 1)
+    f = F.apply_at(f, 1, {"action": "run", "note": ""}, NOW + 1)
+    done = {"findings": "", "receipt": "1 finding, answered · round 2: no findings"}
+    f = F.apply_at(f, 0, {"action": "done", "note": "", "detail": done}, NOW + 2)
+    assert f["cursor"] == 0 and f["step_states"][a]["state"] == "done"
+    with pytest.raises(F.FlightError) as err:
+        F.op_skip(f, a, now=NOW + 3)
+    assert err.value.error == "already_done" and err.value.status == 409
+    assert f["step_states"][a]["state"] == "done"
+    # The member still at work can be skipped.
+    F.op_skip(f, b, now=NOW + 4)
+    assert f["cursor"] == 2
+    assert f["step_states"][a]["detail"]["receipt"].endswith("round 2: no findings")

@@ -148,7 +148,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     refreshInstances();
     if (splitOn)
       toast(
-        `Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Thread tab`,
+        `Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Team run tab`,
         { duration: 6000 }
       );
     else if (n >= 2) {

@@ -568,7 +568,10 @@ class TestControl:
         hit = []
         _ok(api, "POST", "/api/flights/f_1/steps/s2/" + op, hit)
         box.control_flight({"id": "f_1", "op": op}, _ctx(clock))
-        assert hit == [("/api/flights/f_1/steps/s2/" + op, {})]
+        # A skip names who asked: the note reads "skipped by the agent …",
+        # never "skipped by you" for a skip the person did not press.
+        body = {"by": "agent:orch"} if op == "skip" else {}
+        assert hit == [("/api/flights/f_1/steps/s2/" + op, body)]
 
     @pytest.mark.parametrize(
         "op,want", [("retry", "s3"), ("skip", "s3"), ("done", "s2")]
@@ -589,7 +592,25 @@ class TestControl:
         hit = []
         _ok(api, "POST", "/api/flights/f_1/steps/%s/%s" % (want, op), hit)
         box.control_flight({"id": "f_1", "op": op}, _ctx(clock))
-        assert hit == [("/api/flights/f_1/steps/%s/%s" % (want, op), {})]
+        body = {"by": "agent:orch"} if op == "skip" else {}
+        assert hit == [("/api/flights/f_1/steps/%s/%s" % (want, op), body)]
+
+    def test_skip_with_no_step_never_names_a_done_member(self):
+        """Issue #542: a review that passed sat on the group's first member,
+        where the cursor stands, while its neighbour still worked; a skip
+        with no step named it and recorded the passed review "skipped by
+        you". The member still at work is named instead."""
+        par = {"parallel": {"id": "p_g"}}
+        f = _flight(cursor=1, n=3)
+        f["steps"][1].update(par)
+        f["steps"][2].update(par)
+        f["step_states"]["s2"]["state"] = "done"
+        f["step_states"]["s3"]["state"] = "running"
+        box, api, clock = _box(flights=[f])
+        hit = []
+        _ok(api, "POST", "/api/flights/f_1/steps/s3/skip", hit)
+        box.control_flight({"id": "f_1", "op": "skip"}, _ctx(clock))
+        assert hit == [("/api/flights/f_1/steps/s3/skip", {"by": "agent:orch"})]
 
     def test_done_on_a_named_perch_with_a_note(self):
         box, api, clock = _box(flights=[_flight()])

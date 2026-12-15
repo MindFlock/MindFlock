@@ -724,7 +724,7 @@ No model installed → 409 `no_model`.
 | `DELETE /api/flights/{id}/steps/{sid}` | | `{"flight"}` — only a pending step after the current one (409 `in_progress`). History `removed`. |
 | `POST /api/flights/{id}/steps/{sid}/move` | `{"at": int}` | `{"flight"}` — a pending step after the current one moved to index `at` of the final list (pop then insert), clamped to the last place; `at` at/before the current step is 409 `in_progress`; 400 `bad_step` (`field: "at"`) when `at` is not an integer. Its `step_states` record moves with it; the same place changes nothing. History `moved`. |
 | `POST /api/flights/{id}/steps/{sid}/done` | `{"note"?}` | `{"flight"}` — a step waiting on you: ticks off a Wait for me stop; on a Verify stop waiting for a confirm it is **Confirm verified**; on a Verify stop parked because the check couldn't finish or memory kept it from starting it runs the stop again; it never passes a Verify stop's open steps (409 `answer_behaviors`); a failure handed to you takes it. 409 `not_waiting` on a stop that does not need you now |
-| `POST /api/flights/{id}/steps/{sid}/skip` | | `{"flight"}` |
+| `POST /api/flights/{id}/steps/{sid}/skip` | `{"by"?: "agent:<title>"}` | `{"flight"}`; 409 `already_done` for a done stop (see "The record says what ran") |
 | `POST /api/flights/{id}/steps/{sid}/retry` | | `{"flight"}` — a failed/halted step runs again; so does a Verify stop parked with `ask` `blocked` or `memory`. 409 `not_failed` otherwise |
 | `POST /api/flights/{id}/again` | `{"at"?: "<step id>" \| "resume", "title"?: "<session>"}` | 202 `{"flight", "from", "session", "how"}`: an ended route flies again from the stop it had reached ("Round 21") |
 | `POST /api/flights/{id}/jump` | `{"step": "<id>"}` | `{"flight"}` — move the cursor (a human "start at the PR stage" / "go back") |
@@ -1400,6 +1400,41 @@ work behind it had begun.
   another set of rounds, as a follow-up.
 - Every brief asks only for findings that should block the merge, most
   serious first.
+
+### The record says what ran (issue #542)
+
+A "Claude code review" stop ran two rounds: one finding, answered by the
+agent, then a clean follow-up. The route recorded it as `skipped … skipped by
+you`, every later stop's "Route so far" said `skipped`, and the
+proof-of-review stop told the agent to leave "Conducted Claude code review"
+unticked.
+
+- **Each verdict is logged.** `detail.review_log` holds one entry per round
+  that gave a verdict, `{findings, reviewer, sha}`, oldest first. It is
+  carried with `followup` (`FIX_CARRY`, `RETRY_CARRY`) through the hand-off
+  to the agent, a person's Retry and "Let the agent fix it". A jump back
+  starts it over. A re-ask with no verdict adds nothing.
+- **A clean round after answered rounds says so.** The stop ends `done`
+  with `receipt` (and note) "1 finding, answered · round 2: no findings";
+  three rounds read "2 findings, answered · round 2: 1 finding, answered ·
+  round 3: no findings". Past `RECEIPT_CHARS` (80) the earlier rounds fold
+  into one total: "34 findings over 4 rounds, answered · round 5: no
+  findings". A first round with no findings still reads "no findings".
+- **A skip never overwrites a done stop.** `op_skip` refuses a step whose
+  state is `done` (409 `already_done`). In a parallel group the cursor stands
+  on the first member, and a skip of that member used to turn a review that
+  had passed into "skipped by you". `control_flight(op=skip)` with no step
+  now names the member that is failed, waiting on you, or still at work.
+- **A skip says what ran and who did it.** The note is `skipped by <who>`
+  plus the kind's `skip_note(flight, step, ss)` clause (a new optional
+  `Kind` hook). `<who>` is "you" for the person (app, CLI) or `the agent
+  "<title>"` when `by` is `agent:<title>` (MCP sends it). For a review stop:
+  "after round 1: 1 finding, answered · round 2 not finished", "after round
+  1: 2 findings, the agent was answering them", "… not answered" (halted),
+  "… left open" (out of rounds), "before round 1's reviewer reported". A
+  stop that never ran stays a bare "skipped by you". When the clause is
+  there, the stale `receipt` of an earlier round is dropped, so "Route so
+  far" reads the note.
 
 ### A Verify stop can ask once, at the end
 

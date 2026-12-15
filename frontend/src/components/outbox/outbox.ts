@@ -159,7 +159,7 @@ export function waitingActions(
   const out: WaitAction[] = [];
   const open = (title?: string) => {
     if (can.row && (a.has("open") || LEAD_KINDS.has(w.kind)))
-      out.push({ key: "open", label: LEAD_KINDS.has(w.kind) ? "Open the Thread ↗" : "Open ↗", primary: false, title });
+      out.push({ key: "open", label: LEAD_KINDS.has(w.kind) ? "Open the team run ↗" : "Open ↗", primary: false, title });
   };
   if (w.kind === "plan") {
     const n = w.preview?.pieces?.length || 0;
@@ -170,7 +170,7 @@ export function waitingActions(
         primary: true,
         title: "MindFlock starts one worker per task, each fenced to its paths",
       });
-    open("Read the plan in the lead's Thread tab — edit a worker's task there");
+    open("Read the plan in the lead's Team run tab — edit a worker's task there");
     return out;
   }
   if (w.kind === "release") {
@@ -178,7 +178,7 @@ export function waitingActions(
     if (a.has("release") && can.run)
       for (const c of releaseChoices(w.preview?.lane, w.preview?.local_origin))
         out.push({ key: c.merge ? "release_merge" : "release", label: c.label, primary: c.primary, title: c.title });
-    open("The lead's Thread has the PR's title, body and the merged diff");
+    open("The lead's Team run tab has the PR's title, body and the merged diff");
     return out;
   }
   if (w.kind === "lead_gone") {
@@ -202,7 +202,7 @@ export function waitingActions(
   if (a.has("retry") && can.run && can.task) out.push({ key: "retry", label: "Retry", primary: true });
   if (a.has("retry_fresh") && can.run && can.task)
     out.push({ key: "retry_fresh", label: "Retry fresh", primary: false, title: "Start it again on a new branch; the old one is kept" });
-  if (can.row) out.push({ key: "open", label: w.kind === "conflict" ? "Open the Thread ↗" : "Open ↗", primary: false });
+  if (can.row) out.push({ key: "open", label: w.kind === "conflict" ? "Open the team run ↗" : "Open ↗", primary: false });
   if (a.has("skip") && can.run && can.task)
     out.push({ key: "skip", label: "Skip", primary: false, title: "Take it out of the team run — its session and branch stay" });
   return out;

@@ -160,11 +160,16 @@ export function familyOf<T extends FamilyInst>(
   return { parent, children };
 }
 
-/** Whether a pane shows the Thread tab at all: only for a session in a family
- * (it has a parent or workers) — or one opened on purpose (Ctrl+K T / S, the
- * palette), which is what `opened` says. */
-export function threadTabShown(hasFamily: boolean, opened: boolean): boolean {
-  return hasFamily || opened;
+/** The Team run tab (tab id "thread", kept for saved tabs and links): it is
+ * not a tab a person picks any more (the owner, 2026-12-15: "i dont see any
+ * value in the thread tab at all"). It appears by itself only on a session
+ * that LEADS a team run — the one place its plan, its merge order and its
+ * workers are approved and managed — and is named for that job. Every other
+ * door that used to open a Thread goes to the worker's own row instead. */
+export const TEAM_RUN_LABEL = "Team run";
+
+export function leadsTeamRun(inst: { run?: { role?: string } | null } | null | undefined): boolean {
+  return inst?.run?.role === "lead";
 }
 
 /** The Thread tab's badge: workers that need YOUR answer, plus reports that

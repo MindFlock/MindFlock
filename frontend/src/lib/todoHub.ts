@@ -97,7 +97,8 @@ export function todoTallyLine(t: TodoTally): string {
  * 20–0 each) — the same word as its first tab and every need-you count. */
 export const NEEDS_YOU_DOOR = "Needs you";
 
-/** Your own list's ONE name: Decisions' tab and the top bar's door to it. */
+/** Your own list's ONE name: Decisions' tab (the top bar's door to it is
+ * Needs you, whose tooltip names it; no button of its own since 2026-12-15). */
 export const YOUR_LIST = "Your list";
 
 /** The bell's one line pointing there: "3 need you → Decisions" — n is
@@ -121,7 +122,7 @@ export function placePill(t: TodoTally): { n: number; tone: "need" | "check"; la
 export function placeTitle(t: TodoTally, keys = ""): string {
   const pill = placePill(t);
   const lines = [
-    NEEDS_YOU_DOOR + " — everything waiting on you, in Decisions: agents stopped until you answer or approve, and finished work to check; your own list too." + keys,
+    NEEDS_YOU_DOOR + " — what is waiting on you, and your own list: agents stopped until you answer or approve, finished work to check, and your own to-dos and notes (in Decisions)." + keys,
   ];
   if (pill?.tone === "need") lines.push("The number: " + pill.label + " — sessions and routes stopped until you act.");
   else if (pill) lines.push("The number: " + pill.label + ".");

@@ -54,6 +54,7 @@ import {
   foldQuiet,
   loadQuietOpen,
   pinNeedsYou,
+  pinsFor,
   quietText,
   RAIL_EMPTY_TEXT,
   remoteKids,
@@ -708,7 +709,15 @@ export function Sidebar({ onOpenChat }: Props) {
   const toneOfEntry = (e: Entry): StateTone => (e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet");
   const shapeSection = (dkey: string, full: Entry[]) => {
     const folded = foldFamilies(full, opened, ui.focused, needsSet);
-    const { pinned, rest } = pinNeedsYou(folded, pinSet);
+    const collapsed = grouped && ui.collapsedDevices.has(dkey);
+    // Manual pins only what a fold would hide (railPin pinsFor); Needs you
+    // first pins every row that needs you.
+    const runOf = new Map(full.map((e) => [e.key, e.inst && !e.inst.device ? e.inst.run?.id || "" : ""]));
+    const pins = pinsFor(ui.railSort, pinSet, {
+      sectionFolded: collapsed,
+      inFoldedGroup: (k) => !!runOf.get(k) && ui.collapsedRuns.has(runOf.get(k)!),
+    });
+    const { pinned, rest } = pinNeedsYou(folded, pins);
     const q = foldQuiet(rest, {
       isQuiet: isQuietEntry,
       tone: toneOfEntry,
@@ -718,7 +727,7 @@ export function Sidebar({ onOpenChat }: Props) {
       parents: parentsOnRail,
       total: folded.length,
     });
-    return { dkey, all: folded, pinned, rest: q.list, quiet: q.quiet, collapsed: grouped && ui.collapsedDevices.has(dkey) };
+    return { dkey, all: folded, pinned, rest: q.list, quiet: q.quiet, collapsed };
   };
   const local = shapeSection("__self", toRail(localRows, windows));
   // Ship lanes: this device's rail split into run groups (each under its

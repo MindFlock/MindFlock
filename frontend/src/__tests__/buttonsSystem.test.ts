@@ -173,6 +173,7 @@ const ALLOWED: Record<string, string> = {
   "bl-dur": "a duration chip in the pane's block menu",
   "pane-find-opt": "a pane find bar option toggle",
   "pane-find-btn": "icon ↑ ↓ ×: a pane find bar's controls",
+  "map-arrived-x": "icon ×: hides the Map tab that arrived by itself, inside the pane's tab strip",
   "diff-reload": "icon ↻: reloads the diff",
   "diff-mode-opt": "one option of the Diff tab's segmented mode control",
 };
