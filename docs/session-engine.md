@@ -1356,7 +1356,13 @@ process belongs to a session through, strongest first:
 2. the pane's process tree, below the agent CLI;
 3. its own environment (`TMUX_PANE` of the agent pane,
    `MINDFLOCK_SESSION_TITLE`, `MINDFLOCK_PORT_BASE`), for a command that left
-   its scope.
+   its scope. None of these is unique on the machine: a pane id like `%3` is
+   unique only within one tmux server, so `TMUX_PANE` counts only when the
+   process's `$TMUX` names this server's tmux socket; a process of another
+   tmux server (a person's own tmux, a preview sandbox, another MindFlock)
+   matches no marker; and a process that started before the session was
+   created is not its (a closed session's orphan keeps a title and port
+   block a later session may reuse).
 
 The *command* is the topmost process of the session that is not the agent,
 an MCP server, the pane's launcher or a persistent shell. It counts once it

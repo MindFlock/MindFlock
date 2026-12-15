@@ -106,6 +106,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Done on a route's card in the deck** after a Skip went to the stop
   before (the server answered "does not need you now") while the card showed
   the next one.
+- **The "command has run long" card speaks up far less.** It showed for every
+  long command while the CPU was busy, including a `find` at 12% of a core
+  that fair share had already slowed. It now names only a command worth
+  stopping: one using a whole core or more whose session has not already been
+  slowed to make room. The rest keep the quiet ⏱ chip on their row, and get
+  their card later if they turn heavy.
+- **Top-bar gauges stay readable on any bar colour.** A gauge under strain
+  drew its label and number in gold (or red), which vanished on a blue top
+  bar. The words now keep the bar's own text colour and get heavier; the
+  warning colour is in the meter and the dot, mixed toward the bar's text
+  colour, and a critical gauge has a ring round it.
+- **The feedback dialog's buttons are the app's own.** Discard draft, Cancel
+  and Send were bare browser buttons; they are now the standard quiet,
+  secondary and primary buttons.
+
+- **A moved copy's idle screen no longer counts as "in use".** A late
+  rollback refused to close an untouched copy whenever its agent redrew its
+  screen (a spinner, a clock), leaving a "runs on two devices" To-do. Only a
+  person's input into its terminal counts now.
+- **A moved copy whose record could not be read gets a To-do.** It used to
+  stay parked with only a log line, while its sender reported a clean
+  rollback.
+- **A copy being closed no longer offers Cancel move.** Its row says
+  `closing`, and a cancel answers why it can't.
+- **Long commands are never pinned on the wrong session.** A process of
+  another tmux server (your own tmux, a preview sandbox) whose pane number
+  matched a session's, or an old process whose port block a newer session
+  reused, showed (and could be stopped) as that session's long command.
 
 ## [0.19.0] - 2026-12-15
 

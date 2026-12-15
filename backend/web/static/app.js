@@ -73747,9 +73747,12 @@ function Row$2({ c }) {
 function cardShows(level) {
 	return level === "busy" || level === "overloaded";
 }
+function cardCommands(list) {
+	return (list || []).filter((c) => c.card !== false);
+}
 function LongCommandNotice() {
 	const { data, isError } = useMemory();
-	const list = !isError && Array.isArray(data?.long_commands) ? data.long_commands : [];
+	const list = cardCommands(!isError && Array.isArray(data?.long_commands) ? data.long_commands : []);
 	if (!list.length || !cardShows(data?.cpu?.level)) return null;
 	const hot = data?.cpu?.level === "overloaded";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -181009,7 +181012,7 @@ function Box({ want, onClose }) {
 					children: [
 						others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "feedback-next",
+							className: "btn btn-ghost feedback-next",
 							disabled: busy,
 							onClick: () => take(others[0]),
 							children: others.length === 1 ? "1 more draft" : others.length + " more drafts"
@@ -181017,19 +181020,21 @@ function Box({ want, onClose }) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "feedback-grow" }),
 						draft && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
+							className: "btn btn-ghost feedback-discard",
 							disabled: busy,
 							onClick: () => void discard(),
 							children: "Discard draft"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
+							className: "btn btn-secondary",
 							disabled: busy,
 							onClick: onClose,
 							children: "Cancel"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "primary",
+							className: "btn btn-primary",
 							disabled: !canSend,
 							title: "Ctrl+Enter",
 							onClick: () => void send(),
