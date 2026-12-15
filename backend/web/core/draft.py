@@ -81,13 +81,12 @@ def for_row(
                 _SHOWN.discard(title)
             return None  # still typing (or just left): not yet, no capture
         from backend import providers
-        from backend.providers.base import BaseProvider
 
         with _LOCK:
             _SHOWN.discard(title)
 
         provider = providers.resolve(getattr(inst, "Program", "") or "")
-        if type(provider).input_draft is BaseProvider.input_draft:
+        if not provider.reads_input_box():
             return None  # can't read its box: don't pay for a capture
         with _LOCK:
             hit = _MEMO.get(title)

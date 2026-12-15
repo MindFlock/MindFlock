@@ -1,0 +1,30 @@
+
+[1mHelp improve goose[0m
+
+[2mWould you like to help improve goose by sharing anonymous usage data?[0m
+[2mThis helps us understand how goose is used and identify areas for improvement.[0m
+
+[2mWhat we collect:[0m
+[2m  • Operating system, version, and architecture[0m
+[2m  • goose version and install method[0m
+[2m  • Provider and model used[0m
+[2m  • Extensions and tool usage counts (names only)[0m
+[2m  • Session metrics (duration, interaction count, token usage)[0m
+[2m  • Error types (e.g., "rate_limit", "auth" - no details)[0m
+
+[2mWe never collect your conversations, code, tool arguments, error messages,[0m
+[2mor any personal data. You can change this anytime with 'goose configure'.[0m
+
+[32m◇[39m  Share anonymous usage data to help improve goose?
+[38;5;8m│[39m  [2mNo[0m
+[38;5;8m│[39m
+[34m●[39m  Telemetry disabled. You can enable it anytime in settings.
+[38;5;8m│[39m
+
+  [37m  __( O)>[39m  [32m●[39m [2mnew session[0m [2m·[0m [2mopenai[0m [36mmock[39m
+  [37m \____)[39m  [2m [0m [2m20261215_1[0m [2m· /home/user/repo[0m
+  [37m   L L[39m  [37m   goose is ready[39m
+  [2m[32m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m [2m0%[0m [2m0/128k[0m
+> [2mEnter to send · Ctrl+J newline[0m
+
+

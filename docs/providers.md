@@ -512,6 +512,8 @@ trust_tail_lines = 0               # >0: a gate counts only in the bottom N line
 idle_pattern = "What next?"        # pane substring meaning "waiting, idle"
 working_patterns = ["(?i)esc to interrupt"]  # status line of a LIVE turn
 dialog_layout = "goose"            # optional: it draws a known CLI's dialogs
+input_prompt = '> '                # optional: regex its input line starts with,
+                                   # right under the box's ─── rule (see below)
 
 [activity]                         # opt-in: activity via the CLI's own hooks
 hooks_file = ".mycli/hooks.json"   # repo-local hooks config, merged into at launch
@@ -1138,6 +1140,19 @@ under `node`/`python`/a shell, is any provider's name, alias, `command` or
 recognized without any extra configuration. The prompt queue uses a looser
 test, since it types the user's own text: anything but a bare shell in the
 foreground.
+
+### Reading the prompt box (`input_prompt`)
+
+`input_prompt` (under `[classify]`) is a regex. Set, the CLI's input box is
+read as data (`dialogs.box_draft`): the line right under the LAST rule (a
+`───` or `╌╌╌` line, maybe with a gauge after it) must start with that
+regex, and whatever follows it that is not drawn dim is text a person typed
+and did not send; a dim placeholder is not. That answer shows "Writing…" on the row and,
+above all, lets a session move between devices by itself
+(docs/placement.md): a CLI whose box can't be read moves only by hand, after
+the person says Move anyway. Set it only from the real CLI's screens (the
+bundled aider and goose values were captured live; see
+`tests/unit/data/input_box`). Claude Code reads its own box in Python.
 
 ## More agent CLIs (bundled as data)
 
