@@ -89,7 +89,7 @@ function aggregate(instances: Instance[]): {
  *   weekly-only plan     ->  "Claude usage: 65% left this week · resets Tue 9:00 AM"
  *   plan, idle window    ->  "Claude usage: none yet this window"
  *   metered              ->  "Aider ~$4.20"   (real marginal spend) */
-function pillText(
+export function pillText(
   usage: UsageWindows | null,
   provs: UsageProviderEntry[],
   instances: Instance[],
@@ -128,9 +128,12 @@ function pillText(
           " — click for the breakdown";
       } else {
         head = tag + "none yet this window";
-        gauge = { label: target.label, share: null, value: "—", tone: "" };
+        // Nothing used yet reads as a number (workspace sweep): a bare "—"
+        // beside "CPU 64%" read as broken or missing.
+        gauge = { label: target.label, share: 0, value: "0%", tone: "" };
         title =
-          "No active " + target.label + " window — your next message starts one. Click for the breakdown";
+          target.label +
+          ": nothing used yet — no plan window is open; your next message starts one. Click for the breakdown";
       }
     } else {
       // Metered: this provider's dollars ARE real spend — show them.

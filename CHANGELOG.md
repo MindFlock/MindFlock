@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The top bar's agent gauge says "0%" before any use.** With no plan
+  window open it read "Claude —", which looked broken; it now reads
+  "Claude 0%" with an empty meter, and its tooltip says nothing is used yet.
 - **"Set it up myself" asks for the task first.** The New form now reads
   what (the Task), where (the place, the Folder, Works in), who (the Agent),
   then More options — which now holds the Model picker and the templates

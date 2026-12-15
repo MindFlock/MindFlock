@@ -71109,11 +71109,11 @@ function pillText(usage, provs, instances, focused, agg, aggByProvider) {
 				head = tag + "none yet this window";
 				gauge = {
 					label: target.label,
-					share: null,
-					value: "—",
+					share: 0,
+					value: "0%",
 					tone: ""
 				};
-				title = "No active " + target.label + " window — your next message starts one. Click for the breakdown";
+				title = target.label + ": nothing used yet — no plan window is open; your next message starts one. Click for the breakdown";
 			}
 		} else {
 			const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
