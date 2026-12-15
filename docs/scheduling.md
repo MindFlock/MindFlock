@@ -304,14 +304,28 @@ shared server by name with its whole process group, MindFlock's per-session
 MCP server (`python -m backend.mcp`, summed), the ticket pipeline, the voice
 assistant's chat process, the tmux server(s) holding MindFlock's sessions,
 the terminal views' attach clients (summed), and any other long-lived child
-of the server, named by its program. For each: RSS (PSS below 2 GB), CPU
-since the last minute, age, children, and for a shared server the calls in
-flight from the bridge's `/health`. The agents' total is shown beside it
-for comparison; agents themselves stay with fair share and the gate.
+of the server, named by its program. A child younger than 30 s is a probe
+(git, tmux) and is left out; where a process's start time is unknown (no
+`/proc`, no psutil) it counts once it has been seen for 30 s. For each: what
+it holds, CPU since the last minute, age, children, and for a shared server
+the calls in flight from the bridge's `/health`. The agents' total is shown
+beside it for comparison; agents themselves stay with fair share and the gate.
+
+**What it holds** is what stopping it would free. Swap counts: a squeezed
+process is pushed to swap, so RSS alone would read small while swap fills.
+It is RSS + swap, or PSS + swap once RSS is above 80% of the budget, so the
+shared pages of a multi-process server (Chromium, forked workers) count once.
+PSS is never above RSS, so below that it cannot change a verdict and is not
+read; it is cached per process for 5 min, and a tick spends at most 250 ms
+reading it. A shared server in one of MindFlock's scopes is judged on the
+scope's own `memory.current` + `memory.swap.current`. Measured cost: 9 ms a
+tick (median, 20 ms at most) on a machine with 311 processes, 43 of them
+per-session MindFlock tools, even with PSS read for every one.
 
 **What is normal.** Each kind has a budget: the larger of a floor and a share
-of RAM, overridable in `general.self_watch_budgets_mb`. Measured idle sizes
-(WSL2, 2026-12-15), against the budgets on a 25 GB machine:
+of RAM, overridable in `general.self_watch_budgets_mb`; a shared server the
+person allowed more has its own. Measured idle sizes (WSL2, 2026-12-15),
+against the budgets on a 25 GB machine:
 
 | Kind | Idle | Budget |
 |---|---|---|
@@ -324,49 +338,86 @@ of RAM, overridable in `general.self_watch_budgets_mb`. Measured idle sizes
 | terminal view | 5 MB each | 64 MB each |
 | voice assistant | (an agent CLI, ~300 MB) | 2 GB (8%) |
 
-A component is **over** above its budget, **growing** when it rose at every
-one of six samples (ten for the server, which warms caches after boot) by
-200 MB or a quarter in all with no call in flight, and **holding** when it
-is a shared server over half its budget with no call for ten minutes.
+A component is **over** above its budget, **growing** when its RSS + swap
+rose at every one of six samples (ten for the server, which warms caches
+after boot) by 200 MB or a quarter in all with no call in flight, and
+**holding** when it is a shared server over half its budget with no call for
+ten minutes.
 
-**What it does, safest first.**
+**What it does, safest first.** Nothing acts in the first 5 minutes after
+the server starts.
 
 * A shared server **over** with no call in flight is restarted by itself
-  (`POST /restart/<name>?if_idle=1` on the bridge, which refuses if a call
-  arrived meanwhile). It is logged and said once (`system.helper_restarted`,
-  "Restarted the aws shared server: it was holding 16.6 GB with nothing
-  running."). At most once per ten minutes; after three in an hour it is left
-  to you ("keeps growing back").
+  (`POST /restart/<name>?if_idle=1` on the bridge, which re-checks under the
+  lock that admits calls). It is logged and said once
+  (`system.helper_restarted`, "Restarted the aws shared server: it was
+  holding 16.6 GB with nothing running."). Never in a server's first 10
+  minutes (indexing, warm-up), and the wait between two restarts doubles:
+  10, 20, 40 minutes … up to 4 hours.
+* **It learns a size that is normal.** A server back over its budget within
+  2 hours of an automatic restart, at 80% or more of the size it was
+  restarted at, grew back: that size is what it needs. After the second
+  grow-back it is never restarted by itself again; ONE item says "aws settles
+  at about 1.3 GB, above its 1.0 GB allowance" with **Allow it** (its own
+  budget becomes that size plus a quarter), **Keep restarting it** (restarts
+  go on, with the doubling wait) and **Change the allowance** (a number, in
+  the bell). The answer is kept. The first time the watch runs on a machine
+  nothing is restarted at all: a shared server already over its budget gets
+  that item instead, because MindFlock has never seen it small.
 * **Over with a call in flight**: never killed. A needs-you item (the bell,
   Decisions) names it, its size and whose call is running, with **Restart
   it** / **Leave it alone**. When memory is in real distress (the same signal
   as the gauge and the gate) and it is the biggest thing MindFlock runs, the
   item says it is why new sessions wait.
+* **Leave it alone** means no restart and no item until it grows by half
+  again.
 * **Abandoned calls.** The bridge used to send `notifications/cancelled`
   upstream when a client cancelled or disconnected, and then forget the call.
   A call that hit the bridge's own one-hour timeout was not cancelled at all.
-  Now every such call is cancelled upstream and kept as *abandoned* until the
-  server answers it or stops. An abandoned call counts as in flight for 60 s,
-  then as none: a server working only for clients that left can be restarted.
+  Now every such call is cancelled upstream and counts as in flight for 60 s
+  (the server may be finishing it), then is dropped from the books. A server
+  working only for clients that left reads as idle and is judged by its size.
 * **The web server** is reported, never restarted by itself (a restart cuts
   every open view). Over its budget and growing, or over twice its budget,
   makes an item with **Restart MindFlock**.
 * **A ceiling.** On Linux with cgroup v2 and a systemd user manager, each
-  shared server is moved into its own transient scope with `MemoryHigh` at its
-  budget, so a runaway is slowed and reclaimed instead of taking the machine.
-  The scope is `mindflock-helper-<name>-<pid>.scope` in
+  shared server is moved into its own transient scope with `MemoryHigh` at
+  **twice** its budget. The watch acts at the budget; the ceiling is the
+  backstop that slows what the watch left running (a call in flight, a
+  person who said leave it), and a scope being slowed at it says so. The
+  scope is `mindflock-helper-<name>-<pid>.scope` in
   `app-mindflock_helpers.slice`: a sibling of `app-mindflock.slice`, whose
-  every scope the agents' memory governor counts as an agent. It is soft only,
-  never `MemoryMax`, because a hard cap's OOM kill would land mid-call with
-  nobody told. On macOS and native Windows, the watch and the restart are the
-  protection.
+  every scope the agents' memory governor counts as an agent. It is placed
+  before the watch acts (never on a process just stopped), retried with
+  backoff when systemd refuses (silently), and re-applied when the budget
+  changes. It is soft only, never `MemoryMax`, because a hard cap's OOM kill
+  would land mid-call with nobody told. On macOS and native Windows, the
+  watch and the restart are the protection.
 
-`general.self_watch` (Settings → General, **Keep MindFlock's own helpers in
-check**, on by default) turns the restarting and the cap off; the measuring
-and the asking stay. In development, `tests/unit/test_self_watch.py` runs a
-real bridge with a shared server that balloons and checks that the watch
-restarts it. `tests/e2e/test_idle_size.py` fails when a sealed server's idle
-size passes three times the recorded 125 MB.
+**Off means off.** `general.self_watch` (Settings → General, **Keep
+MindFlock's own helpers in check**, on by default) turns off the restarts,
+the items, the notices and new ceilings, and lifts the ceilings already
+placed (`MemoryHigh=infinity`). The sizes are still measured and shown.
+
+**One machine, one actor.** Two servers can share `~/.mindflock` and the
+bridge. What the person decided, the restart history behind the doubling
+wait and the learning, and the shared servers' items live in one file
+(`~/.mindflock/self_watch.json`, written atomically under a cross-process
+lock). A lease in it lets one server act at a time, so restarts, ceilings and
+items never double; the other shows the same items.
+
+**Who may.** Only MindFlock itself can restart a shared server: the bridge's
+`/restart` takes a control token from `endpoint.json` that no agent's MCP
+config holds, and the bearer token every session carries gets 403 there. The
+`/api/self/*` routes are the owner's on this device: on no guest link's
+allow-list, not relayed by the device forwarder, and their changes refused
+when another MindFlock relays them; guests never get the restarted notice.
+Reads (`GET /api/self/memory`, `mindflock doctor`) only measure.
+
+In development, `tests/unit/test_self_watch.py` runs a real bridge with a
+shared server that balloons and checks that the watch restarts it, and
+`tests/e2e/test_idle_size.py` fails when a sealed server's idle size passes
+three times the recorded 125 MB.
 
 ## 4. The placement seam (with device placement)
 

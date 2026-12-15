@@ -14,21 +14,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   said it was MindFlock's own child. Now every process MindFlock starts
   (its server, the shared-server bridge and each shared server by name,
   the per-session MindFlock tools, the ticket pipeline, the voice assistant,
-  tmux, terminal views) is measured each minute against a budget for its kind.
-  A shared server far over its budget with no call running is restarted by
-  itself (the next call brings it back) and you are told in one line. One
-  with a call running, or MindFlock's own server growing, is a needs-you item
-  with **Restart it** / **Leave it alone**; when memory is short and it is the
-  biggest thing MindFlock runs, the item says it is why new sessions wait. On
-  Linux each shared server also runs under a soft memory cap. See it in the
-  Mem gauge's popover (**MindFlock itself**), in `mindflock doctor`, and at
-  `GET /api/self/memory`. Settings → General → **Keep MindFlock's own helpers
-  in check** (on by default) turns the restarting off.
+  tmux, terminal views) is measured each minute, swap included, against a
+  budget for its kind. A shared server far over its budget with no call
+  running is restarted by itself (never in its first 10 minutes, waiting
+  longer each time; the next call brings it back) and you are told in one
+  line. One that keeps growing back to the same size is asked about once
+  instead: **Allow it**, **Keep restarting it** or **Change the allowance**,
+  and the answer is kept. One with a call running, or MindFlock's own server
+  growing, is a needs-you item with **Restart it** / **Leave it alone**; when
+  memory is short and it is the biggest thing MindFlock runs, the item says
+  it is why new sessions wait. On Linux each shared server also runs under a
+  soft memory ceiling at twice its budget. The first run on a machine
+  restarts nothing. See it in the Mem gauge's popover (**MindFlock itself**),
+  in `mindflock doctor`, and at `GET /api/self/memory`. Settings → General →
+  **Keep MindFlock's own helpers in check** (on by default) turns all the
+  acting off and lifts the ceilings; the sizes still show.
 - **The shared-server bridge keeps calls a client gave up on.** A call that is
   cancelled, whose client disconnects, or that times out is cancelled on the
-  server and kept as *abandoned* until the server answers or stops, so a
-  server still working for nobody no longer reads as idle. Each launch names
-  its session to the bridge, so a call in flight says whose it is.
+  server and counts as running for a minute more, so a server still working
+  for nobody does not read as idle. Each launch names its session to the
+  bridge, so a call in flight says whose it is. Only MindFlock itself can
+  restart a shared server (agents cannot), and a call stopped by a restart is
+  told to call again.
 
 ### Changed
 
