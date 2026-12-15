@@ -94,6 +94,7 @@ export function waitingChip(w: OutboxWaiting): { text: string; cls: string } {
   if (w.kind === "plan") return { text: w.reason || "the lead proposed the workers — approve them", cls: "warn" };
   if (w.kind === "release") return { text: w.reason || "one PR is ready to open", cls: "" };
   if (w.kind === "check_failed") return { text: w.reason || "the check failed on the merged branch", cls: "bad" };
+  if (w.kind === "helper_memory") return { text: w.reason || "one of MindFlock's helpers holds too much memory", cls: w.helper?.cause ? "bad" : "warn" };
   if (w.kind === "stray") return { text: w.reason || "changes no worker owns in the lead's folder", cls: "warn" };
   if (w.kind === "approve")
     return {
@@ -141,7 +142,10 @@ export interface WaitAction {
     | "retry_fresh"
     | "open"
     | "skip"
-    | "cancel_group";
+    | "cancel_group"
+    | "restart_helper"
+    | "restart_server"
+    | "leave_helper";
   label: string;
   primary: boolean;
   title?: string;
@@ -191,6 +195,18 @@ export function waitingActions(
         primary: true,
         title: "Stop the team run — its sessions and branches are kept",
       });
+    return out;
+  }
+  if (w.kind === "helper_memory") {
+    // One of MindFlock's own processes (backend core/self_watch): restart it
+    // (a shared MCP server; the next call brings it back) or MindFlock
+    // itself, or leave it be.
+    if (a.has("restart_helper"))
+      out.push({ key: "restart_helper", label: "Restart it", primary: true, title: "Stop it now — its running call fails; the next call starts a fresh copy" });
+    if (a.has("restart_server"))
+      out.push({ key: "restart_server", label: "Restart MindFlock", primary: true, title: "Restart the MindFlock server; sessions keep running and open views reconnect" });
+    if (a.has("leave_helper"))
+      out.push({ key: "leave_helper", label: "Leave it alone", primary: false, title: "No more asks about it unless it grows by half again" });
     return out;
   }
   if (w.kind === "check_failed") {

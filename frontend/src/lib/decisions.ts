@@ -432,8 +432,8 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   const runId = w.run?.id || "";
   const task = w.run?.task || inst?.run?.task || "";
   const acts = waitingActions(w, { row: !!inst, run: !!runId, task: !!task }).filter((a) => a.key !== "open");
-  const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip");
-  const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group");
+  const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip" && a.key !== "leave_helper");
+  const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group" || a.key === "leave_helper");
   const name = w.run?.name || "";
   const plan = w.kind === "plan" ? w.preview?.pieces : undefined;
   let want = w.reason || "Needs your call";
@@ -443,15 +443,16 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   else if (w.kind === "budget") want = "Stopped: the team run's budget is used up";
   else if (w.kind === "conflict") want = "Hit a merge conflict and stopped";
   else if (w.kind === "lead_gone") want = "Its lead session is gone — nothing can carry on";
+  else if (w.kind === "helper_memory") want = (w.helper?.label || "A MindFlock helper") + " holds too much memory";
   const budget = w.kind === "budget";
   return {
     key: "wait:" + (w.key || w.kind + ":" + w.title) + "@" + String(w.since || ""),
     kind: "team",
     title: w.title,
     device: deviceOfTitle(w.title),
-    chip: { label: budget ? "Budget" : w.kind === "plan" ? "Plan" : "Needs you", tone: w.kind === "check_failed" || w.kind === "conflict" ? "failed" : "attention" },
+    chip: { label: budget ? "Budget" : w.kind === "plan" ? "Plan" : w.kind === "helper_memory" ? "Memory" : "Needs you", tone: w.kind === "check_failed" || w.kind === "conflict" ? "failed" : "attention" },
     want,
-    reason: w.kind === "plan" || w.kind === "release" ? w.reason || "" : agentWords(inst?.last_turn),
+    reason: w.kind === "plan" || w.kind === "release" || w.kind === "helper_memory" ? w.reason || "" : agentWords(inst?.last_turn),
     prep: {
       plan: plan?.map((p) => ({ title: p.title, paths: p.paths || [] })),
       message: w.kind === "release" ? w.preview?.pr_title || undefined : undefined,

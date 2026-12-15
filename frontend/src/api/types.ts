@@ -2445,6 +2445,9 @@ export interface OutboxWaiting {
     local_origin?: string | null;
   } | null;
   actions?: string[];
+  /** helper_memory: which of MindFlock's own processes (backend
+   * core/self_watch) — its id for POST /api/self/restart|leave/{id}. */
+  helper?: { id: string; kind: string; label: string; mb: number; budget_mb: number; cause: boolean } | null;
 }
 
 export interface OutboxShipping {

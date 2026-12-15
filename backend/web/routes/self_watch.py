@@ -13,7 +13,7 @@
   → ``{"ok", "restarted", "event"}``; 404 unknown, 409 not restartable
   here (the server itself is ``POST /api/server/restart``), 502 the bridge
   did not do it.
-* ``POST /api/self/leave/{component}`` — "Leave it": no needs-you item
+* ``POST /api/self/leave/{component}`` — "Leave it alone": no needs-you item
   about it until it grows by half again. → ``{"ok": true}``; 404 unknown.
 
 The switch is the setting ``general.self_watch``. Not on a guest link's

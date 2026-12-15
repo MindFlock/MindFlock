@@ -130,6 +130,10 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function waitingRow(card: DecisionCard): OutboxWaiting | null {
   const outbox = queryClient.getQueryData<OutboxResponse | null>(["outbox"]);
   const rows = outbox?.groups?.waiting || [];
+  // A MindFlock helper's row (backend core/self_watch) is about no session:
+  // its card carries the row's own key ("wait:helper::<id>@<since>").
+  const helper = card.key.match(/^wait:(helper::[^@]+)@/);
+  if (helper) return rows.find((w) => w.key === helper[1]) || null;
   return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
 
@@ -208,6 +212,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         return true;
       case "wait": {
         const w = waitingRow(card);
+        if (w && w.kind === "helper_memory") return await doWaitAction(op.key, w, "", "");
         if (!w || !card.run) return false;
         return await doWaitAction(op.key, w, card.run.id, card.run.task);
       }

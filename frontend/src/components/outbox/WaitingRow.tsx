@@ -47,6 +47,8 @@ import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
 import type { RunInfo } from "../../lib/runs";
 import { FLIGHT_PAUSED, pausedAtLine, type FlightWaiting } from "../../lib/needsYou";
 import { STATE_WORDS } from "../../lib/stateWords";
+import { leaveSelf, restartSelf } from "../../lib/selfMemory";
+import { btnClass } from "../ui/Button";
 
 /** Take the user to a session's pane (optionally a tab of it), closing any
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
@@ -135,6 +137,17 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       return act("Run the check", runPath(runId, "/check"), {}, "Running the check again");
     case "cancel_group":
       return cancelRun(runId, w.run?.name || "");
+    case "restart_helper":
+    case "restart_server": {
+      const h = w.helper;
+      if (!h) return Promise.resolve(false);
+      return restartSelf({ id: h.id, label: h.label, restart: { label: "", tip: "", server: key === "restart_server" } }).then((ok) => {
+        if (ok) void refreshRuns();
+        return ok;
+      });
+    }
+    case "leave_helper":
+      return w.helper ? leaveSelf(w.helper.id, w.helper.label).then((ok) => (ok && void refreshRuns(), ok)) : Promise.resolve(false);
     default:
       return Promise.resolve(false);
   }
@@ -168,6 +181,7 @@ export function WaitingRow({
   };
   const escalation = w.kind !== "prompt" && w.kind !== "approve";
   if (w.kind === "budget") return <BudgetRow w={w} runInfo={runInfo} />;
+  if (w.kind === "helper_memory") return <HelperRow w={w} />;
   if (w.kind === "flight_you") return <FlightYouRow w={w} row={row} shown={shown} />;
   if (w.kind === "flight_halted") return <FlightHaltedRow w={w} row={row} shown={shown} />;
   if (w.kind === FLIGHT_PAUSED) return <FlightPausedRow w={w} row={row} shown={shown} />;
@@ -259,6 +273,49 @@ export function WaitingRow({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** One of MindFlock's own processes holds far more memory than its kind
+ * needs, and MindFlock would not restart it by itself (backend
+ * core/self_watch): a shared MCP server with a call running, or MindFlock's
+ * own server. Restart it, or leave it be. */
+function HelperRow({ w }: { w: OutboxWaiting }) {
+  const [busy, setBusy] = useState(false);
+  const h = w.helper;
+  return (
+    <div className="pr-open-item ob-item ob-escalation" data-outbox-row={w.key || "helper"}>
+      <div className="pr-open-main">
+        <span className="pr-open-ref ob-ref">{h?.label || "MindFlock helper"}</span>
+        <span className="pr-open-title">{w.reason}</span>
+      </div>
+      <div className="pr-open-meta">
+        <span className={"pr-open-chip " + (h?.cause ? "bad" : "warn")}>{h?.cause ? "why work waits" : "memory"}</span>
+      </div>
+      <div className="ik-item-start">
+        <div className="ob-acts">
+          {waitingActions(w, { row: false, run: false, task: false }).map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              className={btnClass(a.primary ? "primary" : "secondary", "sm")}
+              disabled={busy}
+              title={a.title}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await doWaitAction(a.key, w, "", "");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

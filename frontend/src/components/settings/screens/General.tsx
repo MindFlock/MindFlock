@@ -69,6 +69,7 @@ export function General(_: ScreenProps) {
         <h4 className="set-subtitle" id="general-computer">This computer</h4>
         <KeepAwakeRow />
         <FairShareRow />
+        <SelfWatchRow />
         <LongCommandRow />
         <SleepIdleRow />
       </AdvancedFold>
@@ -272,6 +273,41 @@ function FairShareRow() {
           checked={on}
           onChange={(e) => {
             s.saveField("general", "fair_share", e.target.checked);
+          }}
+        />
+        <span className="ca-slider" />
+      </label>
+    </div>
+  );
+}
+
+/** MindFlock watches its own memory (backend/web/core/self_watch.py): the
+ * processes MindFlock started itself, each against a budget for its kind; a
+ * shared MCP server holding far too much with nothing running is restarted.
+ * Unset reads as ON. The sizes are in the Mem gauge's popover. */
+export const SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
+export const SELF_WATCH_NOTE =
+  "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. Anything else, or one with a call running, is asked about instead. Sizes are in the Mem gauge.";
+
+function SelfWatchRow() {
+  const s = useSettings();
+  const stored = s.get("general", "self_watch");
+  const on = stored !== false && stored !== "false" && stored !== "0";
+  return (
+    <div className="set-row set-switch-row" id="general-self-watch">
+      <span className="notif-rule-text">
+        <span className="set-label">{SELF_WATCH_LABEL}</span>
+        <span className="set-hint notif-rule-desc">
+          {SELF_WATCH_NOTE}
+          {on ? "" : " Off: MindFlock still measures and asks, but never restarts anything by itself."}
+        </span>
+      </span>
+      <label className="ca-switch">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            s.saveField("general", "self_watch", e.target.checked);
           }}
         />
         <span className="ca-slider" />

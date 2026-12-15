@@ -38339,6 +38339,10 @@ function waitingChip(w) {
 		text: w.reason || "the check failed on the merged branch",
 		cls: "bad"
 	};
+	if (w.kind === "helper_memory") return {
+		text: w.reason || "one of MindFlock's helpers holds too much memory",
+		cls: w.helper?.cause ? "bad" : "warn"
+	};
 	if (w.kind === "stray") return {
 		text: w.reason || "changes no worker owns in the lead's folder",
 		cls: "warn"
@@ -38412,6 +38416,27 @@ function waitingActions(w, can) {
 			label: "Cancel the team run",
 			primary: true,
 			title: "Stop the team run — its sessions and branches are kept"
+		});
+		return out;
+	}
+	if (w.kind === "helper_memory") {
+		if (a.has("restart_helper")) out.push({
+			key: "restart_helper",
+			label: "Restart it",
+			primary: true,
+			title: "Stop it now — its running call fails; the next call starts a fresh copy"
+		});
+		if (a.has("restart_server")) out.push({
+			key: "restart_server",
+			label: "Restart MindFlock",
+			primary: true,
+			title: "Restart the MindFlock server; sessions keep running and open views reconnect"
+		});
+		if (a.has("leave_helper")) out.push({
+			key: "leave_helper",
+			label: "Leave it alone",
+			primary: false,
+			title: "No more asks about it unless it grows by half again"
 		});
 		return out;
 	}
@@ -49318,6 +49343,123 @@ function OwedNote({ note, groups, place = "below", align = "start" }) {
 	});
 }
 //#endregion
+//#region src/lib/sessionMemory.ts
+function memoryReading(m) {
+	if (!m || typeof m !== "object") return null;
+	const mb = Number(m.mb);
+	if (!Number.isFinite(mb) || mb <= 0) return null;
+	return m;
+}
+function fmtMb(mb) {
+	const n = Math.max(0, Number(mb) || 0);
+	if (n < 1e3) return Math.round(n) + " MB";
+	const gb = n / 1024;
+	if (gb < 10) return gb.toFixed(1).replace(/\.0$/, "") + " GB";
+	return Math.round(gb) + " GB";
+}
+var WARN_MB = 2048;
+var CRIT_MB = 4096;
+var WARN_SHARE = .1;
+var CRIT_SHARE = .2;
+var PRESSURE_TOP = 3;
+var PRESSURE_MIN_MB = 512;
+function memoryTone(mb, totalMb, level, rank = -1) {
+	const share = totalMb > 0 ? mb / totalMb : 0;
+	if (mb >= CRIT_MB || share >= CRIT_SHARE) return "crit";
+	if ((level === "low" || level === "critical") && rank >= 0 && rank < PRESSURE_TOP && mb >= PRESSURE_MIN_MB) return "crit";
+	if (mb >= WARN_MB || share >= WARN_SHARE) return "warn";
+	return "";
+}
+function memoryRank(rows, title) {
+	return (rows || []).map((r) => ({
+		title: r.title,
+		mb: memoryReading(r.memory)?.mb ?? 0
+	})).filter((r) => r.mb > 0).sort((a, b) => b.mb - a.mb).findIndex((r) => r.title === title);
+}
+function memoryTip(m) {
+	let s = "Memory: " + fmtMb(m.mb);
+	if ((m.peak_mb || 0) > m.mb) s += " (peak " + fmtMb(m.peak_mb) + ")";
+	const parts = [];
+	if (m.agent_mb > 0) parts.push("agent " + fmtMb(m.agent_mb));
+	if (m.mcp_mb > 0) parts.push("MCP servers " + fmtMb(m.mcp_mb));
+	if (m.other_mb > 0) parts.push("other " + fmtMb(m.other_mb) + " (tests, servers…)");
+	if (m.procs > 0) parts.push(m.procs + (m.procs === 1 ? " process" : " processes"));
+	if (parts.length) s += " — " + parts.join(" · ");
+	return s;
+}
+//#endregion
+//#region src/lib/selfMemory.ts
+var TONE = {
+	over: "crit",
+	growing: "warn",
+	holding: "warn"
+};
+function selfRows(data) {
+	const comps = data?.components || [];
+	const top = Math.max(1, ...comps.map((c) => c.rss_mb || 0));
+	return comps.map((c) => {
+		const flagged = c.state && c.state !== "ok";
+		const busy = c.kind === "shared" && c.busy;
+		let restart = null;
+		if (c.restartable && c.kind === "shared") restart = {
+			label: "Restart",
+			server: false,
+			tip: busy ? "A call is running on it — restarting stops that call; the next one starts it again" : "Stop it now; the next call starts a fresh copy"
+		};
+		else if (c.restartable && c.kind === "server" && flagged) restart = {
+			label: "Restart MindFlock",
+			server: true,
+			tip: "Restart the MindFlock server; open views reconnect"
+		};
+		const cpu = typeof c.cpu_pct === "number" ? " · CPU " + Math.round(c.cpu_pct) + "%" : "";
+		return {
+			key: c.id,
+			id: c.id,
+			label: c.label,
+			sub: flagged ? c.why || c.state : "budget " + fmtMb(c.budget_mb) + cpu,
+			value: fmtMb(c.rss_mb),
+			frac: (c.rss_mb || 0) / top,
+			tone: TONE[c.state] || "",
+			restart
+		};
+	});
+}
+function selfTotalLine(data) {
+	if (!data?.components?.length) return "";
+	const own = fmtMb(data.own_mb || 0);
+	const agents = data.agents_mb ? "; agents and their jobs hold " + fmtMb(data.agents_mb) : "";
+	const off = data.on === false ? ". Restarting by itself is off (Settings → General)" : "";
+	return "MindFlock's own helpers hold " + own + agents + off + ".";
+}
+async function restartSelf(row) {
+	try {
+		if (row.restart?.server) {
+			await api("/api/server/restart", {
+				method: "POST",
+				json: { keep_mode: true }
+			});
+			toast("Restarting MindFlock…");
+		} else {
+			await api("/api/self/restart/" + encodeURIComponent(row.id), { method: "POST" });
+			toast("Restarted " + row.label);
+		}
+		return true;
+	} catch (e) {
+		toast("Couldn't restart " + row.label + ": " + errMsg(e));
+		return false;
+	}
+}
+async function leaveSelf(id, label) {
+	try {
+		await api("/api/self/leave/" + encodeURIComponent(id), { method: "POST" });
+		toast("Leaving " + label + " alone");
+		return true;
+	} catch (e) {
+		toast("Couldn't do that: " + errMsg(e));
+		return false;
+	}
+}
+//#endregion
 //#region src/components/outbox/WaitingRow.tsx
 function openSession(title, tab) {
 	selectSession(title);
@@ -49364,6 +49506,24 @@ function doWaitAction(key, w, runId, taskId) {
 		case "release_merge": return runAction$1("Open PR", runPath(runId, "/release"), { merge_when_green: true }, "Opening the PR — it merges once checks pass");
 		case "retry_check": return runAction$1("Run the check", runPath(runId, "/check"), {}, "Running the check again");
 		case "cancel_group": return cancelRun(runId, w.run?.name || "");
+		case "restart_helper":
+		case "restart_server": {
+			const h = w.helper;
+			if (!h) return Promise.resolve(false);
+			return restartSelf({
+				id: h.id,
+				label: h.label,
+				restart: {
+					label: "",
+					tip: "",
+					server: key === "restart_server"
+				}
+			}).then((ok) => {
+				if (ok) refreshRuns();
+				return ok;
+			});
+		}
+		case "leave_helper": return w.helper ? leaveSelf(w.helper.id, w.helper.label).then((ok) => (ok && refreshRuns(), ok)) : Promise.resolve(false);
 		default: return Promise.resolve(false);
 	}
 }
@@ -49385,6 +49545,7 @@ function WaitingRow$1({ w, row, shown, group, runInfo }) {
 		w,
 		runInfo
 	});
+	if (w.kind === "helper_memory") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelperRow, { w });
 	if (w.kind === "flight_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlightYouRow, {
 		w,
 		row,
@@ -49504,6 +49665,58 @@ function WaitingRow$1({ w, row, shown, group, runInfo }) {
 							})
 						]
 					})
+				})
+			})
+		]
+	});
+}
+function HelperRow({ w }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const h = w.helper;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pr-open-item ob-item ob-escalation",
+		"data-outbox-row": w.key || "helper",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pr-open-main",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pr-open-ref ob-ref",
+					children: h?.label || "MindFlock helper"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pr-open-title",
+					children: w.reason
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "pr-open-meta",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pr-open-chip " + (h?.cause ? "bad" : "warn"),
+					children: h?.cause ? "why work waits" : "memory"
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ik-item-start",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "ob-acts",
+					children: waitingActions(w, {
+						row: false,
+						run: false,
+						task: false
+					}).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass(a.primary ? "primary" : "secondary", "sm"),
+						disabled: busy,
+						title: a.title,
+						onClick: async () => {
+							setBusy(true);
+							try {
+								await doWaitAction(a.key, w, "", "");
+							} finally {
+								setBusy(false);
+							}
+						},
+						children: a.label
+					}, a.key))
 				})
 			})
 		]
@@ -69994,6 +70207,11 @@ function MainWindowToasts() {
 				if (c?.managed_by_shell === false) show();
 			}).catch(() => {});
 		}));
+		unsubs.push(ev.subscribe("system.helper_restarted", (env) => {
+			if (isReplay(env)) return;
+			const detail = String(env.data?.detail || "");
+			if (detail) notifyOnce("*helper:" + String(env.new || ""), "system.helper_restarted", detail, { duration: 8e3 });
+		}));
 		unsubs.push(ev.subscribe("system.cleanup_available", (env) => {
 			if (isReplay(env)) return;
 			notifyOnce("*cleanup", "system.cleanup_available", cleanupNoticeText(env.data), {
@@ -71418,51 +71636,6 @@ function UsagePopNote({ text }) {
 	});
 }
 //#endregion
-//#region src/lib/sessionMemory.ts
-function memoryReading(m) {
-	if (!m || typeof m !== "object") return null;
-	const mb = Number(m.mb);
-	if (!Number.isFinite(mb) || mb <= 0) return null;
-	return m;
-}
-function fmtMb(mb) {
-	const n = Math.max(0, Number(mb) || 0);
-	if (n < 1e3) return Math.round(n) + " MB";
-	const gb = n / 1024;
-	if (gb < 10) return gb.toFixed(1).replace(/\.0$/, "") + " GB";
-	return Math.round(gb) + " GB";
-}
-var WARN_MB = 2048;
-var CRIT_MB = 4096;
-var WARN_SHARE = .1;
-var CRIT_SHARE = .2;
-var PRESSURE_TOP = 3;
-var PRESSURE_MIN_MB = 512;
-function memoryTone(mb, totalMb, level, rank = -1) {
-	const share = totalMb > 0 ? mb / totalMb : 0;
-	if (mb >= CRIT_MB || share >= CRIT_SHARE) return "crit";
-	if ((level === "low" || level === "critical") && rank >= 0 && rank < PRESSURE_TOP && mb >= PRESSURE_MIN_MB) return "crit";
-	if (mb >= WARN_MB || share >= WARN_SHARE) return "warn";
-	return "";
-}
-function memoryRank(rows, title) {
-	return (rows || []).map((r) => ({
-		title: r.title,
-		mb: memoryReading(r.memory)?.mb ?? 0
-	})).filter((r) => r.mb > 0).sort((a, b) => b.mb - a.mb).findIndex((r) => r.title === title);
-}
-function memoryTip(m) {
-	let s = "Memory: " + fmtMb(m.mb);
-	if ((m.peak_mb || 0) > m.mb) s += " (peak " + fmtMb(m.peak_mb) + ")";
-	const parts = [];
-	if (m.agent_mb > 0) parts.push("agent " + fmtMb(m.agent_mb));
-	if (m.mcp_mb > 0) parts.push("MCP servers " + fmtMb(m.mcp_mb));
-	if (m.other_mb > 0) parts.push("other " + fmtMb(m.other_mb) + " (tests, servers…)");
-	if (m.procs > 0) parts.push(m.procs + (m.procs === 1 ? " process" : " processes"));
-	if (parts.length) s += " — " + parts.join(" · ");
-	return s;
-}
-//#endregion
 //#region src/components/usage/memoryModel.ts
 var MIB = 1048576;
 var num$1 = (v) => {
@@ -71764,6 +71937,76 @@ function Gauge({ id, view, className = "", device, btnRef, onClick }) {
 	});
 }
 //#endregion
+//#region src/components/usage/SelfMemory.tsx
+function SelfMemorySection({ open }) {
+	const q = useQuery({
+		queryKey: ["self-memory"],
+		queryFn: () => api("/api/self/memory"),
+		refetchInterval: 3e4,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: open
+	});
+	const [busy, setBusy] = (0, import_react.useState)("");
+	const rows = selfRows(q.isError ? null : q.data);
+	if (!rows.length) return null;
+	const line = selfTotalLine(q.data);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "MindFlock itself"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "mem-pop-list mem-self-list",
+			children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: r.tone ? "mem-self-" + r.tone : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mem-pop-row",
+					title: r.sub,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "mem-pop-name",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "mem-pop-label",
+								children: r.label
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "mem-pop-sub",
+								children: r.sub
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mem-pop-bar",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mem-pop-num",
+							children: r.value
+						})
+					]
+				}), r.restart && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("secondary", "sm") + " mem-self-restart",
+					title: r.restart.tip,
+					disabled: busy === r.id,
+					onClick: async (ev) => {
+						ev.stopPropagation();
+						setBusy(r.id);
+						await restartSelf(r);
+						setBusy("");
+						q.refetch();
+					},
+					children: r.restart.label
+				})]
+			}, r.key))
+		}),
+		line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "mem-self-total",
+			children: line
+		})
+	] });
+}
+//#endregion
 //#region src/lib/devices.ts
 function devicePath(device, path) {
 	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
@@ -71996,6 +72239,7 @@ function MemoryPopBody({ model, spark, onPick, where }) {
 			className: "usage-pop-head mem-pop-sec",
 			children: "Outside MindFlock"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
+		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
 	] });
 }
@@ -139965,6 +140209,7 @@ function General(_) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfWatchRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {})
 			]
@@ -140134,6 +140379,36 @@ function FairShareRow() {
 				checked: on,
 				onChange: (e) => {
 					s.saveField("general", "fair_share", e.target.checked);
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
+		})]
+	});
+}
+var SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
+var SELF_WATCH_NOTE = "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. Anything else, or one with a call running, is asked about instead. Sizes are in the Mem gauge.";
+function SelfWatchRow() {
+	const s = useSettings();
+	const stored = s.get("general", "self_watch");
+	const on = stored !== false && stored !== "false" && stored !== "0";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-row set-switch-row",
+		id: "general-self-watch",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "notif-rule-text",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: SELF_WATCH_LABEL
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "set-hint notif-rule-desc",
+				children: [SELF_WATCH_NOTE, on ? "" : " Off: MindFlock still measures and asks, but never restarts anything by itself."]
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: "ca-switch",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				checked: on,
+				onChange: (e) => {
+					s.saveField("general", "self_watch", e.target.checked);
 				}
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
 		})]
@@ -146574,6 +146849,7 @@ var MORE_SUBGROUPS = [
 			"long_command",
 			"sessions_held",
 			"sessions_slept",
+			"helper_restarted",
 			"cleanup_available",
 			"device_pair_unfinished"
 		]
@@ -174698,8 +174974,8 @@ function teamCard(w, inst) {
 		run: !!runId,
 		task: !!task
 	}).filter((a) => a.key !== "open");
-	const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip");
-	const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group");
+	const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip" && a.key !== "leave_helper");
+	const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group" || a.key === "leave_helper");
 	const name = w.run?.name || "";
 	const plan = w.kind === "plan" ? w.preview?.pieces : void 0;
 	let want = w.reason || "Needs your call";
@@ -174709,6 +174985,7 @@ function teamCard(w, inst) {
 	else if (w.kind === "budget") want = "Stopped: the team run's budget is used up";
 	else if (w.kind === "conflict") want = "Hit a merge conflict and stopped";
 	else if (w.kind === "lead_gone") want = "Its lead session is gone — nothing can carry on";
+	else if (w.kind === "helper_memory") want = (w.helper?.label || "A MindFlock helper") + " holds too much memory";
 	const budget = w.kind === "budget";
 	return {
 		key: "wait:" + (w.key || w.kind + ":" + w.title) + "@" + String(w.since || ""),
@@ -174716,11 +174993,11 @@ function teamCard(w, inst) {
 		title: w.title,
 		device: deviceOfTitle(w.title),
 		chip: {
-			label: budget ? "Budget" : w.kind === "plan" ? "Plan" : "Needs you",
+			label: budget ? "Budget" : w.kind === "plan" ? "Plan" : w.kind === "helper_memory" ? "Memory" : "Needs you",
 			tone: w.kind === "check_failed" || w.kind === "conflict" ? "failed" : "attention"
 		},
 		want,
-		reason: w.kind === "plan" || w.kind === "release" ? w.reason || "" : agentWords(inst?.last_turn),
+		reason: w.kind === "plan" || w.kind === "release" || w.kind === "helper_memory" ? w.reason || "" : agentWords(inst?.last_turn),
 		prep: {
 			plan: plan?.map((p) => ({
 				title: p.title,
@@ -175565,7 +175842,10 @@ async function startFresh(card, text) {
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function waitingRow(card) {
-	return (queryClient.getQueryData(["outbox"])?.groups?.waiting || []).find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
+	const rows = queryClient.getQueryData(["outbox"])?.groups?.waiting || [];
+	const helper = card.key.match(/^wait:(helper::[^@]+)@/);
+	if (helper) return rows.find((w) => w.key === helper[1]) || null;
+	return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
 async function viaSelect(title, d, posts) {
 	const out = await runSelect(d, posts, {
@@ -175647,6 +175927,7 @@ async function runDecision(card, op, ctx = {}) {
 				return true;
 			case "wait": {
 				const w = waitingRow(card);
+				if (w && w.kind === "helper_memory") return await doWaitAction(op.key, w, "", "");
 				if (!w || !card.run) return false;
 				return await doWaitAction(op.key, w, card.run.id, card.run.task);
 			}

@@ -67,7 +67,7 @@ server's background pool; ``general.self_watch`` turns it off):
 * ``over`` WITH a call in flight: never killed. A needs-you item
   (:func:`asks`, served as an outbox ``helper_memory`` row — the bell and
   Decisions) names it, its size, whose call is running, and offers
-  "Restart it" / "Leave it". When the machine is in real memory distress
+  "Restart it" / "Leave it alone". When the machine is in real memory distress
   (:func:`backend.memory_pressure.is_low`, the signal behind the gauge and
   the launch gate) and this is the biggest thing MindFlock owns, it says it
   is why new work is waiting.
@@ -141,7 +141,7 @@ AUTO_MAX_PER_HOUR = 3
 #: A child of the server younger than this is a probe (git, tmux), not a
 #: component.
 MIN_AGE_S = 30.0
-#: "Leave it" holds until the component grows this much more.
+#: "Leave it alone" holds until the component grows this much more.
 LEAVE_REGROW = 1.5
 #: Recent actions kept for the popover and the API.
 EVENTS_KEPT = 20
@@ -1050,7 +1050,7 @@ def restart(
 
 
 def leave(cid: str) -> Tuple[int, dict]:
-    """The person's "Leave it": no item about it until it grows by half again."""
+    """The person's "Leave it alone": no item about it until it grows by half again."""
     c = _component(cid)
     if c is None:
         return 404, {"error": "MindFlock is not running %s" % cid}

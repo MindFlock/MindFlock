@@ -33,6 +33,7 @@ import {
 import { fmtMb } from "../../lib/sessionMemory";
 import { cpuGauge, cpuLine } from "./cpuModel";
 import { Gauge } from "./Gauge";
+import { SelfMemorySection } from "./SelfMemory";
 import { gateWhy } from "../../lib/waitWhy";
 import {
   cantReadText,
@@ -184,6 +185,7 @@ function MemoryPopBody({ model, spark, onPick, where }: {
           <BarRows rows={model.others} />
         </>
       )}
+      {!where && <SelfMemorySection open />}
       <UsagePopNote
         text={
           model.machineOnly
