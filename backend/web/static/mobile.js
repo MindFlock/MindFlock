@@ -4401,6 +4401,12 @@
       sub.textContent = "This phone";
       actListEl.appendChild(sub);
     }
+    // Flock: Shared files is here, where people look for it from a session
+    // (first-click 2026-12-14: 14 of 20 opened this ⋯, none the Sessions
+    // sheet, which drops it in the Flock). Home ⋯ keeps it too.
+    if (typeof flock !== "undefined" && flock.on)
+      actListEl.appendChild(actRow("Shared files", "files and pictures every session can use",
+        function () { closeActSheet(); openHubSheet(); }));
     actListEl.appendChild(actRow("Recently closed", "reopen a session you closed",
       function () { closeActSheet(); openRecentSheet(); }));
     if (typeof KEYS !== "undefined" && KEYS) actListEl.appendChild(actRow("Keys", "the key bar on this phone: order, hide, add your own",

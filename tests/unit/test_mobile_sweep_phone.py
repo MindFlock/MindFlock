@@ -159,3 +159,30 @@ def test_chats_stop_sits_above_the_box_away_from_send():
     # Synced where the view and the session change.
     assert "chatStopSync();" in _whole(js, "flockMark")
     assert "chatStopSync(inst || null);" in _whole(js, "flockShipSync")
+
+
+def test_shared_files_is_in_the_sessions_menu_not_the_flock_sessions_sheet():
+    """Duplicates, by where people look (first-click 2026-12-14, from a
+    session's screen): Shared files 14/20 opened the session's ⋯ (where it
+    was missing), 0/20 the Sessions sheet; a new task 17/20 went Home (its
+    + and box), 0/20 the Sessions sheet. So the Flock's Sessions sheet drops
+    both, the session's ⋯ gains Shared files; the classic layout, whose hub
+    that sheet is, keeps both."""
+    js = (STATIC / "mobile.js").read_text()
+    sheet = _whole(js, "renderActSheet")
+    at = sheet.index(
+        'actRow("Shared files", "files and pictures every session can use"'
+    )
+    assert "flock.on" in sheet[at - 200 : at]
+    assert at < sheet.index('actRow("Recently closed"')
+    css = (STATIC / "mobile.css").read_text()
+    assert (
+        "#app.flock #sessions-new, #app.flock #sessions-hub { display: none; }" in css
+    )
+    html = (STATIC / "mobile.html").read_text()
+    # Still in the page (classic) and still wired.
+    for el in ('id="sessions-new"', 'id="sessions-hub"', 'id="sessions-recent"'):
+        assert el in html
+    assert (
+        'getElementById("sessions-hub").addEventListener("click", openHubSheet)' in js
+    )

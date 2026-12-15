@@ -3740,3 +3740,8 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
 #chat-stop::before { content: "\25A0"; font-size: 11px; margin-right: 8px; vertical-align: 1px; }
 #chat-stop:disabled { opacity: 0.6; }
 #chat-stop-hint { min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.3; }
+/* Flock: the Sessions sheet switches sessions. Its New session and Shared
+   files were never the door people took (first-click 2026-12-14: 0 of 20
+   each); New session is Home's + and box, Shared files is in the session's
+   ⋯ and Home ⋯. The classic layout, where this sheet is the hub, keeps both. */
+#app.flock #sessions-new, #app.flock #sessions-hub { display: none; }
