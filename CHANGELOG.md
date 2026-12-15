@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/preview.py --scenario schedule`**: scheduled templates and saved
+  routes on a schedule, a hook and a watched main branch, for shooting
+  Schedule and the trigger dialog.
+
+### Changed
+
+- **"When <route> starts" is a clean form.** A saved route's trigger dialog
+  asks one question first: **By hand**, **On a schedule** or **When
+  something happens** (a muted line lists what that holds). Only the
+  third asks which thing (a ticket, a pull
+  request, an issue, main moves, main is red, a hook fires), and only the
+  chosen kind's fields show; eight kinds used to wrap onto two ragged rows.
+  Labels sit in a left column, and Save stays in view while the rows scroll.
+  The on/off reads **Starts by itself** (ON = it starts; it used to be a
+  switch labelled *Paused* that looked ON while paused). The agent is the
+  default, the agents installed here and **More…** (search) instead of 45
+  chips. Model, Check first, the spread and quiet minutes fold under **More
+  options**, which opens by itself when one of them is set.
+- **Schedule: Check first and the spread are fixed and folded.** A New-form
+  style rule centred *Check first* over a tiny box and floated the spread's
+  checkbox above its words, in Schedule's editors and the trigger dialog
+  alike. The caption now sits over a full-width box, the checkbox beside its
+  words, both under **More options**.
+- **Sentence-case section labels** in Schedule, Incoming work, the Stops
+  shelf, All stops and the stop dialog (*Scheduled*, *Next*, *What it did*…),
+  as the design system asks.
+- **Incoming work no longer repeats Schedule's next run.** Its head and the
+  Auto-start queue said *Next to start on its own: …* for scheduled
+  templates; Auto-start's *N scheduled — Open Schedule ›* is the one pointer
+  now.
+
 ### Fixed
 
 - **The desktop window buttons show on every theme.** On a theme whose top bar

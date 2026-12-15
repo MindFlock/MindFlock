@@ -420,7 +420,9 @@ export const FIELD_HINT: Readonly<Record<string, string>> = {
   "reviews.reply_declined": "On: a comment the agent decides not to act on also gets a reply on the PR giving the reason, not only a line in its summary. Default off.",
   "reviews.each_round": "Added to every round's prompt, after the comments — e.g. re-run your code review before the push, reply on the PR to comments you decline. Empty: nothing added.",
   "checks.timeout_minutes": "The stop fails if CI hasn't finished by then; a failing check fails it at once. 1 to 1440 min, default 60.",
-  "command.command": "Runs in the session's folder; a non-zero exit fails the stop.",
+  // Not the kind's own line again ("Run a shell command in the session's
+  // folder; a non-zero exit fails the stop." heads the dialog already).
+  "command.command": "Typed into a shell as written, e.g. make test or npm run build.",
   "command.timeout_minutes": "Still running then: it is stopped and the stop fails. 1 to 1440 min, default 30.",
   "ticket.state": "Its exact name or id in your tracker. Empty: comment only. Skipped when the route has no ticket.",
   "ticket.comment": "Posted on the route's ticket. Empty: no comment.",
