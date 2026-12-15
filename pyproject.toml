@@ -46,7 +46,7 @@ web = [
     # every request; opentelemetry-api 1.46.0 (2026-12-04) made those arguments
     # keyword-only, so every request died before any route ran — a plain-text
     # "Internal Server Error" on a fresh install. Lift once FastAPI fixes it.
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
     "uvicorn[standard]",
     "segno",
 ]
@@ -101,7 +101,7 @@ web = [
     "pyperclip",
     "ptyprocess; sys_platform != 'win32'",
     "fastapi",
-    "opentelemetry-api<1.46",  # see [project.optional-dependencies] web
+    "opentelemetry-api<1.47",  # see [project.optional-dependencies] web
     "uvicorn[standard]",
     "segno",  # pure-python QR codes for the startup mobile-URL banner
     "cryptography>=41",  # peer links: Ed25519 identity + self-signed TLS cert
