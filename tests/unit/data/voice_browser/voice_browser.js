@@ -382,7 +382,17 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(page, fn, ms, label) {
   try { await page.waitForFunction(fn, null, { timeout: ms, polling: 50 }); return true; }
-  catch (e) { console.log("  timeout waiting for " + label); return false; }
+  catch (e) {
+    // Where the page stood, so a timeout names its cause.
+    const at = await page.evaluate(() => ({
+      title: (document.getElementById("picker-title") || {}).textContent,
+      app: (document.getElementById("app") || {}).className,
+      voice: window.mfVoice ? { state: window.mfVoice.state, loaded: !!(window.mfVoice.cfg && window.mfVoice.cfg.loaded) } : null,
+      sheets: Array.from(document.querySelectorAll(".sheet:not(.hidden), [id$='-sheet']:not(.hidden)")).map((el) => el.id),
+    })).catch(() => null);
+    console.log("  timeout waiting for " + label + (at ? " :: " + JSON.stringify(at) : ""));
+    return false;
+  }
 }
 const spoken = (page) => page.evaluate(() => window.__spoken.slice());
 const saidAll = (page) => page.evaluate(() => window.__spoken.join(" "));
@@ -1594,6 +1604,14 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       await page6.click('#session-list .sess-row[data-title="' + t + '"] .sess-main');
       await waitOpen6("sheet from the " + t + " row", 3000);
     };
+    // The Flock pops only the ask of the session on screen: put one there
+    // (its row in Sessions, while it asks nothing) before it asks.
+    const goTo6 = async (t, name) => {
+      await page6.click("#picker");
+      await waitFor(page6, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet");
+      await page6.click('#session-list .sess-row[data-title="' + t + '"] .sess-main');
+      await page6.waitForFunction((n) => document.getElementById("picker-title").textContent === n, name, { timeout: 3000, polling: 50 }).catch(() => console.log("  timeout waiting for " + t));
+    };
     check("ask: nobody asking → no sheet, plain title", !(await open6()) && (await page6.title()) === "MindFlock — Mobile", await page6.title());
 
     // A prose question on a row: never the pop-up (a reply saying "question"
@@ -1696,6 +1714,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
 
     // Two dialogs (and a prose question): one sheet, "1 of 2", the oldest
     // first, the question not in it; next/prev; Later snoozes a dialog.
+    // The Flock pops only the ask of the session on screen (the rows above
+    // left api-docs there): back to login-fix, whose dialog is the oldest.
+    await goTo6("login-fix", "Login fix");
     const t3 = now6();
     state.rows[1].asking = { kind: "question", text: "Which docs theme?", ts: t3 - 60, dialog_id: null, parsed: false, source: "" };
     state.rows[0].activity = "clarify";
@@ -1768,6 +1789,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.rows[1].asking = null;
 
     // The mic on a dialog: the voice dialog mode → /answer.
+    await goTo6("login-fix", "Login fix");
     state.rows[0].asking = { kind: "dialog", text: "Allow git push?", ts: now6(), dialog_id: "d13", parsed: true, source: "" };
     state.dialogsBy["login-fix"] = PERM("d13");
     await waitOpen6("d13 pops");
@@ -1940,6 +1962,14 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const shown8 = (id) => page8.evaluate((i) => !document.getElementById(i).classList.contains("hidden"), id);
     const opts8 = () => page8.evaluate(() => Array.from(document.querySelectorAll(".asking-opt")).map((b) => ({ key: b.dataset.key, kind: b.dataset.kind, role: b.getAttribute("role") || "", checked: b.getAttribute("aria-checked"), label: (b.querySelector(".asking-opt-label") || {}).textContent, desc: (b.querySelector(".asking-opt-desc") || {}).textContent || "" })));
     const answers8 = () => posts("/answer").filter((x) => x.path.indexOf("/api/instances/login-fix/") === 0 || x.path.indexOf("/api/instances/api-docs/") === 0);
+    // The Flock pops only the ask of the session on screen: go to one (its
+    // row in Sessions, while it asks nothing) before it asks.
+    const goTo8 = async (t, name) => {
+      await page8.click("#picker");
+      await waitFor(page8, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet (page8)");
+      await page8.click('#session-list .sess-row[data-title="' + t + '"] .sess-main');
+      await page8.waitForFunction((n) => document.getElementById("picker-title").textContent === n, name, { timeout: 3000, polling: 50 }).catch(() => console.log("  timeout waiting for " + t));
+    };
     const ask8 = (title, id) => { const r = state.rows.find((x) => x.title === title); r.asking = { kind: "dialog", text: "", ts: Date.now() / 1000, dialog_id: id, parsed: true, source: "" }; };
 
     // Flow A: single pick → multi (ticked here) + Next → review → Submit answers.
@@ -2002,6 +2032,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       else if (d.id === "t2" && body.keys && body.keys[0] === "Left") { state.dialogsBy[title] = Q1("t1b"); ask8(title, "t1b"); }
       else if (d.id === "t2b" && body.keys && body.keys[0] === "4") { delete state.dialogsBy[title]; state.rows.find((x) => x.title === title).asking = null; }
     };
+    await goTo8("api-docs", "API docs");
     state.dialogsBy["api-docs"] = Q1("t1");
     ask8("api-docs", "t1");
     await waitFor(page8, () => document.getElementById("asking-name").textContent === "API docs" && document.querySelectorAll(".asking-opt").length === 3, 6000, "flow B pops");
@@ -2042,6 +2073,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       else if (d.id === "v2") { state.dialogsBy[title] = REVIEW("v3", [{ question: "Which database?", answer: "SQLite" }, { question: "Which features?", answer: "Billing" }]); ask8(title, "v3"); }
       else if (d.id === "v3") { delete state.dialogsBy[title]; state.rows.find((x) => x.title === title).asking = null; }
     };
+    await goTo8("login-fix", "Login fix");
     state.dialogsBy["login-fix"] = Q1("v1");
     ask8("login-fix", "v1");
     await waitFor(page8, () => document.getElementById("asking-name").textContent === "Login fix" && document.getElementById("asking-question").textContent === "Which database?" && !document.getElementById("asking-sheet").classList.contains("hidden"), 6000, "flow C pops");
@@ -2651,6 +2683,10 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       backends: { stt: [], tts: ["voicelab"] },
     };
     state.speaks = [];
+    // The news block above left only login-fix and invoice-parser in the
+    // list; the pages below open API docs.
+    if (!state.rows.some((r) => r.title === "api-docs"))
+      state.rows.push({ title: "api-docs", name: "API docs", activity: "idle", status: "running", last_turn: "", last_say: null, voice: false, asking: null });
     const pageS = await ctx.newPage();
     pageS.on("pageerror", (e) => errors.push(String(e)));
     await pageS.route("**/api/**", mock);
@@ -3819,7 +3855,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await pageT.click("#voice-done");
     // Remembered across a reload: voice on again, no card.
     await pageT.evaluate(() => { try { localStorage.setItem("cs_voice", JSON.stringify({ confirm: false, on: false })); } catch (e) {} });
-    await pageT.reload({ waitUntil: "load" });
+    // A reload in the Flock starts on Home (the ?s= link has done its job):
+    // open the session's link again.
+    await pageT.goto(`http://127.0.0.1:${PORT}/mobile.html?s=login-fix`, { waitUntil: "load" });
     await waitFor(pageT, () => window.mfVoice && window.mfVoice.cfg.loaded && document.getElementById("picker-title").textContent === "Login fix", 5000, "words page reloaded");
     await pageT.click("#voice-btn");
     await waitFor(pageT, () => window.mfVoice.state === "listening", 3000, "listening after reload");

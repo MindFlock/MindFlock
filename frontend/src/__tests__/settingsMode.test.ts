@@ -1,9 +1,9 @@
 /** Settings: basic vs advanced (components/settings/settingsMode.tsx).
  *
  * Pinned here:
- *  - basic mode (the default) lists only the seven screens a new user needs
+ *  - basic mode (the default) lists only the ten screens most people need
  *    (Voice among them: the desktop mic and the phone page both use it);
- *    every other screen waits behind "Show advanced settings";
+ *    every other screen waits behind "Show all settings";
  *  - advanced mode lists every screen, under its group headings;
  *  - a deep link to an advanced screen still opens it in basic mode, listed
  *    under an "Advanced" heading, without flipping the saved mode;
@@ -36,18 +36,20 @@ const { pendingFields, prefFieldFor, PREF_DEFAULTS } = await import("../lib/pref
 const { useUi } = await import("../state/store");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
-const BASIC = ["general", "connections", "notifications", "coding", "workspace", "appearance", "voice"];
+/** The short list since the 2026-12 settings sweep (the usability lab's
+ * simulated personas preferred this grouped nav 17-0): Accounts, Disk cleanup
+ * and Your phone joined it, Appearance moved up. */
+const BASIC = ["general", "appearance", "notifications", "coding", "accounts", "connections", "workspace", "cleanup", "voice", "mobile"];
+/** The short list's group headings (the everyday three lead ungrouped). */
+const BASIC_HEADINGS = ["Agents", "Projects", "Devices and people"];
 const ADVANCED = [
   "providers",
-  "accounts",
   "localmodel",
   "orchestration",
   "ide",
-  "cleanup",
-  "security",
   "devices",
-  "mobile",
   "peer",
+  "security",
   "extensions",
   "doctor",
   "logs",
@@ -83,18 +85,19 @@ afterEach(() => {
 });
 
 describe("basic mode (the default)", () => {
-  it("lists only the basic screens, flat, with the toggle at the foot", () => {
+  it("lists only the basic screens, under their group headings, with the toggle at the foot", () => {
     const { items, headings, nav, active } = renderNav();
     expect(items).toEqual(BASIC);
-    expect(headings).toEqual([]);
+    expect(headings).toEqual(BASIC_HEADINGS);
     // Round 5: Settings opens on Connections, the status page (r5-settings #4).
     expect(active).toBe("connections");
     expect(nav).toContain('data-mode="basic"');
-    expect(nav).toMatch(/id="settings-advanced-toggle"[^>]*aria-pressed="false"[^>]*>Show advanced settings</);
-    expect(nav).toContain(ADVANCED.length + " more screens");
+    expect(nav).toMatch(/id="settings-advanced-toggle"[^>]*aria-pressed="false"[^>]*>Show all settings</);
+    // The foot names the first few of what it adds, not just a count.
+    expect(nav).toContain(ADVANCED.length + " more: Custom agents, Local model, Agent orchestration, Editor, …");
   });
 
-  it("never lists a device, phone, people or troubleshooting screen", () => {
+  it("never lists another computer, people, security or troubleshooting screen", () => {
     const { items } = renderNav();
     for (const k of ADVANCED) expect(items, k).not.toContain(k);
   });
@@ -106,10 +109,10 @@ describe("advanced mode", () => {
     const { items, headings, nav } = renderNav();
     expect(items).toEqual(expect.arrayContaining([...BASIC, ...ADVANCED]));
     expect(items).toHaveLength(BASIC.length + ADVANCED.length);
-    expect(headings).toEqual(["Agents", "Code", "This device", "Devices and people", "Extensions", "Troubleshooting"]);
+    expect(headings).toEqual(["Agents", "Projects", "Devices and people", "Help and upkeep"]);
     expect(nav).toContain('data-mode="advanced"');
-    expect(nav).toMatch(/aria-pressed="true"[^>]*>Hide advanced settings</);
-    expect(nav).not.toContain("more screens");
+    expect(nav).toMatch(/aria-pressed="true"[^>]*>Show fewer settings</);
+    expect(nav).not.toContain("set-mode-more");
   });
 
   it("the toggle's write is the synced pref, not a per-browser flag", () => {
@@ -137,12 +140,12 @@ describe("advanced mode", () => {
 describe("deep links to an advanced screen", () => {
   for (const [target, key] of [
     ["devices", "devices"],
-    ["mobile", "mobile"],
+    ["localmodel", "localmodel"],
     ["doctor", "doctor"],
     ["providers", "providers"],
     // A legacy / feature-named key resolves first (screenKeys.ts).
     ["tailnet-trust", "devices"],
-    ["your-phone", "mobile"],
+    ["fleet", "devices"],
   ] as const) {
     it(`${target} opens ${key} in basic mode, last, under an "Advanced" heading`, () => {
       const { items, headings, active, html } = renderNav(target);
@@ -150,7 +153,7 @@ describe("deep links to an advanced screen", () => {
       // The basic seven in order, then the linked screen LAST — so its
       // "Advanced" heading never sits over Workspace or Appearance.
       expect(items).toEqual([...[...BASIC].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)), key]);
-      expect(headings).toEqual(["Advanced"]);
+      expect(headings).toEqual([...BASIC_HEADINGS, "Advanced"]);
       // The screen itself is the one rendered.
       expect(html).toMatch(new RegExp('class="set-screen active" data-screen="' + key + '"'));
       // …and the saved mode did not flip.
@@ -161,14 +164,14 @@ describe("deep links to an advanced screen", () => {
   it("a basic deep link stays basic", () => {
     const { active, headings } = renderNav("workspace");
     expect(active).toBe("workspace");
-    expect(headings).toEqual([]);
+    expect(headings).toEqual(BASIC_HEADINGS);
   });
 
   it("Voice is basic, so its old and feature names stay basic too", () => {
     for (const target of ["voice", "mobile-voice", "speech", "microphone"]) {
       const { active, headings, items } = renderNav(target);
       expect(active, target).toBe("voice");
-      expect(headings, target).toEqual([]);
+      expect(headings, target).toEqual(BASIC_HEADINGS);
       expect(items, target).toEqual(BASIC);
     }
   });
@@ -177,22 +180,22 @@ describe("deep links to an advanced screen", () => {
 /** The full nav order (SCREENS in SettingsDialog.tsx, less dev-only Site traffic). */
 const ORDER = [
   "general",
-  "connections",
+  "appearance",
   "notifications",
   "coding",
-  "providers",
   "accounts",
+  "providers",
   "localmodel",
   "orchestration",
+  "connections",
   "workspace",
   "ide",
   "cleanup",
-  "security",
-  "appearance",
+  "voice",
   "devices",
   "mobile",
-  "voice",
   "peer",
+  "security",
   "extensions",
   "doctor",
   "logs",
@@ -211,11 +214,11 @@ describe("navScreens / navHeading", () => {
     expect(navScreens(S, false, "d").map((s) => s.key)).toEqual(["a", "b", "d"]);
     expect(navScreens(S, true, "a").map((s) => s.key)).toEqual(["a", "b", "c", "d"]);
   });
-  it("headings: groups in advanced mode, only 'Advanced' over a peek in basic", () => {
+  it("headings: groups in both modes, 'Advanced' over a peek in basic", () => {
     const all = navScreens(S, true, "");
     expect(all.map((_, i) => navHeading(all, i, true))).toEqual(["", "G", "", "H"]);
     const peek = navScreens(S, false, "d");
-    expect(peek.map((_, i) => navHeading(peek, i, false))).toEqual(["", "", "Advanced"]);
+    expect(peek.map((_, i) => navHeading(peek, i, false))).toEqual(["", "G", "Advanced"]);
   });
 });
 
@@ -226,7 +229,7 @@ describe("advanced controls on basic screens are folded", () => {
     ["screens/Notifications.tsx", "notif-advanced", /<AdvancedFold id="notif-advanced" summary="Phone alerts \(ntfy\)" basic>\s*<Ntfy /],
     ["screens/Notifications.tsx", "notif-more-events", /<AdvancedFold\s+id="notif-more-events"\s+basic/],
     ["screens/CodingCli.tsx", "coding-advanced", /<AdvancedFold id="coding-advanced">\s*<WindowRefresh \/>/],
-    ["screens/General.tsx", "general-advanced", /<ScrollSpeedRow \/>[\s\S]*<AdvancedFold id="general-advanced" summary="Budgets, resume and sleep" defaultOpen=\{false\}>[\s\S]*window_budget_usd/],
+    ["screens/General.tsx", "general-advanced", /<ScrollSpeedRow \/>[\s\S]*<AdvancedFold id="general-advanced" summary=\{GENERAL_FOLD_SUMMARY\} defaultOpen=\{false\}>[\s\S]*window_budget_usd/],
     ["screens/Workspace.tsx", "workspace-advanced", /<AdvancedFold id="workspace-advanced">[\s\S]*live_branch[\s\S]*fasttrack_depth[\s\S]*precommit_retry_hooks/],
     // Folded by default even in advanced mode (r5 settings #8).
     ["screens/Connections.tsx", "connections-advanced", /<AdvancedFold id="connections-advanced" summary="More connections" defaultOpen=\{false\}>\s*\{more\.map\(renderGroup\)\}/],
@@ -248,14 +251,15 @@ describe("advanced controls on basic screens are folded", () => {
       expect(isBasicKind(k), String(k)).toBe(false);
   });
 
-  it("the fold is absent in basic mode (unless `basic`) and open in advanced mode", () => {
+  it("the fold is closed in basic mode and open in advanced mode", () => {
     const mode = src("components/settings/settingsMode.tsx");
     // Open in advanced mode unless the fold says `defaultOpen={false}`.
     expect(mode).toContain("const initial = defaultOpen ?? advanced;");
     expect(mode).toContain("const [open, setOpen] = useState(initial);");
     expect(mode).toContain("useEffect(() => setOpen(initial), [initial]);");
-    // Round 4: one advanced mechanism — basic mode renders no fold at all.
-    expect(mode).toContain("if (!advanced && !basic) return null;");
+    // The 2026-12 sweep: a rare setting folds, it never disappears — basic
+    // mode renders the fold (closed), so search and a reader both reach it.
+    expect(mode).not.toContain("return null;");
   });
 
   it("only Notifications' optional folds opt back into basic mode", () => {

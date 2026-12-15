@@ -1,27 +1,47 @@
-/** "Takes off…" on a saved stop (the shelf chip's right-click menu, and a
- * scheduled one's **Edit** in Schedule): where its flights come from — by
- * hand, from a ticket / PR / issue, on a **Schedule** (THE schedule editor,
- * TemplateEditor's ScheduleWhen — Every day / Weekdays / Once / Custom (cron),
- * a 24-hour time, the server's preview of the next runs — the very fields a
- * template's Schedule… shows, then Paused), or, round 15, **when main moves** /
- * **when main is red** (the repository watched, quiet minutes) / **when a
- * hook fires** (the address to POST to, with Copy, once saved) — and, for
- * the ones that create their own session (by hand, scheduled, the triggers),
- * the repository, agent and model it starts in. A dialog (`Modal`), saved with `savePlan`; a refusal stays in the
- * dialog (Electron has no alert). It was the flyway card's trigger section
- * (FlywayTrigger). */
+/** "When <route> starts" — a saved route's trigger (the shelf chip's and a
+ * catalog card's "What starts it…", and a scheduled one's **Edit** in Schedule):
+ * what starts it by itself — **By hand**, **On a schedule** (THE schedule
+ * editor, TemplateEditor's ScheduleWhen: Every day / Weekdays / Once / Custom
+ * (cron), a 24-hour time, the server's preview of the next runs) or **When
+ * something happens** (a ticket / pull request / issue from Incoming work,
+ * main moves / main is red in a watched repository, or a hook is called at
+ * an address it shows, with Copy, once saved) — whether it is on, and, for
+ * the kinds that make their own session, the repository and agent it starts
+ * with. Model, a schedule's Check first and spread, and a watcher's quiet
+ * minutes fold under **More options**. A dialog (`Modal`), saved with
+ * `savePlan`; a refusal stays in the dialog (Electron has no alert). */
 
-import { useEffect, useState, type JSX } from "react";
+import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { cronOf, cronPreview, onceOf, type CronPreview, type TemplateRunsStatus } from "../../lib/templates";
-import { MAIN_TRIGGERS, TRIGGER_LABEL, hookUrl, scheduleOfWhen, triggerMakesSession, whenFormOf, type FlightPlan, type TriggerKind, type WhenForm } from "../../lib/flights";
+import {
+  EVENT_LABEL,
+  EVENT_GROUP_HINT,
+  EVENT_TRIGGERS,
+  MAIN_TRIGGERS,
+  TRIGGER_GROUPS,
+  TRIGGER_HINT,
+  TRIGGER_LABEL,
+  hookUrl,
+  kindOfGroup,
+  scheduleOfWhen,
+  triggerGroup,
+  triggerMakesSession,
+  triggerPausable,
+  whenFormOf,
+  type FlightPlan,
+  type TriggerGroup,
+  type TriggerKind,
+  type WhenForm,
+} from "../../lib/flights";
 import { savePlan } from "../../lib/flightsApi";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { Modal } from "../Modal";
 import { PathField } from "../PathField";
 import { useAgentChoices } from "../settings/screens/AgentPicker";
-import { ScheduleWhen } from "../dialogs/TemplateEditor";
-import { ChipRow, FlField, NumberField, Seg, TextField, Toggle } from "./controls";
+import { ScheduleExtrasBody, ScheduleWhen, extrasSet, extrasSummary } from "../dialogs/TemplateEditor";
+import { AgentPick, useInstalledAgents } from "./AgentPick";
+import { ChipRow, NumberField, Seg, TextField, Toggle } from "./controls";
 import "./StopParts.css";
 import "./TakeoffDialog.css";
 
@@ -91,132 +111,211 @@ export function HookUrlRow({ plan }: { plan: FlightPlan }): JSX.Element {
   );
 }
 
-/** Where a saved stop's flights come from, and what they fly in. */
+/** One labelled row of the dialog: the label in a left column, the control
+ * and its hint to the right (stacked under 560 px). */
+function Row({ label, hint, children, id }: { label: string; hint?: ReactNode; children: ReactNode; id?: string }): JSX.Element {
+  return (
+    <div className="fl-row" role="group" aria-labelledby={id}>
+      <span className="fl-row-label" id={id}>
+        {label}
+      </span>
+      <div className="fl-row-ctl">
+        {children}
+        {hint && <p className="fl-row-hint">{hint}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Where a saved route's runs come from, and the session they start in —
+ * left-aligned labelled rows (the owner's screenshot: "looks bad"):
+ *
+ *  - **Starts**: By hand · On a schedule · When something happens; only the
+ *    third asks which thing (a ticket, a pull request, an issue, main moves,
+ *    main is red, a hook fires), and only the chosen kind's fields show.
+ *  - **On** (a schedule or a watcher): a switch whose words say what ON
+ *    means — "Starts by itself"; off is Paused (`trigger.paused`).
+ *  - **Repository** and **Agent** (the kinds that start their own session):
+ *    the agent as Default + the installed ones + More… (search).
+ *  - **More options**, folded: Model, and a schedule's Check first and
+ *    spread, or a watcher's quiet minutes. */
 export function TakeoffFields({ plan, onChange }: { plan: FlightPlan; onChange(p: Partial<FlightPlan>): void }): JSX.Element {
   const agents = useAgentChoices();
+  const installed = useInstalledAgents();
   // The schedule's fields are the form's own (seeded once from the stored
   // schedule): a half-typed cron or a cleared time is not a schedule yet,
   // and re-deriving the fields from what it saves would flip the mode back.
   const [when, setWhen] = useState<WhenForm>(() => whenFormOf(plan.trigger.schedule));
-  const preview = useCronPreview(plan.trigger.kind === "schedule" ? whenCron(when) : "");
+  const kind = plan.trigger.kind;
+  const preview = useCronPreview(kind === "schedule" ? whenCron(when) : "");
   // A scheduled saved stop's run record (GET /api/flights/plans `runs`):
   // the zone its time is in, and where schedules fire.
   const runs = (plan as FlightPlan & { runs?: { tz?: string } & Partial<Pick<TemplateRunsStatus, "runs_here" | "runs_on">> }).runs;
-  const needsSession = triggerMakesSession(plan.trigger.kind);
-  const watchesMain = MAIN_TRIGGERS.includes(plan.trigger.kind);
-  const isHook = plan.trigger.kind === "hook";
+  const group = triggerGroup(kind);
+  const needsSession = triggerMakesSession(kind);
+  const watchesMain = MAIN_TRIGGERS.includes(kind);
+  const isHook = kind === "hook";
   const quiet = plan.trigger.quiet_minutes ?? 60;
+  const setKind = (next: TriggerKind) =>
+    onChange({
+      trigger: {
+        ...plan.trigger,
+        kind: next,
+        schedule: next === "schedule" ? plan.trigger.schedule || { at: "21:00", days: "daily" } : null,
+      },
+    });
+  const setWhenForm = (patch: Partial<WhenForm>) => {
+    const w = { ...when, ...patch };
+    setWhen(w);
+    onChange({ trigger: { ...plan.trigger, schedule: scheduleOfWhen(w) } });
+  };
+  // "More options" opens by itself when something in it is already set.
+  const [more, setMore] = useState(
+    () => !!plan.session.model || (kind === "schedule" && extrasSet(when)) || ((watchesMain || isHook) && quiet !== 60)
+  );
+  const moreOn = [
+    plan.session.model ? "model " + plan.session.model : "",
+    kind === "schedule" ? extrasSummary(when) : "",
+    (watchesMain || isHook) && quiet !== 60 ? quiet + " min quiet" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const hasMore = needsSession || kind === "schedule" || watchesMain || isHook;
+  const repoEmpty = !plan.session.repo_path.trim();
   return (
-    <section className="fl-section fl-trigger" aria-label="What starts it">
-      <div className="fl-form">
-        <FlField label="Starts" wide>
+    <section className="fl-trigger fl-rows" aria-label="What starts it">
+      <Row label="Starts" id="fl-starts-label">
+        <div className="fl-seg-host">
           <Seg
             label="Starts"
-            value={plan.trigger.kind}
-            options={(Object.keys(TRIGGER_LABEL) as TriggerKind[]).map((k) => ({ v: k, label: TRIGGER_LABEL[k] }))}
-            onChange={(kind) =>
-              onChange({
-                trigger: {
-                  ...plan.trigger,
-                  kind,
-                  schedule: kind === "schedule" ? plan.trigger.schedule || { at: "21:00", days: "daily" } : null,
-                },
-              })
-            }
+            value={group}
+            options={TRIGGER_GROUPS.map((g) => ({ v: g.v, label: g.label }))}
+            onChange={(g) => setKind(kindOfGroup(g as TriggerGroup, kind))}
           />
-        </FlField>
-        {plan.trigger.kind === "schedule" && (
-          <FlField label="When" wide>
-            <div className="tpl-editor tpl-sched-editor fl-schedule-when">
-              <ScheduleWhen
-                form={when}
-                cronPreview={preview}
-                tz={runs?.tz || ""}
-                runs={runs && typeof runs.runs_here === "boolean" ? { runs_here: runs.runs_here, runs_on: runs.runs_on || "" } : undefined}
-                onForm={(patch) => {
-                  const w = { ...when, ...patch };
-                  setWhen(w);
-                  onChange({ trigger: { ...plan.trigger, schedule: scheduleOfWhen(w) } });
-                }}
-              />
-            </div>
-            <Toggle
-              on={plan.trigger.paused}
-              onChange={(paused) => onChange({ trigger: { ...plan.trigger, paused } })}
-              label="Paused"
-              title="A paused schedule starts nothing"
-            />
-          </FlField>
+        </div>
+        {group !== "event" && <p className="fl-row-hint fl-event-hint">{EVENT_GROUP_HINT}</p>}
+        {group === "event" && (
+          <ChipRow
+            label="When this happens"
+            className="fl-event-kinds"
+            value={kind as (typeof EVENT_TRIGGERS)[number]}
+            options={EVENT_TRIGGERS.map((k) => ({ value: k, label: EVENT_LABEL[k as keyof typeof EVENT_LABEL], title: TRIGGER_LABEL[k] }))}
+            onChange={(k) => setKind(k)}
+          />
         )}
-        {watchesMain && (
-          <FlField label="Watches" wide hint={plan.trigger.kind === "main_push" ? "Its default branch (origin/HEAD, else main) is fetched every minute; a new tip starts it." : "The CI checks of its default branch's tip, once per commit; red starts it."}>
+        {TRIGGER_HINT[kind] && !isHook && <p className="fl-row-hint">{TRIGGER_HINT[kind]}</p>}
+      </Row>
+      {kind === "schedule" && (
+        <Row label="When" id="fl-when-label">
+          <div className="tpl-editor tpl-sched-editor fl-schedule-when">
+            <ScheduleWhen
+              form={when}
+              cronPreview={preview}
+              tz={runs?.tz || ""}
+              runs={runs && typeof runs.runs_here === "boolean" ? { runs_here: runs.runs_here, runs_on: runs.runs_on || "" } : undefined}
+              extras={false}
+              onForm={setWhenForm}
+            />
+          </div>
+        </Row>
+      )}
+      {watchesMain && (
+        <Row label="Watches" id="fl-watches-label">
+          <PathField
+            id="fl-trigger-repo"
+            className="fl-path"
+            value={plan.trigger.repo || ""}
+            placeholder="An absolute path to a git repository"
+            pickerTitle="The repository whose main branch this watches"
+            onChange={(v) => onChange({ trigger: { ...plan.trigger, repo: v } })}
+          />
+        </Row>
+      )}
+      {isHook && (
+        <Row label="Address" id="fl-hook-label" hint={TRIGGER_HINT.hook}>
+          <HookUrlRow plan={plan} />
+        </Row>
+      )}
+      {triggerPausable(kind) && (
+        <Row
+          label="On"
+          id="fl-on-label"
+          hint={plan.trigger.paused ? "Paused: nothing is deleted, it just won't start until you switch this back on." : undefined}
+        >
+          <Toggle
+            on={!plan.trigger.paused}
+            onChange={(on) => onChange({ trigger: { ...plan.trigger, paused: !on } })}
+            label="Starts by itself"
+            title={plan.trigger.paused ? "Paused: switch on to let it start by itself" : "On: switch off to pause it"}
+          />
+        </Row>
+      )}
+      {needsSession && (
+        <>
+          <Row
+            label="Repository"
+            id="fl-repo-label"
+            hint={repoEmpty && kind !== "manual" ? "Needed: without a folder it can't start by itself." : undefined}
+          >
             <PathField
-              id="fl-trigger-repo"
-              value={plan.trigger.repo || ""}
-              placeholder="An absolute path to a git repository"
-              pickerTitle="The repository whose main branch this watches"
-              onChange={(v) => onChange({ trigger: { ...plan.trigger, repo: v } })}
+              id="fl-plan-repo"
+              className="fl-path"
+              value={plan.session.repo_path}
+              placeholder={kind === "manual" ? "Ask when it starts" : "The repository its session works in"}
+              pickerTitle="The repository these stops' sessions start in"
+              onChange={(v) => onChange({ session: { ...plan.session, repo_path: v } })}
             />
-          </FlField>
-        )}
-        {isHook && (
-          <FlField label="Hook" wide hint="POST anything here — Grafana, Slack, CI; a JSON title or text (else the first 80 characters) names the run.">
-            <HookUrlRow plan={plan} />
-          </FlField>
-        )}
-        {(watchesMain || isHook) && (
-          <>
-            <FlField label="Quiet" hint="No second start inside this many minutes">
-              <NumberField label="Quiet minutes" unit="min" value={quiet} onChange={(v) => onChange({ trigger: { ...plan.trigger, quiet_minutes: v === "" ? 0 : v } })} />
-            </FlField>
-            <FlField label="Paused">
-              <Toggle
-                on={plan.trigger.paused}
-                onChange={(paused) => onChange({ trigger: { ...plan.trigger, paused } })}
-                label="Paused"
-                title="A paused trigger starts nothing"
-              />
-            </FlField>
-          </>
-        )}
-        {needsSession && (
-          <>
-            <FlField label="Repository" wide>
-              <PathField
-                id="fl-plan-repo"
-                value={plan.session.repo_path}
-                placeholder="Ask when it starts"
-                pickerTitle="The repository these stops' sessions start in"
-                onChange={(v) => onChange({ session: { ...plan.session, repo_path: v } })}
-              />
-            </FlField>
-            <FlField label="Agent" wide>
-              <ChipRow
-                label="Agent"
-                value={plan.session.program}
-                options={[
-                  { value: "", label: agents.fallback ? "Default · " + agents.fallback : "Default" },
-                  ...agents.names.map((n) => ({ value: n, label: n })),
-                ]}
-                onChange={(program) => onChange({ session: { ...plan.session, program } })}
-              />
-            </FlField>
-            <FlField label="Model">
-              <TextField
-                label="Model"
-                value={plan.session.model}
-                placeholder="The agent's default"
-                onChange={(model) => onChange({ session: { ...plan.session, model } })}
-              />
-            </FlField>
-          </>
-        )}
-      </div>
+          </Row>
+          <Row label="Agent" id="fl-agent-label">
+            <AgentPick
+              value={plan.session.program}
+              names={agents.names}
+              fallback={agents.fallback}
+              installed={installed}
+              onChange={(program) => onChange({ session: { ...plan.session, program } })}
+            />
+          </Row>
+        </>
+      )}
+      {hasMore && (
+        <details className="fl-more" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
+          <summary className="fl-more-sum">
+            More options
+            {!more && moreOn && <span className="fl-more-on"> · {moreOn}</span>}
+          </summary>
+          <div className="fl-more-body">
+            {needsSession && (
+              <Row label="Model" id="fl-model-label">
+                <TextField
+                  label="Model"
+                  value={plan.session.model}
+                  placeholder="The agent's default"
+                  onChange={(model) => onChange({ session: { ...plan.session, model } })}
+                />
+              </Row>
+            )}
+            {kind === "schedule" && (
+              <Row label="Before it runs" id="fl-extras-label">
+                <div className="tpl-editor tpl-sched-editor fl-extras">
+                  <ScheduleExtrasBody form={when} onForm={setWhenForm} />
+                </div>
+              </Row>
+            )}
+            {(watchesMain || isHook) && (
+              <Row label="Quiet" id="fl-quiet-label" hint="No second start inside this many minutes.">
+                <NumberField label="Quiet minutes" unit="min" value={quiet} onChange={(v) => onChange({ trigger: { ...plan.trigger, quiet_minutes: v === "" ? 0 : v } })} />
+              </Row>
+            )}
+          </div>
+        </details>
+      )}
     </section>
   );
 }
 
-/** The dialog: the saved stop's Takes off, Save / Cancel. */
+/** The dialog: the saved route's "When … starts", Save / Cancel. Its head
+ * and footer stay put while the rows scroll between them (the footer used to
+ * scroll off under a long agent list). */
 export function TakeoffDialog({ plan, onClose }: { plan: FlightPlan; onClose(): void }): JSX.Element {
   const [draft, setDraft] = useState<FlightPlan>(() => JSON.parse(JSON.stringify(plan)) as FlightPlan);
   const [busy, setBusy] = useState(false);
@@ -246,15 +345,19 @@ export function TakeoffDialog({ plan, onClose }: { plan: FlightPlan; onClose(): 
           void save();
         }}
       >
-        <h2>When “{plan.name}” starts</h2>
-        <p className="muted fl-takeoff-lede">What starts it by itself, and the session it runs in.</p>
-        <TakeoffFields plan={draft} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} />
-        {error && (
-          <p className="error fl-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="modal-actions">
+        <header className="fl-takeoff-head">
+          <h2>When “{plan.name}” starts</h2>
+          <p className="muted fl-takeoff-lede">What starts it by itself, and the session it runs in.</p>
+        </header>
+        <div className="fl-takeoff-body fl-form">
+          <TakeoffFields plan={draft} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} />
+        </div>
+        <div className="modal-actions fl-takeoff-foot">
+          {error && (
+            <p className="error fl-error" role="alert">
+              {error}
+            </p>
+          )}
           <button type="button" className="test-btn" onClick={onClose}>
             Cancel
           </button>

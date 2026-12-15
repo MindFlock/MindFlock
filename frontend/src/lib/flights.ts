@@ -765,6 +765,70 @@ export const TRIGGER_LABEL: Record<TriggerKind, string> = {
   hook: "When a hook fires",
 };
 
+/** The "When … starts" dialog asks one question first — by hand, on a
+ * schedule, or when something happens — and only the third has a second one
+ * (which thing). Eight kinds on one segmented control wrapped onto two ragged
+ * rows and read as a wall (the owner: "looks bad"). */
+export type TriggerGroup = "manual" | "schedule" | "event";
+
+export const TRIGGER_GROUPS: ReadonlyArray<{ v: TriggerGroup; label: string }> = [
+  { v: "manual", label: "By hand" },
+  { v: "schedule", label: "On a schedule" },
+  { v: "event", label: "When something happens" },
+];
+
+/** The kinds under "When something happens", in the order they are offered. */
+export const EVENT_TRIGGERS: readonly TriggerKind[] = ["ticket", "pr", "issue", "main_push", "main_red", "hook"];
+
+/** Their chips under "When something happens" (TRIGGER_LABEL stays the word a
+ * card's "Starts:" says). */
+export const EVENT_LABEL: Record<Exclude<TriggerKind, "manual" | "schedule">, string> = {
+  ticket: "A ticket",
+  pr: "A pull request",
+  issue: "An issue",
+  main_push: "Main moves",
+  main_red: "Main is red",
+  hook: "A hook fires",
+};
+
+/** Under Starts until "When something happens" is picked (its chips then
+ * take the line's place): what that option holds, so nobody has to open it
+ * to find a ticket or a red CI run (routes sweep: the muted line beat the
+ * bare label in every group; renaming it "On an event" lost with
+ * non-programmers). */
+export const EVENT_GROUP_HINT = "A ticket, a PR, an issue, main moves or goes red, a hook.";
+
+/** One line under the chosen kind: what actually starts it. */
+export const TRIGGER_HINT: Record<TriggerKind, string> = {
+  manual: "Nothing starts it by itself: you run it from Stops, or on a session's route.",
+  schedule: "",
+  ticket: "Incoming work starts it for a new ticket, when that ticket's source takes this route.",
+  pr: "Incoming work starts it for a pull request, when that repository's PR source takes this route.",
+  issue: "Incoming work starts it for a new issue, when that repository's issue source takes this route.",
+  main_push: "Its default branch (origin/HEAD, else main) is fetched every minute; a new tip starts it.",
+  main_red: "The CI checks of its default branch's tip, once per commit; red starts it.",
+  hook: "POST anything here — Grafana, Slack, CI; a JSON title or text (else the first 80 characters) names the run.",
+};
+
+export function triggerGroup(kind: TriggerKind): TriggerGroup {
+  return kind === "manual" ? "manual" : kind === "schedule" ? "schedule" : "event";
+}
+
+/** The kind a group pick lands on: the kind itself for By hand / On a
+ * schedule; under "When something happens" the event already chosen, else
+ * the first one (a ticket). */
+export function kindOfGroup(group: TriggerGroup, current: TriggerKind): TriggerKind {
+  if (group === "manual") return "manual";
+  if (group === "schedule") return "schedule";
+  return EVENT_TRIGGERS.includes(current) ? current : EVENT_TRIGGERS[0];
+}
+
+/** Whether a kind has an on/off of its own (a schedule or a watcher can be
+ * paused; By hand and the Incoming-work kinds can't). */
+export function triggerPausable(kind: TriggerKind): boolean {
+  return kind === "schedule" || kind === "hook" || MAIN_TRIGGERS.includes(kind);
+}
+
 /** The triggers that start their own session (the rest attach to an intake's). */
 export function triggerMakesSession(kind: TriggerKind): boolean {
   return kind === "manual" || kind === "schedule" || kind === "hook" || MAIN_TRIGGERS.includes(kind);

@@ -35,9 +35,10 @@ export interface SettingsSearchEntry {
   /** A CSS selector inside the screen to scroll to (a folded <details>
    * around it is opened). */
   anchor?: string;
-  /** The anchor only exists in advanced mode (an AdvancedFold, which basic
-   * mode doesn't render at all): the result turns advanced settings on
-   * first, or it would land on a screen without the thing it named. */
+  /** The anchor only exists in advanced mode: the result turns advanced
+   * settings on first, or it would land on a screen without the thing it
+   * named. No entry sets it today — an AdvancedFold now shows (closed) in
+   * basic mode too, and revealInSettings opens it. */
   advanced?: boolean;
 }
 
@@ -77,12 +78,60 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#orch-workers",
   },
   {
+    key: "orchestration",
+    label: "Agent orchestration → Guard hooks",
+    sub: "Your own scripts, run before a session starts or a prompt is sent",
+    terms: ["guard hooks", "guard", "hooks", "script", "scripts", "policy", "before a prompt"],
+    anchor: "#orch-guard-hooks",
+  },
+  {
     key: "general",
-    label: "General → Budgets, resume and sleep",
-    sub: "Cost alerts, carrying on after a usage reset, idle agents",
-    terms: ["budget", "cost", "spend", "usage resets", "resume", "revive", "restart sessions", "sleep", "idle", "memory", "scroll speed"],
+    label: "General → Cost, restarts, memory and sleep",
+    sub: "Cost alerts, carrying on after a usage reset or restart, memory and sleep",
+    terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "revive", "restart sessions", "sleep", "idle", "memory", "scroll speed", "budgets, resume and sleep", "resume and sleep"],
     anchor: "#general-advanced",
-    advanced: true,
+  },
+  {
+    key: "general",
+    label: "General → Make room for new work when the CPU is busy",
+    sub: "Busy agents step back so a new or small job isn't slowed down",
+    terms: ["slow", "slowed down", "slowing", "sluggish", "laggy", "cpu", "priority", "busy", "fair share", "nice", "speed up"],
+    anchor: "#general-fair-share",
+  },
+  {
+    key: "general",
+    label: "General → Long-running commands",
+    sub: "When an agent's command still runs after this many minutes, say so",
+    terms: ["long command", "long-running", "long running", "command warning", "runs long", "stuck command", "slow command", "hung", "hanging"],
+    anchor: "#general-long-command",
+  },
+  {
+    key: "general",
+    label: "General → Keep this computer awake",
+    sub: "Stop the computer sleeping while agents work",
+    terms: ["awake", "keep awake", "stay awake", "don't sleep", "dont sleep", "lid", "caffeinate", "screen off", "power"],
+    anchor: "#general-keep-awake",
+  },
+  {
+    key: "general",
+    label: "General → After a shutdown or crash",
+    sub: "Whether agents come back by themselves when MindFlock restarts",
+    terms: ["crash", "after a crash", "reboot", "shutdown", "shut down", "bring back", "come back", "revive", "restart agents"],
+    anchor: "#general-revive-on-start",
+  },
+  {
+    key: "general",
+    label: "General → Put idle agents to sleep",
+    sub: "Free memory from agents that sit unwatched",
+    terms: ["idle", "sleep idle", "memory", "free memory", "ram", "asleep", "sleeping"],
+    anchor: "#general-sleep-idle",
+  },
+  {
+    key: "general",
+    label: "General → What's new",
+    sub: "This release's new features (also in Help)",
+    terms: ["what's new", "whats new", "what is new", "release notes", "changelog", "new features"],
+    anchor: "#general-whats-new",
   },
   {
     key: "connections",
@@ -98,10 +147,17 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: '[data-conn="github"]',
   },
   {
+    key: "connections",
+    label: "Connections → Ticket tracker",
+    sub: "Tickets from Jira, Linear, Shortcut, Asana or GitHub Issues, via Incoming work",
+    terms: ["ticket source", "add a ticket source", "add tickets", "ticket tracker", "tracker", "jira", "linear", "shortcut", "asana", "issues", "github issues", "backlog"],
+    anchor: "#connections-core",
+  },
+  {
     key: "notifications",
     label: "Notifications",
     sub: "Which events alert you, and where: bell, desktop, phone",
-    terms: ["notifications", "notification", "notify", "alerts", "alert", "bell", "desktop", "mute", "ping", "sound"],
+    terms: ["notifications", "notification", "notify", "alerts", "alert", "bell", "desktop", "mute", "ping", "sound", "quiet", "do not disturb", "dnd", "silence", "too many alerts", "stop alerts"],
   },
   {
     key: "notifications",
@@ -121,7 +177,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "coding",
     label: "Agents",
     sub: "Your default agent, its sign-in and extra launch flags",
-    terms: ["agents", "agent", "default agent", "claude", "codex", "aider", "cli", "launch flags", "flags", "permissions", "skip permissions", "sign in", "model"],
+    terms: ["agents", "agent", "default agent", "claude", "codex", "aider", "cli", "launch flags", "flags", "permissions", "skip permissions", "sign in", "model", "log in", "login", "signed out", "change agent"],
   },
   {
     key: "coding",
@@ -129,6 +185,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     sub: "How many run together; the ticket-session limit is set in Incoming work",
     terms: ["parallel", "concurrency", "concurrent", "at once", "simultaneous", "max sessions", "max ticket sessions", "ticket sessions at once", "how many", "session limit", "limit", "queue"],
     anchor: "#coding-sessions-at-once",
+  },
+  {
+    key: "coding",
+    label: "Agents → Extra flags for new sessions",
+    sub: "Added each time the agent starts: skip permission prompts, plan mode, a model",
+    terms: ["flags", "launch flags", "yolo", "skip permissions", "skip permission prompts", "auto approve", "auto-approve", "dangerously", "plan mode", "verbose", "--model"],
+    anchor: "#default-launch-args-input",
   },
   {
     key: "providers",
@@ -140,7 +203,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "accounts",
     label: "Accounts",
     sub: "Run sessions as different sign-ins or API keys",
-    terms: ["accounts", "account", "api key", "openrouter", "profile", "second account", "switch account"],
+    terms: ["accounts", "account", "api key", "openrouter", "profile", "second account", "switch account", "log in", "login", "second login", "another login", "work account", "personal account", "subscription", "claude account"],
   },
   {
     key: "localmodel",
@@ -186,7 +249,6 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     sub: "The branch that means shipped, unless a repository sets its own",
     terms: ["live branch", "default live branch", "shipped", "production branch", "release branch"],
     anchor: "#workspace-advanced",
-    advanced: true,
   },
   {
     key: "workspace",
@@ -203,14 +265,28 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#workspace-copy-mode",
   },
   {
+    key: "workspace",
+    label: "Workspace → Goes as far as",
+    sub: "How far batches and ticket runs go alone: commit, push, open a PR, merge",
+    terms: ["merge", "auto merge", "auto-merge", "merge when green", "push", "commit", "open pr", "ship", "shipping", "fast track", "autopilot"],
+    anchor: "#workspace-goes-as-far",
+  },
+  {
+    key: "workspace",
+    label: "Workspace → Retryable pre-commit hooks",
+    sub: "Hooks MindFlock may skip when they fail without changing files",
+    terms: ["pre-commit", "precommit", "pre commit", "hooks", "black", "lint", "formatter"],
+    anchor: "#workspace-retry-hooks",
+  },
+  {
     key: "ide",
-    label: "IDE",
+    label: "Editor",
     sub: "Which editor “Open in editor” uses",
     terms: ["ide", "editor", "cursor", "vscode", "vs code", "open in editor"],
   },
   {
     key: "ide",
-    label: "IDE → Open IDE when a ticket starts",
+    label: "Editor → Open IDE when a ticket starts",
     sub: "Open each new ticket session in your editor — set in Incoming work",
     terms: ["open ide when a ticket starts", "open ide", "ide on ticket", "open editor on ticket", "ticket ide"],
     anchor: "#ide-ticket-row",
@@ -225,7 +301,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "appearance",
     label: "Appearance",
     sub: "Light or dark, colours, motion and break reminders",
-    terms: ["appearance", "theme", "color", "colour", "accent", "reduce motion", "motion", "take a break", "break", "idle flock", "birds"],
+    terms: ["appearance", "theme", "color", "colour", "accent", "reduce motion", "motion", "take a break", "break", "idle flock", "birds", "animation", "animations", "darker", "brighter", "contrast", "colors", "look"],
   },
   {
     key: "appearance",
@@ -248,6 +324,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#devices-run-here",
   },
   {
+    key: "devices",
+    label: "Your devices → You",
+    sub: "Your name, and who MindFlock's commits are authored as",
+    terms: ["name", "my name", "email", "git author", "author", "commit name", "commit email", "identity", "git name", "git email"],
+    anchor: "#person-card",
+  },
+  {
     key: "mobile",
     label: "Your phone",
     sub: "Use MindFlock itself from your phone, over Tailscale",
@@ -257,7 +340,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "voice",
     label: "Voice",
     sub: "Speech engines for talking to sessions: built in, local models or a host",
-    terms: ["voice", "speech", "microphone", "mic", "dictation", "recognition", "whisper", "piper", "text to speech", "tts", "stt", "talk", "spoken replies","read replies aloud","push to talk","hold to talk","click to talk", "approve dialogs by voice", "wake word", "hey mindflock", "listen for mindflock", "standby"],
+    terms: ["voice", "speech", "microphone", "mic", "dictation", "recognition", "whisper", "piper", "text to speech", "tts", "stt", "talk", "spoken replies","read replies aloud","push to talk","hold to talk","click to talk", "approve dialogs by voice", "wake word", "hey mindflock", "listen for mindflock", "standby", "privacy", "audio"],
   },
   {
     key: "voice",
@@ -292,7 +375,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "advanced",
-    label: "Engine & updates → Updates",
+    label: "Updates & restart → Updates",
     sub: "Automatic updates, the version you're on, Update now",
     terms: [
       "update",
@@ -311,13 +394,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "advanced",
-    label: "Engine & updates",
-    sub: "Updates, restart, uninstall",
-    terms: ["engine", "update", "updates", "upgrade", "version", "restart server", "uninstall"],
+    label: "Updates & restart",
+    sub: "Updates, restarting the server, uninstall",
+    terms: ["engine", "engine & updates", "engine and updates", "restart", "update", "updates", "upgrade", "version", "restart server", "uninstall"],
   },
   {
     key: "advanced",
-    label: "Engine & updates → Ticket sessions in MindFlock",
+    label: "Updates & restart → Ticket sessions in MindFlock",
     sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
     terms: ["ticket sessions in mindflock", "tmux", "terminal tab", "engine enabled", "bare tmux"],
     anchor: "#engine-ticket-sessions",

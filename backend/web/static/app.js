@@ -24782,6 +24782,58 @@ var TRIGGER_LABEL = {
 	main_red: "When main is red",
 	hook: "When a hook fires"
 };
+var TRIGGER_GROUPS = [
+	{
+		v: "manual",
+		label: "By hand"
+	},
+	{
+		v: "schedule",
+		label: "On a schedule"
+	},
+	{
+		v: "event",
+		label: "When something happens"
+	}
+];
+var EVENT_TRIGGERS = [
+	"ticket",
+	"pr",
+	"issue",
+	"main_push",
+	"main_red",
+	"hook"
+];
+var EVENT_LABEL = {
+	ticket: "A ticket",
+	pr: "A pull request",
+	issue: "An issue",
+	main_push: "Main moves",
+	main_red: "Main is red",
+	hook: "A hook fires"
+};
+var EVENT_GROUP_HINT = "A ticket, a PR, an issue, main moves or goes red, a hook.";
+var TRIGGER_HINT = {
+	manual: "Nothing starts it by itself: you run it from Stops, or on a session's route.",
+	schedule: "",
+	ticket: "Incoming work starts it for a new ticket, when that ticket's source takes this route.",
+	pr: "Incoming work starts it for a pull request, when that repository's PR source takes this route.",
+	issue: "Incoming work starts it for a new issue, when that repository's issue source takes this route.",
+	main_push: "Its default branch (origin/HEAD, else main) is fetched every minute; a new tip starts it.",
+	main_red: "The CI checks of its default branch's tip, once per commit; red starts it.",
+	hook: "POST anything here — Grafana, Slack, CI; a JSON title or text (else the first 80 characters) names the run."
+};
+function triggerGroup(kind) {
+	return kind === "manual" ? "manual" : kind === "schedule" ? "schedule" : "event";
+}
+function kindOfGroup(group, current) {
+	if (group === "manual") return "manual";
+	if (group === "schedule") return "schedule";
+	return EVENT_TRIGGERS.includes(current) ? current : EVENT_TRIGGERS[0];
+}
+function triggerPausable(kind) {
+	return kind === "schedule" || kind === "hook" || MAIN_TRIGGERS.includes(kind);
+}
 function triggerMakesSession(kind) {
 	return kind === "manual" || kind === "schedule" || kind === "hook" || MAIN_TRIGGERS.includes(kind);
 }
@@ -39110,7 +39162,7 @@ var FIELD_HINT = {
 	"reviews.reply_declined": "On: a comment the agent decides not to act on also gets a reply on the PR giving the reason, not only a line in its summary. Default off.",
 	"reviews.each_round": "Added to every round's prompt, after the comments — e.g. re-run your code review before the push, reply on the PR to comments you decline. Empty: nothing added.",
 	"checks.timeout_minutes": "The stop fails if CI hasn't finished by then; a failing check fails it at once. 1 to 1440 min, default 60.",
-	"command.command": "Runs in the session's folder; a non-zero exit fails the stop.",
+	"command.command": "Typed into a shell as written, e.g. make test or npm run build.",
 	"command.timeout_minutes": "Still running then: it is stopped and the stop fails. 1 to 1440 min, default 30.",
 	"ticket.state": "Its exact name or id in your tracker. Empty: comment only. Skipped when the route has no ticket.",
 	"ticket.comment": "Posted on the route's ticket. Empty: no comment.",
@@ -53066,14 +53118,22 @@ function navScreens(screens, advanced, active) {
 }
 function navHeading(shown, i, advanced) {
 	const s = shown[i];
-	if (!advanced) return s.advanced && !shown[i - 1]?.advanced ? "Advanced" : "";
+	if (!advanced && s.advanced) return shown[i - 1]?.advanced ? "" : "Advanced";
 	return s.group && s.group !== shown[i - 1]?.group ? s.group : "";
+}
+var SHOW_ALL = "Show all settings";
+var SHOW_FEWER = "Show fewer settings";
+function moreLine(hidden, names = 4) {
+	if (!hidden.length) return "";
+	const shown = hidden.slice(0, names).join(", ");
+	return hidden.length + " more: " + shown + (hidden.length > names ? ", …" : "");
 }
 var SettingsModeCtx = (0, import_react.createContext)(false);
 function useAdvancedSettings() {
 	return (0, import_react.useContext)(SettingsModeCtx);
 }
 function AdvancedToggle({ advanced, hidden, onChange }) {
+	const more = advanced ? "" : moreLine(hidden);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-mode-foot",
 		"data-tour": "settings-advanced",
@@ -53083,19 +53143,18 @@ function AdvancedToggle({ advanced, hidden, onChange }) {
 			className: "set-mode-toggle",
 			"aria-pressed": advanced,
 			onClick: () => onChange(!advanced),
-			children: advanced ? "Hide advanced settings" : "Show advanced settings"
-		}), !advanced && hidden > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			children: advanced ? SHOW_FEWER : SHOW_ALL
+		}), more ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "set-mode-more",
-			children: [hidden, " more screens"]
+			children: more
 		}) : null]
 	});
 }
-function AdvancedFold({ id, summary = "Advanced", basic = false, defaultOpen, children }) {
+function AdvancedFold({ id, summary = "Advanced", defaultOpen, children }) {
 	const advanced = useAdvancedSettings();
 	const initial = defaultOpen ?? advanced;
 	const [open, setOpen] = (0, import_react.useState)(initial);
 	(0, import_react.useEffect)(() => setOpen(initial), [initial]);
-	if (!advanced && !basic) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 		className: "pr-advanced set-adv-fold",
 		id,
@@ -53184,13 +53243,32 @@ var SETTINGS_SEARCH = [
 		anchor: "#orch-workers"
 	},
 	{
+		key: "orchestration",
+		label: "Agent orchestration → Guard hooks",
+		sub: "Your own scripts, run before a session starts or a prompt is sent",
+		terms: [
+			"guard hooks",
+			"guard",
+			"hooks",
+			"script",
+			"scripts",
+			"policy",
+			"before a prompt"
+		],
+		anchor: "#orch-guard-hooks"
+	},
+	{
 		key: "general",
-		label: "General → Budgets, resume and sleep",
-		sub: "Cost alerts, carrying on after a usage reset, idle agents",
+		label: "General → Cost, restarts, memory and sleep",
+		sub: "Cost alerts, carrying on after a usage reset or restart, memory and sleep",
 		terms: [
 			"budget",
+			"budgets",
 			"cost",
 			"spend",
+			"money",
+			"dollars",
+			"usd",
 			"usage resets",
 			"resume",
 			"revive",
@@ -53198,10 +53276,110 @@ var SETTINGS_SEARCH = [
 			"sleep",
 			"idle",
 			"memory",
-			"scroll speed"
+			"scroll speed",
+			"budgets, resume and sleep",
+			"resume and sleep"
 		],
-		anchor: "#general-advanced",
-		advanced: true
+		anchor: "#general-advanced"
+	},
+	{
+		key: "general",
+		label: "General → Make room for new work when the CPU is busy",
+		sub: "Busy agents step back so a new or small job isn't slowed down",
+		terms: [
+			"slow",
+			"slowed down",
+			"slowing",
+			"sluggish",
+			"laggy",
+			"cpu",
+			"priority",
+			"busy",
+			"fair share",
+			"nice",
+			"speed up"
+		],
+		anchor: "#general-fair-share"
+	},
+	{
+		key: "general",
+		label: "General → Long-running commands",
+		sub: "When an agent's command still runs after this many minutes, say so",
+		terms: [
+			"long command",
+			"long-running",
+			"long running",
+			"command warning",
+			"runs long",
+			"stuck command",
+			"slow command",
+			"hung",
+			"hanging"
+		],
+		anchor: "#general-long-command"
+	},
+	{
+		key: "general",
+		label: "General → Keep this computer awake",
+		sub: "Stop the computer sleeping while agents work",
+		terms: [
+			"awake",
+			"keep awake",
+			"stay awake",
+			"don't sleep",
+			"dont sleep",
+			"lid",
+			"caffeinate",
+			"screen off",
+			"power"
+		],
+		anchor: "#general-keep-awake"
+	},
+	{
+		key: "general",
+		label: "General → After a shutdown or crash",
+		sub: "Whether agents come back by themselves when MindFlock restarts",
+		terms: [
+			"crash",
+			"after a crash",
+			"reboot",
+			"shutdown",
+			"shut down",
+			"bring back",
+			"come back",
+			"revive",
+			"restart agents"
+		],
+		anchor: "#general-revive-on-start"
+	},
+	{
+		key: "general",
+		label: "General → Put idle agents to sleep",
+		sub: "Free memory from agents that sit unwatched",
+		terms: [
+			"idle",
+			"sleep idle",
+			"memory",
+			"free memory",
+			"ram",
+			"asleep",
+			"sleeping"
+		],
+		anchor: "#general-sleep-idle"
+	},
+	{
+		key: "general",
+		label: "General → What's new",
+		sub: "This release's new features (also in Help)",
+		terms: [
+			"what's new",
+			"whats new",
+			"what is new",
+			"release notes",
+			"changelog",
+			"new features"
+		],
+		anchor: "#general-whats-new"
 	},
 	{
 		key: "connections",
@@ -53240,6 +53418,26 @@ var SETTINGS_SEARCH = [
 		anchor: "[data-conn=\"github\"]"
 	},
 	{
+		key: "connections",
+		label: "Connections → Ticket tracker",
+		sub: "Tickets from Jira, Linear, Shortcut, Asana or GitHub Issues, via Incoming work",
+		terms: [
+			"ticket source",
+			"add a ticket source",
+			"add tickets",
+			"ticket tracker",
+			"tracker",
+			"jira",
+			"linear",
+			"shortcut",
+			"asana",
+			"issues",
+			"github issues",
+			"backlog"
+		],
+		anchor: "#connections-core"
+	},
+	{
 		key: "notifications",
 		label: "Notifications",
 		sub: "Which events alert you, and where: bell, desktop, phone",
@@ -53253,7 +53451,13 @@ var SETTINGS_SEARCH = [
 			"desktop",
 			"mute",
 			"ping",
-			"sound"
+			"sound",
+			"quiet",
+			"do not disturb",
+			"dnd",
+			"silence",
+			"too many alerts",
+			"stop alerts"
 		]
 	},
 	{
@@ -53305,7 +53509,11 @@ var SETTINGS_SEARCH = [
 			"permissions",
 			"skip permissions",
 			"sign in",
-			"model"
+			"model",
+			"log in",
+			"login",
+			"signed out",
+			"change agent"
 		]
 	},
 	{
@@ -53327,6 +53535,25 @@ var SETTINGS_SEARCH = [
 			"queue"
 		],
 		anchor: "#coding-sessions-at-once"
+	},
+	{
+		key: "coding",
+		label: "Agents → Extra flags for new sessions",
+		sub: "Added each time the agent starts: skip permission prompts, plan mode, a model",
+		terms: [
+			"flags",
+			"launch flags",
+			"yolo",
+			"skip permissions",
+			"skip permission prompts",
+			"auto approve",
+			"auto-approve",
+			"dangerously",
+			"plan mode",
+			"verbose",
+			"--model"
+		],
+		anchor: "#default-launch-args-input"
 	},
 	{
 		key: "providers",
@@ -53354,7 +53581,15 @@ var SETTINGS_SEARCH = [
 			"openrouter",
 			"profile",
 			"second account",
-			"switch account"
+			"switch account",
+			"log in",
+			"login",
+			"second login",
+			"another login",
+			"work account",
+			"personal account",
+			"subscription",
+			"claude account"
 		]
 	},
 	{
@@ -53433,8 +53668,7 @@ var SETTINGS_SEARCH = [
 			"production branch",
 			"release branch"
 		],
-		anchor: "#workspace-advanced",
-		advanced: true
+		anchor: "#workspace-advanced"
 	},
 	{
 		key: "workspace",
@@ -53465,8 +53699,42 @@ var SETTINGS_SEARCH = [
 		anchor: "#workspace-copy-mode"
 	},
 	{
+		key: "workspace",
+		label: "Workspace → Goes as far as",
+		sub: "How far batches and ticket runs go alone: commit, push, open a PR, merge",
+		terms: [
+			"merge",
+			"auto merge",
+			"auto-merge",
+			"merge when green",
+			"push",
+			"commit",
+			"open pr",
+			"ship",
+			"shipping",
+			"fast track",
+			"autopilot"
+		],
+		anchor: "#workspace-goes-as-far"
+	},
+	{
+		key: "workspace",
+		label: "Workspace → Retryable pre-commit hooks",
+		sub: "Hooks MindFlock may skip when they fail without changing files",
+		terms: [
+			"pre-commit",
+			"precommit",
+			"pre commit",
+			"hooks",
+			"black",
+			"lint",
+			"formatter"
+		],
+		anchor: "#workspace-retry-hooks"
+	},
+	{
 		key: "ide",
-		label: "IDE",
+		label: "Editor",
 		sub: "Which editor “Open in editor” uses",
 		terms: [
 			"ide",
@@ -53479,7 +53747,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "ide",
-		label: "IDE → Open IDE when a ticket starts",
+		label: "Editor → Open IDE when a ticket starts",
 		sub: "Open each new ticket session in your editor — set in Incoming work",
 		terms: [
 			"open ide when a ticket starts",
@@ -53519,7 +53787,14 @@ var SETTINGS_SEARCH = [
 			"take a break",
 			"break",
 			"idle flock",
-			"birds"
+			"birds",
+			"animation",
+			"animations",
+			"darker",
+			"brighter",
+			"contrast",
+			"colors",
+			"look"
 		]
 	},
 	{
@@ -53567,6 +53842,24 @@ var SETTINGS_SEARCH = [
 		anchor: "#devices-run-here"
 	},
 	{
+		key: "devices",
+		label: "Your devices → You",
+		sub: "Your name, and who MindFlock's commits are authored as",
+		terms: [
+			"name",
+			"my name",
+			"email",
+			"git author",
+			"author",
+			"commit name",
+			"commit email",
+			"identity",
+			"git name",
+			"git email"
+		],
+		anchor: "#person-card"
+	},
+	{
 		key: "mobile",
 		label: "Your phone",
 		sub: "Use MindFlock itself from your phone, over Tailscale",
@@ -53605,7 +53898,9 @@ var SETTINGS_SEARCH = [
 			"wake word",
 			"hey mindflock",
 			"listen for mindflock",
-			"standby"
+			"standby",
+			"privacy",
+			"audio"
 		]
 	},
 	{
@@ -53683,7 +53978,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "advanced",
-		label: "Engine & updates → Updates",
+		label: "Updates & restart → Updates",
 		sub: "Automatic updates, the version you're on, Update now",
 		terms: [
 			"update",
@@ -53702,10 +53997,13 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "advanced",
-		label: "Engine & updates",
-		sub: "Updates, restart, uninstall",
+		label: "Updates & restart",
+		sub: "Updates, restarting the server, uninstall",
 		terms: [
 			"engine",
+			"engine & updates",
+			"engine and updates",
+			"restart",
 			"update",
 			"updates",
 			"upgrade",
@@ -53716,7 +54014,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "advanced",
-		label: "Engine & updates → Ticket sessions in MindFlock",
+		label: "Updates & restart → Ticket sessions in MindFlock",
 		sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
 		terms: [
 			"ticket sessions in mindflock",
@@ -53970,13 +54268,13 @@ var SETTINGS_TOUR = {
 		{
 			target: "[data-tour=\"settings-advanced\"], #settings-advanced-toggle",
 			title: "The rest waits here",
-			body: "Phones, other computers, local models and troubleshooting live behind Show advanced settings."
+			body: "Other computers, people, local models, logs and updates live behind Show all settings."
 		},
 		{
 			target: "[data-tour=\"settings-tours\"], #general-tours",
 			screen: "general",
 			title: "Replay any tour",
-			body: "How MindFlock works and every tour live here under Help, next to the switch for hints."
+			body: "How MindFlock works and every tour live here under Help (the ? Help menu opens them too), next to the switch for hints."
 		}
 	]
 };
@@ -64845,7 +65143,7 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	localmodel: "Local model",
 	orchestration: "Agent orchestration",
 	workspace: "Workspace",
-	ide: "IDE",
+	ide: "Editor",
 	cleanup: "Disk cleanup",
 	security: "Security",
 	appearance: "Appearance",
@@ -64856,7 +65154,7 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	extensions: "Extensions",
 	doctor: "Doctor",
 	logs: "System logs",
-	advanced: "Engine & updates"
+	advanced: "Updates & restart"
 };
 function normLabel(s) {
 	return String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/…|\.\.\./g, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
@@ -72312,7 +72610,7 @@ async function pinFairShare(title, pinned) {
 function longHead(n) {
 	return n === 1 ? "A command has run long" : n + " commands have run long";
 }
-function Row$1({ c }) {
+function Row$2({ c }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const { data: rows } = useInstances();
 	const fair = fairShareOf((rows || []).find((i) => i.title === c.title));
@@ -72415,7 +72713,7 @@ function LongCommandNotice() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 				className: "lc-list",
-				children: list.slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { c }, c.key))
+				children: list.slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$2, { c }, c.key))
 			}),
 			list.length > 4 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "lc-what",
@@ -73138,6 +73436,16 @@ function isCoreRow(c) {
 function isOtherAgent(c) {
 	return c.kind === "agent" && !c.default && !!extras(c).provider;
 }
+function otherAgentsView(others) {
+	const here = others.filter((c) => c.status !== "off");
+	return {
+		here,
+		installable: others.length - here.length
+	};
+}
+function installableLine(n) {
+	return n === 1 ? "1 more agent can be installed." : n + " more agents can be installed.";
+}
 function splitRows(rows) {
 	return {
 		core: rows.filter(isCoreRow),
@@ -73494,6 +73802,7 @@ function Connections({ gotoScreen }) {
 		rest: []
 	};
 	const more = groupRows(rest);
+	const { here: otherHere, installable } = otherAgentsView(otherAgents);
 	const counted = conns ? core : null;
 	const renderRow = (c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnectionRowView, {
 		c,
@@ -73553,16 +73862,31 @@ function Connections({ gotoScreen }) {
 						children: "What you use"
 					}), core.map(renderRow)]
 				}) : null,
-				otherAgents.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				otherHere.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 					className: "pr-advanced set-adv-fold",
 					id: "connections-other-agents",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Other agents on this computer (${otherAgents.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Other agents on this computer (${otherHere.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "pr-advanced-body set-adv-fold-body",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "set-hint",
 							children: "Only if you want to try another agent. Nothing here needs fixing."
-						}), otherAgents.map(renderRow)]
+						}), otherHere.map(renderRow)]
 					})]
+				}) : null,
+				installable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "set-hint",
+					id: "connections-installable",
+					children: [
+						installableLine(installable),
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "linklike",
+							"data-goto-screen": "coding",
+							onClick: () => deps.gotoScreen("coding"),
+							children: "Set one up in Agents ›"
+						})
+					]
 				}) : null,
 				more.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
 					id: "connections-advanced",
@@ -73791,6 +74115,16 @@ function errorRow(e) {
 }
 function providerRows(statuses, errors) {
 	return [...statuses.map(providerRow), ...(errors || []).map(errorRow)];
+}
+function splitProviderRows(rows, custom = () => false) {
+	const shown = [];
+	const folded = [];
+	for (const r of rows) if (r.kind === "provider" && !r.isDefault && !r.installed && !r.binaryPath && !custom(r.name)) folded.push(r);
+	else shown.push(r);
+	return {
+		shown,
+		folded
+	};
 }
 function pickerOptions(statuses) {
 	return statuses.map((p) => ({
@@ -74461,6 +74795,25 @@ function SessionsAtOnce({ gotoScreen }) {
 					"data-goto-screen": "orchestration",
 					onClick: () => gotoScreen("orchestration"),
 					children: "Agent orchestration"
+				}),
+				"."
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "set-hint",
+			id: "coding-fair-share-pointer",
+			children: [
+				"Agents slowed down while the computer is busy?",
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike",
+					"data-goto-screen": "general",
+					onClick: () => {
+						gotoScreen("general");
+						revealInSettings("#general-fair-share");
+					},
+					children: "General › Make room for new work when the CPU is busy"
 				}),
 				"."
 			]
@@ -80711,6 +81064,15 @@ function HelpMenu() {
 			title: "Every keyboard shortcut" + (sheetKeys.length ? " (" + sheetKeys.join(" / ") + ")" : ""),
 			aside: sheetKeys.length ? { text: sheetKeys[0] } : void 0,
 			run: () => useUi.getState().openDialogFor("shortcuts")
+		},
+		{
+			key: "tours",
+			label: "Tours and how it works",
+			title: "Replay a guided tour, or see how MindFlock works in one picture",
+			run: () => {
+				openSettings("general");
+				revealInSettings("#general-tours");
+			}
 		},
 		{
 			key: "whats-new",
@@ -115573,7 +115935,7 @@ function useTemplateFolder(path, setPath) {
 		folderDo
 	};
 }
-function ScheduleWhen({ form, onForm, tz, cronPreview, runs, focusTime }) {
+function ScheduleWhen({ form, onForm, tz, cronPreview, runs, focusTime, extras = true }) {
 	const status = runs || {
 		runs_here: true,
 		runs_on: ""
@@ -115661,45 +116023,92 @@ function ScheduleWhen({ form, onForm, tz, cronPreview, runs, focusTime }) {
 				"."
 			]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleExtrasFields, {
+		extras && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleExtrasFields, {
 			form,
 			onForm
 		})
 	] });
 }
+function extrasSet(form) {
+	return !!form.precheck.trim() || form.spread && form.days !== "once";
+}
+function extrasSummary(form) {
+	const on = [];
+	if (form.precheck.trim()) on.push("check first");
+	if (form.spread && form.days !== "once") on.push("spread");
+	return on.join(", ");
+}
 function ScheduleExtrasFields({ form, onForm }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+	const [mine, setMine] = (0, import_react.useState)(null);
+	const open = mine ?? extrasSet(form);
+	const on = extrasSummary(form);
+	const edit = (patch) => {
+		if (mine === null) setMine(true);
+		onForm(patch);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 		className: "tpl-sched-extras",
+		open,
+		onToggle: (e) => {
+			const now = e.currentTarget.open;
+			if (now !== open) setMine(now);
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", {
+			className: "tpl-more",
+			children: ["More options", !open && on && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "tpl-more-on",
+				children: [" · ", on]
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "tpl-more-body",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleExtrasBody, {
+				form,
+				onForm: edit
+			})
+		})]
+	});
+}
+function ScheduleExtrasBody({ form, onForm }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tpl-precheck-field",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
 				className: "tpl-precheck",
 				htmlFor: "tpl-precheck",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Check first" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					id: "tpl-precheck",
-					type: "text",
-					autoComplete: "off",
-					spellCheck: false,
-					maxLength: 2e3,
-					placeholder: "optional — a command, e.g. ./has-work.sh",
-					value: form.precheck,
-					onChange: (e) => onForm({ precheck: e.target.value.replace(/[\r\n]+/g, " ") })
-				})]
+				children: "Check first"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				id: "tpl-precheck",
+				type: "text",
+				autoComplete: "off",
+				spellCheck: false,
+				maxLength: 2e3,
+				placeholder: "A command, e.g. ./has-work.sh (optional)",
+				"aria-describedby": "tpl-precheck-note",
+				value: form.precheck,
+				onChange: (e) => onForm({ precheck: e.target.value.replace(/[\r\n]+/g, " ") })
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "tpl-cron-preview muted",
+				className: "tpl-field-note muted",
 				id: "tpl-precheck-note",
-				children: "Runs in the folder before each scheduled run: exit 0 starts it, anything else skips that run (its history says why). Run now doesn’t check."
-			}),
-			form.days !== "once" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "tpl-spread",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "checkbox",
-					checked: form.spread,
-					onChange: (e) => onForm({ spread: e.target.checked })
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Spread the start — up to 5 minutes after the time, the same each run" })]
+				children: "Runs in the folder before each scheduled run. Exit 0 starts the run; anything else skips it. Run now doesn’t check."
 			})
 		]
-	});
+	}), form.days !== "once" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "check tpl-spread",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				checked: form.spread,
+				onChange: (e) => onForm({ spread: e.target.checked })
+			}),
+			"Spread the start ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				children: "— up to 5 minutes after the time, the same each run"
+			})
+		]
+	})] });
 }
 function isSaveKey(e) {
 	return e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing;
@@ -116084,6 +116493,109 @@ function TemplateEditor(p) {
 	});
 }
 //#endregion
+//#region src/components/flights/AgentPick.tsx
+var AGENT_SHORT_MAX = 4;
+function agentShortList(names, installed, value, max = AGENT_SHORT_MAX) {
+	const out = (installed ? names.filter((n) => installed[n] === true) : names.slice()).slice(0, max);
+	if (value && !out.includes(value)) out.push(value);
+	return out;
+}
+function agentMatches(names, query) {
+	const q = query.trim().toLowerCase();
+	return q ? names.filter((n) => n.toLowerCase().includes(q)) : names.slice();
+}
+function useInstalledAgents() {
+	const [map, setMap] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		api("/api/providers/status").then((r) => {
+			if (!live) return;
+			const m = {};
+			for (const p of r?.providers || []) if (p?.name) m[p.name] = p.installed === true;
+			setMap(m);
+		}).catch(() => live && setMap(null));
+		return () => {
+			live = false;
+		};
+	}, []);
+	return map;
+}
+function AgentPick({ value, onChange, names, fallback, installed }) {
+	const [more, setMore] = (0, import_react.useState)(false);
+	const [query, setQuery] = (0, import_react.useState)("");
+	const searchId = (0, import_react.useId)();
+	const short = agentShortList(names, installed, value);
+	const rest = agentMatches(names.filter((n) => !short.includes(n)), query);
+	const label = (n) => installed && installed[n] === false ? n + " (not installed)" : n;
+	const missing = installed ? rest.filter((n) => installed[n] === false).length : 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-agent-pick",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-agent-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+				label: "Agent",
+				value,
+				options: [{
+					value: "",
+					label: fallback ? "Default · " + fallback : "Default",
+					title: "The app's default agent (Settings → Agents)"
+				}, ...short.map((n) => ({
+					value: n,
+					label: label(n)
+				}))],
+				onChange
+			}), names.length > short.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "fl-pick fl-agent-more",
+				"aria-expanded": more,
+				"aria-controls": searchId,
+				onClick: () => setMore((m) => !m),
+				children: more ? "Fewer" : "More…"
+			})]
+		}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-agent-search",
+			id: searchId,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "search",
+					className: "fl-input",
+					"aria-label": "Find an agent",
+					placeholder: "Find one of " + names.length + " agents",
+					value: query,
+					autoFocus: true,
+					onChange: (e) => setQuery(e.target.value)
+				}),
+				rest.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					label: "More agents",
+					className: "fl-agent-all",
+					value,
+					options: rest.map((n) => ({
+						value: n,
+						label: n,
+						title: installed && installed[n] === false ? "Not installed on this computer" : void 0
+					})),
+					onChange: (n) => {
+						onChange(n);
+						setMore(false);
+						setQuery("");
+					}
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "fl-fld-hint",
+					children: [
+						"No agent called “",
+						query.trim(),
+						"”."
+					]
+				}),
+				missing > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "fl-fld-hint",
+					children: "Most of these aren’t installed on this computer yet: Settings → Agents installs one."
+				})
+			]
+		})]
+	});
+}
+//#endregion
 //#region src/components/flights/TakeoffDialog.tsx
 function whenCron(when) {
 	return (when.days === "cron" ? when.cron : when.days === "once" ? onceOf(when.date, when.at) : cronOf(when.at, when.days)).trim();
@@ -116142,170 +116654,241 @@ function HookUrlRow({ plan }) {
 		})]
 	});
 }
+function Row$1({ label, hint, children, id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fl-row",
+		role: "group",
+		"aria-labelledby": id,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "fl-row-label",
+			id,
+			children: label
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-row-ctl",
+			children: [children, hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "fl-row-hint",
+				children: hint
+			})]
+		})]
+	});
+}
 function TakeoffFields({ plan, onChange }) {
 	const agents = useAgentChoices();
+	const installed = useInstalledAgents();
 	const [when, setWhen] = (0, import_react.useState)(() => whenFormOf(plan.trigger.schedule));
-	const preview = useCronPreview(plan.trigger.kind === "schedule" ? whenCron(when) : "");
+	const kind = plan.trigger.kind;
+	const preview = useCronPreview(kind === "schedule" ? whenCron(when) : "");
 	const runs = plan.runs;
-	const needsSession = triggerMakesSession(plan.trigger.kind);
-	const watchesMain = MAIN_TRIGGERS.includes(plan.trigger.kind);
-	const isHook = plan.trigger.kind === "hook";
+	const group = triggerGroup(kind);
+	const needsSession = triggerMakesSession(kind);
+	const watchesMain = MAIN_TRIGGERS.includes(kind);
+	const isHook = kind === "hook";
 	const quiet = plan.trigger.quiet_minutes ?? 60;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-		className: "fl-section fl-trigger",
+	const setKind = (next) => onChange({ trigger: {
+		...plan.trigger,
+		kind: next,
+		schedule: next === "schedule" ? plan.trigger.schedule || {
+			at: "21:00",
+			days: "daily"
+		} : null
+	} });
+	const setWhenForm = (patch) => {
+		const w = {
+			...when,
+			...patch
+		};
+		setWhen(w);
+		onChange({ trigger: {
+			...plan.trigger,
+			schedule: scheduleOfWhen(w)
+		} });
+	};
+	const [more, setMore] = (0, import_react.useState)(() => !!plan.session.model || kind === "schedule" && extrasSet(when) || (watchesMain || isHook) && quiet !== 60);
+	const moreOn = [
+		plan.session.model ? "model " + plan.session.model : "",
+		kind === "schedule" ? extrasSummary(when) : "",
+		(watchesMain || isHook) && quiet !== 60 ? quiet + " min quiet" : ""
+	].filter(Boolean).join(", ");
+	const hasMore = needsSession || kind === "schedule" || watchesMain || isHook;
+	const repoEmpty = !plan.session.repo_path.trim();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "fl-trigger fl-rows",
 		"aria-label": "What starts it",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "fl-form",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-					label: "Starts",
-					wide: true,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
-						label: "Starts",
-						value: plan.trigger.kind,
-						options: Object.keys(TRIGGER_LABEL).map((k) => ({
-							v: k,
-							label: TRIGGER_LABEL[k]
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				label: "Starts",
+				id: "fl-starts-label",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "fl-seg-host",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Seg, {
+							label: "Starts",
+							value: group,
+							options: TRIGGER_GROUPS.map((g) => ({
+								v: g.v,
+								label: g.label
+							})),
+							onChange: (g) => setKind(kindOfGroup(g, kind))
+						})
+					}),
+					group !== "event" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "fl-row-hint fl-event-hint",
+						children: EVENT_GROUP_HINT
+					}),
+					group === "event" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+						label: "When this happens",
+						className: "fl-event-kinds",
+						value: kind,
+						options: EVENT_TRIGGERS.map((k) => ({
+							value: k,
+							label: EVENT_LABEL[k],
+							title: TRIGGER_LABEL[k]
 						})),
-						onChange: (kind) => onChange({ trigger: {
-							...plan.trigger,
-							kind,
-							schedule: kind === "schedule" ? plan.trigger.schedule || {
-								at: "21:00",
-								days: "daily"
-							} : null
-						} })
+						onChange: (k) => setKind(k)
+					}),
+					TRIGGER_HINT[kind] && !isHook && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "fl-row-hint",
+						children: TRIGGER_HINT[kind]
 					})
-				}),
-				plan.trigger.kind === "schedule" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(FlField, {
-					label: "When",
-					wide: true,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "tpl-editor tpl-sched-editor fl-schedule-when",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleWhen, {
-							form: when,
-							cronPreview: preview,
-							tz: runs?.tz || "",
-							runs: runs && typeof runs.runs_here === "boolean" ? {
-								runs_here: runs.runs_here,
-								runs_on: runs.runs_on || ""
-							} : void 0,
-							onForm: (patch) => {
-								const w = {
-									...when,
-									...patch
-								};
-								setWhen(w);
-								onChange({ trigger: {
-									...plan.trigger,
-									schedule: scheduleOfWhen(w)
-								} });
-							}
-						})
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
-						on: plan.trigger.paused,
-						onChange: (paused) => onChange({ trigger: {
-							...plan.trigger,
-							paused
-						} }),
-						label: "Paused",
-						title: "A paused schedule starts nothing"
+				]
+			}),
+			kind === "schedule" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "When",
+				id: "fl-when-label",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "tpl-editor tpl-sched-editor fl-schedule-when",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleWhen, {
+						form: when,
+						cronPreview: preview,
+						tz: runs?.tz || "",
+						runs: runs && typeof runs.runs_here === "boolean" ? {
+							runs_here: runs.runs_here,
+							runs_on: runs.runs_on || ""
+						} : void 0,
+						extras: false,
+						onForm: setWhenForm
+					})
+				})
+			}),
+			watchesMain && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Watches",
+				id: "fl-watches-label",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+					id: "fl-trigger-repo",
+					className: "fl-path",
+					value: plan.trigger.repo || "",
+					placeholder: "An absolute path to a git repository",
+					pickerTitle: "The repository whose main branch this watches",
+					onChange: (v) => onChange({ trigger: {
+						...plan.trigger,
+						repo: v
+					} })
+				})
+			}),
+			isHook && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Address",
+				id: "fl-hook-label",
+				hint: TRIGGER_HINT.hook,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HookUrlRow, { plan })
+			}),
+			triggerPausable(kind) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "On",
+				id: "fl-on-label",
+				hint: plan.trigger.paused ? "Paused: nothing is deleted, it just won't start until you switch this back on." : void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
+					on: !plan.trigger.paused,
+					onChange: (on) => onChange({ trigger: {
+						...plan.trigger,
+						paused: !on
+					} }),
+					label: "Starts by itself",
+					title: plan.trigger.paused ? "Paused: switch on to let it start by itself" : "On: switch off to pause it"
+				})
+			}),
+			needsSession && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Repository",
+				id: "fl-repo-label",
+				hint: repoEmpty && kind !== "manual" ? "Needed: without a folder it can't start by itself." : void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+					id: "fl-plan-repo",
+					className: "fl-path",
+					value: plan.session.repo_path,
+					placeholder: kind === "manual" ? "Ask when it starts" : "The repository its session works in",
+					pickerTitle: "The repository these stops' sessions start in",
+					onChange: (v) => onChange({ session: {
+						...plan.session,
+						repo_path: v
+					} })
+				})
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Agent",
+				id: "fl-agent-label",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentPick, {
+					value: plan.session.program,
+					names: agents.names,
+					fallback: agents.fallback,
+					installed,
+					onChange: (program) => onChange({ session: {
+						...plan.session,
+						program
+					} })
+				})
+			})] }),
+			hasMore && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "fl-more",
+				open: more,
+				onToggle: (e) => setMore(e.currentTarget.open),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", {
+					className: "fl-more-sum",
+					children: ["More options", !more && moreOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "fl-more-on",
+						children: [" · ", moreOn]
 					})]
-				}),
-				watchesMain && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-					label: "Watches",
-					wide: true,
-					hint: plan.trigger.kind === "main_push" ? "Its default branch (origin/HEAD, else main) is fetched every minute; a new tip starts it." : "The CI checks of its default branch's tip, once per commit; red starts it.",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
-						id: "fl-trigger-repo",
-						value: plan.trigger.repo || "",
-						placeholder: "An absolute path to a git repository",
-						pickerTitle: "The repository whose main branch this watches",
-						onChange: (v) => onChange({ trigger: {
-							...plan.trigger,
-							repo: v
-						} })
-					})
-				}),
-				isHook && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-					label: "Hook",
-					wide: true,
-					hint: "POST anything here — Grafana, Slack, CI; a JSON title or text (else the first 80 characters) names the run.",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HookUrlRow, { plan })
-				}),
-				(watchesMain || isHook) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-					label: "Quiet",
-					hint: "No second start inside this many minutes",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
-						label: "Quiet minutes",
-						unit: "min",
-						value: quiet,
-						onChange: (v) => onChange({ trigger: {
-							...plan.trigger,
-							quiet_minutes: v === "" ? 0 : v
-						} })
-					})
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-					label: "Paused",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
-						on: plan.trigger.paused,
-						onChange: (paused) => onChange({ trigger: {
-							...plan.trigger,
-							paused
-						} }),
-						label: "Paused",
-						title: "A paused trigger starts nothing"
-					})
-				})] }),
-				needsSession && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-						label: "Repository",
-						wide: true,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
-							id: "fl-plan-repo",
-							value: plan.session.repo_path,
-							placeholder: "Ask when it starts",
-							pickerTitle: "The repository these stops' sessions start in",
-							onChange: (v) => onChange({ session: {
-								...plan.session,
-								repo_path: v
-							} })
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-						label: "Agent",
-						wide: true,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-							label: "Agent",
-							value: plan.session.program,
-							options: [{
-								value: "",
-								label: agents.fallback ? "Default · " + agents.fallback : "Default"
-							}, ...agents.names.map((n) => ({
-								value: n,
-								label: n
-							}))],
-							onChange: (program) => onChange({ session: {
-								...plan.session,
-								program
-							} })
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
-						label: "Model",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fl-more-body",
+					children: [
+						needsSession && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 							label: "Model",
-							value: plan.session.model,
-							placeholder: "The agent's default",
-							onChange: (model) => onChange({ session: {
-								...plan.session,
-								model
-							} })
+							id: "fl-model-label",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
+								label: "Model",
+								value: plan.session.model,
+								placeholder: "The agent's default",
+								onChange: (model) => onChange({ session: {
+									...plan.session,
+									model
+								} })
+							})
+						}),
+						kind === "schedule" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+							label: "Before it runs",
+							id: "fl-extras-label",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "tpl-editor tpl-sched-editor fl-extras",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleExtrasBody, {
+									form: when,
+									onForm: setWhenForm
+								})
+							})
+						}),
+						(watchesMain || isHook) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+							label: "Quiet",
+							id: "fl-quiet-label",
+							hint: "No second start inside this many minutes.",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+								label: "Quiet minutes",
+								unit: "min",
+								value: quiet,
+								onChange: (v) => onChange({ trigger: {
+									...plan.trigger,
+									quiet_minutes: v === "" ? 0 : v
+								} })
+							})
 						})
-					})
-				] })
-			]
-		})
+					]
+				})]
+			})
+		]
 	});
 }
 function TakeoffDialog({ plan, onClose }) {
@@ -116342,40 +116925,48 @@ function TakeoffDialog({ plan, onClose }) {
 				save();
 			},
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-					"When “",
-					plan.name,
-					"” starts"
-				] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "muted fl-takeoff-lede",
-					children: "What starts it by itself, and the session it runs in."
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+					className: "fl-takeoff-head",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
+						"When “",
+						plan.name,
+						"” starts"
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "muted fl-takeoff-lede",
+						children: "What starts it by itself, and the session it runs in."
+					})]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeoffFields, {
-					plan: draft,
-					onChange: (p) => setDraft((d) => ({
-						...d,
-						...p
-					}))
-				}),
-				error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "error fl-error",
-					role: "alert",
-					children: error
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "fl-takeoff-body fl-form",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeoffFields, {
+						plan: draft,
+						onChange: (p) => setDraft((d) => ({
+							...d,
+							...p
+						}))
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "modal-actions",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "test-btn",
-						onClick: onClose,
-						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "submit",
-						className: "btn-primary",
-						disabled: busy,
-						children: busy ? "Saving…" : "Save"
-					})]
+					className: "modal-actions fl-takeoff-foot",
+					children: [
+						error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "error fl-error",
+							role: "alert",
+							children: error
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "test-btn",
+							onClick: onClose,
+							children: "Cancel"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "submit",
+							className: "btn-primary",
+							disabled: busy,
+							children: busy ? "Saving…" : "Save"
+						})
+					]
 				})
 			]
 		})
@@ -137465,26 +138056,6 @@ function IssuesTab({ gotoTab, focus, adding, startAdd, endAdd }) {
 }
 //#endregion
 //#region src/components/intake/ScheduledTemplates.tsx
-function skippedText(epochSec, now = /* @__PURE__ */ new Date()) {
-	const label = whenLabel(epochSec, now);
-	if (!label) return "";
-	return label.split(" ")[0] + "'s run skipped";
-}
-function nextScheduledText(templates, status, now = /* @__PURE__ */ new Date()) {
-	if (!status.runs_here && status.runs_on) return "";
-	let best = null;
-	for (const t of templates.filter(hasSchedule)) {
-		const info = status.runs[t.name.trim().toLowerCase()] || {};
-		if (t.schedule?.paused || info.paused || !info.next_at) continue;
-		if (!best || info.next_at < best.at) best = {
-			t,
-			at: info.next_at,
-			skip: info.skipping_at || 0
-		};
-	}
-	if (!best) return "";
-	return best.t.name + ", " + whenLabel(best.at, now) + (best.skip ? " — " + skippedText(best.skip, now) : "");
-}
 function useScheduledTemplates() {
 	const [templates, setTemplates] = (0, import_react.useState)(() => templatesNow());
 	const [status, setStatus] = (0, import_react.useState)(() => templateRunsNow());
@@ -137829,8 +138400,6 @@ function QueueTab({ gotoTab }) {
 		issuesQ.refresh()
 	]));
 	const held = status?.held_for_slot;
-	const sched = useScheduledTemplates();
-	const nextSched = nextScheduledText(sched.templates, sched.status);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartSwitches, { gotoTab }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -137883,7 +138452,7 @@ function QueueTab({ gotoTab }) {
 						total ? filter.control : null,
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "pr-open-note",
-							children: total === 0 ? nextSched ? "Next to start on its own: " + nextSched : "Nothing waiting to start" : filter.active ? shownTotal + " of " + total + " shown" : autoTotal === total ? total + (total === 1 ? " item will auto-start" : " items will auto-start") : total + " waiting · " + autoTotal + " will auto-start"
+							children: total === 0 ? "Nothing waiting to start" : filter.active ? shownTotal + " of " + total + " shown" : autoTotal === total ? total + (total === 1 ? " item will auto-start" : " items will auto-start") : total + " waiting · " + autoTotal + " will auto-start"
 						})
 					]
 				}),
@@ -138014,35 +138583,25 @@ function EpicsCount() {
 }
 function AutoStartLine({ ticketSources, gotoTab }) {
 	const p = useIntakeSwitches(ticketSources);
-	const sched = useScheduledTemplates();
-	const next = nextScheduledText(sched.templates, sched.status);
-	if (!p.anyConfigured && !next) return null;
+	if (!p.anyConfigured) return null;
 	const line = p.onKinds.length ? "Auto-start is on for " + kindsText(p.onKinds) + "." : p.anyConfigured ? "Auto-start is off everywhere." : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "ik-autostart-line",
 		id: "ik-autostart-row",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "ik-autostart-text",
 			id: "ik-autostart-status",
 			role: "status",
 			"aria-live": "polite",
-			children: [line, next ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "ik-autostart-next",
-				children: [
-					line ? " " : "",
-					"Next to start on its own: ",
-					next,
-					"."
-				]
-			}) : null]
-		}), p.anyConfigured ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			children: line
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			id: "ik-turn-on-btn",
 			className: "linklike",
 			title: "The switches for tickets, PR comments and new issues",
 			onClick: () => gotoTab("autostart"),
 			children: "Auto-start switches ›"
-		}) : null]
+		})]
 	});
 }
 var lastPlace = { tab: "tickets" };
@@ -138567,15 +139126,21 @@ function SessionSearchSetting() {
 }
 //#endregion
 //#region src/components/settings/screens/General.tsx
+var GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";
 function General(_) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScrollSpeedRow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionSearchSetting, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AdvancedFold, {
 			id: "general-advanced",
-			summary: "Budgets, resume and sleep",
+			summary: GENERAL_FOLD_SUMMARY,
 			defaultOpen: false,
 			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+					className: "set-subtitle",
+					id: "general-cost",
+					children: "Cost"
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "set-row",
 					children: [
@@ -138595,13 +139160,6 @@ function General(_) {
 						})
 					]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResumeOnUsageResetRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviveOnStartRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveScrollbackRow, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "set-row",
 					children: [
@@ -138620,7 +139178,24 @@ function General(_) {
 							children: "Powers the \"% left\" in the sidebar's Usage bar. An estimate, not billed dollars."
 						})
 					]
-				})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+					className: "set-subtitle",
+					id: "general-restarts",
+					children: "When usage runs out or MindFlock restarts"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResumeOnUsageResetRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviveOnStartRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveScrollbackRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+					className: "set-subtitle",
+					id: "general-computer",
+					children: "This computer"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {})
 			]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tours, {})
@@ -145172,6 +145747,88 @@ var RULE_GROUPS = [
 		]
 	}
 ];
+var MORE_SUBGROUPS = [
+	{
+		key: "routes",
+		title: "Routes and to-dos",
+		ids: [
+			"flight_needs_you",
+			"flight_finished",
+			"todo_due",
+			"todo_answered",
+			"todo_checked",
+			"todo_review_ready",
+			"followup_needs_you"
+		]
+	},
+	{
+		key: "verify",
+		title: "Verify and commits",
+		ids: [
+			"verify_plan_due",
+			"verify_needs_you",
+			"verify_run_failed",
+			"verify_plan_ready",
+			"verify_plan_failed",
+			"verify_run_finished",
+			"verify_run_gave_up",
+			"precommit_running",
+			"precommit_failed"
+		]
+	},
+	{
+		key: "team",
+		title: "Team runs",
+		ids: [
+			"run_needs_you",
+			"run_finished",
+			"run_task_shipped"
+		]
+	},
+	{
+		key: "zones",
+		title: "Protected files",
+		ids: [
+			"red_zone_blocked",
+			"red_zone_breached",
+			"red_zone_tampered"
+		]
+	},
+	{
+		key: "computer",
+		title: "This computer",
+		ids: [
+			"long_command",
+			"sessions_held",
+			"sessions_slept",
+			"cleanup_available",
+			"device_pair_unfinished"
+		]
+	},
+	{
+		key: "schedule",
+		title: "Schedule",
+		ids: ["template_run_failed", "template_run_skipped"]
+	}
+];
+function moreSummary(on, total) {
+	return `More alerts: routes, to-dos, Verify, team runs and this computer (${on} of ${total} on)`;
+}
+function groupMore(more) {
+	const byId = new Map(more.map((r) => [r.id, r]));
+	const named = new Set(MORE_SUBGROUPS.flatMap((g) => g.ids));
+	const out = MORE_SUBGROUPS.map((g) => ({
+		key: g.key,
+		title: g.title,
+		rules: g.ids.map((id) => byId.get(id)).filter((r) => !!r)
+	}));
+	out.push({
+		key: "other",
+		title: "Other",
+		rules: more.filter((r) => !named.has(r.id))
+	});
+	return out.filter((g) => g.rules.length);
+}
 var MORE_GROUP = "more";
 function hasPlaceholder(text) {
 	return /\{[a-z_]+\}/i.test(text || "");
@@ -145404,8 +146061,37 @@ function Notifications({ gotoScreen }) {
 			}, g.key)), grouped.more.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
 				id: "notif-more-events",
 				basic: true,
-				summary: `More alerts: team runs, hooks, Verify, zones (${moreOn} of ${grouped.more.length} on)`,
-				children: grouped.more.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RuleRow, { rule }, rule.id))
+				summary: moreSummary(moreOn, grouped.more.length),
+				children: groupMore(grouped.more).map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "notif-group notif-subgroup",
+					"data-group": g.key,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+							className: "notif-group-title",
+							children: g.title
+						}),
+						g.key === "computer" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "set-hint",
+							id: "notif-long-command-pointer",
+							children: [
+								"These switch the alerts off. When a command counts as long, or never:",
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "linklike",
+									"data-goto-screen": "general",
+									onClick: () => {
+										gotoScreen("general");
+										revealInSettings("#general-long-command");
+									},
+									children: "General › Long-running commands"
+								}),
+								"."
+							]
+						}) : null,
+						g.rules.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RuleRow, { rule }, rule.id))
+					]
+				}, g.key))
 			}) : null] })
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AdvancedFold, {
@@ -147973,6 +148659,7 @@ function Workspace({ gotoScreen }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "set-row",
+					id: "workspace-goes-as-far",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-label",
@@ -148025,6 +148712,7 @@ function Workspace({ gotoScreen }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "set-row",
+					id: "workspace-retry-hooks",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-label",
@@ -149161,7 +149849,94 @@ function Providers({ gotoScreen }) {
 		[k]: e.target.value
 	}));
 	const replaceStatus = (fresh) => setStatuses((list) => list.map((p) => p.name === fresh.name ? fresh : p));
-	const rows = providerRows(statuses, loadErrors);
+	const { shown, folded } = splitProviderRows(providerRows(statuses, loadErrors), (name) => !!managed[name]?.editable);
+	const renderRow = (row) => {
+		if (row.kind === "error") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "prov-conn prov-conn-error",
+			"data-error-file": row.file,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "prov-conn-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "prov-name error",
+						children: row.file
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "prov-badge prov-badge-src",
+						children: "custom"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "prov-dot bad",
+						title: "this provider TOML did not load",
+						children: "failed to load"
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: row.error
+			})]
+		}, "error:" + row.file);
+		const mgr = managed[row.name];
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "prov-conn",
+			"data-provider": row.name,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "prov-conn-head",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "prov-name",
+							children: agentName(row.name)
+						}),
+						row.isDefault && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "prov-badge",
+							children: "default"
+						}),
+						mgr?.source && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "prov-badge prov-badge-src",
+							children: sourceBadge(mgr.source)
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+					provider: row.name,
+					here: "providers",
+					gotoScreen,
+					onChanged: () => void load()
+				}),
+				row.installed && row.installTitle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "set-hint prov-path",
+					children: ["Runs ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: row.installTitle })]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BinaryPathField, {
+					row,
+					onSaved: replaceStatus
+				}),
+				mgr?.editable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "prov-conn-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => edit(mgr),
+						children: "Edit"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => setConfirmDel(row.name),
+						disabled: confirmDel === row.name,
+						children: "Delete"
+					})]
+				}),
+				mgr?.editable && confirmDel === row.name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
+					id: "prov-delete-confirm",
+					title: "Delete custom agent " + agentName(row.name) + "?",
+					body: "Its file is removed.",
+					confirmLabel: delBusy ? "Deleting…" : "Delete",
+					busy: delBusy,
+					onConfirm: () => void del(row.name),
+					onCancel: () => setConfirmDel(null)
+				})
+			]
+		}, row.name);
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 			id: "prov-add",
@@ -149354,94 +150129,22 @@ function Providers({ gotoScreen }) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "prov-conn-list",
-			children: rows.map((row) => {
-				if (row.kind === "error") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prov-conn prov-conn-error",
-					"data-error-file": row.file,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "prov-conn-head",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prov-name error",
-								children: row.file
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prov-badge prov-badge-src",
-								children: "custom"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "prov-dot bad",
-								title: "this provider TOML did not load",
-								children: "failed to load"
-							})
-						]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "error",
-						children: row.error
-					})]
-				}, "error:" + row.file);
-				const mgr = managed[row.name];
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "prov-conn",
-					"data-provider": row.name,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "prov-conn-head",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prov-name",
-									children: agentName(row.name)
-								}),
-								row.isDefault && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prov-badge",
-									children: "default"
-								}),
-								mgr?.source && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prov-badge prov-badge-src",
-									children: sourceBadge(mgr.source)
-								})
-							]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
-							provider: row.name,
-							here: "providers",
-							gotoScreen,
-							onChanged: () => void load()
-						}),
-						row.installed && row.installTitle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "set-hint prov-path",
-							children: ["Runs ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: row.installTitle })]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BinaryPathField, {
-							row,
-							onSaved: replaceStatus
-						}),
-						mgr?.editable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "prov-conn-actions",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => edit(mgr),
-								children: "Edit"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setConfirmDel(row.name),
-								disabled: confirmDel === row.name,
-								children: "Delete"
-							})]
-						}),
-						mgr?.editable && confirmDel === row.name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
-							id: "prov-delete-confirm",
-							title: "Delete custom agent " + agentName(row.name) + "?",
-							body: "Its file is removed.",
-							confirmLabel: delBusy ? "Deleting…" : "Delete",
-							busy: delBusy,
-							onConfirm: () => void del(row.name),
-							onCancel: () => setConfirmDel(null)
-						})
-					]
-				}, row.name);
-			})
-		})
+			children: shown.map(renderRow)
+		}),
+		folded.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+			className: "pr-advanced set-adv-fold",
+			id: "prov-not-installed",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Not installed on this computer (${folded.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pr-advanced-body set-adv-fold-body",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "set-hint",
+					children: "Agents MindFlock can run once they are installed. Each card has the install command; a Binary path points at one MindFlock doesn't find by itself."
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "prov-conn-list",
+					children: folded.map(renderRow)
+				})]
+			})]
+		}) : null
 	] });
 }
 //#endregion
@@ -152997,16 +153700,6 @@ function Advanced(_) {
 	const { restarting, timedOut, restart } = useServerRestart();
 	const showPlatform = onWindows() || !!String(s.get("platform", "wsl_distro") ?? "").trim() || !!String(s.get("platform", "wt_command") ?? "").trim();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-			className: "set-section-title",
-			children: "Engine"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
-			id: "engine-ticket-sessions",
-			label: "Ticket sessions in MindFlock",
-			hint: "Whether tickets become MindFlock sessions, and how they copy the repo.",
-			selector: "#ik-engine-sessions-row"
-		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UpdatesBlock, {}),
 		showPlatform && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
@@ -153064,6 +153757,16 @@ function Advanced(_) {
 		timedOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "error",
 			children: "The server didn’t come back within 30s. Check Settings → System logs, or restart it from the terminal."
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			className: "set-section-title",
+			children: "Tickets"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
+			id: "engine-ticket-sessions",
+			label: "Ticket sessions in MindFlock",
+			hint: "Whether tickets become MindFlock sessions, and how they copy the repo.",
+			selector: "#ik-engine-sessions-row"
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UninstallSection, {})
 	] });
@@ -155019,11 +155722,10 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(General, { ...p })
 	},
 	{
-		key: "connections",
-		label: "Connections",
-		lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.",
-		term: "GitHub & trackers",
-		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
+		key: "appearance",
+		label: "Appearance",
+		lede: "Light or dark, theme, accent, and motion.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Appearance, { ...p })
 	},
 	{
 		key: "notifications",
@@ -155039,20 +155741,19 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CodingCli, { ...p })
 	},
 	{
+		key: "accounts",
+		label: "Accounts",
+		group: "Agents",
+		lede: "Run sessions under different logins or API keys, side by side.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Accounts, { ...p })
+	},
+	{
 		key: "providers",
 		label: "Custom agents",
 		group: "Agents",
 		advanced: true,
 		lede: "Every agent MindFlock knows, and where each one runs from.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Providers, { ...p })
-	},
-	{
-		key: "accounts",
-		label: "Accounts",
-		group: "Agents",
-		advanced: true,
-		lede: "Run sessions under different logins or API keys, side by side.",
-		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Accounts, { ...p })
 	},
 	{
 		key: "localmodel",
@@ -155071,44 +155772,44 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentOrchestration, { ...p })
 	},
 	{
+		key: "connections",
+		label: "Connections",
+		group: "Projects",
+		lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.",
+		term: "GitHub & trackers",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
+	},
+	{
 		key: "workspace",
 		label: "Workspace",
-		group: "Code",
+		group: "Projects",
 		lede: "Folders, branches and shipping.",
 		term: "Projects & git",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Workspace, { ...p })
 	},
 	{
 		key: "ide",
-		label: "IDE",
-		group: "Code",
+		label: "Editor",
+		group: "Projects",
 		advanced: true,
 		lede: "The editor that opens a session's folder.",
+		term: "IDE",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Ide, { ...p })
 	},
 	{
 		key: "cleanup",
 		label: "Disk cleanup",
-		group: "Code",
-		advanced: true,
+		group: "Projects",
 		lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.",
 		term: "git worktrees",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cleanup, { ...p })
 	},
 	{
-		key: "security",
-		label: "Security",
-		group: "This device",
-		advanced: true,
-		lede: "The access token, and who may open MindFlock in a browser.",
-		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Security, { ...p })
-	},
-	{
-		key: "appearance",
-		label: "Appearance",
-		group: "This device",
-		lede: "Light or dark, theme, accent, and motion.",
-		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Appearance, { ...p })
+		key: "voice",
+		label: "Voice",
+		group: "Devices and people",
+		lede: "Talk to your sessions and hear them answer, here and on your phone.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Voice, { ...p })
 	},
 	{
 		key: "devices",
@@ -155122,16 +155823,8 @@ var SCREENS = [
 		key: "mobile",
 		label: "Your phone",
 		group: "Devices and people",
-		advanced: true,
 		lede: "Use MindFlock from your phone.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mobile, { ...p })
-	},
-	{
-		key: "voice",
-		label: "Voice",
-		group: "Devices and people",
-		lede: "Talk to your sessions and hear them answer, here and on your phone.",
-		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Voice, { ...p })
 	},
 	{
 		key: "peer",
@@ -155143,9 +155836,17 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PeerLinks, { ...p })
 	},
 	{
+		key: "security",
+		label: "Security",
+		group: "Devices and people",
+		advanced: true,
+		lede: "The access token, and who may open MindFlock in a browser.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Security, { ...p })
+	},
+	{
 		key: "extensions",
 		label: "Extensions",
-		group: "Extensions",
+		group: "Help and upkeep",
 		advanced: true,
 		lede: "Add-ons that bring their own sidebar bar, dialogs and windows.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Extensions, { ...p })
@@ -155153,7 +155854,7 @@ var SCREENS = [
 	{
 		key: "doctor",
 		label: "Doctor",
-		group: "Troubleshooting",
+		group: "Help and upkeep",
 		advanced: true,
 		lede: "Check the tools MindFlock needs, and install what is missing.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Doctor, { ...p })
@@ -155161,23 +155862,24 @@ var SCREENS = [
 	{
 		key: "logs",
 		label: "System logs",
-		group: "Troubleshooting",
+		group: "Help and upkeep",
 		advanced: true,
 		lede: "The server's logs, for when something misbehaves.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SystemLogs, { ...p })
 	},
 	{
 		key: "advanced",
-		label: "Engine & updates",
-		group: "Troubleshooting",
+		label: "Updates & restart",
+		group: "Help and upkeep",
 		advanced: true,
-		lede: "The engine, the server, updates and uninstalling.",
+		lede: "Updates, restarting the server, and uninstalling.",
+		term: "Engine & updates",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Advanced, { ...p })
 	},
 	{
 		key: "traffic",
 		label: "Site traffic",
-		group: "Troubleshooting",
+		group: "Help and upkeep",
 		advanced: true,
 		lede: "MindFlock's own reach: stars, downloads and link clicks.",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Traffic, { ...p })
@@ -155255,7 +155957,7 @@ function SettingsDialog({ onOpenSysLogsPane }) {
 	]);
 	if (!open) return null;
 	const shown = navScreens(screens, advanced, screen);
-	const hiddenCount = screens.length - navScreens(screens, false, "").length;
+	const hidden = screens.filter((s) => s.advanced).map((s) => s.label);
 	const props = {
 		active: true,
 		gotoScreen,
@@ -155323,7 +156025,7 @@ function SettingsDialog({ onOpenSysLogsPane }) {
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedToggle, {
 									advanced,
-									hidden: hiddenCount,
+									hidden,
 									onChange: changeMode
 								})
 							]
@@ -155493,14 +156195,40 @@ var NOTES = {
 		}
 	}
 };
-var EXT_NOTES = { "ext:todo": {
-	text: "Things you need to do by hand — off by default: the top bar's To-do opens the same list",
-	link: {
-		label: "Settings → Extensions",
-		dialog: "settings",
-		target: "extensions"
+var EXT_NOTES = {
+	"ext:todo": {
+		text: "Things you need to do by hand — off by default: the top bar's To-do opens the same list",
+		link: {
+			label: "Settings → Extensions",
+			dialog: "settings",
+			target: "extensions"
+		}
+	},
+	"ext:optimizer": {
+		text: "Usage Optimizer extension — how much of each plan window you use, and what to do about it",
+		link: {
+			label: "Settings → Extensions",
+			dialog: "settings",
+			target: "extensions"
+		}
+	},
+	"ext:workflow": {
+		text: "Workflow Optimizer extension — where the time goes between starting work and its commit",
+		link: {
+			label: "Settings → Extensions",
+			dialog: "settings",
+			target: "extensions"
+		}
+	},
+	"ext:dbclient": {
+		text: "Database Client extension — your database connections and queries",
+		link: {
+			label: "Settings → Extensions",
+			dialog: "settings",
+			target: "extensions"
+		}
 	}
-} };
+};
 var EXTENSION_NOTE = { text: "From an extension" };
 function barNote(key) {
 	return NOTES[key] || EXT_NOTES[key] || EXTENSION_NOTE;

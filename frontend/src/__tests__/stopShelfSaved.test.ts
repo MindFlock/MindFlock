@@ -171,7 +171,7 @@ describe("Takes off… (TakeoffDialog)", () => {
     expect(html).toContain('id="takeoff-dialog"');
     expect(html).toContain("<h2>When “Mine” starts</h2>");
     expect(html).toContain(">Starts<");
-    expect(html).toContain('class="modal-actions"');
+    expect(html).toContain('class="modal-actions fl-takeoff-foot"');
     expect(html).toContain(">Cancel</button>");
     expect(html).toContain(">Save</button>");
     // By hand: the repository and agent its sessions start in.
@@ -182,7 +182,7 @@ describe("Takes off… (TakeoffDialog)", () => {
     const sched = { ...MINE, trigger: { kind: "schedule" as const, schedule: { at: "21:00", days: "weekdays" as const }, paused: false } };
     const html = render(createElement(TakeoffDialog, { plan: sched, onClose() {} }));
     expect(html).toContain("Weekdays");
-    expect(html).toContain("Paused");
+    expect(html).toContain(">Starts by itself</span>");
     expect(triggerCron(sched)).toBe("0 21 * * 1-5");
     expect(triggerCron(MINE)).toBe("");
   });

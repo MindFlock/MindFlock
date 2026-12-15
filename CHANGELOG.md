@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/preview.py --scenario schedule`**: scheduled templates and saved
+  routes on a schedule, a hook and a watched main branch, for shooting
+  Schedule and the trigger dialog.
+
 ### Changed
 
 - **"Auto 1 2 4 9" says what it counts.** A quiet *Panes on screen*
@@ -62,7 +68,95 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it. Every other case still gets the toast, and the bell and the desktop
   notification don't change.
 
+- **Settings: a nav you can scan, and nothing hidden behind one switch.**
+  The short list now has ten screens under headings: General, Appearance and
+  Notifications, then **Agents** (Agents, Accounts), **Projects**
+  (Connections, Workspace, Disk cleanup) and **Devices and people** (Voice,
+  Your phone). **Show all settings** (was *Show advanced settings*) names
+  what it adds (*11 more: Custom agents, Local model, …*). The full list
+  groups the rest: Security moves beside devices and people, and Extensions,
+  Doctor, System logs and updates share **Help and upkeep**. Two renames:
+  **Engine & updates** is **Updates & restart**, and **IDE** is **Editor**.
+  Screen keys, deep links and the old names in search all still work. In
+  simulated usability tests, the personas preferred the new nav 17 to 0.
+  These are model-simulated people, so treat it as a hint.
+- **Settings: rare settings are one click away, not missing.** In the short
+  view, a screen's Advanced section is now a closed fold instead of
+  nothing. Keep this computer awake, Make room for new work when the CPU is
+  busy and the long-command warning could only be reached through *Show
+  advanced settings*. General's fold is now *Cost, restarts, memory and
+  sleep*, under three subheadings. Search finds each of these rows by its
+  job ("awake", "slow", "long command", "crash", "pre-commit", "ticket
+  source", "second login", "quiet", "darker").
+- **Settings → Notifications: More alerts is grouped.** The 29 switches sit
+  under Routes and to-dos, Verify and commits, Team runs, Protected files,
+  This computer and Schedule. The fold's summary says what is inside.
+- **Settings → Custom agents** lists the agents you have. The bundled
+  agents that are not installed wait in a fold, *Not installed on this
+  computer (N)*, so the screen no longer opens on 44 cards. **Connections**
+  stops listing those 43 agents as well and links to Agents instead.
+- **Help menu: Tours and how it works** opens General's tours, so the
+  tours can be found without going through Settings. **Customize** names the
+  Usage Optimizer, Workflow and database extensions' rows instead of
+  showing *From an extension*.
+
+- **Phone: a page-by-page usability sweep.** A working session has **Stop**,
+  on Chat above the message box (one tap, away from Send) and in ⋯: it
+  interrupts the turn and keeps the session, with the agent's own stop key
+  (Esc for Claude Code), which only the Agent tab's keys had.
+  Before, the only row that stopped anything was Close session, and in the
+  usability study every simulated person (20 of 20) would have tapped it to
+  stop an agent. Home with no sessions says what MindFlock is (*MindFlock
+  runs AI agents for you, several at once.*) before what to type, and what a
+  session is in a quieter line. Every small control takes a 44 px tap and
+  is drawn the same size:
+  a compact card's pill, landscape rows' Yes / No… / Done, the ask sheet's
+  ‹ ›, landscape Home's + and ⋯, every sheet's Done and *Notify me when a
+  session asks* (a landscape row's pills 40 px, as far as its card allows).
+  Shared files moved into the session's ⋯, where people look for it, and the
+  Flock's Sessions sheet no longer repeats Shared files and New session. The phone uses the desktop's words: a permission is **Asks
+  permission** in the Sessions sheet and the classic layout (it said
+  *Question*), a session held offline after a crash is **Start** on Home's
+  card (it said Restart while the header said Start), the new-session box's
+  example is the desktop's, and a closed agent's message box says *Tap
+  Restart to send*. ⋯ → Chat text's A− and A+ sit side by side. The ask
+  sheet shows the Sessions number (for voice) only while voice is on. The
+  classic layout's empty message box no longer wraps its hint half-cut.
+
+- **"When <route> starts" is a clean form.** A saved route's trigger dialog
+  asks one question first: **By hand**, **On a schedule** or **When
+  something happens** (a muted line lists what that holds). Only the
+  third asks which thing (a ticket, a pull
+  request, an issue, main moves, main is red, a hook fires), and only the
+  chosen kind's fields show; eight kinds used to wrap onto two ragged rows.
+  Labels sit in a left column, and Save stays in view while the rows scroll.
+  The on/off reads **Starts by itself** (ON = it starts; it used to be a
+  switch labelled *Paused* that looked ON while paused). The agent is the
+  default, the agents installed here and **More…** (search) instead of 45
+  chips. Model, Check first, the spread and quiet minutes fold under **More
+  options**, which opens by itself when one of them is set.
+- **Schedule: Check first and the spread are fixed and folded.** A New-form
+  style rule centred *Check first* over a tiny box and floated the spread's
+  checkbox above its words, in Schedule's editors and the trigger dialog
+  alike. The caption now sits over a full-width box, the checkbox beside its
+  words, both under **More options**.
+- **Sentence-case section labels** in Schedule, Incoming work, the Stops
+  shelf, All stops and the stop dialog (*Scheduled*, *Next*, *What it did*…),
+  as the design system asks.
+- **Incoming work no longer repeats Schedule's next run.** Its head and the
+  Auto-start queue said *Next to start on its own: …* for scheduled
+  templates; Auto-start's *N scheduled — Open Schedule ›* is the one pointer
+  now.
+
 ### Fixed
+
+- **Phone: tapping an asking session in the Sessions sheet opened its ask
+  and closed it again.** Closing one sheet and opening another in the same
+  tap let the closed sheet's back step take the new sheet's history entry.
+  A sheet now waits for the one closing before it. This was the one failure
+  in `test_mobile_voice_browser.py` on main. That harness's later checks,
+  which never ran because of it, assumed asks pop up on Home and now go to
+  the session first.
 
 - **The desktop window buttons show on every theme.** On a theme whose top bar
   has its own colour (a blue bar, say), minimise, maximise and close took the

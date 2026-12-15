@@ -199,7 +199,7 @@ export function Workspace({ gotoScreen }: ScreenProps) {
             then the default base branch.
           </span>
         </label>
-        <label className="set-row">
+        <label className="set-row" id="workspace-goes-as-far">
           <span className="set-label">Goes as far as</span>
           <SettingField
             group="repository"
@@ -223,7 +223,7 @@ export function Workspace({ gotoScreen }: ScreenProps) {
             </InfoTip>
           </span>
         </label>
-        <label className="set-row">
+        <label className="set-row" id="workspace-retry-hooks">
           <span className="set-label">Retryable pre-commit hooks</span>
           <SettingField
             group="repository"
