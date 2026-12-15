@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../api/client";
 import {
   askedHereBody,
+  uncheckedAsk,
   autoLine,
   capsHeadline,
   credChips,
@@ -134,5 +136,17 @@ describe("askedHereBody (review #6: the dialog's line names the device Create us
     expect(askedHereBody({ ...plain, general: true, inPlace: true, baseBranch: "x", profileId: "w" })).toEqual({
       profile_id: "w",
     });
+  });
+});
+
+describe("Move to device: what couldn't be checked is asked, never assumed", () => {
+  it("a 409 unchecked with ask becomes the question; anything else is an error", () => {
+    const q = "Couldn't check whether its prompt box holds text you typed and did not send for build. Move it anyway?";
+    expect(uncheckedAsk(new ApiError(409, q, { code: "unchecked", ask: true, error: q }))).toBe(q);
+    // An automatic move's refusal (no ask), another code, another status: not a question.
+    expect(uncheckedAsk(new ApiError(409, "x", { code: "unchecked", error: "x" }))).toBeNull();
+    expect(uncheckedAsk(new ApiError(409, "x", { code: "draft", ask: true, error: "x" }))).toBeNull();
+    expect(uncheckedAsk(new ApiError(502, "x", { code: "unchecked", ask: true }))).toBeNull();
+    expect(uncheckedAsk(new Error("offline"))).toBeNull();
   });
 });

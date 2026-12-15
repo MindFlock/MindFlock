@@ -8,7 +8,7 @@
  * Create (the reports may have moved) and says where it went in the 202's
  * `placement`. */
 
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 
 export interface PlacementCandidate {
   device: string;
@@ -186,6 +186,16 @@ export function askedHereBody(p: {
   return out;
 }
 
+/** A move the server could not fully check (409 `unchecked` with `ask`: a
+ * fence or a prompt box it can't read) → the question to put to the person
+ * ("Couldn't check … Move it anyway?"); null for any other failure. */
+export function uncheckedAsk(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const b = (err.body || {}) as { code?: string; ask?: boolean; error?: string };
+  if (b.code !== "unchecked" || !b.ask) return null;
+  return b.error || "Some of it couldn't be checked. Move it anyway?";
+}
+
 export function autoLine(d: PlacementDecision | null, pending = false): string {
   if (pending && !d) return "Auto — choosing…";
   if (!d) return "Auto — picks the best device when you press Create";
@@ -293,6 +303,8 @@ export const placementApi = {
   dismiss: (id: string) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
   undo: (id: string) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
   repoKey: (path: string) => api<{ key: string }>(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
-  handoff: (title: string, device: string) =>
-    api<{ state: string }>(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: { device } }),
+  handoff: (title: string, device: string, uncheckedOk = false) =>
+    api<{ state: string }>(`/api/instances/${encodeURIComponent(title)}/handoff`, {
+      json: uncheckedOk ? { device, unchecked_ok: true } : { device },
+    }),
 };

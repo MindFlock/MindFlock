@@ -11,7 +11,7 @@ import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { toast } from "../../lib/toast";
 import { instances } from "../../lib/sessionActions";
-import { placementApi, type PlacementDecision } from "../../lib/placement";
+import { placementApi, uncheckedAsk, type PlacementDecision } from "../../lib/placement";
 
 export function MoveDeviceDialog() {
   const open = useUi((s) => s.openDialog === "move-device");
@@ -21,12 +21,16 @@ export function MoveDeviceDialog() {
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // What the server couldn't check (a fence, an unreadable prompt box): the
+  // person decides — "Move anyway" sends it again with unchecked_ok.
+  const [ask, setAsk] = useState("");
 
   useEffect(() => {
     if (!open || !target) return;
     let live = true;
     setDecision(null);
     setErr("");
+    setAsk("");
     setPick("");
     const inst = instances().find((r) => r.title === target);
     placementApi
@@ -51,17 +55,20 @@ export function MoveDeviceDialog() {
   if (!open || !target) return null;
   const others = (decision?.candidates || []).filter((c) => !c.here);
 
-  const submit = async () => {
+  const submit = async (uncheckedOk = false) => {
     if (!pick || busy) return;
     setBusy(true);
     setErr("");
+    setAsk("");
     try {
-      await placementApi.handoff(target, pick);
+      await placementApi.handoff(target, pick, uncheckedOk);
       const label = others.find((c) => c.device === pick)?.label || pick;
       toast(`Moving ${target} to ${label}… it keeps running here until the work has arrived`);
       closeDialog();
     } catch (e) {
-      setErr((e as Error).message || "could not move it");
+      const q = uncheckedAsk(e);
+      if (q) setAsk(q);
+      else setErr((e as Error).message || "could not move it");
     } finally {
       setBusy(false);
     }
@@ -94,7 +101,10 @@ export function MoveDeviceDialog() {
                     value={c.device}
                     disabled={!c.eligible}
                     checked={pick === c.device}
-                    onChange={() => setPick(c.device)}
+                    onChange={() => {
+                      setPick(c.device);
+                      setAsk("");
+                    }}
                   />{" "}
                   <strong>{c.label}</strong>
                   {c.device === decision?.device && !decision?.here && " (best fit)"}
@@ -121,13 +131,24 @@ export function MoveDeviceDialog() {
             {err}
           </p>
         )}
+        {ask && (
+          <p className="rename-taken" role="alert" id="move-device-ask">
+            {ask}
+          </p>
+        )}
         <div className="modal-actions">
           <button type="button" onClick={closeDialog}>
             Cancel
           </button>
-          <button type="submit" id="move-device-go" disabled={!pick || busy}>
-            {busy ? "Starting the move…" : "Move it"}
-          </button>
+          {ask ? (
+            <button type="button" id="move-device-anyway" disabled={!pick || busy} onClick={() => void submit(true)}>
+              {busy ? "Starting the move…" : "Move anyway"}
+            </button>
+          ) : (
+            <button type="submit" id="move-device-go" disabled={!pick || busy}>
+              {busy ? "Starting the move…" : "Move it"}
+            </button>
+          )}
         </div>
       </form>
     </Modal>

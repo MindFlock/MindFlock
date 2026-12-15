@@ -67371,6 +67371,12 @@ function askedHereBody(p) {
 	if (p.baseBranch.trim() && !p.inPlace) out.base_branch = p.baseBranch.trim();
 	return out;
 }
+function uncheckedAsk(err) {
+	if (!(err instanceof ApiError) || err.status !== 409) return null;
+	const b = err.body || {};
+	if (b.code !== "unchecked" || !b.ask) return null;
+	return b.error || "Some of it couldn't be checked. Move it anyway?";
+}
 function autoLine(d, pending = false) {
 	if (pending && !d) return "Auto — choosing…";
 	if (!d) return "Auto — picks the best device when you press Create";
@@ -67460,7 +67466,10 @@ var placementApi = {
 	dismiss: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
 	undo: (id) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
 	repoKey: (path) => api(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
-	handoff: (title, device) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: { device } })
+	handoff: (title, device, uncheckedOk = false) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: uncheckedOk ? {
+		device,
+		unchecked_ok: true
+	} : { device } })
 };
 //#endregion
 //#region src/lib/desktopNotify.ts
@@ -159047,11 +159056,13 @@ function MoveDeviceDialog() {
 	const [pick, setPick] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [err, setErr] = (0, import_react.useState)("");
+	const [ask, setAsk] = (0, import_react.useState)("");
 	(0, import_react.useEffect)(() => {
 		if (!open || !target) return;
 		let live = true;
 		setDecision(null);
 		setErr("");
+		setAsk("");
 		setPick("");
 		const inst = instances$2().find((r) => r.title === target);
 		placementApi.decide({
@@ -159071,17 +159082,20 @@ function MoveDeviceDialog() {
 	}, [open, target]);
 	if (!open || !target) return null;
 	const others = (decision?.candidates || []).filter((c) => !c.here);
-	const submit = async () => {
+	const submit = async (uncheckedOk = false) => {
 		if (!pick || busy) return;
 		setBusy(true);
 		setErr("");
+		setAsk("");
 		try {
-			await placementApi.handoff(target, pick);
+			await placementApi.handoff(target, pick, uncheckedOk);
 			const label = others.find((c) => c.device === pick)?.label || pick;
 			toast(`Moving ${target} to ${label}… it keeps running here until the work has arrived`);
 			closeDialog();
 		} catch (e) {
-			setErr(e.message || "could not move it");
+			const q = uncheckedAsk(e);
+			if (q) setAsk(q);
+			else setErr(e.message || "could not move it");
 		} finally {
 			setBusy(false);
 		}
@@ -159121,7 +159135,10 @@ function MoveDeviceDialog() {
 								value: c.device,
 								disabled: !c.eligible,
 								checked: pick === c.device,
-								onChange: () => setPick(c.device)
+								onChange: () => {
+									setPick(c.device);
+									setAsk("");
+								}
 							}),
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: c.label }),
@@ -159142,13 +159159,25 @@ function MoveDeviceDialog() {
 					role: "alert",
 					children: err
 				}),
+				ask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rename-taken",
+					role: "alert",
+					id: "move-device-ask",
+					children: ask
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "modal-actions",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: closeDialog,
 						children: "Cancel"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					}), ask ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "move-device-anyway",
+						disabled: !pick || busy,
+						onClick: () => void submit(true),
+						children: busy ? "Starting the move…" : "Move anyway"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "submit",
 						id: "move-device-go",
 						disabled: !pick || busy,
