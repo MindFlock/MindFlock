@@ -3,7 +3,8 @@
  *
  * Pinned: the link opens on the page's own host name, except a loopback-only
  * listener from another machine, which opens on localhost and says why; the
- * chips show at most SHOWN ports plus "+N"; another device's row shows none;
+ * mark shows the first port plus a "+N" whose menu lists them all; another
+ * device's row shows none;
  * a mounted row reports its title in one batched POST and stops reporting
  * when it unmounts; a server that says "unsupported" is not asked again. The
  * vitest environment is node: views render through react-dom/server. */
@@ -17,7 +18,7 @@ const apiMock = vi.fn();
 vi.mock("../api/client", () => ({ api: (...a: unknown[]) => apiMock(...a) }));
 
 const lib = await import("../lib/sessionPorts");
-const { PortChipsView } = await import("../components/sidebar/PortChips");
+const { PortChipsView, PortsMenu } = await import("../components/sidebar/PortChips");
 
 const p = (port: number, loopback = false, proc = "node") => ({ port, loopback, proc });
 
@@ -58,15 +59,42 @@ describe("PortChipsView", () => {
   it("renders nothing with no ports", () => {
     expect(render([])).toBe("");
   });
-  it("one link per shown port, the rest folded into +N", () => {
-    const html = render([p(3000), p(5173, true), p(8000), p(9229)]);
+  // Rail-row layout (2026-12-15): nine ports drew nine chips and filled the
+  // row's line. Several ports are ONE mark: the first port's link and a "+N"
+  // that lists them all (PortsMenu), each still reachable.
+  it("one mark: the first port's link and a +N for the rest", () => {
+    const html = render([p(3000, true), p(5173), p(8000), p(9229)]);
     expect(html).toContain('href="http://localhost:3000/"');
-    expect(html).toContain('href="http://localhost:5173/"');
-    expect(html).not.toContain('href="http://localhost:8000/"');
-    expect(html).toContain(">+2<");
+    expect(html).not.toContain('href="http://localhost:5173/"');
+    expect(html.match(/class="stagechip portchip/g)).toHaveLength(2);
+    expect(html).toMatch(/<button[^>]*class="stagechip portchip port-more"[^>]*aria-haspopup="menu"[^>]*>\+3<\/button>/);
+    expect(html).toContain("3 more ports: :5173 (node), :8000 (node), :9229 (node)");
     expect(html).toContain('target="_blank"');
     expect(html).toContain('data-ports="3000,5173,8000,9229"');
     expect(html).toContain("port-local");
+    expect(html).toContain('class="portchips has-more"');
+  });
+  it("one port is its link alone", () => {
+    const html = render([p(5173)]);
+    expect(html).toContain('href="http://localhost:5173/"');
+    expect(html).not.toContain("port-more");
+    expect(html).toContain('class="portchips"');
+  });
+});
+
+describe("PortsMenu", () => {
+  it("lists every port with Open and Copy address", () => {
+    const html = renderToStaticMarkup(
+      createElement(PortsMenu, { ports: [p(3000), p(5173, false, "vite"), p(8000)], host: "localhost", onDone: () => {} }),
+    );
+    expect(html).toContain("Listening on 3 ports");
+    for (const n of [3000, 5173, 8000]) {
+      expect(html).toContain('data-menu="open-' + n + '"');
+      expect(html).toContain("Open :" + n);
+      expect(html).toContain('data-menu="copy-' + n + '"');
+    }
+    expect(html).toContain("vite");
+    expect(html.match(/Copy address/g)).toHaveLength(3);
   });
 });
 

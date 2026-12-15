@@ -205,7 +205,9 @@ describe("a row's Close / Delete in flight", () => {
     expect(has(acts, 'await whileEnding(title, "closing", () => closeNow(title));')).toBe(true);
     expect(has(acts, 'return (await whileEnding(title, "deleting", () => deleteNow(title))) ?? null;')).toBe(true);
     const row = normCode("components/sidebar/SidebarRow.tsx");
-    expect(has(row, '{ending ? ( <span className="stagechip chip-ending" role="status"> {endingLabel(ending)} </span>')).toBe(true);
+    // The chips are built once (chipEl) and drawn on the name's line or at
+    // the head of the sub-line (rail-row layout, 2026-12-15).
+    expect(has(row, 'const chipEl = ending ? ( <span className="stagechip chip-ending" role="status"> {endingLabel(ending)} </span>')).toBe(true);
     expect(has(row, "disabled={!!ending}")).toBe(true);
     expect(has(row, "ending={ending}")).toBe(true);
     expect(has(normCode("components/sidebar/SessionMenu.tsx"), "const model = withEnding(given, ending);")).toBe(true);

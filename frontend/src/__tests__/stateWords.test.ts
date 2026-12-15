@@ -3,7 +3,17 @@
 
 import { describe, expect, it } from "vitest";
 import { code, css } from "./sourceText";
-import { ACTION_WORDS, NEED_YOU_COUNT_CLASS, STATE_WORDS, askWordKey, chipOf, toneClass, toneOf } from "../lib/stateWords";
+import {
+  ACTION_WORDS,
+  NEED_YOU_COUNT_CLASS,
+  STATE_WORDS,
+  askWordKey,
+  chipOf,
+  chipSaidWords,
+  toneClass,
+  toneOf,
+  withoutChipWords,
+} from "../lib/stateWords";
 import { REASON_LABEL, STATE_LABEL, flightYouLabel } from "../lib/sessionState";
 
 describe("the words table", () => {
@@ -107,5 +117,41 @@ describe("the bell's feed says the same word as the chip", () => {
     expect(desktopNoteFor("session.activity_changed", {}, { session: "dlg", new: "clarify" })?.title).toMatch(/ asks permission$/);
     expect(desktopNoteFor("session.activity_changed", {}, { session: "words", new: "clarify" })?.title).toMatch(/needs you: Question$/);
     queryClient.setQueryData(["instances"], []);
+  });
+});
+
+describe("a sub-line never repeats the chip's state (withoutChipWords)", () => {
+  const working = chipSaidWords({ state: "working", label: "Working", tone: "working" }, "Working");
+  const idle = chipSaidWords({ state: "idle", label: "Awaiting task", tone: "neutral" }, "Awaiting task");
+  const asks = chipSaidWords({ state: "needs_you", reason: "question", label: "Question", tone: "attention" }, "Question");
+
+  it("same state → only the age", () => {
+    expect(withoutChipWords("working · 32m", working)).toBe("32m");
+    expect(withoutChipWords("→ PR · working 12m", working)).toBe("→ PR · 12m");
+    expect(withoutChipWords("↳ api · working · 6m", working)).toBe("↳ api · 6m");
+    const held = chipSaidWords({ state: "starting", label: "Waiting for memory", tone: "muted", waiting: true }, "Waiting for memory");
+    expect(withoutChipWords("New worker · waiting 3m · 2nd in line", held)).toBe("New worker · 3m · 2nd in line");
+  });
+
+  it("a detail the chip doesn't say is kept", () => {
+    expect(withoutChipWords("idle — no report", idle)).toBe("no report");
+    expect(withoutChipWords("✓ reported", working)).toBe("✓ reported");
+    expect(withoutChipWords("✗ blocked", idle)).toBe("✗ blocked");
+    // Different state words from the chip's stay whole.
+    expect(withoutChipWords("working · 32m", idle)).toBe("working · 32m");
+    const held = chipSaidWords({ state: "starting", label: "Waiting", tone: "muted" }, "Waiting");
+    expect(withoutChipWords("waiting · 2 workers before it", held)).toBe("2 workers before it");
+  });
+
+  it("nothing left → empty, so the row draws no sub-line", () => {
+    expect(withoutChipWords("? needs you · question", asks)).toBe("");
+    expect(withoutChipWords("working", working)).toBe("");
+    const lim = chipSaidWords({ state: "limit", label: "Waiting on limit", tone: "waiting" }, "Waiting on limit");
+    expect(withoutChipWords("usage limit — waiting", lim)).toBe("");
+  });
+
+  it("a chip naming a git stage or a group step says only its own words", () => {
+    const pr = chipSaidWords({ state: "idle", label: "Awaiting task", tone: "neutral" }, "PR open", false);
+    expect(withoutChipWords("→ PR · idle", pr)).toBe("→ PR · idle");
   });
 });

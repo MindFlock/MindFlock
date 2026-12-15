@@ -960,7 +960,15 @@ is never cut at the rail's default width: a route parked on you reads
 **Needs you**, one at its halt point **Paused**; the stop it waits at
 (**Needs you: Approve the merge**, **Paused before Push**), a limit's resume
 time and other long words are in the chip's tooltip (`lib/railChip.ts`) — the
-row's second line never repeats the status. **Agent closed**'s remedy (**↻ Restart**, **· Start**)
+row's second line never repeats the status. A status line built elsewhere (a
+worker's, a lane's, a held start's) drops the words that say the chip's state
+and keeps what the chip does not: under **Working**, *working · 32m* reads
+**32m** and *→ PR · working 12m* reads **→ PR · 12m**; under **Awaiting task**,
+*idle — no report* reads **no report**; words that differ from the chip's
+(**✗ failed** under **Awaiting task**) stay. A line left with nothing is not
+drawn (the row is a line shorter), and its full words go in the chip's
+tooltip; a shortened line keeps them in its own (`lib/stateWords.ts`
+`withoutChipWords`). **Agent closed**'s remedy (**↻ Restart**, **· Start**)
 **Your turn**, one at its halt point **Paused**, and the stop it waits at
 (**Your turn: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
@@ -978,25 +986,50 @@ not still loading) the rail holds one quiet line, *No sessions yet — New
 (Alt+N) starts one.* (`#rail-empty`) — words, not a second New session
 button; the main area's empty state has that.
 
-**Marks beside the chip, and "+N".** Besides its state chip a row can carry
-marks: a stuck background job, checks, Verify's verdict, a red zone, a long
-command, **slowed**, a shared-folder peer, listening ports, ⧉ (in its own
-window), who else is here, ⑂ (a shared branch) and a guest's pill — drawn in
-that order, the one you must act on first. The name keeps its first 12
-characters and the state chip its whole words; marks show while they fit on
-the name's line, and the rest fold into a **+N** chip, least urgent first
-(`lib/rowMarks.ts`). Its tooltip and its menu (**Also on this session**) say
-each folded mark in words; one that did something (a job's or a long
-command's menu, Verify's checklist, ⧉) still does it from there. A mark that
-says something went wrong — failed checks, a failing verdict, a stuck job —
-never folds: it wraps under the name instead, and a **+N** holding one is red.
-What still can't fit on the name's line (a lone mark, or the **+N**) wraps
-under the name too; only when the state chip itself can't fit beside 12
-characters does the name give way. Simulated people, asked to find why billing-export wouldn't push,
-went straight to its red **Checks ✗** 5 times in 20 with this rule, 3 with
-every mark in a pile, and 0 with the failure folded into **+4**; programmers
-preferred the pile 9–0 to one mark plus a cut state chip, and are split 4–5
-on this one (non-programmers 9–0 for it).
+**The row's lines, and where its marks go.** A row reads, top to bottom:
+the **name's line** (Alt+N number, status dot, name, state chip; ⋮ ✕ at its
+right end), the **sub-line**, and the **purpose** (up to two lines, below).
+Everything under the name's line starts at the **name's left edge** — never
+under the number or the dot, never over the rail's guide line — measured per
+row (`--name-x`), so it holds with or without the Alt+N number, nested or
+not.
+
+The sub-line says what the chip does not — a lane and its age (**→ PR ·
+32m**), a worker's report (**✗ failed**, **↳ api · ✓ reported**), why a start
+waits — and then the row's **marks**: a stuck background job, checks,
+Verify's verdict, a red zone, a long command, **slowed**, a shared-folder
+peer, its listening ports, ⧉ (in its own window), who else is here, ⑂ (a
+shared branch) and a guest's pill — drawn in that order, the one you must
+act on first. As many marks as fit follow the words; the rest fold into a
+**+N** chip, least urgent first, the words keeping their whole width while
+folding makes room for them (`lib/rowMarks.ts` `marksToFold`). Its tooltip
+and its menu (**Also on this session**) say each folded mark in words; one
+that does something (a job's or a long command's menu, Verify's checklist,
+⧉, a port) still does it from there. A mark that says something went wrong —
+failed checks, a failing verdict, a stuck job — never folds, and a **+N**
+holding one is red; marks that can't follow the words wrap together under
+them, at the same left edge. A row with nothing to say there has no sub-line
+(it is a line shorter); a row with marks but no words draws them on the
+name's line, between the name and the chip, when they all fit beside the
+whole name (`marksInline`).
+
+The name keeps its first 12 characters and the ⋮ ✕ their room: on a narrow
+rail, when the name at that floor and the state chip don't both fit on the
+name's line, the chip leads the sub-line instead, at the name's edge
+(`chipsUnder`; on a narrow rail the ⋮ ✕ keep no room on rows that aren't
+selected, see [Session row actions](#session-row-actions-the-rows--or-a-right-click),
+so at the default 260 px a row is its name's line and its sub-line, as
+before). These choices allow for the chip as it is drawn on hover (an
+**Agent closed** chip's **↻ Restart** joins it then), so hovering or
+selecting a row never changes its lines.
+
+Until 2026-12-15 the marks sat on the name's line beside the chip. With a
+cut name, a chip in words and the ⋮ ✕ there, that line was nearly always
+full, so the row wrapped the marks onto a line of their own that started at
+the row's left edge, under the number — four lines with three left edges.
+Simulated people, asked to find why billing-export wouldn't push, went
+straight to its red **Checks ✗** 5 times in 20 with the never-fold rule, 3
+with every mark in a pile, and 0 with the failure folded into **+4**.
 
 **Sessions on other devices.** Sessions from another of your devices (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
@@ -1675,8 +1708,10 @@ for those.
 ### Detected ports on the row
 
 A session whose processes listen on a TCP port (a dev server the agent
-started) shows it on its rail row as a small green chip, `:5173`, up to two,
-then `+N` (hover lists the rest). Click opens it in a new tab
+started) shows it on its rail row as a small green chip, `:5173`. Several
+ports are **one** mark: the first port, joined to a `+8` for the rest, whose
+menu lists every port with **Open** and **Copy address** (nine ports used to
+draw nine chips and fill the row's line). Click a port to open it in a new tab
 (`lib/sessionPorts.ts`, `sidebar/PortChips.tsx`): on the host name the page
 was loaded from, so a server listening on every interface opens from the
 phone too, except a port bound to 127.0.0.1 only, which opens on
@@ -2296,11 +2331,24 @@ A session has **one menu**, opened from its sidebar row or the pane header's
   bottom-right corner, over the purpose or workers line, far from the name;
   the owner found that unnatural). Where a pointer can hover they are drawn on
   hover, on keyboard focus anywhere in the row, on the selected row and while
-  the menu is open; then the name's line makes room — the state chip moves
-  left, never under them, and the name shortens by their width only while
-  they show — while the purpose and workers lines keep their width. At rest
-  they cost the name nothing (the workspace sweep's win: as invisible slots
-  they cut names to "billing-…"). Two 24 px targets with a 4 px gap. On a
+  the menu is open. On a rail wide enough, their room on the name's line is
+  kept **always**, drawn or not, so hovering or selecting a row never moves
+  its chip or re-folds its marks (until 2026-12-15 the name's line made room
+  only while they showed, and a hovered row reflowed under the pointer); the
+  lines under the name take that width back. On a **narrow** rail — measured:
+  one where keeping that room would push some row's chip under its name, so
+  roughly the default 260 px up to about 340 — rows that are not selected
+  keep no room: on hover or keyboard focus the ⋮ ✕ are drawn **over** the
+  right end of the name's line, on a backing in the row's hover colour that
+  fades in from the left, covering the chip's end; nothing moves. The
+  selected row shows them all the time and keeps their room (its chip may
+  lead its sub-line). The whole rail switches together, window rows too, so
+  the chips stay in one column (`lib/rowMarks.ts` `railNarrow`,
+  `actionsMode`; `sidebar/railFit.ts`). They sit inside the row's right padding, and nothing
+  on the row can make it wider than the list, so they never hang past its
+  edge into the rail's gutter, scrollbar or not (a selected lead row at
+  520 px drew its ✕ outside the row until 2026-12-15). Two 24 px targets with
+  a 4 px gap. On a
   touch screen (no hover) the selected row shows them, and every row's long
   press (or right-click) opens the same menu. Pending (force-started) rows have
   no menu.
@@ -2652,7 +2700,9 @@ What it looks like in the app:
 - **Each worker's status line** replaces the `↳` line: **✓ reported**
   (green), **✗ blocked** / **✗ failed** (red), **? needs you · question**
   (gold), **working · 6m**, **waiting · after w1** (MindFlock holds its task
-  until its turn), or **idle — no report**. A worker that is not
+  until its turn), or **idle — no report** — less the words its chip
+  already says: beside a **Working** chip the line is **6m**, beside
+  **Waiting** it is **after w1**. A worker that is not
   directly under its family names it: **`↳ api · ✓ reported`**. A worker
   drawn under its family that waits on you shows no **? needs you ·
   question** line: its chip and the answer strip right under it say so
