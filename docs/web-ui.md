@@ -2258,16 +2258,19 @@ A session has **one menu**, opened from its sidebar row or the pane header's
 **⋯** — one model (`lib/sessionMenu.ts`) drawn by one component
 (`sidebar/SessionMenu.tsx`). On the row:
 
-- **⋮** at the row's bottom-right corner, beside the **✕**. It is drawn on
+- **⋮** at the row's top-right, on the name's line, beside the **✕** — where
+  every list puts a row's actions (until 2026-12-15 they floated at the row's
+  bottom-right corner, over the purpose or workers line, far from the name;
+  the owner found that unnatural). Where a pointer can hover they are drawn on
   hover, on keyboard focus anywhere in the row, on the selected row and while
-  its menu is open, and always on a touch screen (no hover). Where a pointer
-  can hover, the ⋮ and ✕ float over the corner on the row's own fill (the end
-  of the purpose line), so they cost the name no width and nothing reflows
-  when they appear; hidden, they don't catch the pointer. Before the
-  workspace sweep (2026-12) they held invisible slots that took ~45px from
-  every row and cut names to "billing-…" at the rail's default width. On a
-  touch screen they stay in the row. Pending (force-started) rows have no
-  menu.
+  the menu is open; then the name's line makes room — the state chip moves
+  left, never under them, and the name shortens by their width only while
+  they show — while the purpose and workers lines keep their width. At rest
+  they cost the name nothing (the workspace sweep's win: as invisible slots
+  they cut names to "billing-…"). Two 24 px targets with a 4 px gap. On a
+  touch screen (no hover) the selected row shows them, and every row's long
+  press (or right-click) opens the same menu. Pending (force-started) rows have
+  no menu.
 - **Right-click** anywhere on the row opens the same menu at the pointer — except
   in the inline rename box and on links, which keep the browser's own menu.
 - **Shift+F10** or the **Menu** key, with focus on anything in the row (its ⋮,

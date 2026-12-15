@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The usage popover in plain words**: what each number is, over which span
   of time ("Open now", "24 hours" … "12 months"), and what happens at 100%.
   The numbers are the same.
+- **A rail row's ⋮ and ✕ sit at its top-right, on the name's line**, not at
+  the bottom-right corner over the workers line. They show on hover, keyboard
+  focus and the selected row; the state chip moves left to make room and the
+  lines under the name do not move. On a touch screen the selected row shows
+  them, and a long press opens the same menu on any row.
 - **Recently closed: "Hand off…" is "Continue in a new session…"**, with a
   tooltip saying what carries over (the task, what was done, what is still
   open, the files it changed).
