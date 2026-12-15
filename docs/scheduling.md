@@ -288,6 +288,86 @@ under 3. Then the old 5 s / 20 s stagger applies. A busy CPU keeps the 5 s,
 an overloaded one the 20 s. CPU pressure never *holds* a start, because the
 scheduler makes room instead.
 
+### MindFlock watches its own memory
+
+Fair share and the launch gate are about the agents. MindFlock also starts
+processes of its own, and one of those can clog the machine as badly. On
+2026-12-15 a shared MCP server (an AWS proxy under the bridge) grew to
+16.6 GB and 60% of a CPU while serving nothing. Its client had timed out a
+call and moved on, and the proxy kept working. The gauge said the machine was
+short; nothing said the culprit was MindFlock's own child.
+`backend/web/core/self_watch.py` closes that gap.
+
+**What it measures.** Once a minute, one `/proc` scan sorted by component:
+the web server (its in-process voice models count here), the bridge, each
+shared server by name with its whole process group, MindFlock's per-session
+MCP server (`python -m backend.mcp`, summed), the ticket pipeline, the voice
+assistant's chat process, the tmux server(s) holding MindFlock's sessions,
+the terminal views' attach clients (summed), and any other long-lived child
+of the server, named by its program. For each: RSS (PSS below 2 GB), CPU
+since the last minute, age, children, and for a shared server the calls in
+flight from the bridge's `/health`. The agents' total is shown beside it
+for comparison; agents themselves stay with fair share and the gate.
+
+**What is normal.** Each kind has a budget: the larger of a floor and a share
+of RAM, overridable in `general.self_watch_budgets_mb`. Measured idle sizes
+(WSL2, 2026-12-15), against the budgets on a 25 GB machine:
+
+| Kind | Idle | Budget |
+|---|---|---|
+| web server | 109-122 MB sealed; 490 MB live with voice models loaded | 1.5 GB (6%) |
+| bridge | 23-40 MB | 256 MB |
+| shared server | 20-30 MB small `npx` ones; gitnexus 110-316 MB; the AWS proxy 256 MB | 1 GB (4%) |
+| per-session MindFlock tools | 24-40 MB each | 200 MB each |
+| ticket pipeline | 25 MB | 512 MB |
+| tmux server | 19-48 MB | 512 MB |
+| terminal view | 5 MB each | 64 MB each |
+| voice assistant | (an agent CLI, ~300 MB) | 2 GB (8%) |
+
+A component is **over** above its budget, **growing** when it rose at every
+one of six samples (ten for the server, which warms caches after boot) by
+200 MB or a quarter in all with no call in flight, and **holding** when it
+is a shared server over half its budget with no call for ten minutes.
+
+**What it does, safest first.**
+
+* A shared server **over** with no call in flight is restarted by itself
+  (`POST /restart/<name>?if_idle=1` on the bridge, which refuses if a call
+  arrived meanwhile). It is logged and said once (`system.helper_restarted`,
+  "Restarted the aws shared server: it was holding 16.6 GB with nothing
+  running."). At most once per ten minutes; after three in an hour it is left
+  to you ("keeps growing back").
+* **Over with a call in flight**: never killed. A needs-you item (the bell,
+  Decisions) names it, its size and whose call is running, with **Restart
+  it** / **Leave it alone**. When memory is in real distress (the same signal
+  as the gauge and the gate) and it is the biggest thing MindFlock runs, the
+  item says it is why new sessions wait.
+* **Abandoned calls.** The bridge used to send `notifications/cancelled`
+  upstream when a client cancelled or disconnected, and then forget the call.
+  A call that hit the bridge's own one-hour timeout was not cancelled at all.
+  Now every such call is cancelled upstream and kept as *abandoned* until the
+  server answers it or stops. An abandoned call counts as in flight for 60 s,
+  then as none: a server working only for clients that left can be restarted.
+* **The web server** is reported, never restarted by itself (a restart cuts
+  every open view). Over its budget and growing, or over twice its budget,
+  makes an item with **Restart MindFlock**.
+* **A ceiling.** On Linux with cgroup v2 and a systemd user manager, each
+  shared server is moved into its own transient scope with `MemoryHigh` at its
+  budget, so a runaway is slowed and reclaimed instead of taking the machine.
+  The scope is `mindflock-helper-<name>-<pid>.scope` in
+  `app-mindflock_helpers.slice`: a sibling of `app-mindflock.slice`, whose
+  every scope the agents' memory governor counts as an agent. It is soft only,
+  never `MemoryMax`, because a hard cap's OOM kill would land mid-call with
+  nobody told. On macOS and native Windows, the watch and the restart are the
+  protection.
+
+`general.self_watch` (Settings → General, **Keep MindFlock's own helpers in
+check**, on by default) turns the restarting and the cap off; the measuring
+and the asking stay. In development, `tests/unit/test_self_watch.py` runs a
+real bridge with a shared server that balloons and checks that the watch
+restarts it. `tests/e2e/test_idle_size.py` fails when a sealed server's idle
+size passes three times the recorded 125 MB.
+
 ## 4. The placement seam (with device placement)
 
 Device placement (`backend/web/core/placement*.py`, its own branch) farms

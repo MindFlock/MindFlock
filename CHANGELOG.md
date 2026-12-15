@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **MindFlock watches its own memory.** A shared MCP server (an AWS proxy)
+  grew to 16.6 GB with nothing running and stalled the whole machine; nothing
+  said it was MindFlock's own child. Now every process MindFlock starts
+  (its server, the shared-server bridge and each shared server by name,
+  the per-session MindFlock tools, the ticket pipeline, the voice assistant,
+  tmux, terminal views) is measured each minute against a budget for its kind.
+  A shared server far over its budget with no call running is restarted by
+  itself (the next call brings it back) and you are told in one line. One
+  with a call running, or MindFlock's own server growing, is a needs-you item
+  with **Restart it** / **Leave it alone**; when memory is short and it is the
+  biggest thing MindFlock runs, the item says it is why new sessions wait. On
+  Linux each shared server also runs under a soft memory cap. See it in the
+  Mem gauge's popover (**MindFlock itself**), in `mindflock doctor`, and at
+  `GET /api/self/memory`. Settings → General → **Keep MindFlock's own helpers
+  in check** (on by default) turns the restarting off.
+- **The shared-server bridge keeps calls a client gave up on.** A call that is
+  cancelled, whose client disconnects, or that times out is cancelled on the
+  server and kept as *abandoned* until the server answers or stops, so a
+  server still working for nobody no longer reads as idle. Each launch names
+  its session to the bridge, so a call in flight says whose it is.
+
 ### Changed
 
 - **Every button in the app is the design system's, not only Decisions'.**

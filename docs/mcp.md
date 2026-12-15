@@ -3415,6 +3415,21 @@ that copy. Nothing is shared by default.
   `-32603`, and clients get `list_changed` so they refetch. Sessions survive.
   After 5 crashes within 60 s the bridge fails fast instead of looping. Its
   stderr goes to `~/.mindflock/run/mcp-shared/logs/<name>.log`.
+- **Abandoned calls.** A call whose client cancels it, disconnects, or
+  outlives the bridge's one-hour limit is cancelled upstream
+  (`notifications/cancelled`; a server may ignore it). The bridge then keeps
+  it as *abandoned* until the server answers anyway, exits, or 6 h pass. (It
+  used to forget the call at once, so a server still working for nobody read
+  as idle.) `/health` lists, per upstream, its running and abandoned calls
+  (`calls: [{state, method, tool, client, age_s}]`), `abandoned`, and `busy`:
+  a running call, or an abandoned one younger than 60 s. Each launch names
+  its session in an `X-MindFlock-Client` header, so a call says whose it is.
+- **Restart on request.** `POST /restart/<name>` (same token) stops that
+  server's process group. The next call starts it again, as after a crash,
+  but not counted as one. `?if_idle=1` refuses with 409 while it is `busy`.
+  MindFlock's memory watch uses this to restart a shared server holding far
+  too much memory with nothing running
+  ([scheduling.md](scheduling.md#mindflock-watches-its-own-memory)).
 - **Lifetime.** The bridge is started detached (its own session), so it
   outlives a MindFlock server restart, as the tmux windows using it do. The
   next server finds it through `bridge.json`. A client counts as live while
