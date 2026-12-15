@@ -399,6 +399,11 @@ export const SidebarRow = memo(function SidebarRow({
   const wline = isWorker
     ? workerLine(inst, { nested, parentName: nameOf(inst.parent!), act: activity })
     : null;
+  // A nested worker waiting on you: its chip says so and its answer strip
+  // hangs right under it, so "? needs you · question" as a third line only
+  // repeated them (and squeezed the name to "wor…"). Its words stay in the
+  // name's tooltip.
+  const wlineShown = !!wline && !(nested && wline.state === "ask");
   // A group's LEAD (a split, or one for all): MindFlock merges its workers back
   // itself, so the row says how the group is going ("3 of 3 merged back") and
   // its chip asks for the one click that is yours (`→ PR?`, `plan?`) — never
@@ -535,12 +540,14 @@ export const SidebarRow = memo(function SidebarRow({
   // report, why it can't start…) say something the chip doesn't and ride
   // with it.
   const taskLine = !!task;
-  // A top-level row draws its purpose on a line of its own under the whole
-  // row — under the chips too — so it reads whole ("Add password reset flow
-  // to the auth API", wrapping to two lines at most) instead of "Add
-  // password rese…". A nested worker keeps it under its name, where its
-  // connector lines expect it.
-  const wideTask = taskLine && !editing && nest.depth === 0;
+  // Every row draws its purpose on a line of its own under the whole row —
+  // under the chips too — so it reads whole ("Add password reset flow to the
+  // auth API", wrapping to two lines at most) instead of "Add password
+  // rese…". A nested worker's line starts under its name, one nest step in
+  // per level (the connector lines run the row's full height): kept under
+  // the name beside its chip, a worker at the rail's default width read
+  // "wor… / Dra… / ? ne…" (workspace sweep, 2026-12-14).
+  const wideTask = taskLine && !editing;
   // A top-level parent's "▸ 3 workers · 1 needs you" goes on a line of its
   // own too (under the purpose), so its count is never cut to "1 need".
   const wideRoll = !!roll && !editing && nest.depth === 0;
@@ -550,7 +557,7 @@ export const SidebarRow = memo(function SidebarRow({
   // Editing, the only sub-line is a refused rename's reason.
   const subline = editing
     ? !!renameTaken
-    : !!(ship || wline || (roll && !wideRoll) || lline || lineageLine || closing || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
+    : !!(ship || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -1011,7 +1018,7 @@ export const SidebarRow = memo(function SidebarRow({
                 </span>
               </span>
             )}
-            {!editing && !ship && !lline && wline && (
+            {!editing && !ship && !lline && wline && wlineShown && (
               <span className={"lineage " + wline.cls} title={wline.title}>
                 {wline.text}
               </span>
@@ -1438,7 +1445,7 @@ export const SidebarRow = memo(function SidebarRow({
           {wideTask && (
             // Lined up under the name: past the number, and past the status
             // dot when the row draws one.
-            <TaskLine inst={inst} wide indent={dotShown ? 30 : 16} />
+            <TaskLine inst={inst} wide indent={dotShown ? 30 + NEST_STEP * nest.depth : 16} />
           )}
         </div>
         {/* Everything that hangs under the row. flow-root so the strip's margins

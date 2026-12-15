@@ -458,7 +458,11 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     // A session outside any family whose pane is on screen: no strip, so no
     // Tab stop of its own (↑/↓ still reach it — tabindex -1).
     expect(by("loner")).toContain('tabindex="-1"');
-    expect(by("w2")).toContain("? needs you · question");
+    // A nested worker waiting on you: its chip and its answer strip say it,
+    // so no "? needs you · question" third line (workspace sweep); the
+    // name's tooltip keeps the words.
+    expect(by("w2")).not.toContain("? needs you · question");
+    expect(by("w2")).toContain("it is waiting on a prompt");
     expect(by("w1")).toContain("✓ reported");
     // api idle with a worker out → the dashed "waiting" chip, and the roll-up.
     expect(by("api")).toContain('class="stagechip s-waiting"');
@@ -467,6 +471,21 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const api = all.find((x) => x.title === "api")!.html;
     expect(api).toMatch(/<button type="button" class="stagechip wrapchip"[^>]*>wrap up<\/button>/);
     expect(api).toContain("all 2 reported");
+  });
+
+  // Workspace sweep (2026-12-14): beside its chip, a worker's purpose read
+  // "Dra…"; it now has a line of its own under the whole row, like a
+  // top-level row's, one nest step further in (30px + 14px per level).
+  it("draws a nested worker's purpose on its own line, under its name", () => {
+    const list = [
+      inst("api", { activity: "idle", purpose: "Split the dashboard" }),
+      inst("w1", { parent: "api", spawned: true, purpose: "Draw the dashboard's usage charts" }),
+    ];
+    const r = renderRail(list);
+    const w1 = r.find((x) => x.title === "w1")!;
+    expect(w1.cls).toContain("nest-1");
+    expect(w1.html).toContain('class="inst-row has-wide-task"');
+    expect(w1.html).toMatch(/class="lineage task-line wide"[^>]*style="margin-left:44px"[^>]*>Draw the dashboard&#x27;s usage charts</);
   });
 
   it("gives a split orchestrator its answer strip before its first worker exists", () => {
