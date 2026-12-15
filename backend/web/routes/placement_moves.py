@@ -3,12 +3,18 @@ moves, the offload proposals (docs/placement.md "Moving a running
 session", "Offload").
 
 * ``POST /api/instances/{title}/handoff`` — ``{device | "auto", reason?,
-  note?, wait?}``: move the session (core.placement_handoff). 202 with the
-  move running, or 200 with the finished move when ``wait``.
-* ``GET  /api/placement/handoff/{title}`` — (receiving side) whether a
-  session handed over here restored its work.
+  note?, wait?, unchecked_ok?}``: move the session (core.placement_handoff).
+  202 with the move running, or 200 with the finished move when ``wait``.
+* ``POST /api/instances/{title}/handoff/cancel`` — (receiving side) Cancel
+  move on a copy still held for its sender: the person here only.
+* ``GET  /api/placement/handoff/{id}`` · ``POST …/release`` · ``…/abort`` —
+  (receiving side) the sender's status read, release and rollback.
 * ``GET  /api/placement/moves`` · ``POST /api/placement/moves/{id}/undo``.
 * ``GET  /api/placement/proposals`` · ``POST …/{id}/accept`` · ``…/dismiss``.
+
+``unchecked_ok`` (Move anyway: what couldn't be checked is allowed) counts
+only from the person at this device (``_person_here``), and over a link
+only for a verified move back to the device the session came from.
 
 Background (off under pytest): the overload watch (core.placement_offload).
 """
@@ -74,6 +80,23 @@ def _refusal(request: Request, msg: str = "") -> "JSONResponse | None":
     return None
 
 
+def _verified_move_back(request: Request, title: str, inst, device: str) -> bool:
+    """A move back asked by the device that placed ``title`` here, over a
+    VERIFIED (pinned-key) link, to itself."""
+    from backend.web.core import remote_origin as _remote_origin
+
+    who = _remote_origin.caller(request)
+    rec = _remote_origin.placed_from(title, inst)
+    return bool(
+        rec is not None
+        and rec.get("verified")
+        and who.get("verified")
+        and who.get("device")
+        and str(who.get("device")) == str(rec.get("device") or "")
+        and device == str(who.get("device"))
+    )
+
+
 def _move_back_refusal(request: Request, title: str, inst, device: str):
     """A move asked over the device link: allowed only to send ``title`` BACK
     to the asking device, and only when that device's placement put it here
@@ -106,12 +129,57 @@ async def get_moves() -> JSONResponse:
     return JSONResponse({"moves": _handoff.moves()})
 
 
+async def _body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    return body if isinstance(body, dict) else {}
+
+
+async def _person_here(request: Request) -> bool:
+    """The person at THIS device (core.auth.privileged: not relayed, not a
+    guest link; a local browser, the desktop app, a credential): the only
+    caller whose "Move anyway" counts."""
+    from backend.web.core import auth as _auth
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+
+    if _guests.scope_guest(request) is not None or _remote.from_remote(request):
+        return False
+    return bool(await _auth.privileged(request.scope))
+
+
+def _ask(res: dict) -> "JSONResponse | None":
+    """A move refused with what couldn't be checked: the same question the
+    Move dialog shows (409 ``{code: "unchecked", ask: true}``)."""
+    if res.get("code") == "unchecked" and res.get("ask"):
+        return JSONResponse(
+            {
+                "error": str(res.get("error") or ""),
+                "code": "unchecked",
+                "ask": True,
+                "unchecked": res.get("unchecked") or [],
+            },
+            status_code=409,
+        )
+    return None
+
+
 @router.post("/api/placement/moves/{mid}/undo")
 async def post_undo(mid: str, request: Request) -> JSONResponse:
+    """Move it back. ``{unchecked_ok}`` — the person here said move anyway
+    to what the other device couldn't check — counts only from the person at
+    this device."""
     refused = _refusal(request)
     if refused is not None:
         return refused
-    res = await _handoff.undo(mid)
+    body = await _body(request)
+    ok_anyway = body.get("unchecked_ok") is True and await _person_here(request)
+    res = await _handoff.undo(mid, unchecked_ok=ok_anyway)
+    asked = _ask(res.get("move") if isinstance(res.get("move"), dict) else {})
+    if asked is not None and not res.get("ok"):
+        return asked
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
@@ -125,11 +193,16 @@ async def post_accept(pid: str, request: Request) -> JSONResponse:
     refused = _refusal(request)
     if refused is not None:
         return refused
-    res = _offload.accept(pid)
+    body = await _body(request)
+    ok_anyway = body.get("unchecked_ok") is True and await _person_here(request)
+    res = await asyncio.to_thread(_offload.accept, pid, unchecked_ok=ok_anyway)
     if res is None:
         return JSONResponse(
             {"error": "no such proposal (already handled?)"}, status_code=404
         )
+    asked = _ask(res)
+    if asked is not None:
+        return asked  # the proposal stays: Move anyway accepts it again
     return JSONResponse(res, status_code=202)
 
 
@@ -209,14 +282,37 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
     if refused is not None:
         return refused
     res = await asyncio.to_thread(_handoff.abort, hid)
+    if not res.get("ok"):
+        # Taken over here (core.placement_handoff._in_use): nothing closes.
+        return JSONResponse(res, status_code=409)
     from backend.web import server as _srv
 
-    # Closed while still held (nothing typed into it on the way out), then
-    # the record and its hold go.
-    if title and title in _srv.ENGINE.instances:
+    # Closed while still held (nothing typed into it on the way out) — only
+    # the copy made for THIS move (pinned by its creation time), never a
+    # later session of the same name — then the record and its hold go.
+    inst = _srv.ENGINE.instances.get(title) if title else None
+    if inst is not None and _handoff.is_copy(hid, inst):
         await _srv._end_session_response(title, wipe=False)
-    _handoff.forget_received(title)
+    _handoff.drop_received(hid)
     return JSONResponse(res)
+
+
+@router.post("/api/instances/{title}/handoff/cancel")
+async def post_cancel_arrival(title: str, request: Request) -> JSONResponse:
+    """Cancel this move (the person here, on a copy still held for its
+    sender): its brief is parked, its input freed, a To-do says the original
+    may still be running on the sender, and the sender learns it when it
+    next asks. The person at this device only."""
+    if not await _person_here(request):
+        return JSONResponse(
+            {
+                "error": "only you, on this device, can cancel a move into it",
+                "code": "person",
+            },
+            status_code=403,
+        )
+    res = await asyncio.to_thread(_handoff.cancel_receiving, title)
+    return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
 @router.post("/api/instances/{title}/handoff")
@@ -229,9 +325,6 @@ async def post_handoff(title: str, request: Request) -> JSONResponse:
     device = str(body.get("device") or "").strip()
     reason = str(body.get("reason") or "")[:300]
     note = str(body.get("note") or "")[:1500]
-    # The person saw what couldn't be checked (409 "unchecked") and said
-    # move anyway.
-    unchecked_ok = body.get("unchecked_ok") is True
     srv = _server()
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
@@ -250,6 +343,17 @@ async def post_handoff(title: str, request: Request) -> JSONResponse:
         refused = _move_back_refusal(request, title, inst, device)
         if refused is not None:
             return refused
+    # The person saw what couldn't be checked (409 "unchecked") and said
+    # move anyway — counted only from the person at this device, or from the
+    # verified device asking to have its own session back (Move it back:
+    # that device sends it only after ITS person said move anyway there).
+    unchecked_ok = body.get("unchecked_ok") is True and (
+        await _person_here(request)
+        or (
+            _remote.from_remote(request)
+            and _verified_move_back(request, title, inst, device)
+        )
+    )
     if device in ("", "auto"):
         row = _handoff._row(title)
         task = {

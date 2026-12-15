@@ -256,6 +256,16 @@ class _World:
         )
         # No fence of its own (the real check: TestFailsClosed).
         monkeypatch.setattr(Hd, "_fenced", lambda inst, t: False)
+        # Its agent runs (the real check: TestRelaunchAndHelpers).
+        self.not_running = ""
+        monkeypatch.setattr(Hd, "_not_running", lambda inst, t: self.not_running)
+        # Still verified there right before the close (unless a test says).
+        self.there_now = ""
+
+        async def still_wanted(dev, hid):
+            return self.there_now
+
+        monkeypatch.setattr(Hd, "_still_wanted_there", still_wanted)
         # Nothing typed and left unsent in its prompt box.
         self.draft = False
         monkeypatch.setattr(Hd, "_draft_in_box", lambda inst, t: self.draft)
@@ -763,11 +773,25 @@ class TestReceiving:
     @pytest.fixture
     def here(self, monkeypatch):
         flags = []
-        inst = SimpleNamespace(Title="moved", OnWorktreeReady=None)
+        state = {"held": True, "enabled": False}
+
+        def set_flags(t, **k):
+            flags.append((t, k))
+            state.update({x: v for x, v in k.items() if x in ("held", "enabled")})
+
+        from datetime import datetime, timezone
+
+        inst = SimpleNamespace(
+            Title="moved",
+            OnWorktreeReady=None,
+            CreatedAt=datetime.fromtimestamp(time.time() - 5, timezone.utc),
+        )
         srv = SimpleNamespace(
             ENGINE=SimpleNamespace(instances={"moved": inst}),
+            _HUMAN_INPUT_AT={},
             _prompt_queue=SimpleNamespace(
-                set_flags=lambda t, **k: flags.append((t, k)),
+                set_flags=lambda t, **k: set_flags(t, **k),
+                get_state=lambda t: dict(state),
                 list_queue=lambda t: [{"id": "1", "text": "BRIEF"}],
             ),
         )
@@ -843,6 +867,7 @@ class TestReceiving:
         from backend.web.addons.todo import store as todos
         from backend.web.core import input_hold as IH
 
+        Hd.note_brief("moved", "BRIEF")
         Hd._received(self.HID, **{"from": "laptop"})
         with Hd._LOCK:
             Hd._RECEIVED[self.HID]["armed_at"] = time.time() - Hd.RECEIVED_TTL - 1
@@ -895,12 +920,11 @@ class TestReceiving:
         assert Hd.release(self.HID)["ok"]  # its sender can still release it
         assert not IH.reason("moved")
 
-    def test_a_copy_that_was_never_saved_is_closed_after_a_restart(
-        self, here, monkeypatch
-    ):
-        """L1 (4g): this device restarted before the copy was saved, so no
-        session came back — but its agent may still run in tmux. It ends;
-        the original stays with the sender (which waits, then rolls back)."""
+    def _restart_without_the_copy(self, here, monkeypatch, *, disk, tmux):
+        """This device restarts; no session of the copy's title comes back.
+        ``disk``: what state.json says (None, or a saved session's created
+        time); ``tmux``: the tmux session of that name (None, or
+        ``{path, created}``)."""
         from backend.web.core import input_hold as IH
 
         killed, removed = [], []
@@ -909,16 +933,164 @@ class TestReceiving:
         here.srv._shell_tmux_name = lambda t: "shell_" + t
         here.srv._prompt_queue.remove_item = lambda t, i: removed.append((t, i))
         Hd.note_brief("moved", "BRIEF")
+        Hd._received(self.HID, wt="/w/moved", **{"from": "laptop"})
+        armed = Hd.received(self.HID)["armed_at"]
+        created = Hd.received(self.HID)["created"]
         with Hd._LOCK:
             Hd._RECEIVED.clear()
             Hd._RECEIVED_INST.clear()
             Hd._RECEIVED_LOADED = False
         IH._reset_for_tests()
         here.srv.ENGINE.instances.pop("moved")
-        assert IH.reason("moved") == ""
-        assert killed == ["moved", "shell_moved"] and removed == [("moved", "1")]
+        monkeypatch.setattr(
+            Hd,
+            "_disk_session",
+            lambda t: (
+                None if disk is None else {"title": t, "created_at": disk(created)}
+            ),
+        )
+        monkeypatch.setattr(
+            Hd, "_tmux_identity", lambda n: None if tmux is None else tmux(armed)
+        )
+        held = IH.reason("moved")
+        return SimpleNamespace(killed=killed, removed=removed, held=held)
+
+    def test_a_copy_certainly_its_own_is_closed_after_a_restart(
+        self, here, monkeypatch
+    ):
+        """L1 (4g): the restart came before the copy was saved; its agent
+        still runs in tmux — started in the copy's folder after the move
+        began: it is the copy, and it ends."""
+        r = self._restart_without_the_copy(
+            here,
+            monkeypatch,
+            disk=None,
+            tmux=lambda armed: {"path": "/w/moved", "created": armed + 1},
+        )
+        assert r.held == ""
+        assert r.killed == ["moved", "shell_moved"] and r.removed == [("moved", "1")]
         assert Hd.received(self.HID) is None
-        assert any(r["kind"] == "move.orphan_closed" for r in L.rows())
+        assert any(x["kind"] == "move.orphan_closed" for x in L.rows())
+
+    def test_tmux_says_where_and_when_a_session_started(self, monkeypatch, tmp_path):
+        """The identity the orphan verdict reads, from a REAL tmux (a private
+        server: ``$TMUX`` unset, its own socket dir; its session killed by
+        name, never kill-server)."""
+        import shutil
+        import tempfile
+
+        if not shutil.which("tmux"):
+            pytest.skip("no tmux")
+        d = tempfile.mkdtemp(prefix="mfho", dir="/tmp")
+        monkeypatch.delenv("TMUX", raising=False)
+        monkeypatch.setenv("TMUX_TMPDIR", d)
+        name = "mfho_copy"
+        try:
+            assert Hd._tmux_identity(name) is None
+            subprocess.run(
+                ["tmux", "new-session", "-d", "-s", name, "-c", str(tmp_path)],
+                check=True,
+            )
+            sock = subprocess.run(
+                ["tmux", "display-message", "-p", "-t", name + ":", "#{socket_path}"],
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            assert os.path.realpath(sock).startswith(os.path.realpath(d)), sock
+            got = Hd._tmux_identity(name)
+            assert os.path.realpath(got["path"]) == os.path.realpath(str(tmp_path))
+            assert abs(got["created"] - time.time()) < 30
+        finally:
+            subprocess.run(
+                ["tmux", "kill-session", "-t", "=" + name], capture_output=True
+            )
+            shutil.rmtree(d, ignore_errors=True)
+
+    @pytest.mark.parametrize(
+        "case",
+        ["other folder", "older than the move", "no folder written", "tmux unreadable"],
+    )
+    def test_unsure_never_kills(self, here, monkeypatch, case):
+        """R4: a tmux session of that name that can't be shown to be the copy
+        is left alone: its brief stays parked, the hold goes, a To-do says
+        what to check."""
+        from backend.web.addons.todo import store as todos
+
+        def tmux(armed):
+            if case == "tmux unreadable":
+                raise RuntimeError("no tmux")
+            return {
+                "path": "/w/other" if case == "other folder" else "/w/moved",
+                "created": armed - 600 if case == "older than the move" else armed + 1,
+            }
+
+        if case == "no folder written":
+            orig = Hd._received
+
+            def no_wt(hid, **kw):
+                kw.pop("wt", None)
+                return orig(hid, **kw)
+
+            monkeypatch.setattr(Hd, "_received", no_wt)
+        r = self._restart_without_the_copy(here, monkeypatch, disk=None, tmux=tmux)
+        assert r.killed == [] and r.held == ""
+        assert Hd.received(self.HID)["state"] == "unsure"
+        assert ("moved", {"held": True, "enabled": False}) in here.flags
+        assert any("half-made copy" in i["text"] for i in todos.list_items())
+
+    def test_another_server_on_this_config_dir_has_it(self, here, monkeypatch):
+        """R4: absence from THIS server is no proof: state.json (shared by
+        every server on the config dir) holds the copy — nothing is killed,
+        and the record stays for the server that has it."""
+        from datetime import datetime, timezone
+
+        r = self._restart_without_the_copy(
+            here,
+            monkeypatch,
+            disk=lambda c: datetime.fromtimestamp(c, timezone.utc).isoformat(),
+            tmux=lambda armed: {"path": "/w/moved", "created": armed + 1},
+        )
+        assert r.killed == [] and r.held == ""
+        rec = Hd.received(self.HID)
+        assert rec is not None and rec.get("state") != "unsure"  # left as it was
+
+    def test_another_session_saved_under_its_name_is_left_alone(
+        self, here, monkeypatch
+    ):
+        """R4: state.json holds a DIFFERENT session of that name (made after
+        the restart, on another server): nothing is killed, the record goes."""
+        from datetime import datetime, timezone
+
+        r = self._restart_without_the_copy(
+            here,
+            monkeypatch,
+            disk=lambda c: datetime.fromtimestamp(c + 600, timezone.utc).isoformat(),
+            tmux=lambda armed: {"path": "/w/moved", "created": armed + 1},
+        )
+        assert r.killed == [] and r.held == ""
+        assert Hd.received(self.HID) is None
+
+    def test_a_new_session_with_its_name_is_never_the_copy(self, here, monkeypatch):
+        """R4: after the restart a person made a NEW session of that name: it
+        is never held, never closed by an abort, and the record goes."""
+        from datetime import datetime, timezone
+
+        from backend.web.core import input_hold as IH
+
+        Hd._received(self.HID, wt="/w/moved")
+        with Hd._LOCK:
+            Hd._RECEIVED.clear()
+            Hd._RECEIVED_INST.clear()
+            Hd._RECEIVED_LOADED = False
+        IH._reset_for_tests()
+        newer = SimpleNamespace(
+            Title="moved",
+            CreatedAt=datetime.fromtimestamp(time.time() + 99, timezone.utc),
+        )
+        here.srv.ENGINE.instances["moved"] = newer
+        assert IH.reason("moved") == ""
+        assert Hd.received(self.HID) is None
+        assert not Hd.is_copy(self.HID, newer)
 
     def test_release_unparks_only_what_the_move_parked(self, here):
         """A worker order that parked the brief keeps it parked."""
@@ -1257,6 +1429,331 @@ class TestSenderSurvives:
         assert "build" in Hd._pending()
 
 
+class TestRound4:
+    """Fourth review: R1-R7."""
+
+    # -- R3: a late abort never closes a copy a person took over ----------
+    @pytest.fixture
+    def expired(self, monkeypatch):
+        from datetime import datetime, timezone
+
+        state = {"held": True, "enabled": False}
+        items = [{"id": "1", "text": "BRIEF"}]
+        inst = SimpleNamespace(
+            Title="moved",
+            OnWorktreeReady=None,
+            CreatedAt=datetime.fromtimestamp(time.time() - 5, timezone.utc),
+        )
+        srv = SimpleNamespace(
+            ENGINE=SimpleNamespace(instances={"moved": inst}),
+            _HUMAN_INPUT_AT={},
+            _prompt_queue=SimpleNamespace(
+                set_flags=lambda t, **k: state.update(
+                    {x: v for x, v in k.items() if x in ("held", "enabled")}
+                ),
+                get_state=lambda t: dict(state),
+                list_queue=lambda t: list(items),
+            ),
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        hid = "abc123def456"
+        assert (
+            Hd.arm_receive(
+                inst,
+                "moved",
+                {"id": hid, "transfer": "", "file": Hd.PATCH_NAME, "tree": "t"},
+                in_place=False,
+                repo_path="",
+                sender="laptop",
+            )
+            == ""
+        )
+        Hd.note_brief("moved", "BRIEF")
+        with Hd._LOCK:
+            Hd._RECEIVED[hid]["armed_at"] = time.time() - Hd.RECEIVED_TTL - 1
+        Hd.receiving("moved")  # the sweep: expired, parked
+        assert Hd.received(hid)["state"] == "expired"
+        return SimpleNamespace(hid=hid, state=state, items=items, srv=srv)
+
+    def test_an_untouched_expired_copy_can_be_aborted(self, expired):
+        assert Hd.abort(expired.hid)["ok"]
+
+    @pytest.mark.parametrize(
+        "how",
+        [
+            "brief sent",
+            "queue resumed",
+            "typed (title)",
+            "typed (tmux)",
+            "human input",
+            "files changed",
+            "queue unreadable",
+        ],
+    )
+    def test_a_copy_taken_over_is_never_aborted(self, expired, monkeypatch, how):
+        from backend.session import tmux
+
+        if how == "brief sent":
+            expired.items.clear()
+        elif how == "queue resumed":
+            expired.state.update(held=False, enabled=True)
+        elif how == "typed (title)":
+            Hd.note_input("moved")
+        elif how == "typed (tmux)":
+            Hd.note_input(tmux.to_mindflock_tmux_name("moved"))
+        elif how == "human input":
+            expired.srv._HUMAN_INPUT_AT["moved"] = time.time() + 1
+        elif how == "files changed":
+            Hd._received(expired.hid, wt=os.getcwd(), tree="0" * 40)
+            monkeypatch.setattr(Hd, "tree_of", lambda wt: "1" * 40)
+        else:
+            expired.srv._prompt_queue.get_state = lambda t: 1 / 0
+        got = Hd.abort(expired.hid)
+        assert not got["ok"] and got["code"] == "in_use" and got["title"] == "moved"
+
+    def test_input_before_the_hold_ends_is_not_a_takeover(self, expired):
+        """A held copy never takes input (nothing types into it); note_input
+        marks only a copy whose hold ended."""
+        with Hd._LOCK:
+            Hd._RECEIVED[expired.hid]["state"] = "applied"
+        Hd.note_input("moved")
+        assert not Hd.received(expired.hid).get("touched")
+
+    def test_the_sender_closes_nothing_and_says_both_exist(self, monkeypatch):
+        from backend.web.addons.todo import store as todos
+        from backend.web.core import remote as R
+
+        posted = []
+
+        async def post_json(dev, path, body, timeout=0):
+            posted.append(path)
+            return 409, {
+                "ok": False,
+                "code": "in_use",
+                "title": "build",
+                "why": "its brief was sent to its agent",
+            }
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        msg = asyncio.run(
+            Hd._rollback_remote(
+                {"key": "rig", "host": "ML-Rig"},
+                "build",
+                hid="abc123def456",
+                keep_into="build",
+            )
+        )
+        assert posted == ["/api/placement/handoff/abc123def456/abort"]  # no close
+        assert "exists twice" in msg and "ML-Rig" in msg
+        assert any("runs on two devices" in i["text"] for i in todos.list_items())
+
+    def test_a_persons_input_marks_it_taken_over(self, expired, monkeypatch):
+        """R3 wiring: the two ways input reaches an agent mark the copy."""
+        from backend.session import tmux
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import state_events as SE
+
+        monkeypatch.setattr(SE, "_server", lambda: expired.srv)
+        SE._note_human_input("moved")
+        assert Hd.received(expired.hid).get("touched")
+        with Hd._LOCK:
+            Hd._RECEIVED[expired.hid].pop("touched")
+        monkeypatch.setattr(
+            AS._proc, "run_capped", lambda *a, **k: SimpleNamespace(returncode=1)
+        )
+        AS._send_to_agent(tmux.to_mindflock_tmux_name("moved"), "hi")
+        assert Hd.received(expired.hid).get("touched")
+
+    # -- R5: one bad record never stops the sweep ------------------------
+    def test_a_corrupt_record_is_dropped_and_frees_its_hold(self, expired):
+        from backend.web.core import input_hold as IH
+
+        insts = expired.srv.ENGINE.instances
+        insts["other"] = SimpleNamespace(Title="other")
+        insts["third"] = SimpleNamespace(Title="third")
+        with Hd._LOCK:
+            # A bad field (armed_at "soon"), then a good record after it.
+            Hd._RECEIVED["bbb123def456"] = {
+                "title": "other",
+                "state": "pending",
+                "armed_at": "soon",
+            }
+            Hd._RECEIVED_INST["bbb123def456"] = insts["other"]
+            Hd._RECEIVED["ccc123def456"] = {
+                "title": "third",
+                "state": "pending",
+                "armed_at": time.time() - Hd.RECEIVED_TTL - 1,
+            }
+            Hd._RECEIVED_INST["ccc123def456"] = insts["third"]
+        IH.hold("other", "being handed over")
+        assert IH.reason("other") == ""  # dropped, hold freed
+        assert Hd.received("bbb123def456") is None
+        assert any(r["kind"] == "move.record_dropped" for r in L.rows())
+        assert Hd.received("ccc123def456")["state"] == "expired"  # still swept
+
+    # -- R6: Cancel this move -------------------------------------------
+    @pytest.fixture
+    def arriving(self, monkeypatch):
+        from datetime import datetime, timezone
+
+        flags = []
+        inst = SimpleNamespace(
+            Title="moved",
+            OnWorktreeReady=None,
+            Prompt="",
+            CreatedAt=datetime.fromtimestamp(time.time() - 5, timezone.utc),
+            Started=lambda: True,
+        )
+        srv = SimpleNamespace(
+            ENGINE=SimpleNamespace(instances={"moved": inst}),
+            _HUMAN_INPUT_AT={},
+            _prompt_queue=SimpleNamespace(
+                set_flags=lambda t, **k: flags.append((t, k)),
+                get_state=lambda t: {"held": True, "enabled": False},
+                list_queue=lambda t: [{"id": "1", "text": "BRIEF"}],
+            ),
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        hid = "abc123def456"
+        Hd.arm_receive(
+            inst,
+            "moved",
+            {"id": hid, "transfer": "", "file": Hd.PATCH_NAME, "tree": "t"},
+            in_place=False,
+            repo_path="",
+            sender="laptop",
+        )
+        Hd._received(hid, state="applied", tree="t", verified=True)
+        return SimpleNamespace(hid=hid, flags=flags, inst=inst)
+
+    def test_cancel_parks_frees_and_tells_the_sender(self, arriving):
+        from backend.web.addons.todo import store as todos
+        from backend.web.core import input_hold as IH
+
+        assert Hd.row_state("moved")["from"] == "laptop"
+        got = Hd.cancel_receiving("moved")
+        assert got == {"ok": True, "title": "moved", "from": "laptop"}
+        assert ("moved", {"held": True, "enabled": False}) in arriving.flags
+        assert IH.reason("moved") == "" and Hd.row_state("moved") is None
+        assert Hd.status_of(arriving.hid)["state"] == "cancelled"
+        assert Hd.release(arriving.hid)["code"] == "cancelled"  # never starts it
+        assert any(
+            "may still be running on laptop" in i["text"] for i in todos.list_items()
+        )
+        assert any(r["kind"] == "move.cancelled" for r in L.rows())
+        # The sender, still checking, rolls back: an untouched copy closes.
+        assert Hd.abort(arriving.hid)["ok"]
+
+    def test_the_row_says_it_is_arriving(self, arriving, monkeypatch):
+        """R6: the rail row and tile read ``handoff`` off the session's row."""
+        from backend import session
+        from backend.web import server
+
+        for k in (
+            "_session_last_prompt",
+            "_session_last_prompt_full",
+            "_session_conversation",
+        ):
+            monkeypatch.setattr(server, k, lambda i: None)
+        monkeypatch.setattr(server, "_session_stage", lambda i: {"stage": "agent"})
+        monkeypatch.setattr(server, "_session_tokens", lambda i: {})
+        inst = session.NewInstance(
+            session.InstanceOptions(
+                title="moved", path=".", program="claude", in_place=True
+            )
+        )
+        for row in (
+            server._session_snapshot(inst, {}),
+            server._session_snapshot_cheap(inst, {}, None),
+        ):
+            assert row["handoff"]["receiving"] and row["handoff"]["from"] == "laptop"
+
+    def test_the_sender_sees_a_cancel_before_and_right_before_the_close(
+        self, monkeypatch
+    ):
+        from backend.web.core import remote as R
+
+        async def get_json(dev, path, timeout=0):
+            return 200, {"state": "cancelled"}
+
+        monkeypatch.setattr(R, "get_json", get_json)
+        got = asyncio.run(Hd._wait_verified({"key": "rig"}, "abc123def456"))
+        assert got == {"state": "failed", "error": "a person on rig cancelled the move"}
+        why = asyncio.run(Hd._still_wanted_there({"key": "rig"}, "abc123def456"))
+        assert why == "a person on rig cancelled the move"
+
+    def test_a_cancel_right_before_the_close_keeps_it_here(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch)
+        w.there_now = "a person on rig cancelled the move"
+        res = w.move()
+        assert res["state"] == "rolled_back" and res["code"] == "cancelled_there"
+        assert w.closed_here == []
+
+    # -- R7: launches while held ------------------------------------------
+    def test_a_received_copy_may_launch_held_but_not_seed(self, arriving, monkeypatch):
+        from backend.web import server
+        from backend.web.core import agent_sessions as AS
+
+        monkeypatch.setattr(server, "_live_session_name", lambda n: None)
+        monkeypatch.setattr(AS, "_is_paused", lambda i: False)
+        assert Hd.may_launch_held(arriving.inst, "moved")
+        arriving.inst.Prompt = "seeded task"
+        assert not Hd.may_launch_held(arriving.inst, "moved")
+        _, err = AS._ensure_agent_session(arriving.inst, "moved")
+        assert err == AS.MOVING_REFUSED
+        arriving.inst.Prompt = ""
+        arriving.inst.GetWorktreePath = lambda: (_ for _ in ()).throw(
+            RuntimeError("went on to launch")
+        )
+        with pytest.raises(RuntimeError, match="went on to launch"):
+            AS._ensure_agent_session(arriving.inst, "moved")
+
+    @pytest.mark.parametrize("why", ["paused", "memory", "turn", "asleep"])
+    def test_a_source_whose_agent_isnt_running_is_not_offered(self, monkeypatch, why):
+        from backend.web.core import launch_gate
+
+        srv = SimpleNamespace(
+            _live_session_name=lambda n: None,
+            _worker_order_driver=SimpleNamespace(
+                agent_deferred=lambda i: why == "turn"
+            ),
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        monkeypatch.setattr(
+            launch_gate, "waiting", lambda t: {"at": 1} if why == "memory" else None
+        )
+        inst = SimpleNamespace(Paused=lambda: why == "paused")
+        got = Hd._not_running(inst, "w")
+        assert (
+            got
+            == {
+                "paused": "it is paused",
+                "memory": "it is waiting for memory to start its agent",
+                "turn": "it is waiting its turn in its worker order",
+                "asleep": "its agent isn't running (asleep, or not started yet)",
+            }[why]
+        )
+        srv._live_session_name = lambda n: n
+        if why in ("turn", "asleep"):
+            assert Hd._not_running(inst, "w") == ""
+
+    def test_a_move_whose_agent_isnt_running_is_refused(self, tmp_path, monkeypatch):
+        """R7: the check every move runs (and Settings shows the reason)."""
+        w = _World(tmp_path, monkeypatch)
+        w.not_running = "it is waiting its turn in its worker order"
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "not_running"
+        assert "waiting its turn" in res["error"] and w.created == []
+
+    def test_a_refusal_carries_its_question(self, tmp_path, monkeypatch):
+        """R2: a move back asked over the link gets the same question."""
+        w = _World(tmp_path, monkeypatch)
+        monkeypatch.setattr(Hd, "_draft_in_box", lambda inst, t: None)
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "unchecked"
+        assert res["ask"] and res["unchecked"]
+
+
 class TestRoutes:
     @pytest.fixture
     def client(self, monkeypatch):
@@ -1543,3 +2040,256 @@ class TestOffload:
         world.O.tick(now=5000.0)
         made = world.O.tick(now=5000.0 + world.O.SUSTAIN + 1)
         assert made and world.O.proposals()
+
+
+class TestRoutes4:
+    """Fourth review, through the routes."""
+
+    @pytest.fixture
+    def client(self, monkeypatch):
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        inst = SimpleNamespace(Title="moved", CreatedAt=None)
+        monkeypatch.setattr(server.ENGINE, "instances", {"moved": inst})
+        return TestClient(server.app), inst
+
+    @pytest.fixture
+    def seen(self, monkeypatch):
+        """What the handoff route passed on as unchecked_ok."""
+        got = {}
+
+        def checks(title, **kw):
+            got["checks"] = kw.get("unchecked_ok")
+            return SimpleNamespace(Title=title), {}
+
+        monkeypatch.setattr(Hd, "checks", checks)
+        monkeypatch.setattr(
+            Hd,
+            "start_background",
+            lambda title, device, **kw: got.update(start=kw.get("unchecked_ok"))
+            or {"state": "running"},
+        )
+        monkeypatch.setattr(Hd, "_row", lambda t: {"title": t})
+        return got
+
+    @pytest.mark.parametrize(
+        "who, counts",
+        [
+            ("the person here", True),
+            ("a browser that isn't privileged", False),
+            ("a guest link", False),
+            ("another device, not a move back", False),
+            ("an unverified move back", False),
+            ("a verified move back", True),
+        ],
+    )
+    def test_move_anyway_counts_only_from_the_person(
+        self, client, seen, monkeypatch, who, counts
+    ):
+        """R1."""
+        from backend.web.core import auth, guests, remote, remote_origin
+
+        c, _inst = client
+        # privileged() says yes to everyone but the plain browser: the
+        # guest and relayed checks must hold on their own.
+        monkeypatch.setattr(
+            auth,
+            "privileged",
+            lambda scope: _aw(who != "a browser that isn't privileged"),
+        )
+        monkeypatch.setattr(
+            guests,
+            "scope_guest",
+            lambda r: {"id": "g"} if who == "a guest link" else None,
+        )
+        far = who.startswith(("another", "an unverified", "a verified"))
+        monkeypatch.setattr(remote, "from_remote", lambda r: far)
+        verified = who == "a verified move back"
+        monkeypatch.setattr(
+            remote_origin,
+            "caller",
+            lambda r: {"device": "laptop", "verified": verified},
+        )
+        # A link never verified (no pinned key): the move back is allowed, but
+        # its "Move anyway" does not count.
+        monkeypatch.setattr(
+            remote_origin,
+            "placed_from",
+            lambda t, inst=None: {
+                "device": "laptop",
+                "verified": who != "an unverified move back",
+            },
+        )
+        device = "mac" if who.startswith("another") else "laptop"
+        r = c.post(
+            "/api/instances/moved/handoff",
+            json={"device": device, "unchecked_ok": True},
+        )
+        if who == "a guest link":
+            assert r.status_code == 403
+            return
+        if who.startswith("another"):
+            assert r.status_code == 403  # a device may only move it back
+            return
+        assert r.status_code == 202, r.text
+        assert seen["checks"] is counts and seen["start"] is counts
+
+    def test_accepting_a_proposal_asks_and_keeps_it(self, client, monkeypatch):
+        """R2: an overload proposal for a CLI whose box can't be read asks the
+        Move dialog's question; Move anyway (the person here) accepts it."""
+        from backend.web.core import auth
+        from backend.web.core import placement_offload as O
+
+        c, _inst = client
+        started = []
+        monkeypatch.setattr(auth, "privileged", lambda scope: _aw(True))
+
+        def checks(title, *, unchecked_ok=False, auto=False):
+            if not unchecked_ok:
+                raise Hd.Refusal(
+                    409,
+                    "unchecked",
+                    "Couldn't check whether its prompt box holds text for moved. Move it anyway?",
+                    unchecked=["its prompt box"],
+                    ask=True,
+                )
+            return SimpleNamespace(), {}
+
+        monkeypatch.setattr(Hd, "checks", checks)
+        monkeypatch.setattr(
+            Hd,
+            "start_background",
+            lambda t, d, **kw: started.append(kw.get("unchecked_ok"))
+            or {"state": "running"},
+        )
+        with O._LOCK:
+            O._PROPOSALS["p1"] = {
+                "id": "p1",
+                "title": "moved",
+                "device": "rig",
+                "reason": "busy",
+                "at": 1.0,
+            }
+        r = c.post("/api/placement/proposals/p1/accept")
+        assert (
+            r.status_code == 409 and r.json()["code"] == "unchecked" and r.json()["ask"]
+        )
+        assert "Move it anyway?" in r.json()["error"] and started == []
+        assert "p1" in O._PROPOSALS  # kept for Move anyway
+        r = c.post("/api/placement/proposals/p1/accept", json={"unchecked_ok": True})
+        assert r.status_code == 202 and started == [True]
+
+    def test_move_it_back_asks_and_carries_the_answer(self, client, monkeypatch):
+        """R2: Undo gets the other device's question; Move anyway sends it
+        back with unchecked_ok (honoured there only from this, verified,
+        device)."""
+        from backend.web.core import auth
+        from backend.web.core import remote as R
+        from backend.web.core import send_session as SS
+
+        c, _inst = client
+        monkeypatch.setattr(auth, "privileged", lambda scope: _aw(True))
+        monkeypatch.setattr(
+            Hd,
+            "move_by_id",
+            lambda mid: {
+                "state": "done",
+                "device": "rig",
+                "remote_title": "moved",
+                "title": "moved",
+            },
+        )
+        monkeypatch.setattr(SS, "resolve_device", lambda d: {"key": "rig"})
+        bodies = []
+
+        async def post_json(dev, path, body, timeout=0):
+            bodies.append(body)
+            if body.get("unchecked_ok"):
+                return 200, {"state": "done"}
+            return 409, {
+                "state": "refused",
+                "code": "unchecked",
+                "ask": True,
+                "unchecked": ["its prompt box"],
+                "error": "Couldn't check its prompt box for moved. Move it anyway?",
+            }
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        r = c.post("/api/placement/moves/m1/undo")
+        assert (
+            r.status_code == 409 and r.json()["ask"] and "anyway" in r.json()["error"]
+        )
+        r = c.post("/api/placement/moves/m1/undo", json={"unchecked_ok": True})
+        assert r.status_code == 200 and bodies[-1]["unchecked_ok"] is True
+        # Not the person here: the answer is not carried.
+        monkeypatch.setattr(auth, "privileged", lambda scope: _aw(False))
+        c.post("/api/placement/moves/m1/undo", json={"unchecked_ok": True})
+        assert "unchecked_ok" not in bodies[-1]
+
+    def test_abort_closes_only_the_copy_and_never_one_in_use(self, client, monkeypatch):
+        """R3/R4 at the route: taken over → 409, nothing closed; a session
+        of that name that isn't the copy is never closed."""
+        from backend.web import server
+
+        c, inst = client
+        closed = []
+
+        async def end(title, wipe=False):
+            closed.append(title)
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse({"ok": True})
+
+        monkeypatch.setattr(server, "_end_session_response", end)
+        monkeypatch.setattr(Hd, "received", lambda hid: {"title": "moved"})
+        monkeypatch.setattr(
+            Hd, "abort", lambda hid: {"ok": False, "code": "in_use", "title": "moved"}
+        )
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 409 and closed == []
+        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": "moved"})
+        monkeypatch.setattr(Hd, "is_copy", lambda hid, i: False)
+        dropped = []
+        monkeypatch.setattr(Hd, "drop_received", lambda hid: dropped.append(hid))
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 200 and closed == [] and dropped == ["abc123def456"]
+        monkeypatch.setattr(Hd, "is_copy", lambda hid, i: i is inst)
+        c.post("/api/placement/handoff/abc123def456/abort")
+        assert closed == ["moved"]
+
+    def test_cancel_is_the_person_heres_only(self, client, monkeypatch):
+        """R6."""
+        from backend.web.core import auth, remote
+
+        c, _inst = client
+        calls = []
+        monkeypatch.setattr(
+            Hd,
+            "cancel_receiving",
+            lambda t: calls.append(t) or {"ok": True, "title": t},
+        )
+        monkeypatch.setattr(auth, "privileged", lambda scope: _aw(False))
+        assert c.post("/api/instances/moved/handoff/cancel").status_code == 403
+        monkeypatch.setattr(auth, "privileged", lambda scope: _aw(True))
+        monkeypatch.setattr(remote, "from_remote", lambda r: True)
+        assert c.post("/api/instances/moved/handoff/cancel").status_code == 403
+        monkeypatch.setattr(remote, "from_remote", lambda r: False)
+        r = c.post("/api/instances/moved/handoff/cancel")
+        assert r.status_code == 200 and calls == ["moved"]
+
+    def test_settings_say_which_agents_move_by_themselves(self, client):
+        """R2: the agents whose prompt box can be read move by themselves."""
+        c, _inst = client
+        got = c.get("/api/placement/movable-agents").json()
+        assert {"claude", "aider", "goose"} <= set(got["by_itself"])
+        assert "codex" in got["by_hand"] and not set(got["by_itself"]) & set(
+            got["by_hand"]
+        )
+
+
+async def _aw(v):
+    return v

@@ -105,16 +105,34 @@ def dismiss(pid: str) -> bool:
     return p is not None
 
 
-def accept(pid: str) -> Optional[Dict[str, Any]]:
+def accept(pid: str, *, unchecked_ok: bool = False) -> Optional[Dict[str, Any]]:
+    """The person said Move it. What couldn't be checked (a prompt box this
+    agent's CLI can't read, a fence) is asked first — the same question as
+    the Move dialog: ``{code: "unchecked", ask: true, …}``, and the proposal
+    stays, so "Move anyway" (``unchecked_ok``) accepts it again."""
+    from backend.web.core import placement_handoff as _h
+
+    with _LOCK:
+        p = _PROPOSALS.get(pid)
+    if not p:
+        return None
+    try:
+        _h.checks(p["title"], unchecked_ok=unchecked_ok)
+    except _h.Refusal as r:
+        if r.code == "unchecked":
+            return dict(r.body(), ask=True, refused=True)
+        # Any other refusal: the move below says it (and logs it).
     with _LOCK:
         p = _PROPOSALS.pop(pid, None)
     if not p:
         return None
-    from backend.web.core import placement_handoff as _h
-
     _STATE["last_move"] = time.time()
     return _h.start_background(
-        p["title"], p["device"], auto=False, reason=p["reason"] + " (you confirmed)"
+        p["title"],
+        p["device"],
+        auto=False,
+        reason=p["reason"] + " (you confirmed)",
+        unchecked_ok=unchecked_ok,
     )
 
 

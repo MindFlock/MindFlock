@@ -358,7 +358,13 @@ def _ensure_agent_session(inst, title: str):
     if _is_paused(inst):
         return name, PAUSED_REFUSED
     if _input_hold.reason(title):
-        return name, MOVING_REFUSED
+        # Moving between devices: no relaunch (it could seed a prompt). A copy
+        # received here may still LAUNCH — its prompt is empty, its brief
+        # waits parked in its queue, and its input stays held.
+        from backend.web.core import placement_handoff as _handoff
+
+        if not _handoff.may_launch_held(inst, title):
+            return name, MOVING_REFUSED
     if _held.is_held(title):
         return name, HELD_REFUSED
     if _waiting_turn(inst, title):
@@ -725,6 +731,11 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
     # keeps what it was sending (a queue item stays, a message stays unread).
     if _input_hold.reason(name):
         return False
+    # A copy moved here whose hold ended: anything typed takes it over, so a
+    # late abort from its sender never closes it (core.placement_handoff).
+    from backend.web.core import placement_handoff as _handoff
+
+    _handoff.note_input(name)
     exists = (
         _proc.run_capped(
             ["tmux", "has-session", "-t=" + name],

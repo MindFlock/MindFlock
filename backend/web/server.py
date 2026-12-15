@@ -2312,6 +2312,10 @@ def _session_snapshot(i, queues: dict) -> dict:
     # Unsent text a person left in the agent's input box (core.draft):
     # ``{"at": <last human input>}`` or null — the UI's "Writing…".
     d["draft"] = _session_draft(i, d["activity"])
+    # Moved here from another device and still held for its sender
+    # (core.placement_handoff): ``{receiving, from, since}`` or null — the
+    # rail's "arriving from …" with Cancel move.
+    d["handoff"] = _placement_handoff_row(i.Title)
     # Its last turn ended on an error the CLI reported itself (Claude's
     # StopFailure hook, core.agent_state.turn_failure_row): ``{"kind": "auth" |
     # "billing" | "limit" | "error", "error", "ts", "message"}`` or null — the
@@ -2447,6 +2451,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["stopped_by_you"] = d["end_unconfirmed"] = None
     d["asking"] = None
     d["draft"] = None
+    d["handoff"] = _placement_handoff_row(i.Title)
     d["background"] = None
     d["last_turn"] = None
     d["last_say"] = None
@@ -2913,6 +2918,7 @@ def _republish_fast(title: str, probes, read_activity, reply: bool):
         row["activity_since"] = _agent_state.state_since(title)
         row["asking"] = _session_asking_cached(inst, activity)
         row["draft"] = _session_draft(inst, activity)
+        row["handoff"] = _placement_handoff_row(title)
         if reply:
             row["background"] = _background_jobs(inst, title)
             row["last_turn"] = _session_last_turn_cached(inst)
@@ -7349,6 +7355,16 @@ async def instance_sleep(title: str) -> JSONResponse:
             status_code=409,
         )
     return JSONResponse({"title": title, "sleeping": _sleep.info(title)})
+
+
+def _placement_handoff_row(title: str):
+    """The rows' ``handoff`` (core.placement_handoff.row_state). Never raises."""
+    try:
+        from backend.web.core import placement_handoff as _ph
+
+        return _ph.row_state(title)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _moving_notice(title: str) -> str:

@@ -727,6 +727,7 @@ async def _create(
             payload.get("handoff"),
             in_place=bool(in_place),
             repo_path=plain_path,
+            sender=_PLACED_FROM.get(),
         )
         if herr:
             with srv.ENGINE.lock:
@@ -764,7 +765,10 @@ async def _create(
     if prompt and order and order.get("held"):
         inst.Prompt = ""  # parked in its queue by on_create
         prompt_delivery = "held"
-        if parent:
+        # Never a copy handed over from another device: its sender waits for
+        # its agent to launch (the proof), and a moved session's turn in its
+        # worker order was over before it moved.
+        if parent and payload.get("handoff") is None:
             deferred = srv._worker_order_driver.defer_agent(inst)
             if deferred:
                 order["agent_deferred"] = True
@@ -2135,6 +2139,13 @@ def _log_spawn(payload: dict, resp: JSONResponse, path: str) -> None:
 _PLACED_LINK: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
     "placed_link", default=None
 )
+#: The device (the link's identity, as remote_origin.note_placed records it)
+#: whose placement is creating a session here — read when a handoff copy is
+#: armed, so its To-dos and its Cancel move name the device the original
+#: runs on.
+_PLACED_FROM: "contextvars.ContextVar[str]" = contextvars.ContextVar(
+    "placed_from", default=""
+)
 
 
 async def _note_placed(resp, link: dict) -> None:
@@ -2221,7 +2232,11 @@ async def create_requested(
         placed_link = _PLACED_LINK.get()
         if placed_link:
             _PLACED_LINK.set(None)
-            resp = await create_requested(payload, person=person)
+            _PLACED_FROM.set(str(placed_link.get("device") or "")[:63])
+            try:
+                resp = await create_requested(payload, person=person)
+            finally:
+                _PLACED_FROM.set("")
             await _note_placed(resp, placed_link)
             return resp
     start_anyway = payload.pop("start_anyway", None) is True

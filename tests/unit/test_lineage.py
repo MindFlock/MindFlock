@@ -1468,6 +1468,69 @@ def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
     assert Hd.received("abc123def456")["brief_ids"] == ["q1"]
 
 
+def test_a_handoff_copy_knows_the_device_it_came_from(create, monkeypatch):
+    """R6: a copy placed here over the device link names its sender (the
+    link's identity, never the payload's claim): its To-dos and its Cancel
+    move say where the original may still run."""
+    from backend.web.core import placement_handoff as Hd
+    from backend.web.core import remote_origin as RO
+
+    monkeypatch.setattr(
+        RO,
+        "link_of",
+        lambda request: {"device": "laptop", "device_name": "Laptop", "verified": True},
+    )
+    monkeypatch.setattr(RO, "note_created", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(RO, "note_placed", lambda *a, **k: None)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    for k in ("enqueue", "set_flags"):
+        monkeypatch.setattr(server._prompt_queue, k, lambda *a, **kw: None)
+    monkeypatch.setattr(server._prompt_queue, "list_queue", lambda t: [])
+    r = create.post(
+        title="h",
+        program="claude",
+        prompt="You are continuing build.",
+        placed_by={"from": "somebody-else", "reason": "moved by hand"},
+        handoff={
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+    )
+    assert r.status_code == 202, r.text
+    assert Hd.received("abc123def456")["from"] == "laptop"
+
+
+@pytest.mark.parametrize("handoff", [False, True])
+def test_a_handoff_worker_is_never_deferred(create, monkeypatch, handoff):
+    """R7: a worker held by its order normally waits for its turn to launch
+    (defer_agent); a copy handed over from another device never does — its
+    sender waits for the launch, and its brief waits parked anyway."""
+    deferred = []
+    create.reg.add("orch")
+    drv = server._worker_order_driver
+    monkeypatch.setattr(
+        drv, "on_create", lambda *a, **k: ({"held": True, "after": ["w0"]}, None)
+    )
+    monkeypatch.setattr(drv, "defer_agent", lambda inst: deferred.append(inst) or True)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    for k in ("enqueue", "set_flags"):
+        monkeypatch.setattr(server._prompt_queue, k, lambda *a, **kw: None)
+    monkeypatch.setattr(server._prompt_queue, "list_queue", lambda t: [])
+    body = dict(title="w1", parent="orch", spawned=True, prompt="TASK")
+    if handoff:
+        body["handoff"] = {
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        }
+    r = create.post(**body)
+    assert r.status_code == 202, r.text
+    assert bool(deferred) is (not handoff)
+
+
 def test_a_handoff_is_never_queued_on_the_receiving_side(create, monkeypatch):
     """Review #7: a handoff starts now or is refused — never the queued
     spawn path, whose create would outlive the sender's rollback."""

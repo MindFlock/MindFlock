@@ -135,6 +135,25 @@ async def get_settings() -> JSONResponse:
     return JSONResponse(await asyncio.to_thread(_store.load))
 
 
+@router.get("/api/placement/movable-agents")
+async def get_movable_agents() -> JSONResponse:
+    """Which agent CLIs a session can move between devices BY ITSELF (an
+    automatic move, an accepted proposal, Move it back with no question):
+    the ones whose prompt box MindFlock can read, so text typed and not sent
+    is never lost (``BaseProvider.reads_input_box``). Every other CLI moves
+    only by hand, after the person says Move anyway. → ``{by_itself: [name],
+    by_hand: [name]}`` (provider names, sorted)."""
+    from backend import providers as _providers
+
+    by_itself, by_hand = [], []
+    for p in _providers.all_providers():
+        try:
+            (by_itself if p.reads_input_box() else by_hand).append(str(p.name))
+        except Exception:  # noqa: BLE001
+            by_hand.append(str(getattr(p, "name", "") or "?"))
+    return JSONResponse({"by_itself": sorted(by_itself), "by_hand": sorted(by_hand)})
+
+
 @router.put("/api/placement/settings")
 async def put_settings(
     payload: Optional[dict] = None, allowed: bool = Depends(_auth.configure_allowed)
