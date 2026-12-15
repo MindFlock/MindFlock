@@ -4593,7 +4593,7 @@ start a **new** session — when you run one, or by themselves on a schedule.*
 and *To send text to a session that's already running, use Prompts.*, with
 **+ New template** and **Close** in the header. Top to bottom:
 
-- **Next** — one band: *NEXT nightly-deps in 2h — today 21:00*, the soonest
+- **Next** — one band: *Next nightly-deps in 2h — today 21:00*, the soonest
   run of any schedule that isn't paused (or *Schedules start on mac-mini —
   the computer that runs schedules.* when another device fires them).
 - **Scheduled (n)** — the scheduled templates, soonest next run first, then
@@ -4640,6 +4640,45 @@ and *To send text to a session that's already running, use Prompts.*, with
   reset it — **Pause** or **Change schedule → Stop schedule** stops it
   starting. With no scheduled flyway the section is not drawn
   at all (`scheduledFlyways` / `flywayNextLine` in `TemplatesDialog.tsx`).
+
+<a id="route-starts"></a>**When “<route>” starts** (`TakeoffDialog.tsx`; a scheduled saved
+route's **Edit** here, and **What starts it…** in a saved route's menu on the
+shelf or in All stops). Left-aligned labelled rows; the head and the footer
+(**Cancel** / **Save**) stay in view while the rows scroll:
+
+- **Starts** — one question: **By hand** · **On a schedule** · **When
+  something happens** — until the third is picked, a muted line under it
+  lists what it holds (*A ticket, a PR, an issue, main moves or goes red, a
+  hook.*, `EVENT_GROUP_HINT`). Only the third asks which thing, as chips: **A
+  ticket**, **A pull request**, **An issue** (Incoming work starts it, when
+  that item's source takes this route), **Main moves**, **Main is red** (a
+  repository it **Watches**, with Browse…), **A hook fires** (the
+  **Address** outside systems POST to, with **Copy**, once saved). One line
+  under the chosen kind says what starts it (`TRIGGER_GROUPS`,
+  `EVENT_TRIGGERS`, `EVENT_LABEL`, `TRIGGER_HINT` in `lib/flights.ts`; a
+  card's *Starts:* chip keeps `TRIGGER_LABEL`). Only the chosen kind's fields
+  show.
+- **When** (a schedule) — Schedule's own editor (`ScheduleWhen`): the days, a
+  24-hour time or a cron, the server's preview of the next runs.
+- **On** (a schedule or a watcher) — a switch reading **Starts by itself**;
+  ON means it starts by itself, OFF is paused (`trigger.paused`) and the line
+  under it says *Paused: nothing is deleted, it just won't start until you switch this back on.* It
+  used to be a switch labelled *Paused* that looked ON while paused.
+- **Repository** and **Agent** (the kinds that start their own session) —
+  the repository box with **Browse…** (*Needed: without a folder it can't
+  start by itself.* when empty and not By hand); the agent as **Default ·
+  <the app's default>**, the agents installed on this computer (at most
+  four), the one chosen, and **More…**, which opens a search over every agent
+  MindFlock knows (`AgentPick.tsx`) — not a wall of 45 chips.
+- **More options**, folded (open by itself when something in it is set, its
+  summary naming what is on): **Model**; a schedule's **Before it runs** —
+  **Check first** and **Spread the start**; a watcher's **Quiet** minutes.
+
+A schedule's **Check first** and **Spread the start** fold under **More
+options** in Schedule's own editors too (**Change schedule**, a template's
+**Edit**), open by themselves while either is set: the caption over a
+full-width command box with a one-line note, the spread a checkbox beside its
+words (`ScheduleExtrasFields`).
 
 Every card has **▶ Run now**, **Edit** and **Delete** at its top right.
 With no templates at all the surface is one dashed panel: *Save a session as
@@ -6916,11 +6955,13 @@ everywhere.*
 
 **What auto-starts, in one line.** A line above the tabs says what starts on its
 own right now across the three switches (*Auto-start is on for tickets and PR
-comments.*, *Auto-start is off everywhere.*) and the next scheduled template
-(*Next to start on its own: nightly tests, Fri 07:30 — tomorrow's run
-skipped.*); its link, **Auto-start switches ›**, goes to the
+comments.*, *Auto-start is off everywhere.*); its link, **Auto-start
+switches ›**, goes to the switches. What starts on a timer is Schedule's: the
+Auto-start tab's last line, *2 scheduled — **Open Schedule ›***, is the one
+pointer to it (the head and the queue's empty line used to repeat *Next to
+start on its own: …*). The link goes to the
 switches (`intake/switches.ts` reads the three together, for this line, the
-row chips and New → Ticket alike). It is hidden until something is set up, so a
+row chips and New → Ticket alike). It is hidden until a source is set up, so a
 first open shows only the add flow. **New → Ticket** reads the same ticket switch, so it never says
 auto-start is on while Incoming work says off.
 

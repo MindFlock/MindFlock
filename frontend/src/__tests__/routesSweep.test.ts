@@ -130,7 +130,7 @@ describe("When … starts: labelled rows, only the chosen kind's fields", () => 
   it("the on/off says what ON means; a paused one is OFF, with the line that says so", () => {
     const html = render(createElement(TakeoffFields, { plan: plan(SCHED), onChange() {} }));
     expect(html).toMatch(/class="fl-toggle" aria-pressed="false"[^]*?>Starts by itself</);
-    expect(html).toContain("Paused: it won&#x27;t start until you switch this back on.");
+    expect(html).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
     const on = render(createElement(TakeoffFields, { plan: plan({ ...SCHED, paused: false }), onChange() {} }));
     expect(on).toMatch(/class="fl-toggle on" aria-pressed="true"/);
     expect(on).not.toContain("Paused:");
@@ -219,5 +219,23 @@ describe("sentence case, and one home for the schedule", () => {
       expect(code(f), f).not.toContain("nextScheduledText");
     }
     expect(code("components/intake/QueueTab.tsx")).toContain("<ScheduledTemplates />");
+  });
+});
+
+describe("the stop dialog says each thing once", () => {
+  it("a Command's field note is not the kind's own description again", async () => {
+    const E = await import("../lib/stopEditing");
+    expect(E.fieldHint("command", "command")).not.toContain("non-zero exit fails the stop");
+    expect(E.fieldHint("command", "command")).toContain("make test");
+  });
+});
+
+describe("what 'When something happens' holds, before it is picked", () => {
+  it("a muted line lists the events under Starts; once picked, the chips take its place", () => {
+    const sched = render(createElement(TakeoffFields, { plan: plan(SCHED), onChange() {} }));
+    expect(sched).toContain('<p class="fl-row-hint fl-event-hint">' + F.EVENT_GROUP_HINT + "</p>");
+    const issue = render(createElement(TakeoffFields, { plan: plan({ kind: "issue", schedule: null, paused: false }), onChange() {} }));
+    expect(issue).not.toContain("fl-event-hint");
+    expect(issue).toContain("fl-event-kinds");
   });
 });

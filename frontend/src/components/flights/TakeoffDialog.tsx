@@ -1,5 +1,5 @@
 /** "When <route> starts" — a saved route's trigger (the shelf chip's and a
- * catalog card's "Starts…", and a scheduled one's **Edit** in Schedule):
+ * catalog card's "What starts it…", and a scheduled one's **Edit** in Schedule):
  * what starts it by itself — **By hand**, **On a schedule** (THE schedule
  * editor, TemplateEditor's ScheduleWhen: Every day / Weekdays / Once / Custom
  * (cron), a 24-hour time, the server's preview of the next runs) or **When
@@ -15,6 +15,7 @@ import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { cronOf, cronPreview, onceOf, type CronPreview, type TemplateRunsStatus } from "../../lib/templates";
 import {
   EVENT_LABEL,
+  EVENT_GROUP_HINT,
   EVENT_TRIGGERS,
   MAIN_TRIGGERS,
   TRIGGER_GROUPS,
@@ -192,6 +193,7 @@ export function TakeoffFields({ plan, onChange }: { plan: FlightPlan; onChange(p
             onChange={(g) => setKind(kindOfGroup(g as TriggerGroup, kind))}
           />
         </div>
+        {group !== "event" && <p className="fl-row-hint fl-event-hint">{EVENT_GROUP_HINT}</p>}
         {group === "event" && (
           <ChipRow
             label="When this happens"
@@ -238,7 +240,7 @@ export function TakeoffFields({ plan, onChange }: { plan: FlightPlan; onChange(p
         <Row
           label="On"
           id="fl-on-label"
-          hint={plan.trigger.paused ? "Paused: it won't start until you switch this back on." : undefined}
+          hint={plan.trigger.paused ? "Paused: nothing is deleted, it just won't start until you switch this back on." : undefined}
         >
           <Toggle
             on={!plan.trigger.paused}

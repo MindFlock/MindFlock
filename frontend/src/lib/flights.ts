@@ -791,6 +791,13 @@ export const EVENT_LABEL: Record<Exclude<TriggerKind, "manual" | "schedule">, st
   hook: "A hook fires",
 };
 
+/** Under Starts until "When something happens" is picked (its chips then
+ * take the line's place): what that option holds, so nobody has to open it
+ * to find a ticket or a red CI run (routes sweep: the muted line beat the
+ * bare label in every group; renaming it "On an event" lost with
+ * non-programmers). */
+export const EVENT_GROUP_HINT = "A ticket, a PR, an issue, main moves or goes red, a hook.";
+
 /** One line under the chosen kind: what actually starts it. */
 export const TRIGGER_HINT: Record<TriggerKind, string> = {
   manual: "Nothing starts it by itself: you run it from Stops, or on a session's route.",

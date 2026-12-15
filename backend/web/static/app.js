@@ -24812,6 +24812,7 @@ var EVENT_LABEL = {
 	main_red: "Main is red",
 	hook: "A hook fires"
 };
+var EVENT_GROUP_HINT = "A ticket, a PR, an issue, main moves or goes red, a hook.";
 var TRIGGER_HINT = {
 	manual: "Nothing starts it by itself: you run it from Stops, or on a session's route.",
 	schedule: "",
@@ -39136,7 +39137,7 @@ var FIELD_HINT = {
 	"reviews.reply_declined": "On: a comment the agent decides not to act on also gets a reply on the PR giving the reason, not only a line in its summary. Default off.",
 	"reviews.each_round": "Added to every round's prompt, after the comments — e.g. re-run your code review before the push, reply on the PR to comments you decline. Empty: nothing added.",
 	"checks.timeout_minutes": "The stop fails if CI hasn't finished by then; a failing check fails it at once. 1 to 1440 min, default 60.",
-	"command.command": "Runs in the session's folder; a non-zero exit fails the stop.",
+	"command.command": "Typed into a shell as written, e.g. make test or npm run build.",
 	"command.timeout_minutes": "Still running then: it is stopped and the stop fails. 1 to 1440 min, default 30.",
 	"ticket.state": "Its exact name or id in your tracker. Empty: comment only. Skipped when the route has no ticket.",
 	"ticket.comment": "Posted on the route's ticket. Empty: no comment.",
@@ -116153,6 +116154,10 @@ function TakeoffFields({ plan, onChange }) {
 							onChange: (g) => setKind(kindOfGroup(g, kind))
 						})
 					}),
+					group !== "event" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "fl-row-hint fl-event-hint",
+						children: EVENT_GROUP_HINT
+					}),
 					group === "event" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
 						label: "When this happens",
 						className: "fl-event-kinds",
@@ -116212,7 +116217,7 @@ function TakeoffFields({ plan, onChange }) {
 			triggerPausable(kind) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				label: "On",
 				id: "fl-on-label",
-				hint: plan.trigger.paused ? "Paused: it won't start until you switch this back on." : void 0,
+				hint: plan.trigger.paused ? "Paused: nothing is deleted, it just won't start until you switch this back on." : void 0,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toggle, {
 					on: !plan.trigger.paused,
 					onChange: (on) => onChange({ trigger: {

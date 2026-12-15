@@ -122,7 +122,7 @@ describe("Takes off: the three triggers' fields", () => {
     expect(html).toContain('value="15"');
     // Paused: the switch is OFF, and a line says what that means.
     expect(html).toMatch(/class="fl-toggle" aria-pressed="false"/);
-    expect(html).toContain("Paused: it won&#x27;t start until you switch this back on.");
+    expect(html).toContain("Paused: nothing is deleted, it just won&#x27;t start until you switch this back on.");
     // A quiet time other than the default opens More options and names it.
     expect(html).toMatch(/<details class="fl-more" open="">/);
   });
