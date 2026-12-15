@@ -127,3 +127,28 @@ export function chipsUnder(f: { line: number; lead: number; name: number; gap: n
   const chips = f.chips.reduce((a, w) => a + w, 0) + f.gap * f.chips.length;
   return f.lead + f.name + chips > f.line + 0.5;
 }
+
+/** The width the ⋮ ✕ take at the right end of the name's line (two 24 px
+ * targets, a 4 px gap, 4 px to the row's edge: SidebarRow.css
+ * --row-act-w). */
+export const ROW_ACTIONS_W = 56;
+
+/** A rail is narrow when keeping the ⋮ ✕ room on the name's line would push
+ * a row's state chip under its name (`drops`: each row's chipsUnder with
+ * that room kept). Decided for the whole rail, so every row's chip stays in
+ * one column. */
+export function railNarrow(drops: Iterable<boolean>): boolean {
+  for (const d of drops) if (d) return true;
+  return false;
+}
+
+/** Where a row's ⋮ ✕ go. "reserve": their room on the name's line is kept
+ * always, drawn or not, so nothing moves when they appear — on a wide rail,
+ * and on the selected row, which shows them all the time. "over": on a
+ * narrow rail a row that is not selected keeps no room, and on hover (or
+ * keyboard focus) they are drawn over the right end of its name's line, on
+ * a backing, without moving anything (Mindflock's call, 2026-12-15: kept
+ * room made most rows three lines at the default 260 px). */
+export function actionsMode(narrow: boolean, selected: boolean): "reserve" | "over" {
+  return narrow && !selected ? "over" : "reserve";
+}

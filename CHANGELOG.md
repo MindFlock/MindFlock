@@ -17,9 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "+N" as before when they don't fit; a row with only marks puts them on the
   name's line when they fit there. Several ports are one mark (":33241 +8")
   whose menu lists every port with Open and Copy address. The ⋮ ✕ keep their
-  room on the name's line always, so hovering a row no longer reflows it, and
-  on a narrow rail the state chip moves under the name rather than cutting
-  the name below its first 12 characters.
+  room on the name's line, so hovering a row no longer reflows it; on a
+  narrow rail (the default 260 px) only the selected row keeps it, and a
+  hovered row draws them over the end of its name's line instead. The state
+  chip moves under the name rather than cut the name below its first 12
+  characters.
 - **A rail row's ✕ no longer hangs outside the row.** A family's roll-up
   line ("▸ 5 workers · 1 blocked") overflowed its row by its indent, and a
   full name's line could widen a row past the list, putting the ✕ in the

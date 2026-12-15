@@ -992,7 +992,10 @@ whole name (`marksInline`).
 The name keeps its first 12 characters and the ⋮ ✕ their room: on a narrow
 rail, when the name at that floor and the state chip don't both fit on the
 name's line, the chip leads the sub-line instead, at the name's edge
-(`chipsUnder`). These choices allow for the chip as it is drawn on hover (an
+(`chipsUnder`; on a narrow rail the ⋮ ✕ keep no room on rows that aren't
+selected, see [Session row actions](#session-row-actions-the-rows--or-a-right-click),
+so at the default 260 px a row is its name's line and its sub-line, as
+before). These choices allow for the chip as it is drawn on hover (an
 **Agent closed** chip's **↻ Restart** joins it then), so hovering or
 selecting a row never changes its lines.
 
@@ -2304,11 +2307,20 @@ A session has **one menu**, opened from its sidebar row or the pane header's
   bottom-right corner, over the purpose or workers line, far from the name;
   the owner found that unnatural). Where a pointer can hover they are drawn on
   hover, on keyboard focus anywhere in the row, on the selected row and while
-  the menu is open. Their room on the name's line is kept **always**, drawn
-  or not, so hovering or selecting a row never moves its chip or re-folds its
-  marks (until 2026-12-15 the name's line made room only while they showed,
-  and a hovered row reflowed under the pointer); the lines under the name
-  take that width back. They sit inside the row's right padding, and nothing
+  the menu is open. On a rail wide enough, their room on the name's line is
+  kept **always**, drawn or not, so hovering or selecting a row never moves
+  its chip or re-folds its marks (until 2026-12-15 the name's line made room
+  only while they showed, and a hovered row reflowed under the pointer); the
+  lines under the name take that width back. On a **narrow** rail — measured:
+  one where keeping that room would push some row's chip under its name, so
+  roughly the default 260 px up to about 340 — rows that are not selected
+  keep no room: on hover or keyboard focus the ⋮ ✕ are drawn **over** the
+  right end of the name's line, on a backing in the row's hover colour that
+  fades in from the left, covering the chip's end; nothing moves. The
+  selected row shows them all the time and keeps their room (its chip may
+  lead its sub-line). The whole rail switches together, window rows too, so
+  the chips stay in one column (`lib/rowMarks.ts` `railNarrow`,
+  `actionsMode`; `sidebar/railFit.ts`). They sit inside the row's right padding, and nothing
   on the row can make it wider than the list, so they never hang past its
   edge into the rail's gutter, scrollbar or not (a selected lead row at
   520 px drew its ✕ outside the row until 2026-12-15). Two 24 px targets with

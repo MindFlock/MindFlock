@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { chipsUnder, foldOrder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR } from "../lib/rowMarks";
+import { actionsMode, chipsUnder, foldOrder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR, railNarrow, ROW_ACTIONS_W } from "../lib/rowMarks";
+import WINDOWS_SRC from "../components/sidebar/WindowList.tsx?raw";
 import { MoreMarksMenu } from "../components/sidebar/SidebarRow";
 import ROW_SRC from "../components/sidebar/SidebarRow.tsx?raw";
 import ROW_CSS from "../components/sidebar/SidebarRow.css?raw";
@@ -199,6 +200,41 @@ describe("marksInline: a row with no sub-line words", () => {
     expect(marksInline(50, 60, 6)).toBe(true);
     expect(marksInline(50, 55, 6)).toBe(false);
     expect(marksInline(0, 200, 6)).toBe(false);
+  });
+});
+
+// Mindflock's call (2026-12-15): keeping the ⋮ ✕ room on every row made
+// most rows three lines at the default 260 px rail.
+describe("where the ⋮ ✕ go: their room kept, or drawn over the name's line", () => {
+  it("the rail is narrow while any row's chip would go under its name with the room kept", () => {
+    expect(railNarrow([])).toBe(false);
+    expect(railNarrow([false, false])).toBe(false);
+    expect(railNarrow([false, true, false])).toBe(true);
+  });
+  it("wide rail: kept on every row; narrow rail: over, except on the selected row", () => {
+    expect(actionsMode(false, false)).toBe("reserve");
+    expect(actionsMode(false, true)).toBe("reserve");
+    expect(actionsMode(true, false)).toBe("over");
+    expect(actionsMode(true, true)).toBe("reserve");
+  });
+  it("is measured, not a breakpoint: each row says whether the kept room drops its chip", () => {
+    expect(ROW_ACTIONS_W).toBe(56);
+    expect(ROW_SRC).toContain("drops = chipsUnder({ ...fit, line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0) });");
+    expect(ROW_SRC).toContain("noteRowFit(inst.title, r.drops);");
+    expect(ROW_SRC).toContain('(actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : "")');
+    // Window rows follow the same rail, so the chips keep one column.
+    expect(WINDOWS_SRC).toContain('actionsMode(railNarrow, onScreen) === "over" ? " acts-over" : ""');
+  });
+  it("over: no room kept, drawn on a backing that hides the chip's end, nothing moves", () => {
+    // Only where a pointer hovers: touch keeps its own rule (the selected
+    // row shows them in its line; a long press opens the menu).
+    const hover = ROW_CSS.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/)![1];
+    expect(hover).toMatch(/\.inst-row\.acts-over \{\s*--row-act-w: 0px;\s*\}/);
+    expect(hover).toMatch(/\.inst-row\.acts-over > \.row-kebab:not\(:hover\):not\(\.open\),\s*\.inst-row\.acts-over > \.kill:not\(\.cleanup\):not\(:hover\) \{\s*background: var\(--panel-2\);/);
+    expect(hover).toMatch(/\.inst-row\.acts-over > \.row-kebab::before \{[^}]*right: 100%;[^}]*linear-gradient\(to right, transparent, var\(--panel-2\)\);/);
+    // Still inside the row's box: the same absolute slots as when kept.
+    expect(hover).toMatch(/\.inst-row > \.kill \{\s*right: 4px;/);
+    expect(ROW_CSS.replace(hover, "")).not.toContain(".inst-row.acts-over");
   });
 });
 

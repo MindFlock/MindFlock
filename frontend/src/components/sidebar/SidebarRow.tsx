@@ -16,7 +16,8 @@ import {
   type CSSProperties,
 } from "react";
 import { rowDndProps } from "./rowDnd";
-import { chipsUnder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR } from "../../lib/rowMarks";
+import { actionsMode, chipsUnder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR, ROW_ACTIONS_W } from "../../lib/rowMarks";
+import { forgetRowFit, isRailNarrow, noteRowFit, subscribeRailFit } from "./railFit";
 import { askedQuestion, type NestInfo } from "./ordering";
 import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
@@ -315,9 +316,12 @@ function measureMarks(
   box: HTMLElement,
   title: HTMLElement | null,
   words: HTMLElement | null,
-): { marks: FoldedMark[]; els: HTMLElement[]; chipUnder: boolean } {
+): { marks: FoldedMark[]; els: HTMLElement[]; chipUnder: boolean; drops: boolean } {
   const sub = box.parentElement;
   let chipUnder = false;
+  // Whether the chip would go under the name with the ⋮ ✕ room kept
+  // (lib/rowMarks railNarrow: the rail is narrow while any row's would).
+  let drops = false;
   // How much the chip grows when the row is hovered (an offline chip's
   // "↻ Restart" joins it then): the decisions below leave room for it, so
   // hovering never changes the row's lines.
@@ -355,13 +359,19 @@ function measureMarks(
     const hovered = chips.map(chipW);
     for (const el of remedies) el.style.display = "";
     chipGrows = Math.max(0, hovered.reduce((a, w) => a + w, 0) - atRest);
-    chipUnder = chipsUnder({
-      line: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    const fit = {
       lead: m.getBoundingClientRect().left - r.left - parseFloat(cs.paddingLeft),
       name: floor ? Math.ceil(floor + Math.max(0, lead)) : 0,
       gap,
       chips: hovered,
-    });
+    };
+    const inner = r.width - parseFloat(cs.paddingLeft);
+    chipUnder = chipsUnder({ ...fit, line: inner - parseFloat(cs.paddingRight) });
+    // The same line with the ⋮ ✕ room kept, whatever this row keeps now
+    // (none where nothing hovers: there they are in the line, on touch).
+    const keeps = parseFloat(cs.getPropertyValue("--row-act-w")) || 0;
+    const hoverable = typeof matchMedia === "function" && matchMedia("(hover: hover)").matches;
+    drops = chipsUnder({ ...fit, line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0) });
   }
   if (sub && present.length) {
     const more = box.querySelector<HTMLElement>(":scope > .row-more");
@@ -408,7 +418,7 @@ function measureMarks(
       .join("; ");
     return { words, acts: !!markAction(k), bad: badEls.has(k) };
   });
-  return { marks, els, chipUnder };
+  return { marks, els, chipUnder, drops };
 }
 
 /** What choosing a folded mark in the "+N" menu does: its own button (its
@@ -475,6 +485,10 @@ export const SidebarRow = memo(function SidebarRow({
   // The name at its floor and the state chip don't both fit on the name's
   // line: the chip leads the sub-line instead (measureMarks).
   const [chipUnder, setChipUnder] = useState(false);
+  // On a narrow rail a row that is not selected keeps no room for its ⋮ ✕:
+  // they are drawn over its name's line on hover (lib/rowMarks actionsMode).
+  const railNarrow = useSyncExternalStore(subscribeRailFit, isRailNarrow, isRailNarrow);
+  useEffect(() => () => forgetRowFit(inst.title), [inst.title]);
   const foldedEls = useRef<HTMLElement[]>([]);
   const [moreMenuAt, setMoreMenuAt] = useState<RowMenuOpen | null>(null);
   const moreChipRef = useRef<HTMLButtonElement | null>(null);
@@ -497,6 +511,7 @@ export const SidebarRow = memo(function SidebarRow({
       foldedEls.current = r.els;
       setFolded((cur) => (sameFolded(cur, r.marks) ? cur : r.marks));
       setChipUnder(r.chipUnder);
+      noteRowFit(inst.title, r.drops);
     };
     run();
     if (typeof ResizeObserver === "undefined") return;
@@ -1252,7 +1267,11 @@ export const SidebarRow = memo(function SidebarRow({
         )}
       >
         <div
-          className={"inst-row" + (wideTask ? " has-wide-task" : "")}
+          className={
+            "inst-row" +
+            (wideTask ? " has-wide-task" : "") +
+            (actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : "")
+          }
           onMouseDown={(e) => {
             // Shift-click picks a range; don't let it select text on the way.
             if (e.shiftKey) e.preventDefault();

@@ -25356,7 +25356,7 @@ function instApi(title, suffix, opts) {
 //#endregion
 //#region src/lib/guest.ts
 var locked = [];
-var listeners$13 = /* @__PURE__ */ new Set();
+var listeners$14 = /* @__PURE__ */ new Set();
 function splitLockedRows(list) {
 	if (!Array.isArray(list)) {
 		setLocked([]);
@@ -25380,7 +25380,7 @@ function splitLockedRows(list) {
 function setLocked(rows) {
 	if (rows.length === locked.length && rows.every((r, i) => r.title === locked[i].title && r.status === locked[i].status && r.device === locked[i].device)) return;
 	locked = rows;
-	for (const l of listeners$13) l();
+	for (const l of listeners$14) l();
 }
 function guestNote(guest) {
 	if (!guest) return "";
@@ -29835,13 +29835,13 @@ function memoryConfirmOf(e) {
 	};
 }
 var pending$4 = null;
-var listeners$12 = /* @__PURE__ */ new Set();
+var listeners$13 = /* @__PURE__ */ new Set();
 function emit$3() {
-	for (const l of listeners$12) l();
+	for (const l of listeners$13) l();
 }
 function subscribeMemoryConfirm(fn) {
-	listeners$12.add(fn);
-	return () => listeners$12.delete(fn);
+	listeners$13.add(fn);
+	return () => listeners$13.delete(fn);
 }
 function currentMemoryConfirm() {
 	return pending$4;
@@ -42265,11 +42265,11 @@ var known = /* @__PURE__ */ new Map();
 var synced = false;
 var epochCounter = 0;
 var version$1 = 0;
-var listeners$11 = /* @__PURE__ */ new Set();
+var listeners$12 = /* @__PURE__ */ new Set();
 function subscribeHost(cb) {
-	listeners$11.add(cb);
+	listeners$12.add(cb);
 	return () => {
-		listeners$11.delete(cb);
+		listeners$12.delete(cb);
 	};
 }
 function hostVersion() {
@@ -42277,7 +42277,7 @@ function hostVersion() {
 }
 function bump() {
 	version$1++;
-	for (const cb of listeners$11) cb();
+	for (const cb of listeners$12) cb();
 }
 function buildTarget(extId, surfaceId, ref) {
 	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
@@ -45249,7 +45249,7 @@ function installPopoutWindow() {
 var KEY$3 = "mf_codemap_seen";
 var MAX_TITLES = 200;
 var cache$1 = null;
-var listeners$10 = /* @__PURE__ */ new Set();
+var listeners$11 = /* @__PURE__ */ new Set();
 function load() {
 	if (cache$1) return cache$1;
 	try {
@@ -45284,7 +45284,7 @@ function markCodemapSeen(title, ts) {
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
-	listeners$10.forEach((l) => l());
+	listeners$11.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
 	const cur = load();
@@ -45296,11 +45296,11 @@ function renameCodemapSeen(from, to) {
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
-	listeners$10.forEach((l) => l());
+	listeners$11.forEach((l) => l());
 }
 function subscribeCodemapSeen(cb) {
-	listeners$10.add(cb);
-	return () => listeners$10.delete(cb);
+	listeners$11.add(cb);
+	return () => listeners$11.delete(cb);
 }
 function redZoneChip(rz, seenAt) {
 	if (!rz) return null;
@@ -45531,10 +45531,10 @@ var useFamilyOpen = create((set, get) => ({
 //#endregion
 //#region src/lib/renameSession.ts
 var VERIFY = "\0verify:";
-var listeners$9 = /* @__PURE__ */ new Set();
+var listeners$10 = /* @__PURE__ */ new Set();
 function onSessionRenamed(fn) {
-	listeners$9.add(fn);
-	return () => listeners$9.delete(fn);
+	listeners$10.add(fn);
+	return () => listeners$10.delete(fn);
 }
 function renameMapKey(m, from, to, opts = {}) {
 	if (m.has(from)) {
@@ -45645,7 +45645,7 @@ function moveSessionTitle(from, to) {
 			parent: r.parent === from ? to : r.parent
 		} : r);
 	});
-	for (const fn of listeners$9) try {
+	for (const fn of listeners$10) try {
 		fn(from, to);
 	} catch {}
 }
@@ -50971,9 +50971,9 @@ var BACK_WAIT_MS = 18e4;
 var POLL_MS$10 = 2e3;
 var expected = null;
 var dropped = false;
-var listeners$8 = /* @__PURE__ */ new Set();
+var listeners$9 = /* @__PURE__ */ new Set();
 function emit$2() {
-	for (const l of listeners$8) l();
+	for (const l of listeners$9) l();
 }
 function expectUpdateRestart(version, since = Date.now()) {
 	const v = String(version || "").replace(/^v/i, "");
@@ -50996,8 +50996,8 @@ function updateRestartExpected(now = Date.now()) {
 	return expected && now - expected.since <= EXPECT_MAX_MS ? expected : null;
 }
 function subscribe$3(l) {
-	listeners$8.add(l);
-	return () => listeners$8.delete(l);
+	listeners$9.add(l);
+	return () => listeners$9.delete(l);
 }
 function useUpdateRestart() {
 	return (0, import_react.useSyncExternalStore)(subscribe$3, () => updateRestartExpected(), () => null);
@@ -55299,7 +55299,7 @@ function wordsFrom(raw, fallback) {
 var defaults = BUILTIN_VOICE_WORDS;
 var current$2 = BUILTIN_VOICE_WORDS;
 var version = 0;
-var listeners$7 = /* @__PURE__ */ new Set();
+var listeners$8 = /* @__PURE__ */ new Set();
 function voiceWords() {
 	return current$2;
 }
@@ -55313,11 +55313,11 @@ function setVoiceWords(words, wordsDefault) {
 	defaults = d;
 	current$2 = w;
 	version++;
-	for (const fn of [...listeners$7]) fn(w);
+	for (const fn of [...listeners$8]) fn(w);
 }
 function onVoiceWords(fn) {
-	listeners$7.add(fn);
-	return () => void listeners$7.delete(fn);
+	listeners$8.add(fn);
+	return () => void listeners$8.delete(fn);
 }
 function applyVoiceView(j) {
 	const v = j && typeof j === "object" ? j : {};
@@ -57669,9 +57669,9 @@ function searchRows(q, res, busy) {
 	}));
 }
 var current$1 = null;
-var listeners$6 = /* @__PURE__ */ new Set();
+var listeners$7 = /* @__PURE__ */ new Set();
 function emit$1() {
-	for (const l of listeners$6) l();
+	for (const l of listeners$7) l();
 }
 var CONTINUE_LABEL = "Continue in a new session";
 var CONTINUE_TITLE = "Start a new session that picks this one up: it begins with a prompt holding the task, what was done, what is still open and the files it changed (you can edit it first)";
@@ -57685,8 +57685,8 @@ function closePastSession() {
 }
 function usePastSession() {
 	return (0, import_react.useSyncExternalStore)((l) => {
-		listeners$6.add(l);
-		return () => listeners$6.delete(l);
+		listeners$7.add(l);
+		return () => listeners$7.delete(l);
 	}, () => current$1, () => null);
 }
 //#endregion
@@ -66383,7 +66383,7 @@ var micState = {
 	caption: "",
 	unsure: ""
 };
-var listeners$5 = /* @__PURE__ */ new Set();
+var listeners$6 = /* @__PURE__ */ new Set();
 function publishMicState(patch) {
 	const next = {
 		...micState,
@@ -66391,15 +66391,15 @@ function publishMicState(patch) {
 	};
 	if (next.listening === micState.listening && next.title === micState.title && next.caption === micState.caption && next.unsure === micState.unsure) return;
 	micState = next;
-	listeners$5.forEach((l) => l());
+	listeners$6.forEach((l) => l());
 }
 function getMicState() {
 	return micState;
 }
 function subscribeMicState(cb) {
-	listeners$5.add(cb);
+	listeners$6.add(cb);
 	return () => {
-		listeners$5.delete(cb);
+		listeners$6.delete(cb);
 	};
 }
 //#endregion
@@ -74141,6 +74141,41 @@ function chipsUnder(f) {
 	const chips = f.chips.reduce((a, w) => a + w, 0) + f.gap * f.chips.length;
 	return f.lead + f.name + chips > f.line + .5;
 }
+var ROW_ACTIONS_W = 56;
+function railNarrow(drops) {
+	for (const d of drops) if (d) return true;
+	return false;
+}
+function actionsMode(narrow, selected) {
+	return narrow && !selected ? "over" : "reserve";
+}
+//#endregion
+//#region src/components/sidebar/railFit.ts
+var drops = /* @__PURE__ */ new Map();
+var listeners$5 = /* @__PURE__ */ new Set();
+var narrow = false;
+function settle() {
+	const next = railNarrow(drops.values());
+	if (next === narrow) return;
+	narrow = next;
+	for (const l of listeners$5) l();
+}
+function noteRowFit(key, drop) {
+	if (drops.get(key) === drop) return;
+	drops.set(key, drop);
+	settle();
+}
+function forgetRowFit(key) {
+	if (!drops.delete(key)) return;
+	settle();
+}
+function isRailNarrow() {
+	return narrow;
+}
+function subscribeRailFit(cb) {
+	listeners$5.add(cb);
+	return () => listeners$5.delete(cb);
+}
 //#endregion
 //#region src/lib/sendPrompt.ts
 async function sendPrompt(title, text) {
@@ -78484,6 +78519,7 @@ function classesOf(k) {
 function measureMarks(box, title, words) {
 	const sub = box.parentElement;
 	let chipUnder = false;
+	let drops = false;
 	let chipGrows = 0;
 	const row = sub?.parentElement || null;
 	const kids = Array.from(box.children).filter((k) => !k.classList.contains("row-more"));
@@ -78511,12 +78547,22 @@ function measureMarks(box, title, words) {
 		const hovered = chips.map(chipW);
 		for (const el of remedies) el.style.display = "";
 		chipGrows = Math.max(0, hovered.reduce((a, w) => a + w, 0) - atRest);
-		chipUnder = chipsUnder({
-			line: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+		const fit = {
 			lead: m.getBoundingClientRect().left - r.left - parseFloat(cs.paddingLeft),
 			name: floor ? Math.ceil(floor + Math.max(0, lead)) : 0,
 			gap,
 			chips: hovered
+		};
+		const inner = r.width - parseFloat(cs.paddingLeft);
+		chipUnder = chipsUnder({
+			...fit,
+			line: inner - parseFloat(cs.paddingRight)
+		});
+		const keeps = parseFloat(cs.getPropertyValue("--row-act-w")) || 0;
+		const hoverable = typeof matchMedia === "function" && matchMedia("(hover: hover)").matches;
+		drops = chipsUnder({
+			...fit,
+			line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0)
 		});
 	}
 	if (sub && present.length) {
@@ -78565,7 +78611,8 @@ function measureMarks(box, title, words) {
 			};
 		}),
 		els,
-		chipUnder
+		chipUnder,
+		drops
 	};
 }
 function markAction(k) {
@@ -78600,6 +78647,8 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const wordsRef = (0, import_react.useRef)(null);
 	const [foldedMarksShown, setFolded] = (0, import_react.useState)([]);
 	const [chipUnder, setChipUnder] = (0, import_react.useState)(false);
+	const railNarrow = (0, import_react.useSyncExternalStore)(subscribeRailFit, isRailNarrow, isRailNarrow);
+	(0, import_react.useEffect)(() => () => forgetRowFit(inst.title), [inst.title]);
 	const foldedEls = (0, import_react.useRef)([]);
 	const [moreMenuAt, setMoreMenuAt] = (0, import_react.useState)(null);
 	const moreChipRef = (0, import_react.useRef)(null);
@@ -78617,6 +78666,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			foldedEls.current = r.els;
 			setFolded((cur) => sameFolded(cur, r.marks) ? cur : r.marks);
 			setChipUnder(r.chipUnder);
+			noteRowFit(inst.title, r.drops);
 		};
 		run();
 		if (typeof ResizeObserver === "undefined") return;
@@ -79094,7 +79144,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				tearLabel: shown
 			}, !editing), !pending && !offlinePeer),
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "inst-row" + (wideTask ? " has-wide-task" : ""),
+				className: "inst-row" + (wideTask ? " has-wide-task" : "") + (actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : ""),
 				onMouseDown: (e) => {
 					if (e.shiftKey) e.preventDefault();
 				},
@@ -80132,13 +80182,14 @@ function windowRows(s) {
 	];
 }
 function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ...dnd }) {
+	const railNarrow = (0, import_react.useSyncExternalStore)(subscribeRailFit, isRailNarrow, isRailNarrow);
 	const num = numbered && idx < 9 ? String(idx + 1) : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
 		className: "inst window-row" + (onScreen ? " active" : "") + (dropCue ? ` drop-${dropCue}` : ""),
 		"data-title": row.key,
 		...rowDndProps(row.key, dnd),
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "inst-row",
+			className: "inst-row" + (actionsMode(railNarrow, onScreen) === "over" ? " acts-over" : ""),
 			onClick: () => selectWindow(row.key),
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {

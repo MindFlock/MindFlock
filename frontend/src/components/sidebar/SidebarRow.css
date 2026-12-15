@@ -810,6 +810,34 @@
     padding-right: calc(4px + var(--row-act-w));
   }
 
+  /* A narrow rail, a row that is not selected (lib/rowMarks actionsMode
+     "over"): no room is kept — kept, it put most chips under their names at
+     the default 260 px. On hover or keyboard focus the ⋮ ✕ are drawn OVER
+     the right end of the name's line, on a backing in the row's hover
+     colour that fades out at its left edge, so the chip they cover is
+     hidden rather than showing through; nothing moves. */
+  .inst-row.acts-over {
+    --row-act-w: 0px;
+  }
+  .inst-row.acts-over > .row-kebab:not(:hover):not(.open),
+  .inst-row.acts-over > .kill:not(.cleanup):not(:hover) {
+    background: var(--panel-2);
+  }
+  /* The 4 px between them, and the fade before the ⋮. */
+  .inst-row.acts-over > .row-kebab {
+    box-shadow: 4px 0 0 var(--panel-2);
+  }
+  .inst-row.acts-over > .row-kebab::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: 14px;
+    background: linear-gradient(to right, transparent, var(--panel-2));
+    pointer-events: none;
+  }
+
   .inst-row:has(> .kill.cleanup) {
     --row-act-w: 90px;
     padding-right: calc(4px + var(--row-act-w));
