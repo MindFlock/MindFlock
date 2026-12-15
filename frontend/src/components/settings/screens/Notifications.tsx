@@ -24,7 +24,9 @@ import {
   PROSE_QUESTIONS_LABEL,
   PROSE_QUESTIONS_SHORT,
   agentWordsHint,
+  groupMore,
   groupRules,
+  moreSummary,
   NEEDS_INPUT_EXTRA,
   ONLY_BELL_HINT,
   ruleCopy,
@@ -214,10 +216,15 @@ export function Notifications({ gotoScreen }: ScreenProps) {
               <AdvancedFold
                 id="notif-more-events"
                 basic
-                summary={`More alerts: team runs, hooks, Verify, zones (${moreOn} of ${grouped.more.length} on)`}
+                summary={moreSummary(moreOn, grouped.more.length)}
               >
-                {grouped.more.map((rule) => (
-                  <RuleRow key={rule.id} rule={rule} />
+                {groupMore(grouped.more).map((g) => (
+                  <section className="notif-group notif-subgroup" key={g.key} data-group={g.key}>
+                    <h4 className="notif-group-title">{g.title}</h4>
+                    {g.rules.map((rule) => (
+                      <RuleRow key={rule.id} rule={rule} />
+                    ))}
+                  </section>
                 ))}
               </AdvancedFold>
             ) : null}
