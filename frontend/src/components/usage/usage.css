@@ -386,3 +386,11 @@
   font-size: 11px;
   color: var(--muted);
 }
+
+/* Why the watch only measures, or a restart that keeps failing: one quiet
+ * line each under the rows (SelfMemory.tsx). */
+.mem-self-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--gold);
+}

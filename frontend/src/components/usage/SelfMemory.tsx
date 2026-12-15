@@ -2,14 +2,16 @@
  * MindFlock started — its server, the shared MCP servers, the ticket
  * pipeline, tmux… — biggest first, each with its size, why it is flagged
  * (over its budget, growing with nothing running, holding memory idle) and a
- * Restart where one is safe (lib/selfMemory). Polls `GET /api/self/memory`
+ * Restart where one is safe (lib/selfMemory), then why the watch only
+ * measures (an unreadable settings or record file, a tick that failed) and
+ * any restart that keeps failing. Polls `GET /api/self/memory`
  * while the popover is open; a server without the route shows nothing. */
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { btnClass } from "../ui/Button";
-import { restartSelf, selfRows, selfTotalLine, type SelfMemory } from "../../lib/selfMemory";
+import { restartSelf, selfNotes, selfRows, selfTotalLine, type SelfMemory } from "../../lib/selfMemory";
 
 export function SelfMemorySection({ open }: { open: boolean }) {
   const q = useQuery({
@@ -24,6 +26,7 @@ export function SelfMemorySection({ open }: { open: boolean }) {
   const rows = selfRows(q.isError ? null : q.data);
   if (!rows.length) return null;
   const line = selfTotalLine(q.data);
+  const notes = selfNotes(q.data);
   return (
     <>
       <div className="usage-pop-head mem-pop-sec">MindFlock itself</div>
@@ -61,6 +64,11 @@ export function SelfMemorySection({ open }: { open: boolean }) {
         ))}
       </ul>
       {line && <div className="mem-self-total">{line}</div>}
+      {notes.map((n) => (
+        <div key={n} className="mem-self-note">
+          {n}
+        </div>
+      ))}
     </>
   );
 }

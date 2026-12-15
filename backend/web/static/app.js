@@ -49650,6 +49650,10 @@ function OwedNote({ note, groups, place = "below", align = "start" }) {
 }
 //#endregion
 //#region src/lib/selfMemory.ts
+function selfNotes(data) {
+	if (!data) return [];
+	return [data.stopped || "", ...data.notes || []].filter((x) => !!x);
+}
 var TONE = {
 	over: "crit",
 	growing: "warn",
@@ -72353,6 +72357,7 @@ function SelfMemorySection({ open }) {
 	const rows = selfRows(q.isError ? null : q.data);
 	if (!rows.length) return null;
 	const line = selfTotalLine(q.data);
+	const notes = selfNotes(q.data);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "usage-pop-head mem-pop-sec",
@@ -72405,7 +72410,11 @@ function SelfMemorySection({ open }) {
 		line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "mem-self-total",
 			children: line
-		})
+		}),
+		notes.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "mem-self-note",
+			children: n
+		}, n))
 	] });
 }
 //#endregion

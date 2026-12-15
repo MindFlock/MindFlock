@@ -53,6 +53,16 @@ export interface SelfMemory {
   components?: SelfComponent[];
   events?: Array<{ at: number; id: string; action: string; detail?: string }>;
   at?: number;
+  /** Why the watch only measures, or stopped ("" when it acts). */
+  stopped?: string;
+  /** Quiet lines: a restart that keeps failing ("Couldn't restart aws: …"). */
+  notes?: string[];
+}
+
+/** The lines under the rows: why the watch isn't acting, then any notes. */
+export function selfNotes(data: SelfMemory | null | undefined): string[] {
+  if (!data) return [];
+  return [data.stopped || "", ...(data.notes || [])].filter((x) => !!x);
 }
 
 export interface SelfRow {

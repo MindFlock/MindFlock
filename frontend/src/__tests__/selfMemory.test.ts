@@ -3,7 +3,7 @@
  * it raises (outbox `helper_memory`: the bell's buttons and the Decisions
  * card's Approve / Reject). */
 import { describe, expect, it } from "vitest";
-import { allowanceMb, selfRows, selfTotalLine, type SelfMemory } from "../lib/selfMemory";
+import { allowanceMb, selfNotes, selfRows, selfTotalLine, type SelfMemory } from "../lib/selfMemory";
 import { waitingActions, waitingChip } from "../components/outbox/outbox";
 import { decisionCards } from "../lib/decisions";
 import type { OutboxWaiting } from "../api/types";
@@ -129,5 +129,24 @@ describe("what a helper holds, and the answers to one that settles high", () => 
     const src = all.slice(all.indexOf("function HelperRow("), all.indexOf("function BudgetRow("));
     expect(src).toContain('aria-label={"How much " + h.label + " may hold, in MB"}');
     expect(src).not.toMatch(/prompt\(|confirm\(/);
+  });
+});
+
+describe("why the watch isn't acting, said under the rows", () => {
+  it("says it stopped, then each restart that keeps failing; nothing when all is well", () => {
+    expect(selfNotes(null)).toEqual([]);
+    expect(selfNotes({ stopped: "", notes: [] })).toEqual([]);
+    expect(
+      selfNotes({
+        stopped: "The memory watch stopped: RuntimeError: the scan broke",
+        notes: ["Couldn't restart aws: the bridge did not answer"],
+      }),
+    ).toEqual(["The memory watch stopped: RuntimeError: the scan broke", "Couldn't restart aws: the bridge did not answer"]);
+  });
+
+  it("the popover shows them", () => {
+    const src = SRC["components/usage/SelfMemory.tsx"];
+    expect(src).toContain("selfNotes(q.data)");
+    expect(src).toContain('className="mem-self-note"');
   });
 });
