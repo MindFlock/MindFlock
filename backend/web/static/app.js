@@ -57979,7 +57979,7 @@ function TaskLine({ inst, wide, indent }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "lineage task-line" + (wide ? " wide" : ""),
 		title,
-		style: wide && indent ? { marginLeft: indent } : void 0,
+		style: wide && indent ? { marginLeft: "var(--name-x, " + indent + "px)" } : void 0,
 		children: text
 	});
 }
@@ -74100,6 +74100,47 @@ function markWords(m) {
 function markIsBad(classes) {
 	return /(^|[\s-])(interrupt|fail|failed|failing|stuck|error|danger|bad)([\s-]|$)/.test(classes);
 }
+function marksToFold(f) {
+	const n = f.marks.length;
+	if (!n) return [];
+	const order = foldOrder(f.marks.map((m) => m.bad));
+	const width = (words, folded) => {
+		let w = words;
+		let items = words > 0 ? 1 : 0;
+		f.marks.forEach((m, i) => {
+			if (folded.has(i)) return;
+			w += m.w;
+			items++;
+		});
+		if (folded.size) {
+			w += f.more;
+			items++;
+		}
+		return w + Math.max(0, items - 1) * f.gap;
+	};
+	const fold = (words) => {
+		const folded = /* @__PURE__ */ new Set();
+		let k = 0;
+		while (k < order.length && width(words, folded) > f.room + .5) folded.add(order[k++]);
+		return {
+			folded,
+			fits: width(words, folded) <= f.room + .5
+		};
+	};
+	let r = fold(f.words);
+	if (!r.fits && f.wordsFloor < f.words) r = fold(Math.max(0, f.wordsFloor));
+	if (!r.fits && f.words > 0) r = fold(0);
+	if (n === 1) return [];
+	return [...r.folded].sort((a, b) => a - b);
+}
+function marksInline(width, free, gap) {
+	return width > 0 && width + gap <= free + .5;
+}
+function chipsUnder(f) {
+	if (!f.chips.length) return false;
+	const chips = f.chips.reduce((a, w) => a + w, 0) + f.gap * f.chips.length;
+	return f.lead + f.name + chips > f.line + .5;
+}
 //#endregion
 //#region src/lib/sendPrompt.ts
 async function sendPrompt(title, text) {
@@ -78138,7 +78179,6 @@ function JointVerdictChip({ linkId, peerName, where }) {
 //#region src/lib/sessionPorts.ts
 var HEARTBEAT_MS = 1e4;
 var BATCH_MS = 300;
-var SHOWN = 2;
 var LOCAL_HOSTS = /* @__PURE__ */ new Set([
 	"localhost",
 	"127.0.0.1",
@@ -78209,30 +78249,115 @@ function PortChips({ inst }) {
 		host: pageHost()
 	});
 }
+function portsMoreTitle(rest) {
+	return rest.length + " more port" + (rest.length === 1 ? "" : "s") + ": " + rest.map((p) => ":" + p.port + (p.proc ? " (" + p.proc + ")" : "")).join(", ") + " — click to list them";
+}
 function PortChipsView({ ports, host }) {
+	const [menuAt, setMenuAt] = (0, import_react.useState)(null);
+	const moreRef = (0, import_react.useRef)(null);
+	const menuId = (0, import_react.useId)();
 	if (!ports.length) return null;
-	const shown = ports.slice(0, SHOWN);
-	const rest = ports.slice(SHOWN);
+	const [first, ...rest] = ports;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "portchips",
+		className: "portchips" + (rest.length ? " has-more" : ""),
 		"data-ports": ports.map((p) => p.port).join(","),
-		children: [shown.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
-			className: "stagechip portchip" + (p.loopback ? " port-local" : ""),
-			href: portHref(p, host),
-			target: "_blank",
-			rel: "noreferrer noopener",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+				className: "stagechip portchip" + (first.loopback ? " port-local" : ""),
+				href: portHref(first, host),
+				target: "_blank",
+				rel: "noreferrer noopener",
+				title: portTitle(first, host),
+				"aria-label": "Open port " + first.port + (first.proc ? " (" + first.proc + ")" : ""),
+				onClick: (e) => {
+					e.stopPropagation();
+				},
+				onDoubleClick: (e) => e.stopPropagation(),
+				children: [":", first.port]
+			}),
+			rest.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				ref: moreRef,
+				className: "stagechip portchip port-more",
+				title: portsMoreTitle(rest),
+				"aria-label": "All " + ports.length + " ports",
+				"aria-haspopup": "menu",
+				"aria-expanded": !!menuAt,
+				"aria-controls": menuAt ? menuId : void 0,
+				onClick: (e) => {
+					e.stopPropagation();
+					if (menuAt) return setMenuAt(null);
+					const own = moreRef.current?.getBoundingClientRect();
+					const b = own && own.width > 0 ? own : moreRef.current?.closest(".inst-row")?.querySelector(".row-more")?.getBoundingClientRect();
+					if (b) setMenuAt({
+						x: b.left,
+						y: b.bottom + 4,
+						flipY: b.top - 4,
+						align: "start",
+						keyboard: e.detail === 0
+					});
+				},
+				onDoubleClick: (e) => e.stopPropagation(),
+				children: ["+", rest.length]
+			}),
+			menuAt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+				id: menuId,
+				at: menuAt,
+				label: "Ports",
+				opener: moreRef.current,
+				onClose: (refocus) => {
+					setMenuAt(null);
+					if (refocus) moreRef.current?.focus();
+				},
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PortsMenu, {
+					ports,
+					host,
+					onDone: () => setMenuAt(null)
+				})
+			})
+		]
+	});
+}
+function PortsMenu({ ports, host, onDone }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "session-menu ports-menu",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "sm-head",
+			children: ["Listening on ", ports.length === 1 ? "1 port" : ports.length + " ports"]
+		}), ports.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ports-menu-row",
 			title: portTitle(p, host),
-			"aria-label": "Open port " + p.port + (p.proc ? " (" + p.proc + ")" : ""),
-			onClick: (e) => {
-				e.stopPropagation();
-			},
-			onDoubleClick: (e) => e.stopPropagation(),
-			children: [":", p.port]
-		}, p.port)), rest.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "stagechip portchip port-more",
-			title: rest.map((p) => portTitle(p, host).split("\n")[0]).join("\n"),
-			children: ["+", rest.length]
-		})]
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				role: "menuitem",
+				"data-menu": "open-" + p.port,
+				onClick: () => {
+					onDone();
+					window.open(portHref(p, host), "_blank", "noopener,noreferrer");
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sm-verb",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "sm-label",
+						children: ["Open :", p.port]
+					})
+				}), p.proc && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "end-sub",
+					children: p.proc
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				role: "menuitem",
+				className: "ports-menu-copy",
+				"data-menu": "copy-" + p.port,
+				"aria-label": "Copy the address of port " + p.port,
+				onClick: () => {
+					onDone();
+					copyText(portHref(p, host)).then((ok) => toast(ok ? "Copied " + portHref(p, host) : "Couldn't copy the address"));
+				},
+				children: "Copy address"
+			})]
+		}, p.port))]
 	});
 }
 //#endregion
@@ -78334,15 +78459,17 @@ function sameFolded(a, b) {
 	return a.length === b.length && a.every((m, i) => m.words === b[i].words && m.acts === b[i].acts && m.bad === b[i].bad);
 }
 var measureCanvas = null;
-function floorWidth(el) {
-	const text = el.textContent || "";
+function textWidth$1(el, text) {
 	if (!text) return 0;
 	measureCanvas ??= document.createElement("canvas");
 	const ctx = measureCanvas.getContext("2d");
 	if (!ctx) return 0;
 	ctx.font = getComputedStyle(el).font;
-	const shown = text.length > NAME_FLOOR ? text.slice(0, NAME_FLOOR) + "…" : text;
-	return Math.ceil(ctx.measureText(shown).width) + 1;
+	return Math.ceil(ctx.measureText(text).width) + 1;
+}
+function floorWidth(el) {
+	const text = el.textContent || "";
+	return textWidth$1(el, text.length > NAME_FLOOR ? text.slice(0, NAME_FLOOR) + "…" : text);
 }
 function drawn(el) {
 	const w = el.getBoundingClientRect().width;
@@ -78354,60 +78481,75 @@ function drawn(el) {
 function classesOf(k) {
 	return [k, ...Array.from(k.querySelectorAll("*"))].map((el) => (el.getAttribute("class") || "") + " " + (el.getAttribute("data-tone") || "")).join(" ");
 }
-function measureMarks(box, title) {
-	const row = box.parentElement;
-	const kids = Array.from(box.children);
+function measureMarks(box, title, words) {
+	const sub = box.parentElement;
+	let chipUnder = false;
+	let chipGrows = 0;
+	const row = sub?.parentElement || null;
+	const kids = Array.from(box.children).filter((k) => !k.classList.contains("row-more"));
 	for (const k of kids) k.removeAttribute("data-folded");
 	const present = kids.filter((k) => drawn(k) > 0);
 	const bad = present.map((k) => markIsBad(classesOf(k)));
 	const badEls = new Set(present.filter((_, i) => bad[i]));
-	let fits = () => true;
-	let chipWraps = () => false;
-	let meta = null;
-	const more = row?.querySelector(":scope > .row-more") || null;
+	sub?.removeAttribute("data-inline");
 	if (title && row) {
 		const m = metaOf(title, row);
-		meta = m;
 		const floor = floorWidth(title);
 		title.style.minWidth = floor ? floor + "px" : "";
 		const lead = title.getBoundingClientRect().left - m.getBoundingClientRect().left;
 		m.style.minWidth = floor ? Math.ceil(floor + Math.max(0, lead)) + "px" : "";
 		const cs = getComputedStyle(row);
+		const x = title.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(cs.paddingLeft);
+		if (x > 0) row.style.setProperty("--name-x", Math.round(x) + "px");
+		const chips = Array.from(row.querySelectorAll(":scope > .stagechip, :scope > .row-sub > .stagechip:not(.row-more)"));
 		const gap = parseFloat(cs.columnGap) || 0;
+		const r = row.getBoundingClientRect();
+		const chipW = (c) => Math.max(c.getBoundingClientRect().width, c.scrollWidth);
+		const atRest = chips.reduce((w, c) => w + chipW(c), 0);
+		const remedies = chips.flatMap((c) => Array.from(c.querySelectorAll(".chip-act, .chip-sep")));
+		for (const el of remedies) el.style.display = "inline";
+		const hovered = chips.map(chipW);
+		for (const el of remedies) el.style.display = "";
+		chipGrows = Math.max(0, hovered.reduce((a, w) => a + w, 0) - atRest);
+		chipUnder = chipsUnder({
+			line: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+			lead: m.getBoundingClientRect().left - r.left - parseFloat(cs.paddingLeft),
+			name: floor ? Math.ceil(floor + Math.max(0, lead)) : 0,
+			gap,
+			chips: hovered
+		});
+	}
+	if (sub && present.length) {
+		const more = box.querySelector(":scope > .row-more");
 		const reserve = (more ? more.getBoundingClientRect().width : 0) || 30;
 		if (more) more.style.display = "none";
-		const edge = row.getBoundingClientRect().right - parseFloat(cs.paddingRight);
-		chipWraps = () => {
-			const chip = row.querySelector(":scope > .stagechip:not(.row-more)");
-			if (!chip) return false;
-			const line = title.getBoundingClientRect();
-			return chip.getBoundingClientRect().top > line.top + line.height / 2;
-		};
-		fits = (folding) => {
-			const line = title.getBoundingClientRect();
-			const items = Array.from(row.querySelectorAll(":scope > .stagechip:not(.row-more), :scope > .row-marks > :not([data-folded])")).filter((el) => !badEls.has(el));
-			let right = m.getBoundingClientRect().right;
-			for (const el of items) {
-				const b = el.getBoundingClientRect();
-				if (b.width <= 0) continue;
-				if (b.top > line.top + line.height / 2) return false;
-				right = Math.max(right, b.right);
-			}
-			return !folding || badEls.size > 0 || right + gap + reserve <= edge + .5;
-		};
+		if (words) words.style.minWidth = "";
+		const lines = words ? Array.from(words.children) : [];
+		const wordsW = lines.reduce((w, el) => Math.max(w, el.scrollWidth), 0);
+		const wordsFloor = lines[0] ? Math.min(wordsW, floorWidth(lines[0])) : 0;
+		const subGap = parseFloat(getComputedStyle(sub).columnGap) || 0;
+		const head = Array.from(sub.querySelectorAll(":scope > .stagechip:not(.row-more)")).reduce((w, c) => w + c.getBoundingClientRect().width + subGap, 0);
+		const folded = marksToFold({
+			room: sub.clientWidth,
+			words: head + wordsW,
+			wordsFloor: head + wordsFloor,
+			gap: subGap,
+			more: reserve,
+			marks: present.map((k, i) => ({
+				w: drawn(k),
+				bad: bad[i]
+			}))
+		});
+		for (const i of folded) present[i].setAttribute("data-folded", "");
+		if (words && wordsFloor) words.style.minWidth = wordsFloor + "px";
+		if (more) more.style.display = "";
+		if (!words && !folded.length && title && row && !chipUnder) {
+			const m = metaOf(title, row);
+			const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+			const free = m.getBoundingClientRect().right - title.getBoundingClientRect().left - textWidth$1(title, title.textContent || "") - chipGrows;
+			if (marksInline(box.getBoundingClientRect().width, free, gap)) sub.setAttribute("data-inline", "");
+		}
 	}
-	const order = foldOrder(bad);
-	let n = 0;
-	while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
-	if (n === 1 && present.length === 1 && !fits(true)) {
-		present[0].removeAttribute("data-folded");
-		n = 0;
-	}
-	if (meta && title && chipWraps()) {
-		meta.style.minWidth = "";
-		title.style.minWidth = "";
-	}
-	if (more) more.style.display = "";
 	const els = present.filter((k) => k.hasAttribute("data-folded"));
 	return {
 		marks: els.map((k) => {
@@ -78418,12 +78560,17 @@ function measureMarks(box, title) {
 					label: el.getAttribute("aria-label"),
 					text: el.textContent
 				})).join("; "),
-				acts: !!(k.matches("button") ? k : k.querySelector("button")),
+				acts: !!markAction(k),
 				bad: badEls.has(k)
 			};
 		}),
-		els
+		els,
+		chipUnder
 	};
+}
+function markAction(k) {
+	if (k.matches("button, a[href]")) return k;
+	return k.querySelector("button") || k.querySelector("a[href]");
 }
 function metaOf(title, row) {
 	let m = title;
@@ -78449,7 +78596,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const leftMenuId = (0, import_react.useId)();
 	const marksRef = (0, import_react.useRef)(null);
 	const titleRef = (0, import_react.useRef)(null);
+	const subRef = (0, import_react.useRef)(null);
+	const wordsRef = (0, import_react.useRef)(null);
 	const [foldedMarksShown, setFolded] = (0, import_react.useState)([]);
+	const [chipUnder, setChipUnder] = (0, import_react.useState)(false);
 	const foldedEls = (0, import_react.useRef)([]);
 	const [moreMenuAt, setMoreMenuAt] = (0, import_react.useState)(null);
 	const moreChipRef = (0, import_react.useRef)(null);
@@ -78460,12 +78610,13 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	};
 	(0, import_react.useLayoutEffect)(() => {
 		const box = marksRef.current;
-		const row = box?.parentElement;
+		const row = box?.parentElement?.parentElement;
 		if (!box || !row) return;
 		const run = () => {
-			const r = measureMarks(box, titleRef.current);
+			const r = measureMarks(box, titleRef.current, wordsRef.current);
 			foldedEls.current = r.els;
 			setFolded((cur) => sameFolded(cur, r.marks) ? cur : r.marks);
+			setChipUnder(r.chipUnder);
 		};
 		run();
 		if (typeof ResizeObserver === "undefined") return;
@@ -78640,6 +78791,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const agentWs = (0, import_react.useSyncExternalStore)(subscribeTermStates, (0, import_react.useCallback)(() => peekTerm(title, "agent")?.state, [title]));
 	const disconnected = inst.status === "running" && onScreenHere && agentWs === "disconnected";
 	const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);
+	const nameIndent = dotShown ? 30 + NEST_STEP * nest.depth : 16;
 	const mapSeen = (0, import_react.useSyncExternalStore)(subscribeCodemapSeen, (0, import_react.useCallback)(() => codemapSeenAt(title), [title]));
 	const extra = railExtraChips(check, caps.git ? redZoneChip(inst.redzone, mapSeen) : null, {
 		integrated: runTask?.state === "integrated",
@@ -78755,6 +78907,147 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			})
 		})]
 	}) : null;
+	const chipEl = ending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "stagechip chip-ending",
+		role: "status",
+		children: endingLabel(ending)
+	}) : ss.waiting && !inst.device ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "stagechip chip-restart chip-waitmem " + chip.cls + " " + chipCls,
+		title: chip.title,
+		"aria-label": chip.label + " — start it anyway",
+		onClick: (e) => act(() => void startWaiting(title), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "chip-act",
+			"aria-hidden": "true",
+			children: "Start anyway"
+		})]
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "stagechip chip-restart chip-waitstop",
+		title: "Stop waiting — it won't start by itself",
+		"aria-label": "Stop waiting — " + shown + " won't start by itself",
+		onClick: (e) => act(() => void cancelWaiting(title, !!wait?.creates), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: "Stop waiting"
+	})] }) : lchip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "stagechip wrapchip leadchip",
+		title: lchip.title,
+		"aria-label": lchip.title,
+		onClick: (e) => act(() => openTeamRun(title), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: lchip.label
+	}) : pchip?.kind === "wrap" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "stagechip " + pchip.cls,
+		title: pchip.title,
+		"aria-label": pchip.title,
+		onClick: (e) => act(() => void pasteWrapup(title), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: pchip.label
+	}) : pchip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "stagechip " + pchip.cls,
+		title: pchip.title,
+		children: pchip.label
+	}) : noAgent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentBlockedChip, {
+		block: noAgent,
+		title,
+		className: "stagechip chip-restart " + chip.cls + " " + chipCls,
+		hint: ss.hint
+	}) : ss.startFailed && !pending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "stagechip chip-needs chip-startfail " + chip.cls + " " + chipCls,
+		title: chip.title,
+		"aria-label": "Couldn't start — open its actions",
+		onClick: (e) => act(() => openAtKebab(e.detail === 0), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: chip.label
+	}) : ss.held && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "stagechip chip-restart chip-held " + chip.cls + " " + chipCls,
+		title: chip.title,
+		"aria-label": STATE_WORDS.offline.label + " since a crash — restart it",
+		onClick: (e) => act(() => void startSession(title), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: [
+			chip.label,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "chip-sep",
+				"aria-hidden": "true",
+				children: "·"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "chip-act",
+				"aria-hidden": "true",
+				children: "Restart"
+			})
+		]
+	}) : ss.state === "offline" && ss.restartable && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "stagechip chip-restart " + chip.cls + " " + chipCls,
+		title: chip.title,
+		"aria-label": STATE_WORDS.offline.label + " — restart it",
+		onClick: (e) => act(() => void reviveSession(title), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "chip-act",
+			"aria-hidden": "true",
+			children: "↻ Restart"
+		})]
+	}) : inst.sleeping && !inst.device && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "stagechip chip-restart chip-wake " + chip.cls + " " + chipCls,
+		title: chip.title,
+		"aria-label": "Sleeping — wake the agent",
+		onClick: (e) => act(() => void wakeSession(title), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "chip-act",
+			"aria-hidden": "true",
+			children: "Wake"
+		})]
+	}) : ss.uncommitted && !inst.device && !pending && !paused && !missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		ref: leftChipRef,
+		className: "stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm"),
+		title: ss.hint + "\nClick for Commit… or Carry on",
+		"aria-label": idleUncommittedText(ss.uncommitted) + " — Commit or tell the agent to carry on",
+		"aria-haspopup": "menu",
+		"aria-expanded": !!leftMenuAt,
+		"aria-controls": leftMenuAt ? leftMenuId : void 0,
+		onClick: (e) => act(() => {
+			if (leftMenuAt) return setLeftMenuAt(null);
+			const b = leftChipRef.current?.getBoundingClientRect();
+			if (b) setLeftMenuAt({
+				x: b.left,
+				y: b.bottom + 4,
+				flipY: b.top - 4,
+				align: "start",
+				keyboard: e.detail === 0
+			});
+		}, e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: uncommittedWhat(ss.uncommitted)
+	}) : ss.uncommitted ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm"),
+		title: ss.hint,
+		children: uncommittedWhat(ss.uncommitted)
+	}) : needsAct && !pending && !paused && !missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "stagechip chip-needs " + chip.cls + " " + chipCls,
+		title: chip.title + "\n" + needsAct.aria.replace(/^[^—]*— /, "Click to "),
+		"aria-label": needsAct.aria,
+		onClick: (e) => act(() => runNeedsAct(needsAct.act), e),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: chip.label
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+		label: chip.label,
+		tone: chipTone,
+		title: chip.title,
+		className: "stagechip " + chip.cls
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 			className: rowCls,
@@ -78840,7 +79133,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						title: disconnected ? "Terminal socket lost — reconnecting" : ss.label
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "meta" + (subline ? " has-lineage" : ""),
+						className: "meta" + (editing && renameTaken ? " has-lineage" : ""),
 						children: [
 							editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 								className: "title title-edit",
@@ -78906,444 +79199,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 								role: "alert",
 								children: renameTakenText(renameTaken)
 							}),
-							!editing && taskLine && !wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
-							!editing && ship && shipShown && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : ""),
-								title: [
-									shipLead + shipRest !== ship.lead + ship.rest ? (ship.lead + ship.rest).trim() : "",
-									ship.title,
-									wline ? wline.title : lineage ? lineage.title : "",
-									shipOpensBell ? "Click to open it in the bell" : ""
-								].filter(Boolean).join("\n"),
-								...shipOpensBell ? {
-									role: "button",
-									tabIndex: 0,
-									onMouseDown: (e) => e.stopPropagation(),
-									onClick: (e) => act(openBell, e),
-									onDoubleClick: (e) => e.stopPropagation(),
-									onKeyDown: (e) => {
-										if (e.key !== "Enter" && e.key !== " ") return;
-										e.preventDefault();
-										e.stopPropagation();
-										openBell();
-									}
-								} : {},
-								children: [shipLead && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "sl-lead",
-									children: shipLead
-								}), shipRest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "sl-rest" + (ship.restCls ? " " + ship.restCls : ""),
-									children: shipRest
-								})]
-							}),
-							!editing && !ship && lline && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "roll-line",
-								children: [foldBtn, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "lineage workers lead-line",
-									title: "Its team run: " + (leadRun?.name || "") + "\nClick to open its Team run tab",
-									role: "button",
-									tabIndex: 0,
-									onClick: (e) => act(() => openTeamRun(title), e),
-									onDoubleClick: (e) => e.stopPropagation(),
-									onKeyDown: (e) => {
-										if (e.key !== "Enter" && e.key !== " ") return;
-										e.preventDefault();
-										e.stopPropagation();
-										openTeamRun(title);
-									},
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: lline.cls || void 0,
-										children: lline.text
-									}), lline.url && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-										className: "lead-link",
-										href: lline.url,
-										target: "_blank",
-										rel: "noreferrer",
-										title: lline.url,
-										onClick: (e) => e.stopPropagation(),
-										children: " ↗"
-									})]
-								})]
-							}),
-							!editing && !ship && !lline && wline && wlineShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage " + wline.cls,
-								title: (wlineText !== wline.text ? wline.text + "\n" : "") + wline.title,
-								children: wlineText
-							}),
-							!editing && noAgent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage noagent-line",
-								title: ss.hint,
-								children: agentBlockedLine(noAgent)
-							}),
-							!editing && waitShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage waitmem-line",
-								title: ss.hint,
-								children: waitShown
-							}),
-							!editing && failText && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage startfail-line",
-								title: ss.hint,
-								children: failText
-							}),
-							!editing && orphan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage orphan-line",
-								title: orphan.title,
-								children: orphan.text
-							}),
-							!editing && closing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "lineage closing-line",
-								title: closing.title,
-								children: [
-									closing.text,
-									" · ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "closing-keep",
-										title: "Keep it open: it won't close by itself",
-										onMouseDown: (e) => e.stopPropagation(),
-										onDoubleClick: (e) => e.stopPropagation(),
-										onClick: (e) => {
-											e.stopPropagation();
-											setKeepOpen(title, true);
-										},
-										children: "Keep"
-									})
-								]
-							}),
-							!editing && arriving && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "lineage closing-line arriving-line",
-								title: arriving.title,
-								children: [
-									arriving.text,
-									" · ",
-									arriving.closing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "arriving-closing",
-										children: "closing…"
-									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										className: "closing-keep",
-										title: "Cancel this move: keep its brief here, parked, and type into it now",
-										onMouseDown: (e) => e.stopPropagation(),
-										onDoubleClick: (e) => e.stopPropagation(),
-										onClick: (e) => {
-											e.stopPropagation();
-											cancelArrival(title);
-										},
-										children: "Cancel move"
-									})
-								]
-							}),
-							!editing && lineageLine && lineage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage" + (lineage.spawned ? " spawned" : ""),
-								title: lineage.title,
-								children: lineage.text
-							}),
-							!editing && roll && !wideRoll && rollEl
+							!editing && taskLine && !wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst })
 						]
 					}),
-					ending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "stagechip chip-ending",
-						role: "status",
-						children: endingLabel(ending)
-					}) : ss.waiting && !inst.device ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "stagechip chip-restart chip-waitmem " + chip.cls + " " + chipCls,
-						title: chip.title,
-						"aria-label": chip.label + " — start it anyway",
-						onClick: (e) => act(() => void startWaiting(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "chip-act",
-							"aria-hidden": "true",
-							children: "Start anyway"
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip chip-restart chip-waitstop",
-						title: "Stop waiting — it won't start by itself",
-						"aria-label": "Stop waiting — " + shown + " won't start by itself",
-						onClick: (e) => act(() => void cancelWaiting(title, !!wait?.creates), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: "Stop waiting"
-					})] }) : lchip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip wrapchip leadchip",
-						title: lchip.title,
-						"aria-label": lchip.title,
-						onClick: (e) => act(() => openTeamRun(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: lchip.label
-					}) : pchip?.kind === "wrap" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip " + pchip.cls,
-						title: pchip.title,
-						"aria-label": pchip.title,
-						onClick: (e) => act(() => void pasteWrapup(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: pchip.label
-					}) : pchip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "stagechip " + pchip.cls,
-						title: pchip.title,
-						children: pchip.label
-					}) : noAgent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentBlockedChip, {
-						block: noAgent,
-						title,
-						className: "stagechip chip-restart " + chip.cls + " " + chipCls,
-						hint: ss.hint
-					}) : ss.startFailed && !pending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip chip-needs chip-startfail " + chip.cls + " " + chipCls,
-						title: chip.title,
-						"aria-label": "Couldn't start — open its actions",
-						onClick: (e) => act(() => openAtKebab(e.detail === 0), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: chip.label
-					}) : ss.held && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "stagechip chip-restart chip-held " + chip.cls + " " + chipCls,
-						title: chip.title,
-						"aria-label": STATE_WORDS.offline.label + " since a crash — restart it",
-						onClick: (e) => act(() => void startSession(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: [
-							chip.label,
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "chip-sep",
-								"aria-hidden": "true",
-								children: "·"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "chip-act",
-								"aria-hidden": "true",
-								children: "Restart"
-							})
-						]
-					}) : ss.state === "offline" && ss.restartable && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "stagechip chip-restart " + chip.cls + " " + chipCls,
-						title: chip.title,
-						"aria-label": STATE_WORDS.offline.label + " — restart it",
-						onClick: (e) => act(() => void reviveSession(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "chip-act",
-							"aria-hidden": "true",
-							children: "↻ Restart"
-						})]
-					}) : inst.sleeping && !inst.device && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "stagechip chip-restart chip-wake " + chip.cls + " " + chipCls,
-						title: chip.title,
-						"aria-label": "Sleeping — wake the agent",
-						onClick: (e) => act(() => void wakeSession(title), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "chip-act",
-							"aria-hidden": "true",
-							children: "Wake"
-						})]
-					}) : ss.uncommitted && !inst.device && !pending && !paused && !missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						ref: leftChipRef,
-						className: "stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm"),
-						title: ss.hint + "\nClick for Commit… or Carry on",
-						"aria-label": idleUncommittedText(ss.uncommitted) + " — Commit or tell the agent to carry on",
-						"aria-haspopup": "menu",
-						"aria-expanded": !!leftMenuAt,
-						"aria-controls": leftMenuAt ? leftMenuId : void 0,
-						onClick: (e) => act(() => {
-							if (leftMenuAt) return setLeftMenuAt(null);
-							const b = leftChipRef.current?.getBoundingClientRect();
-							if (b) setLeftMenuAt({
-								x: b.left,
-								y: b.bottom + 4,
-								flipY: b.top - 4,
-								align: "start",
-								keyboard: e.detail === 0
-							});
-						}, e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: uncommittedWhat(ss.uncommitted)
-					}) : ss.uncommitted ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm"),
-						title: ss.hint,
-						children: uncommittedWhat(ss.uncommitted)
-					}) : needsAct && !pending && !paused && !missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "stagechip chip-needs " + chip.cls + " " + chipCls,
-						title: chip.title + "\n" + needsAct.aria.replace(/^[^—]*— /, "Click to "),
-						"aria-label": needsAct.aria,
-						onClick: (e) => act(() => runNeedsAct(needsAct.act), e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: chip.label
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-						label: chip.label,
-						tone: chipTone,
-						title: chip.title,
-						className: "stagechip " + chip.cls
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "row-marks",
-						ref: marksRef,
-						children: [
-							bg && (bg.job ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								ref: jobChipRef,
-								className: "stagechip " + bg.cls,
-								title: bg.title,
-								"aria-label": bg.title,
-								"aria-haspopup": "menu",
-								"aria-expanded": !!jobMenuAt,
-								"aria-controls": jobMenuAt ? jobMenuId : void 0,
-								onClick: (e) => act(() => {
-									if (jobMenuAt) return setJobMenuAt(null);
-									const b = anchorOf(jobChipRef.current);
-									if (b) setJobMenuAt({
-										x: b.left,
-										y: b.bottom + 4,
-										flipY: b.top - 4,
-										align: "start",
-										keyboard: e.detail === 0
-									});
-								}, e),
-								onDoubleClick: (e) => e.stopPropagation(),
-								children: bg.label
-							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "stagechip " + bg.cls,
-								title: bg.title,
-								children: bg.label
-							})),
-							extra.check && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "stagechip checkchip " + extra.check.cls,
-								title: extra.check.title,
-								children: extra.check.label
-							}),
-							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "vchip-hook",
-								"data-tour": "verify-chip",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerdictChip, {
-									inst,
-									where: "row"
-								})
-							}),
-							rz && !pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "stagechip rzchip " + rz.cls,
-								title: rz.title,
-								"aria-label": rz.title,
-								onClick: (e) => act(() => useUi.getState().openMap(title, zoneChipFocus(inst.redzone, rz)), e),
-								children: rz.label
-							}),
-							long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								ref: longChipRef,
-								className: "stagechip bgchip bg-long",
-								title: long.title + (slowed ? ". " + slowedNote(inst) : ""),
-								"aria-label": long.title + (slowed ? ". " + slowedNote(inst) : ""),
-								"aria-haspopup": "menu",
-								"aria-expanded": !!longMenuAt,
-								"aria-controls": longMenuAt ? longMenuId : void 0,
-								onClick: (e) => act(() => {
-									if (longMenuAt) return setLongMenuAt(null);
-									const b = anchorOf(longChipRef.current);
-									if (b) setLongMenuAt({
-										x: b.left,
-										y: b.bottom + 4,
-										flipY: b.top - 4,
-										align: "start",
-										keyboard: e.detail === 0
-									});
-								}, e),
-								onDoubleClick: (e) => e.stopPropagation(),
-								children: long.label
-							}),
-							slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								ref: slowChipRef,
-								className: "stagechip bgchip bg-slowed",
-								"data-testid": "slowed-chip",
-								title: slowedTitle(slowed),
-								"aria-label": slowedTitle(slowed),
-								"aria-haspopup": "menu",
-								"aria-expanded": !!slowMenuAt,
-								"aria-controls": slowMenuAt ? slowMenuId : void 0,
-								onClick: (e) => act(() => {
-									if (slowMenuAt) return setSlowMenuAt(null);
-									const b = anchorOf(slowChipRef.current);
-									if (b) setSlowMenuAt({
-										x: b.left,
-										y: b.bottom + 4,
-										flipY: b.top - 4,
-										align: "start",
-										keyboard: e.detail === 0
-									});
-								}, e),
-								onDoubleClick: (e) => e.stopPropagation(),
-								children: SLOWED_LABEL
-							}),
-							peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: "stagechip peerchip" + (peer.connected === false ? " peer-offline" : ""),
-								title: peer.title,
-								"aria-label": peer.title,
-								onClick: (e) => act(() => openSettings(PEER_SCREEN), e),
-								onDoubleClick: (e) => e.stopPropagation(),
-								children: [peer.connected !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "peerchip-dot",
-									"aria-hidden": "true"
-								}), peer.label]
-							}),
-							peer && !isPeerRow(inst) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JointVerdictChip, {
-								linkId: inst.peer_with?.link_id,
-								peerName: inst.peer_with?.name,
-								where: "row"
-							}),
-							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PortChips, { inst }),
-							popped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "stagechip popchip",
-								title: "In its own window — click to show it",
-								"aria-label": "In its own window — show " + shown,
-								onClick: (e) => act(() => void focusPopout(title), e),
-								onDoubleClick: (e) => e.stopPropagation(),
-								children: "⧉"
-							}),
-							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceDots, {
-								inst,
-								me
-							}),
-							inst.shared_branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "shared-branch-mark",
-								title: "Shared branch " + (inst.branch || "") + " — others push to it too",
-								"aria-label": "shared branch",
-								children: "⑂"
-							}),
-							!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestPills, { title: inst.title })
-						]
-					}),
-					foldedMarksShown.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						ref: moreChipRef,
-						className: "stagechip row-more" + (foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : ""),
-						title: foldedMarksShown.map((f) => f.words).join("\n"),
-						"aria-label": foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; "),
-						"aria-haspopup": "menu",
-						"aria-expanded": !!moreMenuAt,
-						"aria-controls": moreMenuAt ? moreMenuId : void 0,
-						onClick: (e) => act(() => {
-							if (moreMenuAt) return setMoreMenuAt(null);
-							const b = moreChipRef.current?.getBoundingClientRect();
-							if (b) setMoreMenuAt({
-								x: b.right,
-								y: b.bottom + 4,
-								flipY: b.top - 4,
-								align: "end",
-								keyboard: e.detail === 0
-							});
-						}, e),
-						onDoubleClick: (e) => e.stopPropagation(),
-						children: ["+", foldedMarksShown.length]
-					}),
+					!chipUnder && chipEl,
 					!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						ref: kebab,
 						type: "button",
@@ -79372,11 +79231,319 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						}, e),
 						children: missing ? "Delete" : "✕"
 					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "row-sub",
+						ref: subRef,
+						style: { "--name-indent": nameIndent + "px" },
+						children: [
+							chipUnder && chipEl,
+							!editing && subline && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "row-sub-words",
+								ref: wordsRef,
+								children: [
+									!editing && ship && shipShown && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : ""),
+										title: [
+											shipLead + shipRest !== ship.lead + ship.rest ? (ship.lead + ship.rest).trim() : "",
+											ship.title,
+											wline ? wline.title : lineage ? lineage.title : "",
+											shipOpensBell ? "Click to open it in the bell" : ""
+										].filter(Boolean).join("\n"),
+										...shipOpensBell ? {
+											role: "button",
+											tabIndex: 0,
+											onMouseDown: (e) => e.stopPropagation(),
+											onClick: (e) => act(openBell, e),
+											onDoubleClick: (e) => e.stopPropagation(),
+											onKeyDown: (e) => {
+												if (e.key !== "Enter" && e.key !== " ") return;
+												e.preventDefault();
+												e.stopPropagation();
+												openBell();
+											}
+										} : {},
+										children: [shipLead && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "sl-lead",
+											children: shipLead
+										}), shipRest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "sl-rest" + (ship.restCls ? " " + ship.restCls : ""),
+											children: shipRest
+										})]
+									}),
+									!editing && !ship && lline && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "roll-line",
+										children: [foldBtn, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "lineage workers lead-line",
+											title: "Its team run: " + (leadRun?.name || "") + "\nClick to open its Team run tab",
+											role: "button",
+											tabIndex: 0,
+											onClick: (e) => act(() => openTeamRun(title), e),
+											onDoubleClick: (e) => e.stopPropagation(),
+											onKeyDown: (e) => {
+												if (e.key !== "Enter" && e.key !== " ") return;
+												e.preventDefault();
+												e.stopPropagation();
+												openTeamRun(title);
+											},
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: lline.cls || void 0,
+												children: lline.text
+											}), lline.url && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+												className: "lead-link",
+												href: lline.url,
+												target: "_blank",
+												rel: "noreferrer",
+												title: lline.url,
+												onClick: (e) => e.stopPropagation(),
+												children: " ↗"
+											})]
+										})]
+									}),
+									!editing && !ship && !lline && wline && wlineShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "lineage " + wline.cls,
+										title: (wlineText !== wline.text ? wline.text + "\n" : "") + wline.title,
+										children: wlineText
+									}),
+									!editing && noAgent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "lineage noagent-line",
+										title: ss.hint,
+										children: agentBlockedLine(noAgent)
+									}),
+									!editing && waitShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "lineage waitmem-line",
+										title: ss.hint,
+										children: waitShown
+									}),
+									!editing && failText && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "lineage startfail-line",
+										title: ss.hint,
+										children: failText
+									}),
+									!editing && orphan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "lineage orphan-line",
+										title: orphan.title,
+										children: orphan.text
+									}),
+									!editing && closing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "lineage closing-line",
+										title: closing.title,
+										children: [
+											closing.text,
+											" · ",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												className: "closing-keep",
+												title: "Keep it open: it won't close by itself",
+												onMouseDown: (e) => e.stopPropagation(),
+												onDoubleClick: (e) => e.stopPropagation(),
+												onClick: (e) => {
+													e.stopPropagation();
+													setKeepOpen(title, true);
+												},
+												children: "Keep"
+											})
+										]
+									}),
+									!editing && arriving && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "lineage closing-line arriving-line",
+										title: arriving.title,
+										children: [
+											arriving.text,
+											" · ",
+											arriving.closing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+												className: "arriving-closing",
+												children: "closing…"
+											}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												className: "closing-keep",
+												title: "Cancel this move: keep its brief here, parked, and type into it now",
+												onMouseDown: (e) => e.stopPropagation(),
+												onDoubleClick: (e) => e.stopPropagation(),
+												onClick: (e) => {
+													e.stopPropagation();
+													cancelArrival(title);
+												},
+												children: "Cancel move"
+											})
+										]
+									}),
+									!editing && lineageLine && lineage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "lineage" + (lineage.spawned ? " spawned" : ""),
+										title: lineage.title,
+										children: lineage.text
+									}),
+									!editing && roll && !wideRoll && rollEl
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "row-marks",
+								ref: marksRef,
+								children: [
+									bg && (bg.job ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										ref: jobChipRef,
+										className: "stagechip " + bg.cls,
+										title: bg.title,
+										"aria-label": bg.title,
+										"aria-haspopup": "menu",
+										"aria-expanded": !!jobMenuAt,
+										"aria-controls": jobMenuAt ? jobMenuId : void 0,
+										onClick: (e) => act(() => {
+											if (jobMenuAt) return setJobMenuAt(null);
+											const b = anchorOf(jobChipRef.current);
+											if (b) setJobMenuAt({
+												x: b.left,
+												y: b.bottom + 4,
+												flipY: b.top - 4,
+												align: "start",
+												keyboard: e.detail === 0
+											});
+										}, e),
+										onDoubleClick: (e) => e.stopPropagation(),
+										children: bg.label
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "stagechip " + bg.cls,
+										title: bg.title,
+										children: bg.label
+									})),
+									extra.check && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "stagechip checkchip " + extra.check.cls,
+										title: extra.check.title,
+										children: extra.check.label
+									}),
+									!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "vchip-hook",
+										"data-tour": "verify-chip",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerdictChip, {
+											inst,
+											where: "row"
+										})
+									}),
+									rz && !pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "stagechip rzchip " + rz.cls,
+										title: rz.title,
+										"aria-label": rz.title,
+										onClick: (e) => act(() => useUi.getState().openMap(title, zoneChipFocus(inst.redzone, rz)), e),
+										children: rz.label
+									}),
+									long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										ref: longChipRef,
+										className: "stagechip bgchip bg-long",
+										title: long.title + (slowed ? ". " + slowedNote(inst) : ""),
+										"aria-label": long.title + (slowed ? ". " + slowedNote(inst) : ""),
+										"aria-haspopup": "menu",
+										"aria-expanded": !!longMenuAt,
+										"aria-controls": longMenuAt ? longMenuId : void 0,
+										onClick: (e) => act(() => {
+											if (longMenuAt) return setLongMenuAt(null);
+											const b = anchorOf(longChipRef.current);
+											if (b) setLongMenuAt({
+												x: b.left,
+												y: b.bottom + 4,
+												flipY: b.top - 4,
+												align: "start",
+												keyboard: e.detail === 0
+											});
+										}, e),
+										onDoubleClick: (e) => e.stopPropagation(),
+										children: long.label
+									}),
+									slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										ref: slowChipRef,
+										className: "stagechip bgchip bg-slowed",
+										"data-testid": "slowed-chip",
+										title: slowedTitle(slowed),
+										"aria-label": slowedTitle(slowed),
+										"aria-haspopup": "menu",
+										"aria-expanded": !!slowMenuAt,
+										"aria-controls": slowMenuAt ? slowMenuId : void 0,
+										onClick: (e) => act(() => {
+											if (slowMenuAt) return setSlowMenuAt(null);
+											const b = anchorOf(slowChipRef.current);
+											if (b) setSlowMenuAt({
+												x: b.left,
+												y: b.bottom + 4,
+												flipY: b.top - 4,
+												align: "start",
+												keyboard: e.detail === 0
+											});
+										}, e),
+										onDoubleClick: (e) => e.stopPropagation(),
+										children: SLOWED_LABEL
+									}),
+									peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										className: "stagechip peerchip" + (peer.connected === false ? " peer-offline" : ""),
+										title: peer.title,
+										"aria-label": peer.title,
+										onClick: (e) => act(() => openSettings(PEER_SCREEN), e),
+										onDoubleClick: (e) => e.stopPropagation(),
+										children: [peer.connected !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "peerchip-dot",
+											"aria-hidden": "true"
+										}), peer.label]
+									}),
+									peer && !isPeerRow(inst) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JointVerdictChip, {
+										linkId: inst.peer_with?.link_id,
+										peerName: inst.peer_with?.name,
+										where: "row"
+									}),
+									!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PortChips, { inst }),
+									popped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "stagechip popchip",
+										title: "In its own window — click to show it",
+										"aria-label": "In its own window — show " + shown,
+										onClick: (e) => act(() => void focusPopout(title), e),
+										onDoubleClick: (e) => e.stopPropagation(),
+										children: "⧉"
+									}),
+									!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceDots, {
+										inst,
+										me
+									}),
+									inst.shared_branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "shared-branch-mark",
+										title: "Shared branch " + (inst.branch || "") + " — others push to it too",
+										"aria-label": "shared branch",
+										children: "⑂"
+									}),
+									!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestPills, { title: inst.title }),
+									foldedMarksShown.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										ref: moreChipRef,
+										className: "stagechip row-more" + (foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : ""),
+										title: foldedMarksShown.map((f) => f.words).join("\n"),
+										"aria-label": foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; "),
+										"aria-haspopup": "menu",
+										"aria-expanded": !!moreMenuAt,
+										"aria-controls": moreMenuAt ? moreMenuId : void 0,
+										onClick: (e) => act(() => {
+											if (moreMenuAt) return setMoreMenuAt(null);
+											const b = moreChipRef.current?.getBoundingClientRect();
+											if (b) setMoreMenuAt({
+												x: b.right,
+												y: b.bottom + 4,
+												flipY: b.top - 4,
+												align: "end",
+												keyboard: e.detail === 0
+											});
+										}, e),
+										onDoubleClick: (e) => e.stopPropagation(),
+										children: ["+", foldedMarksShown.length]
+									})
+								]
+							})
+						]
+					}),
 					wideRoll && rollEl,
 					wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, {
 						inst,
 						wide: true,
-						indent: dotShown ? 30 + NEST_STEP * nest.depth : 16
+						indent: nameIndent
 					})
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -79530,7 +79697,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				onPick: (i) => {
 					setMoreMenuAt(null);
 					const el = foldedEls.current[i];
-					const btn = el && (el.matches("button") ? el : el.querySelector("button"));
+					const btn = el && markAction(el);
 					if (btn) requestAnimationFrame(() => btn.click());
 				}
 			})

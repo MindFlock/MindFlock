@@ -163,7 +163,7 @@ describe("the row's actions button (⋮)", () => {
   // workers line, far from the name) were "very unintuitive and unnatural".
   // They sit at the TOP-RIGHT, on the name's line; at rest they still cost
   // the name no width (the workspace sweep's win).
-  it("the ⋮ and ✕ sit at the top-right, on the name's line, and cost no width at rest", () => {
+  it("the ⋮ and ✕ sit at the top-right, on the name's line, and keep their room always", () => {
     const sheet = css("components/sidebar/SidebarRow.css");
     const m = sheet.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/);
     expect(m, "a (hover: hover) block").toBeTruthy();
@@ -177,15 +177,16 @@ describe("the row's actions button (⋮)", () => {
     expect(block).toMatch(/width: 24px;\s*height: 24px;/);
     expect(block).toMatch(/\.inst-row > \.kill \{\s*right: 4px;/);
     expect(block).toMatch(/\.inst-row > \.row-kebab \{\s*right: 32px;/);
-    // Shown: the name's line makes room (the chip moves left, never under
-    // them); at rest --row-act-w is 0, so no slot is reserved.
-    expect(block).toMatch(/\.inst-row:hover,\s*\.inst-row:has\(:focus-visible\),\s*\.inst:focus-visible \.inst-row,\s*\.inst\.active \.inst-row,\s*\.inst-row:has\(> \.row-kebab\.open\) \{\s*--row-act-w: 56px;[\s\S]*?padding-right: calc\(4px \+ var\(--row-act-w\)\);/);
-    // ...and the lines under the name keep their width (no re-wrap).
-    expect(block).toMatch(/\.inst \.inst-row > \.lineage\.task-line\.wide \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);[\s\S]*?margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
+    // Their room on the name's line is kept ALWAYS, drawn or not (rail-row
+    // layout, 2026-12-15): hovering or selecting a row never moves its chip
+    // or re-folds its marks. No hover/selection rule changes it.
+    expect(block).toMatch(/(^|\n)\s*\.inst-row \{\s*--row-act-w: 56px;[\s\S]*?padding-right: calc\(4px \+ var\(--row-act-w\)\);/);
+    expect(block).not.toMatch(/\.inst-row:hover,\s*\.inst-row:has\(:focus-visible\)[^{]*\{\s*--row-act-w/);
+    expect(sheet).not.toMatch(/:hover[^{]*\{[^}]*padding-right/);
+    // ...and the lines under the name take that width back: the actions are
+    // on the name's line only.
+    expect(block).toMatch(/\.inst \.inst-row > \.lineage\.task-line\.wide,\s*\.inst \.inst-row > \.row-sub \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);[\s\S]*?margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
     expect(block).toMatch(/\.inst \.inst-row > \.roll-line \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);\s*margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
-    // A worker's name column may go below its floor while they show, so the
-    // chip never drops under the name.
-    expect(block).toMatch(/\.inst-row:hover > \.meta\.has-lineage,[\s\S]*?\{\s*min-width: 0;/);
     // Hidden, they don't catch the pointer: the corner selects the row.
     expect(block).toMatch(/\.inst-row > \.row-kebab:not\(\.open\),\s*\.inst-row > \.kill:not\(\.cleanup\) \{\s*pointer-events: none;/);
     expect(block).toContain(".inst.active .inst-row > .kill {\n    pointer-events: auto;");

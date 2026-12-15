@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A rail row's marks no longer fall out of the row.** Ports, checks, a red
+  zone, a long command and the other marks used to wrap onto a line of their
+  own that started at the row's left edge, under the number and over the
+  rail's guide line. They now end the line under the name ("→ PR · 32m
+  :33241 +8"), at the name's left edge like everything under it, folding into
+  "+N" as before when they don't fit; a row with only marks puts them on the
+  name's line when they fit there. Several ports are one mark (":33241 +8")
+  whose menu lists every port with Open and Copy address. The ⋮ ✕ keep their
+  room on the name's line always, so hovering a row no longer reflows it, and
+  on a narrow rail the state chip moves under the name rather than cutting
+  the name below its first 12 characters.
 - **A rail row says its state once.** The coloured chip on the name's line is
   the one place: a worker's or a lane's line under it no longer repeats it
   ("Working" over "working · 32m" now reads "Working" over "32m"; "→ PR ·
