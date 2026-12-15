@@ -1012,16 +1012,26 @@ class Watch:
             left = _load_store()["left"]
         return [r for r in rows if r["key"] not in left]
 
-    def to_announce(self, found: List[dict]) -> List[dict]:
+    def to_announce(
+        self, found: List[dict], worth: Optional[Callable[[dict], bool]] = None
+    ) -> List[dict]:
         """The long commands not yet announced (and not left); marks them
-        announced in the store, pruning entries whose process is gone."""
+        announced in the store, pruning entries whose process is gone.
+
+        ``worth`` narrows what is announced NOW (a command not worth a card
+        yet is left unmarked, so it is announced if it becomes worth one);
+        pruning still goes by every live command in ``found``, so a command
+        announced once is never announced again for dipping below ``worth``
+        and coming back."""
         live = {r["key"] for r in found}
         with _STORE_LOCK:
             data = _load_store()
             fresh = [
                 r
                 for r in found
-                if r["key"] not in data["announced"] and r["key"] not in data["left"]
+                if r["key"] not in data["announced"]
+                and r["key"] not in data["left"]
+                and (worth is None or worth(r))
             ]
             changed = bool(fresh)
             for k in [k for k in list(data["announced"]) if k not in live]:
@@ -1281,13 +1291,11 @@ async def run_loop(
             # machine gets busy later (owner, 2026-12-14: "popping up too
             # much").
             # And only for a command that is itself heavy and not already
-            # slowed (worth_a_card): the rest are filtered out BEFORE
-            # to_announce, so they are not marked announced and still get
-            # their card if they turn heavy later.
+            # slowed (worth_a_card): a lighter one is not marked announced, so
+            # it still gets its card if it turns heavy later.
             if found and not quiet() and machine_strained():
-                heavy = [r for r in found if worth_a_card(r)]
-                for row in (
-                    await asyncio.to_thread(WATCH.to_announce, heavy) if heavy else []
+                for row in await asyncio.to_thread(
+                    WATCH.to_announce, found, worth_a_card
                 ):
                     try:
                         emit(row)

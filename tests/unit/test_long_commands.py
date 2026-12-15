@@ -774,7 +774,9 @@ def test_the_default_threshold_is_ten_minutes():
         (231, True, False),  # heavy, but fair share already made room
     ],
 )
-def test_a_card_only_for_a_heavy_command_not_already_slowed(monkeypatch, cpu_pct, slowed, want):
+def test_a_card_only_for_a_heavy_command_not_already_slowed(
+    monkeypatch, cpu_pct, slowed, want
+):
     from backend.web.core import fair_share
 
     monkeypatch.setattr(fair_share, "for_session", lambda title: {"slowed": slowed})
@@ -812,9 +814,10 @@ def test_a_light_command_is_not_marked_announced_so_it_can_card_later(monkeypatc
         def tick(self, sessions):
             return rows
 
-        def to_announce(self, found):
-            asked.append([r["key"] for r in found])
-            return found
+        def to_announce(self, found, worth=None):
+            fresh = [r for r in found if worth is None or worth(r)]
+            asked.append([r["key"] for r in fresh])
+            return fresh
 
     monkeypatch.setattr(lc, "WATCH", W())
     sent = []
@@ -826,7 +829,22 @@ def test_a_light_command_is_not_marked_announced_so_it_can_card_later(monkeypatc
         task.cancel()
 
     asyncio.run(run(3))
-    assert sent == [] and asked == []  # light: never offered for announcing
+    assert sent == [] and all(a == [] for a in asked)  # light: never announced
     rows[0]["cpu_pct"] = 180
     asyncio.run(run(3))
     assert sent and sent[0]["key"] == "7:1"
+
+
+def test_a_command_announced_once_is_not_announced_again_after_a_dip(
+    world, monkeypatch
+):
+    """Pruning goes by what is LIVE, not by what is worth a card now: a
+    command that dips under a core and comes back must not card twice."""
+    wa = watch(world)
+    row = {"key": "9:1", "pid": 9, "title": "s", "cpu_pct": 180}
+    heavy = lambda r: r["cpu_pct"] >= 100  # noqa: E731
+    assert [r["key"] for r in wa.to_announce([row], heavy)] == ["9:1"]
+    row["cpu_pct"] = 20
+    assert wa.to_announce([row], heavy) == []
+    row["cpu_pct"] = 190
+    assert wa.to_announce([row], heavy) == []
