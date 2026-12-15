@@ -4990,7 +4990,16 @@ Two actions sit under it — ONE primary:
   an earlier trip is kept). Nothing is read and no model runs; it is where you
   pick the folder yourself (the **Folder** field, with Browse…, the suggestion
   chips and New folder, holding the last-used folder), and the only route to
-  the form for someone with no coding CLI installed.
+  the form for someone with no coding CLI installed. The form reads in the order a person
+  thinks: **what** (the Task, first), **where** (General or a project, the
+  Folder, **Works in**), **who** (the Agent, beside the Folder), then **More
+  options** — the **Model** (most sessions keep the agent's own), the
+  templates strip and its note, a name, how far it goes. **Runs on** stays
+  above it all. In a simulated preference test against the old order (Runs
+  on, templates note, Where, Folder/Agent, Model, Task, Works in),
+  non-programmers preferred it 9–0 and programmers 4–2 — the two who didn't
+  wanted the Model in view; it is one click away, and More options' summary
+  names a picked model (*model opus · …*).
 - **Start ↵** — the primary (accent, the tour's `new-start`), and what
   **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. First, with
   no model turn, it looks for **one project the sentence names**

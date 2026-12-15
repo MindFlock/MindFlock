@@ -129864,7 +129864,8 @@ function NewSessionDialog() {
 	if (baseBranch) moreBits.push("from " + baseBranch);
 	if (planFirst && planOk) moreBits.push("plan first");
 	if (launchArgs.trim()) moreBits.push("flags");
-	const moreSummary = moreBits.length ? moreBits.join(" · ") : "name, how far it goes, save as template";
+	if (profileModel) moreBits.unshift("model " + profileModel);
+	const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, how far it goes, templates";
 	const gitOn = config?.caps?.git !== false && !general;
 	const prOk = !!device || hasPrSupport(config?.caps);
 	const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
@@ -130301,17 +130302,12 @@ function NewSessionDialog() {
 							onSchedule: scheduleTpl
 						})
 					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
-							templates,
-							activeTemplate,
-							onPick: pickTpl,
-							onRun: runTpl,
-							onSchedule: scheduleTpl
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "nf-tpl-hint muted",
-							id: "new-templates-hint",
-							children: "Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule."
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskField, {
+							prompt,
+							setPrompt,
+							presetValue,
+							setPresetValue,
+							savedPresets
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhereRow, {
 							guess: placeGuess,
@@ -130373,24 +130369,6 @@ function NewSessionDialog() {
 							browserOpen,
 							device
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelRow, {
-							agentModels,
-							accountPin: !device && effectiveProfile?.model || "",
-							selectedProfile,
-							profileId,
-							profileModel,
-							setProfileModel,
-							profileModels,
-							program,
-							canonAgent
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskField, {
-							prompt,
-							setPrompt,
-							presetValue,
-							setPresetValue,
-							savedPresets
-						}),
 						gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorksIn, {
 							inPlace,
 							setInPlace,
@@ -130431,6 +130409,29 @@ function NewSessionDialog() {
 							})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "nf-advanced-body",
 								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
+										templates,
+										activeTemplate,
+										onPick: pickTpl,
+										onRun: runTpl,
+										onSchedule: scheduleTpl
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "nf-tpl-hint muted",
+										id: "new-templates-hint",
+										children: "Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule."
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelRow, {
+										agentModels,
+										accountPin: !device && effectiveProfile?.model || "",
+										selectedProfile,
+										profileId,
+										profileModel,
+										setProfileModel,
+										profileModels,
+										program,
+										canonAgent
+									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 										"Name",
 										" ",

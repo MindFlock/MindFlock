@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **"Set it up myself" asks for the task first.** The New form now reads
+  what (the Task), where (the place, the Folder, Works in), who (the Agent),
+  then More options — which now holds the Model picker and the templates
+  strip. Runs on is unchanged. The form fits without scrolling on a laptop.
 - **A busy row keeps its name: extra marks fold into "+N".** A session with
   ports, checks, a long command and a shared branch drew them all beside its
   name, cutting names like docs-refresh to "doc…". Now the name keeps its
