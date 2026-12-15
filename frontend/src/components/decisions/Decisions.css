@@ -1115,6 +1115,62 @@ p.dc-muted {
   row-gap: var(--sp-2);
 }
 
+/* The toggle and, on the first open, its hint under it (a note, not a
+   dialog: nothing waits on it). */
+.dc-mode-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dc-mode-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 280px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
+}
+
+.dc-mode-hint::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 24px;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid var(--accent);
+  border-top: 1px solid var(--accent);
+  background: var(--panel);
+  transform: rotate(45deg);
+}
+
+.dc-mode-hint-x {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.dc-mode-hint-x:hover {
+  color: var(--text);
+}
+
 /* One at a time | List (lib/deckMode): one segmented control, the picked
    half lit. */
 .dc-mode {

@@ -3,7 +3,8 @@
 The unit suites pin the route model and the driver piece by piece; nothing
 flew one end to end. These do: a real server and its driver loop, a real
 session (stub agent), the committed bundle in headless Chrome. They assert on
-what a person sees — To-do's red count, the row under "Blocking an agent",
+what a person sees — the top bar's Needs you count, the row under Decisions'
+"Needs you" group,
 the Done button — and on the route's state the API reports.
 
 The second journey is the one the 2026-11-12 stability sweep was asked for:
@@ -97,14 +98,15 @@ def _start_wait_for_me(srv, title: str, stops: int = 1) -> str:
 
 
 def _badge(page):
-    """To-do's one count while something needs you (the shared attention
+    """The top bar's Needs you count while something needs you (the shared attention
     tone, lib/stateWords NEED_YOU_COUNT_CLASS); absent at zero."""
     return page.locator("#todo-btn .tb-count-todo.mf-count-need-you")
 
 
 def _open_blocking(page):
-    """Open To-do; its Blocking an agent group holds the waiting rows
-    (TodoRow: data-attn is the session title)."""
+    """Open Decisions from the top bar's Needs you (List, the default); its
+    Needs you group holds the waiting rows (TodoRow: data-attn is the
+    session title)."""
     page.locator("#todo-btn").click()
     group = page.locator("#todo-group-blocking")
     expect(group).to_be_visible(timeout=10_000)
@@ -112,7 +114,7 @@ def _open_blocking(page):
 
 
 def _show_more(row):
-    """A To-do row shows ONE action; its ⋯ ("More actions") shows the rest
+    """A list row shows ONE action; its ⋯ ("More actions") shows the rest
     in place. Open it unless it is open already."""
     more = row.locator(".todo-more")
     if more.get_attribute("aria-expanded") != "true":
@@ -132,8 +134,8 @@ def _retries(flight: dict) -> int:
 # a route waits for me, I press Done, it lands
 # --------------------------------------------------------------------------- #
 def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
-    """A Wait for me stop holds the route and shows under Blocking an agent
-    in To-do, with the session's name; Done carries it on to the next stop, and
+    """A Wait for me stop holds the route and shows under Needs you in
+    Decisions, with the session's name; Done carries it on to the next stop, and
     after the last one the route has landed and nothing needs you."""
     title = "journey-route"
     _create_session(mf_server, title)
@@ -143,7 +145,9 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
     needs = _open_blocking(page)
-    expect(needs).to_contain_text("Need you")
+    # The group's own heading, as a person reads it (the tab above holds this
+    # group and Ready to check).
+    expect(needs.locator("#todo-group-blocking-h")).to_contain_text("Needs you")
     row = needs.locator(".todo-row[data-attn='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row).to_contain_text("Look it over")
@@ -174,7 +178,7 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
 # --------------------------------------------------------------------------- #
 def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, open_app):
     """A route waiting on me, and I close its session instead. Nothing is
-    left open, so nothing may say it needs me: To-do's red count goes, and the
+    left open, so nothing may say it needs me: the Needs you count goes, and the
     route is no longer waiting on a person who has nothing to press."""
     title = "journey-route-close"
     _create_session(mf_server, title)
@@ -205,8 +209,8 @@ def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, op
 # a stop that fails halts the route; Retry runs it again, Skip carries on
 # --------------------------------------------------------------------------- #
 def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open_app):
-    """A command that exits non-zero halts the route at that stop: To-do's
-    Blocking group lists it with Retry and Skip. Retry runs it again (and it halts again);
+    """A command that exits non-zero halts the route at that stop: Decisions'
+    Needs you group lists it with Retry and Skip. Retry runs it again (and it halts again);
     Skip moves on to the next stop, and the route still lands."""
     title = "journey-route-halt"
     _create_session(mf_server, title)

@@ -303,8 +303,8 @@ describe("the board", () => {
     ];
     const html = render();
     expect(html).toContain('id="todo-group-blocking"');
-    // Its count is the Needs you tab's (todoCalm), not repeated over the group.
-    expect(html).not.toContain("mf-count-need-you");
+    // Its count wears the attention tone, like every need-you count.
+    expect(html).toMatch(/Needs you<span class="todo-count mf-count-need-you">2<\/span>/);
     // One row component for every item: name, chip, then its own action —
     // a question in words gets Answer, the plan its Open.
     expect(html.match(/class="todo-row[ "]/g)?.length).toBe(2);

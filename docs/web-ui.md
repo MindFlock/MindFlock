@@ -5164,12 +5164,13 @@ where it lives, its name and the default mode came out of a second one
   with a Close uses — Incoming work, Settings, New, Schedule, the Shared files
   drawer, Prompts, Recently closed, Favorites, Zones, Setup, Customize, the
   sign-in and install windows, Connect GitHub; `dialogFrame.test.ts` lists
-  every `<Modal>` and which kind of head it has). Each number is said once:
-  by its tab or its group. Arrow keys, Home and End move between tabs.
+  every `<Modal>` and which kind of head it has). No head line repeats the
+  counts: the tabs and the groups carry them (the Needs you tab and its group
+  show the same number, from one list). Arrow keys, Home and End move between tabs.
 - **List mode, left: a list in groups** (a group with nothing in it is not drawn):
-  1. **Needs you** (`#todo-group-blocking`; no head of its own in Decisions —
-     the Needs you tab above it carries THE count, in the shared need-you
-     fill) — the
+  1. **Needs you** (`#todo-group-blocking`, headed like Ready to check
+     below it, since the Needs you tab holds both; its count — THE count, the
+     tab's number too — wears the shared need-you fill) — the
      Needs-you rows of the kinds an agent or a route is stopped on: *asking*,
      *approval*, *wait_for_me*, *halted*, *plan* (`lib/todoHub`
      `BLOCKING_KINDS`), in THE order (`lib/waiting`; `lib/needsYou`
@@ -6719,9 +6720,14 @@ goes back to the Terminals view; **Open session** goes to the terminal, and
 coming back (Alt+J, the button) starts on the same session's card.
 
 **The head.** **Decisions**, a **?** (`#dc-help`), the counter, **One at a
-time | List** (`#dc-mode`, the person's choice — the **List** until they pick,
-remembered in this browser as `mf_decisions_mode`; To-do's old *One thing at
-a time* carries over as the cards — `lib/deckMode`), **+ Add** (`#todo-add-door`: the Your list tab, its
+time | List** (`#dc-mode`, the person's choice, remembered in this browser as
+`mf_decisions_mode`. Until they pick it is settled once, when the app loads
+(`lib/deckMode` `settleDeckMode`, before anything sets the view): **One at a
+time** for a person who used the deck before List existed — a card dismissed
+for good, or Decisions the view the app last showed — or had To-do's *One
+thing at a time*; the **List** for everyone else. The first open shows a
+one-time note under the toggle, `#dc-mode-hint`, saying where the other way
+of looking is; ✕ or using the toggle closes it), **+ Add** (`#todo-add-door`: the Your list tab, its
 Add box focused) and **⋯** (`#dc-menu`: **New window**, **Pin your list as a
 pane**). Under it the tabs (`#dc-tabs`): **Needs you** (THE count, in the
 attention fill) · **Your list** · **Couldn't do** · **Left over** · **History**
@@ -6730,12 +6736,20 @@ attention fill) · **Your list** · **Couldn't do** · **Left over** · **Histor
 **One at a time** is the deck below. **List** is the same items on one screen
 ([Decisions' List and Your list](#decisions-list-and-your-list)).
 
-**A scope.** The store can narrow the deck to one device or repo
-(`deckScope`; `lib/waiting` `scoped`): the head then says so (*Only mac-mini —
-2 more need you elsewhere*, `#dc-scope`) with **Show all**
-(`#dc-scope-all`). A door that names something outside the scope clears it.
-No rail control sets a scope yet: the rail's old filter box is gone (the
-session finder replaced it).
+**A scope.** A rail device header's need-you count (*· 2 need you*, its own
+button `.dev-needs-btn` beside the header's fold toggle) opens Decisions with
+only that device's items (`deckScope`; `lib/waiting` `scoped`): the head says
+so (*Only mac-mini — 2 more need you elsewhere*, `#dc-scope`) with **Show
+all** (`#dc-scope-all`). Every other door opens unscoped — the top bar's
+**Needs you** always means everything — and a door that names something
+outside the scope clears it. The rail has no repo or device filter to follow
+(its old filter box is gone; the session finder jumps rather than filters),
+so the header's count is the one scope door; the store takes a repo scope
+too, for a future one.
+
+**What's new waits.** The What's new window never opens by itself over
+Decisions (as it never did over the To-do dialog): it holds back while the
+view shows and opens when you leave it.
 
 ### The deck: one card at a time
 

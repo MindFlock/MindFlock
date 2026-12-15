@@ -1014,6 +1014,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
+                    onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: "" } })}
                   />
                 )}
                 {renderRail(local.pinned)}
@@ -1054,6 +1055,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           note={note}
                           action={action}
                           onToggle={() => ui.toggleDeviceCollapsed(dkey)}
+                          onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: dkey } })}
                         />
                         {renderRail(sec.pinned)}
                         {!sec.collapsed && renderRail(sec.rest)}
@@ -1226,6 +1228,8 @@ function DeviceHeader(props: {
    * preselected, for a MindFlock too old to join. */
   action?: "add" | "connect" | null;
   onToggle(): void;
+  /** The need-you count's door: Decisions with only this device's items. */
+  onNeeds?(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
   // way back — so it asks first, on a strip under the header (the row ✕'s
@@ -1263,8 +1267,7 @@ function DeviceHeader(props: {
           aria-label={
             props.label +
             (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") +
-            (props.offline ? ", " + props.offline : "") +
-            (counts.needs ? ", " + counts.needs : "")
+            (props.offline ? ", " + props.offline : "")
           }
           onClick={props.onToggle}
         >
@@ -1287,14 +1290,26 @@ function DeviceHeader(props: {
             ) : (
               <span className="dev-count">{counts.total}</span>
             )}
-            {counts.needs && (
-              <>
-                <span className="dev-sep">·</span>
-                <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>
-              </>
-            )}
+            {counts.needs && <span className="dev-sep">·</span>}
           </span>
         </button>
+        {counts.needs && !props.onNeeds && <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>}
+        {counts.needs && props.onNeeds && (
+          // Its own button (not the fold toggle's): Decisions with only this
+          // device's items, the scope said on screen with a Show all.
+          <button
+            type="button"
+            className={"dev-needs dev-needs-btn " + NEED_YOU_COUNT_CLASS}
+            title={"Open Decisions with only " + props.label + "'s — " + counts.needs}
+            aria-label={counts.needs + " on " + props.label + ": open them in Decisions"}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onNeeds?.();
+            }}
+          >
+            {counts.needs}
+          </button>
+        )}
         {hasMenu && (
           <button
             type="button"

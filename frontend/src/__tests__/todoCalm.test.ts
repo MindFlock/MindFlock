@@ -136,13 +136,13 @@ describe("the list", () => {
     expect(html).toContain("Which branch?");
   });
 
-  it("the count is said once — on the Needs you tab, in the need-you fill — not again over the group", () => {
+  it("the group is headed like Ready to check, its count THE count in the need-you fill; no head line repeats it", () => {
     rows = [row("asking", "fix-login")];
+    expect(render()).toMatch(/<h3 class="todo-group-head mf-section-label" id="todo-group-blocking-h">Needs you<span class="todo-count mf-count-need-you">1<\/span><\/h3>/);
+    expect(render()).not.toContain("todo-tally");
     const view = renderView();
     expect(view).toMatch(/>Needs you<span class="dlg-tab-count tone-attention mf-count-need-you">1<\/span>/);
-    expect(view.match(/mf-count-need-you">1</g)?.length).toBe(1);
-    expect(render()).toContain('<section class="todo-group todo-blocking" id="todo-group-blocking" aria-label="Needs you">');
-    expect(render()).not.toContain("todo-tally");
+    expect(view).not.toContain('class="dc-count"');
   });
 
   it("hands the embedded list the calm flag", () => {
@@ -193,9 +193,8 @@ describe("Decisions' head: one place, every capability", () => {
     expect(html).toContain('data-layout="list"');
     expect(html.indexOf('data-needs="fix-login"')).toBeLessThan(html.indexOf('data-needs="docs"'));
     expect(html).toContain("Which branch?");
-    // Each number once: the tab says 2, no head line or group head repeats it.
+    // No head line repeating the tab's count ("2 need you · …").
     expect(html).not.toContain("2 need you");
-    expect(html).not.toContain('id="todo-group-blocking-h"');
   });
 
   it("+ Add opens your list's tab and focuses its Add box; the ⋯ closes on a press elsewhere", () => {

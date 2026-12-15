@@ -28947,6 +28947,77 @@ function installVerifyRedirect() {
 	});
 }
 //#endregion
+//#region src/lib/deckMode.ts
+var DECK_MODE_KEY = "mf_decisions_mode";
+var OLD_TODO_LAYOUT_KEY = "mf_todo_layout";
+var DEFAULT_DECK_MODE = "list";
+function deckMode(kv = safeStorage$1()) {
+	try {
+		const v = kv?.getItem(DECK_MODE_KEY);
+		if (v === "cards" || v === "list") return v;
+		if (kv?.getItem(OLD_TODO_LAYOUT_KEY) === "focus") return "cards";
+		return DEFAULT_DECK_MODE;
+	} catch {
+		return DEFAULT_DECK_MODE;
+	}
+}
+var DECK_HISTORY_KEYS = {
+	dismissed: "mf.decisions.dismissed",
+	view: "mf_view"
+};
+function settleDeckMode(kv = safeStorage$1()) {
+	try {
+		if (!kv) return null;
+		const had = kv.getItem(DECK_MODE_KEY);
+		if (had === "cards" || had === "list") return had;
+		const mode = kv.getItem(OLD_TODO_LAYOUT_KEY) === "focus" || kv.getItem(DECK_HISTORY_KEYS.dismissed) !== null || kv.getItem(DECK_HISTORY_KEYS.view) === "decisions" ? "cards" : DEFAULT_DECK_MODE;
+		kv.setItem(DECK_MODE_KEY, mode);
+		kv.removeItem(OLD_TODO_LAYOUT_KEY);
+		return mode;
+	} catch {
+		return null;
+	}
+}
+var MODE_HINT_KEY = "mf_decisions_mode_hint";
+function modeHintSeen(kv = safeStorage$1()) {
+	try {
+		return !kv || kv.getItem(MODE_HINT_KEY) !== null;
+	} catch {
+		return true;
+	}
+}
+function markModeHintSeen(kv = safeStorage$1()) {
+	try {
+		kv?.setItem(MODE_HINT_KEY, "1");
+	} catch {}
+}
+function modeHintWords(mode) {
+	return mode === "list" ? "Everything waiting on you, in one list. Prefer one card at a time? Switch here." : "One card at a time, as before. To see everything at once, switch to List here.";
+}
+function setDeckMode(v, kv = safeStorage$1()) {
+	try {
+		kv?.setItem(DECK_MODE_KEY, v);
+		kv?.removeItem(OLD_TODO_LAYOUT_KEY);
+	} catch {}
+}
+function safeStorage$1() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+var DECK_MODE_WORDS = {
+	cards: {
+		label: "One at a time",
+		title: "One card at a time: approve, reject, steer or later (→ ← ↑ ↓) — the session you were on first"
+	},
+	list: {
+		label: "List",
+		title: "Everything waiting on one screen, most urgent first: one button a row, the picked one whole on the right"
+	}
+};
+//#endregion
 //#region src/state/store.ts
 var TAB_TARGET = {
 	todo: "todo:list",
@@ -29015,6 +29086,7 @@ function setSessionSelector(fn) {
 }
 var _threadSeq = 0;
 var _focusSeq = 0;
+settleDeckMode();
 var useUi = create((set, get) => ({
 	focused: null,
 	prevFocused: null,
@@ -29176,7 +29248,7 @@ var useUi = create((set, get) => ({
 		}
 		set({
 			deckStart,
-			...opts.scope !== void 0 ? { deckScope: opts.scope } : {}
+			deckScope: opts.scope ?? null
 		});
 		if (get().openDialog) get().closeDialog();
 		if (!isPopoutWindow()) get().setView("decisions");
@@ -42257,20 +42329,20 @@ function placeTitle(t, keys = "") {
 }
 var TODO_PANE_KEY = "todo:list";
 var TODO_PINNED_KEY = "mf_todo_pinned";
-function todoPinned(kv = safeStorage$1()) {
+function todoPinned(kv = safeStorage()) {
 	try {
 		return kv?.getItem(TODO_PINNED_KEY) === "1";
 	} catch {
 		return false;
 	}
 }
-function setTodoPinned(on, kv = safeStorage$1()) {
+function setTodoPinned(on, kv = safeStorage()) {
 	try {
 		if (on) kv?.setItem(TODO_PINNED_KEY, "1");
 		else kv?.removeItem(TODO_PINNED_KEY);
 	} catch {}
 }
-function safeStorage$1() {
+function safeStorage() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -55922,6 +55994,7 @@ function useAutoWhatsNew() {
 	const welcomeSeen = useUi((s) => s.welcomeTourSeen);
 	const touring = useUi((s) => s.tourOpen || !!s.coachTour);
 	const dialog = useUi((s) => s.openDialog);
+	const deciding = useUi((s) => s.view === "decisions");
 	const onboarded = welcomeSeen || config?.onboarded === true;
 	const running = isReleaseVersion(rawVersion) ? rawVersion.trim() : "";
 	const [pulled, setPulled] = (0, import_react.useState)(false);
@@ -55990,7 +56063,7 @@ function useAutoWhatsNew() {
 			whatsNew: "due",
 			askOpen: dialog === "ask",
 			askWaiting: false,
-			otherOpen: touring || !!dialog && dialog !== "ask",
+			otherOpen: touring || deciding || !!dialog && dialog !== "ask",
 			sinceLoadMs: 0
 		}) !== "whats-new") return;
 		st.open(pending);
@@ -55999,6 +56072,7 @@ function useAutoWhatsNew() {
 	}, [
 		pending,
 		touring,
+		deciding,
 		dialog
 	]);
 }
@@ -82804,7 +82878,11 @@ function Sidebar({ onOpenChat }) {
 								collapsed: local.collapsed,
 								title: "This device" + (devices?.self?.host ? " — " + devices.self.host : ""),
 								showForget: false,
-								onToggle: () => ui.toggleDeviceCollapsed("__self")
+								onToggle: () => ui.toggleDeviceCollapsed("__self"),
+								onNeeds: () => useUi.getState().openDecisions({
+									target: "",
+									scope: { device: "" }
+								})
 							}),
 							renderRail(local.pinned),
 							!local.collapsed && renderLocal(),
@@ -82829,7 +82907,11 @@ function Sidebar({ onOpenChat }) {
 										showForget: canDisconnect(dev),
 										note,
 										action,
-										onToggle: () => ui.toggleDeviceCollapsed(dkey)
+										onToggle: () => ui.toggleDeviceCollapsed(dkey),
+										onNeeds: () => useUi.getState().openDecisions({
+											target: "",
+											scope: { device: dkey }
+										})
 									}),
 									renderRail(sec.pinned),
 									!sec.collapsed && renderRail(sec.rest),
@@ -82983,65 +83065,80 @@ function DeviceHeader(props) {
 			className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : ""),
 			title: props.title,
 			"data-device": props.devKey,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "dev-toggle",
-				"aria-expanded": !props.collapsed,
-				"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : "") + (counts.needs ? ", " + counts.needs : ""),
-				onClick: props.onToggle,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-caret",
-						"aria-hidden": "true",
-						children: props.collapsed ? "▸" : "▾"
-					}),
-					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
-						"aria-hidden": "true"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-name",
-						children: props.label
-					}),
-					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-peer",
-						title: `Shared by ${props.peer} over a peer link`,
-						"aria-hidden": "true",
-						children: "⇄"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dev-counts",
-						"aria-hidden": "true",
-						children: [props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-count off",
-							children: props.offline
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-count",
-							children: counts.total
-						}), counts.needs && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-sep",
-							children: "·"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-needs " + NEED_YOU_COUNT_CLASS,
-							children: counts.needs
-						})] })]
-					})
-				]
-			}), hasMenu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "dev-more" + (menu ? " open" : "") + (props.action ? " has-action" : ""),
-				title: props.note ? props.note + " — more" : "More for " + props.label,
-				"aria-label": "More for " + props.label,
-				"aria-haspopup": "menu",
-				"aria-expanded": menu,
-				"aria-controls": menu ? menuId : void 0,
-				onClick: (e) => {
-					e.stopPropagation();
-					setMenu(!menu);
-					setArmed(false);
-				},
-				children: "⋯"
-			})]
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "dev-toggle",
+					"aria-expanded": !props.collapsed,
+					"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
+					onClick: props.onToggle,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-caret",
+							"aria-hidden": "true",
+							children: props.collapsed ? "▸" : "▾"
+						}),
+						props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
+							"aria-hidden": "true"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-name",
+							children: props.label
+						}),
+						props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-peer",
+							title: `Shared by ${props.peer} over a peer link`,
+							"aria-hidden": "true",
+							children: "⇄"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dev-counts",
+							"aria-hidden": "true",
+							children: [props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dev-count off",
+								children: props.offline
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dev-count",
+								children: counts.total
+							}), counts.needs && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dev-sep",
+								children: "·"
+							})]
+						})
+					]
+				}),
+				counts.needs && !props.onNeeds && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-needs " + NEED_YOU_COUNT_CLASS,
+					children: counts.needs
+				}),
+				counts.needs && props.onNeeds && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "dev-needs dev-needs-btn " + NEED_YOU_COUNT_CLASS,
+					title: "Open Decisions with only " + props.label + "'s — " + counts.needs,
+					"aria-label": counts.needs + " on " + props.label + ": open them in Decisions",
+					onClick: (e) => {
+						e.stopPropagation();
+						props.onNeeds?.();
+					},
+					children: counts.needs
+				}),
+				hasMenu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "dev-more" + (menu ? " open" : "") + (props.action ? " has-action" : ""),
+					title: props.note ? props.note + " — more" : "More for " + props.label,
+					"aria-label": "More for " + props.label,
+					"aria-haspopup": "menu",
+					"aria-expanded": menu,
+					"aria-controls": menu ? menuId : void 0,
+					onClick: (e) => {
+						e.stopPropagation();
+						setMenu(!menu);
+						setArmed(false);
+					},
+					children: "⋯"
+				})
+			]
 		}),
 		menu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 			className: "device-menu",
@@ -175175,11 +175272,18 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 			className: "todo-list",
 			"aria-label": parts.needs ? "What waits on you" : YOUR_LIST,
 			children: [
-				parts.needs && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+				parts.needs && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "todo-group todo-blocking",
 					id: "todo-group-blocking",
-					"aria-label": "Needs you",
-					children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
+					"aria-labelledby": "todo-group-blocking-h",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						className: "todo-group-head mf-section-label",
+						id: "todo-group-blocking-h",
+						children: ["Needs you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count " + NEED_YOU_COUNT_CLASS,
+							children: list.count
+						})]
+					}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
 						it: r,
 						selected: shown?.group === "blocking" && shown.key === r.key,
 						flashing: flash === r.key,
@@ -175188,7 +175292,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 							key: r.key
 						}),
 						leave
-					}, r.key))
+					}, r.key))]
 				}),
 				parts.check && cards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "todo-group",
@@ -175328,44 +175432,6 @@ function AddDoor({ onAdd, id = "todo-add-door" }) {
 		children: "+ Add"
 	});
 }
-//#endregion
-//#region src/lib/deckMode.ts
-var DECK_MODE_KEY = "mf_decisions_mode";
-var OLD_TODO_LAYOUT_KEY = "mf_todo_layout";
-var DEFAULT_DECK_MODE = "list";
-function deckMode(kv = safeStorage()) {
-	try {
-		const v = kv?.getItem(DECK_MODE_KEY);
-		if (v === "cards" || v === "list") return v;
-		if (kv?.getItem(OLD_TODO_LAYOUT_KEY) === "focus") return "cards";
-		return DEFAULT_DECK_MODE;
-	} catch {
-		return DEFAULT_DECK_MODE;
-	}
-}
-function setDeckMode(v, kv = safeStorage()) {
-	try {
-		kv?.setItem(DECK_MODE_KEY, v);
-		kv?.removeItem(OLD_TODO_LAYOUT_KEY);
-	} catch {}
-}
-function safeStorage() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-var DECK_MODE_WORDS = {
-	cards: {
-		label: "One at a time",
-		title: "One card at a time: approve, reject, steer or later (→ ← ↑ ↓) — the session you were on first"
-	},
-	list: {
-		label: "List",
-		title: "Everything waiting on one screen, most urgent first: one button a row, the picked one whole on the right"
-	}
-};
 //#endregion
 //#region src/components/decisions/DecisionsView.tsx
 var UNDO_MS = 4e3;
@@ -175872,9 +175938,14 @@ function openTab(tab) {
 function DecisionsView({ windowed = false }) {
 	const narrow = useUi((s) => s.narrow);
 	const [mode, setModeState] = (0, import_react.useState)(() => deckMode());
+	const [hint, setHint] = (0, import_react.useState)(() => !windowed && !modeHintSeen());
+	(0, import_react.useEffect)(() => {
+		if (hint) markModeHintSeen();
+	}, [hint]);
 	const chooseMode = (m) => {
 		setDeckMode(m);
 		setModeState(m);
+		setHint(false);
 	};
 	const deckStart = useUi((s) => s.deckStart);
 	const scope = useUi((s) => s.deckScope);
@@ -175929,20 +176000,35 @@ function DecisionsView({ windowed = false }) {
 		setTab("todo");
 		focusAddBox("#decisions-view");
 	};
-	const modeToggle = tab === WAITING_TAB && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "dc-mode",
-		role: "group",
-		"aria-label": "Show",
-		id: "dc-mode",
-		children: ["cards", "list"].map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			id: "dc-mode-" + m,
-			className: "dc-mode-btn" + (mode === m ? " active" : ""),
-			"aria-pressed": mode === m,
-			title: DECK_MODE_WORDS[m].title,
-			onClick: () => chooseMode(m),
-			children: DECK_MODE_WORDS[m].label
-		}, m))
+	const modeToggle = tab === WAITING_TAB && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "dc-mode-wrap",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "dc-mode",
+			role: "group",
+			"aria-label": "Show",
+			id: "dc-mode",
+			children: ["cards", "list"].map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "dc-mode-" + m,
+				className: "dc-mode-btn" + (mode === m ? " active" : ""),
+				"aria-pressed": mode === m,
+				title: DECK_MODE_WORDS[m].title,
+				onClick: () => chooseMode(m),
+				children: DECK_MODE_WORDS[m].label
+			}, m))
+		}), hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "dc-mode-hint",
+			id: "dc-mode-hint",
+			role: "note",
+			children: [modeHintWords(mode), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "dc-mode-hint-x",
+				"aria-label": "Dismiss",
+				title: "Got it",
+				onClick: () => setHint(false),
+				children: "×"
+			})]
+		})]
 	});
 	const menu = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 		className: "todo-menu dc-menu",

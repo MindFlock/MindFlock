@@ -63,7 +63,7 @@ import { openSession } from "../outbox/WaitingRow";
 import { DialogHead, DialogTabs } from "../Modal";
 import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, TodoBoard, useListTabs, type TodoView } from "../todo/TodoDialog";
-import { deckMode, setDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
+import { deckMode, markModeHintSeen, modeHintSeen, modeHintWords, setDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { pinTodoAsPane } from "../../lib/todoHub";
 import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
@@ -585,9 +585,16 @@ function openTab(tab: TodoView | undefined): DeckTab {
 export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const narrow = useUi((s) => s.narrow);
   const [mode, setModeState] = useState<DeckMode>(() => deckMode());
+  // The first open says where the other way of looking is — once per
+  // browser (seen as soon as it shows), gone on ✕ or on using the toggle.
+  const [hint, setHint] = useState(() => !windowed && !modeHintSeen());
+  useEffect(() => {
+    if (hint) markModeHintSeen();
+  }, [hint]);
   const chooseMode = (m: DeckMode) => {
     setDeckMode(m);
     setModeState(m);
+    setHint(false);
   };
   const deckStart = useUi((s) => s.deckStart);
   const scope = useUi((s) => s.deckScope);
@@ -643,6 +650,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     focusAddBox("#decisions-view");
   };
   const modeToggle = tab === WAITING_TAB && (
+    <span className="dc-mode-wrap">
     <span className="dc-mode" role="group" aria-label="Show" id="dc-mode">
       {(["cards", "list"] as const).map((m) => (
         <button
@@ -657,6 +665,15 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
           {DECK_MODE_WORDS[m].label}
         </button>
       ))}
+    </span>
+      {hint && (
+        <span className="dc-mode-hint" id="dc-mode-hint" role="note">
+          {modeHintWords(mode)}
+          <button type="button" className="dc-mode-hint-x" aria-label="Dismiss" title="Got it" onClick={() => setHint(false)}>
+            ×
+          </button>
+        </span>
+      )}
     </span>
   );
   const menu = (

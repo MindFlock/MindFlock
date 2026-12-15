@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dialog, Instance, OutboxWaiting } from "../api/types";
 import type { ReviewCard } from "../components/todo/review/types";
 import type { NeedsYouRow } from "../lib/needsYou";
+import { code, squash } from "./sourceText";
 
 vi.mock("../api/client", async (orig) => ({ ...((await orig()) as object), api: vi.fn(() => Promise.resolve({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -32,7 +33,7 @@ const { placePill, todoTally, waitingLine } = await import("../lib/todoHub");
 const { useUi, tabForTarget } = await import("../state/store");
 const { setView } = await import("../lib/viewMode");
 const { TodoBoard, pickForTarget } = await import("../components/todo/TodoDialog");
-const { deckMode, setDeckMode } = await import("../lib/deckMode");
+const { deckMode, setDeckMode, settleDeckMode, modeHintSeen, markModeHintSeen, modeHintWords } = await import("../lib/deckMode");
 
 const NOW = 1_797_000_000;
 
@@ -241,8 +242,7 @@ describe("the context start", () => {
     );
     expect(html).toMatch(/aria-current="true" data-needs="step"/);
     expect(html).toMatch(/<span class="todo-focus-label">Needs you<\/span><span class="muted">3 of 6 that need you<\/span>/);
-    // The 6 is the tab's (todoCalm); the board says "of 6" and no second count.
-    expect(html).not.toContain("mf-count-need-you");
+    expect(html).toMatch(/Needs you<span class="todo-count mf-count-need-you">6<\/span>/);
   });
 });
 
@@ -257,6 +257,26 @@ describe("a scope (a rail device header's count)", () => {
     expect(scopeWords({ device: "mini" })).toBe("Only mini");
     expect(scopeWords({ device: "" })).toBe("Only this device");
     expect(scoped(list, null, src.instances)).toBe(list);
+  });
+
+  it("the door: a device header's need-you count opens Decisions with only that device's; every other door shows all", () => {
+    useUi.getState().openDecisions({ target: "", scope: { device: "mini" } });
+    expect(useUi.getState().view).toBe("decisions");
+    expect(useUi.getState().deckScope).toEqual({ device: "mini" });
+    // The top bar's Needs you (openWaiting), Alt+J, a bell row: everything.
+    useUi.getState().openDecisions({ target: "halt" });
+    expect(useUi.getState().deckScope).toBeNull();
+    useUi.getState().openDecisions({ target: "", scope: { device: "" } });
+    expect(useUi.getState().deckScope).toEqual({ device: "" });
+    setView("grid");
+    setView("decisions");
+    expect(useUi.getState().deckScope).toBeNull();
+    // The header's pill is its own button (not the fold toggle) wired to it,
+    // for this device and every other one.
+    const rail = squash(code("components/sidebar/Sidebar.tsx"));
+    expect(rail).toContain('className={"dev-needs dev-needs-btn " + NEED_YOU_COUNT_CLASS}');
+    expect(rail).toContain('onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: "" } })}');
+    expect(rail).toContain('onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: dkey } })}');
   });
 });
 
@@ -273,5 +293,45 @@ describe("one at a time or the list (lib/deckMode)", () => {
     expect(deckMode(store)).toBe("cards");
     setDeckMode("list", store);
     expect(kv.has("mf_todo_layout")).toBe(false);
+  });
+
+  it("settled once at boot: the deck's users keep the cards, everyone else starts on the List, a choice made stays", () => {
+    const kv = new Map<string, string>();
+    const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v), removeItem: (k: string) => void kv.delete(k) };
+    // Nothing used before: the List, and stored — so opening Decisions on it
+    // (which writes mf_view) never flips the next load to the cards.
+    expect(settleDeckMode(store)).toBe("list");
+    kv.set("mf_view", "decisions");
+    expect(settleDeckMode(store)).toBe("list");
+    expect(deckMode(store)).toBe("list");
+    // Left the app on the deck before List existed: the cards.
+    kv.clear();
+    kv.set("mf_view", "decisions");
+    expect(settleDeckMode(store)).toBe("cards");
+    expect(deckMode(store)).toBe("cards");
+    // Dismissed a card for good: the cards.
+    kv.clear();
+    kv.set("mf.decisions.dismissed", "[]");
+    expect(settleDeckMode(store)).toBe("cards");
+    // A choice made is never overridden.
+    kv.clear();
+    kv.set("mf.decisions.dismissed", "[]");
+    kv.set("mf_decisions_mode", "list");
+    expect(settleDeckMode(store)).toBe("list");
+    // The store settles it when it loads, before any view is set.
+    expect(code("state/store.ts").indexOf("settleDeckMode();")).toBeLessThan(code("state/store.ts").indexOf("export const useUi = create"));
+  });
+
+  it("the first open shows a one-time hint at the toggle, in words for the mode it opened in", () => {
+    const kv = new Map<string, string>();
+    const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v) };
+    expect(modeHintSeen(store)).toBe(false);
+    markModeHintSeen(store);
+    expect(modeHintSeen(store)).toBe(true);
+    expect(modeHintWords("list")).toContain("Prefer one card at a time? Switch here.");
+    expect(modeHintWords("cards")).toContain("switch to List here");
+    const view = squash(code("components/decisions/DecisionsView.tsx"));
+    expect(view).toContain("const [hint, setHint] = useState(() => !windowed && !modeHintSeen());");
+    expect(view).toContain('<span className="dc-mode-hint" id="dc-mode-hint" role="note">');
   });
 });

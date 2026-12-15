@@ -552,8 +552,11 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const lap = two.indexOf('<span class="dev-name">laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
-    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><span class="dev-needs mf-count-need-you">1 needs you<\/span>/);
-    expect(two).toContain('aria-label="laptop, 2 sessions, 1 needs you"');
+    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><\/span><\/button>/);
+    expect(two).toContain('aria-label="laptop, 2 sessions"');
+    // The need-you count is its own button: a door to Decisions, only this
+    // device's (waitingUnity "the door").
+    expect(two.slice(lap)).toMatch(/<button type="button" class="dev-needs dev-needs-btn mf-count-need-you" title="Open Decisions with only laptop&#x27;s — 1 needs you" aria-label="1 needs you on laptop: open them in Decisions">1 needs you<\/button>/);
     expect(two.slice(self, lap)).not.toContain("dev-needs");
   });
 

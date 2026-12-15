@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { NeedsYouRow } from "../../lib/needsYou";
+import { NEED_YOU_COUNT_CLASS } from "../../lib/stateWords";
 import { todoTally, YOUR_LIST } from "../../lib/todoHub";
 import { useTodoBadge } from "./useTodoBadge";
 import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
@@ -180,9 +181,13 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
     <div className="todo-body" data-layout="list">
       <div className="todo-list" aria-label={parts.needs ? "What waits on you" : YOUR_LIST}>
         {parts.needs && rows.length > 0 && (
-          // No head of its own: it sits under Decisions' Needs you tab, which
-          // carries THE count (each number said once).
-          <section className="todo-group todo-blocking" id="todo-group-blocking" aria-label="Needs you">
+          // Headed like Ready to check under it: the tab above holds both
+          // groups, so each says what it is (its count is THE count).
+          <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
+            <h3 className="todo-group-head mf-section-label" id="todo-group-blocking-h">
+              Needs you
+              <span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>
+            </h3>
             {rows.map((r) => (
               <TodoRow
                 key={r.key}

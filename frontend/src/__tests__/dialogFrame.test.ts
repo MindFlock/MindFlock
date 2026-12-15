@@ -258,7 +258,8 @@ describe("the shared words and count fill (lib/stateWords)", () => {
     expect(code("components/decisions/DecisionsView.tsx")).toContain(
       '{ key: WAITING_TAB, label: "Needs you", count: list.count, tone: "attention", id: "dc-tab-waiting",'
     );
-    expect(code("components/todo/TodoDialog.tsx")).not.toContain("todo-group-blocking-h");
+    // The group under it is headed with the same number (lib/waiting's count).
+    expect(code("components/todo/TodoDialog.tsx")).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>');
     expect(code("lib/waiting.ts")).toContain("count: needsYouCount(");
     expect(code("components/todo/TodoDialog.css")).toContain(".todo-count.mf-count-need-you {");
     expect(code("components/Modal.tsx")).toContain('t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS');

@@ -8,7 +8,8 @@
  *          ⋯); the picked item whole on the right (To-do's old list)
  *
  * To-do's old "One thing at a time" setting (`mf_todo_layout = focus`) was the
- * same wish as the cards: a browser that had it starts on the cards. */
+ * same wish as the cards: a browser that had it starts on the cards. So does
+ * one that used the deck before it had a List (settleDeckMode, once, at boot). */
 
 export type DeckMode = "cards" | "list";
 export const DECK_MODE_KEY = "mf_decisions_mode";
@@ -28,6 +29,58 @@ export function deckMode(kv: Pick<Storage, "getItem"> | null = safeStorage()): D
   } catch {
     return DEFAULT_DECK_MODE;
   }
+}
+
+/** Traces the deck (cards only, before List existed) left in this browser: a
+ * card dismissed for good, or Decisions as the view the app last showed. */
+export const DECK_HISTORY_KEYS = { dismissed: "mf.decisions.dismissed", view: "mf_view" } as const;
+
+/** Once per browser, at boot (before anything sets the view this load):
+ * with no choice stored, store one — the cards for a person who used the deck
+ * or To-do's one-at-a-time, else the List. Read later, "Decisions is my view"
+ * says nothing: everyone opening it on List writes that too. */
+export function settleDeckMode(kv: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = safeStorage()): DeckMode | null {
+  try {
+    if (!kv) return null;
+    const had = kv.getItem(DECK_MODE_KEY);
+    if (had === "cards" || had === "list") return had;
+    const used =
+      kv.getItem(OLD_TODO_LAYOUT_KEY) === "focus" ||
+      kv.getItem(DECK_HISTORY_KEYS.dismissed) !== null ||
+      kv.getItem(DECK_HISTORY_KEYS.view) === "decisions";
+    const mode: DeckMode = used ? "cards" : DEFAULT_DECK_MODE;
+    kv.setItem(DECK_MODE_KEY, mode);
+    kv.removeItem(OLD_TODO_LAYOUT_KEY);
+    return mode;
+  } catch {
+    return null;
+  }
+}
+
+/** The one-time hint at the mode toggle (first open of Decisions). */
+export const MODE_HINT_KEY = "mf_decisions_mode_hint";
+
+export function modeHintSeen(kv: Pick<Storage, "getItem"> | null = safeStorage()): boolean {
+  try {
+    return !kv || kv.getItem(MODE_HINT_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
+export function markModeHintSeen(kv: Pick<Storage, "setItem"> | null = safeStorage()): void {
+  try {
+    kv?.setItem(MODE_HINT_KEY, "1");
+  } catch {
+    /* storage unavailable: it shows again next load */
+  }
+}
+
+/** The hint's words, by the mode Decisions opened in. */
+export function modeHintWords(mode: DeckMode): string {
+  return mode === "list"
+    ? "Everything waiting on you, in one list. Prefer one card at a time? Switch here."
+    : "One card at a time, as before. To see everything at once, switch to List here.";
 }
 
 export function setDeckMode(v: DeckMode, kv: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()): void {

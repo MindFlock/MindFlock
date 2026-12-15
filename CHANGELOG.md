@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **List** shows everything on one screen and is the default; **One at a
   time** shows the cards and is one click away, remembered. Your own to-dos and
   notes, **Couldn't do**, **Left over** and **History** are Decisions' tabs.
+  A device header's need-you count on the rail opens Decisions with only
+  that device's, said on screen with **Show all**. A person who used the deck
+  before keeps **One at a time**; the first open points at the toggle once.
   **Your list** sits on the top bar too (Alt+T, no count). Nothing was taken
   away: + Add, every row action, New window and Pin your list as a pane are
   in Decisions' head, and the old doors (Alt+T, the palette, voice *open
