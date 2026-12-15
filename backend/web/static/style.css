@@ -7125,10 +7125,8 @@ a.conn-docs {
 
 .fl-palette-head {
   grid-column: 1 / -1;
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -7496,39 +7494,275 @@ a.conn-docs {
 .fl-fld-error {
   color: var(--red);
 }
-/* "Takes off…" (TakeoffDialog.tsx): the trigger's form inside the app's Modal.
-   The fields' own look (.fl-form) is StopParts.css's; the schedule row is TemplateEditor's. */
+/* "When <route> starts" (TakeoffDialog.tsx): a head, rows that scroll, and a
+   footer that stays in view. The fields' own look (.fl-form) is
+   FlywayCanvas.css's; the schedule row is TemplateEditor's (ScheduleDialog.css). */
 
 /* Its own card: the Modal is only the fixed backdrop (NewSessionDialog.css
    .modal), so without these the form floated bare over the Sky. Portaled to
    <body> (`portal`), so no transformed sky/shelf ancestor captures it. */
 .fl-takeoff {
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
   box-sizing: border-box;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 22px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.fl-takeoff-head {
+  padding: var(--sp-6) var(--sp-7) var(--sp-4);
+  border-bottom: 1px solid var(--border);
 }
 
 .fl-takeoff h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
 }
 
 .fl-takeoff-lede {
-  margin: -4px 0 10px;
-  font-size: 12.5px;
+  margin: 0;
+  font-size: var(--fs-md);
 }
 
-.fl-takeoff .fl-trigger {
-  border: 0;
-  padding: 0;
-  background: none;
+/* The rows scroll between the head and the footer. A single column, not
+   .fl-form's auto-fill grid. */
+.fl-takeoff-body.fl-form {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-5) var(--sp-7);
+}
+
+.fl-takeoff-foot.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-5) var(--sp-7);
+  border-top: 1px solid var(--border);
+}
+
+.fl-takeoff-foot .fl-error {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+
+/* Left-aligned labelled rows: the label in a column of its own, the control
+   and its one-line hint beside it. */
+.fl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.fl-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  column-gap: var(--sp-6);
+  align-items: start;
+}
+
+.fl-row-label {
+  padding-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.fl-row-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-row-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.fl-row-ctl > .fl-toggle,
+.fl-row-ctl > .fl-seg-host {
+  align-self: flex-start;
+}
+
+.fl-row-ctl > .fl-seg-host .rt-seg {
+  flex-wrap: wrap;
+}
+
+.fl-event-kinds {
+  padding-top: var(--sp-1);
+}
+
+@media (max-width: 560px) {
+  .fl-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+
+  .fl-row-label {
+    padding-top: 0;
+  }
+}
+
+/* A repository / watched-repository path: the box takes the form's input look
+   beside its Browse… button, one height. */
+.fl-path > input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  font-size: var(--fs-md);
+  font-family: inherit;
+  outline: none;
+}
+
+.fl-path > input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+.fl-path > input::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
+.fl-path > .path-field-browse {
+  min-height: 34px;
+  border-radius: var(--radius-control);
+  font-size: var(--fs-sm);
+}
+
+/* The schedule editor inside a row: no checkbox to hang from, so no indent. */
+.fl-takeoff .fl-schedule-when,
+.fl-takeoff .fl-extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-takeoff .fl-schedule-when .tpl-schedule-when,
+.fl-takeoff .fl-schedule-when .tpl-cron-preview {
+  padding-left: 0;
+}
+
+.fl-takeoff .fl-extras {
+  gap: var(--sp-5);
+}
+
+/* The agent: Default + a few + More…; More… opens a search under them. */
+.fl-agent-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.fl-agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.fl-agent-row > .fl-chiprow {
+  display: contents;
+}
+
+.fl-agent-more.fl-pick {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.fl-agent-more.fl-pick:hover {
+  color: var(--text);
+}
+
+.fl-agent-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2, var(--bg));
+}
+
+.fl-agent-all {
+  max-height: 148px;
+  overflow: auto;
+}
+
+/* More options: folded, with what is on beside its name when closed. */
+.fl-more {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-5);
+}
+
+.fl-more-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--muted);
+}
+
+.fl-more-sum::-webkit-details-marker {
+  display: none;
+}
+
+.fl-more-sum::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.fl-more[open] > .fl-more-sum::before {
+  transform: rotate(90deg);
+}
+
+.fl-more-sum:hover {
+  color: var(--text);
+}
+
+.fl-more-sum:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.fl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.fl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding-top: var(--sp-5);
 }
 
 /* The hook trigger's address: the read-only field takes the row, Copy beside it. */
@@ -7552,16 +7786,6 @@ a.conn-docs {
 
 .fl-hook-pending {
   font-style: italic;
-}
-
-/* The Schedule branch is THE schedule editor (TemplateEditor's ScheduleWhen,
-   the one Schedule's cards show): its row, the next-runs line and the note
-   stacked under the field caption. */
-.fl-takeoff .fl-schedule-when {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
 }
 /* All blocks (StopCatalog.tsx): the catalog's body — Blocks and Multi-step,
    each a grid of cards — in the app's Modal (a dialog-sized card, not the
@@ -7635,10 +7859,8 @@ a.conn-docs {
   margin: 0;
   padding: 0 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
 }
 
 /* Round 15: the kinds grouped by family — a grid per family under a thin
@@ -7905,7 +8127,7 @@ a.conn-docs {
 }
 
 .sky-catalog-list.compact.grouped .sky-catalog-label {
-  font-size: 10px;
+  font-size: var(--fs-xs);
 }
 
 .sky-catalog-list.compact .sky-catalog-card {
@@ -8105,10 +8327,8 @@ a.conn-docs {
   flex: none;
   padding-right: 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -10129,6 +10349,15 @@ a.conn-docs {
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
+}
+
+/* "What it did" (useSessionLine's history) in the stop's dialog: a section
+   label in sentence case, like every other (Flights.css's .fl-group-head is
+   the Overview drawer's uppercase group head). */
+#stop-dialog .fl-group-head {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
 }
 /* One session's line in the Sky (SkyLine.tsx). The host places it (absolute,
    at its layout's x/y); the line sizes itself to its diagram and reports
@@ -41742,37 +41971,6 @@ button.ct-chip:hover {
   font-size: 12px;
 }
 
-/* A schedule's optional check command and spread, under its "when". */
-.tpl-sched-extras {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 6px;
-}
-
-.tpl-sched-extras .tpl-precheck {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 25px;
-  font-size: 12px;
-}
-
-.tpl-sched-extras #tpl-precheck {
-  flex: 1;
-  min-width: 0;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-
-.tpl-sched-extras .tpl-spread {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 25px;
-  font-size: 12px;
-}
-
 /* Footer: a refusal on the left (as in New's actions row), Cancel / Save on
    the right, one height. */
 .tpl-row-actions {
@@ -43821,11 +44019,10 @@ button.ct-chip:hover {
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
 }
 
+/* Sentence case, like every section label (docs/web-ui.md "Design system"). */
 .sch-next-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--accent);
 }
 
@@ -43840,10 +44037,8 @@ button.ct-chip:hover {
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 
@@ -44141,6 +44336,92 @@ button.ct-chip:hover {
 .sch-flyway-bird {
   flex: none;
   color: var(--accent);
+}
+
+/* A schedule's optional switches (TemplateEditor ScheduleExtrasFields),
+   folded under its "when" as "More options". Moved here from
+   NewSessionDialog.css, whose `:is(#new-form, .tpl-editor) label` column rule
+   outranked them (an id inside :is) and centred "Check first" over a tiny box.
+   The caption sits over a full-width box; the spread is a `label.check` row. */
+.tpl-sched-extras {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+}
+
+.tpl-sched-extras > summary.tpl-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  padding: 2px 0;
+  list-style: none;
+}
+
+.tpl-sched-extras > summary.tpl-more::-webkit-details-marker {
+  display: none;
+}
+
+.tpl-sched-extras > summary.tpl-more::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.tpl-sched-extras[open] > summary.tpl-more::before {
+  transform: rotate(90deg);
+}
+
+.tpl-sched-extras > summary.tpl-more:hover {
+  color: var(--text);
+}
+
+.tpl-sched-extras > summary.tpl-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.tpl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.tpl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-4) 0 var(--sp-2) 1em;
+}
+
+.tpl-precheck-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.tpl-precheck-field #tpl-precheck {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 12.5px;
+}
+
+.tpl-field-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+/* In the whole template form the fold hangs on the "Run on a schedule"
+   checkbox's text edge, like the when row above it. */
+.tpl-editor .rt-ctl.tpl-schedule .tpl-sched-extras {
+  padding-left: 25px;
 }
 }
 
@@ -46226,10 +46507,8 @@ button.linklike {
    children only: the labels *inside* a source card (Provider, Repo URL) are
    field labels, not sections. */
 .ik-panel > .set-row > .set-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
   padding-bottom: 4px;
@@ -46396,10 +46675,9 @@ button.linklike {
 /* The leaf level — one provider workflow state ("Ready for review", "Deferred").
    .tk-bucket-name shouts in uppercase for historical reasons, and the two levels
    above it already opt out (the two rules above this one); the leaf was simply
-   missed. It matters more now that the panel's own section headings are uppercase:
-   with both shouting, a state row read as the start of a new section instead of a
-   row inside one. Uppercase means exactly one thing here — a section heading — and
-   a provider's state name gets printed the way the provider wrote it. */
+   missed. A provider's state name gets printed the way the provider wrote it.
+   (The panel's own section headings are sentence case too since the routes
+   sweep: no label in Incoming work is uppercase.) */
 .ik-groups .tk-bucket-name {
   text-transform: none;
   letter-spacing: 0;
@@ -46731,9 +47009,8 @@ button.linklike {
 }
 
 .ik-queue-group-name {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
   margin-top: 4px;
 }
@@ -47466,10 +47743,8 @@ button.linklike {
 }
 .ik-editor-h {
   margin: 4px 0 -6px;
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 .ik-editor-body > .ik-editor-h:first-child,
@@ -47968,10 +48243,8 @@ button.linklike {
   gap: 2px;
 }
 .ik-view-h {
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
   margin-bottom: 3px;
 }
@@ -48054,10 +48327,8 @@ button.linklike {
   padding-bottom: 4px;
 }
 .ik-autostart-switches-head > .set-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
 }
 .ik-autostart-switches .ik-switch {

@@ -1,36 +1,272 @@
-/* "Takes off…" (TakeoffDialog.tsx): the trigger's form inside the app's Modal.
-   The fields' own look (.fl-form) is StopParts.css's; the schedule row is TemplateEditor's. */
+/* "When <route> starts" (TakeoffDialog.tsx): a head, rows that scroll, and a
+   footer that stays in view. The fields' own look (.fl-form) is
+   FlywayCanvas.css's; the schedule row is TemplateEditor's (ScheduleDialog.css). */
 
 /* Its own card: the Modal is only the fixed backdrop (NewSessionDialog.css
    .modal), so without these the form floated bare over the Sky. Portaled to
    <body> (`portal`), so no transformed sky/shelf ancestor captures it. */
 .fl-takeoff {
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
   box-sizing: border-box;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 22px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.fl-takeoff-head {
+  padding: var(--sp-6) var(--sp-7) var(--sp-4);
+  border-bottom: 1px solid var(--border);
 }
 
 .fl-takeoff h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
 }
 
 .fl-takeoff-lede {
-  margin: -4px 0 10px;
-  font-size: 12.5px;
+  margin: 0;
+  font-size: var(--fs-md);
 }
 
-.fl-takeoff .fl-trigger {
-  border: 0;
-  padding: 0;
-  background: none;
+/* The rows scroll between the head and the footer. A single column, not
+   .fl-form's auto-fill grid. */
+.fl-takeoff-body.fl-form {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-5) var(--sp-7);
+}
+
+.fl-takeoff-foot.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-5) var(--sp-7);
+  border-top: 1px solid var(--border);
+}
+
+.fl-takeoff-foot .fl-error {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+
+/* Left-aligned labelled rows: the label in a column of its own, the control
+   and its one-line hint beside it. */
+.fl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.fl-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  column-gap: var(--sp-6);
+  align-items: start;
+}
+
+.fl-row-label {
+  padding-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.fl-row-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-row-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.fl-row-ctl > .fl-toggle,
+.fl-row-ctl > .fl-seg-host {
+  align-self: flex-start;
+}
+
+.fl-row-ctl > .fl-seg-host .rt-seg {
+  flex-wrap: wrap;
+}
+
+.fl-event-kinds {
+  padding-top: var(--sp-1);
+}
+
+@media (max-width: 560px) {
+  .fl-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+
+  .fl-row-label {
+    padding-top: 0;
+  }
+}
+
+/* A repository / watched-repository path: the box takes the form's input look
+   beside its Browse… button, one height. */
+.fl-path > input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  font-size: var(--fs-md);
+  font-family: inherit;
+  outline: none;
+}
+
+.fl-path > input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+.fl-path > input::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
+.fl-path > .path-field-browse {
+  min-height: 34px;
+  border-radius: var(--radius-control);
+  font-size: var(--fs-sm);
+}
+
+/* The schedule editor inside a row: no checkbox to hang from, so no indent. */
+.fl-takeoff .fl-schedule-when,
+.fl-takeoff .fl-extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-takeoff .fl-schedule-when .tpl-schedule-when,
+.fl-takeoff .fl-schedule-when .tpl-cron-preview {
+  padding-left: 0;
+}
+
+.fl-takeoff .fl-extras {
+  gap: var(--sp-5);
+}
+
+/* The agent: Default + a few + More…; More… opens a search under them. */
+.fl-agent-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.fl-agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.fl-agent-row > .fl-chiprow {
+  display: contents;
+}
+
+.fl-agent-more.fl-pick {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.fl-agent-more.fl-pick:hover {
+  color: var(--text);
+}
+
+.fl-agent-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2, var(--bg));
+}
+
+.fl-agent-all {
+  max-height: 148px;
+  overflow: auto;
+}
+
+/* More options: folded, with what is on beside its name when closed. */
+.fl-more {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-5);
+}
+
+.fl-more-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--muted);
+}
+
+.fl-more-sum::-webkit-details-marker {
+  display: none;
+}
+
+.fl-more-sum::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.fl-more[open] > .fl-more-sum::before {
+  transform: rotate(90deg);
+}
+
+.fl-more-sum:hover {
+  color: var(--text);
+}
+
+.fl-more-sum:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.fl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.fl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding-top: var(--sp-5);
 }
 
 /* The hook trigger's address: the read-only field takes the row, Copy beside it. */
@@ -54,14 +290,4 @@
 
 .fl-hook-pending {
   font-style: italic;
-}
-
-/* The Schedule branch is THE schedule editor (TemplateEditor's ScheduleWhen,
-   the one Schedule's cards show): its row, the next-runs line and the note
-   stacked under the field caption. */
-.fl-takeoff .fl-schedule-when {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
 }

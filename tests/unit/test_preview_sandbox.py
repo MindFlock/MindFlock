@@ -452,6 +452,32 @@ def test_scenarios_are_self_consistent():
         scenarios.get("nope")
 
 
+def test_schedule_scenario_seeds_what_starts_by_itself(monkeypatch):
+    """The routes sweep's scenario: Schedule's cards and the "When … starts"
+    dialog need templates and saved routes with triggers, made through the
+    server's own API."""
+    sc = scenarios.get("schedule")
+    assert sc["schedule"] is True and sc["sessions"] and not sc["routes"]
+    calls = []
+
+    def fake_call(base, method, path, body=None):
+        calls.append((method, path, body))
+        return 200, {}
+
+    monkeypatch.setattr(scenarios, "call", fake_call)
+    log = []
+    scenarios.seed_schedule(
+        type("SB", (), {"base_url": "http://x"})(), {"acme-api": "/r/acme-api"}, log
+    )
+    assert log == []
+    tpls = [b for m, p, b in calls if p == "/api/templates"]
+    plans = [b for m, p, b in calls if p == "/api/flights/plans"]
+    assert len(tpls) == 3 and sum(1 for t in tpls if t.get("schedule")) == 2
+    assert {p["trigger"]["kind"] for p in plans} == {"schedule", "hook", "main_red"}
+    # The server refuses a check command from anything but the app itself.
+    assert not any("precheck" in (t.get("schedule") or {}) for t in tpls)
+
+
 def test_surfaces_match_settings_appearance():
     src = (ROOT / "frontend/src/components/settings/screens/Appearance.tsx").read_text()
     block = re.split(r"const SURFACES[^=]*= \[", src, maxsplit=1)[1].split("];", 1)[0]

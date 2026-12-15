@@ -36,11 +36,10 @@
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
 }
 
+/* Sentence case, like every section label (docs/web-ui.md "Design system"). */
 .sch-next-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--accent);
 }
 
@@ -55,10 +54,8 @@
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 
@@ -356,4 +353,90 @@
 .sch-flyway-bird {
   flex: none;
   color: var(--accent);
+}
+
+/* A schedule's optional switches (TemplateEditor ScheduleExtrasFields),
+   folded under its "when" as "More options". Moved here from
+   NewSessionDialog.css, whose `:is(#new-form, .tpl-editor) label` column rule
+   outranked them (an id inside :is) and centred "Check first" over a tiny box.
+   The caption sits over a full-width box; the spread is a `label.check` row. */
+.tpl-sched-extras {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+}
+
+.tpl-sched-extras > summary.tpl-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  padding: 2px 0;
+  list-style: none;
+}
+
+.tpl-sched-extras > summary.tpl-more::-webkit-details-marker {
+  display: none;
+}
+
+.tpl-sched-extras > summary.tpl-more::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.tpl-sched-extras[open] > summary.tpl-more::before {
+  transform: rotate(90deg);
+}
+
+.tpl-sched-extras > summary.tpl-more:hover {
+  color: var(--text);
+}
+
+.tpl-sched-extras > summary.tpl-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.tpl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.tpl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-4) 0 var(--sp-2) 1em;
+}
+
+.tpl-precheck-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.tpl-precheck-field #tpl-precheck {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 12.5px;
+}
+
+.tpl-field-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+/* In the whole template form the fold hangs on the "Run on a schedule"
+   checkbox's text edge, like the when row above it. */
+.tpl-editor .rt-ctl.tpl-schedule .tpl-sched-extras {
+  padding-left: 25px;
 }
