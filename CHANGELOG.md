@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Tools buttons say what they open.** Database *Explorer* → **Browse**,
+  Usage *Optimizer* → **Pacing**, Workflow *Bottlenecks* → **Where time
+  goes**. Command ids, palette titles and tooltips are unchanged.
 - **The rail's device header shows the whole name.** "This device
   (preview-…" was cut; when the name and its counts don't fit on one line,
   the counts drop under it.

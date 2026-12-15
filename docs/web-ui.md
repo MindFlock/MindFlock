@@ -10037,7 +10037,12 @@ being served from the shared cache through a rate-limit backoff, the popover's
 **Live reading** row (and the readout's tooltip) says how old it is ("as of 12
 min ago").
 
-The **Usage** bar (the built-in Usage Optimizer extension) goes a step
+The Tools fold's extension buttons say what they open in plain words:
+**Database → Browse**, **Usage → Pacing**, **Workflow → Where time goes**
+(they read *Explorer*, *Optimizer* and *Bottlenecks* until the workspace
+sweep; the palette's commands keep their names, *Usage: Optimizer* and so on).
+
+The **Usage** bar (the built-in Usage Optimizer extension, button **Pacing**) goes a step
 further for subscription plans: a capacity score (how much of the plan
 windows you could have filled you actually did), the live window and weekly
 cap with a pace reading and the time the limit would land, advice (cheaper
@@ -10047,7 +10052,7 @@ window fill, uptime (working / idle / locked out) and attended vs.
 unattended time. See [extensions.md](extensions.md#worked-example-2-the-usage-optimizer).
 
 The **Workflow** bar (the built-in Workflow Optimizer extension, button
-**Bottlenecks**) breaks every ticket's time down from first work to the PR:
+**Where time goes**) breaks every ticket's time down from first work to the PR:
 the median (and active) time to PR and to merge, a stacked bar of where that
 time went — agent working, waiting on your answer, your turn, idle while you
 were away, setup, pre-commit hooks, recovering from failed hooks, committed
