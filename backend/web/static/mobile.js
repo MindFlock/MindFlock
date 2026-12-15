@@ -1356,7 +1356,13 @@
     // A verify waiting on a person: the agent's reply IS the person's steps,
     // so a question in it reads Confirm verified (sessionState.ts), not Question.
     var verifyWaits = !!verify && (verify.state === "needs_you" || verify.state === "failed" || verify.state === "blocked");
-    if (asking && (asking.kind === "dialog" || (asking.kind === "question" && !verifyWaits)))
+    // A tool-approval dialog says "Asks permission", a prose question
+    // "Question": the desktop's words (lib/stateWords.ts askWordKey), the
+    // Sessions sheet, the header chip and Home alike.
+    if (asking && asking.kind === "dialog")
+      return st("needs_you", { reason: "question", label: "Asks permission", inBell: true,
+                               hint: "The agent asks permission" + (asking.text ? ": " + String(asking.text) : "") });
+    if (asking && asking.kind === "question" && !verifyWaits)
       return needsYou("question", "The agent asked you a question" + (asking.text ? ": " + String(asking.text) : ""));
     if (act === "clarify") return needsYou("question", "The agent asked you a question");
     // A flight perched on you waits for Done, whatever the agent does.
@@ -1402,7 +1408,7 @@
                              hint: inst.held_offline
                                // Held after a crash (backend core/held.py): only a Start brings it back.
                                ? "Offline since " + (String(inst.held_reason || "").trim().replace(/[.\s]+$/, "") || "a crash") +
-                                 " — it won't start by itself; Restart brings it back"
+                                 " — it won't start by itself; Start brings it back"
                                : "The agent's terminal is gone — Restart relaunches it" });
     var verifyYou = verify && verifyNeedsYou(verify);
     if (verifyYou) return verifyYou;
@@ -13806,7 +13812,10 @@
     var at = askIndex(list, e.key);
     var n = rowOrder.indexOf(e.title);
     askNumEl.textContent = n >= 0 ? String(n + 1) : "";
-    if (flock.on) askNumEl.classList.toggle("hidden", ask.all.length < 2);
+    // The Sessions number is for voice ("session two"): in the Flock it shows
+    // only while voice is on, so two numbers (③ and "1 of 3") never sit
+    // side by side for a hand that taps.
+    if (flock.on) askNumEl.classList.toggle("hidden", ask.all.length < 2 || voice.state === "off");
     askNameEl.textContent = nameOf(e.title);
     askNavEl.classList.toggle("hidden", list.length < 2 && !(ask.gone && list.length));
     askStepEl.textContent = (at >= 0 ? at + 1 : "–") + " of " + list.length;
@@ -15792,7 +15801,8 @@
   function flockPlaceholder(inst) {
     if (!flock.on || flock.state.screen !== "session" || !inst) return;
     var dead = flockDeadNote(inst);
-    var want = dead ? (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
+    // "Tap Restart to send": the button's own word, said as what to do.
+    var want = dead ? (window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");
@@ -15912,6 +15922,10 @@
   // The verb for what a session needs, the same on its card and its header.
   function flockVerb(inst, needs, ss) {
     var w = flockWordsOf(inst, ss, needs);
+    // Restart's word is the header's: Start for one held offline after a
+    // crash (the desktop's word), Wake for a sleeping one — one session,
+    // one word on its card and its screen.
+    if (w && w.act === "restart") { var ro = restartOffer(inst); if (ro) return ro.label; }
     if (w) return w.verb;
     if (needs === "ready") { var st = FL.shipStep(inst, nextAct(inst)); if (st) return st.label; }
     return FLOCK_NEEDS_WORDS[needs] || "Open";
@@ -16212,7 +16226,7 @@
     if (w && KEY[w.act] && rowFlight(inst)) { waitAct(title, KEY[w.act]); flockBusy(title, w.verb); return; }
     if (w && w.act === "restart") {
       var ro = restartOffer(inst);
-      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, w.verb); return; }
+      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, ro.label); return; }
       if (ro && ro.busy) return;
     }
     if (w && w.act === "open") { select(title); return; }
