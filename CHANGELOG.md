@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room on the name's line always, so hovering a row no longer reflows it, and
   on a narrow rail the state chip moves under the name rather than cutting
   the name below its first 12 characters.
+- **A rail row's ✕ no longer hangs outside the row.** A family's roll-up
+  line ("▸ 5 workers · 1 blocked") overflowed its row by its indent, and a
+  full name's line could widen a row past the list, putting the ✕ in the
+  rail's gutter. Every line under the name is now as wide as the row less
+  its indent, and a row is never wider than the list.
 - **A rail row says its state once.** The coloured chip on the name's line is
   the one place: a worker's or a lane's line under it no longer repeats it
   ("Working" over "working · 32m" now reads "Working" over "32m"; "→ PR ·

@@ -186,7 +186,7 @@ describe("the row's actions button (⋮)", () => {
     // ...and the lines under the name take that width back: the actions are
     // on the name's line only.
     expect(block).toMatch(/\.inst \.inst-row > \.lineage\.task-line\.wide,\s*\.inst \.inst-row > \.row-sub \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);[\s\S]*?margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
-    expect(block).toMatch(/\.inst \.inst-row > \.roll-line \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);\s*margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
+    expect(block).toMatch(/\.inst \.inst-row > \.roll-line \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);[\s\S]*?margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
     // Hidden, they don't catch the pointer: the corner selects the row.
     expect(block).toMatch(/\.inst-row > \.row-kebab:not\(\.open\),\s*\.inst-row > \.kill:not\(\.cleanup\) \{\s*pointer-events: none;/);
     expect(block).toContain(".inst.active .inst-row > .kill {\n    pointer-events: auto;");

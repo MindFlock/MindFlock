@@ -225,6 +225,21 @@ describe("the CSS", () => {
     expect(ROW_CSS).toMatch(/\.inst-row > \.row-sub\[data-inline\] \{\s*display: contents;/);
     expect(ROW_CSS).toMatch(/\.inst-row:has\(> \.row-sub\[data-inline\]\) > \.stagechip \{\s*order: 1;/);
   });
+  // The owner (2026-12-15), on a selected lead row at 520 px: "overhang here
+  // is bad" — the ✕ hung past the row's right edge into the rail's gutter.
+  it("the ⋮ ✕ stay inside the row: nothing can widen it past the list", () => {
+    expect(ROW_CSS).toMatch(/#sidebar #instance-list > \.inst \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
+    expect(ROW_CSS).toMatch(/\n\.inst-row \{\s*min-width: 0;\s*box-sizing: border-box;/);
+    // Inside the row's right padding, which always holds their room.
+    expect(ROW_CSS).toMatch(/\.inst-row > \.kill \{\s*right: 4px;/);
+    expect(ROW_CSS).toMatch(/\.inst-row \{\s*--row-act-w: 56px;[\s\S]*?padding-right: calc\(4px \+ var\(--row-act-w\)\);/);
+    // The lines under the name never overflow it: each is as wide as the
+    // row less its indent (the roll-up's plain 16px margin on a 100% basis
+    // overflowed by its margin).
+    expect(ROW_CSS).toMatch(/\.inst-row > \.roll-line \{[^}]*margin-left: var\(--name-x, 16px\);\s*max-width: calc\(100% - var\(--name-x, 16px\)\);/);
+    expect(ROW_CSS).toMatch(/\.inst \.inst-row > \.roll-line \{[^}]*max-width: calc\(100% - var\(--name-x, 16px\) \+ var\(--row-act-w\)\);/);
+    expect(ROW_CSS).not.toMatch(/\.inst-row > \.roll-line \{[^}]*margin-left: 16px;/);
+  });
   it("never cuts the state chip", () => {
     expect(ROW_CSS).not.toContain("data-squeezed");
   });

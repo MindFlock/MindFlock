@@ -827,6 +827,7 @@
 
   .inst .inst-row > .roll-line {
     flex-basis: calc(100% + var(--row-act-w));
+    max-width: calc(100% - var(--name-x, 16px) + var(--row-act-w));
     margin-right: calc(-1 * var(--row-act-w));
   }
 
@@ -1583,7 +1584,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 .inst-row > .roll-line {
   flex: 1 0 100%;
-  margin-left: 16px;
+  /* At the name's edge, its width less that indent: with a plain 16px
+     margin on a 100% basis it overflowed the row by its margin. */
+  margin-left: var(--name-x, 16px);
+  max-width: calc(100% - var(--name-x, 16px));
+  min-width: 0;
   order: 3;
 }
 
@@ -1603,6 +1608,15 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    still separates them). */
 #sidebar #instance-list > .inst {
   margin-bottom: 2px;
+  /* Never wider than the list: a full name's line can't widen the row, so
+     the ⋮ ✕ (inside the row's right padding) never hang past its edge into
+     the rail's gutter (the owner, 2026-12-15: "overhang here is bad"). */
+  min-width: 0;
+  max-width: 100%;
+}
+.inst-row {
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* The sub-line (rail-row layout, 2026-12-15): one line under the name, at

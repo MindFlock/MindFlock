@@ -2308,7 +2308,11 @@ A session has **one menu**, opened from its sidebar row or the pane header's
   or not, so hovering or selecting a row never moves its chip or re-folds its
   marks (until 2026-12-15 the name's line made room only while they showed,
   and a hovered row reflowed under the pointer); the lines under the name
-  take that width back. Two 24 px targets with a 4 px gap. On a
+  take that width back. They sit inside the row's right padding, and nothing
+  on the row can make it wider than the list, so they never hang past its
+  edge into the rail's gutter, scrollbar or not (a selected lead row at
+  520 px drew its ✕ outside the row until 2026-12-15). Two 24 px targets with
+  a 4 px gap. On a
   touch screen (no hover) the selected row shows them, and every row's long
   press (or right-click) opens the same menu. Pending (force-started) rows have
   no menu.
