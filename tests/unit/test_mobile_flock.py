@@ -555,3 +555,5 @@ def test_the_count_line_says_how_many_agents_closed():
     # The page draws its count line from it.
     js = (FLOCK.parent / "mobile.js").read_text()
     assert "FL.headCounts(all)" in js
+    # A portrait phone keeps it to one line: three counts, quiet dropped first.
+    assert "window.innerWidth < 420 ? 3 : 4" in js
