@@ -83,6 +83,7 @@ def test_two_devices_place_steer_hand_off_and_roll_back(tmp_path):
         "4e.",
         "4f.",
         "4g.",
+        "4h.",
         "5.",
     ):
         assert any(n.startswith(want) for n in names), names

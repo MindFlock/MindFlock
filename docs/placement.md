@@ -250,8 +250,11 @@ How the grant is checked:
    must not be flying a route, pinned, or fenced (a fence holds only on this
    device): its red zones, a fence a worker order set (also one kept for a
    folder not made yet), or membership in a team run. No move starts while a
-   move cut short by a restart is still being resolved. An automatic move
-   also needs that nobody is looking at it.
+   move cut short by a restart is still being resolved. Its agent must be
+   running: a session waiting its turn in a worker order, waiting for
+   memory, paused or asleep is not offered (409 `not_running`, with which
+   of those it is), because a moving session's agent never launches. An
+   automatic move also needs that nobody is looking at it.
 
    **What can't be checked is never assumed.** When the fence can't be read,
    or the agent's CLI can't read its prompt box (or the read fails), the
@@ -260,7 +263,23 @@ How the grant is checked:
    [...]}` with "Couldn't check … Move it anyway?". The Move dialog shows that
    question with a **Move anyway** button, which sends the move again with
    `unchecked_ok: true`; the re-check at step 8 then lets the unreadable box
-   pass too, for that manual move only.
+   pass too, for that manual move only. The same question comes up, as a
+   toast with **Move anyway**, when you accept an overload proposal ("Move
+   it") or press **Move it back**. `unchecked_ok` counts only from the
+   person at this device (`auth.privileged`: a local browser, the desktop
+   app, a credential): it is ignored from a guest link, from any request
+   relayed by another device, and on every automatic path. The one relayed
+   exception is Move it back from the device the session came from, over a
+   verified (pinned-key) link, to itself: that device sends it only after
+   its own person said Move anyway there.
+
+   **Which agents can move by themselves.** Only those whose prompt box
+   MindFlock can read: Claude Code, aider and goose (the box readers are in
+   `backend/providers`: Claude Code's own, and the `input_prompt` config
+   field, set only from the real CLI's screens; docs/providers.md). Every
+   other agent moves only by hand, after Move anyway. Settings → Placement
+   says this under "When this computer stays overloaded"
+   (`GET /api/placement/movable-agents`).
    **Input then waits** for the whole move: one server-side hold
    (`core/input_hold.py`), checked by every path that types into an agent
    (see "Input during a move" below).
@@ -298,10 +317,27 @@ How the grant is checked:
    - the target writes the move down (`placement_received.json`,
      `MINDFLOCK_PLACEMENT_RECEIVED_FILE`). After a restart there the hold
      comes back from that file before anything can type, so a restart never
-     lets the brief drain into a second agent. A copy whose session did not
-     come back (the restart came before it was saved) is closed there, agent
-     and shell, its brief removed (`move.orphan_closed`); the sender, which
-     sees "no such move" for the same wait as silence, rolls back;
+     lets the brief drain into a second agent. The record is bound to the
+     copy by its **creation time** (as `remote_origin` binds its records):
+     a session a person makes under the same name after a restart is never
+     taken for the copy, never held and never closed by an abort. A copy
+     whose session did not come back (the restart came before it was saved)
+     is closed there, agent and shell, its brief removed
+     (`move.orphan_closed`) — but only when that is certain. Absence from
+     this server is not proof (two servers can share one config dir), so
+     the saved sessions in `state.json` are read first: another server
+     holding the copy leaves it alone, and a different session saved under
+     that name ends the record without touching anything. Then the tmux
+     session of that name must have been started in the copy's own folder,
+     after the move began. Anything less certain kills nothing: its brief
+     stays parked, its hold ends, and a To-do says which tmux session to
+     check (`move.orphan_unsure`). The sender, which sees "no such move" for
+     the same wait as silence, rolls back;
+   - a copy's agent still **launches** while it is held, even when its
+     launch comes later (a terminal reattach, a revive): its prompt is
+     empty, so the launch types nothing, and its input stays held. A handoff
+     create is never deferred behind a worker order (its sender waits for
+     the launch);
    - `GET /api/placement/handoff/<move id>` (this device, or the device whose
      placement made the session) says `ok` only once the tree matched AND the
      agent launched.
@@ -395,9 +431,32 @@ plainly: "the original may still be running on <device>; check there before
 you resume it" (`move.expired` in the log). The record is kept, marked
 expired, for 7 days: a sender that comes back can still release it (it had
 closed its own: the brief unparks and the To-do closes) or abort it (its
-recovery closes the copy by name, and the To-do closes). A copy whose create
-failed after the hold began, or that was replaced by another session of that
-name, has its record dropped on the next read.
+recovery closes the copy, and the To-do closes). An expired record whose
+copy still lives here is kept past the 7 days.
+
+**A late abort never closes a copy you took over.** Once the hold has ended
+(expired, cancelled, unsure), an abort is refused (409 `in_use`, nothing
+closed) when its brief was sent to its agent, its queue was resumed, anything
+was typed into it, or its files changed since it arrived; anything that
+can't be read counts as taken over. The sender then closes nothing, and says
+plainly that the session now exists twice, here and there (its rollback
+message, and a To-do).
+
+**Cancel move.** A copy still held for its sender shows "arriving from
+<device> · Cancel move" on its rail row and an "Arriving from …" strip on
+its tile. Cancel move (`POST /api/instances/<title>/handoff/cancel`, the
+person at this device only) parks its brief, frees its input at once, and
+leaves a To-do saying the original may still be running on <device>
+(`move.cancelled`). The sender learns it the next time it asks: a sender
+still checking the copy (or re-checking right before its close) rolls back,
+and the copy closes, since it is untouched; a sender past its close gets
+its release refused, and its warning says the brief waits there, parked.
+
+One record that can't be read (a bad field) is dropped on its own, with a
+`move.record_dropped` line, and its hold freed (its brief stays parked); the
+other records are still settled. A copy whose create failed after the hold
+began, or that was replaced by another session of that name, has its record
+dropped on the next read.
 
 The conversation does not travel. Transcripts are agent-private and logins
 never move. The agent there gets a **brief**: the task, the last reply, what
@@ -422,7 +481,10 @@ background sessions at a turn boundary. Placement then:
   - **off**: logged only.
 
 Moving a running session is the one thing here that could surprise you, so
-the default is **ask**: one click, never silent.
+the default is **ask**: one click, never silent. **on** moves only sessions
+of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
+the line under that setting names them); a proposal for any other agent
+asks "Couldn't check … Move anyway?" when you press Move it.
 
 Without fair-share, a small watch of placement's own (`placement_offload.tick`,
 every 30 s) does the same from the CPU and memory gauges. It stands down
@@ -440,6 +502,9 @@ whenever fair-share is present, so a session is never offered twice.
   - `place`, `place.received`;
   - `move.started` / `done` / `rolled_back` / `refused` / `proposed` /
     `dismissed`;
+  - on the receiving side: `move.expired`, `move.cancelled`,
+    `move.abort_refused`, `move.orphan_closed`, `move.orphan_unsure`,
+    `move.record_dropped`;
   - `offload.skipped`.
 
   The log is shown in Settings → Your devices → Placement. When fair-share is
@@ -528,7 +593,12 @@ tmux socket and stub agent. It checks, over the HTTP API only:
    on the target and keys typed into the source's terminal: neither agent
    starts, the move stays here, and both prompts wait in the source's queue
    (the run sets `MINDFLOCK_HANDOFF_SETTLE_S`, a pause before step 8, to
-   leave room for that input);
+   leave room for that input); the target restarted mid-move, once after
+   the copy was saved (4f) and once right after its create (4g, the orphan
+   path: its tmux session is identified and closed): one agent afterwards,
+   nothing lost; and Cancel move on the target while its copy waits (4h):
+   the move rolls back, one agent runs here, and the cancel names the
+   device the original runs on;
 5. killing the target mid-handoff rolls back with nothing lost.
 
 `--shots DIR` also screenshots the laptop's New dialog, Devices screen and
@@ -550,9 +620,11 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
-| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move, returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id, which the sender answers with a close by name; the sending device only |
-| `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back |
-| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id, which the sender answers with a close by name; 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
+| `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
+| `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
+| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks) |
+| `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
 
 Events: `placement.decision` (every log row), `placement.moved`,
 `placement.move_proposed`.

@@ -35,7 +35,9 @@ The run, step by step (each prints PASS/FAIL and its evidence):
    that neither agent starts, the move stays here, and both prompts wait in
    the source's queue; **4f**/**4g** restart the mac-mini mid-move (once
    the copy is saved there; right after the create) and check that exactly
-   one agent runs afterwards, with the work intact;
+   one agent runs afterwards, with the work intact; **4h** cancels the move
+   on the mac-mini while its copy waits (Cancel move): the move rolls back,
+   the copy closes, one agent runs here;
 5. **the target dies mid-handoff**: the mac-mini is killed during a move;
    the laptop rolls back and the session is still here, its files intact.
 
@@ -347,6 +349,85 @@ def dirty(path: str) -> Dict[str, str]:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
     return files
+
+
+def cancel_on_target(laptop: "Device", mini: "Device", title: str):
+    """Move ``title`` to the mac-mini and, while its copy there waits for the
+    release, cancel the move on the mac-mini (the person there: Cancel
+    move). → ``(ok, evidence)``: the move rolls back, the copy closes, one
+    agent runs (here), nothing is lost."""
+    make_session(laptop, title, "Rename the helpers")
+    wt = worktree(laptop, title)
+    files = dirty(wt)
+    done: Dict[str, Any] = {}
+
+    def go() -> None:
+        st, mv = 0, {}
+        for _try in range(10):
+            st, mv = laptop.api(
+                "POST",
+                "/api/instances/%s/handoff" % title,
+                {"device": MINI, "wait": True},
+                timeout=400,
+            )
+            if (mv or {}).get("code") not in ("not_at_turn_boundary", "draft"):
+                break
+            time.sleep(3)
+        done["r"] = (st, mv)
+
+    mover = threading.Thread(target=go, daemon=True)
+    mover.start()
+
+    def arrived() -> Optional[str]:
+        _st, body = laptop.api("GET", "/api/placement/moves")
+        for m in (body or {}).get("moves") or []:
+            if m.get("title") == title and m.get("state") == "running":
+                there = str(m.get("remote_title") or "")
+                row = mini.row(there) if there else None
+                if row and (row.get("handoff") or {}).get("receiving"):
+                    return there
+        if "r" in done:
+            raise RuntimeError("the move ended early: %r" % (done["r"],))
+        return None
+
+    there = wait("the copy arriving there", arrived, 240, every=0.2)
+    cst, cbody = mini.api(
+        "POST", "/api/instances/%s/handoff/cancel" % urllib.parse.quote(there, safe="")
+    )
+    mover.join(400)
+    st, mv = done.get("r") or (0, {})
+
+    def one_agent() -> Optional[bool]:
+        here = laptop.agent_running(title) and laptop.row(title) is not None
+        away = mini.agent_running(there) or mini.row(there) is not None
+        return True if here and not away else None
+
+    try:
+        settled = wait("one agent, here", one_agent, 120)
+    except TimeoutError:
+        settled = None
+    lost = [p for p in files if not Path(wt, p).exists()]
+    ok = (
+        cst == 200
+        and bool((cbody or {}).get("from"))  # it names where the original is
+        and (mv or {}).get("state") == "rolled_back"
+        and settled is True
+        and not lost
+    )
+    return ok, dict(
+        cancel=[cst, cbody],
+        move=[
+            st,
+            (mv or {}).get("state"),
+            (mv or {}).get("code"),
+            (mv or {}).get("error"),
+        ],
+        agents={
+            "laptop": laptop.agent_running(title),
+            "mac-mini": mini.agent_running(there),
+        },
+        lost=lost,
+    )
 
 
 def restart_mid_move(laptop: "Device", mini: "Device", title: str, early: bool):
@@ -952,6 +1033,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         ):
             ok4, ev4 = restart_mid_move(laptop, mini, title4, early)
             r.step(step + ": one agent afterwards, nothing lost", ok4, **ev4)
+
+        # 4h. a person on the target cancels the move -----------------------
+        ok4h, ev4h = cancel_on_target(laptop, mini, "work6")
+        r.step(
+            "4h. a person on the target cancels the move: it stays here, one agent",
+            ok4h,
+            **ev4h,
+        )
 
         # 5. the target dies mid-handoff --------------------------------------
         make_session(laptop, "work2", "Refactor the parser")
