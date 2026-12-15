@@ -20,10 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schedule didn't start it); times missed while this computer was off or
   asleep are one quiet item with *Open Schedule*, never a push. Only a start
   nobody pressed counts: routes and Intake started by hand notify exactly as
-  before. With *Include what the agent said* off, the phone gets only fixed
-  words and the run's name. A dismissed item stays dismissed; items close
-  when their run succeeds, their session or schedule goes, or after 7 days.
-  Only devices in your own fleet relay items. Decisions' card and List row
+  before, and a ticket you start from Intake never raises one. The phone
+  push says only fixed words, the run's name and the device — never what an
+  agent or a command printed. A dismissed item stays dismissed (restarts
+  included) until its condition ends and begins again, and one Dismiss
+  clears it on every device. Items close when their run succeeds, the route
+  moves on, their session or schedule goes, or after 7 days. Only devices in
+  your own fleet relay items, each in its own budget. A sleeping, queued or
+  still-running session is never called stuck. The house secret scrub now
+  also takes URL credentials, `Authorization:` headers, password flags and
+  short `password=` values (the feedback dialog too). Decisions' card and List row
   say why, when and what Retry does; the Schedule shows each schedule's
   last outcome and missed times, and so do `mindflock templates` and
   `mindflock flight plans`. One switch: Settings → Notifications → Schedule

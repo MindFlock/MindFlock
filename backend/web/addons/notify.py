@@ -1074,9 +1074,11 @@ def push_body(rule: dict, envelope: dict, dialog: Optional[dict]) -> "tuple[str,
     spell it out letter by letter). Anything else gets the rule's own
     template, exactly as before."""
     generic = _fill(rule.get("body", ""), envelope)
-    if rule.get("id") == "unattended_failed" and not _agent_words_on():
-        # Agent words off: nothing an agent or a command printed rides the
-        # push server — our own fixed words for the reason, no output.
+    if rule.get("id") == "unattended_failed":
+        # Always our own fixed words (whatever "include what the agent said"
+        # says): these fire with nobody watching, so nothing an agent or a
+        # command printed rides a third-party push server; the full reason
+        # is one tap away in the app.
         data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
         return (
             str(data.get("plain") or "It didn't succeed. Open MindFlock to see why"),

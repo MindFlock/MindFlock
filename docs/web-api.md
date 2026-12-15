@@ -3268,7 +3268,10 @@ device, source}`; `action` what Run it now does (`{kind: "run_template",
 template}`, `{kind: "run_plan", plan_id}`, `{kind: "retry"}`, `{kind: "open",
 session}`, `{kind: "schedule"}` = open Schedule, `{kind: "none"}`).
 `origin` names the device the run belongs to (this device's own name for its
-own items; `?mine=1` lists those). `quiet: true` (with `runs: [{kind, key,
+own items; `?mine=1` lists those); another device's item is keyed
+`<device>::<key>` here. Every time (`at`, `seen_at`, `notified_at`,
+`cleared_at`, `ended_at`, `reason.at`) is a finite number; `ended_at` is when
+the condition behind a closed item was seen to be over. `quiet: true` (with `runs: [{kind, key,
 name, due}]`) is the one item for schedules missed while this device was off
 or asleep (`missed:away:<start>`): listed, never pushed, toasted or shown as
 an OS notification. Items are written under `<store>.lock`; the watchdog's
@@ -3279,12 +3282,13 @@ person's Intake start does not, and is not unattended.
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/unattended` | `{items, device}`: the open items, newest first. `?cleared=1` adds the cleared ones (14 days are kept); `?mine=1` only this device's own (what the other devices poll) |
-| POST | `/api/unattended/{key}/dismiss` | → `{item}`: cleared as dismissed (nothing runs). **404** `not_open` |
+| POST | `/api/unattended/{key}/dismiss` | → `{item}`: cleared as dismissed (nothing runs). Another device's item (`<device>::<key>`) is dismissed on that device too (relayed again on a later poll if it can't be reached). **404** `not_open` |
 | POST | `/api/unattended/{key}/run` | Run it now → **202** `{item, started}`: a template's run (`template_schedule.run_template`) or a saved route's start (`by: "user"`); the item clears. **409** `nothing_to_run` (a route's own item: Retry its stop instead; another device's item), the start's own refusal otherwise |
 
 Guests get 403. Events: `run.unattended_failed` (once per item: data is the
-item plus `title`, `detail` and `plain`, the generic line the phone gets with
-agent words off) and `run.unattended_cleared` (data `{key, why}`); notify
+item plus `title`, `detail` and `plain`, the generic line the phone gets;
+`count` when one event stands for several items another device's poll
+brought) and `run.unattended_cleared` (data `{key, why}`); notify
 rule `unattended_failed`. While that rule is on, the same item's older events
 carry `covered_by: "unattended_failed"` in their data (`flight.finished`,
 `flight.needs_you`, `template.run_failed`) so the older rules stay quiet. An

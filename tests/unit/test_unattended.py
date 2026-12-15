@@ -185,9 +185,10 @@ def test_a_stall_is_measured_against_the_routes_usual_length():
         {"plan_id": "p", "state": "done", "started": 0, "finished": 600},
         {"plan_id": "p", "state": "done", "started": 1000, "finished": 1700},
     ]
-    r = U.stall_reason(old, done, NOW)
+    idle = {"title": "s", "activity": "idle"}
+    r = U.stall_reason(old, done, NOW, idle)
     assert r is not None and r["code"] == "stalled" and "usually takes" in r["text"]
-    assert U.stall_reason(_aged(f, NOW - 600, plan_id="p"), done, NOW) is None
+    assert U.stall_reason(_aged(f, NOW - 600, plan_id="p"), done, NOW, idle) is None
 
 
 # --------------------------------------------------------------------------- #
@@ -320,7 +321,9 @@ def test_another_devices_item_is_adopted_once_without_a_push(bus):
     # It is not "mine": this device never relays it back out.
     assert U.items(mine=True) == []
     U.adopt_remote("ethans-mac-mini", [dict(theirs, state="cleared")], NOW + 120)
-    assert U.get("flight:f_mac")["state"] == "cleared"
+    # Kept under its device's name: never a key this device could raise.
+    assert U.get("flight:f_mac") is None
+    assert U.get("ethans-mac-mini::flight:f_mac")["state"] == "cleared"
 
 
 def test_scan_remote_polls_each_fleet_member_only(monkeypatch):
@@ -563,6 +566,7 @@ def test_the_pipelines_failed_ticket_is_an_item_and_a_later_success_clears_it():
             "status": "failed",
             "failure_reason": "branch is checked out elsewhere",
             "processed_at": at,
+            "auto": True,  # the pipeline's own start
         }
     ]
     raised = U.scan_pipeline(NOW, ledger)

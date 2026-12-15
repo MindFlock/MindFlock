@@ -7,15 +7,18 @@ fake devices — never a real device, tmux server or home."""
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import threading
 import time
+import types
 
 import pytest
 
 from backend.web.core import events
 from backend.web.core import flight_driver as D
 from backend.web.core import flights as F
+from backend.web.core import ticket_start as TS
 from backend.web.core import unattended as U
 
 NOW = time.time()
@@ -41,6 +44,15 @@ def bus():
 
 def _named(seen, name):
     return [e for e in seen if e["event"] == name]
+
+
+def _ledger_home(monkeypatch):
+    """The ticket pipeline's ledger (state.json) in this test's tmp dir."""
+    root = os.path.join(os.environ["MINDFLOCK_FLIGHTS_DIR"], "..", "repo")
+    os.makedirs(root, exist_ok=True)
+    monkeypatch.setattr(TS, "_REPO_ROOT", root)
+    U._LEDGER_CACHE.update(mtime=None, rows=[])
+    return root
 
 
 def _plan(kinds=("agent", "command")):
@@ -81,6 +93,10 @@ def _aged(f, at, **kw):
     return dict(
         f, started=at, updated=at, history=[{"at": at}], step_states=states, **kw
     )
+
+
+#: A session row that has started and sits idle (a stall can be judged).
+IDLE = {"s": {"title": "s", "activity": "idle"}}
 
 
 def _reason(text="Run the tests failed", at=NOW, code="step_failed"):
@@ -126,7 +142,7 @@ def test_a_device_cannot_clear_or_overwrite_this_devices_items():
     # Its own item it may clear.
     U.adopt_remote("mini", [_remote()], NOW)
     U.adopt_remote("mini", [_remote(state="cleared")], NOW)
-    assert U.get("plan:p:1")["state"] == "cleared"
+    assert U.get("mini::plan:p:1")["state"] == "cleared"
 
 
 def test_every_adopted_field_is_checked_and_clipped():
@@ -197,13 +213,23 @@ def test_the_phone_push_is_generic_with_agent_words_off(monkeypatch):
             plain=U.plain_line(item),
         ),
     }
-    monkeypatch.setattr(notify, "_agent_words_on", lambda: False)
-    body, _ = notify.push_body(rule, env, None)
-    assert body == "A step failed. Open MindFlock to see why"
-    assert "printed" not in body
-    monkeypatch.setattr(notify, "_agent_words_on", lambda: True)
-    body, _ = notify.push_body(rule, env, None)
-    assert "printed secret" in body
+    # Our own fixed words, whatever "include what the agent said" says
+    # (it is ON by default): these fire when nobody is watching.
+    for words_on in (False, True):
+        monkeypatch.setattr(notify, "_agent_words_on", lambda: words_on)
+        body, _ = notify.push_body(rule, env, None)
+        assert body == "A step failed. Open MindFlock to see why"
+    signed_out = dict(
+        env,
+        data=dict(
+            env["data"],
+            plain=U.plain_line(
+                dict(item, reason=U.make_reason("signed_out", "x", device="mini"))
+            ),
+        ),
+    )
+    body, _ = notify.push_body(rule, signed_out, None)
+    assert body == "The agent is logged out on mini. Open MindFlock to see why"
 
 
 # --------------------------------------------------------------------------- #
@@ -253,19 +279,25 @@ def test_a_dismissed_signed_out_item_is_not_raised_again_every_minute(bus):
     for later in (NOW + 60, NOW + 120, NOW + 3600):
         assert U.scan_flights(later, [f], rows) == []
     assert len(_named(bus, "run.unattended_failed")) == 1
-    # Logged in, then logged out again later: news again.
+    # Logged in (the agent works), then logged out again later: news again.
+    U.scan_flights(
+        NOW + 3700,
+        [f],
+        {"s": dict(_signed_out_row(0), asking=None, activity="working")},
+    )
     rows = {"s": _signed_out_row(NOW + 4000)}
     assert len(U.scan_flights(NOW + 4100, [f], rows)) == 1
 
 
 def test_a_dismissed_stall_stays_dismissed_until_the_route_moves_and_stalls_again():
     f = _aged(F.take_off(_plan(), session="s", by="schedule"), NOW - 4 * 3600)
-    assert len(U.scan_flights(NOW, [f], {})) == 1
+    assert len(U.scan_flights(NOW, [f], IDLE)) == 1
     U.clear(U.flight_key(f), "dismissed", NOW + 1)
-    assert U.scan_flights(NOW + 60, [f], {}) == []
-    assert U.scan_flights(NOW + 7200, [f], {}) == []
+    assert U.scan_flights(NOW + 60, [f], IDLE) == []
+    assert U.scan_flights(NOW + 7200, [f], IDLE) == []
     moved = _aged(f, NOW + 100)
-    assert len(U.scan_flights(NOW + 100 + 4 * 3600, [moved], {})) == 1
+    assert U.scan_flights(NOW + 160, [moved], IDLE) == []  # moving ends it
+    assert len(U.scan_flights(NOW + 100 + 4 * 3600, [moved], IDLE)) == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -315,7 +347,7 @@ def test_a_quiet_tick_never_rewrites_the_items_file(monkeypatch):
 # --------------------------------------------------------------------------- #
 def test_no_stall_while_the_agent_works_or_asks():
     f = _aged(F.take_off(_plan(), session="s", by="schedule"), NOW - 5 * 3600)
-    assert U.stall_reason(f, [], NOW) is not None
+    assert U.stall_reason(f, [], NOW, IDLE["s"]) is not None
     assert U.stall_reason(f, [], NOW, {"activity": "working"}) is None
     assert (
         U.stall_reason(f, [], NOW, {"activity": "idle", "asking": {"kind": "dialog"}})
@@ -332,21 +364,24 @@ def test_no_stall_at_a_stop_whose_job_is_to_wait():
             }
         )
         f = _aged(F.take_off(plan, session="w-" + kind, by="schedule"), NOW - 9 * 3600)
-        assert U.stall_reason(f, [], NOW) is None, kind
+        assert U.stall_reason(f, [], NOW, IDLE["s"]) is None, kind
 
 
 def test_a_route_already_in_flight_at_first_boot_is_not_judged_until_it_moves():
     f = _aged(F.take_off(_plan(), session="s", by="schedule"), NOW - 9 * 3600)
-    assert U.stall_reason(f, [], NOW, since_boot=NOW - 60) is None
+    assert U.stall_reason(f, [], NOW, IDLE["s"], since_boot=NOW - 60) is None
     moved = _aged(f, NOW - 4 * 3600)
-    assert U.stall_reason(moved, [], NOW, since_boot=NOW - 5 * 3600) is not None
+    assert (
+        U.stall_reason(moved, [], NOW, IDLE["s"], since_boot=NOW - 5 * 3600) is not None
+    )
 
 
 def test_a_review_round_counts_as_movement():
     f = _aged(F.take_off(_plan(), session="s", by="schedule"), NOW - 9 * 3600)
     sid = f["steps"][0]["id"]
+    assert U.stall_reason(f, [], NOW, IDLE["s"]) is not None
     f["step_states"][sid]["detail"]["phase_since"] = NOW - 60
-    assert U.stall_reason(f, [], NOW) is None
+    assert U.stall_reason(f, [], NOW, IDLE["s"]) is None
 
 
 # --------------------------------------------------------------------------- #
@@ -573,7 +608,10 @@ def test_with_the_rule_off_nothing_is_marked_covered(monkeypatch, bus):
 def test_deleting_a_session_closes_its_items():
     U.subscribe()
     U.report("flight:f1", kind="flight", name="P", reason=_reason(), session="s")
-    events.BUS.emit("session.deleted", session="s")
+    events.BUS.emit("session.deleted", session="s")  # handled off this thread
+    deadline = time.time() + 5
+    while U.get("flight:f1")["state"] == "open" and time.time() < deadline:
+        time.sleep(0.02)
     assert U.get("flight:f1")["cleared_why"] == "gone"
 
 
@@ -668,5 +706,367 @@ def test_hand_started_routes_and_intake_raise_nothing_and_announce_as_before(
     }
     aged = [_aged(F.get(f["id"]), NOW - 9 * 3600) for f in flown]
     assert U.scan_flights(NOW, aged, rows) == []
+    # A person's Intake start that FAILS, written to the pipeline's ledger
+    # exactly as Begin work writes it (core.ticket_start): nothing either.
+    _ledger_home(monkeypatch)
+    story = types.SimpleNamespace(slug="sc-77")
+    TS.record_started(story)
+    TS.record_result(story, error="branch is checked out elsewhere")
+    assert U._pipeline_ledger()[-1]["status"] == "failed"
+    assert U.scan_pipeline(time.time()) == []
     assert U.items(include_cleared=True) == []
     assert not _named(bus, "run.unattended_failed")
+
+
+# =========================================================================== #
+# The second review
+# =========================================================================== #
+# A. Only the pipeline's own ticket starts count ---------------------------- #
+def test_only_the_pipelines_own_failed_tickets_are_items(monkeypatch):
+    from backend.ticket_ingestion import state as ST
+    from backend.ticket_ingestion.models import ProcessingRecord
+    import datetime as dt
+
+    root = _ledger_home(monkeypatch)
+    at = dt.datetime.now(dt.timezone.utc)
+    # The pipeline's own start (its in-flight marker says auto), then it fails.
+    ST.record_processed_story(
+        root,
+        ProcessingRecord(
+            story_id="sc-1",
+            branch="sc-1",
+            status="in_flight",
+            processed_at=at,
+            auto=True,
+        ),
+    )
+    ST.update_processed_story(root, "sc-1", status="failed", failure_reason="boom")
+    # A person's (Begin work), then it fails.
+    TS.record_started(types.SimpleNamespace(slug="sc-2"))
+    TS.record_result(types.SimpleNamespace(slug="sc-2"), error="boom")
+    latest = {e["story_id"]: e for e in U._pipeline_ledger()}
+    assert latest["sc-1"]["auto"] is True and "auto" not in latest["sc-2"]
+    raised = U.scan_pipeline(time.time())
+    assert [i["key"] for i in raised] == ["ticket:sc-1"]
+
+
+def test_the_pipelines_in_flight_marker_says_auto():
+    import inspect
+
+    from backend.ticket_ingestion import orchestrator
+
+    src = inspect.getsource(orchestrator)
+    marker = src[
+        src.index('status="in_flight",\n                processed_at=marked_at,') :
+    ][:300]
+    assert "auto=True" in marker
+
+
+# B. A dismissal survives a restart ----------------------------------------- #
+def test_a_dismissed_signed_out_item_stays_dismissed_across_a_restart(bus):
+    f = F.take_off(_plan(), session="s", by="schedule")
+    assert len(U.scan_flights(NOW, [f], {"s": _signed_out_row(NOW - 600)})) == 1
+    U.clear(U.flight_key(f), "dismissed", NOW + 1)
+    # A restart: the row's activity_since is restamped to after the dismissal.
+    U._CACHE.update(sig=None, data=None)
+    later = {"s": _signed_out_row(NOW + 500)}
+    for t in (NOW + 600, NOW + 660, NOW + 7200):
+        assert U.scan_flights(t, [f], later) == []
+    assert len(_named(bus, "run.unattended_failed")) == 1
+
+
+def test_an_unknown_begin_time_never_raises_again_each_tick(bus, monkeypatch):
+    f = F.take_off(_plan(), session="s", by="schedule")
+    rows = {"s": _signed_out_row(0)}  # activity_since unknown
+    clock = [NOW + 10]
+    monkeypatch.setattr(U.time, "time", lambda: clock[0])  # the minutes pass
+    assert len(U.scan_flights(clock[0], [f], rows)) == 1
+    first = U.get(U.flight_key(f))["at"]
+    clock[0] += 60
+    assert U.scan_flights(clock[0], [f], rows) == []
+    assert U.get(U.flight_key(f))["at"] == first  # not "now" again
+    clock[0] += 1
+    U.clear(U.flight_key(f), "dismissed", clock[0])
+    for _ in range(3):
+        clock[0] += 60
+        assert U.scan_flights(clock[0], [f], rows) == []
+    assert len(_named(bus, "run.unattended_failed")) == 1
+
+
+def test_a_remembered_dismissal_outlives_the_prune_and_the_trim():
+    old = NOW - 20 * 86400
+    U.report(
+        "flight:dz",
+        kind="flight",
+        name="P",
+        reason=_reason(code="signed_out", at=old),
+        now=old,
+    )
+    U.clear("flight:dz", "dismissed", old + 1)
+    for i in range(U.MAX_ITEMS + 5):
+        U.report(
+            "flight:n%d" % i, kind="flight", name="P", reason=_reason(at=NOW), now=NOW
+        )
+        U.clear("flight:n%d" % i, "succeeded", NOW)
+    assert U.get("flight:dz")["cleared_why"] == "dismissed"
+    # Once its condition is seen to end, it goes like any other (it is
+    # past KEEP_S).
+    U.condition_ended("flight:dz", "recovered", NOW)
+    assert U.get("flight:dz") is None
+
+
+# C. Another device's items ------------------------------------------------- #
+def test_another_device_cannot_squat_a_key_this_device_will_raise(bus):
+    U.adopt_remote("mini", [_remote(key="missed:template:nightly")], NOW)
+    item = U.report(
+        "missed:template:nightly",
+        kind="missed",
+        name="Nightly",
+        reason=_reason(code="missed"),
+    )
+    assert item is not None and item["origin"] == "laptop" and item["push"] is True
+    assert (
+        _named(bus, "run.unattended_failed")[-1]["data"]["key"]
+        == "missed:template:nightly"
+    )
+    # Its clear touches only its own copy.
+    U.adopt_remote(
+        "mini", [_remote(key="missed:template:nightly", state="cleared")], NOW
+    )
+    assert U.get("missed:template:nightly")["state"] == "open"
+
+
+def test_times_from_anywhere_are_finite_and_in_range():
+    far = U.adopt_remote(
+        "mini", [_remote(reason={"code": "refused", "text": "x", "at": 1e13})], NOW
+    )
+    assert far[0]["at"] <= NOW + U.SKEW_S and far[0]["reason"]["at"] <= NOW + U.SKEW_S
+    nan = U.adopt_remote(
+        "mini",
+        [
+            _remote(
+                key="plan:p:2",
+                reason={"code": "refused", "text": "x", "at": float("nan")},
+            )
+        ],
+        NOW,
+    )
+    assert math.isfinite(nan[0]["at"]) and math.isfinite(nan[0]["reason"]["at"])
+    local = U.report(
+        "flight:f", kind="flight", name="P", reason=dict(_reason(), at=1e13), now=NOW
+    )
+    assert local["at"] <= NOW + U.SKEW_S
+
+
+def test_a_nan_on_disk_never_breaks_the_list(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.web import server
+
+    U.report("flight:f", kind="flight", name="P", reason=_reason())
+    seen = repr(U.get("flight:f")["seen_at"])
+    with open(U.store_path()) as fh:
+        raw = fh.read()
+    assert '"seen_at": %s' % seen in raw
+    with open(U.store_path(), "w") as fh:
+        fh.write(raw.replace('"seen_at": %s' % seen, '"seen_at": NaN'))
+    U._CACHE.update(sig=None, data=None)
+    r = TestClient(server.app).get("/api/unattended?cleared=1")
+    assert r.status_code == 200 and r.json()["items"][0]["seen_at"] == 0.0
+
+
+def test_another_device_has_its_own_budget_and_one_notification_per_poll(bus):
+    U.report("flight:mine", kind="flight", name="P", reason=_reason(at=NOW - 3600))
+    n = len(_named(bus, "run.unattended_failed"))
+    flood = [_remote(key="plan:p:%d" % i, name="Run %d" % i) for i in range(300)]
+    got = U.adopt_remote("mini", flood, NOW)
+    assert len(got) == U.REMOTE_OPEN_MAX
+    events_now = _named(bus, "run.unattended_failed")[n:]
+    assert len(events_now) == 1
+    assert (
+        events_now[0]["data"]["title"]
+        == "%d runs didn't succeed on mini" % U.REMOTE_OPEN_MAX
+    )
+    assert (
+        U.adopt_remote("mini", [_remote(key="plan:p:999")], NOW + 60) == []
+    )  # still full
+    assert U.get("flight:mine")["state"] == "open"  # never evicted
+
+
+# Dismissal: one Dismiss is enough ------------------------------------------ #
+def test_dismissing_another_devices_item_dismisses_it_there(monkeypatch):
+    from backend.web.core import remote
+
+    posted = []
+    reachable = {"ok": False}
+
+    async def fake_post(dev, path, body, timeout=10.0, **kw):
+        posted.append((dev["key"], path))
+        return (200, {}) if reachable["ok"] else (0, None)
+
+    async def fake_get(dev, path, timeout=3.0, **kw):
+        return 200, {"items": [_remote()]}  # still open there
+
+    monkeypatch.setattr(remote, "fleet_devices", lambda: [{"key": "mini"}])
+    monkeypatch.setattr(remote, "post_json", fake_post)
+    monkeypatch.setattr(remote, "get_json", fake_get)
+    U.adopt_remote("mini", [_remote()], NOW)
+    assert asyncio.run(U.dismiss("mini::plan:p:1"))["cleared_why"] == "dismissed"
+    assert posted == [("mini", "/api/unattended/plan:p:1/dismiss")]
+    # It didn't land: the next poll relays it again, and it stays dismissed here.
+    reachable["ok"] = True
+    asyncio.run(U.scan_remote(NOW + 60))
+    assert (
+        posted[-1] == ("mini", "/api/unattended/plan:p:1/dismiss") and len(posted) == 2
+    )
+    assert U.get("mini::plan:p:1")["state"] == "cleared"
+    asyncio.run(U.scan_remote(NOW + 120))
+    assert len(posted) == 2  # landed: not again
+
+
+# D. Stall: only a session that has started and isn't working --------------- #
+def test_no_stall_while_asleep_queued_or_held_for_memory():
+    f = _aged(F.take_off(_plan(), session="s", by="schedule"), NOW - 9 * 3600)
+    assert U.stall_reason(f, [], NOW, IDLE["s"]) is not None
+    for row in (
+        None,
+        dict(IDLE["s"], sleeping={"at": NOW - 3600}),
+        dict(IDLE["s"], pending=True),
+        dict(IDLE["s"], waiting_for_memory={"at": NOW}),
+    ):
+        assert U.stall_reason(f, [], NOW, row) is None, row
+
+
+def test_a_command_still_running_is_not_stuck():
+    f = _aged(
+        F.take_off(_plan(("command",)), session="s", by="schedule"), NOW - 9 * 3600
+    )
+    assert U.stall_reason(f, [], NOW, IDLE["s"]) is not None
+    key = (f["id"], f["steps"][0]["id"])
+    with D._JOBS_LOCK:
+        D._JOBS[key] = {"running": True, "exit": None, "output": ""}
+    try:
+        assert U.stall_reason(f, [], NOW, IDLE["s"]) is None
+    finally:
+        with D._JOBS_LOCK:
+            D._JOBS.pop(key, None)
+
+
+def test_an_item_clears_as_soon_as_the_route_moves_on():
+    f = F.take_off(_plan(), session="s", by="schedule")
+    rows = {"s": _signed_out_row(NOW - 600)}
+    assert len(U.scan_flights(NOW, [f], rows)) == 1
+    moved = dict(f, cursor=1)  # on to the next stop; the row still idle
+    U.scan_flights(
+        NOW + 60, [moved], {"s": dict(rows["s"], asking=None, activity="idle")}
+    )
+    assert U.get(U.flight_key(f))["cleared_why"] == "moved_on"
+    g = F.take_off(_plan(), session="t", by="schedule")
+    U.scan_flights(NOW, [g], {"t": _signed_out_row(NOW - 600)})
+    U.scan_flights(NOW + 60, [dict(g, state="paused")], {})
+    assert U.get(U.flight_key(g))["cleared_why"] == "moved_on"
+
+
+# E. A still-stalled route costs no write ----------------------------------- #
+def test_a_stalls_words_do_not_change_by_the_minute():
+    f = _aged(F.take_off(_plan(), session="s", by="schedule"), NOW - 9 * 3600)
+    a = U.stall_reason(f, [], NOW, IDLE["s"])
+    b = U.stall_reason(f, [], NOW + 600, IDLE["s"])
+    assert a["text"] == b["text"] and "since" in a["text"]
+    U.scan_flights(NOW, [f], IDLE)
+    before = os.stat(U.store_path()).st_mtime_ns
+    U.scan_flights(NOW + 60, [f], IDLE)
+    U.scan_flights(NOW + 120, [f], IDLE)
+    assert os.stat(U.store_path()).st_mtime_ns == before
+
+
+# F. Nothing waits on the store's lock on the event loop -------------------- #
+def test_a_deleted_sessions_items_are_closed_off_the_emitters_thread(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        U,
+        "forget_session",
+        lambda title, now=None: seen.append(threading.current_thread()),
+    )
+    monkeypatch.setattr(U, "_UNSUB", None)
+    U.subscribe()
+    try:
+        events.BUS.emit("session.deleted", session="s")
+        deadline = time.time() + 5
+        while not seen and time.time() < deadline:
+            time.sleep(0.01)
+        assert seen and seen[0] is not threading.current_thread()
+    finally:
+        U._UNSUB()
+        U._UNSUB = None
+
+
+def test_a_scheduled_templates_failure_is_recorded_off_the_loop(monkeypatch):
+    from backend.web.core import template_schedule as ts
+    from backend.web.addons import templates as _t
+
+    seen = []
+    monkeypatch.setattr(_t, "launch_refusal", lambda tpl: None)
+    monkeypatch.setattr(
+        ts, "_note_failure", lambda *a: seen.append(threading.current_thread())
+    )
+    monkeypatch.setattr(ts, "session_title", lambda *a, **k: "t-1", raising=False)
+
+    async def create(payload):
+        return 500, {"error": "boom"}
+
+    async def run():
+        await ts.fire(
+            {"name": "Nightly", "prompt": "x"},
+            "schedule",
+            now=NOW,
+            create=create,
+            taken=lambda t: False,
+        )
+        return threading.current_thread()
+
+    loop_thread = asyncio.run(run())
+    assert seen and seen[0] is not loop_thread
+
+
+def test_an_unwritable_marks_file_never_fails_a_scan(monkeypatch):
+    from backend.web.core import remote
+
+    monkeypatch.setattr(U, "_snapshot", lambda: [])
+    monkeypatch.setattr(U, "_pipeline_ledger", lambda: [])
+    monkeypatch.setattr(remote, "fleet_devices", lambda: [])
+
+    def boom(*a, **k):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(U, "atomic_write_json", boom)
+    assert U.save_alive(last_alive=NOW) is False
+    assert asyncio.run(U.tick(NOW)) == []
+
+
+# G. Scrub before the clip --------------------------------------------------- #
+def test_a_token_cut_by_the_clip_is_still_scrubbed():
+    token = "ghp_" + "a" * 36  # pragma: allowlist secret
+    line = "x" * 190 + " " + token + " end"
+    summary, _ = U.summarize_failure("exited 1: " + line)
+    assert "ghp_" not in summary and "aaaa" not in summary
+
+
+def test_dismiss_over_http_takes_another_devices_key(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.web import server
+    from backend.web.core import remote
+
+    posted = []
+
+    async def fake_post(dev, path, body, timeout=10.0, **kw):
+        posted.append(path)
+        return 200, {}
+
+    monkeypatch.setattr(remote, "fleet_devices", lambda: [{"key": "mini"}])
+    monkeypatch.setattr(remote, "post_json", fake_post)
+    U.adopt_remote("mini", [_remote()], NOW)
+    r = TestClient(server.app).post("/api/unattended/mini%3A%3Aplan%3Ap%3A1/dismiss")
+    assert r.status_code == 200 and r.json()["item"]["cleared_why"] == "dismissed"
+    assert posted == ["/api/unattended/plan:p:1/dismiss"]

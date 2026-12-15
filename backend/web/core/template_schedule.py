@@ -681,7 +681,8 @@ async def fire(
         err = str(body.get("error") or "couldn't start (%s)" % status)
         if not status:
             err = "no free session name"
-        _note_failure(tpl, trigger, now, err)
+        # Off the loop: its file writes and the unattended store's lock.
+        await asyncio.to_thread(_note_failure, tpl, trigger, now, err)
     return status or 409, body or {"error": "no free session name"}
 
 

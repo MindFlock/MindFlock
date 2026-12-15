@@ -6,7 +6,9 @@
   ``state``); ``?mine=1`` only those that happened on THIS device — what a
   linked device polls to tell its person (``core.unattended.scan_remote``).
 * ``POST /api/unattended/{key}/dismiss`` → ``{"item"}``: the person has seen
-  it; it leaves the bell, Decisions and the phone (404 when not open).
+  it; it leaves the bell, Decisions and the phone (404 when not open). Another
+  device's item (``<device>::<key>``) is dismissed on that device too, so one
+  Dismiss is enough everywhere.
 * ``POST /api/unattended/{key}/run`` → 202 ``{"item", "started"}``: Run it
   now — a missed or refused schedule's template (a new session) or saved
   route (a new flight), started as the person's own; the item clears. 409
@@ -52,11 +54,11 @@ def unattended_list(request: Request) -> JSONResponse:
 
 
 @router.post("/api/unattended/{key:path}/dismiss")
-def unattended_dismiss(key: str, request: Request) -> JSONResponse:
+async def unattended_dismiss(key: str, request: Request) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
-    item = _un.clear(key, "dismissed")
+    item = await _un.dismiss(key)
     if item is None:
         return JSONResponse({"error": "nothing open called %s" % key}, status_code=404)
     return JSONResponse({"item": item})
