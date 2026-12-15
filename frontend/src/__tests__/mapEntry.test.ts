@@ -2,8 +2,9 @@
  * walk found nobody reached the Map (⋯ → More → Code map), and every way in
  * that did exist dropped you at the top of it.
  *
- *  - the Map tab is a default tab for git sessions; the calm first hour folds
- *    it like Queue only while the session has nothing for it to show;
+ *  - the Map tab left the default header on 2026-12-15: it arrives by itself
+ *    when a situation calls for it (lib/mapSituation, mapSituation.test.ts);
+ *    a saved header that lists it keeps it;
  *  - its badge is the rail's zone chip, else a quiet changed-files count;
  *  - every "Open map" goes through store.openMap with the file and the part
  *    of the Map it is about (lib/mapEntry); a green-scope block's toast can
@@ -22,7 +23,7 @@ vi.stubGlobal("localStorage", {
   clear: () => storage.clear(),
 });
 
-const { allowableBlock, baseName, breachFocus, mapHasState, mapTabBadge, redZoneEventFocus, zoneChipFocus } = await import(
+const { allowableBlock, baseName, breachFocus, mapTabBadge, redZoneEventFocus, zoneChipFocus } = await import(
   "../lib/mapEntry"
 );
 const { headerItems, resolvePaneHeader, togglePaneItem } = await import("../lib/paneHeader");
@@ -40,42 +41,48 @@ const ctx = (o: Partial<Parameters<typeof headerItems>[1]> = {}) => ({
   ...o,
 });
 
-describe("the Map tab is on by default", () => {
-  it("shows for a git session, never without git", () => {
-    expect(resolvePaneHeader(null).shown.has("map")).toBe(true);
-    expect(headerItems(null, ctx()).tabs).toContain("map");
-    expect(headerItems(null, ctx({ git: false })).tabs).not.toContain("map");
+describe("the Map tab is off the default header (the owner, 2026-12-15), one switch or one situation away", () => {
+  it("is not in the default; never without git", () => {
+    expect(resolvePaneHeader(null).shown.has("map")).toBe(false);
+    expect(headerItems(null, ctx()).tabs).not.toContain("map");
+    expect(headerItems(null, ctx({ git: false, mapArrived: true })).tabs).not.toContain("map");
+    // The default is Agent · Terminal · Diff · Queue.
+    expect(headerItems(null, ctx({ queueBusy: true })).tabs).toEqual(["agent", "shell", "diff", "queue"]);
   });
 
-  it("a saved choice that hid it keeps it hidden", () => {
-    const hidden = togglePaneItem(null, "map");
-    expect(hidden.hidden).toContain("map");
-    expect(headerItems(hidden, ctx()).tabs).not.toContain("map");
-    expect(headerItems(hidden, ctx({ calm: true, mapBusy: true })).tabs).not.toContain("map");
+  it("a saved header that lists Map keeps it, calm or not", () => {
+    const on = togglePaneItem(null, "map");
+    expect(on.order).toContain("map");
+    expect(on.hidden).not.toContain("map");
+    expect(headerItems(on, ctx()).tabs).toContain("map");
+    expect(headerItems(on, ctx({ calm: true })).tabs).toContain("map");
+    // A stored list from before (Map on, in the order, not hidden) too.
+    expect(headerItems({ order: ["agent", "shell", "diff", "queue", "map"], hidden: [] }, ctx()).tabs).toContain("map");
   });
 
-  it("calm folds it until the session has changes or zone state", () => {
-    expect(headerItems(null, ctx({ calm: true })).tabs).not.toContain("map");
-    expect(headerItems(null, ctx({ calm: true, mapBusy: true })).tabs).toContain("map");
-    // …and never the tab you are on.
-    expect(headerItems(null, ctx({ calm: true, active: "map" })).tabs).toContain("map");
+  it("arrives by itself, whatever the choice; and the tab you are on stays", () => {
+    expect(headerItems(null, ctx({ mapArrived: true })).tabs).toContain("map");
+    const hidden = { order: ["map"], hidden: ["map"] };
+    expect(headerItems(hidden, ctx({ mapArrived: true })).tabs).toContain("map");
+    expect(headerItems(null, ctx({ active: "map" })).tabs).toContain("map");
   });
 
-  it("has state once a file changed or a zone exists, blocked or breached", () => {
-    expect(mapHasState({}, null)).toBe(false);
-    expect(mapHasState({ diff_stat: { files: 0 }, redzone: { zones: 0, breaches: 0, last_block_ts: null } }, null)).toBe(false);
-    expect(mapHasState({ diff_stat: { files: 2 } }, null)).toBe(true);
-    expect(mapHasState({ redzone: { zones: 1 } }, null)).toBe(true);
-    expect(mapHasState({ redzone: { zones: 0, breaches: 0, last_block_ts: 5 } }, null)).toBe(true);
-    expect(mapHasState({}, { cls: "rz-plan" })).toBe(true);
+  it("Customize says what it is for", () => {
+    const def = resolvePaneHeader(null);
+    expect(def.tabs).toContain("map");
+    expect(code("lib/paneHeader.ts")).toContain(
+      "A picture of the code: where each agent is working, what could break, and which folders an agent may touch."
+    );
   });
 
   it("the pane passes it the Map's state and draws a tablist", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain("const mapBusy = mapHasState(inst, rzChip);");
-    expect(pane).toMatch(/headerItems\(paneHeader, \{[\s\S]{0,400}\bmapBusy,/);
+    expect(pane).toContain("const arrived = mapSituation({");
+    expect(pane).toMatch(/headerItems\(paneHeader, \{[\s\S]{0,400}\bmapArrived: !!arrived,/);
+    expect(pane).not.toContain("mapBusy");
     expect(pane).toContain('role="tablist"');
-    for (const t of ["agent", "shell", "diff", "queue", "map", "thread"])
+    expect(pane).toContain('data-tab="map"\n          role="tab"\n          aria-selected={tab === "map"}');
+    for (const t of ["agent", "shell", "diff", "queue", "thread"])
       expect(pane, t).toContain(`data-tab="${t}"\n        role="tab"\n        aria-selected={tab === "${t}"}`);
   });
 });
@@ -101,7 +108,7 @@ describe("the Map tab's badge", () => {
   it("is drawn with an accessible name", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain("const rzChip = redZoneChip(inst.redzone, mapSeen);");
-    expect(pane).toContain('aria-label={mapBadge ? "Map, " + mapBadge.title : undefined}');
+    expect(pane).toContain('aria-label={arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined}');
     expect(pane).toContain('className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true"');
   });
 });

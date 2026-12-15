@@ -305,13 +305,15 @@ const plural = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s"
 /** The orchestrator's roll-up line, most urgent first — "1 needs you ·
  * 3 workers", "2 of 3 reported", "all 3 reported", "3 working". The tooltip
  * names every worker with its own status, so hovering answers "which one?"
- * without opening anything. null for a session with no workers. */
+ * without opening anything. A click opens `first`: the worker that needs you,
+ * else one that failed or is blocked, else the first. null for a session with
+ * no workers. */
 export function rollup(
   children: FamilyRow[],
   nameOf: (t: string) => string,
   actOf: ActivityOf = rawActivity,
   now: number = Date.now() / 1000
-): { parts: RollupPart[]; title: string } | null {
+): { parts: RollupPart[]; title: string; first: string } | null {
   const n = children.length;
   if (!n) return null;
   const states = children.map((c) => workerState(c, actOf(c)));
@@ -336,7 +338,13 @@ export function rollup(
   const lines = children.map(
     (c) => nameOf(c.title) + " — " + workerLine(c, { nested: true, parentName: "", act: actOf(c), now }).text
   );
-  return { parts, title: lines.join("\n") + "\nClick to open the Thread" };
+  const rank = (s: WorkerState) => (s === "ask" ? 0 : s === "failed" || s === "blocked" ? 1 : 2);
+  let at = 0;
+  states.forEach((s, i) => {
+    if (rank(s) < rank(states[at])) at = i;
+  });
+  const first = children[at].title;
+  return { parts, title: lines.join("\n") + "\nClick to open " + nameOf(first), first };
 }
 
 /** The orchestrator's chip, in place of its normal stage chip while it sits
@@ -609,10 +617,10 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
   if (tstate === "integrating" && (reason === "conflict" || !!task?.conflict))
     return line(
       "! conflict",
-      " — open the Thread",
+      " — see its team run",
       "rep-ask",
       "shipping",
-      "Merging it back conflicted — its lead is resolving it; the lead's Thread shows where it is."
+      "Merging it back conflicted — its lead is resolving it; the lead's Team run tab shows where it is."
     );
   if (tstate === "integrating")
     return line("⇄ merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");

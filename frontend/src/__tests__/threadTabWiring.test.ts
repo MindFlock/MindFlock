@@ -20,6 +20,7 @@ import THREAD_TAB_RAW from "../components/grid/ThreadTab.tsx?raw";
 import THREAD_LIB_RAW from "../lib/thread.ts?raw";
 import KEYMAP_RAW from "../lib/keymap.ts?raw";
 import FLOCK_ACTIONS_RAW from "../lib/flockActions.ts?raw";
+import TABLE_RAW from "../lib/sessionActionTable.ts?raw";
 import CSS_RAW from "../components/grid/ThreadTab.css?raw";
 import LIGHT_CSS_RAW from "../styles/theme-light.css?raw";
 
@@ -33,11 +34,13 @@ const {
   logEntries,
   sendPlan,
   threadBadge,
-  threadTabShown,
+  leadsTeamRun,
+  TEAM_RUN_LABEL,
   workerRows,
 } = await import("../lib/thread");
 const { SESSION_ACTIONS } = await import("../lib/sessionActionTable");
-const { openThread } = await import("../lib/flockActions");
+const { openTeamRun } = await import("../lib/flockActions");
+const { headerItems, PANE_ITEMS, resolvePaneHeader } = await import("../lib/paneHeader");
 const { THREAD_POLL_MS } = await import("../components/grid/ThreadTab");
 const { useUi } = await import("../state/store");
 
@@ -63,24 +66,36 @@ const row = (o: Partial<Instance>): Instance => ({ title: "x", activity: "idle",
 const act = (r: Partial<Instance>) => String(r.activity || "idle");
 
 describe("the tab on the pane", () => {
-  it("sits right after Queue and only for a family (or opened on purpose)", () => {
-    const queue = PANE.indexOf('data-tab="queue"');
-    const thread = PANE.indexOf('data-tab="thread"');
-    expect(queue).toBeGreaterThanOrEqual(0);
-    expect(thread).toBeGreaterThan(queue);
+  it("is the Team run tab: only on a session that leads a team run, named for that job", () => {
     expect(PANE).toContain('className={"thread-tab" + (tab === "thread" ? " active" : "")}');
-    // Shown for a session with a parent or workers, a group's lead (its plan
-    // and its one PR live there before any worker exists), or opened on purpose.
-    expect(PANE).toContain(
-      'threadTabShown(!!family.parent || family.children.length > 0 || inst.run?.role === "lead", ' +
-        'threadOpened || lastTab === "thread")'
-    );
+    expect(PANE).toContain("const threadShown = leadsTeamRun(inst);");
     expect(PANE).toContain("{threadShown && (");
-    expect(PANE).toContain("threadOpened = useUi((s) => s.threadComposeTarget?.title === title)");
-    // threadTabShown is exactly hasFamily || opened.
-    expect(fn(THREAD_LIB_RAW, "threadTabShown")).toContain("return hasFamily || opened;");
-    for (const [fam, opened] of [[false, false], [true, false], [false, true], [true, true]] as const)
-      expect(threadTabShown(fam, opened)).toBe(fam || opened);
+    expect(PANE).toContain('<span className="tab-label">{TEAM_RUN_LABEL}</span>');
+    expect(TEAM_RUN_LABEL).toBe("Team run");
+    expect(PANE).not.toContain(">Thread<");
+    expect(fn(THREAD_LIB_RAW, "leadsTeamRun")).toContain('return inst?.run?.role === "lead";');
+    // A saved "thread" tab on a session that leads nothing opens on Agent,
+    // and a run that ends takes the tab with it.
+    expect(PANE).toContain('if (t === "thread" && !lead) return "agent";');
+    expect(PANE).toContain('if (tab === "thread" && !threadShown) setTab("agent");');
+  });
+
+  it("is not a choice in Customize; a saved header that lists it drops it silently", () => {
+    expect(PANE_ITEMS.map((d) => d.id)).not.toContain("thread");
+    const saved = { order: ["agent", "thread", "shell", "diff"], hidden: [] };
+    expect(resolvePaneHeader(saved).tabs).not.toContain("thread");
+    const ctx = { active: "agent", sharedFolder: false, git: true, calm: false, queueBusy: false, ftBusy: false };
+    // A non-lead session never shows it, whatever was saved…
+    expect(headerItems(saved, { ...ctx, thread: false }).tabs).not.toContain("thread");
+    expect(headerItems(null, { ...ctx, thread: false }).tabs).not.toContain("thread");
+    // …a lead with a plan to approve does, last, whatever was saved.
+    expect(headerItems(null, { ...ctx, thread: true }).tabs.at(-1)).toBe("thread");
+    expect(headerItems(saved, { ...ctx, thread: true }).tabs.filter((t) => t === "thread")).toHaveLength(1);
+    expect(leadsTeamRun(row({ run: { id: "r", name: "n", task: "t", role: "lead", grouping: "each" } }))).toBe(true);
+    expect(leadsTeamRun(row({ parent: "boss" }))).toBe(false);
+  });
+
+  it("has a body: \"thread\" is a tab the pane draws", () => {
     // And it has a body: "thread" is a tab the pane draws.
     const bodyTabs = /const BODY_TABS[^;]*;/.exec(PANE)?.[0] || "";
     expect(bodyTabs).toContain('"thread"');
@@ -225,33 +240,39 @@ describe("the composer", () => {
     );
     expect(TAB).toContain("setToKey(target.to || title);");
     expect(TAB).toContain("el.focus();");
-    // Every entry point reaches the real tab (no select-the-pane fallback).
-    const open = fn(FLOCK_ACTIONS_RAW, "openThread");
-    expect(open).toContain("useUi.getState().threadOpen(title, composeTo ? { composeTo } : undefined)");
-    expect(open).not.toContain("selectSession");
+    // A lead's door reaches its tab; any other lands on the session itself.
+    const open = fn(FLOCK_ACTIONS_RAW, "openTeamRun");
+    expect(open).toContain("if (leadsTeamRun(row)) useUi.getState().threadOpen(lead, composeTo ? { composeTo } : undefined);");
+    expect(open).toContain("else selectSession(composeTo || lead);");
     const threadOpen = vi.fn();
     const prev = useUi.getState().threadOpen;
     useUi.setState({ threadOpen } as never);
     try {
-      openThread("api", "w1");
-      openThread("api");
-      expect(threadOpen.mock.calls).toEqual([["api", { composeTo: "w1" }], ["api", undefined]]);
-      // Ctrl+K S / T are the table's Message… and Thread rows.
+      void openTeamRun;
+      // Ctrl+K S is Message… — the Queue tab's box now; Ctrl+K T is the
+      // Team run row, only for a lead (the menu and palette leave it out).
       const msg = SESSION_ACTIONS.message;
       expect([msg.label, msg.keys, msg.chord]).toEqual(["Message…", "Ctrl+K S", "s"]);
       expect(msg.enabled()).toBe(true);
+      const table = code(TABLE_RAW);
+      const at = table.indexOf('label: "Message…"');
+      expect(at).toBeGreaterThan(0);
+      expect(table.slice(at, at + 160)).toContain("focusQueueInput(t)");
+      expect(table).not.toContain("threadOpen(t, { composeTo: t })");
       const thr = SESSION_ACTIONS.thread;
       expect([thr.label, thr.keys, thr.chord, thr.note]).toEqual([
-        "Thread",
+        "Team run",
         "Ctrl+K T",
         "t",
-        "workers and messages",
+        "the plan, the merge order and the workers of the run it leads",
       ]);
-      expect(thr.enabled()).toBe(true);
+      const c = (inst: Partial<Instance> | undefined) => ({ inst }) as never;
+      expect(thr.enabled(c(row({ run: { id: "r", name: "n", task: "t", role: "lead", grouping: "each" } }) as Instance))).toBe(true);
+      expect(thr.enabled(c(row({ parent: "boss" }) as Instance))).toBe(false);
+      expect(thr.enabled(c(undefined))).toBe(false);
       threadOpen.mockClear();
-      msg.run("w2");
       thr.run("w3");
-      expect(threadOpen.mock.calls).toEqual([["w2", { composeTo: "w2" }], ["w3"]]);
+      expect(threadOpen.mock.calls).toEqual([["w3"]]);
     } finally {
       useUi.setState({ threadOpen: prev } as never);
     }

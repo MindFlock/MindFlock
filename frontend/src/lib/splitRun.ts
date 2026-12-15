@@ -542,13 +542,13 @@ export function leadChip(
     const label = lane === "push" ? "→ push?" : lane === "merge" ? "→ merge?" : "→ PR?";
     return {
       label,
-      title: "Everything merged back and checked — open its Thread to release the one PR",
+      title: "Everything merged back and checked — open its Team run tab to release the one PR",
     };
   }
   if (run.state === "plan_ready")
     return {
       label: "plan?",
-      title: "The lead proposed the workers — open its Thread to approve them",
+      title: "The lead proposed the workers — open its Team run tab to approve them",
     };
   return null;
 }

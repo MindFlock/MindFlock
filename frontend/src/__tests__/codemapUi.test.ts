@@ -77,7 +77,7 @@ describe("the Map pane tab", () => {
     const pane = src("components/grid/Pane.tsx");
     expect(pane).toContain('data-tab="map"');
     expect(pane).toContain('<div className={"pane-map" + (tab !== "map" ? " hidden" : "")}>');
-    expect(pane).toContain('title={"Code map — the worktree as a tree: agents, zones, plan, blast radius"');
+    expect(pane).toContain('"Code map — a picture of the code: where each agent is working, what could break, which folders an agent may touch"');
     // Mounted like DiffTab: {title, active}, active only while the tab shows.
     expect(pane).toContain('<CodeMapTab title={title} active={tab === "map"} />');
     // One function (paneTab) over one set drives BOTH the saved-tab and the
@@ -85,8 +85,8 @@ describe("the Map pane tab", () => {
     expect(pane).toContain('const GIT_TABS: ReadonlySet<string> = new Set(["diff", "map"]);');
     expect(fnText(pane, "function paneTab(")).toContain("if (GIT_TABS.has(t) && !git)");
     // gitHere = caps.git and not a General session (which has no repo)
-    expect(pane).toContain("useState<Tab>(paneTab(savedTab, gitHere))");
-    expect(pane).toContain("const t = paneTab(lastTab, gitHere)");
+    expect(pane).toContain("useState<Tab>(paneTab(savedTab, gitHere, threadShown))");
+    expect(pane).toContain("const t = paneTab(lastTab, gitHere, threadShown)");
   });
 
   it("polls only while active", () => {

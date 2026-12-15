@@ -2,7 +2,7 @@
  *
  * A split / one-for-all group is a family under its lead (lib/runs.ts never
  * gives it a header), so its finish toast and bell row land on the lead's
- * Thread tab (lib/showGroup.ts), and that Thread holds what a header's ⋯
+ * Team run tab (lib/showGroup.ts), and that Thread holds what a header's ⋯
  * would: a queued piece's Start now / Take out of run and a finished group's Copy
  * summary (RunLeadPanel). A header's Copy summary outlives the outbox's
  * week of summaries by reading the run's own record. */
@@ -16,7 +16,7 @@ import { queryClient } from "../state/queries";
 
 const opened: string[] = [];
 const selected: string[] = [];
-vi.mock("../lib/flockActions", () => ({ openThread: (t: string) => opened.push(t) }));
+vi.mock("../lib/flockActions", () => ({ openTeamRun: (t: string) => opened.push(t) }));
 vi.mock("../lib/sessionActions", () => ({ selectSession: (t: string) => selected.push(t) }));
 
 const { showGroup } = await import("../lib/showGroup");

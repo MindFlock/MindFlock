@@ -23283,23 +23283,17 @@ p.dc-muted {
   flex: 1;
 }
 
-.feedback-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+/* The footer's buttons are the app's own (.btn tiers, styles/system.css):
+   Send primary, Cancel secondary, the rest quiet. They were bare <button>s
+   wearing the browser's look (owner, 2026-12-15). Discard is destructive but
+   small, so it is a quiet button in the broken tone, not a red slab beside
+   Send. */
+.feedback-actions .feedback-discard {
+  color: var(--red);
 }
 
-.feedback-actions button.primary:disabled {
-  opacity: 0.5;
-}
-
-.feedback-next {
-  background: none;
-  border: 0;
-  padding: 0;
+.feedback-actions .feedback-next {
   color: var(--accent);
-  cursor: pointer;
-  font-size: 13px;
 }
 /* "Ask how something works" (components/helpAsk/AskHelp.tsx): a small card
    beside the sidebar's foot (left set in JS), bottom-anchored. Above the
@@ -24752,27 +24746,45 @@ body #mf-winctl {
   opacity: 0.6;
 }
 
+/* A gauge under strain. The top bar can be any colour (a theme's blue, a
+   dark bar, a pale one), so the WORDS never take the warning hue: gold on
+   blue read as nothing (owner, 2026-12-15). The label and number keep the
+   bar's own text colour, which every theme already guarantees is readable
+   there, and get heavier; the hue lives in the meter's fill and the dot,
+   mixed toward the bar's text colour so it stands out from the bar whatever
+   the bar is, on a track that is itself a tint of that text colour. */
 #topbar .tb-gauge.tg-warn .tg-label,
 #topbar .tb-gauge.tg-warn .tg-num {
-  color: var(--gold);
+  color: var(--text);
+  font-weight: 600;
 }
 
 #topbar .tb-gauge.tg-crit .tg-label,
 #topbar .tb-gauge.tg-crit .tg-num {
-  color: var(--red);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
+}
+
+#topbar .tb-gauge.tg-warn .tg-meter,
+#topbar .tb-gauge.tg-crit .tg-meter {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 #topbar .tb-gauge.tg-warn .tg-meter > span,
 #topbar .tb-gauge.tg-warn .tg-dot {
-  background: var(--gold);
+  background: color-mix(in srgb, var(--gold) 55%, var(--text));
   opacity: 1;
 }
 
 #topbar .tb-gauge.tg-crit .tg-meter > span,
 #topbar .tb-gauge.tg-crit .tg-dot {
-  background: var(--red);
+  background: color-mix(in srgb, var(--red) 55%, var(--text));
   opacity: 1;
+}
+
+/* Critical is said by more than a hue: a ring round the whole gauge. */
+#topbar .tb-gauge.tg-crit {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent);
 }
 
 /* Another device that can't answer (lib/deviceGauges): a state, not a
@@ -24992,7 +25004,6 @@ body #mf-winctl {
 #topbar #new-btn.tb-new,
 #topbar #intake-btn,
 #topbar #todo-btn,
-#topbar #mylist-btn,
 #topbar #verify-btn,
 #topbar #schedule-btn,
 #topbar #settings-btn {
@@ -28982,9 +28993,11 @@ p.set-hint {
   background: rgba(var(--accent-rgb), 0.14);
 }
 
-/* No hover to reveal it (touch): always drawn. */
+/* No hover (touch): drawn wherever it is shown (the selected row; see
+   "No hover" below). */
 @media (hover: none) {
-  .inst .row-kebab {
+  .inst .row-kebab,
+  .inst .kill {
     opacity: 1;
   }
 }
@@ -29229,7 +29242,8 @@ p.set-hint {
   color: var(--muted);
 }
 
-/* The orchestrator's roll-up, most urgent first; a click opens its Thread. */
+/* The orchestrator's roll-up, most urgent first; a click opens the worker
+   that needs you first. */
 .inst .lineage.workers {
   color: var(--muted);
   cursor: pointer;
@@ -29350,46 +29364,71 @@ p.set-hint {
   outline-offset: -1px;
 }
 
-/* No hover to reveal it (touch): always drawn. */
-@media (hover: none) {
-  .inst .kill {
-    opacity: 1;
-  }
-}
+
 
 .inst .kill:hover {
   color: var(--red);
   background: rgba(222, 97, 62, 0.12);
 }
 
-/* Workspace sweep (2026-12-14): the ⋮ and ✕ cost the name no width. Held as
-   invisible slots they took ~45px from every row, so at the rail's default
-   width a name beside a chip read "billing-…", "db-migrat…", "invoice-cl…".
-   Where a pointer can hover they sit OVER the row's bottom-right corner, on
-   the row's own fill: on a row with its purpose under it, that is the end of
-   the purpose line (the least-read words), never the name or the chip. Still
-   drawn on hover, keyboard focus, the selected row and an open menu, and
-   still nothing reflows when they appear. Touch (no hover) keeps them in
-   the row, always drawn. */
+/* The ⋮ and ✕ sit at the TOP-RIGHT, on the name's line, where every list
+   puts a row's actions (the owner, 2026-12-15: at the bottom-right corner,
+   over the workers line, they were "very unintuitive and unnatural"). The
+   workspace sweep's win stays: at rest they cost the name no width (held as
+   invisible slots they cut names to "billing-…").
+
+   Where a pointer can hover: drawn on hover, keyboard focus in the row, the
+   selected row and an open menu (and always for a gone session's Delete).
+   Then the row's right padding grows by their width (--row-act-w), so the
+   name's line makes room — the state chip moves left, never under them; the
+   name shortens by that much only while they show; the marks re-fold to the
+   new room (measureMarks follows the row's size). The lines under the name
+   (purpose, workers) take that width back with a negative margin, so they
+   never re-wrap: only the name's line moves. Two 24 px targets with a 4 px
+   gap, so ✕ is never a slip away from ⋮. */
+.inst-row {
+  /* The name's line top, so the actions line up with it (the padding
+     below reads it too). */
+  --row-pad-top: var(--sp-4);
+  --row-act-w: 0px;
+}
+
+.inst-row.has-wide-task {
+  --row-pad-top: 5px;
+}
+
 @media (hover: hover) {
   .inst-row > .row-kebab,
   .inst-row > .kill {
     position: absolute;
-    bottom: 2px;
+    /* Centred on the name's line (20 px tall: the chip's height). */
+    top: calc(var(--row-pad-top) - 2px);
     z-index: 2;
-    height: 17px;
+    width: 24px;
+    height: 24px;
     min-height: 0;
     margin: 0;
-    background: var(--panel-2);
-  }
-
-  /* Fixed widths, butted together, so no purpose text shows between them;
-     the ⋮'s left edge fades the text it covers instead of cutting it. */
-  .inst-row > .kill {
-    right: 4px;
-    width: 26px;
     padding: 0;
     text-align: center;
+  }
+
+  .inst-row > .kill {
+    right: 4px;
+    line-height: 24px;
+  }
+
+  /* A gone session's Delete is a word, always drawn. */
+  .inst-row > .kill.cleanup {
+    width: auto;
+    padding: 0 6px;
+  }
+
+  .inst-row > .row-kebab {
+    right: 32px;
+  }
+
+  .inst-row:has(> .kill.cleanup) > .row-kebab {
+    right: 66px;
   }
 
   /* A window row's empty stand-in for the ⋮ costs nothing either, so its
@@ -29399,10 +29438,47 @@ p.set-hint {
     margin: 0;
   }
 
-  .inst-row > .row-kebab {
-    right: 30px;
-    width: 20px;
-    box-shadow: -8px 0 6px -2px var(--panel-2);
+  /* Shown: the name's line makes room for them. */
+  .inst-row:hover,
+  .inst-row:has(:focus-visible),
+  .inst:focus-visible .inst-row,
+  .inst.active .inst-row,
+  .inst-row:has(> .row-kebab.open) {
+    --row-act-w: 56px;
+    /* 4 px of the row's own padding are the ✕'s margin, so the name's line
+       gives up the actions' width and nothing more. */
+    padding-right: calc(4px + var(--row-act-w));
+  }
+
+  .inst-row:has(> .kill.cleanup) {
+    --row-act-w: 90px;
+    padding-right: calc(4px + var(--row-act-w));
+  }
+
+  /* A worker's name column (it carries a line under the name) keeps a 34 px
+     floor at rest; while the actions show it may go below it, so the state
+     chip stays on the name's line instead of dropping under it (a nested
+     row at the rail's minimum width). The column clips its name. */
+  .inst-row:hover > .meta.has-lineage,
+  .inst-row:has(:focus-visible) > .meta.has-lineage,
+  .inst:focus-visible .inst-row > .meta.has-lineage,
+  .inst.active .inst-row > .meta.has-lineage,
+  .inst-row:has(> .row-kebab.open) > .meta.has-lineage {
+    min-width: 0;
+  }
+
+  /* The lines under the name keep their width: they reach back into the
+     room the actions took on the name's line. (".inst" first: these
+     outrank the lines' own rules further down.) */
+  .inst .inst-row > .lineage.task-line.wide {
+    flex-basis: calc(100% + var(--row-act-w));
+    max-width: calc(100% - 16px + var(--row-act-w));
+    margin-right: calc(-1 * var(--row-act-w));
+  }
+
+  .inst .inst-row > .roll-line {
+    flex-basis: calc(100% + var(--row-act-w));
+    margin-right: calc(-1 * var(--row-act-w));
   }
 
   .inst-row > .kill:hover {
@@ -29433,6 +29509,26 @@ p.set-hint {
   .inst:focus-visible .inst-row > .kill,
   .inst.active .inst-row > .kill {
     pointer-events: auto;
+  }
+}
+
+/* No hover (touch): the selected row shows them, in its name's line, at its
+   right end; every other row's actions are its context menu (a long press
+   or a right-click on the row: onRowContextMenu). */
+@media (hover: none) {
+  .inst-row > .row-kebab,
+  .inst-row > .kill:not(.cleanup) {
+    display: none;
+  }
+
+  .inst.active .inst-row > .row-kebab,
+  .inst.active .inst-row > .kill,
+  .inst-row > .row-kebab.open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
   }
 }
 
@@ -34841,6 +34937,39 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* the changed-files count: the text colour, not the muted grey, so "5" reads */
 .pane-head .tabs button.map-tab:not(.active) .map-badge.map-changed {
   color: var(--text);
+}
+
+/* The Map, arrived by itself (lib/mapSituation): its tab with a small
+   attention dot (the tooltip says why), and a quiet × that hides it for that
+   situation. Arriving never takes the pane's tab. */
+.pane-head .tabs .map-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pane-head .tabs button.map-tab .map-arrived-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+
+.pane-head .tabs button.map-tab.arrived:not(.active) {
+  color: var(--text);
+}
+
+.pane-head .tabs button.map-arrived-x {
+  padding: 0 3px;
+  min-height: 0;
+  height: 18px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+.pane-head .tabs button.map-arrived-x:hover {
+  opacity: 1;
 }
 
 .pane-head .tabs button.map-tab.active .queue-tab-badge {

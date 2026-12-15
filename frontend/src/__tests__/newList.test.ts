@@ -272,7 +272,7 @@ describe("the sentence", () => {
     expect(s.lead).toMatch(/opens one PR/);
   });
 
-  it("ask first is said; an auto-split says it may not split, its N and the Thread tab", () => {
+  it("ask first is said; an auto-split says it may not split, its N and the Team run tab", () => {
     expect(summarySentence({ ...base, lane: "commit", askFirst: true })!.tail).toMatch(
       /stops and asks you first, in the bell\./
     );
@@ -280,7 +280,7 @@ describe("the sentence", () => {
     expect(sp.lead).toMatch(/^One session/);
     expect(sp.lead).toMatch(/it does the task itself/);
     expect(sp.lead).toMatch(/up to 4 workers/);
-    expect(sp.lead).toMatch(/Thread tab/);
+    expect(sp.lead).toMatch(/Team run tab/);
   });
 
   it("one for all never claims nothing is committed, and never promises a per-commit ask", () => {
