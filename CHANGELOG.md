@@ -25,11 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The word "MindFlock" stays on the top bar.** A crowded bar used to give
-  the wordmark up first, so with the gauges on the bar it was gone on an
-  ordinary window. Now it goes last: first the version number beside it, then
-  Settings and Schedule into ⋯, then the gauges' labels and then their numbers
-  (a dot each), and the word only when nothing else is left to fold.
 - **One door: Needs you.** The top bar's "Your list" button is gone; Needs you
   opens Decisions, whose Your list tab and + Add show without scrolling, and
   its tooltip says your own list is in there. Alt+T, the palette, voice,

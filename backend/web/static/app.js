@@ -72738,48 +72738,24 @@ function resultLine(r) {
 }
 //#endregion
 //#region src/components/TopBar.tsx
-function fitTopBar({ room, fixed, brand, version = 0, items, more, gauges = [] }) {
+function fitTopBar({ room, fixed, brand, items, more }) {
 	const fits = (w) => w <= room + .5;
-	const g = gauges.length ? gauges : [0];
-	const all = items.length;
-	const need = (f) => items.slice(0, f.shown).reduce((a, b) => a + b, fixed) + (f.shown < all ? more : 0) + g[f.gauges] + (f.brand ? brand + (f.version ? version : 0) : 0);
-	const steps = [{
+	const upTo = (n) => items.slice(0, n).reduce((a, b) => a + b, fixed);
+	if (fits(upTo(items.length) + brand)) return {
 		brand: true,
-		version: true,
-		shown: all,
-		gauges: 0
-	}];
-	if (version > 0) steps.push({
-		brand: true,
-		version: false,
-		shown: all,
-		gauges: 0
-	});
-	for (let shown = all - 1; shown >= 0; shown--) steps.push({
-		brand: true,
-		version: false,
-		shown,
-		gauges: 0
-	});
-	for (let level = 1; level < g.length; level++) steps.push({
-		brand: true,
-		version: false,
-		shown: 0,
-		gauges: level
-	});
-	steps.push({
+		shown: items.length
+	};
+	if (fits(upTo(items.length))) return {
 		brand: false,
-		version: false,
-		shown: 0,
-		gauges: g.length - 1
-	});
-	return steps.find((f) => fits(need(f))) ?? steps[steps.length - 1];
+		shown: items.length
+	};
+	let shown = items.length - 1;
+	while (shown > 0 && !fits(upTo(shown) + more)) shown--;
+	return {
+		brand: false,
+		shown
+	};
 }
-var GAUGE_STEPS = [
-	"",
-	"short",
-	"dots"
-];
 function TopBar() {
 	const ui = useUi(useShallow((s) => ({
 		narrow: s.narrow,
@@ -72867,9 +72843,7 @@ function TopBar() {
 	].filter((f) => !!f);
 	const [fit, setFit] = (0, import_react.useState)({
 		brand: true,
-		version: true,
-		shown: Infinity,
-		gauges: 0
+		shown: Infinity
 	});
 	const folded = foldable.slice(fit.shown);
 	const leftovers = useLeftovers().data?.count ?? 0;
@@ -72908,24 +72882,8 @@ function TopBar() {
 			if (!key) fixed += width + menuGap;
 			else if (width > 0) seen[key] = width;
 		}
-		const verEl = document.getElementById("tb-version-word");
-		const verW = w(verEl);
-		if (verW > 0 && verEl) seen.version = verW + (parseFloat(getComputedStyle(verEl).marginLeft) || 0);
 		const brandW = w(brandRef.current);
-		if (brandW > 0) seen.brand = brandW - (verW > 0 ? seen.version || 0 : 0);
-		const gEl = gaugesRef.current;
-		const gNow = w(gEl);
-		const step = gEl ? fit.gauges : 0;
-		if (gEl && gNow > 0) {
-			seen["gauge" + step] = gNow;
-			if (step === 0) seen.gaugeLabels = Array.from(gEl.querySelectorAll(".tg-label")).reduce((a, el) => a + w(el) + (parseFloat(getComputedStyle(el.parentElement || el).columnGap) || 0), 0);
-		}
-		const nGauges = gEl ? gEl.querySelectorAll(".tb-gauge").length : 0;
-		const gauges = !gEl || !nGauges ? [0] : [
-			seen.gauge0 || gNow,
-			seen.gauge1 || (seen.gauge0 || gNow) - (seen.gaugeLabels || 0),
-			seen.gauge2 || nGauges * 18 + 8
-		];
+		if (brandW > 0) seen.brand = brandW;
 		const cs = getComputedStyle(bar);
 		const barGap = gap(bar);
 		const end = bar.querySelector(".tb-end");
@@ -72934,15 +72892,13 @@ function TopBar() {
 		if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
 		const next = fitTopBar({
 			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW,
-			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + (end ? barGap + w(end) : 0),
+			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
 			brand: (seen.brand || 0) + barGap,
-			version: version ? seen.version || 0 : 0,
-			gauges,
 			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
 			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
 		});
 		setFit((prev) => {
-			if (prev.brand === next.brand && prev.version === next.version && prev.shown === next.shown && prev.gauges === next.gauges) return prev;
+			if (prev.brand === next.brand && prev.shown === next.shown) return prev;
 			return next;
 		});
 	};
@@ -73037,7 +72993,6 @@ function TopBar() {
 		ref: barRef,
 		"data-mac": mac ? "" : void 0,
 		"data-mac-lights": mac && !fullScreen ? "" : void 0,
-		"data-gauges": GAUGE_STEPS[fit.gauges] || void 0,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tb-start",
@@ -73269,7 +73224,7 @@ function TopBar() {
 					version && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						id: "tb-version-word",
-						className: "tb-version-word" + (fit.version ? "" : " tb-folded"),
+						className: "tb-version-word",
 						title: "What's new",
 						onClick: openWhatsNew,
 						children: ["v", version]

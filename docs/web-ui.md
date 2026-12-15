@@ -213,25 +213,16 @@ that sends only `count` reads as open to-dos. Like New and Incoming work it neve
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
-**What a narrow bar gives up, in order** (`fitTopBar` in `TopBar.tsx`, which
-measures the bar rather than using breakpoints): first the version number
-beside the wordmark (the logo's tooltip still names it), then **Settings** and
-**Schedule**, right to left, into one **⋯** (and on a phone-narrow window the
-view toggle last), then the gauges' labels, then each gauge becomes a dot —
-and only when nothing else is left to fold, the word **MindFlock** itself. Until
-0.19 the word went *first*; with the gauges on the bar that meant it was gone on
-an ordinary window, and the owner wants it always there.
-
 **The gauges** (`usage/TopGauges.tsx`, each one `usage/Gauge.tsx`) sit at the
 right end of that strip, always in sight: the agent's usage, the CPU and the
 memory, each a short label, a small meter and a number — *Claude 42%  CPU 31%
-Mem 3.3/25 GB*. Amber when busy or low, red when overloaded or critical (usage:
+Mem 3.3/25 GB*. Under strain a gauge's words stay in the bar's own text colour, heavier, and its meter and dot take the warning colour (a critical one also gets a ring), so it reads on a bar of any colour. Strained when busy or low, critical when overloaded (usage:
 amber from 80 % of the window used, red from 95 % or on credits). Each opens
 its popover, dropping down from the bar (CPU and Mem share the memory
 popover). They used to be lines at the rail's foot; there they took rows the
-session list could use. On a narrower window the bar's fit (above) drops their
-labels, then draws each as a coloured dot with its tooltip (`#topbar[data-gauges]`)
-— after the version and the foldable items, before the wordmark. In the desktop
+session list could use. On a narrower window the labels go first (at 1180 px),
+then each gauge is a coloured dot with its tooltip (at 900 px); the bar's fit
+counts them, so the wordmark folds before anything overlaps. In the desktop
 shell they end where the window buttons begin, and they never drag the window.
 Each is still a switch in Customize → Sidebar (*Usage*, *Memory*), and the calm
 first hour keeps them hidden as it did in the rail.

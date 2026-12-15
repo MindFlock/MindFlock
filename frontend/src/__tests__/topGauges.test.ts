@@ -102,10 +102,8 @@ describe("in the top bar, not the rail", () => {
     expect(sheet).toMatch(/#topbar \.tb-drag \{[^}]*display: flex;[^}]*justify-content: flex-end;/);
   });
 
-  it("is counted by the bar's fit at each of its steps (the word MindFlock now outlasts them)", () => {
-    expect(bar).toContain("const gauges = !gEl || !nGauges");
-    expect(bar).toContain("      gauges,\n");
-    expect(bar).toContain("data-gauges={GAUGE_STEPS[fit.gauges] || undefined}");
+  it("is counted by the bar's fit, so the wordmark folds before it is reached", () => {
+    expect(bar).toContain("+ w(gaugesRef.current) +");
     expect(bar).toContain("if (gaugesRef.current) ro.observe(gaugesRef.current);");
   });
 
@@ -115,11 +113,10 @@ describe("in the top bar, not the rail", () => {
     expect(sheet).toMatch(/#topbar \.tb-gauge \{[^}]*-webkit-app-region: no-drag;/);
   });
 
-  it("narrows in two steps the bar's fit picks (no breakpoints): no labels, then a coloured dot each", () => {
-    expect(sheet).not.toMatch(/@media \(max-width: (1180|900)px\)/);
-    expect(sheet).toMatch(/#topbar\[data-gauges\] \.tb-gauge \.tg-label \{\s*display: none;/);
-    expect(sheet).toMatch(/#topbar\[data-gauges="dots"\] \.tb-gauge \.tg-meter,\s*#topbar\[data-gauges="dots"\] \.tb-gauge \.tg-num \{\s*display: none;/);
-    expect(sheet).toMatch(/#topbar\[data-gauges="dots"\] \.tb-gauge \.tg-dot \{\s*display: block;/);
+  it("narrows in two steps: no labels, then a coloured dot each", () => {
+    expect(sheet).toMatch(/@media \(max-width: 1180px\) \{\s*#topbar \.tb-gauge \.tg-label \{\s*display: none;/);
+    expect(sheet).toMatch(/@media \(max-width: 900px\) \{[^@]*#topbar \.tb-gauge \.tg-meter,\s*#topbar \.tb-gauge \.tg-num \{\s*display: none;/);
+    expect(sheet).toMatch(/@media \(max-width: 900px\) \{[^@]*#topbar \.tb-gauge \.tg-dot \{\s*display: block;/);
   });
 
   it("the rail's footer draws no gauge, and no bar slot does", () => {

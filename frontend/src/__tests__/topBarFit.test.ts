@@ -25,73 +25,46 @@ if (typeof g.document === "undefined")
   };
 const { fitTopBar } = await import("../components/TopBar");
 
-// Roughly the real bar: left cluster + New + Incoming work + Needs you +
-// palette + gaps ≈ 270, the word "MindFlock" ≈ 80 and its version ≈ 40,
-// Schedule / Settings ≈ 75 / 70, ⋯ ≈ 30, the gauges 200 whole, 120 without
-// labels, 44 as dots.
-const BAR = { fixed: 270, brand: 80, version: 40, items: [75, 70], more: 30, gauges: [200, 120, 44] };
-// Everything: 270 + 80 + 40 + 145 + 200 = 735.
-const fit = (o: Partial<typeof BAR> & { room: number }) => fitTopBar({ ...BAR, ...o });
+// Roughly the real bar: left cluster + New + Intake + palette + gaps ≈ 270,
+// the wordmark ≈ 140, Verify / Schedule / Settings ≈ 60 / 75 / 70, ⋯ ≈ 30.
+const BAR = { fixed: 270, brand: 140, items: [60, 75, 70], more: 30 };
 
-describe("fitTopBar: what a narrow bar gives up, and in which order — the word MindFlock last", () => {
+describe("fitTopBar: what a narrow bar gives up, and in which order", () => {
   it("keeps everything when everything fits", () => {
-    expect(fit({ room: 1440 })).toEqual({ brand: true, version: true, shown: 2, gauges: 0 });
+    expect(fitTopBar({ ...BAR, room: 1440 })).toEqual({ brand: true, shown: 3 });
     // Exactly full still fits (and so does the half-px rounding slack).
-    expect(fit({ room: 735 })).toEqual({ brand: true, version: true, shown: 2, gauges: 0 });
-    expect(fit({ room: 734.6 })).toEqual({ brand: true, version: true, shown: 2, gauges: 0 });
+    expect(fitTopBar({ ...BAR, room: 615 })).toEqual({ brand: true, shown: 3 });
+    expect(fitTopBar({ ...BAR, room: 614.6 })).toEqual({ brand: true, shown: 3 });
   });
 
-  it("gives up the version number first, keeping the word", () => {
-    expect(fit({ room: 734 })).toEqual({ brand: true, version: false, shown: 2, gauges: 0 });
-    expect(fit({ room: 695 })).toEqual({ brand: true, version: false, shown: 2, gauges: 0 });
+  it("drops the wordmark before any control", () => {
+    expect(fitTopBar({ ...BAR, room: 614 })).toEqual({ brand: false, shown: 3 });
+    expect(fitTopBar({ ...BAR, room: 475 })).toEqual({ brand: false, shown: 3 });
   });
 
-  it("then folds from the right — Settings, Schedule — making room for ⋯, the word still on the bar (it went first before 2026-12-15)", () => {
-    // 270 + 80 + 75 + 30 + 200 = 655: Settings folds.
-    expect(fit({ room: 694 })).toEqual({ brand: true, version: false, shown: 1, gauges: 0 });
-    expect(fit({ room: 655 })).toEqual({ brand: true, version: false, shown: 1, gauges: 0 });
-    // 270 + 80 + 30 + 200 = 580: Schedule follows.
-    expect(fit({ room: 654 })).toEqual({ brand: true, version: false, shown: 0, gauges: 0 });
-    expect(fit({ room: 580 })).toEqual({ brand: true, version: false, shown: 0, gauges: 0 });
-  });
-
-  it("then the gauges go compact: no labels, then a dot each", () => {
-    // 270 + 80 + 30 + 120 = 500.
-    expect(fit({ room: 579 })).toEqual({ brand: true, version: false, shown: 0, gauges: 1 });
-    expect(fit({ room: 500 })).toEqual({ brand: true, version: false, shown: 0, gauges: 1 });
-    // 270 + 80 + 30 + 44 = 424.
-    expect(fit({ room: 499 })).toEqual({ brand: true, version: false, shown: 0, gauges: 2 });
-    expect(fit({ room: 424 })).toEqual({ brand: true, version: false, shown: 0, gauges: 2 });
-  });
-
-  it("gives up the word only when nothing else is left to fold", () => {
-    expect(fit({ room: 423 })).toEqual({ brand: false, version: false, shown: 0, gauges: 2 });
-    expect(fit({ room: 100 })).toEqual({ brand: false, version: false, shown: 0, gauges: 2 });
-  });
-
-  it("on the owner's window (1100 px, desktop buttons) the word stays", () => {
-    // Measured from the preview: 1100 − 14 padding − 138 window buttons.
-    expect(fit({ room: 948, fixed: 520, items: [70, 75], gauges: [214, 146, 44] }).brand).toBe(true);
+  it("then folds from the right — Settings, Schedule, Verify — making room for ⋯", () => {
+    // 270 + 60 + 75 + 30 = 435: Settings folds.
+    expect(fitTopBar({ ...BAR, room: 474 })).toEqual({ brand: false, shown: 2 });
+    expect(fitTopBar({ ...BAR, room: 435 })).toEqual({ brand: false, shown: 2 });
+    // 270 + 60 + 30 = 360: Schedule follows.
+    expect(fitTopBar({ ...BAR, room: 434 })).toEqual({ brand: false, shown: 1 });
+    expect(fitTopBar({ ...BAR, room: 360 })).toEqual({ brand: false, shown: 1 });
+    // Then Verify, and that is the floor: New, Intake and the palette stay.
+    expect(fitTopBar({ ...BAR, room: 359 })).toEqual({ brand: false, shown: 0 });
+    expect(fitTopBar({ ...BAR, room: 100 })).toEqual({ brand: false, shown: 0 });
   });
 
   it("reserves the ⋯ only when something folds", () => {
-    // All need 735 with no ⋯ — a huge ⋯ is no reason to fold any.
-    expect(fit({ room: 735, more: 1000 }).shown).toBe(2);
+    // All three need 475 with no ⋯ — a huge ⋯ is no reason to fold any.
+    expect(fitTopBar({ ...BAR, room: 475, more: 1000 }).shown).toBe(3);
   });
 
-  it("with no version and no gauges it skips those steps", () => {
-    const bare = { fixed: 270, brand: 80, items: [75, 70], more: 30 };
-    expect(fitTopBar({ ...bare, room: 495 })).toEqual({ brand: true, version: true, shown: 2, gauges: 0 });
-    expect(fitTopBar({ ...bare, room: 494 })).toEqual({ brand: true, version: false, shown: 1, gauges: 0 });
-    expect(fitTopBar({ ...bare, room: 349 })).toEqual({ brand: false, version: false, shown: 0, gauges: 0 });
-  });
-
-  it("folds only what is on the bar", () => {
+  it("folds only what is on the bar (calm hides Verify and Schedule first)", () => {
     // Settings alone: kept, or folded straight into ⋯.
-    const calm = { items: [70], version: 0 };
-    expect(fit({ ...calm, room: 270 + 80 + 70 + 200 })).toEqual({ brand: true, version: true, shown: 1, gauges: 0 });
-    expect(fit({ ...calm, room: 270 + 80 + 70 + 199 })).toEqual({ brand: true, version: false, shown: 0, gauges: 0 });
-    expect(fit({ room: 900, items: [] })).toEqual({ brand: true, version: true, shown: 0, gauges: 0 });
+    const calm = { ...BAR, items: [70] };
+    expect(fitTopBar({ ...calm, room: 340 })).toEqual({ brand: false, shown: 1 });
+    expect(fitTopBar({ ...calm, room: 339 })).toEqual({ brand: false, shown: 0 });
+    expect(fitTopBar({ ...calm, room: 900, items: [] })).toEqual({ brand: true, shown: 0 });
   });
 });
 
@@ -160,6 +133,6 @@ describe("TopBar wiring around the fold", () => {
     expect(TOPBAR).toContain("useLayoutEffect(() => measure.current());");
     expect(TOPBAR).toContain("new ResizeObserver(");
     expect(CSS).not.toMatch(/@media \(max-width: 5[26]0px\)/);
-    expect(CSS).toMatch(/#topbar \.tb-menu \.tb-folded,\s*#topbar \.tb-brand\.tb-folded,\s*#topbar \.tb-version-word\.tb-folded \{\s*display: none;/);
+    expect(CSS).toMatch(/#topbar \.tb-menu \.tb-folded,\s*#topbar \.tb-brand\.tb-folded \{\s*display: none;/);
   });
 });

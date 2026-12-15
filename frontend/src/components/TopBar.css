@@ -312,24 +312,27 @@ body #mf-winctl {
 
 /* Narrower: the labels go (the order and the tooltips still say which is
    which), then each gauge is its coloured dot. The bar's fit (fitTopBar)
-   picks the step, not a breakpoint: only after the version and the
-   foldable items have given way, and always before the word "MindFlock"
-   would (TopBar's data-gauges). */
-#topbar[data-gauges] .tb-gauge .tg-label {
-  display: none;
+   counts the cluster at every step, so the wordmark folds before the
+   gauges could reach it. */
+@media (max-width: 1180px) {
+  #topbar .tb-gauge .tg-label {
+    display: none;
+  }
 }
 
-#topbar[data-gauges="dots"] .tb-gauges {
-  gap: 0;
-}
+@media (max-width: 900px) {
+  #topbar .tb-gauges {
+    gap: 0;
+  }
 
-#topbar[data-gauges="dots"] .tb-gauge .tg-meter,
-#topbar[data-gauges="dots"] .tb-gauge .tg-num {
-  display: none;
-}
+  #topbar .tb-gauge .tg-meter,
+  #topbar .tb-gauge .tg-num {
+    display: none;
+  }
 
-#topbar[data-gauges="dots"] .tb-gauge .tg-dot {
-  display: block;
+  #topbar .tb-gauge .tg-dot {
+    display: block;
+  }
 }
 
 /* Everything clickable opts out of the drag region. */
@@ -536,15 +539,13 @@ body #mf-winctl {
 }
 
 /* A narrow window: the bar measures itself and folds (fitTopBar in TopBar.tsx)
-   — the version beside the word steps aside first, then Settings and
-   Schedule move, right to left, into one ⋯ before the palette icon, then
-   the gauges go compact; the word "MindFlock" only last. Measured rather than a
+   — the wordmark steps aside first, then Settings, Schedule and Verify move,
+   right to left, into one ⋯ before the palette icon. Measured rather than a
    list of breakpoints: the words' widths move with the font, a badge, the mac
    lights' gap. display:none (not visibility) so a folded button has no box —
    the tours' target lookup skips it, and nothing can be tabbed to under ⋯. */
 #topbar .tb-menu .tb-folded,
-#topbar .tb-brand.tb-folded,
-#topbar .tb-version-word.tb-folded {
+#topbar .tb-brand.tb-folded {
   display: none;
 }
 

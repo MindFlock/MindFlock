@@ -214,8 +214,7 @@ describe("wiring", () => {
 describe("the top bar shows the running version (owner, 2026-12-14)", () => {
   it("draws v<version> beside the wordmark, opening What's new", () => {
     const src = code("components/TopBar.tsx");
-    // It is the first thing a crowded bar gives up (fitTopBar), before the word.
-    expect(src).toMatch(/className=\{"tb-version-word" \+ \(fit\.version \? "" : " tb-folded"\)\}[\s\S]{0,120}onClick=\{openWhatsNew\}[\s\S]{0,40}v\{version\}/);
-    expect(src.indexOf('id="tb-version-word"')).toBeGreaterThan(src.indexOf('className={"tb-brand"'));
+    expect(src).toMatch(/className="tb-version-word"[\s\S]{0,120}onClick=\{openWhatsNew\}[\s\S]{0,40}v\{version\}/);
+    expect(src.indexOf("tb-version-word")).toBeGreaterThan(src.indexOf('className={"tb-brand"'));
   });
 });

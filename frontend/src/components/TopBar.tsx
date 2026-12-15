@@ -58,64 +58,37 @@ import { TopGauges } from "./usage/TopGauges";
 import { useLeftovers } from "./tidy/useLeftovers";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 
-/** What a narrow bar gives up, in order — the word "MindFlock" LAST (the
- * owner, 2026-12-15: "I do not like that we got rid of the word Mindflock at
- * the top"; it used to go first, and once the gauges joined the bar it was
- * gone on an ordinary window):
- *   1. the version number beside the word (the logo's tooltip still names it);
- *   2. the foldable items from the RIGHT end (Settings, then Schedule — and
- *      last the Terminals · Overview toggle) into one ⋯ that sits where they
- *      were;
- *   3. the gauges' compact forms, one step at a time (`gauges[1]`: no labels,
- *      `gauges[2]`: a coloured dot each);
- *   4. only then, when nothing else is left to fold, the word itself.
- * New, Incoming work, Needs you and the palette never fold. Every argument
- * is a measured width in px, gaps included: `room` the bar's content box,
- * `fixed` everything that always shows, `brand` the word, `version` the
- * version beside it (0: none), `items` the foldable items left to right,
- * `more` the ⋯, `gauges` the gauge cluster's width at each step, widest
- * first. Pure, so the rule is pinned by a test rather than by a screenshot. */
+/** What a narrow bar gives up, in order: the wordmark first (it is a label,
+ * not a control), then the foldable items from the RIGHT end (Settings, then
+ * then Schedule — and last the Terminals · Overview toggle) into one ⋯ that sits where they
+ * were. New, Incoming work, Needs you and the palette never fold. Every argument is a measured
+ * width in px, gaps included:
+ * `room` the bar's content box, `fixed` everything that always shows,
+ * `brand` the wordmark, `items` the foldable items left to right, `more` the ⋯.
+ * Pure, so the rule is pinned by a test rather than by a screenshot. */
 export interface BarWidths {
   room: number;
   fixed: number;
   brand: number;
-  version?: number;
   items: number[];
   more: number;
-  gauges?: number[];
 }
 export interface BarFit {
   brand: boolean;
-  /** The version number beside the word. */
-  version: boolean;
   /** How many of `items`, from the left, stay on the bar; the rest are in ⋯. */
   shown: number;
-  /** Which of `gauges` is drawn: 0 whole, then each more compact step. */
-  gauges: number;
 }
-export function fitTopBar({ room, fixed, brand, version = 0, items, more, gauges = [] }: BarWidths): BarFit {
+export function fitTopBar({ room, fixed, brand, items, more }: BarWidths): BarFit {
   // Half a px of slack: rects are fractional and a sum of them can land a
   // hair over a room it visibly fits.
   const fits = (w: number) => w <= room + 0.5;
-  const g = gauges.length ? gauges : [0];
-  const all = items.length;
-  const need = (f: BarFit) =>
-    items.slice(0, f.shown).reduce((a, b) => a + b, fixed) +
-    // The ⋯ only when something folds.
-    (f.shown < all ? more : 0) +
-    g[f.gauges] +
-    (f.brand ? brand + (f.version ? version : 0) : 0);
-  const steps: BarFit[] = [{ brand: true, version: true, shown: all, gauges: 0 }];
-  if (version > 0) steps.push({ brand: true, version: false, shown: all, gauges: 0 });
-  for (let shown = all - 1; shown >= 0; shown--) steps.push({ brand: true, version: false, shown, gauges: 0 });
-  for (let level = 1; level < g.length; level++) steps.push({ brand: true, version: false, shown: 0, gauges: level });
-  steps.push({ brand: false, version: false, shown: 0, gauges: g.length - 1 });
-  return steps.find((f) => fits(need(f))) ?? steps[steps.length - 1];
+  const upTo = (n: number) => items.slice(0, n).reduce((a, b) => a + b, fixed);
+  if (fits(upTo(items.length) + brand)) return { brand: true, shown: items.length };
+  if (fits(upTo(items.length))) return { brand: false, shown: items.length };
+  let shown = items.length - 1;
+  while (shown > 0 && !fits(upTo(shown) + more)) shown--;
+  return { brand: false, shown };
 }
-
-/** The gauges' steps on the bar (#topbar[data-gauges], TopBar.css): whole,
- * without their labels, a dot each. */
-export const GAUGE_STEPS = ["", "short", "dots"] as const;
 
 export function TopBar() {
   // Only the fields the bar reads: a bare useUi() re-rendered it on every
@@ -270,7 +243,7 @@ export function TopBar() {
     },
     { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, need: false, open: () => openSettings() },
   ].filter((f) => !!f);
-  const [fit, setFit] = useState<BarFit>({ brand: true, version: true, shown: Infinity, gauges: 0 });
+  const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
   const folded = foldable.slice(fit.shown);
   // Left over (components/tidy): finished sessions agents started that are
   // still open. No button of its own on this crowded bar, and the ⋯ stays
@@ -321,33 +294,8 @@ export function TopBar() {
       if (!key) fixed += width + menuGap;
       else if (width > 0) seen[key] = width;
     }
-    // The word and the version beside it, apart: the version folds first.
-    const verEl = document.getElementById("tb-version-word");
-    const verW = w(verEl);
-    if (verW > 0 && verEl) seen.version = verW + (parseFloat(getComputedStyle(verEl).marginLeft) || 0);
     const brandW = w(brandRef.current);
-    if (brandW > 0) seen.brand = brandW - (verW > 0 ? seen.version || 0 : 0);
-    // The gauges at the step they are drawn in now; a step not drawn yet
-    // stands in as the whole width less the labels (measured whole at first
-    // paint), or a dot each (TopBar.css: 8 px dot, 5 px padding a side).
-    const gEl = gaugesRef.current;
-    const gNow = w(gEl);
-    const step = gEl ? fit.gauges : 0;
-    if (gEl && gNow > 0) {
-      seen["gauge" + step] = gNow;
-      if (step === 0) {
-        const labels = Array.from(gEl.querySelectorAll(".tg-label"));
-        seen.gaugeLabels = labels.reduce((a, el) => a + w(el) + (parseFloat(getComputedStyle(el.parentElement || el).columnGap) || 0), 0);
-      }
-    }
-    const nGauges = gEl ? gEl.querySelectorAll(".tb-gauge").length : 0;
-    const gauges = !gEl || !nGauges
-      ? [0]
-      : [
-          seen.gauge0 || gNow,
-          seen.gauge1 || (seen.gauge0 || gNow) - (seen.gaugeLabels || 0),
-          seen.gauge2 || nGauges * 18 + 8,
-        ];
+    if (brandW > 0) seen.brand = brandW;
     const cs = getComputedStyle(bar);
     const barGap = gap(bar);
     const end = bar.querySelector(".tb-end");
@@ -363,17 +311,16 @@ export function TopBar() {
       room,
       // the left cluster + the start zone's gap + the kept menu items, then
       // the gap to the drag tail and, on a Mac, the mirrored cluster.
-      // The gauges in the drag tail are counted at each of their steps.
-      fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + (end ? barGap + w(end) : 0),
+      // The gauges in the drag tail count too: the wordmark folds before
+      // the cluster could run into it.
+      fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
       brand: (seen.brand || 0) + barGap,
-      version: version ? seen.version || 0 : 0,
-      gauges,
       items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
       // Never measured yet: the palette icon's box, which ⋯ shares.
       more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap,
     });
     setFit((prev) => {
-      if (prev.brand === next.brand && prev.version === next.version && prev.shown === next.shown && prev.gauges === next.gauges) return prev;
+      if (prev.brand === next.brand && prev.shown === next.shown) return prev;
       return next;
     });
   };
@@ -479,7 +426,6 @@ export function TopBar() {
       ref={barRef}
       data-mac={mac ? "" : undefined}
       data-mac-lights={mac && !fullScreen ? "" : undefined}
-      data-gauges={GAUGE_STEPS[fit.gauges] || undefined}
     >
       <div className="tb-start" ref={startRef}>
         <div className="tb-left">
@@ -739,7 +685,7 @@ export function TopBar() {
           <button
             type="button"
             id="tb-version-word"
-            className={"tb-version-word" + (fit.version ? "" : " tb-folded")}
+            className="tb-version-word"
             title="What's new"
             onClick={openWhatsNew}
           >
