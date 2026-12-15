@@ -1434,8 +1434,9 @@ class GeneralSettings:
     servers, the ticket pipeline, tmux…), restarts a shared MCP server that
     holds far more memory than its kind needs with nothing running, and asks
     you about the rest (:mod:`backend.web.core.self_watch`). ``None`` reads as
-    ON; ``False`` keeps the measuring and the asking but never restarts by
-    itself. ``self_watch_budgets_mb`` overrides a kind's budget in MB
+    ON; ``False`` is off: no restarts, no items, no notices, no new memory
+    ceilings and the ones placed are lifted — the sizes are still measured
+    and shown. ``self_watch_budgets_mb`` overrides a kind's budget in MB
     (``{"shared": 2048}``; kinds: server, bridge, shared, session_mcp,
     pipeline, voice, tmux, terminal, other).
 

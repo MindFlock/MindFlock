@@ -72,7 +72,14 @@ WAITING_ACTIONS = {
     # One of MindFlock's own processes holds far more memory than its kind
     # needs and MindFlock would not restart it by itself (core.self_watch):
     # a shared MCP server with a call in flight, or the server itself.
-    "helper_memory": ["restart_helper", "restart_server", "leave_helper"],
+    "helper_memory": [
+        "restart_helper",
+        "restart_server",
+        "leave_helper",
+        "allow_helper",
+        "keep_helper",
+        "budget_helper",
+    ],
 }
 #: Waiting kinds that are the agent stopped on your answer — listed first.
 _ANSWER_KINDS = frozenset({"prompt", "question"})
@@ -676,6 +683,8 @@ def _helper_row(h: dict) -> dict:
             "label": h.get("label"),
             "mb": h.get("mb"),
             "budget_mb": h.get("budget_mb"),
+            "settled_mb": h.get("settled_mb"),
+            "allow_mb": h.get("allow_mb"),
             "cause": bool(h.get("cause")),
         },
     }

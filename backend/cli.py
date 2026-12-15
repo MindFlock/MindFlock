@@ -1486,7 +1486,7 @@ def _print_self_memory(
             try:
                 from backend.web.core import self_watch
 
-                return self_watch.tick(server_pid=-1, on=False, place=lambda argv: 1)
+                return self_watch.tick(server_pid=-1, act=False)
             except Exception:  # noqa: BLE001
                 return None
 
