@@ -215,7 +215,7 @@ describe("guest focus (the pill and follow)", () => {
     expect(toggleFollow("g1")).toBe(true);
     expect(selectSession).toHaveBeenCalledWith("a", { noKeyboard: true });
     applyFocusEvent({ seq: 2, event: "guest.focus_changed", session: "b", old: "a", new: "b", ts: 6, data: { link: "g1", label: "Pat", title: "b" } });
-    expect(selectSession).toHaveBeenLastCalledWith("b", { noKeyboard: true });
+    expect(selectSession).toHaveBeenLastCalledWith("b", { noKeyboard: true, stay: true });
     // Another guest's click does not move you.
     applyFocusEvent({ seq: 3, event: "guest.focus_changed", session: "c", old: "", new: "c", ts: 7, data: { link: "g2", label: "", title: "c" } });
     expect(selectSession).toHaveBeenCalledTimes(2);
@@ -275,7 +275,7 @@ describe("guest focus (the pill and follow)", () => {
     expect(selectSession).not.toHaveBeenCalled();
     // Live, follow moves the selection with them.
     applyFocusEvent(ev({ link: "peer:cd", label: "Ann", title: "api", joined: false }));
-    expect(selectSession).toHaveBeenCalledWith("api", { noKeyboard: true });
+    expect(selectSession).toHaveBeenCalledWith("api", { noKeyboard: true, stay: true });
     applyFocusEvent(ev({ link: "peer:cd", label: "Ann", title: "api", left: true }), { replay: true });
     expect(guestsOn("api")).toEqual([]);
     expect(isFollowing("peer:cd")).toBe(false);

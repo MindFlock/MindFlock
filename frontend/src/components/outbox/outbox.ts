@@ -96,6 +96,7 @@ export function waitingChip(w: OutboxWaiting): { text: string; cls: string } {
   if (w.kind === "release") return { text: w.reason || "one PR is ready to open", cls: "" };
   if (w.kind === "check_failed") return { text: w.reason || "the check failed on the merged branch", cls: "bad" };
   if (w.kind === "helper_memory") return { text: w.reason || "one of MindFlock's helpers holds too much memory", cls: w.helper?.cause ? "bad" : "warn" };
+  if (w.kind === "unattended") return { text: w.reason || "it didn't succeed", cls: "bad" };
   if (w.kind === "stray") return { text: w.reason || "changes no worker owns in the lead's folder", cls: "warn" };
   if (w.kind === "approve")
     return {
@@ -149,7 +150,10 @@ export interface WaitAction {
     | "leave_helper"
     | "allow_helper"
     | "keep_helper"
-    | "budget_helper";
+    | "budget_helper"
+    | "run_now"
+    | "schedule"
+    | "dismiss";
   label: string;
   primary: boolean;
   title?: string;
@@ -160,7 +164,7 @@ export interface WaitAction {
  * Retry · Open ↗ · Skip). Only what the server offered (`actions`) and what
  * this row can address (a run, a task, a live session) is listed. */
 export function waitingActions(
-  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper">,
+  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper" | "unattended">,
   can: { row: boolean; run: boolean; task: boolean }
 ): WaitAction[] {
   const a = new Set(w.actions || []);
@@ -224,6 +228,20 @@ export function waitingActions(
       out.push({ key: "keep_helper", label: "Keep restarting it", primary: false, title: "MindFlock restarts it whenever it holds too much with nothing running, waiting longer each time" });
     if (a.has("budget_helper"))
       out.push({ key: "budget_helper", label: "Change the allowance", primary: false, title: "Set how much this server may hold" });
+    return out;
+  }
+  if (w.kind === "unattended") {
+    // A run that started by itself and didn't succeed, with no route stop to
+    // Retry: start it now, open the session it left, or let it go.
+    const u = w.unattended;
+    if (a.has("run_now"))
+      out.push({ key: "run_now", label: "Run it now", primary: true, title: u?.reason?.retry || "Start it again now, the way its schedule would" });
+    // Several schedules missed while this device was away: each one's own
+    // Run now is in Schedule.
+    if (a.has("schedule"))
+      out.push({ key: "schedule", label: "Open Schedule", primary: !a.has("run_now"), title: "See each schedule and run any you still want" });
+    if (a.has("open") && can.row) out.push({ key: "open", label: "Open ↗", primary: !a.has("run_now") && !a.has("schedule") });
+    if (a.has("dismiss")) out.push({ key: "dismiss", label: "Dismiss", primary: !out.length, title: "Take it off the list — nothing is run" });
     return out;
   }
   if (w.kind === "check_failed") {

@@ -1677,8 +1677,32 @@
   // The words the server wrote for the stop the route waits at: the stop's
   // own note when the row carries it, else the flight's reason.
   function routeWhy(fl) {
+    // A run that started by itself says why in plain words, and the fix
+    // (backend core/unattended; lib/unattended.ts failureLine).
+    if (fl.failure && fl.failure.text) return failureLine(fl.failure);
     var s = fl.step || {};
     return String(s.note || s.failed_reason || fl.note || fl.reason || "").trim();
+  }
+  function failureLine(f) {
+    return String(f.text || "") + (f.fix ? " — " + f.fix : "");
+  }
+  // A route on another of your devices (not a peer's shared session): its
+  // stop's buttons go to that device, addressed by the session
+  // (POST /api/instances/<device>::<title>/route/<verb>, core/session_route.py).
+  function remoteRoute(inst) {
+    return !!(inst && inst.device && !isPeerRow(inst));
+  }
+  function routeVerbPath(inst, fl, verb) {
+    if (remoteRoute(inst)) return "/api/instances/" + encodeURIComponent(inst.title) + "/route/" + verb;
+    if (verb === "resume") return "/api/flights/" + encodeURIComponent(fl.id) + "/resume";
+    return "/api/flights/" + encodeURIComponent(fl.id) + "/steps/" + encodeURIComponent(fl.step.id) + "/" + verb;
+  }
+  // What a route action that didn't land on another device says.
+  function routeFailWords(inst, status, j) {
+    var dev = String(inst && (inst.device_label || inst.device) || "that device");
+    if (status === 502 || status === 504 || status === 0) return "Couldn't reach " + dev + ": it isn't answering. Try again when it's back";
+    if (status === 404 && !(j && j.error)) return dev + " needs updating before it can be moved on from here — open the session there for now";
+    return (j && (j.detail || j.error)) || "request failed (" + status + ")";
   }
   // Kinds whose failure re-running alone rarely mends (lib/flights.ts FIX_LEADS).
   var FIX_LEADS = { test: true, checks: true, verify: true };
@@ -1700,10 +1724,14 @@
       var RETRY = { key: "route_retry", label: "Retry", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
       var FIX = { key: "route_fix", label: "Let the agent fix it", hint: "the agent gets the failure, then " + (at || "the stop") + " runs again" };
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
+      var failed = fl.failure && fl.failure.text ? fl.failure : null;
+      if (failed && failed.retry) RETRY.hint = failed.retry;
       return {
-        head: route + " · " + haltedWords(inst), detail: haltedWhy(at, why) || "The stop failed.",
+        head: route + " · " + haltedWords(inst), detail: (failed ? why : haltedWhy(at, why)) || "The stop failed.",
         steps: [], stepsLabel: "",
-        acts: fl.step ? (fixLeads ? [FIX, RETRY, SKIP] : [RETRY, FIX, SKIP]) : [],
+        // Another device's route: Retry and Skip go there; the agent fix
+        // stays on that device.
+        acts: !fl.step ? [] : remoteRoute(inst) ? [RETRY, SKIP] : fixLeads ? [FIX, RETRY, SKIP] : [RETRY, FIX, SKIP],
       };
     }
     if (fl.state === "paused") {
@@ -2123,7 +2151,7 @@
       btn.type = "button";
       btn.className = "act flight-act" + (b[0] === "done" ? " is-next" : "");
       btn.textContent = b[1];
-      btn.addEventListener("click", function () { flightStep(fl.id, fl.step.id, b[0]); });
+      btn.addEventListener("click", function () { flightStep(fl.id, fl.step.id, b[0], inst); });
       btns.appendChild(btn);
     });
     card.appendChild(btns);
@@ -2237,18 +2265,20 @@
     });
   }
 
-  function flightStep(id, step, verb) {
+  function flightStep(id, step, verb, inst) {
     if (flightBusy) return;
     flightBusy = true;
     flightEl.querySelectorAll(".flight-act").forEach(function (b) { b.disabled = true; });
-    fetch("/api/flights/" + encodeURIComponent(id) + "/steps/" + encodeURIComponent(step) + "/" + verb, {
+    // Another device's route moves on there, by its session (routeVerbPath).
+    var far = remoteRoute(inst);
+    fetch(far ? routeVerbPath(inst, null, verb) : "/api/flights/" + encodeURIComponent(id) + "/steps/" + encodeURIComponent(step) + "/" + verb, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: "{}",
+      body: far ? JSON.stringify({ step: step }) : "{}",
     })
       .then(function (r) {
         if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) {
-          throw new Error((j && (j.detail || j.error)) || "request failed (" + r.status + ")");
+          throw new Error(far ? routeFailWords(inst, r.status, j) : (j && (j.detail || j.error)) || "request failed (" + r.status + ")");
         });
         flashStatus(verb === "done" ? "done — the route carries on" : "skipped — the route carries on");
         setTimeout(poll, 600);
@@ -4618,15 +4648,15 @@
         });
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
-      actPost("/api/flights/" + encodeURIComponent(fl.id) + "/steps/" + encodeURIComponent(fl.step.id) + "/" + verb, {},
+      actPost(routeVerbPath(inst, fl, verb), remoteRoute(inst) ? { step: fl.step.id } : {},
         verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
           return verb === "retry" ? "Retrying " + (fl.step.title || "the stop")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
-        });
+        }, inst);
     } else if (fl && key === "route_resume") {
-      actPost("/api/flights/" + encodeURIComponent(fl.id) + "/resume", {}, "Carry on failed", function () {
+      actPost(routeVerbPath(inst, fl, "resume"), remoteRoute(inst) && fl.step ? { step: fl.step.id } : {}, "Carry on failed", function () {
         return "Route carrying on";
-      });
+      }, inst);
     } else {
       actError("That has moved on — close this and look again.");
     }
@@ -4637,9 +4667,12 @@
   // One POST from the sheet: it closes on success with `said(json)`, and stays
   // open with the server's own sentence on a refusal (`detail` — the fix
   // route's plain sentence — else `error`).
-  function actPost(path, body, failWord, said) {
+  // `remoteOf`: the row of another device's route this moves on — a failure
+  // then says the device isn't answering, or needs updating, in words.
+  function actPost(path, body, failWord, said, remoteOf) {
     actBusy = true;
     actError("");
+    var far = remoteRoute(remoteOf) ? remoteOf : null;
     fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -4647,9 +4680,11 @@
     })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
-          if (!r.ok) throw new Error((j && (j.detail || j.error)) || "request failed (" + r.status + ")");
+          if (!r.ok) throw new Error(far ? routeFailWords(far, r.status, j) : (j && (j.detail || j.error)) || "request failed (" + r.status + ")");
           return j;
         });
+      }, function (e) {
+        throw far ? new Error(routeFailWords(far, 0, null)) : e;
       })
       .then(function (j) {
         actBusy = false;

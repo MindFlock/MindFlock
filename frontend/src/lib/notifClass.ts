@@ -84,6 +84,9 @@ export const NOTIF_CLASS: Readonly<Record<string, Rule>> = {
   "flight.notified": "info",
   // Schedule: a run that couldn't start needs you; a skipped one is news.
   "template.run_failed": "needs_you",
+  // A run that started by itself didn't succeed (lib/unattended): you are
+  // the one who can fix it.
+  "run.unattended_failed": "needs_you",
   "template.run_skipped": "info",
   // Your devices: a join to approve, a pairing that didn't finish, sync
   // paused until answered need you; a join or removal done is news.

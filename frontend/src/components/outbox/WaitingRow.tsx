@@ -38,6 +38,7 @@ import {
 } from "./outbox";
 import { cancelRun, raiseBudget, runAction as act, runPath, suggestedBudget, taskPath } from "../../lib/runsApi";
 import { releaseChoices } from "../../lib/splitRun";
+import { unattendedAct } from "../../lib/unattended";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flightAction, flightPath, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFixStep, haltedRemedies, perchedOnYou, retryWorksGone, sessionGone, skipCarriesOn, type Flight } from "../../lib/flights";
@@ -55,7 +56,7 @@ import { btnClass } from "../ui/Button";
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
  * being pointed at lives. */
 export function openSession(title: string, tab?: string) {
-  selectSession(title);
+  selectSession(title, { open: true });
   if (tab) useUi.getState().setLastTab(title, tab);
   useUi.getState().closeDialog();
   document.dispatchEvent(new CustomEvent("mf-close-bell"));
@@ -153,6 +154,27 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       return w.helper ? allowSelf(w.helper.id, w.helper.label, w.helper.allow_mb).then((ok) => (ok && void refreshRuns(), ok)) : Promise.resolve(false);
     case "keep_helper":
       return w.helper ? keepSelf(w.helper.id, w.helper.label).then((ok) => (ok && void refreshRuns(), ok)) : Promise.resolve(false);
+    case "schedule":
+      useUi.getState().openDialogFor("schedule");
+      return Promise.resolve(true);
+    case "run_now":
+    case "dismiss": {
+      const u = w.unattended;
+      if (!u?.key) return Promise.resolve(false);
+      const name = u.name || "it";
+      return unattendedAct(u.key, key === "run_now" ? "run" : "dismiss")
+        .then(
+          (r) => {
+            toast(key === "run_now" ? "Started " + name + (r?.started ? " — " + r.started : "") : "Dismissed");
+            return true;
+          },
+          (err) => {
+            errorPop(key === "run_now" ? "Couldn't start " + name : "Couldn't dismiss it", errMsg(err));
+            return false;
+          }
+        )
+        .finally(() => void refreshRuns());
+    }
     default:
       return Promise.resolve(false);
   }

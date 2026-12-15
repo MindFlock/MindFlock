@@ -341,6 +341,17 @@ EVENT_NAMES = (
     # is that previous run; data: {"template", "trigger", "reason",
     # "detail"}).
     "template.run_skipped",
+    # A run that started by itself (a schedule, a webhook, a watched branch,
+    # the ticket pipeline) didn't succeed — or a schedule's due time passed
+    # with no run (core.unattended is the one emitter; once per run, kept
+    # across restarts and devices). ``session`` the run's session ("" none);
+    # data: the item {"key", "kind", "name", "by", "session", "device",
+    # "flight", "plan_id", "template", "reason": {"code", "text", "fix",
+    # "retry", "step", "at", "device", "source"}, "action", "push", "origin",
+    # "title", "detail"}. The item went (it succeeded on retry, ran again,
+    # was dismissed): ``run.unattended_cleared``, same data.
+    "run.unattended_failed",
+    "run.unattended_cleared",
     # "Your devices" (core.fleet is their emitter; ``session`` is always "").
     #
     # A computer asked to join and waits for approval HERE (data: {"device",

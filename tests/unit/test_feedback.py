@@ -108,6 +108,52 @@ class TestScrub:
         text, n = F.scrub("see /home/dana/x", paths=False)
         assert text == "see /home/dana/x" and n == 0
 
+    # The house scrub also guards unattended-run reasons (core.unattended):
+    # what a failed command printed. Values are built from parts so the
+    # repo's own secret scan doesn't flag the fixtures.
+    @pytest.mark.parametrize(
+        "src, want",
+        [
+            (
+                "clone https://user:" + "pw@host/r failed",
+                "clone https://[removed]@host/r failed",
+            ),
+            (
+                "https://oauth2:" + "glpat-" + "x" * 20 + "@gitlab.com/o/r",
+                "https://[removed]@gitlab.com/o/r",
+            ),
+            (
+                "https://" + "ghp_" + "a" * 36 + "@github.com/o",
+                "https://[removed]@github.com/o",
+            ),
+            (
+                "Authorization: Basic " + "dXNlcjpwYXNz",
+                "Authorization: Basic [removed]",
+            ),
+            ("Bearer " + "abcdefghij+klmnopq/rstu==", "Bearer [removed]"),
+            ("mysql -u root -p " + "hunter2 db", "mysql -u root -p [removed] db"),
+            ("mysql -u root -p" + "hunter2", "mysql -u root -p[removed]"),
+            ("run --password " + "hunter2 now", "run --password [removed] now"),
+            ("--token=" + "abc", "--token=[removed]"),
+            ("password=" + "abc", "password=[removed]"),
+        ],
+    )
+    def test_more_credential_shapes_go(self, src, want):
+        assert F.scrub(src, paths=False) == (want, 1)
+
+    @pytest.mark.parametrize(
+        "src",
+        [
+            "ssh://git@github.com/o/r",
+            "mkdir -p /tmp/x",
+            "docker run -p 8080:80 app",
+            "max_tokens=4096",
+            "Authorization required",
+        ],
+    )
+    def test_look_alikes_stay(self, src):
+        assert F.scrub(src, paths=False) == (src, 0)
+
     def test_ordinary_text_is_untouched(self):
         src = "The Send button does nothing after I rename a session."
         assert F.scrub(src) == (src, 0)

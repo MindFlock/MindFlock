@@ -56,7 +56,9 @@ export const MORE_SUBGROUPS: ReadonlyArray<{ key: string; title: string; ids: re
     title: "This computer",
     ids: ["long_command", "sessions_held", "sessions_slept", "helper_restarted", "cleanup_available", "device_pair_unfinished"],
   },
-  { key: "schedule", title: "Schedule", ids: ["template_run_failed", "template_run_skipped"] },
+  // "A scheduled or automatic run didn't succeed" leads: on by default, one
+  // alert per failed run (backend core/unattended).
+  { key: "schedule", title: "Schedule", ids: ["unattended_failed", "template_run_failed", "template_run_skipped"] },
 ];
 
 /** The fold's summary: what it holds, and how many of its switches are on. */

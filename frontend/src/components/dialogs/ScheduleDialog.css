@@ -153,6 +153,22 @@
   color: var(--muted);
 }
 
+/* How the last run went, and due times that passed with no run (the card's
+   health — backend core/unattended). A failure says why and the fix. */
+.tpl-health {
+  font-size: 11.5px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.tpl-health-ok {
+  color: var(--muted);
+}
+
+.tpl-health-running {
+  color: var(--text);
+}
+
 /* The prompt reads as a quote of the task, two lines at most in the list. */
 #templates-card .tpl-prompt {
   -webkit-line-clamp: 2;

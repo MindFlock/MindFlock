@@ -1561,14 +1561,18 @@ def _split_fwd_path(path: str) -> Optional[Tuple[str, str]]:
 
 def _is_flock_toggle(scope, target_path: str) -> bool:
     """Whether a namespaced-session request is ``POST …/<title>/flock``
-    (routes.flock) — the one per-session write whose answer waits for the
-    device's rows to be re-read."""
+    (routes.flock) or ``POST …/<title>/route/<verb>`` (routes.flights) —
+    the per-session writes whose answer waits for the device's rows to be
+    re-read."""
     if scope.get("type") != "http" or scope.get("method") != "POST":
         return False
     if not target_path.startswith(_INSTANCES_PREFIX):
         return False
     seg, slash, tail = target_path[len(_INSTANCES_PREFIX) :].partition("/")
-    return bool(seg) and bool(slash) and tail == "flock"
+    # …/flock, and a route moved on from here (…/route/<verb>,
+    # core.session_route): the card must read the device's new state at
+    # once, not a mirror poll later.
+    return bool(seg) and bool(slash) and (tail == "flock" or tail.startswith("route/"))
 
 
 def _has_remote_header(scope) -> bool:

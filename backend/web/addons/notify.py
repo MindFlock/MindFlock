@@ -771,6 +771,28 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["warning"],
     },
     {
+        # Something that started by itself — a schedule, a webhook, a watched
+        # branch, the ticket pipeline — didn't succeed, or a schedule's time
+        # passed with no run (core.unattended: once per run, with the reason
+        # and the fix, across restarts and devices). Default-on: it is
+        # exactly what a person running things unattended asked to be told.
+        # It covers the route's "finished" and the template's "can't start"
+        # notices for that run (their events carry ``covered_by``), so one
+        # failure is one notification. Only the device the run belongs to
+        # pushes the phone (``push`` false on a copy from another device).
+        "id": "unattended_failed",
+        "label": "A scheduled or automatic run didn't succeed",
+        "description": "A scheduled, hook or pipeline run failed or never started: why, and the fix.",
+        "event": "run.unattended_failed",
+        "old": None,
+        "new": None,
+        "title": "{title}",
+        "body": "{detail}",
+        "default_enabled": True,
+        "priority": 4,
+        "tags": ["warning"],
+    },
+    {
         # A scheduled run skipped because the previous one hasn't finished.
         # Opt-in: a skip is the guard working (it stops a slow job stacking
         # sessions), and the card already says so.
@@ -898,6 +920,21 @@ def _matches(rule: dict, envelope: dict) -> bool:
     return False
 
 
+def _own_push(rule: dict, data: dict) -> bool:
+    """Whether ``rule`` pushes this event: not when another rule covers it
+    (``covered_by``: a failed unattended run is told by
+    ``unattended_failed``, not again as "a route finished"), and not a copy
+    of another device's item (``push`` false: that device pushes)."""
+    cover = str(data.get("covered_by") or "")
+    if cover and cover != rule.get("id"):
+        return False
+    if rule.get("id") == "unattended_failed" and (
+        data.get("push") is False or data.get("quiet")
+    ):
+        return False
+    return True
+
+
 def _session_branch(title: str) -> str:
     """The session's branch, off the ``/api/instances`` snapshot the bus keeps.
 
@@ -931,6 +968,9 @@ def _fill(template: str, envelope: dict) -> str:
     The raw title remains the last resort, which is also the right answer for a
     hand-made session: that IS its name.
 
+    ``{title}`` → ``data.title``, a headline its emitter wrote (an
+    unattended run's "Scheduled run of “Weekly post” didn't succeed").
+
     ``{detail}`` → ``data.detail``, the human sentence an emitter wrote for
     exactly this purpose (the red-zone events: "blocked 3 edits to
     config.toml"); empty when the event carries none."""
@@ -942,6 +982,7 @@ def _fill(template: str, envelope: dict) -> str:
             "{session}",
             _aliases.display_name(title, _session_branch(title)) or "session",
         )
+    out = out.replace("{title}", str(data.get("title") or ""))
     return out.replace("{detail}", str(data.get("detail") or ""))
 
 
@@ -1050,6 +1091,16 @@ def push_body(rule: dict, envelope: dict, dialog: Optional[dict]) -> "tuple[str,
     spell it out letter by letter). Anything else gets the rule's own
     template, exactly as before."""
     generic = _fill(rule.get("body", ""), envelope)
+    if rule.get("id") == "unattended_failed":
+        # Always our own fixed words (whatever "include what the agent said"
+        # says): these fire with nobody watching, so nothing an agent or a
+        # command printed rides a third-party push server; the full reason
+        # is one tap away in the app.
+        data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
+        return (
+            str(data.get("plain") or "It didn't succeed. Open MindFlock to see why"),
+            False,
+        )
     if rule.get("id") not in _SPOKEN_RULES or not _agent_words_on():
         return generic, False
     data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
@@ -1397,6 +1448,8 @@ class NotifyAddon(Addon):
                 # (see the rule), so the generic dispatch stays out of it.
                 if rule.get("ntfy") is False or not _matches(rule, envelope):
                     continue
+                if not _own_push(rule, data):
+                    continue
                 session = str(envelope.get("session") or "")
                 if (
                     rule["id"] == "session_idle"
@@ -1419,6 +1472,12 @@ class NotifyAddon(Addon):
                 ):
                     dialog = _read_dialog(session) or _read_unparsed_dialog(session)
                 key = (session, str(rule["id"]))
+                if rule["id"] == "unattended_failed":
+                    # One push per RUN: items with no session (a missed
+                    # schedule, a refused start, a ticket) raised in one
+                    # pass all share session "", so the rule's 5 s window
+                    # would have kept all but the first off the phone.
+                    key = ("unattended:" + str(data.get("key") or ""), str(rule["id"]))
                 asked = self._asked_key(session, rule, envelope, dialog)
                 now = time.monotonic()
                 with self._push_lock:

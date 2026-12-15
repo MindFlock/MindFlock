@@ -2666,6 +2666,39 @@ def _fmt_when(epoch) -> str:
         return ""
 
 
+def _health_cols(info: dict) -> List[str]:
+    """``[OUTCOME, MISSED]`` of a schedule's health (core.unattended
+    ``health``): the last run's outcome with its reason, and the due times of
+    the last day that passed with no run. Empty from an older server."""
+    h = info.get("health") if isinstance(info.get("health"), dict) else {}
+    state = str(h.get("state") or "")
+    words = {
+        "succeeded": "succeeded",
+        "failed": "FAILED",
+        "did_not_start": "DIDN'T START",
+        "running": "running",
+        "skipped": "skipped",
+        "stopped": "stopped",
+    }.get(state, "")
+    outcome = ""
+    if words:
+        reason = h.get("reason") if isinstance(h.get("reason"), dict) else {}
+        why = str(reason.get("text") or "")
+        if not why and state in ("failed", "did_not_start", "skipped"):
+            why = str(h.get("text") or "").split(": ", 1)[-1]
+        when = _fmt_when(h.get("at"))
+        outcome = words + (" " + when if when else "") + (": " + why if why else "")
+    missed = int(h.get("missed") or 0)
+    miss = ""
+    if missed:
+        miss = (
+            "%d (last %s)" % (missed, _fmt_when(h.get("missed_at")))
+            if h.get("missed_at")
+            else str(missed)
+        )
+    return [outcome, miss]
+
+
 def _cmd_templates(args: argparse.Namespace) -> int:
     base = client.discover(args.host, args.port)
     data = client.get(base, "/api/templates") or {}
@@ -2705,9 +2738,21 @@ def _cmd_templates(args: argparse.Namespace) -> int:
                 str(t.get("autopilot") or ""),
                 last,
             ]
+            + _health_cols(info)
         )
     print(
-        _render_table(rows, ["TEMPLATE", "SCHEDULE", "NEXT", "AUTOPILOT", "LAST RUN"])
+        _render_table(
+            rows,
+            [
+                "TEMPLATE",
+                "SCHEDULE",
+                "NEXT",
+                "AUTOPILOT",
+                "LAST RUN",
+                "OUTCOME",
+                "MISSED",
+            ],
+        )
     )
     if data.get("runs_here") is False and data.get("runs_on"):
         print("schedules fire on %s (the automation device)" % data["runs_on"])
@@ -2945,8 +2990,22 @@ def _cmd_flight(args: argparse.Namespace) -> int:
                     str(len(p.get("steps") or [])),
                     when,
                 ]
+                + _health_cols(runs if isinstance(runs, dict) else {})
             )
-        print(_render_table(rows, ["ID", "NAME", "TRIGGER", "STOPS", "SCHEDULE"]))
+        print(
+            _render_table(
+                rows,
+                [
+                    "ID",
+                    "NAME",
+                    "TRIGGER",
+                    "STOPS",
+                    "SCHEDULE",
+                    "LAST OUTCOME",
+                    "MISSED",
+                ],
+            )
+        )
         print("* built-in (editable; reset it from the saved routes shelf)")
         return 0
     if cmd == "start":

@@ -80,6 +80,11 @@ WAITING_ACTIONS = {
         "keep_helper",
         "budget_helper",
     ],
+    # A run that started by itself and didn't succeed, with no route stop to
+    # Retry (core.unattended: a missed schedule, a refused start, a ticket
+    # the pipeline gave up on): Run it now / Open / Dismiss go to
+    # POST /api/unattended/{key}/run|dismiss (the row's ``unattended``).
+    "unattended": ["run_now", "schedule", "open", "dismiss"],
 }
 #: Waiting kinds that are the agent stopped on your answer — listed first.
 _ANSWER_KINDS = frozenset({"prompt", "question"})
@@ -129,6 +134,7 @@ def build(
     verify: Optional[Callable[[dict], Optional[dict]]] = None,
     flights: Iterable[dict] = (),
     helpers: Iterable[dict] = (),
+    unattended: Iterable[dict] = (),
 ) -> dict:
     """The ``GET /api/outbox`` payload (see the module docstring).
 
@@ -138,7 +144,8 @@ def build(
     records (core.flights) — each one parked on you is a ``flight_you`` row.
     ``helpers``: MindFlock's own processes that need the person
     (core.self_watch ``asks``) — a ``helper_memory`` row each, about no
-    session."""
+    session. ``unattended``: the open items of core.unattended — each one that is not
+    a route's (the route's own card says it) is an ``unattended`` row."""
     rows = [r for r in rows if isinstance(r, dict) and not r.get("device")]
     runs = list(runs)
     by_title: Dict[str, dict] = {}
@@ -428,6 +435,10 @@ def build(
                 waiting.append(row)
         for h in helpers or ():
             waiting.append(_helper_row(h))
+        for it in unattended or ():
+            row = _unattended_row(it)
+            if row is not None:
+                waiting.append(row)
 
     summaries = []
     for run in runs:
@@ -477,6 +488,52 @@ def build(
             "queued": queued,
         },
         "summaries": summaries,
+    }
+
+
+def _unattended_row(item: dict) -> Optional[dict]:
+    """An open unattended item that is not a route's as a ``waiting`` row
+    (a route's failure is that route's own halted card), or None."""
+    if not isinstance(item, dict) or item.get("state") != "open":
+        return None
+    if item.get("kind") == "flight" or item.get("flight"):
+        return None
+    reason = item.get("reason") if isinstance(item.get("reason"), dict) else {}
+    action = item.get("action") if isinstance(item.get("action"), dict) else {}
+    acts = []
+    if action.get("kind") in ("run_template", "run_plan"):
+        acts.append("run_now")
+    if action.get("kind") == "schedule":
+        # Several schedules missed while this device was away: each one's
+        # own Run now is in Schedule.
+        acts.append("schedule")
+    if item.get("session"):
+        acts.append("open")
+    acts.append("dismiss")
+    try:
+        from backend.web.core import unattended as _unattended
+
+        headline = _unattended.title_line(item)
+    except Exception:  # noqa: BLE001
+        headline = str(item.get("name") or "")
+    return {
+        "key": "unattended::%s" % item.get("key"),
+        "title": str(item.get("session") or ""),
+        "run": None,
+        "kind": "unattended",
+        "reason": str(reason.get("text") or ""),
+        "since": float(item.get("at") or 0.0),
+        "text": headline,
+        "preview": None,
+        "actions": acts,
+        "unattended": {
+            "key": str(item.get("key") or ""),
+            "name": str(item.get("name") or ""),
+            "by": str(item.get("by") or ""),
+            "device": str(item.get("device") or ""),
+            "reason": reason,
+            "action": action,
+        },
     }
 
 
@@ -732,6 +789,7 @@ def outbox(group: str = "all") -> dict:
         verify=_verify,
         flights=flights,
         helpers=_helpers(),
+        unattended=_open_unattended(),
     )
 
 
@@ -741,4 +799,13 @@ def _helpers() -> List[dict]:
 
         return _self_watch.asks()
     except Exception:  # noqa: BLE001 — the bell never fails on the watch
+        return []
+
+
+def _open_unattended() -> List[dict]:
+    try:
+        from backend.web.core import unattended as _unattended
+
+        return _unattended.items()
+    except Exception:  # noqa: BLE001 — the bell never fails on this store
         return []

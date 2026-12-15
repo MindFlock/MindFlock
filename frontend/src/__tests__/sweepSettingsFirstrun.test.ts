@@ -151,7 +151,7 @@ const SERVER_IDS = [
   "red_zone_blocked", "red_zone_breached", "red_zone_tampered", "device_join", "device_pair_unfinished",
   "flight_needs_you", "todo_due", "todo_answered", "todo_checked", "todo_review_ready", "followup_needs_you",
   "flight_finished", "sessions_held", "sessions_slept", "helper_restarted", "cleanup_available", "template_run_failed",
-  "template_run_skipped",
+  "template_run_skipped", "unattended_failed",
 ];
 
 describe("Notifications' longer list sits under headings", () => {

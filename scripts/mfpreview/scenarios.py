@@ -594,6 +594,19 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "worker_report": False,
         "schedule": True,
     },
+    "unattended": {
+        "summary": "Runs that started by themselves and didn't succeed: a "
+        "scheduled route whose tests failed (Decisions' card says why, when "
+        "and what Retry does), and a saved route and a template due in the "
+        "next minute — one fails its stop, one has no folder — so Schedule "
+        "shows their health a minute after it's up.",
+        "sessions": ["flaky-ci", "api-auth"],
+        "routes": [],
+        "todos": False,
+        "worker_report": False,
+        "schedule": True,
+        "unattended": True,
+    },
     "routes-failed": {
         "summary": "A failed stop (with its remedies) and a halt point, nothing else.",
         "sessions": ["flaky-ci", "search-index"],
@@ -787,6 +800,72 @@ def seed_schedule(sb: Sandbox, repos: Dict[str, str], log: List[str]) -> None:
             log.append("route %s refused %s %s" % (body["name"], status, out))
 
 
+def seed_unattended(
+    sb: Sandbox, repos: Dict[str, str], made: Dict[str, Any], log: List[str]
+) -> None:
+    """Runs that started by themselves and didn't succeed (the unattended
+    scenario, backend core/unattended.py): the failed route is flown with
+    ``by: "schedule"`` at once; the two schedules fire at the next minute."""
+    import time as _time
+
+    failing = [
+        {
+            "kind": "command",
+            "title": "Run the tests",
+            "config": {"command": "echo 'FAIL src/App.test.tsx'; echo '2 failed, 41 passed'; exit 1"},
+        },
+        {"kind": "you", "title": "Check the fix", "config": {"text": "Re-run CI"}},
+    ]
+    status, body = call(
+        sb.base_url, "POST", "/api/flights/plans", {"name": "Weekly blog post", "steps": failing}
+    )
+    plan_id = ((body or {}).get("plan") or {}).get("id") if isinstance(body, dict) else None
+    if plan_id and "flaky-ci" in made["sessions"]:
+        status, body = call(
+            sb.base_url,
+            "POST",
+            "/api/flights/start",
+            {"plan_id": plan_id, "title": "flaky-ci", "by": "schedule"},
+        )
+        if status >= 400:
+            log.append("unattended route refused %s %s" % (status, body))
+        else:
+            fid = ((body or {}).get("flight") or {}).get("id")
+            made["routes"]["unattended"] = {"id": fid, "name": "Weekly blog post"}
+            if not _wait(lambda: _flight(sb, fid).get("state") == "halted", 45):
+                log.append("unattended route: never halted")
+    # Due at the next minute, every day: each fires once while the preview
+    # is up (a schedule set up now never fires for a time already passed).
+    at = _time.strftime("%H:%M", _time.localtime(_time.time() + 60))
+    status, out = call(
+        sb.base_url,
+        "POST",
+        "/api/flights/plans",
+        {
+            "name": "Nightly checks",
+            "steps": failing[:1],
+            "trigger": {"kind": "schedule", "schedule": {"at": at, "days": "daily"}},
+            "session": {"repo_path": repos["acme-api"], "program": "claude", "model": ""},
+        },
+    )
+    if status >= 400:
+        log.append("scheduled route refused %s %s" % (status, out))
+    status, out = call(
+        sb.base_url,
+        "POST",
+        "/api/templates",
+        {
+            "name": "Docs sweep",
+            "program": "claude",
+            "repo_path": repos["acme-api"] + "-gone",
+            "prompt": "Refresh the docs.",
+            "schedule": {"at": at, "days": "daily"},
+        },
+    )
+    if status >= 400:
+        log.append("template Docs sweep refused %s %s" % (status, out))
+
+
 def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
     """Make scenario ``name`` on a booted sandbox; returns a summary."""
     sc = get(name)
@@ -885,6 +964,8 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
             made["sessions"].remove(title)
     if sc.get("schedule"):
         seed_schedule(sb, repos, log)
+    if sc.get("unattended"):
+        seed_unattended(sb, repos, made, log)
     if sc.get("hub"):
         from mfpreview.hubseed import seed_hub
 

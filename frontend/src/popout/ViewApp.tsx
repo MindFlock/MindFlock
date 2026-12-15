@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import { refreshInstances, useExtensions } from "../state/queries";
 import { tabForTarget, useUi, type DialogName } from "../state/store";
 import { DecisionsView } from "../components/decisions/DecisionsView";
+import { pickInDecisions } from "../lib/decisionsPick";
 import {
   VIEW_LABEL,
   announcePopout,
@@ -86,7 +87,14 @@ export function ViewApp({ view }: { view: PopView }) {
             : undefined,
         todo:
           view === "todo"
-            ? (target) => {
+            ? (target, pick) => {
+                // A session picked in the main window: its card comes
+                // forward here when it has one (lib/decisionsPick); the main
+                // window shows the session, so "open" changes nothing here.
+                if (pick) {
+                  if (target) pickInDecisions(target);
+                  return;
+                }
                 // Decisions in this window: start where the main window's
                 // door said (a session, a row, one of your list's views).
                 const tab = tabForTarget(target);

@@ -23,7 +23,8 @@ import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
 import { openTeamRun } from "../lib/flockActions";
 import { openAsk } from "../lib/ask";
-import { ruleOn, runLookups } from "../state/runs";
+import { refreshRuns, ruleOn, runLookups } from "../state/runs";
+import { UNATTENDED_RULE, unattendedNote, type UnattendedItem } from "../lib/unattended";
 import { showGroup } from "../lib/showGroup";
 import { PEER_NEWS_EVENTS, PEER_SCREEN, isPeerSender, noteSasChanged, peerEventNote } from "../lib/peer";
 import {
@@ -574,6 +575,32 @@ function MainWindowToasts() {
         })
       );
     }
+    // A run that started by itself didn't succeed (backend core/unattended:
+    // a schedule, a watched branch, a hook, the ticket pipeline — here or on
+    // another of your devices). ONE toast per run, with the reason and the
+    // fix; the click opens Decisions on it. The same switch as the push and
+    // the bell ("A scheduled or automatic run didn't succeed"); never for a
+    // replayed backlog (the bell keeps it). A cleared one refreshes the lists.
+    unsubs.push(
+      ev.subscribe("run.unattended_failed", (env) => {
+        void refreshRuns();
+        void refreshInstances();
+        if (isReplay(env)) return;
+        if (!ruleOn(UNATTENDED_RULE)) return;
+        const d = (env.data || {}) as Partial<UnattendedItem>;
+        const n = unattendedNote(d);
+        if (!n) return;
+        desktopNotify(env.event, env.data);
+        notifyOnce("*unattended:" + String(d.key || ""), "failed", n.title + ": " + n.body, {
+          onClick: () => useUi.getState().openDecisions(d.session ? { target: d.session } : {}),
+          duration: 12000,
+        });
+      }),
+      ev.subscribe("run.unattended_cleared", () => {
+        void refreshRuns();
+        void refreshInstances();
+      })
+    );
     // Your devices: someone asking to join is the one that needs you (the
     // click opens Settings → Your devices, where Approve is — after comparing the
     // code both screens show); a join is news; settings sync pausing itself

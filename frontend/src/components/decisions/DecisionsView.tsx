@@ -33,6 +33,8 @@ import {
   diffWords,
   FAMILY_OF,
   FAMILY_WORDS,
+  typeWords,
+  cardSubject,
   KIND_WORDS,
   progressWords,
   questionChips,
@@ -67,6 +69,9 @@ import { AddDoor, focusAddBox, ListView, TodoBoard, useListTabs, type TodoView }
 import { deckMode, markModeHintSeen, modeHintSeen, modeHintWords, setDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { pinTodoAsPane } from "../../lib/todoHub";
+import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
+import { useCouldntDo } from "../../lib/couldntDo";
+import { useLeftovers } from "../tidy/useLeftovers";
 import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
 import { TODO_EXT_ID } from "../../lib/todoExt";
 import { viewPopoutSupported } from "../../lib/popout";
@@ -77,6 +82,7 @@ import { btnClass } from "../ui/Button";
 import { StateChip } from "../ui/StateChip";
 import { deriveSessionState } from "../../lib/sessionState";
 import "./Decisions.css";
+import { FailureFacts } from "../unattended/FailureFacts";
 
 /** How long a decision waits for Undo before it goes out. */
 export const UNDO_MS = 4000;
@@ -183,6 +189,10 @@ function useDeckSources(gone: ReadonlySet<string>) {
  * (the prompt is read, the cards load) and go on top. */
 const START_WINDOW_MS = 4000;
 
+/** How long a pick's card has to come on top before the deck's own top is
+ * believed again (the card is normally there a render later). */
+const PICK_SETTLE_MS = 1500;
+
 /** The view's frame around a body: its head (meta words, the deck's key
  * hint), the tabs and the scope line — DecisionsView draws it. */
 type Frame = (meta: ReactNode, hint: ReactNode, body: ReactNode) => ReactNode;
@@ -193,12 +203,16 @@ function Deck({
   nonce,
   scope,
   windowed,
+  onDeck,
 }: {
   frame: Frame;
   start: string;
   nonce: number;
   scope: WaitScope | null;
   windowed: boolean;
+  /** The deck's live cards' sessions and the one on top (the rail follows
+   * it; a pick reads what is live). */
+  onDeck(titles: readonly string[], top: string): void;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
@@ -226,6 +240,8 @@ function Deck({
     if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
     const hit = cardFor(cards, a.target);
     if (hit) {
+      // A card put Later comes back to the front when it is asked for.
+      setLater((l) => (l.includes(hit.key) ? l.filter((k) => k !== hit.key) : l));
       setStartKey(hit.key);
       startCard.current = { key: hit.key, title: hit.title };
       asked.current = { target: "", at: 0 };
@@ -268,6 +284,10 @@ function Deck({
   }, [cards, later, doneSet, startKey]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
+  const liveSig = deck.map((c) => c.title).join("\n");
+  useEffect(() => {
+    onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
+  }, [liveSig, top?.title, onDeck]);
 
   // A new top card starts closed.
   useEffect(() => {
@@ -426,7 +446,7 @@ function Deck({
         timer: 0,
       };
       const word = label || a.label;
-      const name = card.title ? windowName(card.title) : "the team run";
+      const name = cardSubject(card, windowName);
       const reviveWord = card.where?.revive || "Restart";
       const line =
         op.op === "revive_send" || p.revive
@@ -596,11 +616,6 @@ function Deck({
 const WAITING_TAB = "waiting";
 type DeckTab = typeof WAITING_TAB | TodoView;
 
-/** The tab a door asks for: one of your list's, or what needs you. */
-function openTab(tab: TodoView | undefined): DeckTab {
-  return tab || WAITING_TAB;
-}
-
 /** Decisions — THE one place for what waits on you (docs/web-ui.md): the
  * deck (one card at a time) or the list of the same items, the person's
  * choice (lib/deckMode); your own list and its views beside it. A door
@@ -622,35 +637,123 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   };
   const deckStart = useUi((s) => s.deckStart);
   const scope = useUi((s) => s.deckScope);
-  // Where to start: the door's target (store openDecisions) — or, with none
-  // (a reload on #decisions), the focused session. While Decisions shows,
-  // picking a session on the rail is a door too: its card comes on top, its
-  // row is picked.
-  const focused = useUi((s) => s.focused);
-  const [req, setReq] = useState(() => ({ target: deckStart ? deckStart.target : useUi.getState().focused || "", n: 0 }));
-  const seenFocus = useRef(focused);
-  useEffect(() => {
-    if (deckStart) setReq((r) => ({ target: deckStart.target, n: r.n + 1 }));
-  }, [deckStart]);
-  useEffect(() => {
-    if (focused === seenFocus.current) return;
-    seenFocus.current = focused;
-    if (focused) setReq((r) => ({ target: focused, n: r.n + 1 }));
-  }, [focused]);
-  const start = req.target;
-  const nonce = req.n;
-  const [tab, setTab] = useState<DeckTab>(() => openTab(deckStart?.tab));
-  useEffect(() => {
-    if (deckStart) setTab(openTab(deckStart.tab));
-  }, [deckStart]);
   const list = useScopedWaiting(scope);
   const all = useWaiting();
+  const couldnt = useCouldntDo().data;
+  const leftovers = useLeftovers().data;
+  // Where to start: the door's target (store openDecisions) — or, with none
+  // (a reload on #decisions), the focused session. A plain door whose
+  // session has nothing waiting goes back to where Decisions was left
+  // (lib/decisionsPick doorStart): its tab and the session in front.
+  const doorAt = (d: NonNullable<typeof deckStart>) =>
+    doorStart({ target: d.target, tab: d.tab, back: d.back }, (t) => startIndex(all.items, t) >= 0);
+  const [req, setReq] = useState(() =>
+    deckStart ? { ...doorAt(deckStart), n: 0 } : { tab: WAITING_TAB as DeckTab, target: useUi.getState().focused || "", n: 0 }
+  );
+  const [tab, setTabState] = useState<DeckTab>(req.tab);
+  const seenDoor = useRef(deckStart);
+  useEffect(() => {
+    if (!deckStart || deckStart === seenDoor.current) return;
+    seenDoor.current = deckStart;
+    const at = doorAt(deckStart);
+    setReq((r) => ({ ...at, n: r.n + 1 }));
+    setTabState(at.tab);
+    // Only when a door asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckStart]);
+  const start = req.target;
+  const nonce = req.n;
   // A door that names something the scope hides: show everything.
   useEffect(() => {
     if (scope && start && startIndex(list.items, start) < 0 && startIndex(all.items, start) >= 0) useUi.getState().setDeckScope(null);
     // Only when a door asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce]);
+
+  // What is in front, per tab: on Needs you the deck's top card or the
+  // list's picked row (they report it); on Couldn't do and Left over the
+  // session a pick showed there.
+  const [waitingFront, setWaitingFront] = useState("");
+  const [shownOn, setShownOn] = useState<{ tab: DeckTab; title: string } | null>(null);
+  const front = tab === WAITING_TAB ? waitingFront : shownOn?.tab === tab ? shownOn.title : "";
+  // The deck's live cards (decided and dismissed ones are not), by session.
+  const deckLive = useRef<readonly string[] | null>(null);
+  // A pick just made: until its card is on top (the deck finds it a render
+  // later), the deck's old top is not reported — the rail would jump back,
+  // and a double-click's second click would show the card again instead of
+  // opening the session.
+  const picking = useRef<{ title: string; at: number } | null>(null);
+  const reportFront = useCallback((top: string) => {
+    const p = picking.current;
+    if (p && top !== p.title && Date.now() - p.at < PICK_SETTLE_MS) return;
+    picking.current = null;
+    setWaitingFront(top);
+  }, []);
+  const onDeck = useCallback(
+    (titles: readonly string[], top: string) => {
+      deckLive.current = titles;
+      reportFront(top);
+    },
+    [reportFront]
+  );
+  const setTab = (t: DeckTab) => {
+    setTabState(t);
+    setShownOn(null);
+  };
+
+  // The rail agrees: the session in front on Needs you is the rail's
+  // selected row, scrolled into view (sidebar/railFollow follows the
+  // focus). Only the focus moves — not the grid behind — and nothing here
+  // asks Decisions again, so there is no loop.
+  useEffect(() => {
+    if (windowed || tab !== WAITING_TAB || !waitingFront) return;
+    const ui = useUi.getState();
+    if (ui.focused !== waitingFront) ui.setFocused(waitingFront);
+  }, [windowed, tab, waitingFront]);
+
+  // A pick while Decisions shows (lib/sessionActions selectSession, a
+  // main-window pick for this window): bring the session's thing forward,
+  // or say "open" and let the session come up in the workspace.
+  const sources = useRef<PickSources>({ tab, front, waiting: [], elsewhere: [], couldnt: [], leftovers: [] });
+  const scopedTitles = (mode === "cards" && deckLive.current) || list.items.map((i) => i.title);
+  sources.current = {
+    tab,
+    front,
+    waiting: scopedTitles,
+    elsewhere: scope ? all.items.map((i) => i.title).filter((t) => t && !list.items.some((i) => i.title === t)) : [],
+    couldnt: (couldnt?.items || []).filter((i) => i.state === "open" && i.session).map((i) => i.session),
+    leftovers: (leftovers?.items || []).map((i) => i.title),
+  };
+  useEffect(() => {
+    setDecisionsPicker((title) => {
+      const out = decisionsPick(title, sources.current);
+      if (out.kind === "open") return "open";
+      if (out.unscope) useUi.getState().setDeckScope(null);
+      setTabState(out.tab);
+      setShownOn(out.tab === WAITING_TAB ? null : { tab: out.tab, title: out.target });
+      // In front at once, so a second pick (a double-click's) opens it.
+      sources.current = { ...sources.current, tab: out.tab, front: out.target };
+      if (out.tab === WAITING_TAB) {
+        picking.current = { title: out.target, at: Date.now() };
+        setWaitingFront(out.target);
+      }
+      setReq((r) => ({ tab: out.tab, target: out.target, n: r.n + 1 }));
+      if (!windowed) useUi.getState().setFocused(title);
+      return "shown";
+    });
+    return () => setDecisionsPicker(null);
+  }, [windowed]);
+
+  // Leaving: remember the tab and the session in front, so the next plain
+  // door (Needs you, Alt+J) comes back here (store deckReturn).
+  const here = useRef({ tab, front });
+  here.current = { tab, front };
+  useEffect(
+    () => () => {
+      if (!windowed) useUi.getState().setDeckReturn({ tab: here.current.tab, target: here.current.front });
+    },
+    [windowed]
+  );
   const leave = windowed ? () => {} : () => setView("grid");
   const listTabs = useListTabs();
   useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
@@ -778,7 +881,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
           <HelpTip id="dc-help">
             {"Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. " +
               "One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. " +
-              "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."}
+              "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " +
+              DECISIONS_PICK_HELP}
           </HelpTip>
         }
         meta={
@@ -805,7 +909,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       {body}
     </main>
   );
-  if (tab !== WAITING_TAB) return frame(null, null, <ListView view={tab} leave={leave} />);
+  if (tab !== WAITING_TAB) return frame(null, null, <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />);
   if (mode === "list") {
     // Each number once: the Needs you tab says the count, the Ready to check
     // group its own — no head line repeating them, no second Needs you head.
@@ -819,10 +923,11 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         nonce={nonce}
         leave={leave}
         emptyWords={scope ? "Nothing here needs you." : undefined}
+        onFront={reportFront}
       />
     );
   }
-  return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} />;
+  return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} onDeck={onDeck} />;
 }
 
 /** N of M, one segment per card of this visit, each in its type's colour:
@@ -1001,7 +1106,7 @@ function DecisionCardView(p: CardProps) {
       <div className="dc-type">
         <span className="dc-type-badge">
           <DecisionIcon family={family} />
-          {FAMILY_WORDS[family]}
+          {typeWords(card, family)}
         </span>
         {waiting && (
           <span className="dc-wait" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>
@@ -1011,16 +1116,16 @@ function DecisionCardView(p: CardProps) {
         <span className="dc-sp" />
         {/* The state chip, unless it only repeats the type's word. */}
         {liveState ? (
-          liveState.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && <StateChip state={liveState} inst={inst} />
+          liveState.label.toLowerCase() !== typeWords(card, family).toLowerCase() && <StateChip state={liveState} inst={inst} />
         ) : (
-          card.chip.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && <StateChip label={card.chip.label} tone={card.chip.tone} />
+          card.chip.label.toLowerCase() !== typeWords(card, family).toLowerCase() && <StateChip label={card.chip.label} tone={card.chip.tone} />
         )}
       </div>
 
       <header className="dc-who">
         {card.title && <span className="dc-dot" style={{ background: chainColor(card.title) }} aria-hidden="true" />}
         <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
-          {card.title ? windowName(card.title) : "Team run"}
+          {card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"}
         </button>
         {(where?.repo || where?.branch) && (
           <span className="dc-where" title={where?.repoPath || ""}>
@@ -1039,7 +1144,11 @@ function DecisionCardView(p: CardProps) {
       {presence !== "up" && <PresenceBanner card={card} />}
 
       <h2 className="dc-want">{card.want}</h2>
-      {card.reason && (
+      {card.failure ? (
+        // A run that started by itself: MindFlock's words, not the agent's —
+        // why, the stop, when, the fix and what Retry does.
+        <FailureFacts failure={card.failure} />
+      ) : card.reason && (
         <blockquote className="dc-quote" title="The agent's own words">
           <p>{card.reason}</p>
           <cite>— {provider ? agentName(provider) : "the agent"}</cite>

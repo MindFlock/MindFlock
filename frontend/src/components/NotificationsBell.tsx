@@ -22,6 +22,7 @@
  * (lib/showGroup.ts): its header on the rail, else — a split or one-for-all
  * group has none — its lead's Team run tab. */
 
+import { UNATTENDED_RULE, unattendedNote, type UnattendedItem } from "../lib/unattended";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { queryClient, useInstances, type EventEnvelope } from "../state/queries";
@@ -95,6 +96,8 @@ interface Notif {
   device?: boolean;
   /** A peer.* row (another person): named "People", opens People. */
   peer?: boolean;
+  /** A run.unattended_failed row: opens Decisions (on its session). */
+  decisions?: boolean;
   /** A join request: the row's own Approve button answers it from here. */
   approve?: { id: string; via: string; code: string; host: string } | null;
   /** An update.* row: named "Updates", opens this Settings screen. */
@@ -153,6 +156,8 @@ export interface NotifRow {
   verifyTitle?: string;
   name?: string;
   template?: boolean;
+  /** Its click opens Decisions (on `session` when there is one). */
+  decisions?: boolean;
 }
 
 /** A Verify event's plan: its id (what the click opens — the session's
@@ -202,7 +207,25 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
     // couldn't start, or was skipped because the previous one hadn't
     // finished — both happened with nobody watching. A start is not news (the
     // new session's own "created" row says it).
+    // A run that started by itself and didn't succeed (core/unattended),
+    // here or on another of your devices: the headline, the reason and the
+    // fix. One row per run (its key); the click opens Decisions on it.
+    case "run.unattended_failed": {
+      const n = unattendedNote(d as Partial<UnattendedItem>);
+      if (!n) return null;
+      return {
+        text: n.title + " — " + n.body,
+        cls: "n-warn",
+        session: String(d.session || "") || undefined,
+        rule: UNATTENDED_RULE,
+        dedupe: "unattended:" + String(d.key || ""),
+        template: true,
+        decisions: true,
+      };
+    }
     case "template.run_failed":
+      // Said by its unattended row (above) when that one was raised.
+      if (d.covered_by) return null;
       return {
         text: String(d.detail || "a scheduled run couldn't start — " + (d.error || "failed")),
         cls: "n-warn",
@@ -683,6 +706,9 @@ export function NotificationsBell() {
           // The session's Verify steps, on the route in the Sky.
           setOpen(false);
           openBehaviors({ planId: n.verify, title: n.session || n.verify });
+        } else if (n.decisions) {
+          setOpen(false);
+          useUi.getState().openDecisions(n.session ? { target: n.session } : {});
         } else if (n.template && !n.session) {
           setOpen(false);
           useUi.getState().openDialogFor("schedule");

@@ -50,6 +50,7 @@ import { shipVerb, statText, waitingActions, type WaitAction } from "../componen
 import { STATE_WORDS, type StateTone } from "./stateWords";
 import type { Flight } from "./flights";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
+import { failureLine, rowFailure, runHeadline, type RunFailure } from "./unattended";
 
 // --- Types ----------------------------------------------------------------------
 
@@ -64,7 +65,10 @@ export type DecisionKind =
   | "halted"
   | "plan"
   | "ready_to_check"
-  | "ready_for_pr";
+  | "ready_for_pr"
+  /** A run that started by itself and didn't succeed, with no route stop to
+   * Retry (a missed schedule, a refused start, a ticket that failed). */
+  | "unattended";
 
 /** What an action does — data, so the model is testable; lib/decisionsRun
  * carries it out. */
@@ -175,6 +179,11 @@ export interface DecisionCard {
   presence?: Presence;
   /** Where its work lives: repo · branch, the agent, the folder. */
   where?: CardWhere;
+  /** A run that started by itself and didn't succeed: why, the stop, when,
+   * the fix and what Retry does (lib/unattended). */
+  failure?: RunFailure;
+  /** A run with no session: its schedule's or route's name, for its toast. */
+  runName?: string;
   /** The item of lib/waiting's one list this card is (a Needs-you row's
    * key, "check:<id>", a ready row's key): what a door names to start here. */
   rowKey?: string;
@@ -428,6 +437,52 @@ function shipCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   };
 }
 
+/** A run that started by itself and didn't succeed, with no route stop to
+ * Retry: why (and the fix), then Run it now / Dismiss (POST
+ * /api/unattended/{key}/run|dismiss). */
+function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
+  const u = w.unattended;
+  const failure = u?.reason?.text ? u.reason : undefined;
+  const acts = waitingActions(w, { row: !!inst, run: false, task: false });
+  const run = acts.find((a) => a.key === "run_now");
+  const sched = acts.find((a) => a.key === "schedule");
+  const dismiss = acts.find((a) => a.key === "dismiss");
+  const missed = failure?.code === "missed" || failure?.code === "device_offline";
+  return {
+    key: "unattended:" + (u?.key || w.key || w.title) + "@" + String(w.since || ""),
+    kind: "unattended",
+    title: w.title || "",
+    device: deviceOfTitle(w.title) || "",
+    chip: { label: missed ? "Didn't start" : "Didn't succeed", tone: "failed" },
+    want: w.text || failure?.text || "A scheduled run didn't succeed",
+    reason: failure ? failureLine(failure) : w.reason || "",
+    prep: { diff: diffOf(inst) },
+    approve: run
+      ? { label: run.label, op: { op: "wait", key: "run_now" }, why: run.title }
+      : sched
+        ? { label: sched.label, op: { op: "wait", key: "schedule" }, why: sched.title }
+      : inst
+        ? { label: "Open", op: null, why: "Open the session it left to see what happened", opens: true }
+        : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
+    reject: dismiss ? { label: "Dismiss", op: { op: "wait", key: "dismiss" }, why: dismiss.title } : off("Dismiss", "Nothing to dismiss"),
+    steer: inst
+      ? steerSend(w.title, { placeholder: "Tell its agent what to do…" })
+      : { label: "Steer", op: null, why: "No session to tell — this run never got one", placeholder: "" },
+    hasDiff: hasDiffHere(inst),
+    since: failure?.at || w.since || 0,
+    failure,
+    runName: u?.name || "",
+  };
+}
+
+/** Who a card's toast names ("Run it now — “Docs sweep”"): its session, else
+ * the run that never got one, else the team run. */
+export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName">, windowName: (t: string) => string): string {
+  if (card.title) return windowName(card.title);
+  if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
+  return "the team run";
+}
+
 function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   const runId = w.run?.id || "";
   const task = w.run?.task || inst?.run?.task || "";
@@ -504,17 +559,23 @@ function routeOf(r: NeedsYouRow, inst: Instance | undefined): { id: string; step
     step_title: at.title || fl?.step?.title || step?.title || "",
     step_kind: at.kind || fl?.step?.kind || (step as { kind?: string } | undefined)?.kind || "",
     plan: fl?.plan_name || full?.plan_name || w?.text || "",
-    reason: full?.reason || w?.reason || "",
+    // The session row's own words last: a route on another device has no
+    // full route or waiting row here, only its row's flight.
+    reason: full?.reason || w?.reason || fl?.reason || "",
   };
 }
 
-const remoteRoute = (title: string) =>
-  "This route runs on " + (deviceOfTitle(title) || "another device") + " — open it there to move it on";
+/** A peer's shared session (peer link): read-only — its routes belong to
+ * the person whose machine it runs on. Another of YOUR devices is not one:
+ * its route moves on from here (POST /api/instances/<device>::<title>/route). */
+const peerRoute = (inst: Instance | undefined) =>
+  "This session is shared with you from " + (deviceOfTitle(inst?.title) || "a peer") + "'s machine — only they can move its route on";
 
 function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | null {
   const fl = routeOf(r, inst);
   const title = r.title;
-  const remote = !!title && (title.includes("::") || !!inst?.device);
+  const peer = !!(inst as { remote_peer?: unknown } | undefined)?.remote_peer;
+  const failure = rowFailure(inst) || undefined;
   const wk = r.waiting?.kind || "";
   const state = inst?.flight?.state || r.flight?.state || "";
   const paused = wk === "flight_paused" || (r.kind === "wait_for_me" && state === "paused");
@@ -526,21 +587,24 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
     key: (halted ? "halt:" : paused ? "pause:" : "step:") + (fl?.id || title) + ":" + (fl?.step_id || ""),
     title,
     device: deviceOfTitle(title),
-    reason: halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
+    // A run that started by itself says why in plain words, and the fix.
+    reason: failure ? failureLine(failure) : halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
     prep: { diff: diffOf(inst) },
     hasDiff: hasDiffHere(inst),
-    since: r.waiting?.since || inst?.activity_since || 0,
+    since: failure?.at || r.waiting?.since || inst?.activity_since || 0,
     flight: fl ? { id: fl.id, step_id: fl.step_id, verify } : undefined,
+    failure,
   };
   const can = (label: string, op: DecisionOp, why?: string): DecisionAction =>
-    remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : { label, op, why };
+    peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : { label, op, why };
   if (halted) {
     return {
       ...base,
       kind: "halted",
       chip: chipOfKey("halted"),
-      want: "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
-      approve: can("Retry", { op: "flight", verb: "retry" }, "Run the stop again"),
+      // The run, as the notification named it; the facts below say why.
+      want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
+      approve: can("Retry", { op: "flight", verb: "retry" }, failure?.retry || "Run the stop again"),
       reject: can("Skip", { op: "flight", verb: "skip" }, "Skip this stop — the route moves on"),
       steer: steerSend(title, { label: "Ask agent to fix", placeholder: "What should it fix?", why: "Tell the agent what to fix — then Retry once it's done" }),
     };
@@ -729,7 +793,10 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
   if (presence === "away") {
     const dev = deviceOfTitle(card.title) || "another device";
     const why = dev + " isn't answering — open it on " + dev;
-    const offIfNeeded = (a: DecisionAction) => (needsSession(a.op) || a.op?.op === "flight" ? off(a.label, why) : a);
+    // A route's stop stays pressable: the click tries the device and says,
+    // in words, that it isn't answering (lib/routeRemote) — never a dead
+    // button for something a click could do once it is back.
+    const offIfNeeded = (a: DecisionAction) => (needsSession(a.op) ? off(a.label, why) : a);
     out.approve = offIfNeeded(card.approve);
     out.reject = offIfNeeded(card.reject);
     out.steer = { label: card.steer.label, op: null, why, placeholder: "" };
@@ -873,7 +940,15 @@ export const FAMILY_OF: Readonly<Record<DecisionKind, DecisionFamily>> = {
   plan: "plan",
   ready_to_check: "check",
   ready_for_pr: "ship",
+  // A failed run: the halted look (red, the failure icon).
+  unattended: "halted",
 };
+/** The card's type badge: its family's word, except a run that started by
+ * itself, which keeps the failed look under its own name. */
+export function typeWords(card: Pick<DecisionCard, "kind">, family: DecisionFamily): string {
+  return card.kind === "unattended" ? "Automatic run" : FAMILY_WORDS[family];
+}
+
 export const FAMILY_WORDS: Readonly<Record<DecisionFamily, string>> = {
   permission: "Permission",
   question: "Question",
@@ -919,7 +994,7 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
       case "approval": {
         const w = r.waiting;
         if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
-          push(w.kind === "approve" ? shipCard(w, inst) : teamCard(w, inst));
+          push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : teamCard(w, inst));
           break;
         }
         if (!inst) break;
@@ -1099,6 +1174,7 @@ export const KIND_WORDS: Readonly<Record<DecisionKind, string>> = {
   plan: "A plan waiting for Go",
   ready_to_check: "Finished work to check",
   ready_for_pr: "Pushed work, ready for a PR",
+  unattended: "A scheduled or automatic run that didn't succeed",
 };
 
 /** "3 left" — the counter's words. */

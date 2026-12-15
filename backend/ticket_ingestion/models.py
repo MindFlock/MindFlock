@@ -149,6 +149,12 @@ class ProcessingRecord:
     # yet): ``"run:<id>"`` for a team run's queued ticket. Only that holder may
     # hand it back (:func:`state.remove_in_flight_story`).
     reserved_by: str | None = None
+    # The pipeline started it on its own (nobody pressed anything). Written
+    # only by the orchestrator's in-flight marker and kept when the entry
+    # flips to completed / failed; an entry without it was started by a
+    # person (Intake's Begin work, an agent, a team run) — core/unattended
+    # reports only the pipeline's own failures.
+    auto: bool = False
 
 
 @dataclass

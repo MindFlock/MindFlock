@@ -950,6 +950,13 @@ async def lifespan(app: FastAPI):
     if _team_run_loop_enabled():
         _flight_driver.subscribe()
         _register_task(_flight_driver.run_loop())
+    # Unattended runs (core.unattended): a scheduled / automatic run that
+    # didn't succeed is told once, with why; the missed-run watchdog; the
+    # linked devices' own items. Off under pytest like the flight loop.
+    if _team_run_loop_enabled():
+        from backend.web.core import unattended as _unattended_loop
+
+        _register_task(_unattended_loop.run_loop())
     # PR watch: a note to a session between its turns when its PR changes
     # (core.pr_watch). Reads the published rows and the bus, polls nothing.
     # Off under pytest like the team-run loop.
@@ -12918,8 +12925,11 @@ app.include_router(_review_notes_routes.router)
 
 # The "Couldn't do" list (routes/couldnt_do; core.couldnt_do).
 from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
+from backend.web.routes import unattended as _unattended_routes  # noqa: E402
 
 app.include_router(_couldnt_do_routes.router)
+# --- Unattended runs that didn't succeed: routes/unattended.py ---------------
+app.include_router(_unattended_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
