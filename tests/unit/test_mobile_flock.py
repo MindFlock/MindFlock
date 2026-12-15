@@ -531,29 +531,3 @@ def test_the_quiet_count_breaks_down_by_each_rows_own_word():
     js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
     assert 'flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy' in js
     assert 'all.quiet.length + " quiet: " + quietWhy + " (tap to show)"' in js
-
-
-def test_the_count_line_says_how_many_agents_closed():
-    """Home's count line names closed agents apart from the quiet ones
-    (sweep 2026-12-14: "6 need you · 3 working · 2 closed · 6 quiet" beat
-    "… · 8 quiet" 20-0 in the usability study); a closed agent is still
-    never "need you"."""
-    off = "{ss: {state: 'offline'}}"
-    idle = "{ss: {state: 'idle'}}"
-    got = run(
-        "[F.headCounts({count: 6, working: [1, 2, 3], quiet: [%s, %s, %s, %s]}),"
-        " F.headCounts({count: 1, working: [], quiet: [%s]}),"
-        " F.headCounts({count: 0, working: [1], quiet: [%s]}),"
-        " F.headCounts({})]" % (off, off, idle, idle, idle, off)
-    )
-    assert got == [
-        ["6 need you", "3 working", "2 closed", "2 quiet"],
-        ["1 needs you", "1 quiet"],
-        ["1 working", "1 closed"],
-        [],
-    ]
-    # The page draws its count line from it.
-    js = (FLOCK.parent / "mobile.js").read_text()
-    assert "FL.headCounts(all)" in js
-    # A portrait phone keeps it to one line: three counts, quiet dropped first.
-    assert "window.innerWidth < 420 ? 3 : 4" in js

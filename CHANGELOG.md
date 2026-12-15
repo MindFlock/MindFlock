@@ -17,9 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   usability study every simulated person (20 of 20) would have tapped it to
   stop an agent. Home with no sessions says what MindFlock is (*MindFlock
   runs AI agents for you, several at once.*) before what to type, and what a
-  session is in a quieter line. The count under the title names closed
-  agents apart from the quiet ones: *6 need you · 3 working · 2 closed · 6
-  quiet* (on a portrait phone the first three, so it stays one line). Every small control takes a 44 px tap and is drawn the same size:
+  session is in a quieter line. Every small control takes a 44 px tap and
+  is drawn the same size:
   a compact card's pill, landscape rows' Yes / No… / Done, the ask sheet's
   ‹ ›, landscape Home's + and ⋯, every sheet's Done and *Notify me when a
   session asks* (a landscape row's pills 40 px, as far as its card allows).

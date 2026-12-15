@@ -10535,11 +10535,11 @@ session that needs you inside each fold and checks it is still on top.
   or work ready to ship. **An offline agent is not one**: it is listed with
   its device, red, with **Restart** on its row (**Start** for one held
   offline after a crash: the session's header and the desktop say the same),
-  and no need-you count counts it; the line under the title names it apart
-  instead: *6 need you · 3 working · 2 closed · 6 quiet* (`headCounts()`;
-  the usability sweep of 2026-12-14 chose it over *… · 8 quiet* 20–0). It
-  stays one line: a portrait phone shows the first three counts, one under
-  375 px the need-you count alone. The
+  and no need-you count counts it. The line under the title stays *6 need
+  you · 3 working · 8 quiet*: a *2 closed* there was tried and dropped
+  (usability sweep, 2026-12-14), because asked to reopen a session they had
+  closed, 18 of 20 simulated people tapped that count, which is not a
+  button and is not Recently closed; with *8 quiet*, 16 of 20 opened ⋯. The
   header's *6 need you*, this list's count, the device headers and the ‹
   badge are one number (`fold()`, `columns()` and `home()` count the same
   rows). Every card's first action is a filled pill (the primary), a second

@@ -16406,9 +16406,9 @@
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
       : !all.total ? "No sessions yet"
       : flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy
-      // One line under the title: a portrait phone fits three counts (quiet,
-      // the group below, goes first), a narrow one the need-you count alone.
-      : FL.headCounts(all).slice(0, window.innerWidth < 375 && all.count ? 1 : window.innerWidth < 420 ? 3 : 4).join(" · ");
+      : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
+         all.working.length ? all.working.length + " working" : "",
+         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
     // The first count must be the true one: until every session of yours has
     // a known activity (the server's first scan), keep the skeleton (6 s max).
     if (!flockEls.bootAt) flockEls.bootAt = Date.now();
