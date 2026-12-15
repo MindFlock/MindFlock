@@ -195,6 +195,7 @@ export function AgentSignIn({
   onDone,
   className,
   dataTour,
+  primary,
 }: {
   provider: string;
   profile?: string;
@@ -203,13 +204,15 @@ export function AgentSignIn({
   className?: string;
   /** A tour hook (`data-tour`), e.g. "setup-next" on the checklist's step ②. */
   dataTour?: string;
+  /** The step to do next (the setup checklist): the system's primary. */
+  primary?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
-        className={"test-btn agent-signin-btn" + (className ? " " + className : "")}
+        className={(primary ? "btn btn-primary" : "test-btn") + " agent-signin-btn" + (className ? " " + className : "")}
         data-tour={dataTour}
         onClick={(e) => {
           e.stopPropagation();

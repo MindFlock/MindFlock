@@ -57,49 +57,11 @@
   gap: 6px;
 }
 
-.ftip-try,
-.ftip-dismiss,
-.ftip-off {
-  min-height: var(--ctl-h-sm);
-  padding: var(--ctl-pad-sm);
-  border-radius: var(--radius);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.ftip-try {
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  font-weight: 600;
-}
-
-.ftip-try:hover {
-  border-color: var(--accent);
-}
-
-/* The back-out path stays quiet: no fill, no colour. */
-.ftip-dismiss,
-.ftip-off {
-  background: none;
-  border: 1px solid transparent;
-  color: var(--muted);
-}
-
+/* Try it is the tip's one action; Got it and No more tips stay quiet. */
 .ftip-off {
   margin-left: auto;
-  font-size: 11px;
 }
 
-.ftip-dismiss:hover,
-.ftip-off:hover {
-  color: var(--text);
-}
-
-.ftip-try:focus-visible,
-.ftip-dismiss:focus-visible,
-.ftip-off:focus-visible,
 .moved-hint-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

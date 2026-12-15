@@ -449,7 +449,7 @@ function StepDialog(p: StopDialogProps) {
         <div className="modal-actions stop-dialog-actions">
           <span className="stop-dialog-side">
             {p.onRemove && (
-              <button type="button" className="test-btn stop-dialog-danger" disabled={p.busy} onClick={p.onRemove}>
+              <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
                 Remove
               </button>
             )}
@@ -543,7 +543,7 @@ function GroupDialog(p: StopDialogProps) {
         <div className="modal-actions stop-dialog-actions">
           <span className="stop-dialog-side">
             {p.onRemove && (
-              <button type="button" className="test-btn stop-dialog-danger" disabled={p.busy} onClick={p.onRemove}>
+              <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
                 Remove
               </button>
             )}

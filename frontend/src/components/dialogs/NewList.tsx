@@ -500,6 +500,7 @@ export function RunOptions({
             <div className="rt-ctl">
               <div className="rt-step" role="group" aria-label="At a time">
                 <button
+                  className="rt-step-btn"
                   type="button"
                   aria-label="Fewer at a time"
                   disabled={draft.concurrency <= CONCURRENCY_MIN}
@@ -511,6 +512,7 @@ export function RunOptions({
                   {draft.concurrency}
                 </span>
                 <button
+                  className="rt-step-btn"
                   type="button"
                   aria-label="More at a time"
                   disabled={draft.concurrency >= CONCURRENCY_MAX}

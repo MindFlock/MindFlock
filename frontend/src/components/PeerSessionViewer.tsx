@@ -137,7 +137,7 @@ function Viewer({ linkId, onClose }: { linkId: string; onClose(): void }) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
-          <button type="submit" disabled={!draft.trim() || sending}>
+          <button className="btn btn-primary btn-sm" type="submit" disabled={!draft.trim() || sending}>
             {sending ? "Sending…" : "Send"}
           </button>
         </form>
@@ -254,7 +254,7 @@ function FilesTab({ base }: { base: string }) {
             <li key={f}>
               <button
                 type="button"
-                className={open?.path === f ? "active" : ""}
+                className={"psv-file" + (open?.path === f ? " active" : "")}
                 title={f}
                 onClick={() => void read(f)}
               >

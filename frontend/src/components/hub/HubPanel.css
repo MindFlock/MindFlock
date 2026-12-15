@@ -63,44 +63,10 @@
   color: var(--muted);
 }
 
-.hub-btn {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.hub-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.hub-btn:focus-visible,
 .hub-ref:focus-visible,
 .hub-menu button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-.hub-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.hub-btn.danger {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--red-ink);
-}
-
-.hub-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .hub-link {
@@ -548,12 +514,6 @@
   font-size: 13px;
 }
 
-.hub-send .modal-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
 /* --- The composer: picker + paperclip (HubAttach.tsx) ---------------------- */
 .hub-pick {
   position: absolute;
@@ -662,7 +622,7 @@
     border-left: 0;
   }
 
-  .hub-actions .hub-btn {
+  .hub-actions .btn {
     flex: 1 1 auto;
   }
 }
@@ -734,16 +694,6 @@
 
 .hub-notice-act {
   flex: none;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 .hub-notice-x {
@@ -757,7 +707,6 @@
   min-height: var(--ctl-h-xs);
 }
 
-.hub-notice-act:focus-visible,
 .hub-notice-x:focus-visible,
 .hub-chip:focus-visible,
 .hub-pin-btn:focus-visible,

@@ -435,43 +435,43 @@ export function FileCard(p: FileCardProps) {
       {p.fv && !cls.length && !fns.length && !routes.length && <p className="ct-muted">No classes or functions found.</p>}
       <div className="ct-actions">
         {used > 0 && (
-          <button type="button" className="cm-btn gold" onClick={p.onBlast}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn gold" onClick={p.onBlast}>
             {p.pinned ? "Hide" : "Show"} the {used} that depend on it
           </button>
         )}
-        <button type="button" className="cm-btn" onClick={p.onCentre}>
+        <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onCentre}>
           Centre on it
         </button>
         {f.node && f.node.depth >= 1 && (
-          <button type="button" className="cm-btn" onClick={p.onFolder}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onFolder}>
             Folder: {clip(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)}
           </button>
         )}
         {p.changed && (
-          <button type="button" className="cm-btn" onClick={p.onDiff}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onDiff}>
             Open diff
           </button>
         )}
         {/* a rule on this very file shows as on, like the folder card: the same button takes it off */}
         {keepZ ? (
-          <button type="button" className="cm-btn red" onClick={p.onKeep} title="Agents may edit this file again">
+          <button type="button" className="btn btn-secondary btn-sm cm-btn red" onClick={p.onKeep} title="Agents may edit this file again">
             Remove ⛔ keep out
           </button>
         ) : (
-          <button type="button" className="cm-btn red" onClick={p.onKeep} title="Agents may read this file; every edit is blocked">
+          <button type="button" className="btn btn-secondary btn-sm cm-btn red" onClick={p.onKeep} title="Agents may read this file; every edit is blocked">
             ⛔ Keep out
           </button>
         )}
         {onlyZ ? (
-          <button type="button" className="cm-btn green" onClick={p.onOnly} title="Agents may edit outside this file again">
+          <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onOnly} title="Agents may edit outside this file again">
             Remove ✓ only here
           </button>
         ) : p.outside ? (
-          <button type="button" className="cm-btn green" onClick={p.onAllow} disabled={p.allowState === "busy" || p.allowState === "done"} title="Add this file to the green zones (this worktree) and tell the agent">
+          <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onAllow} disabled={p.allowState === "busy" || p.allowState === "done"} title="Add this file to the green zones (this worktree) and tell the agent">
             {p.allowState === "busy" ? "Allowing…" : p.allowState === "done" ? "Allowed ✓" : "Allow this file"}
           </button>
         ) : (
-          <button type="button" className="cm-btn green" onClick={p.onOnly} title="Agents may edit only this file; everything else dims">
+          <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onOnly} title="Agents may edit only this file; everything else dims">
             ✓ Only here
           </button>
         )}
@@ -603,31 +603,31 @@ export function NodeCard(p: NodeCardProps) {
         </>
       )}
       <div className="ct-actions">
-        <button type="button" className="cm-btn" onClick={p.onZoom}>
+        <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onZoom}>
           {isTrunk ? "Whole tree" : "Zoom to it"}
         </button>
         {!isTrunk && (
-          <button type="button" className="cm-btn" onClick={p.onFold}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onFold}>
             {p.folded ? "Unfold" : "Fold"}
           </button>
         )}
         {!isTrunk &&
           (keepZ ? (
-            <button type="button" className="cm-btn red" onClick={() => p.onRemove(keepZ.z)}>
+            <button type="button" className="btn btn-secondary btn-sm cm-btn red" onClick={() => p.onRemove(keepZ.z)}>
               Remove ⛔ keep out
             </button>
           ) : (
-            <button type="button" className="cm-btn red" onClick={p.onKeep} title="Agents may read here; every edit is blocked">
+            <button type="button" className="btn btn-secondary btn-sm cm-btn red" onClick={p.onKeep} title="Agents may read here; every edit is blocked">
               ⛔ Keep out
             </button>
           ))}
         {!isTrunk &&
           (onlyZ ? (
-            <button type="button" className="cm-btn green" onClick={() => p.onRemove(onlyZ.z)}>
+            <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={() => p.onRemove(onlyZ.z)}>
               Remove ✓ only here
             </button>
           ) : (
-            <button type="button" className="cm-btn green" onClick={p.onOnly} title="The one place agents may edit; everything else dims">
+            <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onOnly} title="The one place agents may edit; everything else dims">
               ✓ Only here
             </button>
           ))}
@@ -686,16 +686,16 @@ export function BlastCard(p: { M: Model; bd: Badge; onClose: () => void; onFrame
           </div>
         ))}
       <div className="ct-actions">
-        <button type="button" className="cm-btn" onClick={p.onFrame}>
+        <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onFrame}>
           Frame them
         </button>
         {n.cnt > 0 && (
-          <button type="button" className="cm-btn" onClick={p.onFolder}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={p.onFolder}>
             Folder: {clip(where || "", 18)}
           </button>
         )}
         {srcs.length === 1 && srcs[0].leaf && (
-          <button type="button" className="cm-btn" onClick={() => p.onFile(srcs[0])}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={() => p.onFile(srcs[0])}>
             Go to {clip(srcs[0].name, 18)}
           </button>
         )}

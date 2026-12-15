@@ -89,7 +89,7 @@ export function FooterActions({
             <button
               type="button"
               id="new-describe-skip"
-              className="nf-quiet"
+              className="btn btn-ghost nf-quiet"
               data-tour="new-more"
               title="The full form — folder, agent, task, name and how far it goes — with what you typed as the task"
               onClick={setUpMyself}
@@ -99,6 +99,7 @@ export function FooterActions({
             {/* A list (Intake's "Start together…") starts its rows now, as
                 chosen above; one session goes to the review first. */}
             <button
+              className="btn btn-primary"
               type="button"
               id="new-describe-start"
               data-tour="new-start"
@@ -132,10 +133,11 @@ export function FooterActions({
             {/* Back, not Cancel: page 1 still holds the sentence (and its
                 Clear), and a start that has not happened yet is not
                 something to undo. */}
-            <button type="button" id="new-back" className="nf-quiet" onClick={() => setPage(1)}>
+            <button type="button" id="new-back" className="btn btn-ghost nf-quiet" onClick={() => setPage(1)}>
               ← Back
             </button>
             <button
+              className="btn btn-primary"
               type="submit"
               id="new-create"
               data-tour="new-start"
@@ -203,16 +205,17 @@ export function SaveTemplateRow({ saveTpl }: { saveTpl: SaveTemplateUi }) {
               }
             }}
           />
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => saveTpl.setName(null)}>
+            Cancel
+          </button>
           <button
             type="button"
             id="new-save-tpl-save"
+            className="btn btn-primary btn-sm"
             disabled={!!saveTpl.blocked || saveTpl.busy}
             onClick={saveTpl.save}
           >
             {saveTpl.busy ? "Saving…" : "Save"}
-          </button>
-          <button type="button" className="linklike" onClick={() => saveTpl.setName(null)}>
-            Cancel
           </button>
           <span className="muted nf-save-tpl-hint">
             {saveTpl.blocked ||

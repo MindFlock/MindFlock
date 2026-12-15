@@ -292,7 +292,7 @@ describe("MoveSessionDialog", () => {
     expect(html).toMatch(/<input type="checkbox" id="move-force"[^>]*\/>Even if it is mid-turn/);
     expect(html).toMatch(/id="move-cancel"[^>]*>Cancel</);
     // Seeded with the parent alone, Move waits for a name.
-    expect(html).toMatch(/<button type="submit" id="move-submit" disabled="" title="Add the new folder&#x27;s name">Move</);
+    expect(html).toMatch(/<button class="btn btn-primary" type="submit" id="move-submit" disabled="" title="Add the new folder&#x27;s name">Move</);
     // The mid-turn line shows only after a refusal.
     expect(html).not.toContain(MOVE_MID_TURN);
   });

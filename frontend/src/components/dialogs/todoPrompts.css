@@ -180,20 +180,8 @@
   border-color: var(--accent);
 }
 
-.prompts-add button {
+.prompts-add .btn {
   align-self: flex-end;
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.prompts-add button:hover {
-  border-color: var(--accent);
 }
 
 #instance-list {

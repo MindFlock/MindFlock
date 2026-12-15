@@ -711,13 +711,13 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
         </span>
         {count > 1 && (
           <span className="ask-step" aria-label={"Ask " + (index + 1) + " of " + count}>
-            <button type="button" className="ghost" aria-label="Previous" title="Previous" onClick={() => onStep(-1)}>
+            <button type="button" className="btn btn-ghost btn-sm" aria-label="Previous" title="Previous" onClick={() => onStep(-1)}>
               ‹
             </button>
             <span className="ask-step-n">
               {index + 1} of {count}
             </span>
-            <button type="button" className="ghost" aria-label="Next" title="Next" onClick={() => onStep(1)}>
+            <button type="button" className="btn btn-ghost btn-sm" aria-label="Next" title="Next" onClick={() => onStep(1)}>
               ›
             </button>
           </span>
@@ -753,7 +753,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
               key={o.key}
               ref={i === prim ? primaryBtn : undefined}
               type="button"
-              className={"ask-opt" + (i === prim ? " primary" : "") + (strip.state.picked === o.key ? " picked" : "")}
+              className={"ask-opt" + (i === prim ? " is-default" : "") + (strip.state.picked === o.key ? " picked" : "")}
               data-key={o.key}
               data-kind={o.kind}
               disabled={busy}
@@ -812,14 +812,14 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
                 ? "Enter sends · Shift+Enter new line · Esc later"
                 : "Esc later"}
         </span>
-        <button type="button" id="ask-open" onClick={openPane}>
+        <button className="btn btn-ghost" type="button" id="ask-open" onClick={openPane}>
           Open the pane ↗
         </button>
-        <button type="button" id="ask-later" onClick={later} title="Put it off — the bell keeps it">
+        <button className="btn btn-secondary" type="button" id="ask-later" onClick={later} title="Put it off — the bell keeps it">
           Later
         </button>
         {!isDialog && (
-          <button type="submit" id="ask-send" disabled={!hasText || sending} onClick={() => void send(false)}>
+          <button className="btn btn-primary" type="submit" id="ask-send" disabled={!hasText || sending} onClick={() => void send(false)}>
             {sending ? "Sending…" : "Send"}
           </button>
         )}
@@ -923,7 +923,7 @@ export function SelectView({ flow, primaryRef, fieldRef, onAct, onToggle, onFiel
                 type="button"
                 role={box ? "checkbox" : undefined}
                 aria-checked={box ? on : undefined}
-                className={"ask-opt" + (o.key === prim ? " primary" : "") + (flow.field === o.key ? " picked" : "")}
+                className={"ask-opt" + (o.key === prim ? " is-default" : "") + (flow.field === o.key ? " picked" : "")}
                 data-key={o.key}
                 data-kind={o.kind}
                 disabled={busy}
@@ -963,14 +963,14 @@ export function SelectView({ flow, primaryRef, fieldRef, onAct, onToggle, onFiel
               onSendField();
             }}
           />
-          <button type="button" id="ask-select-send" disabled={busy || !flow.text.trim()} onClick={onSendField}>
+          <button className="btn btn-primary btn-sm" type="button" id="ask-select-send" disabled={busy || !flow.text.trim()} onClick={onSendField}>
             {words.kind === "chat" ? "Send" : "Answer"}
           </button>
         </div>
       )}
       <div className="ask-sel-nav modal-actions">
         {step > 0 && (
-          <button type="button" id="ask-select-back" disabled={busy} onClick={() => onAct({ type: "prev" })}>
+          <button className="btn btn-secondary" type="button" id="ask-select-back" disabled={busy} onClick={() => onAct({ type: "prev" })}>
             ‹ Back
           </button>
         )}
@@ -982,12 +982,13 @@ export function SelectView({ flow, primaryRef, fieldRef, onAct, onToggle, onFiel
         <span className="ask-sel-sp" />
         {busy && <span className="ask-state">sending…</span>}
         {cancel && (
-          <button type="button" id="ask-select-cancel" disabled={busy} title={"Press " + cancel.key} onClick={() => onAct({ type: "pick", key: cancel.key })}>
+          <button className="btn btn-secondary" type="button" id="ask-select-cancel" disabled={busy} title={"Press " + cancel.key} onClick={() => onAct({ type: "pick", key: cancel.key })}>
             {cancel.label}
           </button>
         )}
         {submit && (
           <button
+            className="btn btn-primary"
             type="submit"
             id="ask-select-submit"
             ref={primaryRef}
@@ -999,7 +1000,7 @@ export function SelectView({ flow, primaryRef, fieldRef, onAct, onToggle, onFiel
           </button>
         )}
         {stage === "multi" && (
-          <button type="submit" id="ask-select-next" ref={primaryRef} disabled={busy} onClick={() => onAct({ type: "next" })}>
+          <button className="btn btn-primary" type="submit" id="ask-select-next" ref={primaryRef} disabled={busy} onClick={() => onAct({ type: "next" })}>
             {navLabel(d.button)}
           </button>
         )}

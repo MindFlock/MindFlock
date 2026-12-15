@@ -77,7 +77,7 @@ describe("Commit dialog: no commit while ✨ is writing", () => {
     const handler = c.split("async function submitCommit() {", 2)[1];
     expect(handler.indexOf("if (writing) return;")).toBeGreaterThanOrEqual(0);
     expect(handler.indexOf("if (writing) return;")).toBeLessThan(handler.indexOf("const m = msg.trim();"));
-    expect(squash(c)).toContain('<button type="submit" disabled={writing}');
+    expect(squash(c)).toContain('<button className="btn btn-primary" type="submit" disabled={writing}');
   });
 });
 

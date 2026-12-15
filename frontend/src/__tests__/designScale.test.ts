@@ -68,7 +68,9 @@ describe("the shape and control scale", () => {
         else expect(rule[0]).toMatch(/min-height: var\(--ctl-h|height:|display: (inline-)?(flex|grid)/);
       }
     }
-    expect(seen).toBeGreaterThan(100);
+    // ~100 until the app-wide button rule (buttonsSystem.test.ts) moved the
+    // local imitations of a button onto the system's .btn tiers.
+    expect(seen).toBeGreaterThan(80);
   });
 
   it("the sidebar's View row is one height: the number chips and Grid · Sky", () => {

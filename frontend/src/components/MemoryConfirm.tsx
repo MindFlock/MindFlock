@@ -25,18 +25,20 @@ export function MemoryConfirm() {
             : "Agents that start by themselves are waiting until memory recovers. Putting idle agents to sleep frees their memory and keeps their conversations."}
         </p>
         <div className="modal-actions">
-          <button type="button" id="memory-confirm-cancel" onClick={() => p.resolve("cancel")}>
-            Cancel
-          </button>
+          {/* The other way on at the left, then Cancel, then the go-ahead at
+              the far right (every footer's order). */}
           {p.canSleep && (
-            <button type="button" id="memory-confirm-sleep" onClick={() => p.resolve("sleep")}>
+            <button type="button" id="memory-confirm-sleep" className="btn btn-secondary mc-sleep" onClick={() => p.resolve("sleep")}>
               Put idle agents to sleep first
             </button>
           )}
+          <button type="button" id="memory-confirm-cancel" className="btn btn-secondary" onClick={() => p.resolve("cancel")}>
+            Cancel
+          </button>
           <button
             type="button"
             id="memory-confirm-start"
-            className={critical ? "mc-danger" : "mc-start"}
+            className={critical ? "btn btn-danger" : "btn btn-primary"}
             onClick={() => p.resolve("start")}
           >
             Start anyway

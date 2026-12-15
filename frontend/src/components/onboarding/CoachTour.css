@@ -76,20 +76,6 @@
   color: var(--muted);
 }
 
-.coach-skip {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.coach-skip:hover {
-  color: var(--text);
-}
-
 .coach-card h3 {
   margin: 0 0 4px;
   font-size: 14px;
@@ -122,34 +108,6 @@
 
 .coach-dots i.on {
   background: var(--accent);
-}
-
-.coach-btn {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  line-height: 1.4;
-}
-
-.coach-btn:hover:enabled {
-  border-color: var(--accent);
-}
-
-.coach-btn.on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.coach-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* The "?" in a dialog header (onboarding/TourButton.tsx): replays that

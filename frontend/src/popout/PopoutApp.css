@@ -119,18 +119,7 @@ body.popout-window {
 
 #popout-bar .popout-back {
   flex: none;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
   white-space: nowrap;
-}
-#popout-bar .popout-back:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .popout-body {
@@ -165,19 +154,6 @@ body.popout-window {
   font-size: 12px;
   margin-bottom: 14px;
 }
-.popout-gone .popout-close {
-  height: 28px;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
-  cursor: pointer;
-}
-.popout-gone .popout-close:hover {
-  border-color: var(--accent);
-}
-
 /* The bar above already names the session: the pane's own name in its head
    would say it twice. Its device tag and chips stay. */
 .popout-body .pane-head > .title {

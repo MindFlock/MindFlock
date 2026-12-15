@@ -812,7 +812,7 @@ export function NotificationsBell() {
                 ⚙
               </button>
               <button
-                className="notif-clear"
+                className="btn btn-ghost btn-sm notif-clear"
                 type="button"
                 onClick={() => {
                   clearedTs.current = saveClearedTs(notifs, clearedTs.current);

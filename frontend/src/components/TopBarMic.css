@@ -265,23 +265,12 @@
 }
 
 /* While a line is read: one plain button that stops all of it (Esc too). */
-.mic-pop .mic-stop-talking {
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
+/* "Voice commands…" (btn-ghost) sits left-aligned; the assistant's toggle
+   above it keeps this quiet text look (a menu item). */
+.mic-pop .mic-commands {
+  align-self: flex-start;
 }
 
-.mic-pop .mic-stop-talking:hover {
-  border-color: var(--accent);
-}
-
-/* "Voice commands…": the cheat sheet (components/voice/VoiceCommands) without
-   saying "what can I say". A quiet text button, left-aligned. */
 .mic-pop .mic-commands-btn {
   align-self: flex-start;
   padding: 2px 0;

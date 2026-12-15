@@ -50,7 +50,7 @@ export function ExtensionDialog() {
       <div id="ext-dialog-panel">
         <div className="ws-head">
           <h2>{view.title || view.label}</h2>
-          <button type="button" id="ext-dialog-close" aria-label="Close" onClick={closeDialog}>
+          <button type="button" id="ext-dialog-close" className="dlg-close" aria-label="Close" onClick={closeDialog}>
             ✕
           </button>
         </div>

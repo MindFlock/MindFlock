@@ -181,7 +181,7 @@ export function RedZonesDialog() {
             </span>
           }
           actions={
-            <button type="button" onClick={() => void load()} disabled={loading}>
+            <button className="btn btn-ghost" type="button" onClick={() => void load()} disabled={loading}>
               {loading ? "Loading…" : "Refresh"}
             </button>
           }
@@ -356,7 +356,7 @@ function RepoCard({ row, onRepos }: { row: RepoRow; onRepos: (r: Record<string, 
               ) : (
                 <button
                   type="button"
-                  className="rzd-share"
+                  className="btn btn-secondary btn-sm rzd-share"
                   disabled={!target || busy === "share:" + z.id}
                   title={
                     target
@@ -417,7 +417,7 @@ function RepoCard({ row, onRepos }: { row: RepoRow; onRepos: (r: Record<string, 
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <button type="submit" disabled={!pattern.trim() || busy === "add"}>
+        <button className="btn btn-primary" type="submit" disabled={!pattern.trim() || busy === "add"}>
           {busy === "add" ? "Adding…" : "Add keep-out zone"}
         </button>
       </form>
@@ -642,7 +642,7 @@ function Companions({ repoId, label }: { repoId: string; label: string }) {
               value={val}
               onChange={(e) => setVal(e.target.value)}
             />
-            <button type="submit" disabled={!val.trim() || busy}>
+            <button className="btn btn-primary" type="submit" disabled={!val.trim() || busy}>
               Add
             </button>
           </form>

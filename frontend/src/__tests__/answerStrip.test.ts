@@ -354,7 +354,7 @@ describe("AnswerStripView", () => {
     // The rail is narrow: the command alone, never "… — Bas…" (pass-2 m5).
     expect(html).toContain("<code>uv add redis</code></div>");
     expect(html).not.toContain("<code>uv add redis</code> — ");
-    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt primary"', 'class="fa-opt"', 'class="fa-opt"']);
+    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt is-default"', 'class="fa-opt"', 'class="fa-opt"']);
     expect(html).toContain('data-key="3" data-kind="no"');
     expect(html).toContain("↗");
   });

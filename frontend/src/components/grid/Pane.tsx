@@ -841,7 +841,7 @@ function PaneImpl({
             <p className="muted missing-path">{inst.folder || inst.path || ""}</p>
             <button
               type="button"
-              className="missing-cleanup danger"
+              className="btn btn-danger missing-cleanup"
               onClick={(e) => {
                 e.stopPropagation();
                 cleanupMissing(title);
@@ -1931,6 +1931,7 @@ export function TermCover({
         <p className="term-cover-head">Waiting for memory</p>
         <p>It wakes by itself once there is room — other agents start first, one at a time.</p>
         <button
+          className="btn btn-primary"
           type="button"
           disabled={busy}
           title="Wake it now, past the launch gate"
@@ -1953,6 +1954,7 @@ export function TermCover({
         <p className="term-cover-head">Waiting its turn</p>
         <p>Its agent starts when the workers before it finish.</p>
         <button
+          className="btn btn-primary"
           type="button"
           disabled={busy}
           title="Start this worker's agent now, before its turn"
@@ -1975,7 +1977,7 @@ export function TermCover({
       <div className="term-loading term-cover" role="alert">
         <p className="term-cover-head">{kind === "shell" ? "The shell didn't start" : "The session didn't attach"}</p>
         {h?.error ? <p className="term-cover-error">{h.error}</p> : null}
-        <button type="button" onClick={retry}>
+        <button className="btn btn-primary" type="button" onClick={retry}>
           Retry
         </button>
       </div>
@@ -1983,7 +1985,7 @@ export function TermCover({
   return (
     <div className="term-loading term-cover" role="status">
       <p className="term-cover-head">Can't reach the session — retrying</p>
-      <button type="button" onClick={retry}>
+      <button className="btn btn-secondary" type="button" onClick={retry}>
         Retry
       </button>
     </div>

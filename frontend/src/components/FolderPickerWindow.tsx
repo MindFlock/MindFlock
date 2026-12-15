@@ -239,7 +239,7 @@ export function FolderPickerWindow() {
         </span>
         <button
           type="button"
-          className="fpw-use"
+          className="btn btn-primary fpw-use"
           id="fpw-use"
           disabled={!chosen}
           title={chosen ? "Fill the field with " + chosen + " (Enter)" : undefined}

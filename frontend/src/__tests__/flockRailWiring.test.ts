@@ -194,7 +194,7 @@ describe("the answer strip", () => {
     expect(has(ROW_CSS, '.inst[class*="nest-"] .flock-answer.fa-rail { margin-left: 47px; }')).toBe(true);
     expect(STRIP_CSS).toContain(".flock-answer.fa-bell .fa-box");
     expect(STRIP_CSS).toContain(".flock-answer.fa-thread");
-    expect(has(STRIP_CSS, ".flock-answer button.primary { background: rgba(var(--accent-rgb), 0.9);")).toBe(true);
+    expect(has(STRIP_CSS, ".flock-answer button.is-default { background: rgba(var(--accent-rgb), 0.9);")).toBe(true);
   });
 
   it("names the parent in the bell and carries the strip there", () => {

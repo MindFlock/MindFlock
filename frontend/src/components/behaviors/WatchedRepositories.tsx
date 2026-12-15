@@ -46,7 +46,7 @@ export function WatchedRepositories({ liveBranch }: { liveBranch: string }) {
         <button
           type="button"
           id="vf-repos-edit"
-          className="ik-quiet-btn"
+          className="btn btn-ghost btn-sm ik-quiet-btn"
           aria-expanded={open}
           onClick={() => {
             setOpen((v) => !v);

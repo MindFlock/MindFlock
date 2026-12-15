@@ -217,7 +217,7 @@ function HubNoticeBar() {
         <button
           key={a.label}
           type="button"
-          className="hub-notice-act"
+          className="btn btn-primary btn-sm hub-notice-act"
           onClick={() => {
             hush();
             a.run();
@@ -476,10 +476,10 @@ function HubDrawer() {
       ) : (
         <>
           <div className="hub-add">
-            <button type="button" className="hub-btn primary" onClick={() => fileInput.current?.click()}>
+            <button type="button" className="btn btn-primary" onClick={() => fileInput.current?.click()}>
               Add files…
             </button>
-            <button type="button" className="hub-btn" onClick={() => setSnippet(snippet === null ? "" : null)} aria-expanded={snippet !== null}>
+            <button type="button" className="btn btn-secondary" onClick={() => setSnippet(snippet === null ? "" : null)} aria-expanded={snippet !== null}>
               New snippet
             </button>
             <span className="hub-add-hint">or drop here · paste with {PASTE_KEY}</span>
@@ -513,7 +513,7 @@ function HubDrawer() {
                 {p.confirm && (
                   <button
                     type="button"
-                    className="hub-btn"
+                    className="btn btn-secondary"
                     onClick={() => {
                       dropProblem(p.id);
                       p.confirm!.run();
@@ -522,10 +522,13 @@ function HubDrawer() {
                     {p.confirm.label}
                   </button>
                 )}
+                <button type="button" className="btn btn-secondary" onClick={() => dropProblem(p.id)}>
+                  Dismiss
+                </button>
                 {p.raiseTo && (
                   <button
                     type="button"
-                    className="hub-btn primary"
+                    className="btn btn-primary"
                     onClick={() => {
                       dropProblem(p.id);
                       void raiseItemLimit(p.raiseTo!);
@@ -534,9 +537,6 @@ function HubDrawer() {
                     Raise the limit to {p.raiseTo} MB
                   </button>
                 )}
-                <button type="button" className="hub-btn" onClick={() => dropProblem(p.id)}>
-                  Dismiss
-                </button>
               </div>
             </div>
           ))}
@@ -549,7 +549,7 @@ function HubDrawer() {
               <div className="hub-confirm-actions">
                 <button
                   type="button"
-                  className="hub-btn"
+                  className="btn btn-secondary"
                   onClick={() => {
                     setSecrets((s) => s.filter((_, j) => j !== i));
                     void add([f], true);
@@ -557,7 +557,7 @@ function HubDrawer() {
                 >
                   Add it anyway
                 </button>
-                <button type="button" className="hub-btn primary" autoFocus onClick={() => setSecrets((s) => s.filter((_, j) => j !== i))}>
+                <button type="button" className="btn btn-primary" autoFocus onClick={() => setSecrets((s) => s.filter((_, j) => j !== i))}>
                   Don't add it
                 </button>
               </div>
@@ -617,7 +617,7 @@ function HubDrawer() {
               <div className="hub-problem" role="alert">
                 <p>{brokenErr}</p>
                 <div className="hub-confirm-actions">
-                  <button type="button" className="hub-btn primary" onClick={() => void rebuildHub()}>
+                  <button type="button" className="btn btn-primary" onClick={() => void rebuildHub()}>
                     Rebuild the list
                   </button>
                 </div>
@@ -697,9 +697,12 @@ function HubDrawer() {
                     {selRemote > 0 && " The " + selRemote + " on other devices stay there."}
                   </p>
                   <div className="hub-confirm-actions">
+                    <button type="button" className="btn btn-secondary" autoFocus onClick={() => setRemoving(false)}>
+                      Keep
+                    </button>
                     <button
                       type="button"
-                      className="hub-btn danger"
+                      className="btn btn-danger"
                       onClick={() => {
                         const these = selLocal;
                         clearSel();
@@ -708,16 +711,13 @@ function HubDrawer() {
                     >
                       Remove {selLocal.length === 1 ? "it" : selLocal.length}
                     </button>
-                    <button type="button" className="hub-btn primary" autoFocus onClick={() => setRemoving(false)}>
-                      Keep
-                    </button>
                   </div>
                 </div>
               ) : (
                 <div className="hub-selbar-acts">
                   <button
                     type="button"
-                    className="hub-btn primary"
+                    className="btn btn-primary"
                     onClick={() => useThen(selItems, (here) => useHubUi.getState().openSend(here))}
                   >
                     Send to session…
@@ -725,20 +725,20 @@ function HubDrawer() {
                   {here && (
                     <button
                       type="button"
-                      className="hub-btn"
+                      className="btn btn-secondary"
                       title={"Type " + (n === 1 ? "its code" : "their " + n + " codes") + " into " + displayName(here) + "'s prompt"}
                       onClick={() => useThen(selItems, (these) => void putInPrompt(here, these, "", { focus: true }))}
                     >
                       Put in {displayName(here)}'s prompt
                     </button>
                   )}
-                  <button type="button" className="hub-btn" onClick={() => void copyRefs(selItems)}>
+                  <button type="button" className="btn btn-secondary" onClick={() => void copyRefs(selItems)}>
                     {n === 1 ? "Copy code" : "Copy codes"}
                   </button>
                   {selRemote > 0 && (
                     <button
                       type="button"
-                      className="hub-btn"
+                      className="btn btn-secondary"
                       title="Fetch them from the device they are on, into this device's shared files"
                       onClick={() => void saveHere(selItems)}
                     >
@@ -748,7 +748,7 @@ function HubDrawer() {
                   {toPin > 0 && (
                     <button
                       type="button"
-                      className="hub-btn"
+                      className="btn btn-secondary"
                       title={toUnpin ? toUnpin + " already pinned — this pins the other " + toPin : "Keep them past the automatic clean-up"}
                       onClick={() => void pinItems(selLocal.filter((i) => !i.pinned), true)}
                     >
@@ -758,7 +758,7 @@ function HubDrawer() {
                   {toUnpin > 0 && (
                     <button
                       type="button"
-                      className="hub-btn"
+                      className="btn btn-secondary"
                       title={toPin ? toPin + " not pinned — this unpins the " + toUnpin + " that are" : "Let them go with the automatic clean-up"}
                       onClick={() => void pinItems(selLocal.filter((i) => i.pinned), false)}
                     >
@@ -766,7 +766,7 @@ function HubDrawer() {
                     </button>
                   )}
                   {selLocal.length > 0 && (
-                    <button type="button" className="hub-btn danger" onClick={() => setRemoving(true)}>
+                    <button type="button" className="btn btn-ghost btn-broken" onClick={() => setRemoving(true)}>
                       Remove…
                     </button>
                   )}
@@ -815,7 +815,7 @@ function PictureViewer({ item, onClose }: { item: HubItem; onClose(): void }) {
         <img src={rawUrl(item)} alt={item.name} />
         <figcaption>
           <span>{item.name}</span>
-          <button type="button" className="hub-btn" autoFocus onClick={onClose}>
+          <button type="button" className="btn btn-secondary" autoFocus onClick={onClose}>
             Close
           </button>
         </figcaption>
@@ -860,10 +860,10 @@ function SnippetEditor(props: { value: string; onChange(v: string): void; onDone
         }}
       />
       <div className="hub-snippet-actions">
-        <button type="button" className="hub-btn" onClick={props.onDone}>
+        <button type="button" className="btn btn-secondary" onClick={props.onDone}>
           Cancel
         </button>
-        <button type="button" className="hub-btn primary" disabled={!props.value.trim() || saving} onClick={() => void save()} title="Add it to Shared files (Ctrl+Enter)">
+        <button type="button" className="btn btn-primary" disabled={!props.value.trim() || saving} onClick={() => void save()} title="Add it to Shared files (Ctrl+Enter)">
           Add snippet
         </button>
       </div>
@@ -1111,7 +1111,7 @@ function HubCard(props: {
               )}
               <button
                 type="button"
-                className="hub-btn"
+                className="btn btn-secondary"
                 aria-label={"Send " + item.name + " to a session…"}
                 onClick={() => useThen([item], (here) => openSend(here))}
                 title="Point a session's agent at it, or save a copy in its project folder"
@@ -1122,7 +1122,7 @@ function HubCard(props: {
                 <button
                   ref={menuBtn}
                   type="button"
-                  className="hub-btn hub-more-btn"
+                  className="btn btn-ghost hub-more-btn"
                   aria-label={"More for " + item.name}
                   aria-haspopup="menu"
                   aria-expanded={menu}

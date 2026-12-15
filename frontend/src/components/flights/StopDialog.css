@@ -142,17 +142,13 @@
   margin-right: auto;
 }
 
-.modal-actions .stop-dialog-danger,
 .stop-dialog-danger {
   color: var(--fl-ink-red, var(--red));
 }
 
-/* The danger buttons stay in their tier (secondary, quiet-icon) and only
-   turn red: the ink always, the wash and the border under the pointer. */
-.modal-actions .test-btn.stop-dialog-danger:hover:not(:disabled) {
-  border-color: var(--red);
-}
-
+/* Remove in the footer is the system's quiet destructive (btn-ghost
+   btn-broken); the 🗑 icon stays a quiet icon that only turns red: the ink
+   always, the wash and the border under the pointer. */
 .fl-icon-btn.stop-dialog-danger:hover:not(:disabled) {
   color: var(--fl-ink-red, var(--red));
   background: color-mix(in srgb, var(--red) 13%, transparent);

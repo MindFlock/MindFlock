@@ -691,7 +691,7 @@ export function DescribeSection({
               <button
                 type="button"
                 id="new-describe-fallback"
-                className="nf-fallback"
+                className="btn btn-secondary btn-sm nf-fallback"
                 onClick={fillFormInstead}
               >
                 Set it up myself
