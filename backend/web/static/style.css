@@ -13343,6 +13343,21 @@ details.fl-group-waiting > summary {
   width: 96px;
 }
 
+/* A phone-width window: three narrower cells still fit on one line (at
+   112px the third wrapped under the first two, its arrow left dangling at
+   the start of the new line). */
+@media (max-width: 480px) {
+  .vp-cell,
+  .vision-picture.is-compact .vp-cell {
+    width: 88px;
+  }
+  .vp-sketch,
+  .vision-picture.is-compact .vp-sketch {
+    height: 40px;
+    max-width: 84px;
+  }
+}
+
 .vp-ink {
   fill: none;
   stroke: currentColor;

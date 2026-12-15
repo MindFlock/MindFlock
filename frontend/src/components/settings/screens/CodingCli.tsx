@@ -21,6 +21,7 @@ import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { AdvancedFold } from "../settingsMode";
 import { SetInIntake } from "./SetInIntake";
+import { revealInSettings } from "../../palette/settingsSearch";
 import { AgentCard } from "../../setup/AgentCard";
 
 /** The flags field's example, per agent: a harmless flag that agent really
@@ -303,6 +304,23 @@ function SessionsAtOnce({ gotoScreen }: { gotoScreen(name: string): void }) {
           onClick={() => gotoScreen("orchestration")}
         >
           Agent orchestration
+        </button>
+        .
+      </p>
+      {/* People look for "stop agents from being slowed down" on this screen
+          (the settings sweep's first-click test); the switch is General's. */}
+      <p className="set-hint" id="coding-fair-share-pointer">
+        Agents slowed down while the computer is busy?{" "}
+        <button
+          type="button"
+          className="linklike"
+          data-goto-screen="general"
+          onClick={() => {
+            gotoScreen("general");
+            revealInSettings("#general-fair-share");
+          }}
+        >
+          General › Make room for new work when the CPU is busy
         </button>
         .
       </p>

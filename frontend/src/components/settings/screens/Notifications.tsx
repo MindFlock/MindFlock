@@ -12,6 +12,7 @@ import { useNotifyConfig, type NotifyRule } from "../../../state/runs";
 import { SECRET_MASK } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { AdvancedFold } from "../settingsMode";
+import { revealInSettings } from "../../palette/settingsSearch";
 import { flashSaved } from "../savedCue";
 import { InfoTip } from "../../InfoTip";
 import {
@@ -24,7 +25,9 @@ import {
   PROSE_QUESTIONS_LABEL,
   PROSE_QUESTIONS_SHORT,
   agentWordsHint,
+  groupMore,
   groupRules,
+  moreSummary,
   NEEDS_INPUT_EXTRA,
   ONLY_BELL_HINT,
   ruleCopy,
@@ -214,10 +217,35 @@ export function Notifications({ gotoScreen }: ScreenProps) {
               <AdvancedFold
                 id="notif-more-events"
                 basic
-                summary={`More alerts: team runs, hooks, Verify, zones (${moreOn} of ${grouped.more.length} on)`}
+                summary={moreSummary(moreOn, grouped.more.length)}
               >
-                {grouped.more.map((rule) => (
-                  <RuleRow key={rule.id} rule={rule} />
+                {groupMore(grouped.more).map((g) => (
+                  <section className="notif-group notif-subgroup" key={g.key} data-group={g.key}>
+                    <h4 className="notif-group-title">{g.title}</h4>
+                    {g.key === "computer" ? (
+                      // People look for "the long-command warning" here (the
+                      // settings sweep's first-click test): the switch below
+                      // is only its alert, the warning itself is General's.
+                      <p className="set-hint" id="notif-long-command-pointer">
+                        These switch the alerts off. When a command counts as long, or never:{" "}
+                        <button
+                          type="button"
+                          className="linklike"
+                          data-goto-screen="general"
+                          onClick={() => {
+                            gotoScreen("general");
+                            revealInSettings("#general-long-command");
+                          }}
+                        >
+                          General › Long-running commands
+                        </button>
+                        .
+                      </p>
+                    ) : null}
+                    {g.rules.map((rule) => (
+                      <RuleRow key={rule.id} rule={rule} />
+                    ))}
+                  </section>
                 ))}
               </AdvancedFold>
             ) : null}

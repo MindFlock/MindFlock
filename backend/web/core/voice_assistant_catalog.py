@@ -139,7 +139,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "localmodel": "Local model",
     "orchestration": "Agent orchestration",
     "workspace": "Workspace",
-    "ide": "IDE",
+    "ide": "Editor",
     "cleanup": "Disk cleanup",
     "security": "Security",
     "appearance": "Appearance",
@@ -150,7 +150,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "extensions": "Extensions",
     "doctor": "Doctor",
     "logs": "System logs",
-    "advanced": "Engine & updates",
+    "advanced": "Updates & restart",
     "traffic": "Site traffic",
 }
 #: Screens the assistant never opens ("traffic" is a maintainer-only screen).

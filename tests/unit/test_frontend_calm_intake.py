@@ -265,6 +265,9 @@ def _screens_block() -> str:
 
 
 def test_settings_nav_order_and_groups():
+    # The 2026-12 settings sweep's nav (the usability lab's simulated personas
+    # preferred it 17-0): the everyday three lead, then Agents, Projects,
+    # Devices and people, and Help and upkeep.
     block = _screens_block()
     rows = re.findall(
         r'\{ key: "([^"]+)", label: "[^"]+"(?:, group: "([^"]+)")?', block
@@ -273,43 +276,40 @@ def test_settings_nav_order_and_groups():
     groups = {k: g for k, g in rows}
     assert keys == [
         "general",
-        "connections",
+        "appearance",
         "notifications",
         "coding",
-        "providers",
         "accounts",
+        "providers",
         "localmodel",
         "orchestration",
+        "connections",
         "workspace",
         "ide",
         "cleanup",
-        "security",
-        "appearance",
+        "voice",
         "devices",
         "mobile",
-        "voice",
         "peer",
+        "security",
         "extensions",
         "doctor",
         "logs",
         "advanced",
         "traffic",
     ]
-    for k in ("general", "connections", "notifications"):
+    for k in ("general", "appearance", "notifications"):
         assert not groups[k], k
-    for k in ("coding", "providers", "accounts", "localmodel", "orchestration"):
+    for k in ("coding", "accounts", "providers", "localmodel", "orchestration"):
         assert groups[k] == "Agents", k
-    for k in ("workspace", "ide", "cleanup"):
-        assert groups[k] == "Code", k
-    for k in ("security", "appearance"):
-        assert groups[k] == "This device", k
-    # Your devices, Your phone and People: the machines and people you work with.
-    for k in ("devices", "mobile", "peer"):
+    for k in ("connections", "workspace", "ide", "cleanup"):
+        assert groups[k] == "Projects", k
+    # The machines and people you work with, and who may open this one.
+    for k in ("voice", "devices", "mobile", "peer", "security"):
         assert groups[k] == "Devices and people", k
-    # Extensions are something you add, not a fault: their own group.
-    assert groups["extensions"] == "Extensions"
-    for k in ("doctor", "logs", "advanced", "traffic"):
-        assert groups[k] == "Troubleshooting", k
+    # Add-ons, checks, logs and updates (Extensions was a group of one).
+    for k in ("extensions", "doctor", "logs", "advanced", "traffic"):
+        assert groups[k] == "Help and upkeep", k
     # `group` comes AFTER label, so `{ key: "coding", label: "Agents"` stays
     # one contiguous phrase (round 2: "Agent CLI" became "Agents", GLOSSARY).
     assert '{ key: "coding", label: "Agents", group: "Agents"' in block
@@ -318,8 +318,8 @@ def test_settings_nav_order_and_groups():
 def test_settings_nav_draws_a_heading_per_group():
     src = _read(_SETTINGS / "SettingsDialog.tsx")
     assert '"set-nav-group"' in src
-    # The heading rule lives in settingsMode.tsx (basic mode lists its few
-    # screens flat; advanced mode heads each group).
+    # The heading rule lives in settingsMode.tsx (both modes head each
+    # group; a peeked advanced screen sits under "Advanced").
     assert "navHeading(shown, i, advanced)" in src
     assert "s.group !== shown[i - 1]?.group" in _read(_SETTINGS / "settingsMode.tsx")
     assert ".set-nav-group {" in _read(_SETTINGS / "SettingsDialog.css")

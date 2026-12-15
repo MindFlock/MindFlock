@@ -5719,7 +5719,7 @@ and its next-runs line, **▶ Run now**; hooks `schedule-new`, `schedule-name`,
 **Settings** (seven steps across four screens: Connections' status header,
 GitHub's **Connect** — the whole GitHub card once connected — and the search
 box; Agents' default-agent picker; Workspace's *Where sessions keep their code*;
-**Show advanced settings · N more screens** at the nav's foot; General's Help
+**Show all settings · N more: …** at the nav's foot; General's Help
 block. Hooks `settings-status`, `settings-github`, `settings-default-agent`,
 `settings-worktrees`, `settings-advanced`, `settings-tours`. Its first step's
 screen is Connections, so the **?** always restarts it there) and **People**
@@ -8617,28 +8617,31 @@ in Modal.css, which lists the whole heading scale); the tour's **?** sits
 beside the title and **Close** at the far right (`.dlg-close`) in New,
 Incoming work and Settings.
 
-**Basic first, advanced on request.** Out of the box the nav lists only the
-seven screens a new user needs to point MindFlock at a repo and a tracker,
-run agents and talk to them — **General**, **Connections**, **Notifications**,
-**Agents**, **Workspace**, **Appearance** and **Voice** — as one flat list
-with no headings. **Show
-advanced settings** at the foot of the nav (`#settings-advanced-toggle`, with
-"*N* more screens" under it) reveals every other screen; **Hide advanced
-settings** puts them away again. The choice is the synced pref
-`prefs.settings_advanced` (cached in localStorage `mf_settings_advanced`), so it
-follows the person to all their devices, like the theme. There is ONE
-advanced mechanism: the power-user controls that live on a basic screen sit
-in an **Advanced** section (`AdvancedFold`) that basic mode does not render
-at all, and advanced mode shows as an open fold — General's plan window
-budget and terminal scroll speed, Agents' keep-usage-windows-warm schedule,
-Workspace's live branch, fast-track depth and
-retryable pre-commit hooks, and Connections' rows beyond
-what you use under **More connections** (devices and people, orchestration,
-databases, phone push, extensions, system — so basic mode never calls a merely
-enabled extension "Connected"; folded even in advanced mode,
-`defaultOpen={false}`). Only Notifications' two optional folds — **Phone alerts
-(ntfy)** and **More alerts** — opt back into basic mode (`basic`), as closed
-folds. A control's long explanation sits behind a small circled-i at the end
+**Basic first, the rest on request.** Out of the box the nav lists the ten
+screens most people need: **General**, **Appearance** and **Notifications**
+first, then **Agents** (Agents, Accounts), **Projects** (Connections,
+Workspace, Disk cleanup) and **Devices and people** (Voice, Your phone),
+under the same non-clickable group headings (`.set-nav-group`) as the full
+list. **Show all settings** at the foot of the nav
+(`#settings-advanced-toggle`) reveals every other screen; the line under it
+names the first few (`.set-mode-more`, *11 more: Custom agents, Local model,
+Agent orchestration, Editor, …*), so a person can tell whether what they want
+is behind it. **Show fewer settings** puts them away again. The choice is the
+synced pref `prefs.settings_advanced` (cached in localStorage
+`mf_settings_advanced`), so it follows the person to all their devices, like
+the theme. A screen's power-user controls sit in an **Advanced** section
+(`AdvancedFold`): a CLOSED fold in basic mode and an open one in advanced
+mode, so a rare setting is one click away on the screen it belongs to rather
+than missing until the person finds the nav's switch — General's *Cost,
+restarts, memory and sleep* (budgets, resume after a usage reset, revive
+after a restart, keep awake, CPU fair share, the long-command warning, idle
+sleep), Agents' keep-usage-windows-warm schedule, Workspace's live branch,
+fast-track depth and retryable pre-commit hooks, Notifications' **Phone
+alerts (ntfy)** and **More alerts**, and Connections' rows beyond what you use
+under **More connections** (devices and people, orchestration, databases,
+phone push, extensions, system — so basic mode never calls a merely enabled
+extension "Connected"; folded even in advanced mode, `defaultOpen={false}`).
+A control's long explanation sits behind a small circled-i at the end
 of its one-line hint (`InfoTip`, components/InfoTip.tsx): hovering or
 focusing it shows the text in a bubble in the app's popover style (a 100 ms
 grace lets the pointer cross onto it), Escape or leaving closes it, and on a
@@ -8646,30 +8649,31 @@ phone a tap toggles it and a tap elsewhere closes it. The bubble is drawn on
 `<body>` with fixed positioning — flipping above the icon near the bottom of
 the window and shifting sideways near an edge, so a scrolling screen never
 clips it — and the text also stays in place, visually hidden, as the
-button's description. A deep link to an
-advanced screen — the palette, a Connections card, an in-screen link,
-`openSettings(...)`, a legacy key — still opens it in basic mode: the open
-screen is added at the END of the nav under an **Advanced** heading (so the
-heading never sits over Workspace or Appearance), and the saved mode does not
-change. The rules live in `components/settings/settingsMode.tsx`.
+button's description. A deep link to a screen basic mode leaves out — the
+palette, a Connections card, an in-screen link, `openSettings(...)`, a legacy
+key — still opens it in basic mode: the open screen is added at the END of
+the nav under an **Advanced** heading (so the heading never sits over a basic
+screen), and the saved mode does not change. The rules live in
+`components/settings/settingsMode.tsx`.
 
 Labels follow the shared glossary; keys never change: **Agents** is key
 `coding` (was "Agent CLI"), **Custom agents** is `providers` (was "Agent
-providers"), **Engine & updates** is `advanced` (was "Advanced").
+providers"), **Editor** is `ide` (was "IDE"), **Updates & restart** is
+`advanced` (was "Engine & updates", before that "Advanced"). A renamed
+screen's old name stays in its nav tooltip and in Settings search's terms.
 
-In advanced mode the nav is grouped under non-clickable headings
-(`.set-nav-group`) so it scans: **General**, **Connections** and
-**Notifications** first, then **Agents** (Agents, Custom agents, Accounts,
-Local model, Agent orchestration), **Code** (Workspace, IDE, Disk cleanup), **This device**
-(Security, Appearance), **Devices and people** (**Your devices**, **Your
-phone**, **Voice**, **People** — the two ways to trust another machine:
-yours, and someone else's, with Voice, the only basic screen in the group,
-next to the phone it used to live under), **Extensions** (its own group: loaded extensions and any
-that failed to load) and **Troubleshooting** (Doctor, System logs, Engine &
-updates, and Site traffic in a `--mindflock-dev` shell only). The list is
-`SCREENS` in `components/settings/SettingsDialog.tsx`. Every screen key is
-stable — Your devices is still `devices`, Your phone `mobile`, People `peer` —
-and the new names and the moved controls' names (`your-devices`,
+The full nav (2026-12 settings sweep; the usability lab's simulated
+personas preferred it to the old one 17-0, a hypothesis rather than a
+measurement): **General**, **Appearance**, **Notifications**; **Agents**
+(Agents, Accounts, Custom agents, Local model, Agent orchestration);
+**Projects** (Connections, Workspace, Editor, Disk cleanup); **Devices and
+people** (Voice, **Your devices**, **Your phone**, **People**, Security — the
+two ways to trust another machine, yours and someone else's, beside who may
+open this one); **Help and upkeep** (Extensions, Doctor, System logs,
+Updates & restart, and Site traffic in a `--mindflock-dev` shell only). The
+list is `SCREENS` in `components/settings/SettingsDialog.tsx`. Every screen
+key is stable — Your devices is still `devices`, Your phone `mobile`, People
+`peer` — and the new names and the moved controls' names (`your-devices`,
 `your-phone`, `people`, `remote-control`, `tailnet-trust`, `settings-sync`,
 `mobile-voice`, `speech`, `microphone`, …) route to the right screen too, so deep links, the palette (**Your devices**,
 **Your phone**, **People…**), the legacy Incoming work hand-off and the Connections
@@ -8678,8 +8682,13 @@ cards' **Configure** buttons land where they always did.
 A few screens got quieter:
 
 - **General** opens with **Tours** (a **Replay** per tour and the **Show
-  hints** switch); the per-session budget, resume when usage comes back,
-  revive after a restart and idle sleep wait in its Advanced fold. The
+  hints** switch; the **?** Help menu's *Tours and how it works* opens the
+  same block); the rarer rows wait in its closed fold *Cost, restarts, memory
+  and sleep*, under three subheadings: **Cost** (session and plan-window
+  budgets), **When usage runs out or MindFlock restarts** (resume, revive,
+  keep earlier output) and **This computer** (keep awake, make room when the
+  CPU is busy, the long-command warning, idle sleep). Each of those rows is
+  in Settings search by its job ("awake", "slow", "long command", "crash"). The
   MindFlock MCP rows (the on/off switch, the scope and the spawn limits) are
   their own screen, **Agents → Agent orchestration** (see
   [Agent teams](#agent-teams-mindflock-mcp)).
@@ -8721,9 +8730,10 @@ A few screens got quieter:
   welcome tour and the menu tours*, "dark" → **Appearance → Mode** *Light or
   dark*); ↑/↓ and Enter (or a click) open the
   screen, scroll to the control (opening a fold around it) and outline it for
-  a moment — a control that only exists in advanced mode (General's *Budgets,
-  resume and sleep*) turns **Show advanced settings** on first; Escape clears
-  the box before it closes Settings.
+  a moment; Escape clears the box before it closes Settings. Everyday words
+  find the technical rows: "log in" / "second login" → Accounts, "quiet" /
+  "do not disturb" → Notifications, "darker" → Appearance, "pre-commit" →
+  Workspace's retryable hooks, "ticket source" → Connections.
 - **Notifications** opens on **Where alerts go**: In MindFlock (the bell,
   always on), **Desktop notifications** (the only desktop on/off toggle; the
   bell carries no copy) and **Phone alerts** (**Set up** opens the ntfy fold),
@@ -8731,13 +8741,22 @@ A few screens got quieter:
   below seem to do nothing. Then **What you're alerted about** in three
   groups — **Needs you** (a question, a session finishing, a session
   stopping, a computer asking to join), **Pull requests**, **Usage & cost** —
-  and **More alerts** (team runs, hooks, Verify, zones) folded with an "*N* of
-  *M* on" count. Each row's words come from `screens/notifyCopy.ts`, keyed by
+  and **More alerts** folded — its summary names what is inside (*More alerts:
+  routes, to-dos, Verify, team runs and this computer (N of M on)*) and the
+  list sits under subheadings: **Routes and to-dos**, **Verify and commits**,
+  **Team runs**, **Protected files**, **This computer** and **Schedule**
+  (`MORE_SUBGROUPS` in `notifyCopy.ts`; an id it doesn't name lands under
+  **Other**). **This computer** opens with a pointer to the warning itself
+  (*General › Long-running commands*, `#notif-long-command-pointer`): its
+  switch below only silences the alert. Each row's words come from `screens/notifyCopy.ts`, keyed by
   rule id; the server's `title`/`body` are the alert's own templates
   (`{session}`, `{detail}`) and are never shown as a description.
 - **General** keeps one plain line per control (no event ids); **Reduce
   motion**, **Take a break** and **Idle flock** moved to **Appearance →
   Comfort**.
+- **Agents** ends *Sessions running at once* with *Agents slowed down while
+  the computer is busy? General › Make room for new work when the CPU is
+  busy* (`#coding-fair-share-pointer`), since that is where people look for it.
 - **Agents** shows the default agent's own Connections row (status, Test,
   Sign in) so the two screens give one answer. The picker greys out every
   agent that isn't installed, and right under it **Not installed — how to
@@ -8754,10 +8773,14 @@ A few screens got quieter:
   orchestration's spawn limits for sessions an agent starts.
 - **Connections** leads with **What you use** — the default agent, GitHub
   and the ticket tracker — and its header count covers exactly those rows in
-  both modes. Every other agent CLI on the machine is folded under **Other
-  agents on this computer** with neutral pills (**Not set up**, **Not
-  installed**, **Installed** when its sign-in can't be checked), never the
-  warning gold. Agent rows read "Agent · Claude Code" with no file paths;
+  both modes. Every other agent CLI installed on the machine is folded under
+  **Other agents on this computer (N)** with neutral pills (**Not set up**,
+  **Installed** when its sign-in can't be checked), never the warning gold.
+  The bundled agents that are not installed are not listed here (they were
+  43 rows, the same list as Agents' *Other agents you can install*): one line
+  says *N more agents can be installed.* with **Set one up in Agents ›**
+  (`#connections-installable`, `otherAgentsView` / `installableLine` in
+  `screens/Connections.tsx`). Agent rows read "Agent · Claude Code" with no file paths;
   GitHub's row is a plain status ("Not connected. Agents can't open pull
   requests yet." / "Connected as @you"), with no `gh` output or Copy chip and
   no Test until something is connected. A failing Test outranks an agent
@@ -8787,8 +8810,8 @@ A few screens got quieter:
   be created*, an unwritable one or a file is flagged in red under the field,
   and `MINDFLOCK_WORKSPACE_DIR` is named when it overrides the field. **How
   ticket sessions copy the repo** (worktree or full clone, `engine.mode`)
-  moved here from Engine & updates.
-- **Disk cleanup** (key `cleanup`, advanced; `screens/Cleanup.tsx`,
+  moved here from Updates & restart (then Engine & updates).
+- **Disk cleanup** (key `cleanup`, basic since the 2026-12 sweep; `screens/Cleanup.tsx`,
   `lib/cleanup.ts`) is the worktree garbage collector: what agents left
   behind, how much space it takes, what would be removed and why the rest is
   kept (`GET /api/cleanup`, docs/web-api.md *Disk cleanup*). The header line
@@ -9221,7 +9244,11 @@ labels above the inputs.
   agent** picker (product names) that shows any other agent's card; the
   default agent's card follows.
 - **Custom agents** — one row per CLI, built-in or custom
-  (`GET /api/providers/status`), named by its product name: its agent card
+  (`GET /api/providers/status`), named by its product name. Rows for agents
+  that are installed, set as the default, given a binary path, or custom are
+  listed; every other bundled agent waits in a closed fold, *Not installed on
+  this computer (N)* (`#prov-not-installed`, `splitProviderRows` in
+  `lib/providerRows.ts`), so the screen no longer opens on 44 cards. Its agent card
   (status + Install / Sign in / Test — the sign-in runs the CLI's own login
   in an in-app terminal, so MindFlock still never sees your credentials; see
   [providers.md](providers.md)) and *Runs <path>* where it was found. Every

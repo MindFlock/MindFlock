@@ -14,7 +14,8 @@ describe("terminal scroll speed survives a reload and a restart", () => {
     const fold = GENERAL_SRC.indexOf('<AdvancedFold id="general-advanced"');
     expect(row).toBeGreaterThan(-1);
     expect(row).toBeLessThan(fold);
-    expect(GENERAL_SRC).toContain('summary="Budgets, resume and sleep" defaultOpen={false}');
+    expect(GENERAL_SRC).toContain("summary={GENERAL_FOLD_SUMMARY} defaultOpen={false}");
+    expect(GENERAL_SRC).toContain('export const GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";');
     expect(GENERAL_SRC.indexOf("<Tours />")).toBeGreaterThan(fold);
   });
 });

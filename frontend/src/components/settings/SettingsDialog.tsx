@@ -17,11 +17,16 @@
  * token and the gate. Keys never changed — screenKeys.ts maps the new
  * names and the moved controls' names onto them.
  *
- * Basic vs advanced (settingsMode.tsx): the nav lists the seven screens a new
- * user needs — General, Connections, Notifications, Agents, Workspace,
- * Appearance, Voice — until "Show advanced settings" at its foot reveals the rest
- * (a synced pref). Screens marked `advanced` below are the rest; a deep link
- * to one still opens it, listed last under an "Advanced" heading.
+ * Basic vs advanced (settingsMode.tsx): the nav lists the ten screens most
+ * people need — General, Appearance, Notifications; Agents and Accounts;
+ * Connections, Workspace and Disk cleanup; Voice and Your phone, under their
+ * group headings — until "Show all settings" at its foot reveals the rest (a
+ * synced pref), the line under it naming the first few. Screens marked
+ * `advanced` below are the rest; a deep link to one still opens it, listed
+ * last under an "Advanced" heading. (The 2026-12 settings sweep regrouped
+ * it: Appearance up top, Security beside devices and people, "Help and
+ * upkeep" for extensions, Doctor, logs and updates; the usability lab's
+ * simulated personas preferred that nav to the old one 17-0.)
  *
  * The nav opens with "Search settings…" (SettingsSearch.tsx, the palette's
  * index). Below 600 px the screen buttons give way to one <select>: a wrap
@@ -103,7 +108,7 @@ export interface ScreenProps {
  *
  * `advanced` hides the screen from the basic nav (settingsMode.tsx): the
  * basic set is what "point MindFlock at my repo and tracker and run agents"
- * needs, everything else waits behind "Show advanced settings". */
+ * needs, everything else waits behind "Show all settings". */
 interface ScreenDef {
   key: string;
   label: string;
@@ -123,36 +128,46 @@ interface ScreenDef {
 }
 
 const SCREENS = [
+  // The everyday three lead, ungrouped. Appearance sits here (it was under
+  // "This device" beside Security): "make it darker" is an everyday job.
   { key: "general", label: "General", lede: "How sessions behave day to day, and the guided tours.", el: (p) => <General {...p} /> },
-  { key: "connections", label: "Connections", lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.", term: "GitHub & trackers", el: (p) => <Connections {...p} /> },
+  { key: "appearance", label: "Appearance", lede: "Light or dark, theme, accent, and motion.", el: (p) => <Appearance {...p} /> },
   { key: "notifications", label: "Notifications", lede: "Where alerts reach you, and which events send one.", el: (p) => <Notifications {...p} /> },
   { key: "coding", label: "Agents", group: "Agents", lede: "The agent new sessions start with, and how many run at once.", el: (p) => <CodingCli {...p} /> },
+  // Basic since the 2026-12 sweep: "sign in a second account" is a job
+  // people come with, and it hid behind "Show advanced settings" (now
+  // "Show all settings").
+  { key: "accounts", label: "Accounts", group: "Agents", lede: "Run sessions under different logins or API keys, side by side.", el: (p) => <Accounts {...p} /> },
   { key: "providers", label: "Custom agents", group: "Agents", advanced: true, lede: "Every agent MindFlock knows, and where each one runs from.", el: (p) => <Providers {...p} /> },
-  { key: "accounts", label: "Accounts", group: "Agents", advanced: true, lede: "Run sessions under different logins or API keys, side by side.", el: (p) => <Accounts {...p} /> },
   { key: "localmodel", label: "Local model", group: "Agents", advanced: true, lede: "Run an agent on a model on this computer: no key, nothing leaves it.", el: (p) => <LocalModel {...p} /> },
   { key: "orchestration", label: "Agent orchestration", group: "Agents", advanced: true, lede: "Let agents see each other, send messages and start workers.", el: (p) => <AgentOrchestration {...p} /> },
-  { key: "workspace", label: "Workspace", group: "Code", lede: "Folders, branches and shipping.", term: "Projects & git", el: (p) => <Workspace {...p} /> },
-  { key: "ide", label: "IDE", group: "Code", advanced: true, lede: "The editor that opens a session's folder.", el: (p) => <Ide {...p} /> },
-  { key: "cleanup", label: "Disk cleanup", group: "Code", advanced: true, lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.", term: "git worktrees", el: (p) => <Cleanup {...p} /> },
-  { key: "security", label: "Security", group: "This device", advanced: true, lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
-  { key: "appearance", label: "Appearance", group: "This device", lede: "Light or dark, theme, accent, and motion.", el: (p) => <Appearance {...p} /> },
+  // What the agents work on and with: GitHub and trackers, folders and
+  // branches, the editor, the disk the copies take.
+  { key: "connections", label: "Connections", group: "Projects", lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.", term: "GitHub & trackers", el: (p) => <Connections {...p} /> },
+  { key: "workspace", label: "Workspace", group: "Projects", lede: "Folders, branches and shipping.", term: "Projects & git", el: (p) => <Workspace {...p} /> },
+  { key: "ide", label: "Editor", group: "Projects", advanced: true, lede: "The editor that opens a session's folder.", term: "IDE", el: (p) => <Ide {...p} /> },
+  // Basic since the 2026-12 sweep: "free up disk space" is an everyday job.
+  { key: "cleanup", label: "Disk cleanup", group: "Projects", lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.", term: "git worktrees", el: (p) => <Cleanup {...p} /> },
   // Other machines and other people. Keys stay "devices" / "mobile" / "peer"
   // (old deep links, the palette, docs) — screenKeys.ts maps the new names.
-  { key: "devices", label: "Your devices", group: "Devices and people", advanced: true, lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
-  { key: "mobile", label: "Your phone", group: "Devices and people", advanced: true, lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
   // Voice is basic: the desktop mic and the phone page both use it, and a
   // fresh install's built-in engine needs a newcomer to find "Try it".
   { key: "voice", label: "Voice", group: "Devices and people", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
+  { key: "devices", label: "Your devices", group: "Devices and people", advanced: true, lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
+  { key: "mobile", label: "Your phone", group: "Devices and people", lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
   { key: "peer", label: "People", group: "Devices and people", advanced: true, lede: "Invite someone or join them, then share sessions, a folder or a feature.", tour: "people", el: (p) => <PeerLinks {...p} /> },
-  // Extensions are a thing you add, not a fault to chase: their own group.
-  { key: "extensions", label: "Extensions", group: "Extensions", advanced: true, lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
-  { key: "doctor", label: "Doctor", group: "Troubleshooting", advanced: true, lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
-  { key: "logs", label: "System logs", group: "Troubleshooting", advanced: true, lede: "The server's logs, for when something misbehaves.", el: (p) => <SystemLogs {...p} /> },
-  { key: "advanced", label: "Engine & updates", group: "Troubleshooting", advanced: true, lede: "The engine, the server, updates and uninstalling.", el: (p) => <Advanced {...p} /> },
+  // Who may open this MindFlock: beside the devices and people it trusts.
+  { key: "security", label: "Security", group: "Devices and people", advanced: true, lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
+  // Add-ons, checks, logs and updates: the upkeep tail (Extensions was a
+  // group of one).
+  { key: "extensions", label: "Extensions", group: "Help and upkeep", advanced: true, lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
+  { key: "doctor", label: "Doctor", group: "Help and upkeep", advanced: true, lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
+  { key: "logs", label: "System logs", group: "Help and upkeep", advanced: true, lede: "The server's logs, for when something misbehaves.", el: (p) => <SystemLogs {...p} /> },
+  { key: "advanced", label: "Updates & restart", group: "Help and upkeep", advanced: true, lede: "Updates, restarting the server, and uninstalling.", term: "Engine & updates", el: (p) => <Advanced {...p} /> },
   // Maintainer-only: MindFlock's own reach (stars, downloads, tracked-link
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
-  { key: "traffic", label: "Site traffic", group: "Troubleshooting", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
+  { key: "traffic", label: "Site traffic", group: "Help and upkeep", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
 ] as const satisfies readonly ScreenDef[];
 
 /** A nav item's tooltip: its lede, and the precise term when the label is
@@ -247,7 +262,7 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
   if (!open) return null;
 
   const shown = navScreens(screens, advanced, screen);
-  const hiddenCount = screens.length - navScreens(screens, false, "").length;
+  const hidden = screens.filter((s) => s.advanced).map((s) => s.label);
 
   const props: ScreenProps = {
     active: true,
@@ -326,7 +341,7 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
                   </Fragment>
                 );
               })}
-              <AdvancedToggle advanced={advanced} hidden={hiddenCount} onChange={changeMode} />
+              <AdvancedToggle advanced={advanced} hidden={hidden} onChange={changeMode} />
             </nav>
             <div
               id="settings-screens"

@@ -47,13 +47,13 @@ export const SETTINGS_TOUR: TourDef = {
     {
       target: '[data-tour="settings-advanced"], #settings-advanced-toggle',
       title: "The rest waits here",
-      body: "Phones, other computers, local models and troubleshooting live behind Show advanced settings.",
+      body: "Other computers, people, local models, logs and updates live behind Show all settings.",
     },
     {
       target: '[data-tour="settings-tours"], #general-tours',
       screen: "general",
       title: "Replay any tour",
-      body: "How MindFlock works and every tour live here under Help, next to the switch for hints.",
+      body: "How MindFlock works and every tour live here under Help (the ? Help menu opens them too), next to the switch for hints.",
     },
   ],
 };
