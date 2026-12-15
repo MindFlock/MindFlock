@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/preview.py --scenario schedule`**: scheduled templates and saved
+  routes on a schedule, a hook and a watched main branch, for shooting
+  Schedule and the trigger dialog.
+
 ### Changed
 
 - **"When <route> starts" is a clean form.** A saved route's trigger dialog
@@ -34,11 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   templates; Auto-start's *N scheduled — Open Schedule ›* is the one pointer
   now.
 
-### Added
+### Fixed
 
-- **`scripts/preview.py --scenario schedule`**: scheduled templates and saved
-  routes on a schedule, a hook and a watched main branch, for shooting
-  Schedule and the trigger dialog.
+- **The desktop window buttons show on every theme.** On a theme whose top bar
+  has its own colour (a blue bar, say), minimise, maximise and close took the
+  window's colour and could not be seen. They now use the top bar's text colour.
 
 ## [0.18.0] - 2026-12-14
 

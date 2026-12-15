@@ -54451,6 +54451,30 @@ button.mf-chip:focus-visible {
   --muted: var(--topbar-muted);
 }
 
+/* The desktop shell's – □ ✕ (#mf-winctl) sit OVER the top bar but are injected
+   on <body>, outside #topbar, so they need the same rebind: without it they
+   wear the window's --muted and vanish on a bar with a hue of its own (white
+   on Macaw's blue read as nothing). Only where there IS a top bar: a torn-off
+   window has none, and its buttons sit on the window colour. The close button
+   keeps its red hover. */
+body:has(#topbar) #mf-winctl {
+  --text: var(--topbar-text);
+  --muted: var(--topbar-muted);
+}
+body:has(#topbar) #mf-winctl .mf-wbtn {
+  color: var(--topbar-text);
+  opacity: 0.85;
+}
+body:has(#topbar) #mf-winctl .mf-wbtn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--topbar-text) 16%, transparent);
+  color: var(--topbar-text);
+}
+body:has(#topbar) #mf-winctl .mf-wbtn.mf-close:hover {
+  background: #e5484d;
+  color: #fff;
+}
+
 #sidebar {
   --panel: var(--sidebar-bg);
   --panel-2: var(--sidebar-hi);
