@@ -24410,6 +24410,48 @@ function chipOf(ss, inst) {
 		tone: toneOf(ss.tone)
 	};
 }
+function chipSaidWords(ss, chipLabel, namesState = true, inst) {
+	const out = [String(chipLabel || "").trim().toLowerCase()];
+	if (!namesState) return out.filter(Boolean);
+	const key = stateWordKey(ss, inst);
+	if (key === "working") out.push("working");
+	else if (key === "idle") out.push("idle");
+	else if (key === "offline") out.push("offline");
+	else if (key === "permission" || key === "question") out.push("needs you", "needs your answer", "question");
+	if (ss.state === "limit") out.push("usage limit — waiting", "usage limit", "waiting on limit");
+	if (ss.waiting || ss.state === "starting" && /^waiting\b/i.test(ss.label)) out.push("waiting");
+	if (/^sleeping$/i.test(ss.label)) out.push("sleeping");
+	return out.filter(Boolean);
+}
+var LEAD_GLYPH = /^[?✓✗!⇡⇄]\s*/;
+var AGE = /^\d+[smhd](\s+\d+[smhd])*$/;
+function withoutChipWords(text, said) {
+	const words = [...said].map((w) => w.toLowerCase().replace(LEAD_GLYPH, "").trim()).filter(Boolean);
+	words.sort((a, b) => b.length - a.length);
+	const keep = [];
+	for (const part of String(text || "").split(" · ")) {
+		const p = part.trim();
+		if (!p) continue;
+		const bare = p.replace(LEAD_GLYPH, "");
+		const low = bare.toLowerCase();
+		let kept = p;
+		for (const w of words) {
+			if (low === w) {
+				kept = null;
+				break;
+			}
+			if (low.startsWith(w + " ")) {
+				const rest = bare.slice(w.length).trim();
+				if (AGE.test(rest)) kept = rest;
+				else if (rest.startsWith("— ")) kept = rest.slice(2).trim() || null;
+				else continue;
+				break;
+			}
+		}
+		if (kept) keep.push(kept);
+	}
+	return keep.join(" · ");
+}
 //#endregion
 //#region src/lib/autopilot.ts
 var LANE_ORDER = [
@@ -78476,7 +78518,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		title: "Merged back into its lead's branch"
 	} : chip0;
 	const chipWords = railChipWords(chipFull.label);
-	const chip = chipWords.chip === chipFull.label ? chipFull : {
+	const chip0Words = chipWords.chip === chipFull.label ? chipFull : {
 		...chipFull,
 		label: chipWords.chip,
 		title: chipFull.title.includes(chipWords.detail) ? chipFull.title : chipWords.detail + "\n" + chipFull.title
@@ -78501,7 +78543,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		parentName: nameOf(inst.parent),
 		act: activity
 	}) : null;
-	const wlineShown = !!wline && !(nested && wline.state === "ask");
+	const wlineShown0 = !!wline && !(nested && wline.state === "ask");
 	const isLead = inst.run?.role === "lead" && !pending;
 	const lchip = isLead ? leadChip(leadRun) : null;
 	const lline = isLead ? leadLine(leadRun) : null;
@@ -78570,7 +78612,28 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const wideTask = taskLine && !editing;
 	const wideRoll = !!roll && !editing && nest.depth === 0;
 	const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
-	const subline = editing ? !!renameTaken : !!(ship || wlineShown || roll && !wideRoll || lline || lineageLine || closing || arriving || taskLine && !wideTask || !!noAgent || !!waitText || !!failText);
+	const otherChip = !ss.waiting ? lchip || pchip : null;
+	const said = otherChip ? chipSaidWords(ss, otherChip.label, false) : chipSaidWords(ss, chip0Words.label, !!chipTone, inst);
+	const saidAway = [];
+	const unsay = (t) => {
+		const out = withoutChipWords(t, said);
+		if (!out && t.trim()) saidAway.push(t.trim());
+		return out;
+	};
+	const wlineText = wline && wlineShown0 ? unsay(wline.text) : "";
+	const wlineShown = !!wlineText;
+	const shipLead = ship ? withoutChipWords(ship.lead, said) : "";
+	const shipRest0 = ship ? ship.rest.replace(/^ · /, "") : "";
+	const shipRestBare = ship && ship.rest.startsWith(" · ") ? withoutChipWords(shipRest0, said) : shipRest0;
+	const shipRest = shipRestBare ? shipLead && ship.rest.startsWith(" · ") ? " · " + shipRestBare : shipRestBare : "";
+	const shipShown = !!(shipLead || shipRest);
+	if (ship && !shipShown) saidAway.push((ship.lead + ship.rest).trim());
+	const waitShown = waitText ? unsay(waitText) : "";
+	const chip = saidAway.length ? {
+		...chip0Words,
+		title: chip0Words.title + "\n" + saidAway.join("\n")
+	} : chip0Words;
+	const subline = editing ? !!renameTaken : !!(shipShown || wlineShown || roll && !wideRoll || lline || lineageLine || closing || arriving || taskLine && !wideTask || !!noAgent || !!waitShown || !!failText);
 	useNow(wline?.state === "working" || ship?.state === "working" ? 3e4 : false);
 	useNow(wait ? 3e4 : false);
 	useNow(backgroundJobs(inst).some((j) => expectOf(j)) ? 6e4 : false);
@@ -78844,9 +78907,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 								children: renameTakenText(renameTaken)
 							}),
 							!editing && taskLine && !wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
-							!editing && ship && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							!editing && ship && shipShown && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : ""),
 								title: [
+									shipLead + shipRest !== ship.lead + ship.rest ? (ship.lead + ship.rest).trim() : "",
 									ship.title,
 									wline ? wline.title : lineage ? lineage.title : "",
 									shipOpensBell ? "Click to open it in the bell" : ""
@@ -78864,12 +78928,12 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 										openBell();
 									}
 								} : {},
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								children: [shipLead && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "sl-lead",
-									children: ship.lead
-								}), ship.rest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									children: shipLead
+								}), shipRest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "sl-rest" + (ship.restCls ? " " + ship.restCls : ""),
-									children: ship.rest
+									children: shipRest
 								})]
 							}),
 							!editing && !ship && lline && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -78903,18 +78967,18 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							}),
 							!editing && !ship && !lline && wline && wlineShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage " + wline.cls,
-								title: wline.title,
-								children: wline.text
+								title: (wlineText !== wline.text ? wline.text + "\n" : "") + wline.title,
+								children: wlineText
 							}),
 							!editing && noAgent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage noagent-line",
 								title: ss.hint,
 								children: agentBlockedLine(noAgent)
 							}),
-							!editing && waitText && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							!editing && waitShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage waitmem-line",
 								title: ss.hint,
-								children: waitText
+								children: waitShown
 							}),
 							!editing && failText && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage startfail-line",

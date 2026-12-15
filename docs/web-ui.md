@@ -936,7 +936,15 @@ is never cut at the rail's default width: a route parked on you reads
 **Needs you**, one at its halt point **Paused**; the stop it waits at
 (**Needs you: Approve the merge**, **Paused before Push**), a limit's resume
 time and other long words are in the chip's tooltip (`lib/railChip.ts`) — the
-row's second line never repeats the status. **Agent closed**'s remedy (**↻ Restart**, **· Start**)
+row's second line never repeats the status. A status line built elsewhere (a
+worker's, a lane's, a held start's) drops the words that say the chip's state
+and keeps what the chip does not: under **Working**, *working · 32m* reads
+**32m** and *→ PR · working 12m* reads **→ PR · 12m**; under **Awaiting task**,
+*idle — no report* reads **no report**; words that differ from the chip's
+(**✗ failed** under **Awaiting task**) stay. A line left with nothing is not
+drawn (the row is a line shorter), and its full words go in the chip's
+tooltip; a shortened line keeps them in its own (`lib/stateWords.ts`
+`withoutChipWords`). **Agent closed**'s remedy (**↻ Restart**, **· Start**)
 **Your turn**, one at its halt point **Paused**, and the stop it waits at
 (**Your turn: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
@@ -2628,7 +2636,9 @@ What it looks like in the app:
 - **Each worker's status line** replaces the `↳` line: **✓ reported**
   (green), **✗ blocked** / **✗ failed** (red), **? needs you · question**
   (gold), **working · 6m**, **waiting · after w1** (MindFlock holds its task
-  until its turn), or **idle — no report**. A worker that is not
+  until its turn), or **idle — no report** — less the words its chip
+  already says: beside a **Working** chip the line is **6m**, beside
+  **Waiting** it is **after w1**. A worker that is not
   directly under its family names it: **`↳ api · ✓ reported`**. A worker
   drawn under its family that waits on you shows no **? needs you ·
   question** line: its chip and the answer strip right under it say so

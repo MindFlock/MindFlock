@@ -101,7 +101,7 @@ describe("the rail: railOrder stays the numbering authority", () => {
   });
 
   it("every lane row leads with its lane", () => {
-    expect(has(fn(ROW, "SidebarRow"), '<span className="sl-lead">{ship.lead}</span>')).toBe(true);
+    expect(has(fn(ROW, "SidebarRow"), '<span className="sl-lead">{shipLead}</span>')).toBe(true);
     const body = fn("lib/agentMessages.ts", "shipLine");
     // (The ⇡ verb is a const shared by the label and the tooltip, so the
     // glyph is pinned on its own.)

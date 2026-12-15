@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A rail row says its state once.** The coloured chip on the name's line is
+  the one place: a worker's or a lane's line under it no longer repeats it
+  ("Working" over "working · 32m" now reads "Working" over "32m"; "→ PR ·
+  working 12m" reads "→ PR · 12m"). Words that say something the chip does
+  not stay, a line with nothing left is not drawn, and the full words stay
+  in the tooltip.
 - **A review stop that ran its rounds is no longer recorded as "skipped by
   you".** A clean round after the agent answered earlier findings now ends
   the stop done with all of them in its receipt ("1 finding, answered ·

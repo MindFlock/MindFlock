@@ -21,7 +21,7 @@ import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { chipState, checkChip, effectiveActivity } from "../../lib/stage";
-import { chipOf, STATE_WORDS } from "../../lib/stateWords";
+import { chipOf, chipSaidWords, STATE_WORDS, withoutChipWords } from "../../lib/stateWords";
 import { StateChip, stateChipClass } from "../ui/StateChip";
 import {
   agentBlocked,
@@ -527,7 +527,7 @@ export const SidebarRow = memo(function SidebarRow({
   // the stop it waits at, when the limit lifts — goes on the second line or
   // in the tooltip (lib/railChip), so the chip is never cut to "Needs you: Loo…".
   const chipWords = railChipWords(chipFull.label);
-  const chip =
+  const chip0Words =
     chipWords.chip === chipFull.label
       ? chipFull
       : {
@@ -573,7 +573,7 @@ export const SidebarRow = memo(function SidebarRow({
   // hangs right under it, so "? needs you · question" as a third line only
   // repeated them (and squeezed the name to "wor…"). Its words stay in the
   // name's tooltip.
-  const wlineShown = !!wline && !(nested && wline.state === "ask");
+  const wlineShown0 = !!wline && !(nested && wline.state === "ask");
   // A group's LEAD (a split, or one for all): MindFlock merges its workers back
   // itself, so the row says how the group is going ("3 of 3 merged back") and
   // its chip asks for the one click that is yours (`→ PR?`, `plan?`) — never
@@ -727,10 +727,43 @@ export const SidebarRow = memo(function SidebarRow({
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).
   const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
+  // The chip on the name's line is the ONE place the row says its state: a
+  // sub-line built elsewhere drops the words that repeat it and keeps what
+  // the chip does not say — "working · 32m" under Working reads "32m",
+  // "→ PR · working 12m" reads "→ PR · 12m" (lib/stateWords
+  // withoutChipWords). A line left with nothing is not drawn; its full words
+  // go in the chip's tooltip. Not the agent-blocked line: that chip shows
+  // its action ("Sign in"), so "Not signed in" is said nowhere else.
+  // The chip drawn is the waiting one, else a lead's or a parent's, else the
+  // state's (the order the chips below are picked in).
+  const otherChip = !ss.waiting ? lchip || pchip : null;
+  const said = otherChip
+    ? chipSaidWords(ss, otherChip.label, false)
+    : chipSaidWords(ss, chip0Words.label, !!chipTone, inst);
+  const saidAway: string[] = [];
+  const unsay = (t: string) => {
+    const out = withoutChipWords(t, said);
+    if (!out && t.trim()) saidAway.push(t.trim());
+    return out;
+  };
+  const wlineText = wline && wlineShown0 ? unsay(wline.text) : "";
+  const wlineShown = !!wlineText;
+  // A lane's lead ("→ PR") and its rest (" · working 12m") are cut apart
+  // on a narrow rail, so each is trimmed on its own.
+  const shipLead = ship ? withoutChipWords(ship.lead, said) : "";
+  const shipRest0 = ship ? ship.rest.replace(/^ · /, "") : "";
+  const shipRestBare = ship && ship.rest.startsWith(" · ") ? withoutChipWords(shipRest0, said) : shipRest0;
+  const shipRest = shipRestBare ? (shipLead && ship!.rest.startsWith(" · ") ? " · " + shipRestBare : shipRestBare) : "";
+  const shipShown = !!(shipLead || shipRest);
+  if (ship && !shipShown) saidAway.push((ship.lead + ship.rest).trim());
+  const waitShown = waitText ? unsay(waitText) : "";
+  // The chip's tooltip keeps the full state and time a sub-line no longer
+  // repeats; a shortened line keeps them in its own tooltip.
+  const chip = saidAway.length ? { ...chip0Words, title: chip0Words.title + "\n" + saidAway.join("\n") } : chip0Words;
   // Editing, the only sub-line is a refused rename's reason.
   const subline = editing
     ? !!renameTaken
-    : !!(ship || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || arriving || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
+    : !!(shipShown || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || arriving || (taskLine && !wideTask) || !!noAgent || !!waitShown || !!failText);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -1125,10 +1158,11 @@ export const SidebarRow = memo(function SidebarRow({
               </span>
             )}
             {!editing && taskLine && !wideTask && <TaskLine inst={inst} />}
-            {!editing && ship && (
+            {!editing && ship && shipShown && (
               <span
                 className={"lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : "")}
                 title={[
+                  shipLead + shipRest !== ship.lead + ship.rest ? (ship.lead + ship.rest).trim() : "",
                   ship.title,
                   wline ? wline.title : lineage ? lineage.title : "",
                   shipOpensBell ? "Click to open it in the bell" : "",
@@ -1154,9 +1188,9 @@ export const SidebarRow = memo(function SidebarRow({
                     }
                   : {})}
               >
-                <span className="sl-lead">{ship.lead}</span>
-                {ship.rest && (
-                  <span className={"sl-rest" + (ship.restCls ? " " + ship.restCls : "")}>{ship.rest}</span>
+                {shipLead && <span className="sl-lead">{shipLead}</span>}
+                {shipRest && (
+                  <span className={"sl-rest" + (ship.restCls ? " " + ship.restCls : "")}>{shipRest}</span>
                 )}
               </span>
             )}
@@ -1194,8 +1228,11 @@ export const SidebarRow = memo(function SidebarRow({
               </span>
             )}
             {!editing && !ship && !lline && wline && wlineShown && (
-              <span className={"lineage " + wline.cls} title={wline.title}>
-                {wline.text}
+              <span
+                className={"lineage " + wline.cls}
+                title={(wlineText !== wline.text ? wline.text + "\n" : "") + wline.title}
+              >
+                {wlineText}
               </span>
             )}
             {!editing && noAgent && (
@@ -1203,9 +1240,9 @@ export const SidebarRow = memo(function SidebarRow({
                 {agentBlockedLine(noAgent)}
               </span>
             )}
-            {!editing && waitText && (
+            {!editing && waitShown && (
               <span className="lineage waitmem-line" title={ss.hint}>
-                {waitText}
+                {waitShown}
               </span>
             )}
             {!editing && failText && (

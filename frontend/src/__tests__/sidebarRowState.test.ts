@@ -185,3 +185,59 @@ describe("SidebarRow — dot and chip from the same state", () => {
     expect(chip(html)![3]).toBe("Starting");
   });
 });
+
+describe("SidebarRow — the chip says the state, the sub-line doesn't repeat it", () => {
+  const now = Date.now() / 1000;
+  const subLines = (html: string) => [...html.matchAll(/<span class="lineage[^"]*"[^>]*>(.*?)<\/span>/g)].map((m) => m[1]);
+  const worker = (inst: Instance, nested: boolean) =>
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(SidebarRow, {
+          inst,
+          idx: 0,
+          onScreen: true,
+          parentLive: true,
+          nest: nested ? { depth: 1, more: false, guides: [], stem: false } : undefined,
+          dropCue: null,
+          onDragState: () => {},
+          onDropCue: () => {},
+          onDropRow: () => {},
+        })
+      )
+    );
+
+  it("same state → the age only: a Working lane reads → PR · 32m", () => {
+    const html = render(row({ title: "lane-work", activity: "working", activity_since: now - 32 * 60, lane: { target: "pr", ask_first: false } } as never));
+    expect(chip(html)![3]).toBe("Working");
+    expect(html).toContain('<span class="sl-lead">→ PR</span>');
+    expect(html).toContain('<span class="sl-rest"> · 32m</span>');
+    // The line's tooltip keeps the full words.
+    expect(html).toMatch(/title="→ PR · working 32m/);
+  });
+
+  it("same state → the age only: a working worker reads 6m, not working · 6m", () => {
+    const html = worker(row({ title: "w-nest", parent: "lead", activity: "working", activity_since: now - 6 * 60 } as never), true);
+    expect(chip(html)![3]).toBe("Working");
+    expect(subLines(html)).toEqual(["6m"]);
+    expect(html).toMatch(/title="working · 6m\n/);
+  });
+
+  it("a detail the chip doesn't say is kept: the parent's name stays", () => {
+    const html = worker(row({ title: "w-flat", parent: "lead", activity: "working", activity_since: now - 6 * 60 } as never), false);
+    expect(subLines(html)).toEqual(["↳ lead · 6m"]);
+  });
+
+  it("nothing left → no sub-line: a lane idle drops its · idle; a worker at the limit has no line at all", () => {
+    const idle = render(row({ title: "lane-idle", activity: "idle", lane: { target: "pr", ask_first: false } } as never));
+    expect(idle).toContain('<span class="sl-lead">→ PR</span>');
+    expect(idle).not.toContain("sl-rest");
+    const lim = worker(row({ title: "w-lim", parent: "lead", activity: "limit" } as never), true);
+    expect(chip(lim)![3]).toContain("Waiting on limit");
+    expect(subLines(lim)).toEqual([]);
+    expect(lim).not.toContain("has-lineage");
+    // Its words ride in the chip's tooltip.
+    expect(lim).toMatch(/class="stagechip[^"]*"[^>]*title="[^"]*\nusage limit — waiting"/);
+  });
+});
