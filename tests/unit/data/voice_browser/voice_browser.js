@@ -382,7 +382,17 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(page, fn, ms, label) {
   try { await page.waitForFunction(fn, null, { timeout: ms, polling: 50 }); return true; }
-  catch (e) { console.log("  timeout waiting for " + label); return false; }
+  catch (e) {
+    // Where the page stood, so a timeout names its cause.
+    const at = await page.evaluate(() => ({
+      title: (document.getElementById("picker-title") || {}).textContent,
+      app: (document.getElementById("app") || {}).className,
+      voice: window.mfVoice ? { state: window.mfVoice.state, loaded: !!(window.mfVoice.cfg && window.mfVoice.cfg.loaded) } : null,
+      sheets: Array.from(document.querySelectorAll(".sheet:not(.hidden), [id$='-sheet']:not(.hidden)")).map((el) => el.id),
+    })).catch(() => null);
+    console.log("  timeout waiting for " + label + (at ? " :: " + JSON.stringify(at) : ""));
+    return false;
+  }
 }
 const spoken = (page) => page.evaluate(() => window.__spoken.slice());
 const saidAll = (page) => page.evaluate(() => window.__spoken.join(" "));
@@ -2673,6 +2683,10 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       backends: { stt: [], tts: ["voicelab"] },
     };
     state.speaks = [];
+    // The news block above left only login-fix and invoice-parser in the
+    // list; the pages below open API docs.
+    if (!state.rows.some((r) => r.title === "api-docs"))
+      state.rows.push({ title: "api-docs", name: "API docs", activity: "idle", status: "running", last_turn: "", last_say: null, voice: false, asking: null });
     const pageS = await ctx.newPage();
     pageS.on("pageerror", (e) => errors.push(String(e)));
     await pageS.route("**/api/**", mock);
