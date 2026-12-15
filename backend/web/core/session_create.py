@@ -727,7 +727,7 @@ async def _create(
             payload.get("handoff"),
             in_place=bool(in_place),
             repo_path=plain_path,
-            sender=_PLACED_FROM.get(),
+            sender=str((_PLACED_FROM.get() or {}).get("device") or ""),
         )
         if herr:
             with srv.ENGINE.lock:
@@ -1653,7 +1653,13 @@ def note_start_failed(
     return rec
 
 
-def queued_launch(title: str, payload: dict, person: str = "", kind: str = "spawn"):
+def queued_launch(
+    title: str,
+    payload: dict,
+    person: str = "",
+    kind: str = "spawn",
+    placed: Optional[dict] = None,
+):
     """The gate's launch for a create that waited: make the session now →
     the error, or None. Runs in the gate's drainer thread (or a Start anyway
     route's worker thread), on the server's loop when it is running.
@@ -1661,7 +1667,12 @@ def queued_launch(title: str, payload: dict, person: str = "", kind: str = "spaw
     Every way it can fail — a refusal (4xx), the create raising, or no
     answer within :data:`QUEUED_CREATE_TIMEOUT_S` (the create is cancelled)
     — is :func:`note_start_failed`: the row stays, as a failure. Made, its
-    placeholder row goes (the real row replaces it)."""
+    placeholder row goes (the real row replaces it).
+
+    ``placed``: the link whose placement asked for it (``{device,
+    verified}``): its "placed" record is written once the session exists,
+    pinned to its creation time (remote_origin.note_placed) — never for a
+    create that doesn't happen."""
 
     async def _create() -> Tuple[int, dict]:
         # gated: the gate admitted it (or a person chose Start anyway), so its
@@ -1712,6 +1723,17 @@ def queued_launch(title: str, payload: dict, person: str = "", kind: str = "spaw
             return _failed(str(body.get("error") or "create failed (%d)" % status))
         # Created: its real row replaces the placeholder.
         _pending.drop(title)
+        if isinstance(placed, dict) and placed.get("device"):
+            try:
+                from backend.web.core import remote_origin as _remote_origin
+
+                inst = _server().ENGINE.instances.get(str(body.get("title") or title))
+                if inst is not None:
+                    _remote_origin.note_placed(
+                        str(body.get("title") or title), placed, inst
+                    )
+            except Exception:  # noqa: BLE001 — steering is a convenience
+                pass
         return None
 
     return _launch
@@ -1758,7 +1780,14 @@ def _restore_create(rec: dict):
         parent=parent,
         spawned=bool(payload.get("spawned")),
     )
-    return queued_launch(title, payload, str(args.get("person") or ""), kind=kind)
+    placed = args.get("placed")
+    return queued_launch(
+        title,
+        payload,
+        str(args.get("person") or ""),
+        kind=kind,
+        placed=placed if isinstance(placed, dict) else None,
+    )
 
 
 for _kind in QUEUED_CREATE_KINDS:
@@ -2055,16 +2084,22 @@ async def _create_gated(
         # the rail, a flight and an orchestrator's wait_for_session see it,
         # marked waiting_for_memory.
         _pending.add(title, kind, parent=parent, spawned=spawned)
+        # Placed here by another device: its record is written when the
+        # queued create is made (pinned), never now.
+        placed = _PLACED_FROM.get()
+        args = {"payload": queued_payload, "person": person}
+        if placed:
+            args["placed"] = dict(placed)
         try:
             rec = await asyncio.to_thread(
                 _launch_gate.gate_auto,
                 title,
-                queued_launch(title, queued_payload, person, kind=kind),
+                queued_launch(title, queued_payload, person, kind=kind, placed=placed),
                 kind=kind,
                 source="agent" if kind == "spawn" else kind,
                 parent=parent,
                 creates=True,
-                args={"payload": queued_payload, "person": person},
+                args=args,
             )
         except _launch_gate.QueueFull as err:
             _pending.drop(title)
@@ -2139,12 +2174,12 @@ def _log_spawn(payload: dict, resp: JSONResponse, path: str) -> None:
 _PLACED_LINK: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
     "placed_link", default=None
 )
-#: The device (the link's identity, as remote_origin.note_placed records it)
-#: whose placement is creating a session here — read when a handoff copy is
-#: armed, so its To-dos and its Cancel move name the device the original
-#: runs on.
-_PLACED_FROM: "contextvars.ContextVar[str]" = contextvars.ContextVar(
-    "placed_from", default=""
+#: The link (``{device, verified}``, its identity as remote_origin.caller
+#: read it) whose placement is creating a session here: a handoff copy names
+#: its sender from it, and a create the launch gate queues carries it, so the
+#: "placed" record is written — pinned — only when THAT create is made.
+_PLACED_FROM: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "placed_from", default=None
 )
 
 
@@ -2168,6 +2203,10 @@ async def _note_placed(resp, link: dict) -> None:
             inst = _server.ENGINE.instances.get(title)
         except Exception:  # noqa: BLE001
             inst = None
+        if inst is None:
+            # Queued (memory): written when that create is made (pinned),
+            # by its queued_launch — never unpinned now.
+            return
         await asyncio.to_thread(_remote_origin.note_placed, title, link, inst)
     except Exception:  # noqa: BLE001 — steering is a convenience, never a failure
         pass
@@ -2232,11 +2271,16 @@ async def create_requested(
         placed_link = _PLACED_LINK.get()
         if placed_link:
             _PLACED_LINK.set(None)
-            _PLACED_FROM.set(str(placed_link.get("device") or "")[:63])
+            _PLACED_FROM.set(
+                {
+                    "device": str(placed_link.get("device") or "")[:63],
+                    "verified": bool(placed_link.get("verified")),
+                }
+            )
             try:
                 resp = await create_requested(payload, person=person)
             finally:
-                _PLACED_FROM.set("")
+                _PLACED_FROM.set(None)
             await _note_placed(resp, placed_link)
             return resp
     start_anyway = payload.pop("start_anyway", None) is True

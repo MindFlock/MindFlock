@@ -28,6 +28,15 @@ import pytest
 from backend.web.core import placement_handoff as Hd
 from backend.web.core import placement_log as L
 
+_REAL_TMUX_ACTIVITY = Hd._tmux_activity
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tmux_activity(monkeypatch):
+    """_in_use reads the copy's tmux activity: never the developer's real
+    tmux server here (the real read: test_tmux_activity_after_the_hold)."""
+    monkeypatch.setattr(Hd, "_tmux_activity", lambda name: None)
+
 
 def git(cwd, *args):
     return subprocess.run(
@@ -1350,28 +1359,29 @@ class TestFailsClosed:
 
 
 class TestSenderSurvives:
-    def test_gone_is_never_taken_for_closed(self, monkeypatch):
-        """L1/L2: the device has no record of the move ("gone": it forgot it,
-        or it expired) — the copy is closed by NAME, never assumed closed."""
+    @pytest.mark.parametrize(
+        "answer",
+        [(200, {"ok": True, "gone": True}), (0, None), (502, {"error": "x"})],
+    )
+    def test_nothing_is_ever_closed_by_name(self, monkeypatch, answer):
+        """Review S1: "gone" (the device settled the copy itself, or a
+        person closed it and made a new session of that name) or no answer:
+        the sender closes NOTHING by name — only the abort by move id, which
+        the device binds to the copy's creation time."""
         from backend.web.core import remote as R
 
         posted = []
 
         async def post_json(dev, path, body, timeout=0):
             posted.append(path)
-            if path.endswith("/abort"):
-                return 200, {"ok": True, "gone": True}
-            return 200, {"ok": True}
+            return answer
 
         monkeypatch.setattr(R, "post_json", post_json)
         got = asyncio.run(
             Hd._rollback_remote({"key": "rig"}, "build", hid="abc123def456")
         )
-        assert got == ""
-        assert posted == [
-            "/api/placement/handoff/abc123def456/abort",
-            "/api/instances/build/close",
-        ]
+        assert posted == ["/api/placement/handoff/abc123def456/abort"]
+        assert (got == "") is (answer[0] == 200)
 
     def test_the_proof_rides_out_a_device_restart(self, monkeypatch):
         """L1: a device restarting mid-move stops answering for a while; the
@@ -1752,6 +1762,164 @@ class TestRound4:
         res = w.move()
         assert res["state"] == "refused" and res["code"] == "unchecked"
         assert res["ask"] and res["unchecked"]
+
+
+class TestFinalReview:
+    """The final review's S1-S5."""
+
+    @pytest.fixture
+    def expired(self, monkeypatch):
+        return TestRound4.expired.__wrapped__(self, monkeypatch)
+
+    # -- S3: the close happens under the hold, after a second look ---------
+    def test_an_abort_holds_the_copy_while_it_closes(self, expired):
+        from backend.web.core import input_hold as IH
+
+        assert IH.reason("moved") == ""
+        assert Hd.abort(expired.hid)["ok"]
+        assert IH.reason("moved")  # nothing lands while it closes
+        assert Hd.received(expired.hid)["state"] == "closing"
+        Hd.drop_received(expired.hid)  # the route, once closed
+        assert IH.reason("moved") == ""
+
+    def test_input_landing_before_the_hold_stops_the_close(self, expired, monkeypatch):
+        """Input between the first look and the hold: the second look sees
+        it; nothing closes, the record is as it was, its input free."""
+        from backend.web.core import input_hold as IH
+
+        real = Hd._received
+
+        def landing(hid, **kw):
+            real(hid, **kw)
+            if kw.get("state") == "closing":
+                expired.srv._HUMAN_INPUT_AT["moved"] = time.time() + 5
+            return None
+
+        monkeypatch.setattr(Hd, "_received", landing)
+        got = Hd.abort(expired.hid)
+        assert not got["ok"] and got["code"] == "in_use"
+        assert Hd.received(expired.hid)["state"] == "expired"
+        assert IH.reason("moved") == ""
+
+    def test_a_failed_close_gives_the_copy_back(self, expired):
+        from backend.web.core import input_hold as IH
+
+        assert Hd.abort(expired.hid)["ok"]
+        Hd.abort_failed(expired.hid)
+        assert Hd.received(expired.hid)["state"] == "expired"
+        assert IH.reason("moved") == ""
+
+    def test_a_close_that_never_finished_is_given_back(self, expired):
+        from backend.web.core import input_hold as IH
+
+        assert Hd.abort(expired.hid)["ok"]
+        with Hd._LOCK:
+            Hd._RECEIVED[expired.hid]["closing_at"] = time.time() - 999
+        assert IH.reason("moved") == ""  # the sweep reopened it
+        assert Hd.received(expired.hid)["state"] == "expired"
+
+    # -- S5a: typed straight into its terminal ------------------------------
+    @pytest.mark.parametrize("act", ["after", "before", "none", "unreadable"])
+    def test_typing_into_its_terminal_counts(self, expired, monkeypatch, act):
+        ended = Hd.received(expired.hid)["expired_at"]
+
+        def activity(name):
+            if act == "unreadable":
+                raise RuntimeError("no tmux")
+            return {"after": ended + 30, "before": ended - 30, "none": None}[act]
+
+        monkeypatch.setattr(Hd, "_tmux_activity", activity)
+        got = Hd.abort(expired.hid)
+        assert got["ok"] is (act in ("before", "none")), got
+
+    def test_tmux_activity_after_the_hold(self, monkeypatch, tmp_path):
+        """The real read, on a private tmux server ($TMUX unset, its own
+        socket dir; its session killed by name, never kill-server)."""
+        import shutil
+        import tempfile
+
+        if not shutil.which("tmux"):
+            pytest.skip("no tmux")
+        d = tempfile.mkdtemp(prefix="mfha", dir="/tmp")
+        monkeypatch.delenv("TMUX", raising=False)
+        monkeypatch.setenv("TMUX_TMPDIR", d)
+        name = "mfha_copy"
+        try:
+            assert _REAL_TMUX_ACTIVITY(name) is None
+            subprocess.run(
+                ["tmux", "new-session", "-d", "-s", name, "-c", str(tmp_path), "cat"],
+                check=True,
+            )
+            before = time.time()
+            time.sleep(1.2)
+            subprocess.run(["tmux", "send-keys", "-t", "=" + name + ":", "hi"])
+            time.sleep(0.5)
+            assert _REAL_TMUX_ACTIVITY(name) >= int(before)
+        finally:
+            subprocess.run(
+                ["tmux", "kill-session", "-t", "=" + name], capture_output=True
+            )
+            shutil.rmtree(d, ignore_errors=True)
+
+    # -- S4: the shell's tmux session needs the same certainty --------------
+    @pytest.mark.parametrize("shell_is", ["the copy's", "a person's", "absent"])
+    def test_an_orphans_shell_ends_only_when_it_is_the_copys(
+        self, monkeypatch, shell_is
+    ):
+        armed = time.time() - 60
+        killed = []
+        srv = SimpleNamespace(
+            _kill_agent_session=lambda t: killed.append("agent"),
+            _kill_named_session=lambda n: killed.append(n),
+            _shell_tmux_name=lambda t: t + "_sh",
+            _prompt_queue=SimpleNamespace(remove_item=lambda t, i: None),
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        ids = {
+            "the copy's": {"path": "/w/moved", "created": armed + 1},
+            "a person's": {"path": "/home/me", "created": armed - 3600},
+            "absent": None,
+        }
+        monkeypatch.setattr(Hd, "_tmux_identity", lambda n: ids[shell_is])
+        rec = {"title": "moved", "wt": "/w/moved", "armed_at": armed, "brief_ids": []}
+        Hd._end_orphan("abc123def456", rec, kill=True)
+        assert killed == (
+            ["agent", "moved_sh"] if shell_is == "the copy's" else ["agent"]
+        )
+
+    # -- S5b: a pasted-token link can't take Move anyway --------------------
+    def test_move_anyway_asked_again_says_why_and_where(self, monkeypatch):
+        from backend.web.core import remote as R
+        from backend.web.core import send_session as SS
+
+        monkeypatch.setattr(
+            Hd,
+            "move_by_id",
+            lambda mid: {
+                "state": "done",
+                "device": "rig",
+                "remote_title": "moved",
+                "title": "moved",
+            },
+        )
+        monkeypatch.setattr(
+            SS, "resolve_device", lambda d: {"key": "rig", "host": "ML-Rig"}
+        )
+
+        async def post_json(dev, path, body, timeout=0):
+            return 409, {"state": "refused", "code": "unchecked", "ask": True}
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        got = asyncio.run(Hd.undo("m1", unchecked_ok=True))
+        move = got["move"]
+        assert not got["ok"] and not move["ask"]
+        assert move["code"] == "unchecked_unverified"
+        assert (
+            "isn't verified" in move["error"] and "from ML-Rig itself" in move["error"]
+        )
+        # Not yet asked: the question stands.
+        got = asyncio.run(Hd.undo("m1"))
+        assert got["move"]["ask"] is True
 
 
 class TestRoutes:
@@ -2260,6 +2428,56 @@ class TestRoutes4:
         monkeypatch.setattr(Hd, "is_copy", lambda hid, i: i is inst)
         c.post("/api/placement/handoff/abc123def456/abort")
         assert closed == ["moved"]
+
+    def test_an_abort_with_no_session_here_settles_it_as_an_orphan(
+        self, client, monkeypatch
+    ):
+        """Review S1 (receiver): no session here — never dropped blind; the
+        orphan check decides (its tmux session ends only when certain)."""
+        from backend.web import server
+
+        c, _inst = client
+        monkeypatch.setattr(server.ENGINE, "instances", {})
+        calls = []
+        monkeypatch.setattr(Hd, "received", lambda hid: {"title": "moved"})
+        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": "moved"})
+        monkeypatch.setattr(Hd, "settle_missing", lambda hid: calls.append("settle"))
+        monkeypatch.setattr(Hd, "drop_received", lambda hid: calls.append("drop"))
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 200 and calls == ["settle"]
+
+    def test_a_failed_close_is_refused_and_given_back(self, client, monkeypatch):
+        """Review S3: the close failed — 409, the record as it was."""
+        from fastapi.responses import JSONResponse
+
+        from backend.web import server
+
+        c, inst = client
+        calls = []
+
+        async def end(title, wipe=False):
+            return JSONResponse({"error": "no"}, status_code=500)
+
+        monkeypatch.setattr(server, "_end_session_response", end)
+        monkeypatch.setattr(Hd, "received", lambda hid: {"title": "moved"})
+        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": "moved"})
+        monkeypatch.setattr(Hd, "is_copy", lambda hid, i: True)
+        monkeypatch.setattr(Hd, "abort_failed", lambda hid: calls.append("back"))
+        monkeypatch.setattr(Hd, "drop_received", lambda hid: calls.append("drop"))
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 409 and r.json()["code"] == "close_failed"
+        assert calls == ["back"]
+
+    def test_undo_says_what_the_other_device_said(self, client, monkeypatch):
+        """Review S5b: the toast reads ``error``."""
+        c, _inst = client
+
+        async def undo(mid, unchecked_ok=False):
+            return {"ok": False, "move": {"error": "move it from ML-Rig itself"}}
+
+        monkeypatch.setattr(Hd, "undo", undo)
+        r = c.post("/api/placement/moves/m1/undo")
+        assert r.status_code == 409 and "ML-Rig itself" in r.json()["error"]
 
     def test_cancel_is_the_person_heres_only(self, client, monkeypatch):
         """R6."""

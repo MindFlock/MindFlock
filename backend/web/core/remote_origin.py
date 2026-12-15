@@ -512,16 +512,19 @@ PLACED_ACTIONS = ("status", "message")
 def note_placed(title: str, link: dict, inst=None) -> None:
     """``title`` was placed or moved HERE by placement on the device of
     ``link`` (:func:`caller` of the create — the link's identity, never a
-    payload's claim). Pinned to the session's creation time."""
+    payload's claim). Pinned to the session's creation time: with no session
+    (or no creation time) to pin to, nothing is written — an unpinned record
+    would lend its rights to a later session of that name."""
     device = str((link or {}).get("device") or "")
-    if not title or not device:
+    created = _created(inst) if inst is not None else None
+    if not title or not device or created is None:
         return
     with _LOCK:
         data = _load()
         data["placed"][title] = {
             "device": device,
             "verified": bool((link or {}).get("verified")),
-            "created": _created(inst) if inst is not None else None,
+            "created": created,
             "at": time.time(),
         }
         _save(data)
@@ -534,7 +537,9 @@ def placed_from(title: str, inst=None) -> Optional[dict]:
     if not isinstance(rec, dict):
         return None
     pinned = rec.get("created")
-    if pinned is not None and inst is not None:
+    if pinned is None:
+        return None  # unpinned (an old record): grants nothing
+    if inst is not None:
         created = _created(inst)
         if created is None or abs(float(pinned) - created) >= 1.0:
             return None

@@ -177,9 +177,14 @@ async def post_undo(mid: str, request: Request) -> JSONResponse:
     body = await _body(request)
     ok_anyway = body.get("unchecked_ok") is True and await _person_here(request)
     res = await _handoff.undo(mid, unchecked_ok=ok_anyway)
-    asked = _ask(res.get("move") if isinstance(res.get("move"), dict) else {})
+    move = res.get("move") if isinstance(res.get("move"), dict) else {}
+    asked = _ask(move)
     if asked is not None and not res.get("ok"):
         return asked
+    if not res.get("ok") and not res.get("error"):
+        # What the other device said (or why it can't be asked again), for
+        # the toast.
+        res = dict(res, error=str(move.get("error") or "could not move it back"))
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
@@ -287,12 +292,33 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
         return JSONResponse(res, status_code=409)
     from backend.web import server as _srv
 
-    # Closed while still held (nothing typed into it on the way out) — only
-    # the copy made for THIS move (pinned by its creation time), never a
-    # later session of the same name — then the record and its hold go.
+    # Closed while held (abort re-took the hold of a copy whose hold had
+    # ended, and looked again under it) — only the copy made for THIS move
+    # (pinned by its creation time), never a later session of the same
+    # name — then the record and its hold go.
     inst = _srv.ENGINE.instances.get(title) if title else None
-    if inst is not None and _handoff.is_copy(hid, inst):
-        await _srv._end_session_response(title, wipe=False)
+    if inst is None:
+        # No session here: settled as an orphan (its tmux session ends only
+        # when it is certainly the copy's), never dropped blind.
+        await asyncio.to_thread(_handoff.settle_missing, hid)
+        return JSONResponse(res)
+    if _handoff.is_copy(hid, inst):
+        try:
+            resp = await _srv._end_session_response(title, wipe=False)
+            failed = getattr(resp, "status_code", 500) >= 400
+        except Exception:  # noqa: BLE001
+            failed = True
+        if failed:
+            _handoff.abort_failed(hid)
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "code": "close_failed",
+                    "title": title,
+                    "error": "the copy of %s here could not be closed" % title,
+                },
+                status_code=409,
+            )
     _handoff.drop_received(hid)
     return JSONResponse(res)
 

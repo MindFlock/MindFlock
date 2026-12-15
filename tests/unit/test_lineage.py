@@ -1502,6 +1502,33 @@ def test_a_handoff_copy_knows_the_device_it_came_from(create, monkeypatch):
     assert Hd.received("abc123def456")["from"] == "laptop"
 
 
+def test_a_queued_placed_create_carries_its_link(create, monkeypatch):
+    """Review S2: a placed create the launch gate queues keeps the link that
+    placed it (saved with the queue, for a restart too), so its record is
+    written, pinned, only when that create is made."""
+    from backend.web.core import launch_gate
+    from backend.web.core import remote_origin as RO
+
+    monkeypatch.setattr(
+        RO,
+        "link_of",
+        lambda request: {"device": "laptop", "device_name": "Laptop", "verified": True},
+    )
+    monkeypatch.setattr(launch_gate, "admit", lambda key: (False, "memory", "low"))
+    got = {}
+
+    def gate_auto(title, launch, **kw):
+        got.update(kw.get("args") or {})
+        return {"reason": "memory", "position": 1}
+
+    monkeypatch.setattr(launch_gate, "gate_auto", gate_auto)
+    r = create.post(
+        title="q1", spawned=True, prompt="x", placed_by={"from": "l", "reason": "r"}
+    )
+    assert r.status_code == 202 and r.json().get("queued"), r.text
+    assert got["placed"] == {"device": "laptop", "verified": True}
+
+
 @pytest.mark.parametrize("handoff", [False, True])
 def test_a_handoff_worker_is_never_deferred(create, monkeypatch, handoff):
     """R7: a worker held by its order normally waits for its turn to launch

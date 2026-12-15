@@ -609,6 +609,12 @@ def _sweep_one(hid: str, rec: Dict[str, Any], inst, instances, now: float) -> No
     title = str(rec.get("title") or "")
     if not title:
         raise ValueError("no title")
+    if rec.get("state") == "closing":
+        # An abort is closing it (its input held meanwhile); one that never
+        # finished gives it back.
+        if now - float(rec.get("closing_at") or 0.0) > CLOSING_MAX_S:
+            _reopen(hid)
+        return
     if hid in _ELSEWHERE and now - _ELSEWHERE[hid] < ELSEWHERE_RECHECK_S:
         return  # another server sharing this config dir has it
     if inst is None and rec.get("restored"):
@@ -817,12 +823,24 @@ def _orphan_verdict(rec: Dict[str, Any]) -> Tuple[str, str]:
         if abs(float(pinned) - float(saved)) < 1.0:
             return "elsewhere", "another MindFlock on this computer has it"
         return "replaced", "a different session of that name is saved"
+    got, why = _tmux_is_copys(rec, _tmux.to_mindflock_tmux_name(title))
+    if got == "absent":
+        return "gone", "nothing of it runs"
+    if got == "copy":
+        return "kill", "its agent still ran in tmux"
+    return "unsure", why
+
+
+def _tmux_is_copys(rec: Dict[str, Any], name: str) -> Tuple[str, str]:
+    """Whether the tmux session ``name`` is certainly the copy's: started in
+    the copy's own folder, after the move began → ``("copy" | "absent" |
+    "unsure", why)``. Anything unreadable is "unsure"."""
     try:
-        tm = _tmux_identity(_tmux.to_mindflock_tmux_name(title))
+        tm = _tmux_identity(name)
     except Exception:  # noqa: BLE001
         return "unsure", "tmux could not say what runs under its name"
     if tm is None:
-        return "gone", "nothing of it runs"
+        return "absent", ""
     wt = str(rec.get("wt") or "")
     if not wt:
         return "unsure", "its folder was never written down"
@@ -830,7 +848,7 @@ def _orphan_verdict(rec: Dict[str, Any]) -> Tuple[str, str]:
         return "unsure", "the tmux session of that name runs in another folder"
     if tm["created"] < float(rec.get("armed_at") or 0) - 5.0:
         return "unsure", "the tmux session of that name is older than the move"
-    return "kill", "its agent still ran in tmux"
+    return "copy", ""
 
 
 def _settle_orphan(hid: str, rec: Dict[str, Any]) -> None:
@@ -916,11 +934,19 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
     title = str(rec.get("title") or "")
     if kill:
         try:
-            srv = _srv()
-            srv._kill_agent_session(title)
-            srv._kill_named_session(srv._shell_tmux_name(title))
+            _srv()._kill_agent_session(title)
         except Exception:  # noqa: BLE001
             pass
+    # Its shell's tmux session ends only when it is certainly the copy's too
+    # (the same test as the agent's): a shell of that name started elsewhere,
+    # or before the move, is a person's.
+    try:
+        srv = _srv()
+        shell = srv._shell_tmux_name(title)
+        if _tmux_is_copys(rec, shell)[0] == "copy":
+            srv._kill_named_session(shell)
+    except Exception:  # noqa: BLE001
+        pass
     for item_id in rec.get("brief_ids") or []:
         try:
             _srv()._prompt_queue.remove_item(title, str(item_id))
@@ -1162,7 +1188,55 @@ def _in_use(rec: Dict[str, Any]) -> str:
                 return "its files changed since it arrived"
         except Exception:  # noqa: BLE001
             return "its files could not be read"
+    # Typed straight into its terminal (a tmux attach, SSH): MindFlock never
+    # saw it. Its tmux session's last activity after the hold ended counts
+    # (the agent's own output too: refusing is the safe side).
+    from backend.session import tmux as _tmux
+
+    ended = float(rec.get("expired_at") or 0.0)
+    names = [_tmux.to_mindflock_tmux_name(title)]
+    try:
+        names.append(_srv()._shell_tmux_name(title))
+    except Exception:  # noqa: BLE001
+        pass
+    for name in names:
+        try:
+            at = _tmux_activity(name)
+        except Exception:  # noqa: BLE001
+            return "its terminal could not be read"
+        if at is not None and ended and at > ended + 1.0:
+            return "its terminal was used since its hold ended"
     return ""
+
+
+def _tmux_activity(name: str) -> Optional[float]:
+    """The tmux session ``name``'s last activity (a client's keys, or output
+    in its window), or None when there is no such session. Raises when tmux
+    can't answer."""
+    from backend.session import mux
+
+    has = mux.run(
+        ["tmux", "has-session", "-t", "=" + name], capture_output=True, timeout=10
+    )
+    if has.returncode != 0:
+        return None
+    got = mux.run(
+        [
+            "tmux",
+            "display-message",
+            "-p",
+            "-t",
+            "=" + name + ":",
+            "#{session_activity}\t#{window_activity}",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    parts = [p for p in (got.stdout or "").split() if p.strip()]
+    if got.returncode != 0 or not parts:
+        raise RuntimeError("tmux said nothing of %s" % name)
+    return max(float(p) for p in parts)
 
 
 def abort(hid: str) -> Dict[str, Any]:
@@ -1177,6 +1251,16 @@ def abort(hid: str) -> Dict[str, Any]:
         return {"ok": True, "gone": True}
     title = str(rec.get("title") or "")
     why = _in_use(rec)
+    if not why and not _active(rec):
+        # Its hold had ended: input could land between this look and the
+        # close. Hold it again (the record is "closing": active), then look
+        # again with fresh reads — anything that landed meanwhile counts.
+        prev = str(rec.get("state") or "")
+        _received(hid, state="closing", closing_from=prev, closing_at=time.time())
+        _rehold(title)
+        why = _in_use(dict(received(hid) or rec, state=prev))
+        if why:
+            _reopen(hid)
     if why:
         _log_line(
             "move.abort_refused",
@@ -1204,6 +1288,43 @@ def abort(hid: str) -> Dict[str, Any]:
     except Exception:  # noqa: BLE001
         pass
     return {"ok": True, "title": title, "queued": queued}
+
+
+#: A "closing" record (an abort holding a copy whose hold had ended, while
+#: the copy closes) that outlives this was never closed: it is reopened.
+CLOSING_MAX_S = 120.0
+
+
+def _reopen(hid: str) -> None:
+    """Undo an abort's "closing": the record's state before it, and its hold
+    freed again. Reads the record directly: it runs inside the sweep."""
+    _load_received()
+    with _LOCK:
+        cur = _RECEIVED.get(hid)
+        if cur is None or cur.get("state") != "closing":
+            return
+        cur["state"] = str(cur.pop("closing_from", "") or "expired")
+        cur.pop("closing_at", None)
+        title = str(cur.get("title") or "")
+        _save_received()
+    _rehold(title)
+
+
+def abort_failed(hid: str) -> None:
+    """The abort's close failed: nothing was closed — the record is as it
+    was, its input free again (when its hold had ended)."""
+    _reopen(hid)
+
+
+def settle_missing(hid: str) -> None:
+    """An abort for a copy whose session is not here: never dropped blind —
+    settled as an orphan (:func:`_settle_orphan`: its tmux session ends only
+    when it is certainly the copy's; another server on this config dir
+    having it, or anything unsure, closes nothing)."""
+    _reopen(hid)
+    rec = received(hid)
+    if rec is not None:
+        _settle_orphan(hid, rec)
 
 
 def is_copy(hid: str, inst) -> bool:
@@ -1258,7 +1379,9 @@ def cancel_receiving(title: str) -> Dict[str, Any]:
     _sweep_received()
     with _LOCK:
         hids = [
-            h for h, r in _RECEIVED.items() if r.get("title") == title and _active(r)
+            h
+            for h, r in _RECEIVED.items()
+            if r.get("title") == title and _active(r) and r.get("state") != "closing"
         ]
         senders = [str(_RECEIVED[h].get("from") or "") for h in hids]
     if not hids:
@@ -1556,16 +1679,19 @@ async def _rollback_remote(
             # both exist now, and the person is told where.
             there = str(body.get("title") or name or "the copy")
             return _both_exist(dev, there, keep_into, str(body.get("why") or ""))
-        # "gone": the device has no record of this move (it never made the
-        # copy, or forgot it) — a copy by that name may still be there: it
-        # is closed by name below, never assumed closed.
-    if not name:
-        return ""
-    q = urllib.parse.quote(name, safe="")
-    status, _ = await _remote.post_json(dev, "/api/instances/%s/close" % q, {}, 30.0)
-    if status in (200, 404):
-        return ""
-    return "close %s on %s by hand when it is back" % (name, dev["key"])
+        if st == 200 and isinstance(body, dict) and body.get("gone"):
+            # The device has no record of this move: it never made the copy,
+            # or settled it itself (closed, or parked with a To-do there).
+            # NOTHING is closed by name — a session of that name there now
+            # may be a person's own.
+            return ""
+    # Not answered: nothing is closed by name. The copy there (if any) is
+    # still held by its record, and is parked with a To-do when it expires.
+    return (
+        "%s could not be asked to close the copy of %s: if it is there, it "
+        "waits, parked, with a To-do on %s — close it there"
+        % (dev["key"], name or "this session", dev["key"])
+    )
 
 
 #: The To-do key of a move that left the session on both devices.
@@ -2317,6 +2443,26 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
     )
     from backend.web.core import placement_log as _log
 
+    if (
+        unchecked_ok
+        and isinstance(body, dict)
+        and body.get("code") == "unchecked"
+        and body.get("ask")
+    ):
+        # Move anyway was sent, and that device asked again: it can't tell
+        # this device is the one the session came from (a pasted-token link
+        # is never verified), so it can't take Move anyway from here.
+        # Asking again would loop: say why, and the way out.
+        where = str(dev.get("host") or m["device"])
+        body = dict(
+            body,
+            ask=False,
+            code="unchecked_unverified",
+            error="%s can't take Move anyway from this device: the link to it "
+            "isn't verified (a pasted-token link), so it can't tell this is "
+            "the device %s came from. Move %s back from %s itself (it moves "
+            "only by hand there)" % (where, m["title"], m["remote_title"], where),
+        )
     ok = status == 200 and isinstance(body, dict) and body.get("state") == "done"
     _log.record(
         "move.undone" if ok else "move.undo_failed",

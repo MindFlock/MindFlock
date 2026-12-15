@@ -435,6 +435,69 @@ class TestPlacedSteering:
         rec = ro.placed_from("p2")
         assert rec is not None and rec["device"] == LAPTOP and rec["verified"] is True
 
+    def test_a_queued_placed_create_grants_nothing_until_it_is_made(
+        self, link, monkeypatch
+    ):
+        """Review S2: a placed create this device queues (202, no session
+        yet) writes no record; a later local session of that name is not
+        steerable from the laptop. Only when THAT queued create is made is
+        the record written, pinned to it."""
+        import asyncio
+
+        async def queued(payload, person="", **kw):
+            return JSONResponse(
+                {"title": payload["title"], "queued": True}, status_code=202
+            )
+
+        monkeypatch.setattr(session_create, "create", queued)
+        body = {"title": "q1", "prompt": "x", "placed_by": {"from": "l"}}
+        body["run_member"] = True
+        asyncio.run(session_create.create_requested(dict(body), link=dict(self.LINK)))
+        with ro._LOCK:
+            assert "q1" not in ro._load()["placed"]
+        link.instances["q1"] = _Inst("q1")  # a person's own session, later
+        r = _control("q1", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+        async def made(payload, person="", **kw):
+            link.instances[payload["title"]] = _Inst(payload["title"])
+            return JSONResponse({"title": payload["title"]}, status_code=201)
+
+        monkeypatch.setattr(session_create, "create", made)
+        launch = session_create.queued_launch(
+            "q2", {"prompt": "x"}, kind="spawn", placed=dict(self.LINK)
+        )
+        assert launch() is None
+        rec = ro.placed_from("q2", link.instances["q2"])
+        assert rec is not None and rec["device"] == LAPTOP
+        r = _control("q2", "message", origin_session="lead", text="x")
+        assert r.status_code == 200, r.text
+
+    def test_nothing_is_written_without_a_session_to_pin_to(self, link, monkeypatch):
+        """Review S2, each guard on its own: note_placed with no session
+        writes nothing; the create's own note skips a queued create."""
+        import asyncio
+
+        ro.note_placed("q3", self.LINK, None)
+        with ro._LOCK:
+            assert "q3" not in ro._load()["placed"]
+        calls = []
+        monkeypatch.setattr(ro, "note_placed", lambda *a, **k: calls.append(a))
+        resp = JSONResponse({"title": "q4", "queued": True}, status_code=202)
+        asyncio.run(session_create._note_placed(resp, dict(self.LINK)))
+        assert calls == []
+
+    def test_an_unpinned_record_grants_nothing(self, link):
+        """Review S2: a record written before the pin was required."""
+        link.instances["old"] = _Inst("old")
+        with ro._LOCK:
+            data = ro._load()
+            data["placed"]["old"] = {"device": LAPTOP, "verified": True, "at": 1.0}
+            ro._save(data)
+        assert ro.placed_from("old", link.instances["old"]) is None
+        r = _control("old", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
 
 class TestOriginInbox:
     def test_a_report_from_the_device_it_was_started_on(self, link):
