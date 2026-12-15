@@ -35,14 +35,6 @@
   flex-wrap: wrap;
 }
 
-#memory-confirm .mc-start {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-#memory-confirm .mc-danger {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--red-ink);
+#memory-confirm .mc-sleep {
+  margin-right: auto;
 }

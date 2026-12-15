@@ -1229,7 +1229,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
       {toast.undo && (
         <button
           type="button"
-          className="cm-btn on"
+          className="btn btn-secondary btn-sm cm-btn"
           onClick={() => {
             const u = toast.undo!;
             setToast(null);
@@ -1241,9 +1241,12 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
       )}
       {toast.confirm ? (
         <>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={() => setToast(null)}>
+            Cancel
+          </button>
           <button
             type="button"
-            className="cm-btn on"
+            className="btn btn-primary btn-sm cm-btn"
             onClick={() => {
               const c = toast.confirm!;
               setToast(null);
@@ -1251,9 +1254,6 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             }}
           >
             {toast.confirm.label}
-          </button>
-          <button type="button" className="cm-btn" onClick={() => setToast(null)}>
-            Cancel
           </button>
         </>
       ) : (
@@ -1268,10 +1268,10 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
     <div className="cm-root ct-root" ref={rootRef} onKeyDown={onRootKey}>
       {!failed && (
         <div className="cm-toolbar ct-toolbar">
-          <button type="button" className="cm-btn" disabled={!histN} title="Back to where you were (Backspace)" onClick={() => ctl?.goBack()}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" disabled={!histN} title="Back to where you were (Backspace)" onClick={() => ctl?.goBack()}>
             ←<span className="lbl"> Back</span>
           </button>
-          <button type="button" className="cm-btn" disabled={!model} title="Show the whole tree (0 or Home)" onClick={() => ctl?.wholeTree()}>
+          <button type="button" className="btn btn-secondary btn-sm cm-btn" disabled={!model} title="Show the whole tree (0 or Home)" onClick={() => ctl?.wholeTree()}>
             ⌂<span className="lbl"> Whole tree</span>
           </button>
           <span className="ct-rules" role="group" aria-label="Rules for agents">
@@ -1281,7 +1281,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             <span className="cm-seg ct-tools" role="group" aria-label="Paint a rule">
               <button
                 type="button"
-                className={"red" + (tool === "keep" ? " on" : "")}
+                className={"cm-seg-opt red" + (tool === "keep" ? " on" : "")}
                 aria-pressed={tool === "keep"}
                 disabled={!model}
                 title="Keep out: agents may read a folder or file, every edit there is blocked"
@@ -1294,7 +1294,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
               </button>
               <button
                 type="button"
-                className={"green" + (tool === "only" ? " on" : "")}
+                className={"cm-seg-opt green" + (tool === "only" ? " on" : "")}
                 aria-pressed={tool === "only"}
                 disabled={!model}
                 title="Only here: the one folder agents may edit in; everything else dims"
@@ -1308,7 +1308,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             </span>
             <button
               type="button"
-              className="cm-btn"
+              className="btn btn-secondary btn-sm cm-btn"
               title="Type a rule instead of painting one: ⛔ Keep out or ✓ Only here on a path or pattern"
               onClick={() => (add ? setAdd(null) : openAdd("red", ""))}
             >
@@ -1331,7 +1331,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
           )}
           <button
             type="button"
-            className={"cm-btn ct-plan-btn" + (drawer ? " on" : "")}
+            className={"btn btn-secondary btn-sm cm-btn ct-plan-btn" + (drawer ? " on" : "")}
             aria-pressed={drawer}
             aria-controls={"ct-session-" + title}
             aria-label="Plan & lists"
@@ -1342,7 +1342,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
           </button>
           <button
             type="button"
-            className={"cm-btn ct-guide" + (tour ? " on" : "")}
+            className={"btn btn-secondary btn-sm cm-btn ct-guide" + (tour ? " on" : "")}
             aria-pressed={tour}
             title="A short tour of the Map: how to read the tree, what could break, rules"
             disabled={!model}
@@ -1373,7 +1373,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
           <div className="cm-note cm-note-err" role="alert">
             <b>Code map unavailable.</b>
             <span className="muted">{err}</span>
-            <button type="button" className="cm-btn" onClick={retry}>
+            <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={retry}>
               Retry
             </button>
           </div>
@@ -1426,7 +1426,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
           <div className="cm-note cm-note-err" role="alert">
             <b>Couldn't read the worktree.</b>
             <span className="muted">{snapErr}</span>
-            <button type="button" className="cm-btn" onClick={() => void loadSnap()}>
+            <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={() => void loadSnap()}>
               Retry
             </button>
           </div>

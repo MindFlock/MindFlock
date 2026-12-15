@@ -919,9 +919,11 @@ def flights_delete(flight_id: str) -> Response:
     return Response(status_code=204)
 
 
-def _op(flight_id: str, op: str, step: str = "", note: str = "") -> JSONResponse:
+def _op(
+    flight_id: str, op: str, step: str = "", note: str = "", by: str = ""
+) -> JSONResponse:
     try:
-        flight = _driver.operate(flight_id, op, step, note)
+        flight = _driver.operate(flight_id, op, step, note, by=by)
     except _flights.FlightError as err:
         return _err(err)
     return JSONResponse({"flight": flight})
@@ -1144,8 +1146,14 @@ def flights_step_done(
 
 
 @router.post("/api/flights/{flight_id}/steps/{step_id}/skip")
-def flights_step_skip(flight_id: str, step_id: str) -> JSONResponse:
-    return _op(flight_id, "skip", step_id)
+def flights_step_skip(
+    flight_id: str, step_id: str, payload: Optional[dict] = None
+) -> JSONResponse:
+    """``{"by"?: "agent:<title>"}`` → ``{"flight"}``. The note names who
+    skipped ("skipped by you" for the person) and, for a review stop, the
+    rounds it had run. 409 ``already_done`` on a stop that finished, 409
+    ``behind`` on one the route has passed."""
+    return _op(flight_id, "skip", step_id, by=str((payload or {}).get("by") or ""))
 
 
 @router.post("/api/flights/{flight_id}/steps/{step_id}/retry")

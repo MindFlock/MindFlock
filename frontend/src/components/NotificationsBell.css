@@ -104,22 +104,6 @@
   border-color: var(--border);
 }
 
-.notif-clear {
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--muted);
-}
-
-.notif-clear:hover {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
 .notif-list {
   flex: 1 1 auto;
   min-height: 0;

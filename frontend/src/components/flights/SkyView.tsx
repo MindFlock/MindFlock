@@ -277,7 +277,7 @@ import { NewSessionBlock } from "./NewSessionBlock";
 import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
 import { legibleFit } from "./glance";
 import { groupByDevice } from "./skyDevices";
-import { useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
+import { BEHAVIORS_EXPLAIN, useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
 import { SkyLine, type LineDelete } from "./SkyLine";
 import { SkySelectionBar, moveSelectedStops, type SelectionAsk } from "./SkySelection";
@@ -2776,8 +2776,8 @@ export function SkyView() {
             },
             {
               key: "behaviors",
-              label: (behaviors.on ? "✓ " : "") + "Show the Behaviors board",
-              title: "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push — in a board right of the routes",
+              label: (behaviors.on ? "✓ " : "") + "Show the Verify board",
+              title: BEHAVIORS_EXPLAIN + " — in a board right of the routes",
               className: "sky-behaviors-toggle",
               onSelect: behaviors.toggle,
             },

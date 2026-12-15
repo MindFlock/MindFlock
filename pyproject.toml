@@ -1,6 +1,6 @@
 [project]
 name = "mindflock"
-version = "0.19.0"
+version = "0.20.0"
 description = "MindFlock — a private flock of AI coding agents, each in its own git worktree on your own machine; started by your ticket queue (GitHub Issues, Jira, Linear, Shortcut, Asana), merged by you"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -45,8 +45,10 @@ web = [
     # FastAPI >= 0.159 calls opentelemetry._logs.get_logger() positionally on
     # every request; opentelemetry-api 1.46.0 (2026-12-04) made those arguments
     # keyword-only, so every request died before any route ran — a plain-text
-    # "Internal Server Error" on a fresh install. Lift once FastAPI fixes it.
-    "opentelemetry-api<1.47",
+    # "Internal Server Error" on a fresh install. 1.46.1 took them positionally
+    # again, so only 1.46.0 is excluded; the cap stays so the next minor is
+    # tried by CI's cold install before a fresh install can pick it up.
+    "opentelemetry-api!=1.46.0,<1.47",
     "uvicorn[standard]",
     "segno",
 ]
@@ -101,7 +103,7 @@ web = [
     "pyperclip",
     "ptyprocess; sys_platform != 'win32'",
     "fastapi",
-    "opentelemetry-api<1.47",  # see [project.optional-dependencies] web
+    "opentelemetry-api!=1.46.0,<1.47",  # see [project.optional-dependencies] web
     "uvicorn[standard]",
     "segno",  # pure-python QR codes for the startup mobile-URL banner
     "cryptography>=41",  # peer links: Ed25519 identity + self-signed TLS cert

@@ -224,6 +224,7 @@ export function CommitDialog() {
               </span>
             </label>
             <button
+              className="btn btn-secondary btn-sm"
               type="button"
               id="commit-write"
               onClick={() => void writeMessage()}
@@ -281,10 +282,11 @@ export function CommitDialog() {
           </div>
         </div>
         <div className="modal-actions">
-          <button type="button" id="commit-cancel" onClick={dismiss}>
+          <button className="btn btn-secondary" type="button" id="commit-cancel" onClick={dismiss}>
             Cancel
           </button>
           <button
+            className="btn btn-primary"
             type="submit"
             disabled={writing}
             title={writing ? "Wait for the message being written" : undefined}

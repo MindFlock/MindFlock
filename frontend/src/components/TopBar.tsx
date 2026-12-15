@@ -25,7 +25,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useUi } from "../state/store";
 import { useDoctor, useTestPlans } from "../state/queries";
 import { needsYouBadge, needsYouCount, useNeedsYou } from "../lib/needsYou";
-import { needYouWords, NEEDS_YOU_DOOR, openTodo, openWaiting, YOUR_LIST, placePill, placeTitle, todoTally } from "../lib/todoHub";
+import { needYouWords, NEEDS_YOU_DOOR, openWaiting, placePill, placeTitle, todoTally } from "../lib/todoHub";
 import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { Bird } from "./flights/Bird";
@@ -61,7 +61,7 @@ import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
  * then Schedule — and last the Terminals · Overview toggle) into one ⋯ that sits where they
- * were. New, Incoming work, Decisions and the palette never fold. Every argument is a measured
+ * were. New, Incoming work, Needs you and the palette never fold. Every argument is a measured
  * width in px, gaps included:
  * `room` the bar's content box, `fixed` everything that always shows,
  * `brand` the wordmark, `items` the foldable items left to right, `more` the ⋯.
@@ -232,7 +232,6 @@ export function TopBar() {
       need: true,
       open: () => toggleView(),
     },
-    { key: "mylist", label: YOUR_LIST, title: YOUR_LIST + " — your own to-dos and notes, in Decisions", count: 0, failing: false, need: false, open: () => openTodo() },
     {
       key: "schedule",
       label: "Schedule",
@@ -551,21 +550,12 @@ export function TopBar() {
               </span>
             )}
           </button>
-          {/* Your list: a door straight to Decisions' Your list tab (or the
-              pinned pane: lib/todoHub openTodo) — the place for your own
-              to-dos and notes, findable from here (the unity A/B: without
-              it nobody found "add a note" from the main screen). No count:
-              the bar's one count is Decisions'. Folds like Schedule. */}
-          <button
-            id="mylist-btn"
-            className={"tb-item" + (isFolded("mylist") ? " tb-folded" : "")}
-            data-fold="mylist"
-            type="button"
-            title={YOUR_LIST + " — your own to-dos and notes, in Decisions" + keys("todo")}
-            onClick={() => openTodo()}
-          >
-            {YOUR_LIST}
-          </button>
+          {/* No "Your list" door beside it (the owner, 2026-12-15: "having
+              needs you and your list seems redundant they both go to the
+              same menu"): Needs you is the one door, its tooltip says your
+              own list is in there, and Decisions' head shows the Your list
+              tab and + Add without scrolling. Alt+T, the palette, voice and
+              #todo still open the tab itself. */}
           {/* Schedule: what starts by itself (templates, and saved chains with a
               schedule). Before it had a slot here, the only ways in were the
               palette and New's strip — the owner couldn't find it. */}

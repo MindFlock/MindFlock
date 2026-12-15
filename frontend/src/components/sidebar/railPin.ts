@@ -71,6 +71,27 @@ export function remoteKids<T extends { title: string; parent?: string; device?: 
   return out;
 }
 
+/** Which rows that need you are pinned to the top of a section.
+ *
+ * Needs you first (lib/railSort): all of them — rising is the point.
+ * Manual: only the ones a fold would otherwise HIDE — the whole section is
+ * folded (a device header), or the row sits in a folded run group. Every
+ * other row keeps its manual place, whatever its state: "Manual must mean
+ * manual" (the owner, 2026-12-15: "even with order set to manual i still see
+ * the needs you entries moving to the top" — this pin was the mover; it ran
+ * in both modes). The never-hidden rule above still holds: the family and
+ * quiet folds already keep a row that needs you on the rail in place. */
+export function pinsFor(
+  mode: "manual" | "needs_you",
+  needs: ReadonlySet<string>,
+  o: { sectionFolded: boolean; inFoldedGroup: (key: string) => boolean }
+): ReadonlySet<string> {
+  if (mode === "needs_you" || o.sectionFolded) return needs;
+  const out = new Set<string>();
+  for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
+  return out;
+}
+
 /** Split a section into the rows that need you (drawn first) and the rest
  * (in rail order).
  *

@@ -540,11 +540,11 @@ export function TemplatesDialogView(p: ViewProps) {
   const discardRow = ui.discarding ? (
     <div className="tpl-confirm tpl-discard" role="alert">
       <span>Discard changes{ui.editing ? ` to “${ui.editing}”` : ""}?</span>
-      <button type="button" className="tpl-btn tpl-del" onClick={p.onDiscard}>
-        Discard
-      </button>
-      <button type="button" className="tpl-btn" onClick={() => p.dispatch({ t: "keep-editing" })}>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.dispatch({ t: "keep-editing" })}>
         Keep editing
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm btn-broken tpl-del" onClick={p.onDiscard}>
+        Discard
       </button>
     </div>
   ) : null;
@@ -632,7 +632,7 @@ export function TemplatesDialogView(p: ViewProps) {
     <div className="tpl-actions">
       <button
         type="button"
-        className="tpl-btn tpl-run"
+        className="btn btn-primary btn-sm tpl-run"
         data-tour="schedule-run"
         disabled={!!runProblem(t) || !!p.running}
         title={runProblem(t) ? "Run now needs a folder" : "Run now — starts a new session from this template"}
@@ -643,19 +643,19 @@ export function TemplatesDialogView(p: ViewProps) {
       {!hasSchedule(t) && (
         <button
           type="button"
-          className="tpl-btn tpl-sched"
+          className="btn btn-secondary btn-sm tpl-sched"
           title="Start it by itself — every day, weekdays, once or on a cron"
           onClick={() => p.dispatch({ t: "schedule", name: t.name })}
         >
           Schedule…
         </button>
       )}
-      <button type="button" className="tpl-btn" onClick={() => p.dispatch({ t: "edit", name: t.name })}>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.dispatch({ t: "edit", name: t.name })}>
         Edit
       </button>
       <button
         type="button"
-        className="tpl-btn tpl-del"
+        className="btn btn-ghost btn-sm btn-broken tpl-del"
         onClick={() => p.dispatch({ t: "ask-delete", name: t.name })}
         disabled={busy}
       >
@@ -699,7 +699,7 @@ export function TemplatesDialogView(p: ViewProps) {
         <div className="sch-switches">
           <button
             type="button"
-            className="sch-sw tpl-sched"
+            className="btn btn-ghost btn-sm sch-sw tpl-sched"
             title="Change when it runs, or stop its schedule — just the schedule"
             onClick={acts.onChange}
           >
@@ -709,7 +709,7 @@ export function TemplatesDialogView(p: ViewProps) {
             (skipping ? (
               <button
                 type="button"
-                className="sch-sw sch-skip"
+                className="btn btn-ghost btn-sm sch-sw sch-skip"
                 disabled={flagging}
                 onClick={() => acts.onSkip(0)}
               >
@@ -719,7 +719,7 @@ export function TemplatesDialogView(p: ViewProps) {
               info.next_at && (
                 <button
                   type="button"
-                  className="sch-sw sch-skip"
+                  className="btn btn-ghost btn-sm sch-sw sch-skip"
                   disabled={flagging}
                   title={"Let " + whenLabel(info.next_at, now) + " pass without a session — the one after runs as usual"}
                   onClick={() => acts.onSkip(Number(info.next_at))}
@@ -733,7 +733,7 @@ export function TemplatesDialogView(p: ViewProps) {
           {(paused || !info.once_done) && (
             <button
               type="button"
-              className="sch-sw sch-pause"
+              className="btn btn-ghost btn-sm sch-sw sch-pause"
               disabled={flagging}
               title={paused ? "Start running on its schedule again" : "Keep the schedule, start nothing until you resume"}
               onClick={() => acts.onPause(!paused)}
@@ -863,18 +863,18 @@ export function TemplatesDialogView(p: ViewProps) {
             <span>
               Delete “{t.name}”?{p.otherDevices ? " This also removes it from your other linked devices." : ""}
             </span>
+            {/* Focus lands on the harmless answer, as on every other
+                question: Enter never deletes. Cancel, then Delete at the right. */}
+            <button type="button" className="btn btn-secondary btn-sm tpl-confirm-no" autoFocus onClick={() => p.dispatch({ t: "cancel" })}>
+              Cancel
+            </button>
             <button
               type="button"
-              className="tpl-btn tpl-del tpl-confirm-yes"
+              className="btn btn-danger btn-sm tpl-confirm-yes"
               disabled={busy}
               onClick={() => p.onDelete(t.name)}
             >
               {busy ? "Deleting…" : "Delete"}
-            </button>
-            {/* Focus lands on the harmless answer, as on every other
-                question: Enter never deletes. */}
-            <button type="button" className="tpl-btn tpl-confirm-no" autoFocus onClick={() => p.dispatch({ t: "cancel" })}>
-              Cancel
             </button>
           </div>
         )}
@@ -920,10 +920,10 @@ export function TemplatesDialogView(p: ViewProps) {
           </label>
           <div className="tpl-row-actions">
             <p className="error" aria-live="polite" />
-            <button type="button" className="tpl-cancel" onClick={() => p.onPlanFolder?.(null)}>
+            <button type="button" className="btn btn-secondary" onClick={() => p.onPlanFolder?.(null)}>
               Cancel
             </button>
-            <button type="submit" className="tpl-save" disabled={!pf.path.trim() || running}>
+            <button type="submit" className="btn btn-primary" disabled={!pf.path.trim() || running}>
               {running ? "Starting…" : "▶ Run now"}
             </button>
           </div>
@@ -967,7 +967,7 @@ export function TemplatesDialogView(p: ViewProps) {
           <div className="tpl-actions">
             <button
               type="button"
-              className="tpl-btn tpl-run sch-plan-run"
+              className="btn btn-primary btn-sm tpl-run sch-plan-run"
               disabled={!!p.runningPlan}
               title={
                 noFolder
@@ -981,7 +981,7 @@ export function TemplatesDialogView(p: ViewProps) {
             {!scheduled && (
               <button
                 type="button"
-                className="tpl-btn tpl-sched"
+                className="btn btn-secondary btn-sm tpl-sched"
                 title="Start it by itself — every day, weekdays, once or on a cron"
                 onClick={() => p.onPlanSchedule?.(f)}
               >
@@ -990,7 +990,7 @@ export function TemplatesDialogView(p: ViewProps) {
             )}
             <button
               type="button"
-              className="tpl-btn sch-plan-edit"
+              className="btn btn-secondary btn-sm sch-plan-edit"
               title="Edit — when it runs, and the repository, agent and model its sessions start in"
               onClick={() => p.onEditPlan?.(f)}
             >
@@ -1001,7 +1001,7 @@ export function TemplatesDialogView(p: ViewProps) {
             {!f.builtin && (
               <button
                 type="button"
-                className="tpl-btn tpl-del sch-plan-del"
+                className="btn btn-ghost btn-sm btn-broken tpl-del sch-plan-del"
                 title="Delete this saved route — its schedule goes with it"
                 disabled={!!delAsk?.busy}
                 onClick={() => p.onAskDeletePlan?.(f)}
@@ -1048,17 +1048,17 @@ export function TemplatesDialogView(p: ViewProps) {
         {delAsk && (
           <div className="tpl-confirm" role="group" aria-live="polite">
             <span>Delete “{f.name}”? Its schedule goes with it.</span>
+            {/* Focus on the harmless answer: Enter never deletes. */}
+            <button type="button" className="btn btn-secondary btn-sm tpl-confirm-no" autoFocus onClick={() => p.onAskDeletePlan?.(null)}>
+              Cancel
+            </button>
             <button
               type="button"
-              className="tpl-btn tpl-del tpl-confirm-yes"
+              className="btn btn-danger btn-sm tpl-confirm-yes"
               disabled={delAsk.busy}
               onClick={() => p.onDeletePlan?.(f)}
             >
               {delAsk.busy ? "Deleting…" : "Delete"}
-            </button>
-            {/* Focus on the harmless answer: Enter never deletes. */}
-            <button type="button" className="tpl-btn tpl-confirm-no" autoFocus onClick={() => p.onAskDeletePlan?.(null)}>
-              Cancel
             </button>
           </div>
         )}
@@ -1112,6 +1112,7 @@ export function TemplatesDialogView(p: ViewProps) {
             ui.editing !== "" &&
             !empty && (
               <button
+                className="btn btn-secondary"
                 type="button"
                 id="templates-new"
                 data-tour="schedule-new"
@@ -1163,7 +1164,7 @@ export function TemplatesDialogView(p: ViewProps) {
               <button
                 type="button"
                 id="schedule-empty-create"
-                className="tpl-btn tpl-run"
+                className="btn btn-primary tpl-run"
                 data-tour="schedule-new"
                 onClick={() => p.dispatch({ t: "new" })}
               >

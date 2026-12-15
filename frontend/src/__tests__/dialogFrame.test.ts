@@ -12,7 +12,7 @@ import { HelpTip } from "../components/InfoTip";
 import { isQuestion, rowAsk, rowChip, rowPurpose } from "../components/todo/todoWords";
 import { SURFACE_NOTES } from "../components/settings/screens/Appearance";
 import type { NeedsYouRow } from "../lib/needsYou";
-import { code, css, SRC } from "./sourceText";
+import { code, css, CSS, SRC } from "./sourceText";
 
 const row = (kind: NeedsYouRow["kind"], extra: Partial<NeedsYouRow> = {}) =>
   ({ key: extra.title ?? "s", title: "s", kind, rank: 0, ...extra }) as NeedsYouRow;
@@ -287,7 +287,11 @@ describe("the small fixes", () => {
 
   it("a disabled primary looks disabled in both themes", () => {
     // Not the panel-2 fill every live secondary button wears (pass 2, M9).
-    expect(code("components/settings/screens/screens.css")).toMatch(/\.btn-primary:disabled \{[^}]*background: transparent;[^}]*border-style: dashed;/);
+    // ONE disabled look for every tier, in system.css: no fill, a solid edge.
+    // Settings' dashed edge leaked into every .btn-primary app-wide and read
+    // as a wrong style (2026-12-15): it is gone, not scoped.
+    expect(code("styles/system.css")).toMatch(/\.btn:disabled,\s*\.btn-primary:disabled \{[^}]*background: transparent;[^}]*border-style: solid;/);
+    expect(Object.keys(CSS).map(css).join("\n")).not.toMatch(/:disabled[^{]*\{[^}]*border-style: dashed/);
   });
 
   it("each quiet theme says what sets it apart", () => {

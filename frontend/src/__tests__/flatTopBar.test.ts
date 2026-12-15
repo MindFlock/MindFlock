@@ -109,7 +109,10 @@ describe("the palette", () => {
     expect(p).not.toContain('label: "Verify…"');
     expect(p).toContain('label: "Verify — next that needs you",');
     expect(p).toContain("run: () => openBehaviors({ next: true }),");
-    expect(p).toContain('label: "Show the Behaviors board",');
+    // The board is named Verify now; the retired word still finds it.
+    expect(p).toContain('label: "Show the Verify board",');
+    expect(p).toMatch(/label: "Show the Verify board",\s*keywords: "[^"]*behaviors board/);
+    expect(p).not.toContain('label: "Show the Behaviors board"');
     expect(p).toContain("run: () => openBehaviors({ board: true }),");
     expect(p).toContain('label: "Schedule…"');
     expect(p).toContain('label: "Switch to the Overview", hint: "Ctrl+Y"');
@@ -354,7 +357,7 @@ describe("Schedule lists the scheduled chains", () => {
   it("a saved stop has Delete behind an inline confirm row; a built-in has no Delete", () => {
     const late = (h: string) => h.slice(h.indexOf('data-plan="p_late"'), h.indexOf('data-plan="p_held"'));
     const html = view(FLYWAYS);
-    expect(late(html)).toContain('class="tpl-btn tpl-del sch-plan-del"');
+    expect(late(html)).toContain('class="btn btn-ghost btn-sm btn-broken tpl-del sch-plan-del"');
     expect(late(html)).not.toContain("tpl-confirm");
     const asking = (ask: { id: string; busy: boolean; error: string }) =>
       renderToStaticMarkup(
@@ -376,7 +379,7 @@ describe("Schedule lists the scheduled chains", () => {
       );
     const open = late(asking({ id: "p_late", busy: false, error: "" }));
     expect(open).toContain("Delete “Nightly deps”?");
-    expect(open).toContain('class="tpl-btn tpl-del tpl-confirm-yes"');
+    expect(open).toContain('class="btn btn-danger btn-sm tpl-confirm-yes"');
     expect(open).toContain(">Cancel</button>");
     // Only the asking card asks.
     expect(asking({ id: "p_late", busy: false, error: "" }).match(/tpl-confirm-yes/g)).toHaveLength(1);

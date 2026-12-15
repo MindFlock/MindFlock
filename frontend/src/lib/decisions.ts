@@ -1055,6 +1055,23 @@ export function cardFor(cards: readonly DecisionCard[], target: string | null | 
   return at >= 0 ? cards[at] : null;
 }
 
+/** Where the deck's start card is now. A door's card keeps its key while it
+ * is there; a permission card's key changes once its prompt is read
+ * (`ask:<title>@<since>` → `ask:<title>@<dialog id>`), so a start that is
+ * gone without being acted on follows its session's card. "" once the
+ * start was acted on (`acted`: decided, later, done) or its session has no
+ * card left. */
+export function followStartKey(
+  cards: readonly DecisionCard[],
+  start: { key: string; title: string } | null,
+  acted: (key: string) => boolean
+): string {
+  if (!start || !start.key || acted(start.key)) return "";
+  if (cards.some((c) => c.key === start.key)) return start.key;
+  const next = cards.find((c) => c.title === start.title && !acted(c.key));
+  return next ? next.key : "";
+}
+
 /** The sessions whose prompt the deck needs read (permission / choice). */
 export function titlesToRead(src: Pick<DecisionSources, "instances" | "waiting" | "flights" | "testPlans">): string[] {
   const byTitle = new Map((src.instances || []).map((i) => [i.title, i]));

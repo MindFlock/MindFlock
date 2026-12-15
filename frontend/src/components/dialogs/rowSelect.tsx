@@ -162,9 +162,9 @@ export function BulkRowBar({
         {count === 1 ? "" : "s"} selected
         {hiddenCount ? ` · ${hiddenCount} hidden by the filter` : ""}
       </span>
-      <div className="bulk-acts">
+      <div className="dlg-bulk-acts">
         {children}
-        <button type="button" title="Clear selection" onClick={onClear}>
+        <button type="button" className="btn btn-ghost btn-sm" title="Clear selection" onClick={onClear}>
           Clear
         </button>
       </div>

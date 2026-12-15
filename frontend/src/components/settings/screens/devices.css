@@ -79,10 +79,6 @@
   white-space: nowrap;
 }
 
-.devices-primary {
-  border-color: var(--accent);
-}
-
 /* The 6-digit code someone asking to join is shown — what you compare, so
    big enough to read off the other screen. */
 .devices-pin {

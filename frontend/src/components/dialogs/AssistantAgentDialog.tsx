@@ -178,7 +178,7 @@ export function AssistantAgentDialog() {
           >
             Save &amp; restart
           </button>
-          <button type="button" id="assistant-agent-save" disabled={!canSave} onClick={() => void save(false)}>
+          <button className="btn btn-primary" type="button" id="assistant-agent-save" disabled={!canSave} onClick={() => void save(false)}>
             Save
           </button>
         </div>

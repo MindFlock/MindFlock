@@ -335,13 +335,13 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
         </p>
       )}
       <div className="cm-actions">
-        <button type="button" disabled={m.clarify || m.busy === "ask"} onClick={a.askPlan}>
+        <button className="btn btn-secondary btn-sm" type="button" disabled={m.clarify || m.busy === "ask"} onClick={a.askPlan}>
           {m.busy === "ask" ? "Asking…" : m.midFlight ? "Ask what's left" : "Ask for plan"}
         </button>
         {plan && (
           <button
             type="button"
-            className="cm-primary"
+            className="btn btn-primary btn-sm cm-primary"
             disabled={m.clarify || !!m.busy}
             title={
               m.goZones.length
@@ -360,7 +360,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
         {plan && (
           <button
             type="button"
-            className="cm-primary green"
+            className="btn btn-secondary btn-sm cm-primary green"
             disabled={m.clarify || !!m.busy || !scope.length}
             title={
               "Go, and make the plan the scope: only these may change (✓ Only here, this worktree) — " +
@@ -550,7 +550,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
           })}
         </ul>
         <div className="cm-actions">
-          <button type="button" onClick={() => a.openDiff()}>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={() => a.openDiff()}>
             Open diff
           </button>
         </div>

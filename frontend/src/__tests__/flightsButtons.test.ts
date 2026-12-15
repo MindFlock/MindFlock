@@ -19,6 +19,9 @@ const TIERS: Record<string, string> = {
   // older spelling, the same look
   "btn-secondary": "secondary",
   "test-btn": "secondary",
+  // quiet — `btn btn-ghost` (styles/system.css); with btn-broken, a small
+  // destructive action (StopDialog's Remove)
+  "btn-ghost": "quiet",
   // UX unity pass: Tidy went to the toolbar's ⋯; Pan-on's chip took its tier.
   "sky-tool-on": "secondary (Sky.css)",
   "sky-zoom-btn": "secondary, segmented (Sky.css)",
@@ -108,7 +111,7 @@ describe("every flights button wears a tier", () => {
       const src = SRC["components/flights/" + f];
       const tags = [...tagsWith(src, "type", "button"), ...tagsWith(src, "type", "submit")].filter((t) => t.name === "button");
       const actions = tags.filter((t) => !/fl-icon-btn|sky-new-close/.test(t.text));
-      for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(test-btn|btn-primary|btn-secondary)\b/);
+      for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(test-btn|btn-primary|btn-secondary|btn-ghost)\b/);
     }
   });
 });

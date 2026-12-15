@@ -334,7 +334,7 @@ describe('"stop talking"', () => {
     expect(esc).toContain("overlayOpen()");
     expect(esc).toContain("hush();");
     expect(esc).toContain('document.addEventListener("keydown", onKey, true)');
-    expect(MIC).toMatch(/\{speaking && \(\s*<button type="button" className="mic-stop-talking" id="mic-stop-talking"[^>]*onClick=\{hush\}>\s*Stop talking/);
+    expect(MIC).toMatch(/\{speaking && \(\s*<button type="button" className="btn btn-secondary mic-stop-talking" id="mic-stop-talking"[^>]*onClick=\{hush\}>\s*Stop talking/);
   });
 });
 

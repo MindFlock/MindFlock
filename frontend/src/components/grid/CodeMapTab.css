@@ -113,9 +113,6 @@
   cursor: default;
 }
 
-.cm-btn,
-.cm-actions button,
-.cm-add button,
 .cm-add select {
   background: transparent;
   border: 1px solid var(--border);
@@ -130,40 +127,34 @@
   white-space: nowrap;
 }
 
-.cm-btn:hover:enabled,
-.cm-actions button:hover:enabled,
-.cm-add button:hover:enabled {
-  border-color: var(--accent);
+/* The map's buttons are the system's (btn btn-secondary btn-sm cm-btn); these
+   keep the map's own meanings on top: pressed (on) and the rule tones. */
+.btn.cm-btn {
+  font-size: 11px;
+  white-space: nowrap;
 }
 
-.cm-btn.on {
+.btn.cm-btn.on {
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.14);
 }
 
-.cm-btn.red {
+.btn.cm-btn.red {
   color: var(--red);
   border-color: rgba(var(--cm-red-rgb), 0.45);
 }
 
-.cm-btn.green {
+.btn.cm-btn.green {
   color: var(--green);
   border-color: rgba(var(--cm-green-rgb), 0.45);
 }
 
-.cm-btn.red:hover:enabled {
+.btn.cm-btn.red:hover:enabled {
   border-color: var(--red);
 }
 
-.cm-btn.green:hover:enabled {
+.btn.cm-btn.green:hover:enabled {
   border-color: var(--green);
-}
-
-.cm-btn:disabled,
-.cm-actions button:disabled,
-.cm-add button:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* Segmented control: Blast 1 2 3, entry kinds, zone kind. */
@@ -510,13 +501,6 @@
 .cm-add-tell.disabled {
   color: var(--muted);
   cursor: default;
-}
-
-.cm-add button.cm-add-go {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
 }
 
 .cm-add-status {
@@ -1188,7 +1172,7 @@ button.ct-chip:hover {
   flex-wrap: wrap;
 }
 
-.cm-btn.gold {
+.btn.cm-btn.gold {
   color: var(--gold);
   border-color: rgba(var(--cm-gold-rgb), 0.5);
 }
@@ -1921,22 +1905,6 @@ button.ct-chip:hover {
   margin: 8px 0 4px;
 }
 
-.cm-actions button {
-  color: var(--text);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
-.cm-actions button.cm-primary {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
-.cm-actions button.cm-primary:hover:enabled {
-  filter: brightness(1.1);
-}
 
 .cm-err {
   color: var(--red);
@@ -2044,13 +2012,13 @@ button.ct-chip:hover {
   white-space: nowrap;
 }
 
-.cm-actions button.cm-primary.green {
+.cm-actions .btn.cm-primary.green {
   background: transparent;
   color: var(--green);
   border-color: rgba(var(--cm-green-rgb), 0.55);
 }
 
-.cm-actions button.cm-primary.green:hover:enabled {
+.cm-actions .btn.cm-primary.green:hover:enabled {
   border-color: var(--green);
   background: rgba(var(--cm-green-rgb), 0.08);
 }
@@ -3176,20 +3144,6 @@ button.ct-chip:hover {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-.mt-skip {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.mt-skip:hover {
-  color: var(--text);
 }
 
 .mt-card h3 {

@@ -536,7 +536,7 @@ export function FolderField({
         <button
           type="button"
           id={ids.browse}
-          className="repo-browse"
+          className="btn btn-secondary repo-browse"
           title={
             browserOpen
               ? "Close the picker and keep this folder (Esc puts the old one back)"
@@ -779,7 +779,7 @@ export function MissingFolderRow({
       <button
         type="button"
         id="new-create-folder"
-        className="nf-fallback"
+        className="btn btn-secondary btn-sm nf-fallback"
         disabled={busy}
         title="Make this folder now, then start in it"
         onClick={onCreate}

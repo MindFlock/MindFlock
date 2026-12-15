@@ -21,7 +21,7 @@ import { selectSession } from "../lib/sessionActions";
 import { toast, type ToastOpts } from "../lib/toast";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
-import { openThread } from "../lib/flockActions";
+import { openTeamRun } from "../lib/flockActions";
 import { openAsk } from "../lib/ask";
 import { refreshRuns, ruleOn, runLookups } from "../state/runs";
 import { UNATTENDED_RULE, unattendedNote, type UnattendedItem } from "../lib/unattended";
@@ -554,12 +554,12 @@ function MainWindowToasts() {
           const n = runNote(env.event, env.data, runLookups);
           if (!n || !ruleOn(n.rule)) return;
           notifyOnce("*run", "run", n.text, {
-            // A plan / the one PR: their click is on the lead's Thread tab.
+            // A plan / the one PR: their click is on the lead's Team run tab.
             // Anything else that needs you waits in the bell; a finished
             // group is shown where it lives — its header on the rail, whose
-            // ⋯ copies the summary, else its lead's Thread tab.
+            // ⋯ copies the summary, else its lead's Team run tab.
             onClick: () => {
-              if (n.lead) openThread(n.lead);
+              if (n.lead) openTeamRun(n.lead);
               else if (env.event === "run.needs_you")
                 // A line's session, or the group's own row ("run:<id>") when
                 // the escalation names no session.

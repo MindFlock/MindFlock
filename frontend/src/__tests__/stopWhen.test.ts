@@ -53,7 +53,7 @@ const CHECKS: StepKindDef = {
 const step = (over: Partial<FlightStep> = {}): FlightStep => ({ id: "s1", kind: "checks", title: "Checks", config: {}, on_fail: "halt", ...over });
 const form = (s: FlightStep, def: StepKindDef | undefined = CHECKS, readOnly = false) =>
   renderToStaticMarkup(createElement(StopForm, { step: s, def, onChange: () => {}, readOnly }));
-const pressed = (html: string) => [...html.matchAll(/<button type="button" class="on" aria-pressed="true"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+const pressed = (html: string) => [...html.matchAll(/<button type="button" class="rt-seg-opt on" aria-pressed="true"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
 
 describe("the Only when field", () => {
   it("draws under the kind's fields, before If it fails, with its ⓘ", () => {

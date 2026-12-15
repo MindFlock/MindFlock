@@ -141,6 +141,12 @@ def test_operations():
         client.post("/api/flights/%s/steps/s1/skip" % fid).json()["flight"]["cursor"]
         == 1
     )
+    # An agent's skip says so; the person's reads "skipped by you".
+    r = client.post(
+        "/api/flights/%s/steps/s3/skip" % fid, json={"by": "agent:worker-1"}
+    ).json()["flight"]
+    assert r["step_states"]["s1"]["note"] == "skipped by you"
+    assert r["step_states"]["s3"]["note"] == 'skipped by the agent "worker-1"'
     assert (
         client.post("/api/flights/%s/jump" % fid, json={"step": "s3"}).json()["flight"][
             "cursor"

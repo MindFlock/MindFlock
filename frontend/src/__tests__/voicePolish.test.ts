@@ -366,9 +366,9 @@ describe("the bar shows a state pill, never a transcript", () => {
 
   it("the options are five rows at most: title, replies, push to talk, the wake switch, Stop talking", () => {
     const pop = MIC.slice(MIC.indexOf('id="mic-pop"'), MIC.indexOf("document.body", MIC.indexOf('id="mic-pop"')));
-    const rows = [...pop.matchAll(/className="(mic-pop-head|mic-pop-row[^"]*|mic-stop-talking)"/g)].map((m) => m[1]);
-    expect(rows).toEqual(["mic-pop-head", "mic-pop-row", "mic-pop-row", "mic-pop-row mic-switch-row", "mic-stop-talking"]);
-    expect(pop).toMatch(/\{speaking && \(\s*<button type="button" className="mic-stop-talking"/);
+    const rows = [...pop.matchAll(/className="(mic-pop-head|mic-pop-row[^"]*|btn btn-secondary mic-stop-talking)"/g)].map((m) => m[1]);
+    expect(rows).toEqual(["mic-pop-head", "mic-pop-row", "mic-pop-row", "mic-pop-row mic-switch-row", "btn btn-secondary mic-stop-talking"]);
+    expect(pop).toMatch(/\{speaking && \(\s*<button type="button" className="btn btn-secondary mic-stop-talking"/);
     // No hints, diagnostics, live words, level bar or fold.
     for (const gone of ["mic-hint", "mic-diag", "mic-live", "mic-level", "<details", "mic-sub", "openSettings("])
       expect(pop).not.toContain(gone);

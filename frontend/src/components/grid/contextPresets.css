@@ -89,7 +89,7 @@
   min-width: 0;
 }
 
-.preset-row button {
+.preset-row button:where(:not(.btn)) {
   flex: none;
   border-radius: var(--radius);
   padding: 0 10px;
@@ -100,7 +100,7 @@
   color: var(--text);
 }
 
-.preset-row button:hover {
+.preset-row button:where(:not(.btn)):hover {
   border-color: var(--accent);
 }
 

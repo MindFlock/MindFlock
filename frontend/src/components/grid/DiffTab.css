@@ -379,26 +379,48 @@
   color: var(--text);
 }
 
+/* The Map, arrived by itself (lib/mapSituation): its tab with a small
+   attention dot (the tooltip says why), and a quiet × that hides it for that
+   situation. Arriving never takes the pane's tab. */
+.pane-head .tabs .map-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pane-head .tabs button.map-tab .map-arrived-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+
+.pane-head .tabs button.map-tab.arrived:not(.active) {
+  color: var(--text);
+}
+
+.pane-head .tabs button.map-arrived-x {
+  padding: 0 3px;
+  min-height: 0;
+  height: 18px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+.pane-head .tabs button.map-arrived-x:hover {
+  opacity: 1;
+}
+
 .pane-head .tabs button.map-tab.active .queue-tab-badge {
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
   border-color: transparent;
 }
 
-.diff-toolbar .diff-collapse-all {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
+.diff-toolbar .diff-collapse-all,
+.diff-toolbar .diff-back {
   flex: none;
-}
-
-.diff-toolbar .diff-collapse-all:hover {
-  border-color: var(--accent);
 }
 
 /* side-by-side (split) diff */
@@ -422,22 +444,6 @@
 .split-diff .sd-file.clickable:hover {
   background: var(--panel-2);
   text-decoration: underline;
-}
-
-.diff-toolbar .diff-back {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  flex: none;
-}
-
-.diff-toolbar .diff-back:hover {
-  border-color: var(--accent);
 }
 
 .diff-toolbar .diffstat.file {

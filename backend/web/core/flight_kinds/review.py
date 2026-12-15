@@ -29,7 +29,10 @@ its worktree is clean and holds no commits of its own, else closed (Recently
 closed keeps it) — and the outcome is remembered for the rest of this server
 run, so a pass whose verdict was lost still judges from it.
 
-``judge`` is pure: waiting while the worker works; "No findings" → done;
+``judge`` is pure: waiting while the worker works; "No findings" → done
+(after answered rounds its receipt says so: "1 finding, answered · round 2:
+no findings"); each verdict is appended to ``detail.review_log``, which a
+skip's note reads ("skipped by you after round 1: …");
 findings → ``detail.findings`` and, with ``block``, a fail whose reason
 carries them (``on_fail: agent`` hands them to the agent —
 :func:`fix_instructions` makes it fix or rebut each one in writing, for the
@@ -681,6 +684,99 @@ def _plural(n: int) -> str:
     return "%d finding%s" % (n, "" if n == 1 else "s")
 
 
+#: How long a receipt runs before its rounds fold into a total.
+RECEIPT_CHARS = 80
+
+
+def review_log(detail: Optional[dict]) -> list:
+    """The verdict of each round this visit (``detail.review_log``), oldest
+    first: ``[{"findings": n, "reviewer": title, "sha": reviewed_sha}]``.
+    It survives the hand-off to the agent and a person's Retry, as
+    ``followup`` does; a jump back or a new flight starts it over."""
+    raw = (detail if isinstance(detail, dict) else {}).get("review_log")
+    out = []
+    for e in raw if isinstance(raw, list) else []:
+        if isinstance(e, dict):
+            out.append(dict(e, findings=_flights._int(e.get("findings"), 0, 0, 1000)))
+    return out
+
+
+def _logged(detail: dict, n: int, who: str) -> list:
+    """``detail``'s log with this verdict appended (once: a verdict judged
+    again replaces its own entry)."""
+    log = review_log(detail)
+    entry = {
+        "findings": n,
+        "reviewer": who,
+        "sha": str(detail.get("reviewed_sha") or ""),
+    }
+    if log and {k: log[-1].get(k) for k in ("reviewer", "sha")} == {
+        k: entry[k] for k in ("reviewer", "sha")
+    }:
+        log = log[:-1]
+    return log + [entry]
+
+
+def _fold(parts: list, earlier: list, tail: str) -> str:
+    """``parts`` joined, or — past :data:`RECEIPT_CHARS` — the ``earlier``
+    rounds folded into one total, then ``tail``."""
+    text = " · ".join(parts)
+    if len(text) <= RECEIPT_CHARS or len(earlier) < 2:
+        return text
+    total = sum(e["findings"] for e in earlier)
+    return "%s over %d rounds, answered · %s" % (_plural(total), len(earlier), tail)
+
+
+def clean_receipt(earlier: list) -> str:
+    """A clean round's receipt after ``earlier`` rounds whose findings the
+    agent answered (fixed or rebutted): "1 finding, answered · round 2: no
+    findings". The first round's alone is "no findings"."""
+    if not earlier:
+        return "no findings"
+    parts = []
+    for k, e in enumerate(earlier, 1):
+        what = "%s, answered" % _plural(e["findings"])
+        parts.append(what if k == 1 else "round %d: %s" % (k, what))
+    tail = "round %d: no findings" % (len(earlier) + 1)
+    return _fold(parts + [tail], earlier, tail)
+
+
+def _skip_note(flight: dict, step: dict, ss: dict) -> str:
+    """What the stop had done when it was skipped (``Kind.skip_note``): each
+    round's verdict, and the round under way — "after round 1: 1 finding,
+    answered · round 2 not finished". "" when no reviewer was ever asked."""
+    d = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
+    log = review_log(d)
+    # A reviewer asked and not judged yet: its verdict writes ``findings``.
+    asking = (
+        ss.get("state") == "running"
+        and d.get("phase") != "fix"
+        and bool(d.get("children"))
+        and "findings" not in d
+    )
+    if not log:
+        return "before round 1's reviewer reported" if asking else ""
+    parts = []
+    for k, e in enumerate(log, 1):
+        n = e["findings"]
+        what = _plural(n) if n else "no findings"
+        if n and (k < len(log) or asking):
+            what += ", answered"
+        elif n and d.get("phase") == "fix":
+            what += ", the agent was answering them"
+        elif n and d.get("ask") == ASK_UNRESOLVED:
+            what += ", left open"
+        elif n:
+            what += ", not answered"
+        parts.append("round %d: %s" % (k, what))
+    tail = parts[-1]
+    if asking:
+        tail = "round %d not finished" % (len(log) + 1)
+        parts.append(tail)
+    earlier = log if asking else log[:-1]
+    return "after " + _fold(parts, earlier, tail)
+
+
 def _no_verdict(ss: dict, why: str, detail: dict) -> dict:
     """A reviewer that gave no verdict is not the agent's failure: ask
     another (up to :data:`MAX_REASKS` per visit), then halt for the person
@@ -739,17 +835,23 @@ def _judge(flight, step, ss, obs, now) -> dict:
             )
         n, text = got
         read = " (read from %s's last reply)" % who
+    d = ss["detail"]
+    log = _logged(d, n, who)
     if not n:
+        # After rounds whose findings were answered, the receipt says so: a
+        # later stop (a proof of review) must read "reviewed", not "no
+        # findings" from nowhere.
+        receipt = clean_receipt(log[:-1])
         return {
             "action": "done",
-            "note": "no findings" + read,
-            "detail": dict(closed, findings="", receipt="no findings"),
+            "note": receipt + read,
+            "detail": dict(closed, findings="", receipt=receipt, review_log=log),
         }
-    d = ss["detail"]
     detail = dict(
         closed,
         findings=text,
         receipt=_plural(n),
+        review_log=log,
         # What the next ask in this visit follows up (a fix, a Retry).
         followup={
             "findings": text,
@@ -847,5 +949,6 @@ KIND = _kinds.register(
         run=_run,
         observe=_observe,
         default_title=_title,
+        skip_note=_skip_note,
     )
 )

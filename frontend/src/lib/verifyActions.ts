@@ -489,7 +489,7 @@ export async function askBehaviorsForBranch(repo: VerifyRepo, branch: string, op
     });
     toast(
       r.existing
-        ? branch + " already has behaviors — they're on the Behaviors board"
+        ? branch + " is already on the Verify board"
         : opts.empty
           ? "Started empty behaviors for " + branch + " — add what it should do"
           : "Asked the agent to write behaviors for " + branch + " — up to three minutes",

@@ -222,10 +222,13 @@ describe("the board, drawn", () => {
   it("the calm look: a title bar to drag by, the ⋯ settings, the ×, what it is for", () => {
     const h = html({ onHide() {}, onHeadDown() {} });
     expect(h).toContain('class="sky-bh"');
-    expect(h).toContain('aria-label="Behaviors"');
+    // Named Verify, as its stop and its card are ("Behaviors board" retired).
+    expect(h).toContain('aria-label="Verify board"');
+    expect(h).toContain('<span class="sky-bh-title">Verify</span>');
+    expect(h).not.toMatch(/Behaviors board|>Behaviors</);
     expect(h).toContain("data-sky-head");
-    expect(h).toContain('aria-label="Behaviors settings"');
-    expect(h).toContain('aria-label="Hide the Behaviors board"');
+    expect(h).toContain('aria-label="Verify settings"');
+    expect(h).toContain('aria-label="Hide the Verify board"');
     expect(h).toContain(B.BEHAVIORS_EXPLAIN.replace("'", "&#x27;"));
     expect(h).toContain("Nothing here");
     expect(h).not.toMatch(/checklist|test plan|\bstep/i);
@@ -278,7 +281,8 @@ describe("the wiring", () => {
     expect(v).toContain("({ mode, narrow, intakeOn, paletteOn, links, devices, notes, behaviorsOn })");
     expect(v).toContain("useBehaviorsRequest(behaviors, { ready: narrow || (!!vp.w && !!vp.h && instQ.data !== undefined && settled), fly: flyToBehaviors });");
     expect(v).toContain("goTo(centerOn(r, vp.w, vp.h, Math.max(camRef.current.z, 0.85)));");
-    expect(v).toContain('label: (behaviors.on ? "✓ " : "") + "Show the Behaviors board",');
+    expect(v).toContain('label: (behaviors.on ? "✓ " : "") + "Show the Verify board",');
+    expect(v).not.toContain("Show the Behaviors board");
     expect(v).toContain("onSelect: behaviors.toggle,");
     expect(v).toContain("behaviors: { rows: behaviors.rows, expanded: behaviors.expanded, setExpanded: behaviors.setExpanded, hide: behaviors.hide },");
   });

@@ -57,6 +57,7 @@ Runner = Callable[[dict, dict, dict, float], Awaitable[dict]]
 Observer = Callable[[dict, dict, dict, dict, float], Awaitable[Any]]
 Op = Callable[[dict, dict, dict], dict]
 Guard = Callable[[dict, dict, dict, float], Optional[dict]]
+SkipNote = Callable[[dict, dict, dict], str]
 
 
 @dataclass(frozen=True)
@@ -115,6 +116,12 @@ class Kind:
     [sid]`` is what ``observe`` returned for the guard step this pass. A
     ``guard_detail`` dict on the action is merged into the guard step's own
     detail (a trip's high-water mark, so a resume does not trip it again).
+
+    ``skip_note(flight, step, ss) -> str`` (optional) says what the stop had
+    done when a person (or an agent) skipped it, as the clause after
+    "skipped by you": "after round 1: 1 finding, answered · round 2 not
+    finished". "" when it had done nothing worth recording — the note stays
+    a bare "skipped by you".
     """
 
     kind: str
@@ -129,6 +136,7 @@ class Kind:
     ops: Dict[str, Op] = field(default_factory=dict)
     router: Any = None
     guard: Optional[Guard] = None
+    skip_note: Optional[SkipNote] = None
 
 
 _REGISTRY: Dict[str, Kind] = {}

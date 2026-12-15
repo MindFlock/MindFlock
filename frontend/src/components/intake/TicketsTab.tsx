@@ -988,7 +988,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
                 the tiles; only Cancel drops it. */}
             <button
               type="button"
-              className="ik-quiet-btn"
+              className="btn btn-ghost btn-sm ik-quiet-btn"
               onClick={() => {
                 setDraft({ id: draft.id, step: backStep(draft.step) });
                 setFlowError("");
@@ -1026,7 +1026,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
             )}
             <button
               type="button"
-              className="ik-quiet-btn"
+              className="btn btn-ghost btn-sm ik-quiet-btn"
               onClick={() => setDraft({ id: draft.id, step: 2 })}
             >
               ‹ Back
@@ -1993,7 +1993,7 @@ function AssignedTickets({
           <button
             type="button"
             id="tk-start-together"
-            className="ik-pick-go"
+            className="btn btn-primary btn-sm ik-pick-go"
             onClick={() => {
               const text = startTogetherText(pickedNow);
               setPicked(new Map());
@@ -2862,7 +2862,7 @@ function CatalogInput({
           {input}
           <button
             type="button"
-            className="ik-secret-clear"
+            className="btn btn-ghost btn-sm ik-secret-clear"
             data-tk-clear={f.key}
             title={"Forget the stored " + f.label.toLowerCase()}
             onClick={(e) => {

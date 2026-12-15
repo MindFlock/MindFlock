@@ -282,7 +282,10 @@ describe("rollup (the orchestrator's sub-line), most urgent first", () => {
     const r = rollup(kids(["clarify"], ["idle", "done"]), id, undefined, NOW)!;
     expect(r.title).toContain("w0 — ? needs you · question");
     expect(r.title).toContain("w1 — ✓ reported");
-    expect(r.title).toContain("Thread");
+    // A click opens the worker that needs you first (the Thread is gone).
+    expect(r.title).toContain("Click to open w0");
+    expect(r.first).toBe("w0");
+    expect(rollup(kids(["idle", "done"], ["working"]), id, undefined, NOW)!.first).toBe("w0");
     expect(rollup([], id)).toBeNull();
   });
 });

@@ -152,11 +152,12 @@ IDLE_SETTLE_S = 30.0
 #: :func:`fix_round_limit`).
 MAX_FIX_ROUNDS = 2
 #: What a stop's detail keeps through a hand-off to the agent (a review's
-#: earlier findings, which its next round follows up, and its re-asks) …
-FIX_CARRY = ("followup", "reasks")
+#: earlier findings, which its next round follows up, the verdict of each
+#: round so far, and its re-asks) …
+FIX_CARRY = ("followup", "review_log", "reasks")
 #: … and through a person's Retry or hand-off (a follow-up too; re-asks
 #: start over).
-RETRY_CARRY = ("followup",)
+RETRY_CARRY = ("followup", "review_log")
 #: An intake flight is armed BEFORE its session exists (autopilot's
 #: ``ARM_GRACE_S`` idea): it is never pruned for a missing session this young.
 ARM_GRACE_S = 1800.0
@@ -6072,18 +6073,58 @@ def _advance_keeping_pause(flight: dict, now: float) -> None:
         flight["state"] = "paused"
 
 
-def op_skip(flight: dict, sid: str, now: Optional[float] = None) -> dict:
+def skipped_by(by: str = "") -> str:
+    """Who a skip's note names: "you" (the person: the app, the CLI) or the
+    agent session that asked (``by`` = ``agent:<title>``)."""
+    by = str(by or "").strip()
+    if by.startswith("agent:") and by[6:].strip():
+        return 'the agent "%s"' % untrusted_text.clean(by[6:].strip())[:80]
+    return "you"
+
+
+def skip_note(flight: dict, step: dict, ss: dict, by: str = "") -> str:
+    """A skip's note: who skipped the stop and, for a kind that says so
+    (``Kind.skip_note``), what it had done by then — "skipped by you after
+    round 1: 1 finding, answered · round 2 not finished", so a later stop
+    tells "never reviewed" from "reviewed, then dismissed"."""
+    note = "skipped by " + skipped_by(by)
+    plug = _kinds.get(step["kind"])
+    if plug is None or plug.skip_note is None:
+        return note
+    try:
+        ran = str(plug.skip_note(flight, step, ss) or "").strip()
+    except Exception:  # noqa: BLE001 — a kind's words never block a skip
+        ran = ""
+    return "%s %s" % (note, ran) if ran else note
+
+
+def op_skip(flight: dict, sid: str, now: Optional[float] = None, by: str = "") -> dict:
     """Skip a step: the current one moves the flight on; a later one is marked
-    so the cursor passes over it when it gets there."""
+    so the cursor passes over it when it gets there. A stop already done
+    (a member of the current parallel group that finished) stays done: 409
+    ``already_done`` — a skip never overwrites what a stop did. ``by``: who
+    asked (``agent:<title>`` from an agent, else the person)."""
     ts = float(now if now is not None else time.time())
     _airborne(flight)
     i = _step_index(flight, sid)
     if i < flight["cursor"]:
         raise FlightError("behind", 409, "that stop is already behind the route")
     ss = flight["step_states"][sid]
+    if ss["state"] == "done":
+        raise FlightError(
+            "already_done",
+            409,
+            "%s is already done — there is nothing to skip"
+            % flight["steps"][i]["title"],
+        )
+    note = skip_note(flight, flight["steps"][i], ss, by)
     ss["state"] = "skipped"
-    ss["note"] = "skipped by you"
-    _hist(flight, ts, sid, "skipped", "skipped by you")
+    ss["note"] = note
+    if note != "skipped by " + skipped_by(by):
+        # What it did is in the note; an earlier round's receipt ("1
+        # finding") would read as the stop's outcome.
+        ss["detail"].pop("receipt", None)
+    _hist(flight, ts, sid, "skipped", note)
     dropped = _owed_here(flight, sid) if ss["detail"].get("ask") == "owed" else []
     if dropped:
         # Skipping the perch that asks for owed checks drops them from the

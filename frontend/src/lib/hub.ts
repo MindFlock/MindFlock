@@ -786,11 +786,12 @@ export async function putInPrompt(
     return true;
   } catch (err) {
     if ((err as ApiError)?.status === 409) {
+      // The Queue tab's box takes the text (its composer reads the insert).
       useHubUi.getState().insertInto(title, text);
-      useUi.getState().threadOpen(title);
+      void openQueue(title);
       if (opts.focus) useHubUi.getState().setOpen(false);
       flashTarget(title);
-      say(name + " is answering a question — " + what + (list.length === 1 ? " is" : " are") + " in its Thread box; send it from there");
+      say(name + " is answering a question — " + what + (list.length === 1 ? " is" : " are") + " in its Queue box; send it from there");
       return true;
     }
     say("Couldn't send " + what + " to " + name + ": " + errMsg(err), { error: true });

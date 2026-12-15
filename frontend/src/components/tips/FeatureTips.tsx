@@ -241,13 +241,13 @@ export function FeatureTips() {
         )}
       </p>
       <div className="ftip-actions">
-        <button type="button" className="ftip-try" onClick={tryIt}>
+        <button type="button" className="btn btn-secondary btn-sm ftip-try" onClick={tryIt}>
           {tip.tryLabel}
         </button>
-        <button type="button" className="ftip-dismiss" onClick={dismiss}>
+        <button type="button" className="btn btn-ghost btn-sm ftip-dismiss" onClick={dismiss}>
           Got it
         </button>
-        <button type="button" className="ftip-off" title="Turn feature tips off (Settings → General → Help)" onClick={off}>
+        <button type="button" className="btn btn-ghost btn-sm ftip-off" title="Turn feature tips off (Settings → General → Help)" onClick={off}>
           No more tips
         </button>
       </div>

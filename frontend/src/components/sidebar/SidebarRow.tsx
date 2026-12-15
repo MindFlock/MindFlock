@@ -76,7 +76,7 @@ import {
   workerLine,
   type ShipTask,
 } from "../../lib/agentMessages";
-import { openThread, pasteWrapup } from "../../lib/flockActions";
+import { openTeamRun, pasteWrapup } from "../../lib/flockActions";
 import { forkBlockReason } from "../../lib/playbooks";
 import { isEditingTarget } from "../../lib/keymap";
 import { AnswerStrip, type AnswerStripHandle } from "../AnswerStrip";
@@ -886,17 +886,18 @@ export const SidebarRow = memo(function SidebarRow({
           className="lineage workers"
           title={roll.title}
           // Keyboard-reachable like a button (Tab, then Enter/Space):
-          // it opens the family's Thread.
+          // it opens the worker that needs you first (rollup's `first`) —
+          // its own row, where you answer or read it.
           role="button"
           tabIndex={0}
-          aria-label={rollParts.map((p) => p.text).join(" · ") + " — open the Thread"}
-          onClick={(e) => act(() => openThread(title), e)}
+          aria-label={rollParts.map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first)}
+          onClick={(e) => act(() => selectSession(roll.first), e)}
           onDoubleClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
             e.preventDefault();
             e.stopPropagation();
-            openThread(title);
+            selectSession(roll.first);
           }}
         >
           {rollParts.map((p, i) => {
@@ -1164,16 +1165,16 @@ export const SidebarRow = memo(function SidebarRow({
                 {foldBtn}
                 <span
                   className={"lineage workers lead-line"}
-                  title={"Its team run: " + (leadRun?.name || "") + "\nClick to open the Thread"}
+                  title={"Its team run: " + (leadRun?.name || "") + "\nClick to open its Team run tab"}
                   role="button"
                   tabIndex={0}
-                  onClick={(e) => act(() => openThread(title), e)}
+                  onClick={(e) => act(() => openTeamRun(title), e)}
                   onDoubleClick={(e) => e.stopPropagation()}
                   onKeyDown={(e) => {
                     if (e.key !== "Enter" && e.key !== " ") return;
                     e.preventDefault();
                     e.stopPropagation();
-                    openThread(title);
+                    openTeamRun(title);
                   }}
                 >
                   <span className={lline.cls || undefined}>{lline.text}</span>
@@ -1242,6 +1243,9 @@ export const SidebarRow = memo(function SidebarRow({
               <span className="lineage closing-line arriving-line" title={arriving.title}>
                 {arriving.text}
                 {" · "}
+                {arriving.closing ? (
+                  <span className="arriving-closing">closing…</span>
+                ) : (
                 <button
                   type="button"
                   className="closing-keep"
@@ -1255,6 +1259,7 @@ export const SidebarRow = memo(function SidebarRow({
                 >
                   Cancel move
                 </button>
+                )}
               </span>
             )}
             {!editing && lineageLine && lineage && (
@@ -1308,7 +1313,7 @@ export const SidebarRow = memo(function SidebarRow({
               className="stagechip wrapchip leadchip"
               title={lchip.title}
               aria-label={lchip.title}
-              onClick={(e) => act(() => openThread(title), e)}
+              onClick={(e) => act(() => openTeamRun(title), e)}
               onDoubleClick={(e) => e.stopPropagation()}
             >
               {lchip.label}
@@ -1711,9 +1716,9 @@ export const SidebarRow = memo(function SidebarRow({
               activity={activity}
               variant="rail"
               onOpen={() => selectSession(title)}
-              // "No…": the agent now wants to hear what to do instead — say it in
-              // the family's Thread, addressed to this session.
-              onRedirect={() => openThread(isWorker ? inst.parent! : title, title)}
+              // "No…": the agent now wants to hear what to do instead — say it
+              // to its own agent: its row, keyboard in the terminal.
+              onRedirect={() => selectSession(title)}
             />
           )}
           {inUse && (

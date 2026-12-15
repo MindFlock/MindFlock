@@ -48,6 +48,7 @@ import {
 import { LANE_LABEL, laneChoice, openFastTrackMenu, splitBlockReason, splitSession } from "./laneActions";
 import { fastTrackStep } from "./stage";
 import { focusQueueInput, isRemote } from "./playbooks";
+import { leadsTeamRun } from "./thread";
 import { errMsg } from "./format";
 import { toast } from "./toast";
 import { errorPop } from "./errorPop";
@@ -217,14 +218,15 @@ export const SESSION_ACTIONS = {
       c.caps.git !== false,
     run: (t) => useUi.getState().openDialogFor("move-device", t),
   },
-  // Opens the Thread composer addressed to the session — what you type there
-  // goes in as YOU, never through the agents' mailbox.
+  // Opens the Queue tab's box, whose Send goes in now — what you type there
+  // goes in as YOU, never through the agents' mailbox. (It opened the Thread
+  // composer until the Thread left the header, 2026-12-15.)
   message: {
     label: "Message…",
     keys: "Ctrl+K S",
     chord: "s",
     enabled: () => true,
-    run: (t) => useUi.getState().threadOpen(t, { composeTo: t }),
+    run: (t) => focusQueueInput(t),
   },
   // Opens the Queue tab with its box focused (Ctrl+K Q, like Map's M).
   queue: {
@@ -294,12 +296,15 @@ export const SESSION_ACTIONS = {
     enabled: (c) => flockAvailable(c.inst, cfg()),
     run: (t) => void toggleFlock(t),
   },
+  // The Team run tab (id "thread"): only a session that leads a team run has
+  // one (lib/thread leadsTeamRun), so for any other the menu and the palette
+  // leave it out and the chord says it isn't available.
   thread: {
-    label: "Thread",
+    label: "Team run",
     keys: "Ctrl+K T",
     chord: "t",
-    note: "workers and messages",
-    enabled: () => true,
+    note: "the plan, the merge order and the workers of the run it leads",
+    enabled: (c) => leadsTeamRun(c.inst),
     run: (t) => useUi.getState().threadOpen(t),
   },
   ide: {

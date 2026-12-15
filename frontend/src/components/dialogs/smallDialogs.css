@@ -49,40 +49,15 @@
 
 /* ✨ — a quiet accent-tinted affordance, not a second submit button: the eye
    should still land on Commit. Sized to the label row it sits on. */
+/* The system's secondary (btn-sm); inline-flex + gap come with .btn, so the
+   "Writing…" spinner sits on the text's line. Mid-generation it is disabled
+   but its label stays the progress: the wait cursor says so. */
 #commit-form #commit-write {
   flex: none;
-  /* inline-flex + gap so the "Writing…" spinner sits on the text's line without
-     the button jumping height mid-generation. */
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 4px 10px;
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.6;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
-#commit-form #commit-write:hover:enabled {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-#commit-form #commit-write:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* Mid-generation: still legible (the label is the only progress indicator this
-   dialog has), but plainly not pressable again. */
 #commit-form #commit-write:disabled {
   cursor: progress;
-  opacity: 0.65;
 }
 
 #commit-form textarea {
@@ -326,7 +301,7 @@
   font-size: var(--dlg-title-size, 16px);
 }
 
-.ws-head button {
+.ws-head button:where(:not(.btn)) {
   border-radius: var(--radius);
   padding: var(--ctl-pad);
   min-height: var(--ctl-h);
@@ -337,7 +312,7 @@
   color: var(--text);
 }
 
-.ws-head button:hover {
+.ws-head button:where(:not(.btn)):hover {
   border-color: var(--accent);
 }
 
@@ -433,6 +408,14 @@
   border-radius: var(--radius-md);
   background: var(--panel-2);
   font-size: 11px;
+}
+
+/* Its buttons are the system's (btn-sm); only the row's layout is here. */
+.dlg-bulk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
 /* A picked row has to be obvious from across the list: the checkbox alone is
@@ -715,43 +698,7 @@
   flex: none;
 }
 
-.recent-actions button {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
+.recent-actions .btn {
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.recent-actions .recent-reopen {
-  border-color: var(--accent);
-  color: #fff;
-  background: rgba(var(--accent-rgb), 0.28);
-}
-
-.recent-actions .recent-reopen:hover {
-  background: rgba(var(--accent-rgb), 0.45);
-}
-
-.recent-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.recent-actions .danger {
-  color: var(--red);
-}
-
-.recent-actions .danger:hover {
-  border-color: var(--red);
-  background: rgba(222, 97, 62, 0.12);
-}
-
-.recent-actions button:hover {
-  border-color: var(--accent);
 }
 

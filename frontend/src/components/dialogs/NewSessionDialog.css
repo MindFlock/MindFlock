@@ -588,18 +588,7 @@
 }
 
 :is(#repo-browse-btn, .repo-browse) {
-  border-radius: var(--radius);
-  padding: 0 12px;
-  font-size: 12px;
-  cursor: pointer;
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-:is(#repo-browse-btn, .repo-browse):hover {
-  border-color: var(--accent);
 }
 
 /* The one-sentence door at the top of the body. Like .nf-suggest below it, it
@@ -897,35 +886,8 @@
   gap: 8px;
 }
 
-.rb-head #rb-up {
-  border-radius: var(--radius);
-  padding: 2px 9px;
-  font-size: 13px;
-  cursor: pointer;
+.rb-head .btn {
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rb-head #rb-up:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.rb-head #rb-mkdir {
-  border-radius: var(--radius);
-  padding: 2px 10px;
-  font-size: 11px;
-  cursor: pointer;
-  flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rb-head #rb-mkdir:hover {
-  border-color: var(--accent);
 }
 
 /* The inline new-folder row, between the path and the list.
@@ -960,24 +922,7 @@
 }
 
 .rb-new .rb-new-go {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  font-size: 11px;
-  cursor: pointer;
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rb-new .rb-new-go:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.rb-new .rb-new-go:not(:disabled):hover {
-  border-color: var(--accent);
 }
 
 .rb-cwd {
@@ -1116,7 +1061,7 @@
   margin-top: 4px;
 }
 
-.modal-actions button {
+.modal-actions button:where(:not(.btn)) {
   border-radius: var(--radius);
   padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);
@@ -1127,30 +1072,14 @@
   color: var(--text);
 }
 
-.modal-actions button[type=submit] {
+.modal-actions button:where(:not(.btn))[type=submit] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
-/* Page 1's ONE primary is Start: it is what Enter does, so the accent and the
-   ↵ sit on one control, and it wears what the form's Start wears because it
-   leads there — the agent reads the sentence and the form opens for review. */
-#new-describe-start {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  font-size: 12px;
-  white-space: nowrap;
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--accent-ink);
-}
-
-#new-describe-start:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
+/* Page 1's ONE primary is Start (btn-primary): it is what Enter does, so the
+   accent and the ↵ sit on one control. */
 #new-describe-start .nf-key,
 #new-create .nf-key {
   border-color: rgba(255, 255, 255, 0.55);
@@ -1167,19 +1096,6 @@
    right after the sentence saying so. */
 .nf-fallback {
   margin-left: 6px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--accent);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-#new-describe-start:disabled {
-  opacity: .55;
-  cursor: not-allowed;
 }
 
 /* Page 1's plain-language explanation, under the box and above everything the
@@ -1216,22 +1132,11 @@
   opacity: .85;
 }
 
-/* The escape hatch. Quiet on purpose and pushed away from the two real actions
-   by its own margin: .modal-actions is justify-content:flex-end, so auto here
-   is what puts the whole gap between "not this" and the two that commit.
-   Deliberately NOT .linklike, which is accent-coloured AND underlined and made
-   the least important control on the page the loudest thing on it. */
+/* The escape hatch (btn-ghost), pushed away from the real action by its own
+   margin: .modal-actions is justify-content:flex-end, so auto here is what
+   puts the whole gap between "not this" and the one that commits. */
 .nf-quiet {
   margin-right: auto;
-  background: none !important;
-  border-color: transparent !important;
-  color: var(--muted) !important;
-  text-decoration: none;
-}
-
-.nf-quiet:hover {
-  color: var(--text) !important;
-  border-color: var(--border) !important;
 }
 
 /* The ↵ badge on "Review details first": what Enter does, shown instead of
@@ -1604,7 +1509,7 @@
   border-radius: var(--radius);
 }
 
-#new-form .rt-step button {
+#new-form .rt-step .rt-step-btn {
   border: none;
   background: none;
   color: var(--text);
@@ -1614,7 +1519,7 @@
   cursor: pointer;
 }
 
-#new-form .rt-step button:disabled {
+#new-form .rt-step .rt-step-btn:disabled {
   color: var(--muted);
   cursor: default;
 }
@@ -1680,7 +1585,7 @@
   min-width: 0;
 }
 
-.preset-name-row button {
+.preset-name-row button:where(:not(.btn)) {
   flex: none;
   border-radius: var(--radius);
   padding: var(--ctl-pad-sm);
@@ -1692,11 +1597,11 @@
   color: var(--text);
 }
 
-.preset-name-row button:hover:not(:disabled) {
+.preset-name-row button:where(:not(.btn)):hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-.preset-name-row button:disabled {
+.preset-name-row button:where(:not(.btn)):disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -1723,31 +1628,6 @@
   flex-direction: column;
   gap: 10px;
   color: var(--text);
-}
-
-.tpl-btn {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.tpl-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.tpl-btn:disabled {
-  opacity: .6;
-  cursor: default;
-}
-
-.tpl-del {
-  color: var(--red);
 }
 
 .tpl-intro {
@@ -1969,31 +1849,6 @@
   text-align: left;
 }
 
-.tpl-row-actions button {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-}
-
-.tpl-row-actions button:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.tpl-row-actions button.tpl-save {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.tpl-row-actions button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
 
 /* Narrow: each label stacks over its control, as New's Works in does. */
 @media (max-width: 520px) {
@@ -2019,10 +1874,6 @@
   font-size: 11.5px;
   margin-top: 3px;
   overflow-wrap: anywhere;
-}
-
-.tpl-run {
-  border-color: var(--accent);
 }
 
 /* A cron schedule: the expression field, and the server's reading of it
@@ -2305,13 +2156,6 @@
   font-size: 12px;
 }
 
-/* Templates: a Run now that can't run LOOKS it — dimmed, its accent dropped —
-   and the reason is a line on the card, not only a hover title. */
-.tpl-run:disabled {
-  border-color: var(--border);
-  opacity: .45;
-  cursor: not-allowed;
-}
 
 .tpl-needs {
   margin-top: 4px;
@@ -2462,12 +2306,6 @@
 #new-form #new-save-tpl {
   font-size: 12px;
   align-self: flex-start;
-}
-
-/* Start can't go (the folder isn't there): it says so, greyed. */
-#new-form #new-create:disabled {
-  opacity: .55;
-  cursor: not-allowed;
 }
 
 .nf-skip-perms {

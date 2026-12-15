@@ -43,7 +43,7 @@ const {
   reportedCount,
   sendPlan,
   threadBadge,
-  threadTabShown,
+  leadsTeamRun,
   toolName,
   workerRows,
   workerStatus,
@@ -63,7 +63,7 @@ const FAMILY: Instance[] = [
   row({ title: "web", activity: "idle" }),
 ];
 
-describe("familyOf / threadTabShown", () => {
+describe("familyOf / leadsTeamRun", () => {
   it("finds the live parent and the workers, in rail order", () => {
     const f = familyOf("api", FAMILY);
     expect(f.parent).toBe("");
@@ -76,15 +76,13 @@ describe("familyOf / threadTabShown", () => {
     expect(familyOf("w", rows)).toEqual({ parent: "", children: [] });
   });
 
-  it("shows the tab for a family, or when opened on purpose — never otherwise", () => {
-    const shown = (t: string, opened = false) => {
-      const f = familyOf(t, FAMILY);
-      return threadTabShown(!!f.parent || f.children.length > 0, opened);
-    };
-    expect(shown("api")).toBe(true);
-    expect(shown("api-upload")).toBe(true);
-    expect(shown("web")).toBe(false);
-    expect(shown("web", true)).toBe(true);
+  it("the Team run tab is only for a session that leads a team run — a family alone is not enough", () => {
+    // An orchestrator with workers and a worker: no tab (2026-12-15).
+    expect(leadsTeamRun(FAMILY.find((r) => r.title === "api"))).toBe(false);
+    expect(leadsTeamRun(FAMILY.find((r) => r.title === "api-upload"))).toBe(false);
+    expect(leadsTeamRun(row({ title: "w", run: { id: "r", name: "n", task: "t", role: "piece", grouping: "together" } }))).toBe(false);
+    expect(leadsTeamRun(row({ title: "l", run: { id: "r", name: "n", task: "t", role: "lead", grouping: "together" } }))).toBe(true);
+    expect(leadsTeamRun(null)).toBe(false);
   });
 });
 

@@ -249,8 +249,10 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     run: () => openBehaviors({ next: true }),
   });
   acts.push({
-    label: "Show the Behaviors board",
-    keywords: "verify behaviors board closed sessions other branches watched repositories",
+    // The board's name is Verify's (its head, the Overview ⋯); the retired
+    // word still finds it.
+    label: "Show the Verify board",
+    keywords: "verify behaviors board behaviors closed sessions other branches watched repositories",
     run: () => openBehaviors({ board: true }),
   });
   acts.push({

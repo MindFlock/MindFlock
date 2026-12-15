@@ -161,7 +161,7 @@ describe("page 1 — the sentence card, as in v0.7", () => {
     // turn. Not "More options": that is the form's own fold on page 2, and one
     // name for two things read as one (consolidation round, defect #4).
     const skipBtn = FOOTER.slice(skip, start);
-    expect(skipBtn).toContain('className="nf-quiet"');
+    expect(skipBtn).toContain('className="btn btn-ghost nf-quiet"');
     expect(skipBtn).toContain("onClick={setUpMyself}");
     expect(skipBtn).toMatch(/>\s*Set it up myself\s*<\/button>/);
     expect(skipBtn).not.toContain("More options");

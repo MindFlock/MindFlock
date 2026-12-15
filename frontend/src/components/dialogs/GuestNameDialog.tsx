@@ -79,7 +79,7 @@ export function GuestNameDialog() {
           </p>
         )}
         <div className="modal-actions">
-          <button type="submit" disabled={!next || busy}>
+          <button className="btn btn-primary" type="submit" disabled={!next || busy}>
             {busy ? "Joining…" : "Join"}
           </button>
         </div>

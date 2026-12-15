@@ -827,7 +827,7 @@ export function HistoryOverlay({
         ) : null}
         <button
           type="button"
-          className="hist-copy"
+          className="btn btn-secondary btn-sm hist-copy"
           title="Copy this pane's whole history to the clipboard"
           onClick={copyAll}
         >

@@ -84,7 +84,7 @@ export function ExtensionBar({ extId }: { extId: string }) {
           <button
             key={b.command}
             type="button"
-            className="ext-btn"
+            className="btn btn-secondary btn-sm ext-btn"
             title={b.title || undefined}
             onClick={() => runBarButton(ext.id, b.command)}
           >

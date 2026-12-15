@@ -42,7 +42,7 @@ export const TITLE_KEYED_STORAGE: Readonly<Record<string, string>> = {
   mf_familyopen: "list of parent titles whose workers are open on the rail (lib/familyFold)",
   mf_aliases: "{title: label} — the old renames: the renamed title's is dropped",
   cs_lasttab: "{title: tab} — a pane's last tab",
-  mf_thread_seen: "{title: ms} — when its Thread tab was last looked at",
+  mf_thread_seen: "{title: ms} — when its Team run tab was last looked at",
   mf_codemap_seen: "{title: s} — when its Map was last looked at (lib/codemapSeen)",
   mf_sky_layout: "{title: line layout} — the Overview (lib/skyLayout)",
   mf_sky_pos: "{title: {x, y}} — the Overview's older positions record",
