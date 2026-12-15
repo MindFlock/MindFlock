@@ -22,8 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   When they don't, it first shows only the open tab's name, then only icons,
   as before. While it is off, ⏩ reads **⏩ Goes as far as…** where there is
   room. In a simulated first-click test, 19 of 20 personas found it with the
-  words and 3 of 20 with the bare glyph. A 3×3 grid at 1440 px looks as
-  before.
+  words and 3 of 20 with the bare glyph. A tile alone across the screen gets
+  every word. A 3×3 grid, or two tiles across at 1440 px, looks as before:
+  the header's other buttons take the room.
 - **No toast for a question you can already see.** The toast for a question,
   a permission prompt or a crashed agent is skipped while that session's tile
   is on screen in the focused window. The tile's band and chip already show

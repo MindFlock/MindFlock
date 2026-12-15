@@ -2071,8 +2071,10 @@ that headline came from, as typed.
   for screen readers, the active tab still filled; ▶ Resume becomes ▶. The
   words come back only once there is room for them **plus 24px**
   (`fitDecision`'s hysteresis, at each step), so a header at the edge never
-  flickers. A 3×3 at 1440px keeps the pre-sweep look (the tab you're on
-  named, ⏩ a glyph); one or two tiles across get every word. With
+  flickers. A 3×3 or two tiles across at 1440px keep the pre-sweep look
+  (the tab you're on named, ⏩ a glyph: the header's other buttons —
+  ↺, Workers, Copy all, the memory number — take the room); a tile alone
+  across the screen, or two across at 1920px, gets every word. With
   the default set, two panes side by side at 1440px keep their words (heads
   ~573px; the switch is at ~466px, back at ~490px); a 2×2 at 1044×904 (heads
   ~375px) draws icons, and the same 2×2 with the sidebar hidden (heads
