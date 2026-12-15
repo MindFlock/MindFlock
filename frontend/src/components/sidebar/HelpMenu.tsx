@@ -5,6 +5,8 @@
  *                       docs with pointers at the real UI (lib/helpAsk)
  *   Send feedback…      the feedback box (lib/feedback.ts), unchanged
  *   Keyboard shortcuts  the shortcut sheet ("?" still opens it too)
+ *   Tours and how it works  Settings → General → Help: replay a tour, the
+ *                       one-picture How MindFlock works
  *   What's new          this release's notes (components/whatsNew)
  *
  * No Docs row: the app links to no documentation site, and a made-up URL is
@@ -30,6 +32,8 @@ import { useConfig } from "../../state/queries";
 import { openFeedback, useFeedbackDrafts } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
 import { openWhatsNew } from "../whatsNew/WhatsNew";
+import { openSettings } from "../../lib/openSettings";
+import { revealInSettings } from "../palette/settingsSearch";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { inShell } from "../../lib/shell";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
@@ -79,6 +83,17 @@ export function HelpMenu() {
       title: "Every keyboard shortcut" + (sheetKeys.length ? " (" + sheetKeys.join(" / ") + ")" : ""),
       aside: sheetKeys.length ? { text: sheetKeys[0] } : undefined,
       run: () => useUi.getState().openDialogFor("shortcuts"),
+    },
+    {
+      // The tours and the one-picture "How MindFlock works" lived only in
+      // Settings → General → Help; Help is where people look for them.
+      key: "tours",
+      label: "Tours and how it works",
+      title: "Replay a guided tour, or see how MindFlock works in one picture",
+      run: () => {
+        openSettings("general");
+        revealInSettings("#general-tours");
+      },
     },
     {
       key: "whats-new",
