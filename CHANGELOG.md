@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Session names read whole in the sidebar.** A row's ⋮ and ✕ no longer hold
+  hidden space: where a pointer can hover they float over the row's
+  bottom-right corner, on the row's own fill, when you hover, focus or select
+  the row. At the default sidebar width, names that read "billing-…",
+  "db-migrat…" or "invoice-cl…" now read in full. A worker's purpose has a
+  line of its own under the row (it read "Dra…"), and a worker waiting on you
+  no longer repeats its chip with a "? needs you · question" line. Touch
+  screens keep the buttons in the row, always drawn.
+- **Session tabs say their names when there is room.** A session's header
+  names every tab (*Agent · Terminal · Diff · Map · Route*) while they fit.
+  When they don't, it first shows only the open tab's name, then only icons,
+  as before. While it is off, ⏩ reads **⏩ Goes as far as…** where there is
+  room. In a simulated first-click test, 19 of 20 personas found it with the
+  words and 3 of 20 with the bare glyph. A 3×3 grid at 1440 px looks as
+  before.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added

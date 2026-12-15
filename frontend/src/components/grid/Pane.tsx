@@ -3,7 +3,7 @@
  * → Pane header) / ⋯ always last, the terminal hosts, Diff + Map + Queue
  * tabs, and the budget-lock overlay (Map is git-gated exactly like Diff). The
  * header draws words while they fit and icons once they don't (measured —
- * `fitDecision`); there is no Pause button — only ▶ Resume, on a paused
+ * `fitStep`); there is no Pause button — only ▶ Resume, on a paused
  * session. Terminals are adopted from lib/terminals' registry so they never
  * remount with the pane. */
 
@@ -78,10 +78,13 @@ import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
 import { newestReportTs, threadBadge, threadTabShown } from "../../lib/thread";
 import { effectiveActivity } from "../../lib/stage";
 import {
+  FIT_START,
   TITLE_ROOM_PX,
-  fitDecision,
+  fitForget,
+  fitLevelOf,
+  fitStep,
   headerItems,
-  type FitState,
+  type FitSteps,
   type PaneButtonId,
   type PaneTabId,
 } from "../../lib/paneHeader";
@@ -744,11 +747,12 @@ function PaneImpl({
   // is still the default; a customized one is left as chosen (headerItems).
   const calm = useCalm();
   const paneHeader = useUi((s) => s.paneHeader);
-  // Words while they fit, icons once they don't: measured on the header
-  // itself before paint (fitDecision), re-measured when it resizes and when
-  // what it holds changes (its data-fit-key).
+  // Words while they fit, icons once they don't, in three steps (every tab
+  // named · the tab you are on named · icons — lib/paneHeader fitStep):
+  // measured on the header itself before paint, re-measured when it resizes
+  // and when what it holds changes (its data-fit-key).
   const headRef = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<FitState>({ icons: false, textNeed: null });
+  const [fit, setFit] = useState<FitSteps>(FIT_START);
   const fitRef = useRef(fit);
   fitRef.current = fit;
   const fitKey = useRef("");
@@ -757,14 +761,15 @@ function PaneImpl({
     if (!el) return;
     let cur = fitRef.current;
     // A render still on its way: the DOM isn't the state being judged yet.
-    if (el.classList.contains("head-icons") !== cur.icons) return;
+    if (drawnFitLevel(el) !== fitLevelOf(cur)) return;
     const key = el.dataset.fitKey || "";
     if (key !== fitKey.current) {
       fitKey.current = key;
-      cur = { ...cur, textNeed: null };
+      cur = fitForget(cur);
     }
-    const next = fitDecision(cur, el.clientWidth, headNeed(el));
-    if (next.icons !== fitRef.current.icons || next.textNeed !== fitRef.current.textNeed) {
+    const next = fitStep(cur, el.clientWidth, headNeed(el));
+    const was = fitRef.current;
+    if (next.some((x, i) => x.icons !== was[i].icons || x.textNeed !== was[i].textNeed)) {
       fitRef.current = next;
       setFit(next);
     }
@@ -789,7 +794,8 @@ function PaneImpl({
     ro.observe(el);
     return () => ro.disconnect();
   }, [missing, loading, measureFit]);
-  const icons = fit.icons;
+  const fitLevel = fitLevelOf(fit);
+  const icons = fitLevel === 3;
   // An agent that isn't installed (the terminal says `claude: not found`) or
   // isn't signed in (it sits at its first-run questions): the pane says what
   // that means and where the fix is.
@@ -1255,9 +1261,18 @@ function PaneImpl({
           useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
         }}
       >
-        {/* Off is just the glyph: a word there read as a second
-            next step. The aria-label still says "Goes as far as: Agent only". */}
-        {ft.lane === "leave" && !ft.halted ? "⏩" : ft.label}
+        {/* Off: the glyph and what it is, "⏩ Goes as far as…", while the
+            header has room; just the glyph once it is icons. The bare glyph
+            was found by 3 of 20 simulated people asked to make a session
+            commit and push by itself, the words by 19 (workspace sweep,
+            2026-12-14). The aria-label says "Goes as far as: Agent only". */}
+        {ft.lane === "leave" && !ft.halted ? (
+          <>
+            ⏩<span className="ft-word"> Goes as far as…</span>
+          </>
+        ) : (
+          ft.label
+        )}
         {ft.askFirst && (
           <span className="ft-ask" aria-hidden="true">
             ?
@@ -1376,7 +1391,7 @@ function PaneImpl({
     >
       <div
         ref={headRef}
-        className={"pane-head pane-head-fit" + (icons ? " head-icons" : "")}
+        className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}
         data-fit-key={fitKeyNow}
         {...headDrag}
       >
@@ -1775,6 +1790,16 @@ function PaneImpl({
  * to itself (useUi field selectors, usePaneFamily, its tab queries). */
 export const Pane = memo(PaneImpl);
 
+/** Each fit step's class on the header (lib/paneHeader fitStep): every tab
+ * named · the tab you're on and ⏩ named · ⏩ as its glyph · icons only. */
+const FIT_CLASS = [" head-words", "", " head-tight", " head-icons"] as const;
+
+/** The step a header is drawn at now, read off its class. */
+function drawnFitLevel(head: { classList: { contains(c: string): boolean } }): number {
+  const i = FIT_CLASS.findIndex((c, k) => k !== 1 && head.classList.contains(c.trim()));
+  return i < 0 ? 1 : i;
+}
+
 /** What decides whether the header needs measuring again: its data-fit-key,
  * whether it is drawn as icons, how many children it has and its text. Cheap
  * to read (no layout); equal signatures mean the last measurement holds. */
@@ -1786,7 +1811,13 @@ export function headMeasureSig(head: {
 }): string {
   return [
     head.dataset.fitKey || "",
-    head.classList.contains("head-icons") ? "i" : "w",
+    head.classList.contains("head-icons")
+      ? "i"
+      : head.classList.contains("head-words")
+        ? "W"
+        : head.classList.contains("head-tight")
+          ? "t"
+          : "w",
     head.childElementCount,
     head.textContent || "",
   ].join("\u0001");
@@ -1797,7 +1828,7 @@ export function headMeasureSig(head: {
  * shorter): every in-flow child's box and margins, the gaps between them and
  * the header's padding. The spacer is free room, so it counts as nothing but
  * its gaps; children that aren't drawn (display: none) count as nothing at
- * all. Read before paint by the words↔icons fit (fitDecision). */
+ * all. Read before paint by the words↔icons fit (fitStep). */
 function headNeed(head: HTMLElement): number {
   const cs = getComputedStyle(head);
   const px = (v: string) => parseFloat(v) || 0;

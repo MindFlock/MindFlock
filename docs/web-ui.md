@@ -2043,22 +2043,36 @@ that headline came from, as typed.
   filled, while the agent is working, asking a question or at its usage limit,
   and while it offers **Commit…** with nothing uncommitted. It turns accent
   once the agent is idle with changes to commit.
-- **⏩ alone while Off.** The Fast-track button shows just the glyph while it
-  is Off (its screen-reader name still says *Fast-track: off*) and
-  names the target once one is set.
+- **⏩ says what it is while Off.** Off, the button reads **⏩ Goes as far
+  as…** while the header has room and just the glyph once it is short of it
+  (its screen-reader name is *Goes as far as: Agent only*); once a target is
+  set it names it (*⏩ Push*). In the usability lab's first-click test
+  (simulated personas, 2026-12-14) 3 of 20 found the bare glyph when asked to
+  make a session commit and push by itself (14 went to Settings); 19 of 20
+  found it with the words.
 - **− hides, ✕ closes.** The session pane's last button is **−** (*Hide window —
   the session keeps running*); ✕ is kept for closing a session (the rail row's
   ✕) and closing a non-session window.
-- **Words while they fit, icons once they don't.** The header measures
+- **Words while they fit, icons once they don't — in four steps.** Roomiest
+  first: **every tab named** (`.head-words`: *Agent · Terminal · Diff · Map ·
+  Route*) and ⏩ Off as *⏩ Goes as far as…*; then **the tab you are on named**,
+  the others icons, ⏩ still in words; then the same with **⏩ as its glyph**
+  (`.head-tight`, the look before the sweep); then **icons only**
+  (`.head-icons`). In the first-click test non-programmers found Diff 6/9
+  with only the active tab named and 9/9 with every tab named (2/9 in a
+  3×3 tile of icons). The header measures
   itself (`headNeed` in `grid/Pane.tsx`: every item at its drawn width, the
   name at a reserved 110px — or its own width when shorter — plus gaps and
   padding) before paint, on every resize (a ResizeObserver) and whenever what
-  it holds changes. When the words would overflow, the tabs become icons — a
+  it holds changes, and steps down one step per overflow (`fitStep` in
+  `lib/paneHeader.ts`, one `fitDecision` per step). At the last step the tabs become icons — a
   sparkle, `>_`, `±`, a folded map, a list, two bubbles — and **History**
   its glyph (**Copy all** is a glyph at every width), each with a tooltip naming it and its word kept
   for screen readers, the active tab still filled; ▶ Resume becomes ▶. The
   words come back only once there is room for them **plus 24px**
-  (`fitDecision`'s hysteresis), so a header at the edge never flickers. With
+  (`fitDecision`'s hysteresis, at each step), so a header at the edge never
+  flickers. A 3×3 at 1440px keeps the pre-sweep look (the tab you're on
+  named, ⏩ a glyph); one or two tiles across get every word. With
   the default set, two panes side by side at 1440px keep their words (heads
   ~573px; the switch is at ~466px, back at ~490px); a 2×2 at 1044×904 (heads
   ~375px) draws icons, and the same 2×2 with the sidebar hidden (heads
@@ -2185,12 +2199,16 @@ A session has **one menu**, opened from its sidebar row or the pane header's
 **⋯** — one model (`lib/sessionMenu.ts`) drawn by one component
 (`sidebar/SessionMenu.tsx`). On the row:
 
-- **⋮** at the row's right end, beside the **✕**. It is drawn on hover, on
-  keyboard focus anywhere in the row, on the selected row and while its menu
-  is open, and always on a touch screen (no hover); otherwise it is invisible
-  but keeps its 16px slot, so no title reflows when it appears. A window row
-  holds the same empty slot, so its chip lines up. Pending (force-started)
-  rows have no menu.
+- **⋮** at the row's bottom-right corner, beside the **✕**. It is drawn on
+  hover, on keyboard focus anywhere in the row, on the selected row and while
+  its menu is open, and always on a touch screen (no hover). Where a pointer
+  can hover, the ⋮ and ✕ float over the corner on the row's own fill (the end
+  of the purpose line), so they cost the name no width and nothing reflows
+  when they appear; hidden, they don't catch the pointer. Before the
+  workspace sweep (2026-12) they held invisible slots that took ~45px from
+  every row and cut names to "billing-…" at the rail's default width. On a
+  touch screen they stay in the row. Pending (force-started) rows have no
+  menu.
 - **Right-click** anywhere on the row opens the same menu at the pointer — except
   in the inline rename box and on links, which keep the browser's own menu.
 - **Shift+F10** or the **Menu** key, with focus on anything in the row (its ⋮,
@@ -2540,7 +2558,13 @@ What it looks like in the app:
   (green), **✗ blocked** / **✗ failed** (red), **? needs you · question**
   (gold), **working · 6m**, **waiting · after w1** (MindFlock holds its task
   until its turn), or **idle — no report**. A worker that is not
-  directly under its family names it: **`↳ api · ✓ reported`**.
+  directly under its family names it: **`↳ api · ✓ reported`**. A worker
+  drawn under its family that waits on you shows no **? needs you ·
+  question** line: its chip and the answer strip right under it say so
+  (the words stay in the name's tooltip). A worker's purpose has a line of
+  its own under the whole row, like a top-level row's, one nest step (14px)
+  further in — beside its chip it read "Dra…" at the default rail width
+  (workspace sweep, 2026-12).
 - **The orchestrator's roll-up**, most urgent first: **1 needs you ·
   3 workers**, **2 of 3 reported**, **all 3 reported**, **3 working**. Hover
   it for every worker's status; click it (or Tab to it and press Enter) to

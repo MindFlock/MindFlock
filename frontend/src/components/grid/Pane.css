@@ -1158,6 +1158,30 @@
   margin-left: 3px;
 }
 
+/* The roomiest step (lib/paneHeader fitStep, workspace sweep 2026-12-14):
+   every tab says its word beside its icon — "Agent · Terminal · Diff · Map"
+   — while the whole row fits; the step below names only the tab you are
+   on. Simulated non-programmers found Diff 9/9 named, 6/9 as an icon. */
+.pane-head.head-words .tabs button:not(.active) .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-words .tabs button {
+  padding: 4px 8px 4px 6px;
+}
+
+/* ⏩ off says what it is ("⏩ Goes as far as…") until the header is short
+   of room: then the glyph alone (.head-tight), before the tabs lose the
+   active tab's word (.head-icons). */
+.pane-head.head-tight .nextstep-fast .ft-word,
+.pane-head.head-icons .nextstep-fast .ft-word {
+  display: none;
+}
+
 /* History: a word in a roomy header, the glyph in a tight one (the
    aria-label names it either way). Copy all is ALWAYS its clipboard glyph —
    the owner preferred the icon to the words. */

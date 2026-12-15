@@ -28518,6 +28518,31 @@ function fitDecision(cur, avail, need, hyst = FIT_HYSTERESIS_PX) {
 		textNeed: cur.textNeed
 	};
 }
+var FIT_START = Array.from({ length: 3 }, () => ({
+	icons: false,
+	textNeed: null
+}));
+function fitLevelOf(s) {
+	const i = s.findIndex((x) => !x.icons);
+	return i < 0 ? s.length : i;
+}
+function fitForget(s) {
+	return s.map((x) => ({
+		...x,
+		textNeed: null
+	}));
+}
+function fitStep(s, avail, need, hyst = FIT_HYSTERESIS_PX) {
+	if (avail <= 0) return s;
+	const level = fitLevelOf(s);
+	const next = s.slice();
+	if (level > 0) {
+		next[level - 1] = fitDecision(s[level - 1], avail, need, hyst);
+		if (!next[level - 1].icons) return next;
+	}
+	if (level < s.length) next[level] = fitDecision(s[level], avail, need, hyst);
+	return next;
+}
 //#endregion
 //#region src/lib/railSort.ts
 var RAIL_SORT_LABEL = {
@@ -76917,6 +76942,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		parentName: nameOf(inst.parent),
 		act: activity
 	}) : null;
+	const wlineShown = !!wline && !(nested && wline.state === "ask");
 	const isLead = inst.run?.role === "lead" && !pending;
 	const lchip = isLead ? leadChip(leadRun) : null;
 	const lline = isLead ? leadLine(leadRun) : null;
@@ -76981,10 +77007,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const orphan = orphanLine(inst);
 	const closing = closingLine(inst);
 	const taskLine = !!task;
-	const wideTask = taskLine && !editing && nest.depth === 0;
+	const wideTask = taskLine && !editing;
 	const wideRoll = !!roll && !editing && nest.depth === 0;
 	const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
-	const subline = editing ? !!renameTaken : !!(ship || wline || roll && !wideRoll || lline || lineageLine || closing || taskLine && !wideTask || !!noAgent || !!waitText || !!failText);
+	const subline = editing ? !!renameTaken : !!(ship || wlineShown || roll && !wideRoll || lline || lineageLine || closing || taskLine && !wideTask || !!noAgent || !!waitText || !!failText);
 	useNow(wline?.state === "working" || ship?.state === "working" ? 3e4 : false);
 	useNow(wait ? 3e4 : false);
 	useNow(backgroundJobs(inst).some((j) => expectOf(j)) ? 6e4 : false);
@@ -77314,7 +77340,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 									})]
 								})]
 							}),
-							!editing && !ship && !lline && wline && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							!editing && !ship && !lline && wline && wlineShown && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage " + wline.cls,
 								title: wline.title,
 								children: wline.text
@@ -77673,7 +77699,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 					wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, {
 						inst,
 						wide: true,
-						indent: dotShown ? 30 : 16
+						indent: dotShown ? 30 + NEST_STEP * nest.depth : 16
 					})
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -123494,10 +123520,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const calm = useCalm();
 	const paneHeader = useUi((s) => s.paneHeader);
 	const headRef = (0, import_react.useRef)(null);
-	const [fit, setFit] = (0, import_react.useState)({
-		icons: false,
-		textNeed: null
-	});
+	const [fit, setFit] = (0, import_react.useState)(FIT_START);
 	const fitRef = (0, import_react.useRef)(fit);
 	fitRef.current = fit;
 	const fitKey = (0, import_react.useRef)("");
@@ -123505,17 +123528,15 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		const el = headRef.current;
 		if (!el) return;
 		let cur = fitRef.current;
-		if (el.classList.contains("head-icons") !== cur.icons) return;
+		if (drawnFitLevel(el) !== fitLevelOf(cur)) return;
 		const key = el.dataset.fitKey || "";
 		if (key !== fitKey.current) {
 			fitKey.current = key;
-			cur = {
-				...cur,
-				textNeed: null
-			};
+			cur = fitForget(cur);
 		}
-		const next = fitDecision(cur, el.clientWidth, headNeed(el));
-		if (next.icons !== fitRef.current.icons || next.textNeed !== fitRef.current.textNeed) {
+		const next = fitStep(cur, el.clientWidth, headNeed(el));
+		const was = fitRef.current;
+		if (next.some((x, i) => x.icons !== was[i].icons || x.textNeed !== was[i].textNeed)) {
 			fitRef.current = next;
 			setFit(next);
 		}
@@ -123540,7 +123561,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		loading,
 		measureFit
 	]);
-	const icons = fit.icons;
+	const fitLevel = fitLevelOf(fit);
+	const icons = fitLevel === 3;
 	const { data: setupStatus } = useSetup();
 	const noAgent = agentBlocked(inst, setupStatus?.logins);
 	if (missing) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -123916,7 +123938,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				ev.stopPropagation();
 				useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
 			},
-			children: [ft.lane === "leave" && !ft.halted ? "⏩" : ft.label, ft.askFirst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			children: [ft.lane === "leave" && !ft.halted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["⏩", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ft-word",
+				children: " Goes as far as…"
+			})] }) : ft.label, ft.askFirst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ft-ask",
 				"aria-hidden": "true",
 				children: "?"
@@ -124011,7 +124036,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				ref: headRef,
-				className: "pane-head pane-head-fit" + (icons ? " head-icons" : ""),
+				className: "pane-head pane-head-fit" + FIT_CLASS[fitLevel],
 				"data-fit-key": fitKeyNow,
 				...headDrag,
 				children: [
@@ -124364,10 +124389,20 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	});
 }
 var Pane = (0, import_react.memo)(PaneImpl);
+var FIT_CLASS = [
+	" head-words",
+	"",
+	" head-tight",
+	" head-icons"
+];
+function drawnFitLevel(head) {
+	const i = FIT_CLASS.findIndex((c, k) => k !== 1 && head.classList.contains(c.trim()));
+	return i < 0 ? 1 : i;
+}
 function headMeasureSig(head) {
 	return [
 		head.dataset.fitKey || "",
-		head.classList.contains("head-icons") ? "i" : "w",
+		head.classList.contains("head-icons") ? "i" : head.classList.contains("head-words") ? "W" : head.classList.contains("head-tight") ? "t" : "w",
 		head.childElementCount,
 		head.textContent || ""
 	].join("");
