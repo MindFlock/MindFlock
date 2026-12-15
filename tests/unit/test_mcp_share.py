@@ -277,6 +277,14 @@ def test_bridge_lifecycle(tmp_path):
             oct(os.stat(os.path.join(state, "bridge.json")).st_mode & 0o777) == "0o600"
         )
         assert mcp_share.bridge_status()["running"]
+        # MindFlock holds a control token the agents' run files never carry;
+        # with it (and only it) the bridge restarts a server on request.
+        ep = mcp_share._read_json(os.path.join(state, "endpoint.json"))
+        assert ep["control"] and ep["control"] != ep["token"]
+        entry = json.dumps(mcp_share.endpoint_entry(first, "ctx", client="mindflock_t"))
+        assert ep["control"] not in entry and ep["token"] in entry
+        assert "control" in mcp_share.bridge_health()["features"]
+        assert mcp_share.restart_server("nothing-runs")["status"] == 404  # authorized
         # Stops promptly: the bridge is this process's child, so it must be
         # reaped while waiting — a zombie still answers kill(pid, 0), which
         # ran the full timeout and then (on macOS) failed the SIGKILL.
@@ -348,3 +356,14 @@ def test_settings_route_lists_servers_and_shared_state(monkeypatch):
     )
     assert r.status_code == 200
     assert S.load_settings().general.mcp_shared_servers == ["gitnexus"]
+
+
+def test_an_endpoint_from_before_the_control_token_gains_one(tmp_path):
+    d = str(tmp_path)
+    mcp_share._write_private(
+        os.path.join(d, "endpoint.json"), {"port": 41234, "token": "agents-token"}
+    )
+    ep = mcp_share._endpoint(d)
+    assert (ep["port"], ep["token"]) == (41234, "agents-token")  # unchanged URL
+    assert ep["control"] and ep["control"] != "agents-token"
+    assert mcp_share._endpoint(d)["control"] == ep["control"]  # kept, not rerolled

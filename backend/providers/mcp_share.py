@@ -240,13 +240,22 @@ def _write_private(path: str, data: dict) -> None:
 
 
 def _endpoint(d: str) -> dict:
-    """``{port, token}`` every run file names — created once, then reused so a
-    restarted bridge answers at the same URL with the same token."""
+    """``{port, token, control}``: the port and bearer token every run file
+    names — created once, then reused so a restarted bridge answers at the
+    same URL with the same token — and the CONTROL token only MindFlock
+    itself holds (the bridge's ``/restart``; never in an agent's config)."""
     path = os.path.join(d, _ENDPOINT_FILE)
     ep = _read_json(path)
     if isinstance(ep.get("port"), int) and ep.get("token"):
+        if not ep.get("control"):  # an endpoint from before the control token
+            ep = dict(ep, control=secrets.token_urlsafe(32))
+            _write_private(path, ep)
         return ep
-    ep = {"port": _free_port(), "token": secrets.token_urlsafe(32)}
+    ep = {
+        "port": _free_port(),
+        "token": secrets.token_urlsafe(32),
+        "control": secrets.token_urlsafe(32),
+    }
     _write_private(path, ep)
     return ep
 
@@ -355,6 +364,7 @@ def _start(d: str) -> Optional[dict]:
     env = dict(os.environ)
     env["PYTHONPATH"] = mcp_attach.mcp_pythonpath()
     env["MINDFLOCK_MCP_BRIDGE_TOKEN"] = str(ep["token"])
+    env["MINDFLOCK_MCP_BRIDGE_CONTROL"] = str(ep.get("control") or "")
     for var in ("PORT", "MINDFLOCK_AUTH_TOKEN"):  # nothing of the server's own
         env.pop(var, None)
     try:
@@ -489,20 +499,24 @@ def bridge_health() -> Optional[dict]:
 
 def restart_server(name: str, if_idle: bool = False) -> dict:
     """Ask the bridge to restart the shared server ``name``
-    (``POST /restart/<name>``): ``{"ok": bool, "status": http status,
+    (``POST /restart/<name>``, with the control token from ``endpoint.json``): ``{"ok": bool, "status": http status,
     "restarted": [pid…], "busy": [pid…], "error"}``. ``status`` 409: a call
     is in flight and ``if_idle`` held back; 404: not running, or a bridge
     too old to know the route (it has no ``restart`` in ``features``).
     Never raises."""
     try:
-        info = _read_json(os.path.join(state_dir(), "bridge.json"))
-        port, token = info.get("port"), info.get("token")
-        if not (_pid_alive(info.get("pid")) and isinstance(port, int) and token):
+        d = state_dir()
+        info = _read_json(os.path.join(d, "bridge.json"))
+        port = info.get("port")
+        control = _read_json(os.path.join(d, _ENDPOINT_FILE)).get("control")
+        if not (_pid_alive(info.get("pid")) and isinstance(port, int)):
             return {
                 "ok": False,
                 "status": 0,
                 "error": "the shared-server bridge is not running",
             }
+        if not control:
+            return {"ok": False, "status": 0, "error": "no control token"}
         url = "http://127.0.0.1:%d/restart/%s%s" % (
             port,
             urllib.request.quote(name, safe=""),
@@ -512,7 +526,7 @@ def restart_server(name: str, if_idle: bool = False) -> dict:
             url,
             data=b"",
             method="POST",
-            headers={"Authorization": "Bearer " + str(token)},
+            headers={"Authorization": "Bearer " + str(control)},
         )
         try:
             with _DIRECT.open(req, timeout=15) as resp:  # noqa: S310 — loopback
