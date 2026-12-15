@@ -37,9 +37,9 @@ GB = 1024
 def _fresh(monkeypatch):
     sw._reset_for_tests()
     monkeypatch.setattr(sw, "_announce", lambda event: None)
-    with sw._store() as d:  # a machine where the watch has run before
+    with sw._store() as d:  # a machine where aws was once seen small
         d.clear()
-        d["adopted"] = 1.0
+        d["servers"] = {"shared:aws": {"seen_under": True}}
     yield
     sw._reset_for_tests()
 
@@ -115,11 +115,16 @@ def _health(busy=False, calls=(), features=FEATURES, **up):
 
 
 class Reader:
-    """A fake ``/proc``: swap and PSS per pid (kB), the scope a pid is in."""
+    """A fake ``/proc``: swap and PSS per pid (kB), the scope a pid is in,
+    CPU ticks per pid (none: CPU can't be read)."""
 
-    def __init__(self, swap=None, pss=None, scope=None):
+    def __init__(self, swap=None, pss=None, scope=None, cpu=None):
         self.swap, self.pss, self.scopes = swap or {}, pss or {}, scope or {}
+        self.cpu = cpu
         self.pss_reads = []
+
+    def cpu_ticks(self, pid):
+        return None if self.cpu is None else int(self.cpu.get(pid, 0))
 
     def swap_kb(self, pid):
         return int(self.swap.get(pid, 0))
@@ -268,12 +273,17 @@ def test_swap_counts_so_a_squeezed_runaway_is_still_seen():
     assert restarts == [("aws", True)]
 
 
-def test_in_its_scope_a_server_is_judged_on_the_scopes_own_count():
-    scope = {"unit": "mindflock-helper-aws-201.scope", "mb": 3000.0, "high_events": 4}
+def test_a_scopes_anonymous_memory_counts_and_its_slowing_is_said():
+    scope = {
+        "unit": "mindflock-helper-aws-201.scope",
+        "anon_mb": 3000.0,
+        "high_events": 4,
+    }
     r = Reader(scope={201: scope})
     st = _tick(_table(), _health(busy=True), reader=r)
     aws = _by_id(st)["shared:aws"]
     assert aws["mb"] == 3000 and aws["scope"] == scope["unit"] and not aws["throttled"]
+    assert aws["scope_mb"] == 3000
     # The ceiling is being hit (memory.events high rising): said, and asked.
     r.scopes[201] = dict(scope, high_events=9)
     st = _tick(_table(), _health(busy=True), reader=r, now=1060.0)
@@ -369,16 +379,24 @@ def test_a_bridge_that_says_busy_after_all_turns_the_restart_into_an_ask():
     assert ask["id"] == "shared:aws" and "a call is running" in ask["reason"]
 
 
-def test_a_bridge_too_old_to_restart_is_never_asked_to():
+def test_a_bridge_too_old_to_restart_says_nothing_and_spends_nothing():
+    # The old bridge survives an upgrade (ensure_bridge keeps a live one):
+    # nothing to offer, so nothing is said, and nothing about the server is
+    # learned until a bridge that can restart runs. Then it is FIRST seen.
+    with sw._store() as d:
+        d.clear()
     restarts = []
     old = ("restart", "abandoned", "client")  # no control token: not on our word
     st = _tick(_table(shared_mb=16_600), _health(features=old), restarts=restarts)
+    assert restarts == [] and st["asks"] == []
+    aws = _by_id(st)["shared:aws"]
+    assert aws["restartable"] is False and aws["state"] == "over"  # still shown
+    assert sw.load_store().get("servers", {}).get("shared:aws") is None
+    # The new bridge: first seen over its allowance, so asked, not restarted.
+    st = _tick(_table(shared_mb=16_600), _health(), restarts=restarts, now=1060.0)
     assert restarts == []
-    assert _by_id(st)["shared:aws"]["restartable"] is False
     [ask] = st["asks"]
-    assert ask["actions"] == ["leave_helper"]
-    assert "a call is running" not in ask["reason"]  # it is idle
-    assert "started by an older MindFlock" in ask["reason"]
+    assert ask["actions"] == ["allow_helper", "keep_helper", "budget_helper"]
 
 
 def test_never_in_a_servers_first_minutes():
@@ -440,6 +458,8 @@ def test_the_first_run_on_a_machine_restarts_nothing_and_asks_once():
 
 
 def test_the_wait_between_restarts_doubles():
+    with sw._store() as d:  # "Keep restarting it": no settling, only waiting
+        d["servers"]["shared:aws"]["decision"] = "keep"
     restarts = []
     t = 1000.0
     _tick(_table(shared_mb=3000), _health(), restarts=restarts, now=t)
@@ -819,6 +839,7 @@ def live(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(mcp_share, "state_dir", lambda: str(state))
     monkeypatch.setattr(sw, "STARTUP_GRACE_S", 0.0)  # the balloon is seconds old
+    monkeypatch.setattr(sw, "QUIET_SAMPLES", 1)  # one quiet look is enough here
     yield type("Live", (), {"hub": hub, "port": port})
     srv.shutdown()
     hub.shutdown()
@@ -893,20 +914,28 @@ def test_a_ballooning_shared_server_with_nothing_running_is_flagged_and_restarte
     said = []
     monkeypatch.setattr(sw, "_announce", said.append)
     sid = _open(live.port)
-    pid = _balloon(live.port, sid, 2, 120)
-    st = _live_tick()
+    pid = _balloon(live.port, sid, 2, 1)
+    _live_tick()  # seen small: from now on, past its allowance is a runaway
+    assert _balloon(live.port, sid, 3, 120) == pid
+    for _ in range(8):  # restarted once its CPU reads quiet (it just worked)
+        st = _live_tick()
+        if said:
+            break
+        time.sleep(0.5)
     comp = {c["id"]: c for c in st["components"]}["shared:balloon"]
     assert comp["pid"] == pid and comp["rss_mb"] >= 100 and comp["mb"] >= 100
     assert said and said[0]["action"] == "restarted" and said[0]["auto"] is True
     assert "Restarted the balloon shared server" in said[0]["detail"]
     # The bridge stopped it; the session's next call starts a fresh, small one.
     assert not [u for u in live.hub.status()["upstreams"] if u["running"]]
-    assert _balloon(live.port, sid, 3, 1) != pid
+    assert _balloon(live.port, sid, 4, 1) != pid
 
 
 def test_a_ballooning_shared_server_mid_call_is_left_running_and_asked_about(live):
     sid = _open(live.port)
-    pid = _balloon(live.port, sid, 2, 120)
+    pid = _balloon(live.port, sid, 2, 1)
+    _live_tick()  # seen small first
+    assert _balloon(live.port, sid, 5, 120) == pid
     t = threading.Thread(target=_balloon, args=(live.port, sid, 3, 1, 4.0), daemon=True)
     t.start()
     end = time.time() + 5
@@ -920,6 +949,363 @@ def test_a_ballooning_shared_server_mid_call_is_left_running_and_asked_about(liv
     assert "mindflock_lab's balloon has been running" in ask["reason"]
     assert [u["pid"] for u in live.hub.status()["upstreams"] if u["running"]] == [pid]
     t.join(10)
+
+
+# --------------------------------------------------------------------------- #
+# the second review
+# --------------------------------------------------------------------------- #
+def test_the_lease_never_signals_a_process_on_windows(monkeypatch):
+    # os.kill(pid, 0) TERMINATES the process on Windows: the lease asks the
+    # house helper whether the other server is alive.
+    from backend import osflags
+
+    monkeypatch.setattr(osflags, "IS_WINDOWS", True)
+    monkeypatch.setattr(osflags, "_win_pid_alive", lambda pid: True)
+    sent = []
+    monkeypatch.setattr(os, "kill", lambda *a: sent.append(a))
+    data = {"lease": {"pid": 424242, "until": 2000.0}}
+    assert sw._take_lease(data, 1000.0) is False  # the other server acts
+    assert sent == []
+
+
+def _fake_proc_and_cgroup(tmp_path, *, anon_mb, current_mb, file_mb=0):
+    proc, cg = tmp_path / "proc", tmp_path / "cg"
+    unit = "mindflock-helper-aws-201.scope"
+    rel = "/user.slice/app.slice/app-mindflock_helpers.slice/" + unit
+    (proc / "201").mkdir(parents=True)
+    (proc / "201" / "cgroup").write_text("0::%s\n" % rel)
+    d = cg / rel.lstrip("/")
+    d.mkdir(parents=True)
+    mb = 1024 * 1024
+    (d / "memory.current").write_text("%d\n" % (current_mb * mb))
+    (d / "memory.swap.current").write_text("0\n")
+    (d / "memory.events").write_text("low 0\nhigh 0\nmax 0\noom 0\n")
+    (d / "memory.stat").write_text(
+        "anon %d\nfile %d\nkernel 0\n" % (anon_mb * mb, file_mb * mb)
+    )
+    return sw._ProcReader(str(proc), cgroup_root=str(cg))
+
+
+def test_a_server_moved_into_its_scope_at_16_gb_is_still_judged_at_16_gb(tmp_path):
+    # cgroup v2 leaves the charges a process ran up before it was moved in
+    # behind: the scope reads ~100 MB. The process's own reading is the floor.
+    r = _fake_proc_and_cgroup(tmp_path, anon_mb=100, current_mb=100)
+    restarts = []
+    st = _tick(_table(shared_mb=16_600), _health(), restarts=restarts, reader=r)
+    aws = _by_id(st)["shared:aws"]
+    assert aws["scope_mb"] == 100 and aws["mb"] >= 16_600 and aws["state"] == "over"
+    assert restarts == [("aws", True)]
+
+
+def test_page_cache_in_a_scope_is_not_memory_the_server_holds(tmp_path):
+    # An index server: 300 MB of its own, 1.2 GB of files it read in cache.
+    r = _fake_proc_and_cgroup(tmp_path, anon_mb=300, current_mb=1500, file_mb=1200)
+    restarts = []
+    st = _tick(_table(shared_mb=250), _health(), restarts=restarts, reader=r)
+    aws = _by_id(st)["shared:aws"]
+    assert aws["mb"] == 300 and aws["state"] == "ok"
+    assert restarts == []
+
+
+def test_a_lazily_started_server_first_seen_over_is_asked_about_never_restarted():
+    # aws was seen small; gitnexus starts later, already big: its size, asked.
+    restarts = []
+    extra = [P(210, 200, 20, ["npx", "gitnexus"]), P(211, 210, 1400, ["node"])]
+    up = {
+        "name": "gitnexus",
+        "pid": 210,
+        "running": True,
+        "busy": False,
+        "in_flight": 0,
+        "abandoned": 0,
+        "calls": [],
+        "sessions": 1,
+    }
+    _tick(_table(), _health(), restarts=restarts)  # the watch has run a while
+    health = _health()
+    health["upstreams"].append(up)
+    st = _tick(_table(extra=extra), health, restarts=restarts, now=1060.0)
+    assert restarts == []
+    [ask] = st["asks"]
+    assert ask["id"] == "shared:gitnexus"
+    assert ask["actions"] == ["allow_helper", "keep_helper", "budget_helper"]
+    assert "settles at about 1.4 GB, above its 1.0 GB allowance" in ask["reason"]
+    # Still waiting for the answer a day on: never restarted by itself.
+    st = _tick(_table(extra=extra), health, restarts=restarts, now=1000.0 + 86400)
+    assert restarts == [] and [a["id"] for a in st["asks"]] == ["shared:gitnexus"]
+
+
+def test_a_grow_back_counts_however_long_it_took():
+    # A big server that refills slowly (5 h) still settles after two.
+    restarts = []
+    t = 1000.0
+    _tick(_table(shared_mb=1300), _health(), restarts=restarts, now=t)
+    t += 5 * 3600
+    _tick(_table(shared_mb=1300), _health(), restarts=restarts, now=t)  # #1
+    assert len(restarts) == 2
+    t += 5 * 3600
+    st = _tick(_table(shared_mb=1300), _health(), restarts=restarts, now=t)  # #2
+    assert len(restarts) == 2
+    assert st["asks"][0]["actions"] == ["allow_helper", "keep_helper", "budget_helper"]
+
+
+def test_automatic_restarts_are_capped_per_day_then_asked():
+    with sw._store() as d:  # "Keep restarting it": only the daily cap stops it
+        d["servers"]["shared:aws"]["decision"] = "keep"
+    restarts = []
+    t = 1000.0
+    for n in range(1, sw.AUTO_MAX_PER_DAY + 1):
+        st = _tick(_table(shared_mb=3000), _health(), restarts=restarts, now=t)
+        assert len(restarts) == n
+        t += sw._cooldown(n) + 1
+    st = _tick(_table(shared_mb=3000), _health(), restarts=restarts, now=t)
+    assert len(restarts) == sw.AUTO_MAX_PER_DAY
+    [ask] = st["asks"]
+    assert ask["actions"] == ["allow_helper", "keep_helper", "budget_helper"]
+
+
+def test_switched_off_by_the_environment_the_ceilings_are_lifted_at_boot(
+    monkeypatch,
+):
+    monkeypatch.setenv("MINDFLOCK_SELF_WATCH", "0")
+    ran = []
+    disk = lambda: [("mindflock-helper-aws-201.scope", "2147483648")]  # noqa: E731
+    assert sw.lift_when_off(run=lambda a: ran.append(a) or 0, on_disk=disk) == 1
+    assert ran == [sw.high_argv("mindflock-helper-aws-201.scope", sw.MEMORY_HIGH_OFF)]
+    # On: nothing is touched.
+    monkeypatch.setenv("MINDFLOCK_SELF_WATCH", "1")
+    ran.clear()
+    assert sw.lift_when_off(run=lambda a: ran.append(a) or 0, on_disk=disk) == 0
+    assert ran == []
+    # The server calls it when the loop is off.
+    src = open(os.path.join(os.path.dirname(sw.__file__), "..", "server.py")).read()
+    assert "_self_watch.lift_when_off" in src
+
+
+def test_unreadable_settings_mean_measure_only(tmp_path, monkeypatch):
+    bad = tmp_path / "settings.json"
+    bad.write_text("{not json")
+    monkeypatch.setenv("MINDFLOCK_SETTINGS_FILE", str(bad))
+    restarts = []
+    st = sw.tick(
+        server_pid=SERVER,
+        health=_health(),
+        panes={"mindflock_a": [301]},
+        total_mb=25_000,
+        distress=False,
+        scan=lambda: (_table(shared_mb=16_600), "fake"),
+        restart_shared=lambda n, i: restarts.append(n) or {"ok": True},
+        place=lambda argv: 0,
+        reader=Reader(),
+        scopes_on_disk=lambda: [],
+        boot_quiet_s=0,
+        created=lambda p: 0.0,
+        now=1000.0,
+    )
+    assert restarts == [] and st["asks"] == []
+    assert _by_id(st)["shared:aws"]["mb"] >= 16_600  # still measured
+    assert "settings.json can't be read" in st["stopped"]
+    assert any("settings.json can't be read" in x for x in sw.table_lines(st))
+
+
+def test_a_corrupt_record_is_kept_aside_and_nothing_acts_until_answered():
+    path = sw._store_path()
+    with open(path, "w") as fh:
+        fh.write('{"servers": {"shared:aws": {"decision": "allow", "bud')
+    restarts = []
+    st = _tick(_table(shared_mb=16_600), _health(), restarts=restarts)
+    assert restarts == [] and st["asks"] == []
+    assert "can't be read" in st["stopped"] and ".corrupt" in st["stopped"]
+    with open(path) as fh:  # never overwritten by the watch
+        assert fh.read().endswith('"bud')
+    with open(path + ".corrupt") as fh:
+        assert fh.read().endswith('"bud')
+    # A person's answer starts the record afresh.
+    assert sw.leave("shared:aws")[0] == 200
+    st = _tick(_table(shared_mb=16_600), _health(), restarts=restarts, now=1060.0)
+    assert st["stopped"] == ""
+    assert sw.load_store()["servers"]["shared:aws"]["left_mb"] >= 16_600
+
+
+def test_wrong_typed_fields_are_dropped_on_load_not_raised_every_tick():
+    path = sw._store_path()
+    with open(path, "w") as fh:
+        json.dump(
+            {
+                "lease": {"pid": "me", "until": "soon"},
+                "servers": {
+                    "shared:aws": {
+                        "seen_under": True,
+                        "restarts": [{"at": "yesterday"}, "x"],
+                        "budget_mb": "lots",
+                    }
+                },
+                "asks": [{"id": 3}],
+            },
+            fh,
+        )
+    restarts = []
+    st = _tick(_table(shared_mb=16_600), _health(), restarts=restarts)
+    assert restarts == [("aws", True)] and st["stopped"] == ""
+
+
+def test_a_failing_tick_is_logged_once_per_error_and_said(monkeypatch):
+    import asyncio
+
+    logged = []
+    monkeypatch.setattr(mw, "_info", lambda fmt, *a: logged.append(fmt % a))
+
+    async def boom():
+        raise RuntimeError("the scan broke")
+
+    async def fine():
+        return None
+
+    for _ in range(3):
+        asyncio.run(sw._run_once(boom))
+    assert [x for x in logged if "failed" in x] == [
+        "self-watch: a tick failed: RuntimeError: the scan broke"
+    ]
+    assert sw.snapshot()["stopped"] == (
+        "The memory watch stopped: RuntimeError: the scan broke"
+    )
+    asyncio.run(sw._run_once(fine))
+    assert "stopped" not in sw.snapshot() or not sw.snapshot()["stopped"]
+
+
+def test_an_allow_it_landing_mid_tick_calls_the_restart_off():
+    restarts = []
+    _tick(_table(shared_mb=1300), _health(), act=False)  # the person sees it
+
+    def place(argv):
+        # The person presses "Change the allowance" while the tick acts.
+        t = threading.Thread(target=sw.set_budget, args=("shared:aws", 2048))
+        t.start()
+        t.join(3)
+        assert not t.is_alive(), "the person's click waited on the tick"
+        return 0
+
+    _tick(_table(shared_mb=1300), _health(), restarts=restarts, place=place)
+    assert restarts == []
+    assert sw.load_store()["servers"]["shared:aws"]["budget_mb"] == 2048
+
+
+def test_the_slow_restart_call_is_made_outside_the_records_lock():
+    waited = []
+
+    def probe():
+        with sw._store():
+            pass
+
+    def restart_shared_probe():
+        t = threading.Thread(target=probe, daemon=True)
+        t.start()
+        t.join(3)
+        waited.append(t.is_alive())
+
+    calls = []
+
+    def restart(name, if_idle):
+        restart_shared_probe()
+        calls.append(name)
+        return {"ok": True}
+
+    sw.tick(
+        server_pid=SERVER,
+        health=_health(),
+        panes={},
+        total_mb=25_000,
+        distress=False,
+        on=True,
+        overrides={},
+        scan=lambda: (_table(shared_mb=16_600), "fake"),
+        restart_shared=restart,
+        place=lambda argv: 1,
+        reader=Reader(),
+        scopes_on_disk=lambda: [],
+        boot_quiet_s=0,
+        created=lambda p: 0.0,
+        now=1000.0,
+    )
+    assert calls == ["aws"] and waited == [False]
+
+
+def test_after_a_wake_from_sleep_nothing_acts_for_a_while():
+    restarts = []
+    q = sw.BOOT_QUIET_S
+    t = 1000.0
+    _tick(_table(shared_mb=16_600), _health(), restarts=restarts, quiet=q, now=t)
+    t += q
+    _tick(_table(shared_mb=16_600), _health(), restarts=restarts, quiet=q, now=t)
+    assert len(restarts) == 1
+    t += 3 * 3600  # the laptop slept: every wait has "passed"
+    _tick(_table(shared_mb=16_600), _health(), restarts=restarts, quiet=q, now=t)
+    assert len(restarts) == 1
+    t += q
+    _tick(_table(shared_mb=16_600), _health(), restarts=restarts, quiet=q, now=t)
+    assert len(restarts) == 2
+
+
+def test_a_restart_that_keeps_failing_backs_off_and_is_said():
+    restarts = []
+    fail = {"ok": False, "status": 502, "error": "the bridge did not answer"}
+    t = 1000.0
+    st = _tick(
+        _table(shared_mb=16_600),
+        _health(),
+        restarts=restarts,
+        restart_result=fail,
+        now=t,
+    )
+    assert len(restarts) == 1 and st["notes"] == []
+    # Not again the next minute: it waits longer each time.
+    st = _tick(
+        _table(shared_mb=16_600),
+        _health(),
+        restarts=restarts,
+        restart_result=fail,
+        now=t + 30,
+    )
+    assert len(restarts) == 1
+    for wait in (61, 121 + 61):
+        _tick(
+            _table(shared_mb=16_600),
+            _health(),
+            restarts=restarts,
+            restart_result=fail,
+            now=t + wait,
+        )
+    assert len(restarts) == 3
+    st = _tick(_table(shared_mb=16_600), _health(), restarts=restarts, act=False)
+    assert st["notes"] == ["Couldn't restart aws: the bridge did not answer"]
+    assert any("Couldn't restart aws" in x for x in sw.table_lines(st))
+
+
+def test_a_server_busy_on_its_own_is_asked_about_not_restarted():
+    # No call in flight, but its tree uses half a CPU (indexing): left alone.
+    cpu = {202: 0}
+    r = Reader(cpu=cpu)
+    restarts = []
+    t = 1000.0
+    st = None
+    for _ in range(sw.QUIET_SAMPLES + 1):
+        st = _tick(
+            _table(shared_mb=3000), _health(), restarts=restarts, reader=r, now=t
+        )
+        cpu[202] += int(30 * sw._CLK)  # 30 s of CPU a minute
+        t += 60
+    assert restarts == []
+    [ask] = st["asks"]
+    assert "busy on its own (50% of a CPU)" in ask["reason"]
+    assert ask["actions"] == ["restart_helper", "leave_helper"]
+    # Quiet again for a few minutes (the first look still sees the last busy
+    # minute): then it is restarted.
+    for _ in range(sw.QUIET_SAMPLES + 1):
+        st = _tick(
+            _table(shared_mb=3000), _health(), restarts=restarts, reader=r, now=t
+        )
+        t += 60
+    assert restarts == [("aws", True)]
 
 
 # --------------------------------------------------------------------------- #

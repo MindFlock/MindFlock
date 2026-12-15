@@ -1159,6 +1159,8 @@ async def lifespan(app: FastAPI):
     # shared server is restarted, the rest asked about. Off under pytest.
     if _self_watch.enabled():
         _register_task(_self_watch.run_loop(sys.modules[__name__]))
+    else:  # MINDFLOCK_SELF_WATCH=0: off means off, ceilings placed earlier too
+        _register_task(asyncio.to_thread(_self_watch.lift_when_off))
     # Long commands (core.long_commands): a command an agent started that
     # has run past general.long_command_minutes while still busy — said once
     # per process, never inside the boot quiet window. Linux; off under
