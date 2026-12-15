@@ -116225,7 +116225,7 @@ function TakeoffFields({ plan, onChange }) {
 						paused: !on
 					} }),
 					label: "Starts by itself",
-					title: plan.trigger.paused ? "Paused — switch on to let it start by itself" : "On — switch off to pause it"
+					title: plan.trigger.paused ? "Paused: switch on to let it start by itself" : "On: switch off to pause it"
 				})
 			}),
 			needsSession && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {

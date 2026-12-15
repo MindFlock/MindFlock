@@ -246,7 +246,7 @@ export function TakeoffFields({ plan, onChange }: { plan: FlightPlan; onChange(p
             on={!plan.trigger.paused}
             onChange={(on) => onChange({ trigger: { ...plan.trigger, paused: !on } })}
             label="Starts by itself"
-            title={plan.trigger.paused ? "Paused — switch on to let it start by itself" : "On — switch off to pause it"}
+            title={plan.trigger.paused ? "Paused: switch on to let it start by itself" : "On: switch off to pause it"}
           />
         </Row>
       )}
