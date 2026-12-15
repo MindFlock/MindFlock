@@ -37,6 +37,34 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.19.0",
+    date: "2026-12-15",
+    big: true,
+    headline: "One place for what needs you, and every page gone over to be easier to follow",
+    features: [
+      {
+        title: "Needs you",
+        body:
+          "To-do and Decisions are one place now. Needs you on the top bar opens Decisions at the session you are on, as a list or one card at a time, with Your list, Couldn't do, Left over and History as tabs. The order is the same in the list, the cards, the bell and on the phone.",
+      },
+      {
+        title: "Settings that hide nothing",
+        body:
+          "The short Settings list is ten screens under plain headings, and Show all settings names what is behind it. Accounts and Disk cleanup are in the short list, advanced rows are a fold you can open, and search finds everyday words such as awake or second login.",
+      },
+      {
+        title: "A clearer workspace",
+        body:
+          "Session names on the rail are no longer cut short, and a busy session folds its extra marks into +N. Tiles name their tabs when there is room, and New, Set it up myself asks for the task first.",
+      },
+      {
+        title: "Schedule and the phone",
+        body:
+          "Choosing what starts a route is a short form with your installed agents first. On the phone, Stop is on the Chat screen, a tapped session keeps its sheet open, and buttons are large enough to tap.",
+      },
+    ],
+  },
+  {
     version: "0.18.0",
     date: "2026-12-14",
     big: true,
