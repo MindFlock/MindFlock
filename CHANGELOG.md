@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The rail's device header shows the whole name.** "This device
+  (preview-…" was cut; when the name and its counts don't fit on one line,
+  the counts drop under it.
 - **The top bar's agent gauge says "0%" before any use.** With no plan
   window open it read "Claude —", which looked broken; it now reads
   "Claude 0%" with an empty meter, and its tooltip says nothing is used yet.

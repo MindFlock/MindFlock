@@ -25449,6 +25449,11 @@ body.narrow .sidebar-resizer {
 
 #sidebar .device-group .dev-toggle {
   gap: 4px;
+  /* The name is never cut ("This device (preview-…"): when it and the
+     counts don't fit on one line, the counts drop under it (workspace
+     sweep, pass 2). */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 
 #sidebar .device-group .dev-caret {
@@ -25461,6 +25466,9 @@ body.narrow .sidebar-resizer {
   color: var(--text);
   flex: 0 1 auto;
   min-width: 4em;
+  /* Whole, not "…": a host longer than the rail wraps rather than cuts. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #sidebar .device-group .dev-counts {
