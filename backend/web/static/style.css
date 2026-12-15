@@ -28928,8 +28928,13 @@ p.set-hint {
     background: var(--panel-2);
   }
 
+  /* Fixed widths, butted together, so no purpose text shows between them;
+     the ⋮'s left edge fades the text it covers instead of cutting it. */
   .inst-row > .kill {
     right: 4px;
+    width: 26px;
+    padding: 0;
+    text-align: center;
   }
 
   /* A window row's empty stand-in for the ⋮ costs nothing either, so its
@@ -28942,6 +28947,7 @@ p.set-hint {
   .inst-row > .row-kebab {
     right: 30px;
     width: 20px;
+    box-shadow: -8px 0 6px -2px var(--panel-2);
   }
 
   .inst-row > .kill:hover {
