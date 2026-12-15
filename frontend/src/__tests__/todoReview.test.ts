@@ -272,7 +272,7 @@ describe("the card", () => {
 
   it("turns the check buttons off while an agent is checking", () => {
     const out = html(card({ check: { session: "chk", state: "working" } }));
-    expect(out).toMatch(/<button type="button" class="rv-btn" disabled="">Agent checking…<\/button>/);
+    expect(out).toMatch(/<button type="button" class="btn btn-secondary" disabled="">Agent checking…<\/button>/);
   });
 
   it("opens the Send back box with what failed as its hint", () => {

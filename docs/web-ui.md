@@ -5236,8 +5236,9 @@ tabs now (`components/todo/TodoDialog.tsx`: `TodoBoard`, `ListView`,
 and each waiting item is one line of what it asks with **one** button; the
 rest are a press away, never gone. This layout came out of a simulated A/B of
 four layouts with 20 personas (`~/MindFlock/ux-lab/orla-ab/TODO-REPORT.md`);
-where it lives, its name and the default mode came out of a second one
-(`UNITY-REPORT.md`).
+where it lives and its name came out of a second one (`UNITY-REPORT.md`),
+which also put List first — the owner used the deck, missed it, and put One
+at a time back as the default.
 
 - **Frame.** Decisions' own head and tabs
   ([above](#decisions-what-waits-on-you-in-one-place)); the head is the shared
@@ -5330,7 +5331,7 @@ unmerged commits, uncommitted changes, a background job still alive, more
 given after its report — used to pile up for the person to close one at a
 time, with no view of what was left or why.
 
-- **Where it shows.** To-do's **Left over** tab (with its count; one name
+- **Where it shows.** Decisions' **Left over** tab (with its count; one name
   everywhere — the help calls it *finished agent sessions you can tidy up*).
   With nothing left over it says so and the footer actions are not drawn, so
   the window shrinks to the message. While the count is above
@@ -5354,12 +5355,14 @@ time, with no view of what was left or why.
   | *ticket done* | an intake session whose PR merged or was closed | **Close** (ticked) |
   | *unmerged commits* | N commits on its branch, merged nowhere | **Close, keep branch** — the branch stays in git (the row says where); ticked with *Include unmerged work* or by hand |
   | *pushed, parent gone* | its PR waits and nobody carries it | **Close, keep branch** |
-  | *uncommitted changes* | files changed in its folder | **Needs a look** — never ticked, never closed from here: **Open** it |
+  | *uncommitted changes* | files changed in its folder | **Needs a look** (a warning chip beside the kind chip; the row has no checkbox at all) — never closed from here: **Open** it |
   | *background job* | a job still alive (its command, state and age shown) | **Needs a look** |
 
 - **Closing.** **Select all safe** ticks the rows with nothing to lose (plus
   the unmerged ones while *Include unmerged work (keep branch)* is on); the
-  one button reads **Close N finished sessions**. Each title is re-judged
+  one button (the standard primary) reads **Close N finished sessions**, and
+  with nothing ticked it is disabled and its tooltip says *Tick the sessions
+  to close*. Each title is re-judged
   on the server at that moment, and anything no longer safe — a turn that
   started, a file that changed — is refused and named in the line beside the
   button (*Not closed: lab-judge (Uncommitted changes…)*). A close is the
@@ -6751,7 +6754,7 @@ its own count, order and buttons for the same items; it folded into Decisions
 decisions?"). What it held is still here, as tabs.
 
 The shape — tabs inside Decisions, a top-bar **Needs you** with the count and
-a separate **Your list** door, List first — won a simulated first-click study
+a separate **Your list** door — won a simulated first-click study
 of five layouts (20 personas: non-programmers, programmers, switchers;
 `~/MindFlock/ux-lab/orla-ab/UNITY-REPORT.md`): 138 of 140 first clicks right,
 against 89–124 for the others. Without a door of its own, people trying to
@@ -6803,22 +6806,57 @@ page (`/m`), the home ⋯ menu has a **Decisions** row. Ctrl+Y from Decisions
 goes back to the Terminals view; **Open session** goes to the terminal, and
 coming back (Alt+J, the button) starts on the same session's card.
 
-**The head.** **Decisions**, a **?** (`#dc-help`), the counter, **One at a
-time | List** (`#dc-mode`, the person's choice, remembered in this browser as
-`mf_decisions_mode`. Until they pick it is settled once, when the app loads
-(`lib/deckMode` `settleDeckMode`, before anything sets the view): **One at a
-time** for a person who used the deck before List existed — a card dismissed
-for good, or Decisions the view the app last showed — or had To-do's *One
-thing at a time*; the **List** for everyone else. The first open shows a
-one-time note under the toggle, `#dc-mode-hint`, saying where the other way
-of looking is; ✕ or using the toggle closes it), **+ Add** (`#todo-add-door`: the Your list tab, its
-Add box focused) and **⋯** (`#dc-menu`: **New window**, **Pin your list as a
-pane**). Under it the tabs (`#dc-tabs`): **Needs you** (THE count, in the
-attention fill) · **Your list** · **Couldn't do** · **Left over** · **History**
-(the list's own history; off while the To-do extension is off).
+**The head.** One row that never clips: on the left **Decisions**, a **?**
+(`#dc-help`) and, on the deck, its counter (*1 of 13*) and keys (*← reject →
+approve ↑ steer ↓ later Z undo*; hidden when the view is under 800px wide —
+the card's own buttons carry the same arrows); on the right, as one group
+(`#dc-head-acts`) in this order, **One at a time | List** (`#dc-mode`, on the
+Needs you tab only), **+ Add** (`#todo-add-door`: the Your list tab, its Add
+box focused) and **⋯** (`#dc-menu`: **New window**, **Pin your list as a
+pane**) — all 28px, centred on the title's line. The head carries the page's
+top padding itself (it is sticky; the view had none left from when it was a
+dialog's head, which put + Add against the window's top edge). On a narrow
+window the right-hand group moves under the title as one. Under it the tabs
+(`#dc-tabs`): **Needs you** (THE count, in the attention fill) · **Your
+list** · **Couldn't do** · **Left over** · **History** (the list's own
+history; off while the To-do extension is off). The mode means nothing on the
+other tabs, so no toggle shows there; back on Needs you it is the mode you
+had.
 
-**One at a time** is the deck below. **List** is the same items on one screen
+On Your list, **+ Add** in the head is the second way in: the tab's own Add
+box already leads its list (the To-do extension draws it), so the head button
+stays where it is on every tab — one place to look — and on Your list it just
+focuses that box.
+
+**One at a time or List.** **One at a time** (the deck below) is the default,
+for everyone. Only a press on the toggle is a choice, and only a choice is
+remembered (`mf_decisions_mode_pick`, `lib/deckMode`). v0.19.0 made List the
+default and wrote `mf_decisions_mode` at boot for everyone — a default, not a
+choice — and the same key on a toggle press, so the two could not be told
+apart: that key, and To-do's older `mf_todo_layout`, are dropped once when the
+app loads (`dropOldDeckMode`), which put everyone back on the deck once; a
+press on **List** from then on is kept. The first open shows a one-time note
+under the toggle (`#dc-mode-hint`, *One card at a time. To see everything on
+one screen, switch to List here.*; a new key, `mf_decisions_mode_hint2`, so
+everyone v0.19.0 put on the List sees it once); ✕ or using the toggle closes
+it. **List** is the same items on one screen
 ([Decisions' List and Your list](#decisions-list-and-your-list)).
+
+**Every control is the design system's** (`styles/system.css`): buttons are
+`btn` + a variant (one primary per row or card; a destructive action, such as
+Couldn't do's **Remove from the list**, is `btn-danger`), chips are
+`mf-chip` with a tone, a disabled button is the system's quiet panel with a
+solid edge in every tab. The only buttons with a look of their own are the
+tabs, the **?**, the mode toggle, the hint's ✕, links in a sentence
+(`linklike`), whole-row pickers (Couldn't do's and Ready to check's rows), the
+check card's ✕, and the deck card's session name and quick-answer chips
+(`__tests__/decisionsButtons.test.ts` renders every tab, with items and
+empty, in both modes, and fails on any other). An empty tab says in one plain
+line, in one column, what would appear there (*Nothing needs you right now.
+When an agent stops for you or finishes work to check, it shows up here.*) —
+never a "nothing" in each pane or a footer of controls under it; the picked
+Ready to check card is drawn like the pane's other details, with no frame of
+its own.
 
 **A scope.** A rail device header's need-you count (*· 2 need you*, its own
 button `.dev-needs-btn` beside the header's fold toggle) opens Decisions with

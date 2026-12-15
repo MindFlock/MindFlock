@@ -3,9 +3,9 @@
 The unit suites pin the route model and the driver piece by piece; nothing
 flew one end to end. These do: a real server and its driver loop, a real
 session (stub agent), the committed bundle in headless Chrome. They assert on
-what a person sees — the top bar's Needs you count, the row under Decisions'
-"Needs you" group,
-the Done button — and on the route's state the API reports.
+what a person sees — the top bar's Needs you count, the route's card in
+Decisions (one card at a time, the default), its Done button — and on the
+route's state the API reports.
 
 The second journey is the one the 2026-11-12 stability sweep was asked for:
 "there are often things that say need you, with no open sessions."
@@ -103,22 +103,36 @@ def _badge(page):
     return page.locator("#todo-btn .tb-count-todo.mf-count-need-you")
 
 
-def _open_blocking(page):
-    """Open Decisions from the top bar's Needs you (List, the default); its
-    Needs you group holds the waiting rows (TodoRow: data-attn is the
-    session title)."""
+def _open_deck(page):
+    """Open Decisions from the top bar's Needs you: one card at a time (the
+    default mode), on the Needs you tab."""
     page.locator("#todo-btn").click()
-    group = page.locator("#todo-group-blocking")
-    expect(group).to_be_visible(timeout=10_000)
-    return group
+    view = page.locator("#decisions-view[data-mode='cards'][data-tab='waiting']")
+    expect(view).to_be_visible(timeout=10_000)
+    return view
 
 
-def _show_more(row):
-    """A list row shows ONE action; its ⋯ ("More actions") shows the rest
-    in place. Open it unless it is open already."""
-    more = row.locator(".todo-more")
-    if more.get_attribute("aria-expanded") != "true":
-        more.click()
+def _card(view, title: str):
+    """The deck's card for ``title`` (its aria-label is "<name>: <what it
+    wants>")."""
+    return view.locator(".dc-card[aria-label^='%s:']" % title)
+
+
+def _decide(page, card, how: str) -> None:
+    """Decide the card on top with the deck's own keys (→ approve, ← reject):
+    what a keyboard person does, and nothing the page floats over the card
+    (the machine's memory notice in the corner) can intercept it."""
+    expect(card).to_be_visible()
+    expect(
+        card.locator(".dc-approve" if how == "approve" else ".dc-reject")
+    ).to_be_enabled()
+    page.keyboard.press("ArrowRight" if how == "approve" else "ArrowLeft")
+
+
+# A card decided once is hidden until the server catches up (DecisionsView
+# DONE_HIDE_MS, 20 s, after the 4 s undo window); one the server still lists
+# then — a stop retried and failed again — comes back on top.
+CARD_BACK_TIMEOUT_MS = 45_000
 
 
 def _is_retry(entry: dict) -> bool:
@@ -144,15 +158,15 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
 
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
-    needs = _open_blocking(page)
-    # The group's own heading, as a person reads it (the tab above holds this
-    # group and Ready to check).
-    expect(needs.locator("#todo-group-blocking-h")).to_contain_text("Needs you")
-    row = needs.locator(".todo-row[data-attn='%s']" % title)
-    expect(row).to_be_visible(timeout=10_000)
-    expect(row).to_contain_text("Look it over")
+    view = _open_deck(page)
+    # The tab says it, with THE count; the card on top is the route's stop.
+    expect(view.locator("#dc-tab-waiting")).to_contain_text("Needs you")
+    card = _card(view, title)
+    expect(card).to_be_visible(timeout=10_000)
+    expect(card).to_contain_text("Look it over")
 
-    row.get_by_role("button", name="Done").click()
+    expect(card.locator(".dc-approve")).to_have_text("Done →")
+    _decide(page, card, "approve")  # it sends after the undo window
     # The second stop: the same route, waiting on me again, one row still.
     deadline = time.time() + ROUTE_TIMEOUT_S
     while time.time() < deadline:
@@ -162,10 +176,12 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
         time.sleep(0.5)
     else:
         raise AssertionError("Done did not carry the route to its second stop: %r" % f)
-    expect(row).to_contain_text("Look again", timeout=15_000)
+    # The second stop is a card of its own, on top.
+    expect(card).to_contain_text("Look again", timeout=15_000)
     expect(badge).to_have_text("1")
 
-    row.get_by_role("button", name="Done").click()
+    expect(card.locator(".dc-approve")).to_have_text("Done →")
+    _decide(page, card, "approve")
     landed = _wait_state(mf_server, fid, "done")
     assert not landed.get("reason"), landed.get("reason")
     expect(badge).to_have_count(0, timeout=15_000)
@@ -209,9 +225,10 @@ def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, op
 # a stop that fails halts the route; Retry runs it again, Skip carries on
 # --------------------------------------------------------------------------- #
 def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open_app):
-    """A command that exits non-zero halts the route at that stop: Decisions'
-    Needs you group lists it with Retry and Skip. Retry runs it again (and it halts again);
-    Skip moves on to the next stop, and the route still lands."""
+    """A command that exits non-zero halts the route at that stop: Decisions
+    shows its card with Retry and Skip. Retry runs it again (and it halts
+    again, and its card comes back); Skip moves on to the next stop, and the
+    route still lands."""
     title = "journey-route-halt"
     _create_session(mf_server, title)
     status, body = _call(
@@ -235,16 +252,15 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
 
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
-    row = _open_blocking(page).locator(".todo-row[data-attn='%s']" % title)
-    expect(row).to_be_visible(timeout=10_000)
-    expect(row.get_by_role("button", name="Retry")).to_be_visible()
-    # Calm row: Retry is its one action; Skip waits behind ⋯.
-    expect(row.get_by_role("button", name="Skip")).to_be_hidden()
-    _show_more(row)
-    expect(row.get_by_role("button", name="Skip")).to_be_visible()
+    card = _card(_open_deck(page), title)
+    expect(card).to_be_visible(timeout=10_000)
+    expect(card).to_contain_text("Build")
+    # The card: Retry is its approve (→), Skip its reject (←).
+    expect(card.locator(".dc-approve")).to_have_text("Retry →")
+    expect(card.locator(".dc-reject")).to_have_text("← Skip")
 
     retries_before = _retries(halted)
-    row.get_by_role("button", name="Retry").click()
+    _decide(page, card, "approve")
     # It runs again and fails again: halted at the same stop, never "running"
     # for good, and still one row. Read from the route's own history, not by
     # catching it "running": `exit 3` is over well inside one poll, and a
@@ -272,9 +288,9 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
     assert int(f.get("cursor") or 0) == 0
     expect(badge).to_have_text("1", timeout=15_000)
 
-    _show_more(row)
-    expect(row.get_by_role("button", name="Skip")).to_be_visible(timeout=15_000)
-    row.get_by_role("button", name="Skip").click()
+    # Still halted at the same stop: its card comes back on top.
+    expect(card.locator(".dc-reject")).to_be_visible(timeout=CARD_BACK_TIMEOUT_MS)
+    _decide(page, card, "reject")
     deadline = time.time() + ROUTE_TIMEOUT_S
     while time.time() < deadline:
         f = _flight(mf_server, fid)
@@ -283,8 +299,8 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
         time.sleep(0.5)
     else:
         raise AssertionError("Skip did not carry the route on: %r" % f)
-    expect(row).to_contain_text("Look it over", timeout=15_000)
-    row.get_by_role("button", name="Done").click()
+    expect(card).to_contain_text("Look it over", timeout=15_000)
+    _decide(page, card, "approve")
     _wait_state(mf_server, fid, "done")
     expect(badge).to_have_count(0, timeout=15_000)
 
