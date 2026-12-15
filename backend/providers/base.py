@@ -581,15 +581,18 @@ class BaseProvider:
         a Windows drive under WSL. Default: none."""
         return ()
 
-    def start_failure(self, screen_text: str):
+    def start_failure(self, screen_text: str, live: bool = False):
         """The start failure on ``screen_text`` (a
-        :class:`backend.providers.start_failures.StartFailure`), or None."""
+        :class:`backend.providers.start_failures.StartFailure`), or None.
+        ``live`` False: what the CLI left once its process was gone (exit
+        patterns); True: its live pane (dialog patterns). See
+        :func:`backend.providers.start_failures.match`."""
         from .start_failures import match
 
         patterns = self.start_failure_patterns()
         if not patterns:
             return None
-        return match(patterns, screen_text)
+        return match(patterns, screen_text, live=live)
 
     # --- terminal classification ------------------------------------------ #
     def trust_prompt(self) -> Optional[TrustSpec]:

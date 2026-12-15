@@ -60,13 +60,16 @@ describe("deriveSessionState — agent_start", () => {
     expect(ss.label).not.toBe("Awaiting task");
   });
 
-  it("gave up: Couldn't start, red, Restart is the Try again, out of the bell", () => {
+  it("gave up: Couldn't start, red, its Restart reads Try again, out of the bell", () => {
     const ss = deriveSessionState(
       inst({ activity: "offline", agent_start: start({ state: "gave_up", text: "Couldn't start: Windows drive not answering." }) })
     );
     expect([ss.state, ss.label, ss.tone, ss.inBell, ss.restartable]).toEqual(["offline", "Couldn't start", "broken", false, true]);
     expect(chipOf(ss)).toEqual({ key: "couldnt_start", label: "Couldn't start", tone: "failed" });
-    expect(ss.hint).toContain("Restart tries again");
+    expect(ss.restartLabel).toBe("Try again");
+    expect(ss.hint).toContain("Try again starts it again");
+    // A plain offline row keeps its Restart.
+    expect(deriveSessionState(inst({ activity: "offline" })).restartLabel).toBeUndefined();
     // Another device's row: Restart follows the plain offline row's rule.
     const remote = deriveSessionState(inst({ activity: "offline", device: "mac", agent_start: start({ state: "gave_up" }) }));
     expect(remote.restartable).toBe(false);

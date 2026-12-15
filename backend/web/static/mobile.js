@@ -1344,11 +1344,11 @@
     if (inst.agent_start) {
       var as = inst.agent_start;
       var ashint = [as.text || "Couldn't start.", as.detail || "",
-                    as.state === "gave_up" ? "Restart tries again. Its task is kept until the agent starts."
+                    as.state === "gave_up" ? "Try again starts it again. Its task is kept until the agent starts."
                                            : "Its task is kept and goes to the agent once it starts."]
                    .filter(Boolean).join("\n");
       if (as.state === "gave_up")
-        return st("offline", { label: "Couldn't start", restartable: !inst.remote_peer, hint: ashint });
+        return st("offline", { label: "Couldn't start", restartable: !inst.remote_peer, restartLabel: "Try again", hint: ashint });
       return st("starting", { label: "Trying again", tone: "muted", hint: ashint });
     }
     if (inst.sleeping)
@@ -4426,7 +4426,7 @@
         // Restart (offline) or Start (held offline), and Wake (asleep) —
         // here and on another of your devices alike (restartSession).
         if (ss.restartable)
-          actListEl.appendChild(restartRow(title, inst, "", inst.held_offline ? "Start" : "Restart"));
+          actListEl.appendChild(restartRow(title, inst, "", inst.held_offline ? "Start" : ss.restartLabel || "Restart"));
         if (inst.sleeping && inst.status !== "paused")
           actListEl.appendChild(restartRow(title, inst, "", "Wake"));
         // Stop: interrupt the turn, keep the session (the agent keys' Stop,

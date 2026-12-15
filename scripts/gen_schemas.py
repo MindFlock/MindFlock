@@ -430,6 +430,7 @@ def _provider_key_schema(
                     "name": {"type": "string"},
                     "cause": {"type": "string", "enum": [""] + sorted(sf.CAUSES)},
                     "retry": {"type": "boolean"},
+                    "on": {"type": "string", "enum": list(sf.WHENS), "default": sf.EXIT},
                 },
                 "required": ["pattern"],
             },
@@ -440,8 +441,8 @@ def _provider_key_schema(
     elif "parse_paths" in wrappers:
         schema = {
             "type": "array",
-            "items": {"type": "string", "pattern": "^/"},
-            "examples": [["/mnt/c/MyCli/policy.json"]],
+            "items": {"type": "string", "pattern": r"^(?:/|[A-Za-z]:[\\/]|\\\\)"},
+            "examples": [["/mnt/c/MyCli/policy.json", "C:\\ProgramData\\MyCli\\policy.json"]],
         }
     elif "validate_ready_pattern" in wrappers:
         schema = {"type": "string", "maxLength": 200, "format": "regex"}

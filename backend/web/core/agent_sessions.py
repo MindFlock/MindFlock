@@ -166,7 +166,7 @@ MOVING_REFUSED = "being moved between devices — it starts once the move is don
 #: as waiting (4410). The guard's own retry passes ``start_retry=True``; a
 #: person's Start goes through ``start_guard.person_retry`` first.
 START_RETRY_REFUSED = "couldn't start — trying again by itself"
-START_FAILED_REFUSED = "couldn't start — press Start to try again"
+START_FAILED_REFUSED = "couldn't start — press Try again"
 
 #: How recently a person's start must have been noted
 #: (``launch_gate.note_start``) for a waiting worker's launch to go ahead.
@@ -449,7 +449,7 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
     if not peer_share:
         from backend.web.core import start_guard as _start_guard
 
-        seed = _start_guard.pending_seed(title)
+        seed = _start_guard.pending_seed(title, _start_guard.seed_ident(inst))
         if seed:
             resume = False
     if not peer_share:
@@ -581,9 +581,10 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
         if cmd is None:
             cmd = inst.Program
             mcp_attached = False  # the bare program takes no launch args
-            if seed:
-                # A bare program takes no prompt argument: the queue types it.
-                _queue_seed(title, seed)
+        if seed and (cmd == inst.Program or not _start_guard.carries_prompt(provider)):
+            # A bare program, or a CLI with no prompt argument (its command
+            # is built without the seed): the queue types it.
+            _queue_seed(title, seed)
         # Export the env in FRONT of the command: this runs under `sh -c`, and
         # the `||` fallback chains mean a `K=V cmd` prefix would only cover the
         # first link of the chain.

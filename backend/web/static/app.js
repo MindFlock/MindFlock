@@ -26069,7 +26069,7 @@ function startFailedHint(f) {
 }
 function agentStartHint(a) {
 	const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
-	if (a.state === "gave_up") lines.push("Restart tries again. Its task is kept until the agent starts.");
+	if (a.state === "gave_up") lines.push("Try again starts it again. Its task is kept until the agent starts.");
 	else lines.push("Its task is kept and goes to the agent once it starts.");
 	return lines.filter(Boolean).join("\n");
 }
@@ -26080,6 +26080,7 @@ function agentStartState(inst, a) {
 		tone: "broken",
 		inBell: false,
 		restartable: !inst.device,
+		restartLabel: "Try again",
 		hint: agentStartHint(a)
 	};
 	return {

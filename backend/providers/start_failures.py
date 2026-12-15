@@ -81,6 +81,24 @@ ERRNO_CAUSES = {
 #: scrollback of a long session.
 TAIL_LINES = 80
 
+#: When a pattern is read (``StartFailurePattern.on``):
+#: ``"exit"`` — what a CLI prints as it exits: read only once its process is
+#: gone (the screen the launch wrapper saved at a non-zero exit, or the pane a
+#: provisioned launcher's shell took over). ``"dialog"`` — a CLI that stays up
+#: on an error question: read on the live pane, and only when the match is the
+#: question at the bottom of the screen.
+EXIT = "exit"
+DIALOG = "dialog"
+WHENS = (EXIT, DIALOG)
+#: An exit failure is the last thing the CLI printed: at most this many
+#: non-blank lines may follow the match (a launcher's shell prompt, a runtime's
+#: version line). A prompt that QUOTES the error text sits above the CLI's own
+#: input box and status lines, so it never qualifies.
+EXIT_AFTER_LINES = 3
+#: A dialog failure is the question on screen now: at most this many
+#: non-blank lines (its keys hint) may follow the match.
+DIALOG_AFTER_LINES = 6
+
 
 @dataclass(frozen=True)
 class StartFailurePattern:
@@ -94,6 +112,9 @@ class StartFailurePattern:
     retry: Optional[bool] = None
     #: A short name for logs and tests ("managed-policy", "config-read").
     name: str = ""
+    #: :data:`EXIT` (the CLI exits) or :data:`DIALOG` (it stays up on a
+    #: question): which screen the pattern is read on.
+    on: str = EXIT
 
 
 @dataclass(frozen=True)
@@ -147,21 +168,43 @@ def _clean_path(raw: str) -> str:
     return re.sub(r"\s*\n\s*", "", raw or "").strip()
 
 
+def _lines_after(screen: str, end: int) -> int:
+    return sum(1 for ln in screen[end:].splitlines() if ln.strip())
+
+
 def match(
-    patterns: Iterable[StartFailurePattern], text: str, lines: int = TAIL_LINES
+    patterns: Iterable[StartFailurePattern],
+    text: str,
+    lines: int = TAIL_LINES,
+    *,
+    live: bool = False,
 ) -> Optional[StartFailure]:
     """The first declared start failure found in the last ``lines`` non-blank
-    lines of ``text``, or None. A pattern whose regex does not compile is
-    skipped (TOML patterns are validated at load; this is the backstop)."""
+    lines of ``text``, or None.
+
+    ``live`` False: the CLI's process is gone and ``text`` is what it left;
+    only :data:`EXIT` patterns are read, and a match must be the end of the
+    screen (:data:`EXIT_AFTER_LINES`). ``live`` True: the CLI is up and
+    ``text`` is its pane; only :data:`DIALOG` patterns are read, and a match
+    must be the question at the bottom (:data:`DIALOG_AFTER_LINES`). So an
+    error message a person pasted into a prompt — echoed in the transcript,
+    above the CLI's input box — never reads as a start failure.
+
+    A pattern whose regex does not compile is skipped (TOML patterns are
+    validated at load; this is the backstop)."""
     screen = tail(text, lines)
     if not screen:
         return None
+    want = DIALOG if live else EXIT
+    after_max = DIALOG_AFTER_LINES if live else EXIT_AFTER_LINES
     for pat in patterns or ():
+        if (pat.on or EXIT) != want:
+            continue
         try:
             m = re.search(pat.pattern, screen, re.MULTILINE)
         except re.error:
             continue
-        if m is None:
+        if m is None or _lines_after(screen, m.end()) > after_max:
             continue
         groups = m.groupdict()
         code = errno_name(groups.get("errno") or "")
@@ -222,21 +265,33 @@ def parse_patterns(raw) -> Tuple[StartFailurePattern, ...]:
             raise ValueError(
                 "[classify] start_failures[%d] retry must be true/false" % i
             )
+        on = str(entry.get("on") or EXIT)
+        if on not in WHENS:
+            raise ValueError(
+                "[classify] start_failures[%d] on must be one of %s"
+                % (i, ", ".join(WHENS))
+            )
         out.append(
             StartFailurePattern(
                 pattern=pattern,
                 cause=cause,
                 retry=retry,
                 name=str(entry.get("name") or ""),
+                on=on,
             )
         )
     return tuple(out)
 
 
+_ABSOLUTE = re.compile(r"^(?:/|[A-Za-z]:[\\/]|\\\\)")
+
+
 def parse_paths(raw) -> Tuple[str, ...]:
     """``[classify] start_paths``: absolute paths the CLI reads at start
-    (doctor and the launch hold stat them). Raises ValueError on a relative
-    one."""
+    (doctor and the launch hold stat them) — POSIX (``/x``) or Windows
+    (``C:\\x``, ``C:/x``, ``\\\\server\\share``). A path that is not
+    absolute is skipped with a warning, never a reason to refuse the whole
+    provider. Raises ValueError only when the value is not a list."""
     if raw in (None, (), []):
         return ()
     if not isinstance(raw, (list, tuple)):
@@ -246,10 +301,22 @@ def parse_paths(raw) -> Tuple[str, ...]:
         s = str(p or "").strip()
         if not s:
             continue
-        if not s.startswith("/"):
-            raise ValueError("[classify] start_paths: %r is not an absolute path" % s)
+        if not _ABSOLUTE.match(s):
+            _warn("[classify] start_paths: %r is not an absolute path; skipped" % s)
+            continue
         out.append(s)
     return tuple(out)
+
+
+def _warn(msg: str) -> None:
+    try:
+        from backend import log
+
+        logger = log.ErrorLog or log.InfoLog
+        if logger is not None:
+            logger.Printf("%s", msg)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # --------------------------------------------------------------------------- #

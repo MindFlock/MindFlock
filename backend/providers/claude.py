@@ -108,30 +108,44 @@ def claude_launch_command(
 #:   administrator. Detail: <path>: Settings file could not be read: EIO:
 #:   i/o error, stat '<path>'" and exits 1, interactive and ``-p`` alike.
 #:   The owner's screen (2026-12-15) drew the same lines in another order
-#:   ("Unable to read…" last), so the pattern does not depend on it.
+#:   ("Unable to read…" last), so it is matched in either order: two
+#:   patterns, each starting at a literal, with bounded gaps (a lookahead
+#:   over the whole screen was quadratic: 0.2-0.3 s on a full pane).
 #:   (EACCES is only a warning — "Managed settings failed to load; policies
 #:   from the failed source are NOT in effect" — and it carries on; ENOENT is
 #:   silence: there is no policy.)
 #: - "settings-dialog": its own user settings file unreadable (EIO) → it
 #:   stays UP on a "Settings Error" dialog (Fix with Claude / Exit and fix
-#:   manually / Continue without these settings).
+#:   manually / Continue without these settings): a DIALOG pattern, read on
+#:   the live pane only while that dialog is the bottom of the screen.
 #: - "could-not-start": its home unreadable → "Claude Code could not start:
 #:   EIO: i/o error, open '<path>'", exit 1.
+#: Exit patterns are read only once the process is gone, and only as the end
+#: of what it left (start_failures.match): the same words quoted in a prompt
+#: never stop a working agent.
 CLAUDE_START_FAILURES = (
     StartFailurePattern(
         name="managed-policy",
         pattern=(
-            r"(?s)(?=.*Unable to read managed policy settings)"
-            r".*?Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']*?"
-            r"'(?P<path>[^']+)'"
+            r"(?s)Unable to read managed policy settings.{0,800}?"
+            r"Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']{0,200}?"
+            r"'(?P<path>[^']{1,600})'"
+        ),
+    ),
+    StartFailurePattern(
+        name="managed-policy",
+        pattern=(
+            r"(?s)Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']{0,200}?"
+            r"'(?P<path>[^']{1,600})'.{0,400}?Unable to read managed policy settings"
         ),
     ),
     StartFailurePattern(
         name="settings-dialog",
+        on="dialog",
         pattern=(
-            r"(?s)Settings Error.*?"
-            r"Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']*?"
-            r"'(?P<path>[^']+)'.*?Continue without these settings"
+            r"(?s)Settings Error.{0,800}?"
+            r"Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']{0,200}?"
+            r"'(?P<path>[^']{1,600})'.{0,800}?Continue without these settings"
         ),
     ),
     StartFailurePattern(

@@ -194,6 +194,9 @@ export interface SessionState {
   resumeAt?: number;
   /** The chip offers Restart (offline, local, not paused, folder present). */
   restartable: boolean;
+  /** What that Restart reads, when not "Restart": "Try again" on an agent
+   * that could not start. */
+  restartLabel?: string;
   /** Tooltip detail: the hook that failed, how long it has been idle. */
   hint?: string;
   /** Held offline after a crash (lib/heldOffline): its remedy is Start, and
@@ -509,17 +512,17 @@ export function startFailedHint(f: NonNullable<Instance["start_failed"]>): strin
  * means, and what happens next. */
 export function agentStartHint(a: NonNullable<Instance["agent_start"]>): string {
   const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
-  if (a.state === "gave_up") lines.push("Restart tries again. Its task is kept until the agent starts.");
+  if (a.state === "gave_up") lines.push("Try again starts it again. Its task is kept until the agent starts.");
   else lines.push("Its task is kept and goes to the agent once it starts.");
   return lines.filter(Boolean).join("\n");
 }
 
 function agentStartState(inst: Pick<Partial<Instance>, "device">, a: NonNullable<Instance["agent_start"]>): SessionState {
   // Out of the bell either way: retrying asks nothing of anyone, and a
-  // give-up raised its one needs-you To-do (the bell counts that). Restart
-  // (the person's "try again") follows the plain offline row's rule.
+  // give-up raised its one needs-you To-do (the bell counts that). Its
+  // Restart reads "Try again" and follows the plain offline row's rule.
   if (a.state === "gave_up")
-    return { state: "offline", label: STATE_WORDS.couldnt_start.label, tone: "broken", inBell: false, restartable: !inst.device, hint: agentStartHint(a) };
+    return { state: "offline", label: STATE_WORDS.couldnt_start.label, tone: "broken", inBell: false, restartable: !inst.device, restartLabel: "Try again", hint: agentStartHint(a) };
   return { state: "starting", label: STATE_WORDS.trying_again.label, tone: "muted", inBell: false, restartable: false, hint: agentStartHint(a) };
 }
 

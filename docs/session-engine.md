@@ -856,33 +856,53 @@ wrapper notes the launch time. When the exit code is not 0, it saves the
 pane's last 200 lines next to the exit marker (`<name>.screen`). The save
 runs after the marker is written, so nothing that reads the code waits on
 it. The tick (`_instances_tick`) passes each reading to `start_guard.observe`
-before core.revive sees it. A launch less than 2 minutes old
+before core.revive sees it. A row whose CLI declares no start
+failures is never looked at. A launch less than 2 minutes old
 (`START_WINDOW_S`) that reads offline is checked against the provider's
-start-failure patterns ([providers.md](providers.md#start-failures-classifystart_failures-start_paths)).
-So is one that reads as a question: Claude stays up on its "Settings Error"
-dialog. The screen is the live pane, or else the saved screen. A launch this
-server never noted counts as young only when its pane or saved screen is that
-recent, so an old failure is never retried at boot. Until a match is judged,
-core.revive does not hold the session as a crash, and the emitter rings no
-bell (`holds_quiet`).
+`exit` patterns ([providers.md](providers.md#start-failures-classifystart_failures-start_paths)),
+on the screen saved at its non-zero exit (or the pane its launcher's shell
+took over). One that reads as a question is checked against the `dialog`
+patterns only, on its live pane: Claude stays up on its "Settings Error"
+dialog. A match must be at the bottom of the screen, so an error pasted into
+a prompt, echoed above the agent's own frame, never matches, and a question
+from a CLI whose hooks reported since the launch is a real question. The
+classifier's own probe says whether the pane is up (`agent_state.last_probe`):
+the guard asks tmux nothing for an offline row. A launch this server never
+noted is dated by the tmux session's creation time the classifier recorded,
+or by its saved screen, so an old failure is never retried at boot. Until a
+match is judged, core.revive does not hold the session as a crash, and the
+emitter rings no bell (`holds_quiet`, which covers a recorded failure only).
 
 **Retried.** A retryable cause is retried after 10, 20, 30 and 45 s
 (`RETRY_DELAYS`, 4 tries, about 2 minutes). Before each try, the failing path
 is stat'ed under a 3 s timeout on a daemon thread. The tick never waits: it
 reads the newest answer and starts a new probe when that answer is older than
 15 s. While the path still fails or has not answered, the try waits 8 s more
-and no try is spent. Once it answers, the session is relaunched through the
-one relaunch path (`_ensure_agent_session(start_retry=True)`), on a thread.
-That path first closes any pane the failed launch left. Automatic relaunches
+and no try is spent; so does every due try while memory reads low or
+critical. At most one session is relaunched per tick, as core.revive does.
+Once its path answers, the session is relaunched through the one relaunch
+path (`_ensure_agent_session(start_retry=True)`), on a thread. That path
+first closes any pane the failed launch left, and launches nothing for a
+session deleted meanwhile. A retry that comes up into an ordinary question,
+or that could not be launched, ends the record: the question is announced,
+and a death is core.revive's again. Automatic relaunches
 meanwhile (terminal attach, queue drain, revive) are refused with "couldn't
 start — trying again by itself". Retries skip the launch gate: they replace
 a start the gate already let through.
 
 **The task is kept.** The engine notes a fresh launch's first prompt as a
-seed (`Instance._configure_launch_command` → `note_seed`), in
-`start_seeds.json` (mode 600; the ticket pipeline writes the same file from
-its own process). The seed is cleared only when the agent is proven started:
-a working reading, or idle/limit for 15 s after its launch (`IDLE_PROOF_S`).
+seed (`Instance._configure_launch_command` → `note_seed`) when that launch
+carries it (a provisioned launcher, or a CLI with a prompt argument), in
+`start_seeds.json` (mode 600). The ticket pipeline writes the same file from
+its own process, so every read-modify-write holds a `flock` on
+`start_seeds.json.lock`. A seed is bound to its session's creation time: a
+later session reusing the title never gets it. It is cleared when the agent
+is proven started: a working reading, the CLI's own hooks reporting since the
+launch, or idle/limit 15 s after it (`IDLE_PROOF_S`) with an agent, not a
+launcher's bare shell, in the pane. It is cleared on every such reading, not
+only the first. A seed older than 7 days is dropped, and the tick's prune
+drops seeds and records of sessions gone without a route (a workspace deleted
+from Settings, a tombstone, a failed create) after a 10-minute grace.
 While a seed is pending, `_ensure_agent_session` starts the agent fresh with
 that prompt instead of resuming:
 
@@ -890,7 +910,7 @@ that prompt instead of resuming:
 |---|---|
 | Plain launch | As `LaunchContext.prompt` |
 | Provisioned launcher | `.mindflock_started` is removed, so the launcher types `.mindflock_prompt.md` again |
-| CLI with no prompt argument | First in the prompt queue |
+| CLI with no prompt argument (no `prompt_arg`) | First in the prompt queue |
 
 Every other held prompt waits in the prompt queue: a held worker's task, a
 route step's brief, a moved session's brief, a revive's "continue". An item
@@ -902,7 +922,7 @@ row reads "Trying again", muted and out of the bell. Its hint starts
 "Couldn't start: Windows drive not answering. Trying again…". The guard
 gives up when the cause can't be retried, after 4 tries, or once 150 s pass
 with the drive still down. The row then reads "Couldn't start", broken, with
-Restart. Restart releases the record (`revive.relaunch(release=True)` →
+Try again (the offline row's Restart, worded for this). It releases the record (`revive.relaunch(release=True)` →
 `person_retry`), and the tries start over. On give-up the guard raises one
 needs-you To-do (`start-failed:<title>`). It names the file, says what that
 means in one sentence and gives the fix. When memory reads low or critical,

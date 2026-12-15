@@ -676,13 +676,20 @@ class Instance:
             # dies before it takes it — a drive not answering at start — is
             # relaunched WITH it, never resumed at an empty prompt. Only the
             # web server keeps it (same optional import as the launch
-            # wrapper in tmux.Start).
+            # wrapper in tmux.Start). Only when this launch really carries
+            # it: a plain CLI with no prompt argument gets its first prompt
+            # through the prompt queue (session_create), never here. Bound
+            # to this session's creation time, so a later session reusing
+            # the title never inherits it.
             try:
                 from backend.web.core import start_guard as _start_guard
             except ImportError:
                 pass
             else:
-                _start_guard.note_seed(self.Title, self.Prompt)
+                if self.Provisioned or _start_guard.carries_prompt(_provider):
+                    _start_guard.note_seed(
+                        self.Title, self.Prompt, _start_guard.seed_ident(self)
+                    )
         _ctx = _LaunchContext(
             program=self.Program,
             workdir=_wt_path,

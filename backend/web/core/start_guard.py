@@ -65,12 +65,13 @@ State is in memory except the pending seeds (``<config dir>/start_seeds.json``,
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import time
 from typing import Dict, Optional, Tuple
 
-from backend import log, providers
+from backend import compat, log, providers
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_json, read_json
@@ -162,18 +163,32 @@ def launched_at(name: str) -> Optional[float]:
         return _LAUNCHED.get(name)
 
 
-def _evidence_at(srv, name: str) -> Optional[float]:
+def _pane_live(title: str) -> bool:
+    """Whether this tick's probe found ``title``'s tmux session up
+    (``agent_state.last_probe``: the classifier already asked tmux; nothing
+    is asked again here)."""
+    try:
+        from backend.web.core import agent_state
+
+        return agent_state.last_probe(title) == "live"
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _evidence_at(title: str, name: str) -> Optional[float]:
     """When ``name``'s current incarnation began, for a launch this server
     did not note (another process launched it — the ticket pipeline — or it
-    predates a restart): its live pane's creation time, else when its exit
-    screen was saved. None = no evidence."""
-    try:
-        live = srv._live_session_name(name)
-        if live is not None:
-            created = srv._pane_meta(live)[1]
+    predates a restart): the tmux ``session_created`` the classifier recorded
+    for its live pane, else when its exit screen was saved. None = no
+    evidence. Asks tmux nothing (one ``stat`` at most)."""
+    if _pane_live(title):
+        try:
+            from backend.web.core import agent_state
+
+            created = (agent_state._ACTIVITY_CACHE.get(title) or {}).get("created")
             return float(created) if created else None
-    except Exception:  # noqa: BLE001
-        return None
+        except Exception:  # noqa: BLE001
+            return None
     from backend.web.core import terminal
 
     try:
@@ -182,7 +197,7 @@ def _evidence_at(srv, name: str) -> Optional[float]:
         return None
 
 
-def _young(srv, name: str, now: float) -> bool:
+def _young(title: str, name: str, now: float) -> bool:
     """Whether ``name``'s newest launch may still fail to START: not proven
     started, and begun less than :data:`START_WINDOW_S` ago. A launch this
     server did not note is judged by :func:`_evidence_at` — never by an old
@@ -192,15 +207,50 @@ def _young(srv, name: str, now: float) -> bool:
             return False
         at = _LAUNCHED.get(name)
     if at is None:
-        at = _evidence_at(srv, name)
+        at = _evidence_at(title, name)
     return at is not None and now - at < START_WINDOW_S
+
+
+def _hooked_since(name: str, at: Optional[float]) -> bool:
+    """Whether the CLI's own hooks reported in (any activity marker) since
+    launch ``at``: proof it started — a CLI that fails to start never runs
+    a hook, and the marker outlives a burst of work too short for a 4 s
+    tick to see."""
+    if at is None:
+        return False
+    try:
+        from backend.providers import activity_markers
+
+        age = activity_markers.read_activity_marker_age(name)
+    except Exception:  # noqa: BLE001
+        return False
+    return age is not None and time.time() - age >= at - 1.0
+
+
+def _foreground_is_shell(srv, name: str) -> bool:
+    """Whether ``name``'s pane runs a bare shell (a provisioned launcher that
+    dropped to ``exec bash -i``): its idle prompt is no agent. Unknown reads
+    as a shell (no proof)."""
+    try:
+        from backend.web.core import agent_state
+
+        fg = srv._pane_meta(name)[0] if srv is not None else None
+        return not fg or os.path.basename(str(fg)) in agent_state._BARE_SHELLS
+    except Exception:  # noqa: BLE001
+        return True
 
 
 # --------------------------------------------------------------------------- #
 # Pending seeds: the first prompt, until the agent is proven started
 # --------------------------------------------------------------------------- #
 _SEEDS_FILE = "start_seeds.json"
-_SEEDS_LOCK = threading.Lock()
+_SEEDS_LOCK = threading.RLock()
+#: A seed no reading proved delivered is dropped after this long, whatever
+#: else happens (a session nobody started again in a week).
+SEED_MAX_AGE_S = 7 * 24 * 3600.0
+#: A seed whose session is not in the engine is dropped after this long (the
+#: ticket pipeline notes a seed before this server has loaded its session).
+PRUNE_GRACE_S = 600.0
 #: The titles with a pending seed — a cache of the file's keys, so the tick
 #: reads no file for a live row — and the file's mtime it was read at (the
 #: ticket pipeline, another process, writes seeds too). None until read.
@@ -215,6 +265,36 @@ def seeds_path() -> str:
     return os.path.join(GetConfigDir(), _SEEDS_FILE)
 
 
+@contextlib.contextmanager
+def _seeds_locked():
+    """The seed store's lock: this process's, then a ``flock`` on
+    ``<store>.lock`` — the ticket pipeline (another process) writes the same
+    file, and a read-modify-write each made could bring back a seed the other
+    had just cleared. Best effort across processes (no lock file: thread lock
+    only)."""
+    with _SEEDS_LOCK:
+        path = seeds_path() + ".lock"
+        fh = None
+        try:
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            fh = open(path, "a+")
+            try:
+                compat.flock(fh, compat.LOCK_EX)
+            except OSError:
+                pass
+        except OSError:
+            fh = None
+        try:
+            yield
+        finally:
+            if fh is not None:
+                try:
+                    compat.flock(fh, compat.LOCK_UN)
+                except OSError:
+                    pass
+                fh.close()
+
+
 def _load_seeds() -> dict:
     global _SEED_TITLES
     data = read_json(seeds_path(), {}, expect=dict)
@@ -223,37 +303,80 @@ def _load_seeds() -> dict:
 
 
 def _save_seeds(data: dict) -> None:
-    global _SEED_TITLES
+    global _SEED_TITLES, _SEED_MTIME
     atomic_write_json(seeds_path(), data, prefix=".seeds.")
     _SEED_TITLES = set(data)
+    _SEED_MTIME = _seeds_mtime()
     try:
         os.chmod(seeds_path(), 0o600)
     except OSError:
         pass
 
 
-def note_seed(title: str, prompt: str) -> None:
+def seed_ident(inst) -> str:
+    """The identity a seed is bound to: when ``inst`` was created (a NEW
+    session reusing a title is another session, and never gets an old one's
+    first prompt). ``""`` when unknown."""
+    created = getattr(inst, "CreatedAt", None)
+    try:
+        return str(int(created.timestamp())) if created is not None else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def carries_prompt(provider) -> bool:
+    """Whether ``provider``'s launch command carries a seed prompt as its
+    argument (``launcher_spec().prompt_arg``). A CLI without one gets its
+    first prompt through the prompt queue."""
+    try:
+        return bool(getattr(provider.launcher_spec(), "prompt_arg", ""))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def note_seed(title: str, prompt: str, ident: str = "") -> None:
     """``title``'s first launch carries ``prompt`` as its seed (a CLI
     argument, or the provisioned launcher's ``.mindflock_prompt.md``): keep
-    it until the agent is proven started. Never raises."""
+    it until the agent is proven started. ``ident``: :func:`seed_ident` of
+    the session. Never raises."""
     if not prompt:
         return
     try:
-        with _SEEDS_LOCK:
+        with _seeds_locked():
             data = _load_seeds()
-            data[str(title)] = {"prompt": prompt, "at": time.time()}
+            data[str(title)] = {"prompt": prompt, "at": time.time(), "ident": ident}
             _save_seeds(data)
     except Exception as err:  # noqa: BLE001
         _info("start guard: could not keep %s's first prompt: %v", title, err)
 
 
-def pending_seed(title: str) -> str:
-    """The first prompt ``title``'s agent has not been proven to have
-    received, or ``""``. Never raises."""
+def _seed_stale(rec: dict, ident: Optional[str], now: float) -> bool:
     try:
-        with _SEEDS_LOCK:
-            rec = _load_seeds().get(str(title)) or {}
-        return str(rec.get("prompt") or "")
+        at = float(rec.get("at") or 0)
+    except (TypeError, ValueError):
+        at = 0.0
+    if now - at > SEED_MAX_AGE_S:
+        return True
+    kept = str(rec.get("ident") or "")
+    return bool(ident and kept and ident != kept)
+
+
+def pending_seed(title: str, ident: Optional[str] = None) -> str:
+    """The first prompt ``title``'s agent has not been proven to have
+    received, or ``""``. ``ident`` (:func:`seed_ident`): a seed kept for
+    another session of the same title, or older than
+    :data:`SEED_MAX_AGE_S`, is dropped, never returned. Never raises."""
+    try:
+        with _seeds_locked():
+            data = _load_seeds()
+            rec = data.get(str(title))
+            if not isinstance(rec, dict):
+                return ""
+            if _seed_stale(rec, ident, time.time()):
+                data.pop(str(title), None)
+                _save_seeds(data)
+                return ""
+            return str(rec.get("prompt") or "")
     except Exception:  # noqa: BLE001
         return ""
 
@@ -265,26 +388,73 @@ def _seeds_mtime() -> Optional[float]:
         return None
 
 
-def has_seed(title: str) -> bool:
-    """Whether ``title`` has a pending seed (one ``stat`` per call; the file
-    is read again only when it changed)."""
+def _seed_titles() -> set:
+    """The titles with a seed (one ``stat``; the file is read again only when
+    it changed)."""
     global _SEED_MTIME
+    with _SEEDS_LOCK:
+        mtime = _seeds_mtime()
+        if _SEED_TITLES is None or mtime != _SEED_MTIME:
+            if mtime is None:
+                return set()
+            _load_seeds()
+            _SEED_MTIME = mtime
+        return set(_SEED_TITLES or ())
+
+
+def has_seed(title: str) -> bool:
+    """Whether ``title`` has a pending seed. Cheap: see :func:`_seed_titles`."""
     try:
-        with _SEEDS_LOCK:
-            mtime = _seeds_mtime()
-            if _SEED_TITLES is None or mtime != _SEED_MTIME:
-                _load_seeds()
-                _SEED_MTIME = mtime
-            return str(title) in (_SEED_TITLES or ())
+        return str(title) in _seed_titles()
     except Exception:  # noqa: BLE001
         return False
 
 
 def clear_seed(title: str) -> None:
     try:
-        with _SEEDS_LOCK:
+        with _seeds_locked():
             data = _load_seeds()
             if data.pop(str(title), None) is not None:
+                _save_seeds(data)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def prune(live_titles, now: Optional[float] = None) -> None:
+    """Drop what is kept for sessions no longer in the engine (the removals
+    that never reach :func:`forget`: a workspace deleted from Settings, a
+    tombstone from another MindFlock, a create that failed) and seeds past
+    :data:`SEED_MAX_AGE_S`. A seed of a title not (yet) in the engine is kept
+    :data:`PRUNE_GRACE_S` — the pipeline notes it before this server loads
+    the session. Cheap when nothing is stale (one ``stat``). Never raises."""
+    now = time.time() if now is None else now
+    live = set(live_titles or ())
+    try:
+        live_names = {_tmux_name(t) for t in live}
+        with _LOCK:
+            for t in [t for t in _RECORDS if t not in live]:
+                _RECORDS.pop(t, None)
+                _INFLIGHT.discard(t)
+            for n in [n for n in _LAUNCHED if n not in live_names]:
+                _LAUNCHED.pop(n, None)
+            _STARTED.intersection_update(live_names)
+        titles = _seed_titles()
+        if not titles:
+            return
+        with _seeds_locked():
+            data = _load_seeds()
+            drop = []
+            for t, rec in data.items():
+                rec = rec if isinstance(rec, dict) else {}
+                try:
+                    age = now - float(rec.get("at") or 0)
+                except (TypeError, ValueError):
+                    age = SEED_MAX_AGE_S + 1
+                if age > SEED_MAX_AGE_S or (t not in live and age > PRUNE_GRACE_S):
+                    drop.append(t)
+            if drop:
+                for t in drop:
+                    data.pop(t, None)
                 _save_seeds(data)
     except Exception:  # noqa: BLE001
         pass
@@ -306,7 +476,7 @@ def rename(old: str, new: str) -> None:
     """Session ``old`` is now ``new`` (core.rename_stores): its kept first
     prompt and its retry record move with it, and a raised todo is raised
     again under the new name."""
-    with _SEEDS_LOCK:
+    with _seeds_locked():
         data = _load_seeds()
         if old in data:
             data[new] = data.pop(old)
@@ -345,8 +515,9 @@ def _probe_failing(state: str, detail: str) -> bool:
 
 def probe(path: str, now: Optional[float] = None) -> Optional[dict]:
     """The newest probe of ``path`` when fresh (``{"at", "ok", "state",
-    "detail"}``), else None — and a probe is started on a thread (one per
-    path at a time) for a later call to read. Never blocks."""
+    "detail"}``), else None — and a probe is started on a DAEMON thread (one
+    per path at a time) for a later call to read. Never blocks; a thread
+    stuck in a hung ``stat`` never holds up the process's exit."""
     now = time.time() if now is None else now
     with _LOCK:
         rec = _PROBES.get(path)
@@ -396,39 +567,40 @@ def _set_probe_for_tests(
 # --------------------------------------------------------------------------- #
 # Reading the failure
 # --------------------------------------------------------------------------- #
-def _screen(srv, name: str, activity: str) -> Tuple[Optional[str], bool]:
-    """``(text, final)`` for a young launch read ``activity``: the live pane
-    when its tmux is up (a launcher's shell, an error dialog), else the screen
-    the launch wrapper saved at a non-zero exit. ``final`` False = no text
-    yet but some may come (the wrapper writes it just after the marker)."""
-    live = None
-    try:
-        live = srv._live_session_name(name)
-    except Exception:  # noqa: BLE001
-        live = None
-    if live is not None:
+def _screen(title: str, name: str, activity: str) -> Tuple[Optional[str], bool, bool]:
+    """``(text, final, live)`` for a young launch read ``activity``.
+
+    ``live`` True: the CLI is UP (a ``clarify`` reading): its pane, for the
+    provider's dialog patterns only. ``live`` False: the CLI's process is
+    gone (an ``offline`` reading): the pane a provisioned launcher's shell
+    took over, else the screen the launch wrapper saved at a NON-ZERO exit
+    (none is saved at exit 0), for the exit patterns only. ``final`` False =
+    no text yet but some may come (the wrapper writes it just after the
+    marker)."""
+    live = activity == "clarify"
+    if _pane_live(title):
         try:
             from backend.web.core import agent_io
 
-            text, _err = agent_io.capture_screen(live, back=120)
+            text, _err = agent_io.capture_screen(name, back=120)
         except Exception:  # noqa: BLE001
             text = None
-        return text, True
-    if activity != "offline":
-        return None, True
+        return text, True, live
+    if live:
+        return None, True, True
     from backend.web.core import terminal
 
-    text = terminal._read_exit_screen(name)
-    if text is not None:
-        return text, True
     code = terminal._read_exit_marker(name)
     if code is None or code == 0:
-        return None, True
+        return None, True, False  # no failing exit: no screen to read
+    text = terminal._read_exit_screen(name)
+    if text is not None:
+        return text, True, False
     try:
         age = time.time() - terminal._exit_marker_path(name).stat().st_mtime
     except OSError:
-        return None, True
-    return None, age > SCREEN_WAIT_S
+        return None, True, False
+    return None, age > SCREEN_WAIT_S, False
 
 
 # --------------------------------------------------------------------------- #
@@ -450,8 +622,11 @@ def owns(title: str) -> bool:
 def holds_quiet(title: str) -> bool:
     """Whether ``title``'s Offline / Question reading is the guard's to tell
     (not announced: no bell, toast or push — the row and, when it gives up,
-    one To-do say it)."""
-    return owns(title)
+    one To-do say it). Only while a failure is on record: a retry that came
+    up into a real question is not the guard's (its record is dropped)."""
+    with _LOCK:
+        rec = _RECORDS.get(title)
+        return rec is not None and rec.get("state") in (RETRYING, GAVE_UP)
 
 
 def _judge(title: str, name: str, program: str, failure, now: float) -> None:
@@ -506,37 +681,52 @@ def _judge(title: str, name: str, program: str, failure, now: float) -> None:
         )
 
 
-def _started(title: str, name: str, activity: str, now: float) -> None:
-    """A live reading of ``name``. It proves the launch started — its seed
-    was delivered, and any record is over — when it reads working, or idle
-    / limit at least :data:`IDLE_PROOF_S` after a launch this server noted
-    (a launch it did not note: at once)."""
+def _started(srv, title: str, name: str, activity: str, now: float) -> bool:
+    """A reading of ``name`` that may prove its launch started — its seed
+    delivered, any record over. Proof: a ``working`` reading; the CLI's own
+    hooks having reported since the launch (any reading); or ``idle`` /
+    ``limit`` at least :data:`IDLE_PROOF_S` after the launch with an agent,
+    not a launcher's bare shell, in the pane. A seed is cleared on EVERY
+    proving reading, not only the first (the pipeline may write one late).
+    → whether it was proven."""
     with _LOCK:
-        if name in _STARTED and title not in _RECORDS:
-            return
+        known = name in _STARTED
+        had_rec = title in _RECORDS
         at = _LAUNCHED.get(name)
-        if activity != "working" and at is not None and now - at < IDLE_PROOF_S:
-            return
+    seeded = has_seed(title)
+    if known and not had_rec and not seeded:
+        return True
+    proven = activity == "working" or _hooked_since(name, at)
+    if not proven and activity in ("idle", "limit"):
+        old_enough = at is None or now - at >= IDLE_PROOF_S
+        proven = old_enough and (
+            not (seeded or had_rec) or not _foreground_is_shell(srv, name)
+        )
+    if not proven:
+        return False
+    with _LOCK:
         _STARTED.add(name)
         had = _RECORDS.pop(title, None)
         _INFLIGHT.discard(title)
-    if has_seed(title):
+    if seeded:
         clear_seed(title)
     if had is not None:
         _info("start guard %s: started", title)
         _close_todo(title)
+    return True
 
 
 def observe(srv, title: str, inst, activity: str, now: Optional[float] = None) -> bool:
     """Report one session's activity reading (the instances tick, per row,
     BEFORE ``core.revive.observe``). True when the guard owns this reading —
-    the caller then leaves the death to it. Blocking only for a young launch
-    read offline / clarify (a file read or one capture). Never raises."""
+    the caller then leaves the death to it. Asks tmux nothing for a row whose
+    CLI declares no start failures or whose launch is not young; for a young
+    one read offline / clarify, a file read or one capture. Never raises."""
     now = time.time() if now is None else now
     try:
         name = _tmux_name(title)
         if activity in ("working", "idle", "limit"):
-            _started(title, name, activity, now)
+            _started(srv, title, name, activity, now)
             return False
         if activity not in ("offline", "clarify"):
             return owns(title)
@@ -544,18 +734,20 @@ def observe(srv, title: str, inst, activity: str, now: Optional[float] = None) -
             inflight = title in _INFLIGHT
         if inflight:
             return True  # its retry launch is on its way
-        if not _young(srv, name, now):
-            return owns(title) and activity == "offline"
         program = getattr(inst, "Program", "") or ""
         provider = providers.resolve(program)
         if not provider.start_failure_patterns():
             return owns(title)
-        text, final = _screen(srv, name, activity)
+        if activity == "clarify" and _started(srv, title, name, activity, now):
+            return False  # its hooks prove it started: a real question
+        if not _young(title, name, now):
+            return holds_quiet(title) and activity == "offline"
+        text, final, live = _screen(title, name, activity)
         if text is None:
             if not final:
                 return True  # its exit screen is still being written
             return _drop_unless_waiting(title, activity)
-        failure = provider.start_failure(text)
+        failure = provider.start_failure(text, live=live)
         if failure is None:
             return _drop_unless_waiting(title, activity)
         _judge(title, name, program, failure, now)
@@ -565,13 +757,16 @@ def observe(srv, title: str, inst, activity: str, now: Optional[float] = None) -
 
 
 def _drop_unless_waiting(title: str, activity: str) -> bool:
-    """A young launch with no start failure on screen: a record whose retry
-    launch ended some other way is over (core.revive judges that death)."""
+    """A young launch with no start failure on screen. A retry launch
+    (LAUNCHING) that ended some other way, or came up into a real question,
+    is over: its record goes, so core.revive judges the death and the
+    question is announced. A failure still waiting for its retry keeps the
+    reading."""
     with _LOCK:
         rec = _RECORDS.get(title)
         if rec is None:
             return False
-        if rec["state"] == LAUNCHING and activity == "offline":
+        if rec["state"] == LAUNCHING:
             _RECORDS.pop(title, None)
             dropped = True
         else:
@@ -599,7 +794,7 @@ def refusal(title: str) -> Optional[str]:
 
 
 RETRYING_REFUSED = "couldn't start — trying again by itself"
-GAVE_UP_REFUSED = "couldn't start — press Start to try again"
+GAVE_UP_REFUSED = "couldn't start — press Try again"
 
 
 def person_retry(title: str) -> None:
@@ -613,43 +808,68 @@ def person_retry(title: str) -> None:
 
 def _due(now: float) -> list:
     with _LOCK:
-        return [
+        due = [
             (t, dict(r))
             for t, r in _RECORDS.items()
             if r["state"] == RETRYING
             and t not in _INFLIGHT
             and (r.get("next_at") or 0) <= now
         ]
+    due.sort(key=lambda x: x[1].get("next_at") or 0)
+    return due
+
+
+def _wait(title: str, now: float, delay: float, why: dict) -> None:
+    """Push ``title``'s retry back ``delay`` seconds without spending a try,
+    or give up once :data:`GIVE_UP_S` has passed since its first failure."""
+    with _LOCK:
+        r = _RECORDS.get(title)
+        if r is None:
+            return
+        if now - r["first_at"] > GIVE_UP_S:
+            give_up = True
+        else:
+            give_up = False
+            r["next_at"] = now + delay
+            r.update(why)
+    if give_up:
+        _give_up(title)
 
 
 def auto_tick(srv=None, now: Optional[float] = None, start=None) -> list:
-    """Relaunch each session whose retry is due and whose failing path now
-    answers its probe; push back (without spending a try) one whose path
-    still fails, and give up past :data:`GIVE_UP_S`. The launches run on
-    their own threads (``start`` replaces ``threading.Thread`` in tests).
-    → the titles relaunched. Never raises."""
+    """Relaunch at most ONE session whose retry is due (the earliest), as
+    ``core.revive.auto_tick`` does: workers that failed together never
+    relaunch together. A retry waits — without spending a try — while
+    memory reads low or critical (being short of memory is the likely cause,
+    and every relaunch costs a session's worth), and while its failing path
+    still fails its probe; past :data:`GIVE_UP_S` it gives up. The launch
+    runs on its own thread (``start`` replaces ``threading.Thread`` in
+    tests). → the titles relaunched. Never raises."""
     now = time.time() if now is None else now
     launched = []
     try:
-        for title, rec in _due(now):
+        due = _due(now)
+        if due and _memory_short():
+            for title, _rec in due:
+                _wait(title, now, PROBE_RECHECK_S, {"waiting": "memory"})
+            return launched
+        for title, rec in due:
             path = ((rec.get("failure") or {}).get("path")) or ""
             if path:
                 answer = probe(path, now=now)
                 if answer is None or not answer.get("ok"):
-                    if now - rec["first_at"] > GIVE_UP_S:
-                        _give_up(title)
-                    else:
-                        with _LOCK:
-                            r = _RECORDS.get(title)
-                            if r is not None:
-                                r["next_at"] = now + (
-                                    PROBE_RECHECK_S if answer is not None else 2.0
-                                )
-                                if answer is not None:
-                                    r["probe"] = {
-                                        "state": answer.get("state"),
-                                        "detail": answer.get("detail"),
-                                    }
+                    why = {"waiting": "drive"}
+                    if answer is not None:
+                        why["probe"] = {
+                            "state": answer.get("state"),
+                            "detail": answer.get("detail"),
+                        }
+                    _wait(
+                        title,
+                        now,
+                        PROBE_RECHECK_S if answer is not None else 2.0,
+                        why,
+                    )
                     continue
             with _LOCK:
                 r = _RECORDS.get(title)
@@ -658,10 +878,12 @@ def auto_tick(srv=None, now: Optional[float] = None, start=None) -> list:
                 r["tries"] = int(r.get("tries") or 0) + 1
                 r["state"] = LAUNCHING
                 r["next_at"] = None
+                r.pop("waiting", None)
                 _INFLIGHT.add(title)
             launched.append(title)
             run = start or _start_thread
             run(_retry_one, srv, title)
+            break  # one relaunch per tick
     except Exception as err:  # noqa: BLE001
         _info("start guard: tick failed: %v", err)
     return launched
@@ -683,10 +905,19 @@ def _give_up(title: str) -> None:
     _raise_todo(title, snapshot)
 
 
+def _drop(title: str) -> None:
+    with _LOCK:
+        _RECORDS.pop(title, None)
+    _close_todo(title)
+
+
 def _retry_one(srv, title: str) -> None:
     """One retry launch: close what the failed launch left (its launcher's
     shell, the CLI's error dialog), then relaunch through the one relaunch
-    path, which re-delivers a pending seed. Blocking (its own thread)."""
+    path, which re-delivers a pending seed. Nothing is launched for a session
+    deleted meanwhile (:func:`forget` clears the in-flight mark). A retry that
+    could not be launched leaves the session to core.revive (the record goes,
+    never stuck "Trying again"). Blocking (its own thread)."""
     if srv is None:
         from backend.web import server as srv  # noqa: PLW0127
     try:
@@ -698,14 +929,17 @@ def _retry_one(srv, title: str) -> None:
         live = srv._live_session_name(name)
         if live is not None:
             srv._kill_named_session(live)
+        with _LOCK:
+            gone = title not in _INFLIGHT or title not in _RECORDS
+        if gone or srv.ENGINE.instances.get(title) is not inst:
+            return
         _name, err = srv._ensure_agent_session(inst, title, start_retry=True)
         if err is not None:
             _info("start guard %s: retry not launched: %s", title, err)
-            with _LOCK:
-                _RECORDS.pop(title, None)
-            _close_todo(title)
+            _drop(title)
     except Exception as err:  # noqa: BLE001
         _info("start guard %s: retry failed: %v", title, err)
+        _drop(title)
     finally:
         with _LOCK:
             _INFLIGHT.discard(title)

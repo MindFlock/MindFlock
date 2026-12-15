@@ -573,8 +573,23 @@ relaunch resumed the conversation with no prompt. The first prompt never
 reached the agent, so the worker sat at an empty prompt.
 
 A provider declares what that looks like. Each `[[classify.start_failures]]`
-entry is a regex, matched (multi-line) against the last 80 non-blank lines of
-the pane the CLI left. Its named groups are:
+entry is a regex, matched against the last 80 non-blank lines of a screen. Its
+`on` says which screen:
+
+| `on` | Read on | The match must end |
+|---|---|---|
+| `exit` (default) | What the CLI left once its process was gone with a non-zero code: the screen the launch wrapper saved, or the pane a provisioned launcher's shell took over | within 3 non-blank lines of the bottom (a launcher's shell prompt may follow) |
+| `dialog` | The live pane of a CLI that stayed up on an error it waits on | within 6 non-blank lines of the bottom (the dialog's choices) |
+
+The bottom rule is what keeps a prompt from reading as a start failure. A
+person who pastes the same error into a prompt gets it echoed in the
+transcript, and the agent's own frame (its answer, its input box, its status
+lines) follows it, so it is never at the bottom. A live pane is never read for
+`exit` patterns, and a live CLI whose own hooks have reported since the launch
+is never read at all. Keep each pattern anchored on a literal and its gaps
+bounded (`.{0,800}?`, not `.*?`): it runs on every young launch.
+
+Its named groups are:
 
 | Group | Meaning |
 |---|---|
@@ -594,11 +609,15 @@ errno table makes of each (`backend/providers/start_failures.py`
 | `no_space` | ENOSPC, EDQUOT | no |
 
 `retry` overrides that answer for one pattern. `start_paths` lists files the
-CLI reads at every start. `mindflock doctor` stats the ones on a Windows
-drive (`windows-drive` check, WSL only, 3 s timeout).
+CLI reads at every start: absolute paths, `/…` or a Windows drive path
+(`C:\…`, `\\server\share\…`). A path that is neither is skipped with a
+warning in the log; it never stops the provider from loading. `mindflock
+doctor` stats the ones on a Windows drive (`windows-drive` check, WSL only,
+3 s timeout).
 
 A Python provider overrides `start_failure_patterns()` and `start_paths()`
-instead. `start_failure(screen)` returns the parsed `StartFailure` or None.
+instead. `start_failure(screen, live=False)` returns the parsed
+`StartFailure` or None (`live=True` reads the `dialog` patterns).
 
 **Write the pattern from the real screen.** Each bundled pattern was taken
 from what the real binary printed, with the failing path on a scratch FUSE
@@ -608,9 +627,9 @@ warning, for example, and matching it would stop a working agent.
 
 | CLI | What it does on an unreadable start file | Pattern |
 |---|---|---|
-| claude 2.1.347 | Policy file (WSL only): `Unable to read managed policy settings` … `Settings file could not be read: EIO …`, exit 1. User settings: stays up on a "Settings Error" dialog. Unreadable home: `Claude Code could not start: EIO …`, exit 1 | `managed-policy`, `settings-dialog`, `could-not-start` |
+| claude 2.1.347 | Policy file (WSL only): `Unable to read managed policy settings` … `Settings file could not be read: EIO …` (either line may come first), exit 1. User settings: stays up on a "Settings Error" dialog. Unreadable home: `Claude Code could not start: EIO …`, exit 1 | `managed-policy` (exit, two orders), `settings-dialog` (dialog), `could-not-start` (exit) |
 | codex 0.164.0 | ``Error: … failed to read environment config `…`: I/O error (os error 5)``, exit 1 | `config-read` |
-| aider 0.86.2 | `# Uncaught OSError …` / `OSError: [Errno 5] …: '<path>'`, then waits on "Open a GitHub Issue? (Y/n)" | one pattern |
+| aider 0.86.2 | `# Uncaught OSError …` / `OSError: [Errno 5] …: '<path>'`, then waits on "Open a GitHub Issue? (Y/n)" | one pattern (dialog) |
 | opencode 1.17.15 | Bun's `EIO: i/o error, mkdir '<path>'` with a `code: "EIO"` line, exit 1 | `data-dir` |
 | goose 1.41.0 | Not verified. It treats an unreadable config as absent and goes on to its first-run question, so there is nothing to match | none |
 

@@ -113,6 +113,14 @@
               },
               "retry": {
                 "type": "boolean"
+              },
+              "on": {
+                "type": "string",
+                "enum": [
+                  "exit",
+                  "dialog"
+                ],
+                "default": "exit"
               }
             },
             "required": [
@@ -134,11 +142,12 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^/"
+            "pattern": "^(?:/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
           },
           "examples": [
             [
-              "/mnt/c/MyCli/policy.json"
+              "/mnt/c/MyCli/policy.json",
+              "C:\\ProgramData\\MyCli\\policy.json"
             ]
           ],
           "default": [],

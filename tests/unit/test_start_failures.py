@@ -151,9 +151,105 @@ def test_the_eacces_warning_is_not_a_start_failure():
 
 
 def test_the_settings_error_dialog_it_stays_up_on():
-    f = claude().start_failure(CLAUDE_SETTINGS_DIALOG)
+    # It stays up: a DIALOG pattern, read on the live pane only.
+    f = claude().start_failure(CLAUDE_SETTINGS_DIALOG, live=True)
     assert (f.kind, f.errno, f.retry) == ("settings-dialog", "EIO", True)
     assert f.path == "/home/u/.claude/settings.json"
+    assert claude().start_failure(CLAUDE_SETTINGS_DIALOG) is None  # not an exit
+
+
+# --------------------------------------------------------------------------- #
+# The same words in a PROMPT never read as a start failure (PR #546 review:
+# the owner pasted exactly this text as a prompt on 2026-12-15)
+# --------------------------------------------------------------------------- #
+#: A live Claude that took a prompt quoting the error and now asks a
+#: permission question: the echoed prompt is in the transcript above.
+PASTED_THEN_QUESTION = (
+    "> Why does this happen?\n"
+    + "".join("  " + ln + "\n" for ln in CLAUDE_POLICY_EIO.splitlines())
+    + """
+⏺ Let me look at the policy file.
+
+╭──────────────────────────────────────────────╮
+│ Bash command                                 │
+│   stat '/mnt/c/Program Files/ClaudeCode'     │
+│ Do you want to proceed?                      │
+│ ❯ 1. Yes                                     │
+│   2. No, and tell Claude what to do          │
+╰──────────────────────────────────────────────╯
+"""
+)
+
+#: The settings dialog's words pasted into the input box, unsent.
+PASTED_IN_THE_BOX = (
+    "╭──────────────────────────────────────────────╮\n"
+    + "".join(
+        "│ " + ln + "\n" for ln in CLAUDE_SETTINGS_DIALOG.splitlines() if ln.strip()
+    )
+    + "╰──────────────────────────────────────────────╯\n"
+    + "  ? for shortcuts\n"
+    + "  esc to interrupt\n"
+    + "  ⏵⏵ accept edits on\n"
+    + "  Context left: 80%\n"
+    + "  model: opus\n"
+    + "  /status for more\n"
+)
+
+
+def test_a_pasted_error_above_a_live_question_is_no_start_failure():
+    assert claude().start_failure(PASTED_THEN_QUESTION, live=True) is None
+
+
+def test_a_pasted_error_in_the_transcript_of_a_dead_agent_is_no_start_failure():
+    # The agent took the prompt, then exited: its own TUI frame (input box,
+    # status line) sits below the quoted words.
+    screen = PASTED_THEN_QUESTION.split("⏺")[0] + (
+        "⏺ Done.\n\n"
+        "────────────────────────────────────────────────\n"
+        "> \n"
+        "────────────────────────────────────────────────\n"
+        "  ? for shortcuts\n"
+    )
+    assert claude().start_failure(screen) is None
+
+
+def test_a_pasted_dialog_text_in_the_input_box_is_no_start_failure():
+    assert claude().start_failure(PASTED_IN_THE_BOX, live=True) is None
+
+
+def test_the_real_exit_screen_under_a_launchers_shell_prompt_still_matches():
+    # A provisioned launcher drops to `exec bash -i`: its prompt follows.
+    screen = CLAUDE_POLICY_EIO + "user@host:~/wt$ \n"
+    f = claude().start_failure(screen)
+    assert f is not None and f.errno == "EIO"
+
+
+def test_matching_a_full_pane_is_fast():
+    # The old leading lookahead was quadratic (0.2-0.3 s on a full pane).
+    import time as _t
+
+    pane = ("x" * 400 + "\n") * 80
+    t0 = _t.perf_counter()
+    for _ in range(20):
+        claude().start_failure(pane)
+        claude().start_failure(pane, live=True)
+    assert (_t.perf_counter() - t0) / 20 < 0.02
+
+
+def test_a_pattern_is_read_on_its_own_screen_only():
+    exit_pat = sf.StartFailurePattern(pattern=r"boom (?P<errno>E[A-Z]+)")
+    dialog_pat = sf.StartFailurePattern(pattern=r"ask (?P<errno>E[A-Z]+)", on="dialog")
+    assert sf.match([exit_pat, dialog_pat], "boom EIO").errno == "EIO"
+    assert sf.match([exit_pat, dialog_pat], "boom EIO", live=True) is None
+    assert sf.match([exit_pat, dialog_pat], "ask EIO", live=True).errno == "EIO"
+    assert sf.match([exit_pat, dialog_pat], "ask EIO") is None
+
+
+def test_toml_on_is_validated():
+    with pytest.raises(ValueError):
+        sf.parse_patterns([{"pattern": "(?P<errno>E[A-Z]+)", "on": "sometimes"}])
+    (p,) = sf.parse_patterns([{"pattern": "(?P<errno>E[A-Z]+)", "on": "dialog"}])
+    assert p.on == "dialog"
 
 
 def test_could_not_start_on_an_unreadable_home():
@@ -195,7 +291,8 @@ def test_claude_names_its_policy_file_as_a_start_path():
     ],
 )
 def test_bundled_clis_read_their_own_io_error(program, screen, path):
-    f = providers.resolve(program).start_failure(screen)
+    # aider stays up on its "(Y/n)" question: read on the live pane.
+    f = providers.resolve(program).start_failure(screen, live=program == "aider")
     assert f is not None, program
     assert (f.cause, f.retry, f.errno, f.path) == ("io_error", True, "EIO", path)
 
@@ -276,9 +373,22 @@ def test_bad_toml_start_failures_are_refused(bad):
         sf.parse_patterns(bad)
 
 
-def test_relative_start_paths_are_refused():
-    with pytest.raises(ValueError):
-        sf.parse_paths(["relative/path"])
+def test_a_relative_start_path_is_skipped_not_fatal():
+    # One bad path never fails the whole provider (its TOML would not load).
+    assert sf.parse_paths(["relative/path", "/mnt/c/x.json"]) == ("/mnt/c/x.json",)
+
+
+def test_windows_drive_paths_are_absolute_too():
+    # A native-Windows install names its paths with a drive letter.
+    paths = ["C:\\ProgramData\\x.json", "D:/y.json", "\\\\srv\\share\\z"]
+    assert sf.parse_paths(paths) == tuple(paths)
+
+
+def test_a_toml_provider_with_a_relative_start_path_still_loads():
+    cfg = pconfig._config_from_toml(
+        {"provider": {"name": "mycli"}, "classify": {"start_paths": ["nope", "/ok"]}}
+    )
+    assert cfg.start_paths == ("/ok",)
 
 
 def test_plain_words_for_the_windows_drive():

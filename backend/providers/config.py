@@ -873,8 +873,10 @@ CODEX_START_FAILURES = (
 AIDER_START_FAILURES = (
     StartFailurePattern(
         name="config-read",
+        # It stays up on "Open a GitHub Issue …? (Y/n)": read on the live pane.
+        on="dialog",
         pattern=(
-            r"(?s)^# Uncaught OSError in .*?"
+            r"(?s)^# Uncaught OSError in .{0,3000}?"
             r"^OSError: \[Errno (?P<errno>\d+)\] [^\n]*?: '(?P<path>[^'\n]+)'"
         ),
     ),
