@@ -248,8 +248,19 @@ How the grant is checked:
    queued prompts, no running background job, and no text typed into its
    prompt box and not sent (the provider reads the box, `input_draft`). It
    must not be flying a route, pinned, or fenced (a fence holds only on this
-   device). No move starts while a move cut short by a restart is still
-   being resolved. An automatic move also needs that nobody is looking at it.
+   device): its red zones, a fence a worker order set (also one kept for a
+   folder not made yet), or membership in a team run. No move starts while a
+   move cut short by a restart is still being resolved. An automatic move
+   also needs that nobody is looking at it.
+
+   **What can't be checked is never assumed.** When the fence can't be read,
+   or the agent's CLI can't read its prompt box (or the read fails), the
+   check fails closed: an automatic move doesn't happen (409 `unchecked`),
+   and a manual move answers 409 `{code: "unchecked", ask: true, unchecked:
+   [...]}` with "Couldn't check … Move it anyway?". The Move dialog shows that
+   question with a **Move anyway** button, which sends the move again with
+   `unchecked_ok: true`; the re-check at step 8 then lets the unreadable box
+   pass too, for that manual move only.
    **Input then waits** for the whole move: one server-side hold
    (`core/input_hold.py`), checked by every path that types into an agent
    (see "Input during a move" below).
@@ -278,9 +289,19 @@ How the grant is checked:
    - the patch is looked up **by transfer id** in its inbox, never by a path
      the request names;
    - the agent launches **with its input held** from the create on: its brief
-     waits in its prompt queue, and neither a new prompt nor the queue's
-     switches start it. Only the release for this move id, from the sender,
-     ends the hold;
+     is never seeded into the launch. It is **parked** in its prompt queue
+     (held, switched off) before it is queued, and tagged with the move id
+     (the queue item's id is written on the move's record). Neither a new
+     prompt nor the queue's switches start it. Only the release for this
+     move id, from the sender, ends the hold and unparks the brief (a brief
+     a worker order parked stays parked);
+   - the target writes the move down (`placement_received.json`,
+     `MINDFLOCK_PLACEMENT_RECEIVED_FILE`). After a restart there the hold
+     comes back from that file before anything can type, so a restart never
+     lets the brief drain into a second agent. A copy whose session did not
+     come back (the restart came before it was saved) is closed there, agent
+     and shell, its brief removed (`move.orphan_closed`); the sender, which
+     sees "no such move" for the same wait as silence, rolls back;
    - `GET /api/placement/handoff/<move id>` (this device, or the device whose
      placement made the session) says `ok` only once the tree matched AND the
      agent launched.
@@ -296,7 +317,9 @@ How the grant is checked:
 10. **Release.** `POST /api/placement/handoff/<move id>/release` ends the
     target's hold, so its agent starts on the brief. Only now are there
     never two agents on one branch. Then log `move.done` and emit
-    `placement.moved`. The release is tried three times.
+    `placement.moved`. The release is tried six times over about a minute;
+    if none lands, the warning says the brief waits there **parked** and does
+    not start by itself, and says to resume that queue on the target.
 
 Any failure before step 9 closes the half-made session on the target and
 leaves this one untouched (`move.rolled_back`, "nothing lost"). The rollback
@@ -304,8 +327,11 @@ asks the target to abort **by the move's id**
 (`POST /api/placement/handoff/<move id>/abort`, the sender only): the target
 closes the copy it made for this move, even when its name never came back,
 and returns the prompts a person queued on it meanwhile; they are added to
-this session's queue (the brief excepted). An older target without the route
-gets a close by name. After step 9 nothing is rolled back, because that would
+this session's queue. The brief is left out **by its tag**, not its text, so
+a footer added there never turns it into a prompt here. A target that answers
+`gone` (it has no record of this move: it forgot it, or it expired) is never
+taken as "closed": the copy is closed **by name**. An older target without
+the route also gets a close by name. After step 9 nothing is rolled back, because that would
 leave the session nowhere. A release that still fails is reported as a
 warning; see "Expiry" below. The source's queue is never switched off, so a
 moved session reopened from Recently closed works as before.
@@ -313,7 +339,8 @@ moved session reopened from Recently closed works as before.
 A move is always cleaned up: whatever ends it (done, refused, an error, the
 task cancelled by a shutdown), the hold ends and the move leaves the list. A
 move cut off by a cancel is written down and resolved like one cut off by a
-restart.
+restart. A written-down move leaves the file only once it is **resolved**:
+a shutdown that cancels the resolve keeps it for the next start.
 
 Moves under way are written to `placement_moves.json`
 (`MINDFLOCK_PLACEMENT_MOVES_FILE`). The file is read before this process
@@ -339,7 +366,21 @@ sender's release. Every path that types into an agent checks it:
 | `POST /send` keys, Enter, dictation (`submit: false`) | 409 `{moving: true}`; nothing typed |
 | `/answer`, `/wake`, Send now on a queued item, rename | 409 `{moving: true}` |
 | Terminal websocket (desktop, phone, guest) | keys dropped, with a read-only notice |
+| Shell websocket (the session's terminal tab) | keys dropped, with a notice |
+| Pause, resume, revive, sleep, change profile, close, delete, send to another device, move to another repo | 409 `{moving: true}` |
+| Any relaunch of the agent (resume, revive, wake, a profile change, a terminal reattach, the queue's own relaunch) | refused: "being moved between devices — it starts once the move is done"; a live agent is still attached for viewing |
+| Escape into the agent | not sent |
 | Queue drain, mail delivery, schedules, model downshift, window refresh | wait (the drain skips the session; mail delivery keeps its claim) |
+| Autopilot (commit, push, the end-of-turn note) | skips the session until the move ends |
+
+Every other path that reaches an agent goes through these: routes and team
+runs only queue (the drain waits); verify, the review loop and mail reach the
+agent through the held send helpers; the trust-prompt dismissal at launch
+belongs to a launch, which is refused; scrolling only moves the view.
+
+**Keystrokes typed during a move are dropped**, with a read-only notice in
+the terminal: they are not queued and not replayed afterwards. A prompt sent
+from the box (desktop, phone, voice) is queued instead, as above.
 
 What the person typed is never lost: the phone puts its text back in the box
 on any refusal and says "Queued for X — it is moving to another device" on
@@ -348,10 +389,15 @@ typed in its caption.
 
 **Expiry.** A copy on the target that is never released (the sender died,
 the release was lost) is not stuck: after 15 minutes, checked on every read,
-its hold ends and its brief stays **parked** in its queue (held) for a
-person to send (`move.expired` in the log). A copy whose create failed after
-the hold began, or that was replaced by another session of that name, has
-its record dropped on the next read.
+its brief is **parked** first (held, switched off) and only then does its
+hold end. The brief never starts by itself. A To-do on the target says
+plainly: "the original may still be running on <device>; check there before
+you resume it" (`move.expired` in the log). The record is kept, marked
+expired, for 7 days: a sender that comes back can still release it (it had
+closed its own: the brief unparks and the To-do closes) or abort it (its
+recovery closes the copy by name, and the To-do closes). A copy whose create
+failed after the hold began, or that was replaced by another session of that
+name, has its record dropped on the next read.
 
 The conversation does not travel. Transcripts are agent-private and logins
 never move. The agent there gets a **brief**: the task, the last reply, what
@@ -501,10 +547,10 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}}`; PUT is configure-gated |
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
-| `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?}` → 202 move started (200 with `wait`) |
+| `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
-| `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends and the agent starts on its brief; the record is dropped |
-| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move, returns `{ok, title, queued:[texts]}`; `{ok, gone}` for an unknown id; the sending device only |
+| `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move, returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id, which the sender answers with a close by name; the sending device only |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals |
 
