@@ -174,6 +174,7 @@ export function FolderBrowser({
             Explorer, a web page — spells "out of here" as back, and the row
             list reads as a place you stepped into, not a level you climbed. */}
         <button
+          className="btn btn-secondary btn-sm"
           type="button"
           id="rb-up"
           title="Parent folder"
@@ -189,6 +190,7 @@ export function FolderBrowser({
           <span dir="ltr">{data?.path || ""}</span>
         </span>
         <button
+          className="btn btn-secondary btn-sm"
           type="button"
           id="rb-mkdir"
           title="Create a new folder here"
@@ -239,7 +241,7 @@ export function FolderBrowser({
           />
           <button
             type="button"
-            className="rb-new-go"
+            className="btn btn-primary btn-sm rb-new-go"
             disabled={!newFolder.trim() || making}
             onClick={mkdir}
           >

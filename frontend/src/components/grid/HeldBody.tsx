@@ -86,7 +86,7 @@ export function HeldBody({
           <>
             <p className="paused-text">{heldMissingLine(missing.name)}</p>
             <button
-              className="paused-resume held-install"
+              className="btn btn-primary held-install paused-resume"
               type="button"
               title={
                 "Open " + (missing.isDefault ? "Setup" : "Settings → Agents") + " to install " + agentName(missing.name)

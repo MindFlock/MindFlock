@@ -276,8 +276,6 @@ export interface CoachTourProps {
   onStep?(step: number): void;
   /** Class-name prefix for the parts (`<prefix>-card`, …). */
   prefix?: string;
-  /** Extra class on Back / Next. */
-  buttonClass?: string;
   /** The Skip link's words. */
   skipLabel?: string;
   /** Accessible name source id. */
@@ -293,7 +291,6 @@ export function CoachTour({
   step: controlled,
   onStep,
   prefix = "coach",
-  buttonClass = "coach-btn",
   skipLabel = "Skip tour",
   labelId = prefix + "-title",
   place = placeCard,
@@ -475,7 +472,7 @@ export function CoachTour({
       >
         <div className={c("head")}>
           <span className={c("step")}>{single ? "" : `${i + 1} of ${steps.length}`}</span>
-          <button type="button" className={c("skip")} onClick={onClose}>
+          <button type="button" className={"btn btn-ghost btn-sm " + c("skip")} onClick={onClose}>
             {skipLabel}
           </button>
         </div>
@@ -486,13 +483,13 @@ export function CoachTour({
             {!single && steps.map((_, k) => <i key={k} className={k === i ? "on" : ""} />)}
           </span>
           {!single && (
-            <button type="button" className={buttonClass + " " + c("back")} disabled={i === 0} onClick={() => go(i - 1)}>
+            <button type="button" className={"btn btn-secondary btn-sm " + c("back")} disabled={i === 0} onClick={() => go(i - 1)}>
               Back
             </button>
           )}
           <button
             type="button"
-            className={buttonClass + " on " + c("next")}
+            className={"btn btn-primary btn-sm " + c("next")}
             onClick={() => (last ? onClose() : go(i + 1))}
           >
             {last ? "Done" : "Next"}

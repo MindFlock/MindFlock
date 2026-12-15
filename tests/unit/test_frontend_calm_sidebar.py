@@ -445,7 +445,8 @@ def test_a_follow_up_question_refocuses_its_harmless_answer():
     assert "setAskState(a && { ...a, seq: ++askSeq.current })" in dlg
     bar = dlg[dlg.index('id="recent-ask"') :]
     assert bar.index("key={ask.seq}") < bar.index("</div>")
-    assert "autoFocus onClick={() => setAsk(null)}" in bar
+    # The harmless answer (Cancel, or the lone OK) holds the focus.
+    assert re.search(r"autoFocus\s+onClick=\{\(\) => setAsk\(null\)\}", bar)
 
 
 def test_row_failures_raise_a_titled_card():

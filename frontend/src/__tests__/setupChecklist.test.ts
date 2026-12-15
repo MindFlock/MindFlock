@@ -134,10 +134,10 @@ describe("SetupChecklist", () => {
     const html = render();
     expect((html.match(/is-next/g) || []).length).toBe(1);
     expect(html).toMatch(/class="setup-step st-todo is-next" data-step="repo"/);
-    expect((html.match(/setup-primary/g) || []).length).toBe(1);
-    expect(html).toContain("setup-new setup-primary");
+    expect((html.match(/btn btn-primary/g) || []).length).toBe(1);
+    expect(html).toContain("setup-new btn btn-primary");
     // GitHub is not next: its button is plain.
-    expect(html).not.toContain("setup-connect-github setup-primary");
+    expect(html).not.toContain("setup-connect-github btn btn-primary");
   });
 
   it("a done step shrinks to its title", () => {
@@ -257,17 +257,17 @@ describe("SetupChecklist", () => {
     const html = render();
     const repo = html.slice(html.indexOf('data-step="repo"'), html.indexOf('data-group="connect"'));
     expect(repo).toContain("Show my session →");
-    expect(repo).toMatch(/class="setup-show-session setup-primary" data-tour="setup-next"/);
+    expect(repo).toMatch(/class="setup-show-session btn btn-primary" data-tour="setup-next"/);
     expect(repo).toContain("or start another");
     expect(repo).toMatch(/class="linklike setup-new setup-new-another"/);
     // "+ New session" is no longer a primary while one is open.
-    expect(repo).not.toMatch(/class="setup-new setup-primary"/);
+    expect(repo).not.toMatch(/class="setup-new btn btn-primary"/);
   });
 
   it("step ③ before any session: '+ New session' is the primary", () => {
     setupData.current = status({ tools: { done: true }, agent_login: { done: true } });
     const repo = render().slice(render().indexOf('data-step="repo"'), render().indexOf('data-group="connect"'));
-    expect(repo).toMatch(/class="setup-new setup-primary" data-tour="setup-next"/);
+    expect(repo).toMatch(/class="setup-new btn btn-primary" data-tour="setup-next"/);
     expect(repo).not.toContain("Show my session");
   });
 

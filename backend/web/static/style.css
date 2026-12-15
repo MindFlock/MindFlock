@@ -1818,49 +1818,11 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   gap: 6px;
 }
 
-.ftip-try,
-.ftip-dismiss,
-.ftip-off {
-  min-height: var(--ctl-h-sm);
-  padding: var(--ctl-pad-sm);
-  border-radius: var(--radius);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.ftip-try {
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  font-weight: 600;
-}
-
-.ftip-try:hover {
-  border-color: var(--accent);
-}
-
-/* The back-out path stays quiet: no fill, no colour. */
-.ftip-dismiss,
-.ftip-off {
-  background: none;
-  border: 1px solid transparent;
-  color: var(--muted);
-}
-
+/* Try it is the tip's one action; Got it and No more tips stay quiet. */
 .ftip-off {
   margin-left: auto;
-  font-size: 11px;
 }
 
-.ftip-dismiss:hover,
-.ftip-off:hover {
-  color: var(--text);
-}
-
-.ftip-try:focus-visible,
-.ftip-dismiss:focus-visible,
-.ftip-off:focus-visible,
 .moved-hint-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -2149,25 +2111,7 @@ button.assist-chip:hover {
   gap: 6px;
 }
 
-.assist-confirm button {
-  font: inherit;
-  font-size: 11px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.assist-confirm .assist-yes {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.assist-confirm button:focus-visible,
+.assist-confirm .btn:focus-visible,
 .assist-chip:focus-visible,
 .assist-close:focus-visible {
   outline: 1px solid var(--accent);
@@ -2828,20 +2772,6 @@ button.assist-chip:hover {
 .wn-show {
   flex: none;
   margin-top: 1px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.wn-show:hover {
-  border-color: var(--accent);
 }
 
 .wn-also {
@@ -2875,19 +2805,6 @@ button.assist-chip:hover {
 .wn-star:focus-visible {
   color: var(--accent);
   text-decoration: underline;
-}
-
-.wn-primary {
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* A phone: the "Show me" drops under its words rather than squeezing them. */
@@ -2975,14 +2892,14 @@ button.assist-chip:hover {
   overflow: hidden;
 }
 
-.past-session .past-forms button {
+.past-session .past-forms .past-form-opt {
   border: none;
   border-radius: 0;
   padding: 3px 12px;
   background: transparent;
 }
 
-.past-session .past-forms button.active {
+.past-session .past-forms .past-form-opt.active {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -3008,6 +2925,10 @@ button.assist-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Copy stays left; Close, then the agent and Start, at the right. */
+.past-session .past-close {
   margin-left: auto;
 }
 
@@ -3136,20 +3057,6 @@ button.assist-chip:hover {
   color: var(--muted);
 }
 
-.coach-skip {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.coach-skip:hover {
-  color: var(--text);
-}
-
 .coach-card h3 {
   margin: 0 0 4px;
   font-size: 14px;
@@ -3182,34 +3089,6 @@ button.assist-chip:hover {
 
 .coach-dots i.on {
   background: var(--accent);
-}
-
-.coach-btn {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  line-height: 1.4;
-}
-
-.coach-btn:hover:enabled {
-  border-color: var(--accent);
-}
-
-.coach-btn.on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.coach-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* The "?" in a dialog header (onboarding/TourButton.tsx): replays that
@@ -3343,26 +3222,6 @@ button.assist-chip:hover {
 /* The install window's next step after a success. */
 .install-next {
   margin: 6px 0 8px;
-}
-
-/* The one next action in these windows (outside the checklist, whose own
-   sheet styles .setup-primary): Sign in after an install, Done after a
-   GitHub sign-in. */
-.install-next .setup-primary,
-.gh-connected-row .setup-primary {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.install-next .setup-primary:hover,
-.gh-connected-row .setup-primary:hover {
-  filter: brightness(1.1);
 }
 
 /* The status read failed: the sentence and its Retry, the reason under it. */
@@ -3810,30 +3669,9 @@ a.conn-docs {
   min-height: var(--ctl-h-lg);
 }
 
-/* One obvious next action: only the next step's button is accent-coloured.
-   (.setup-new is accent everywhere else — SetupDialog.css — so it is reset
-   here unless it is the next action.) */
-.setup-checklist .setup-actions .setup-new:not(.setup-primary) {
-  background: var(--panel-2);
-  border-color: var(--border);
-  color: var(--text);
-  font-weight: 400;
-}
-
-.setup-checklist .setup-actions .setup-primary,
-.setup-checklist .setup-step.is-next #doctor-install-btn,
-.setup-checklist .setup-step.is-next .agent-card .conn-actions button:not(.linklike) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.setup-checklist .setup-actions .setup-primary:hover,
-.setup-checklist .setup-step.is-next #doctor-install-btn:hover,
-.setup-checklist .setup-step.is-next .agent-card .conn-actions button:not(.linklike):hover {
-  filter: brightness(1.1);
-}
+/* One obvious next action: only the next step's button is the system's
+   primary — chosen in the markup (SetupChecklist Action, InstallTerminal's
+   install button, AgentSignIn / Connections' `primary` on the next step). */
 
 /* Step ①: the install button, then only what is missing. */
 .setup-checklist .doctor-install {
@@ -4266,19 +4104,6 @@ a.conn-docs {
 
 .hint-action {
   margin-top: 6px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  background: var(--accent);
-  color: var(--accent-ink);
-  border: 0;
-  border-radius: var(--radius);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.hint-action:hover {
-  filter: brightness(1.08);
 }
 
 .hint-dismiss {
@@ -4558,38 +4383,13 @@ a.conn-docs {
   flex-wrap: wrap;
 }
 
-.rn-actions button,
-.rn-toolbar button {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-}
-
-.rn-actions button:hover,
-.rn-toolbar button:hover {
-  border-color: var(--accent);
-}
-
-.rn-actions .rn-primary,
-.rn-toolbar .rn-send {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
 .rn-toolbar {
   display: inline-flex;
   gap: 4px;
   flex: none;
 }
 
-.rn-toolbar .rn-toggle.active {
+.rn-toolbar .btn.rn-toggle.active {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -10155,17 +9955,13 @@ a.conn-docs {
   margin-right: auto;
 }
 
-.modal-actions .stop-dialog-danger,
 .stop-dialog-danger {
   color: var(--fl-ink-red, var(--red));
 }
 
-/* The danger buttons stay in their tier (secondary, quiet-icon) and only
-   turn red: the ink always, the wash and the border under the pointer. */
-.modal-actions .test-btn.stop-dialog-danger:hover:not(:disabled) {
-  border-color: var(--red);
-}
-
+/* Remove in the footer is the system's quiet destructive (btn-ghost
+   btn-broken); the 🗑 icon stays a quiet icon that only turns red: the ink
+   always, the wash and the border under the pointer. */
 .fl-icon-btn.stop-dialog-danger:hover:not(:disabled) {
   color: var(--fl-ink-red, var(--red));
   background: color-mix(in srgb, var(--red) 13%, transparent);
@@ -14666,17 +14462,11 @@ details.fl-group-waiting > summary {
   align-self: center;
 }
 /* Remove connection is destructive and looks it. */
+/* The red warning box (peer-guest-warn); the buttons that remove or revoke
+   are the system's btn-ghost btn-broken. */
 .peer-danger {
   color: var(--red);
   border-color: color-mix(in srgb, var(--red) 55%, var(--border));
-}
-.peer-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-}
-/* A disabled button stays readable in both themes. */
-.peer-link-card .test-btn:disabled {
-  opacity: 0.6;
-  border-style: dashed;
 }
 .peer-sas-changed {
   font-size: 12.5px;
@@ -15609,10 +15399,6 @@ details.fl-group-waiting > summary {
   white-space: nowrap;
 }
 
-.devices-primary {
-  border-color: var(--accent);
-}
-
 /* The 6-digit code someone asking to join is shown — what you compare, so
    big enough to read off the other screen. */
 .devices-pin {
@@ -16223,23 +16009,6 @@ details.fl-group-waiting > summary {
   color: var(--muted);
 }
 
-.ask-step button {
-  font: inherit;
-  font-size: 15px;
-  line-height: 1;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.ask-step button:hover {
-  color: var(--text);
-  border-color: var(--border);
-}
 
 .ask-source {
   margin-top: -6px;
@@ -16307,7 +16076,7 @@ details.fl-group-waiting > summary {
   outline-offset: 1px;
 }
 
-.ask-opt.primary {
+.ask-opt.is-default {
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.16);
 }
@@ -16553,23 +16322,6 @@ details.fl-group-waiting > summary {
   flex: 1;
 }
 
-.ask-sel-nav button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.ask-sel-nav button:not(.linklike):hover:not(:disabled) {
-  border-color: rgba(var(--accent-rgb), 0.7);
-}
-
-.ask-sel-nav button[type=submit]:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.ask-sel-nav button[type=submit]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 
 .ask-sel-nav .ask-cancel-q {
   border: none;
@@ -16635,16 +16387,8 @@ details.fl-group-waiting > summary {
   flex-wrap: wrap;
 }
 
-#memory-confirm .mc-start {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-#memory-confirm .mc-danger {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--red-ink);
+#memory-confirm .mc-sleep {
+  margin-right: auto;
 }
 /* The session chat's floating windows (ChatPanel.tsx). Above the grid and
    the sidebar, under the folder picker (900) and every notice/toast. */
@@ -17194,14 +16938,8 @@ details.fl-group-waiting > summary {
   gap: 6px;
   align-items: center;
 }
-#todo-reminder .tr-acts button {
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
 #todo-reminder .tr-dismiss {
   margin-left: auto;
-  color: var(--muted);
 }
 #todo-reminder .tr-pick {
   font-size: 12px;
@@ -17213,9 +16951,7 @@ details.fl-group-waiting > summary {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-#todo-reminder .tr-foot button {
-  font-size: 12px;
-}
+
 /* The welcome card (one card, then the coach-mark Welcome tour). Rides the
    shared .modal overlay. */
 
@@ -17254,15 +16990,6 @@ details.fl-group-waiting > summary {
   position: absolute;
   top: 12px;
   right: 14px;
-  background: none;
-  border: 0;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.wt-skip:hover {
-  color: var(--text);
 }
 
 /* The logo, title and two lines as one centred group; scrolls on a very
@@ -17349,26 +17076,7 @@ details.fl-group-waiting > summary {
   justify-content: center;
 }
 
-.wt-btn {
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-
-.wt-btn.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.wt-btn.primary:hover {
-  filter: brightness(1.08);
-}
-
-.wt-btn.wt-go {
+.btn.wt-go {
   min-width: 140px;
   padding: 9px 22px;
 }
@@ -21785,16 +21493,6 @@ p.dc-muted {
 #decisions-view .todo-menu-pop button {
   justify-content: flex-start;
 }
-
-/* Every disabled button in Decisions is the system's disabled look
-   (system.css: the quiet panel, a solid edge). Settings' older dashed look
-   (screens.css `.btn-primary:disabled`) leaks its border-style into any
-   `.btn-primary`, which read as a different kind of control (Left over's
-   Close with nothing ticked). */
-#decisions-view .btn:disabled,
-#decisions-view .btn-primary:disabled {
-  border-style: solid;
-}
 /* The Shared files drawer (HubPanel.tsx): on the right, under the top bar.
    Every colour is a theme token, so it follows dark / light / the coloured
    sets (themeContrast.test.ts checks the tokens themselves). */
@@ -21860,44 +21558,10 @@ p.dc-muted {
   color: var(--muted);
 }
 
-.hub-btn {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.hub-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.hub-btn:focus-visible,
 .hub-ref:focus-visible,
 .hub-menu button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-.hub-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.hub-btn.danger {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--red-ink);
-}
-
-.hub-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 .hub-link {
@@ -22345,12 +22009,6 @@ p.dc-muted {
   font-size: 13px;
 }
 
-.hub-send .modal-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
 /* --- The composer: picker + paperclip (HubAttach.tsx) ---------------------- */
 .hub-pick {
   position: absolute;
@@ -22459,7 +22117,7 @@ p.dc-muted {
     border-left: 0;
   }
 
-  .hub-actions .hub-btn {
+  .hub-actions .btn {
     flex: 1 1 auto;
   }
 }
@@ -22531,16 +22189,6 @@ p.dc-muted {
 
 .hub-notice-act {
   flex: none;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 .hub-notice-x {
@@ -22554,7 +22202,6 @@ p.dc-muted {
   min-height: var(--ctl-h-xs);
 }
 
-.hub-notice-act:focus-visible,
 .hub-notice-x:focus-visible,
 .hub-chip:focus-visible,
 .hub-pin-btn:focus-visible,
@@ -23375,23 +23022,6 @@ p.dc-muted {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
-#ask-help .ask-go {
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-#ask-help .ask-go:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 #ask-help .ask-starters {
   display: flex;
   flex-direction: column;
@@ -23548,23 +23178,6 @@ p.dc-muted {
   font-size: 12px;
 }
 
-#ask-help .ask-place {
-  padding: 4px 9px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-#ask-help .ask-place:hover,
-#ask-help .ask-place:focus-visible {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  outline: none;
-}
-
 #ask-help .ask-source {
   display: flex;
   flex-wrap: wrap;
@@ -23705,18 +23318,7 @@ body.popout-window {
 
 #popout-bar .popout-back {
   flex: none;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
   white-space: nowrap;
-}
-#popout-bar .popout-back:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .popout-body {
@@ -23751,19 +23353,6 @@ body.popout-window {
   font-size: 12px;
   margin-bottom: 14px;
 }
-.popout-gone .popout-close {
-  height: 28px;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
-  cursor: pointer;
-}
-.popout-gone .popout-close:hover {
-  border-color: var(--accent);
-}
-
 /* The bar above already names the session: the pane's own name in its head
    would say it twice. Its device tag and chips stay. */
 .popout-body .pane-head > .title {
@@ -26806,23 +26395,6 @@ p.set-hint {
   filter: brightness(1.08);
 }
 
-/* A disabled primary must LOOK unavailable (e.g. the add flow's Continue
-   before a tracker is picked), not like a live accent button — in BOTH
-   themes. A faded accent did that on white and not on the dark panel, where
-   45% of a bright violet still read as a button to press. A panel-2 fill
-   with muted text didn't either (pass 2, M9): on the dark card that is
-   exactly what every live secondary button looks like. So: no fill at all,
-   a dashed edge and faded text — the one disabled look, in both themes. */
-.btn-primary:disabled {
-  cursor: not-allowed;
-  background: transparent;
-  border-color: var(--border);
-  border-style: dashed;
-  color: var(--muted);
-  opacity: 0.7;
-  filter: none;
-}
-
 /* Narrow numeric/time input (e.g. refresh interval, fresh-window time) —
    replaces an inline width. accent-color tints the number spinner + the
    time-picker clock glyph to match the rest of MindFlock. */
@@ -27011,7 +26583,7 @@ p.set-hint {
   flex: 1 1 auto;
 }
 
-.repo-add-row button {
+.repo-add-row button:where(:not(.btn)) {
   flex: none;
   white-space: nowrap;
   cursor: pointer;
@@ -27026,11 +26598,11 @@ p.set-hint {
   font-family: inherit;
 }
 
-.repo-add-row button:hover {
+.repo-add-row button:where(:not(.btn)):hover {
   filter: brightness(1.08);
 }
 
-.repo-add-row button:active {
+.repo-add-row button:where(:not(.btn)):active {
   filter: brightness(0.95);
 }
 
@@ -27223,21 +26795,6 @@ p.set-hint {
   padding: 1px 5px;
 }
 
-.prov-item button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.prov-item button:hover {
-  border-color: var(--accent);
-}
-
 /* The add form leads the Custom agents screen, above the provider rows. */
 #prov-add {
   margin: 4px 0 16px;
@@ -27264,16 +26821,6 @@ p.set-hint {
   padding: 7px 10px;
   font-size: 13px;
   font-family: inherit;
-}
-
-.prov-form button {
-  background: var(--accent);
-  border: none;
-  color: var(--accent-ink);
-  border-radius: var(--radius);
-  padding: 8px;
-  cursor: pointer;
-  font-size: 13px;
 }
 
 /* Provider connection view (installed / signed-in status + install + login). */
@@ -27356,22 +26903,6 @@ p.set-hint {
   border-radius: var(--radius);
   padding: 4px 8px;
 }
-.prov-install button,
-.prov-conn-actions button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  cursor: pointer;
-  font-size: 12px;
-}
-.prov-install button:hover,
-.prov-conn-actions button:hover {
-  border-color: var(--accent);
-}
-
 .prov-conn-actions {
   display: flex;
   flex-wrap: wrap;
@@ -27388,24 +26919,12 @@ p.set-hint {
   color: var(--yellow, #d6a53c);
 }
 
-/* Save + Cancel sit side by side; the form's other children are full-width. */
+/* Cancel, then the primary at the far right (every dialog footer's order);
+   the form's other children are full-width. */
 .prov-form-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
-}
-.prov-form-actions button {
-  flex: 1;
-}
-.prov-form-actions #prov-cancel-btn {
-  flex: 0 0 auto;
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-.prov-conn-actions .prov-login-btn {
-  background: var(--accent);
-  border: none;
-  color: var(--accent-ink);
 }
 
 /* Provider-login terminal modal. */
@@ -27599,15 +27118,6 @@ p.set-hint {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.set-confirm .set-confirm-yes {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
-}
-
-.set-confirm .set-confirm-yes:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 /* Settings → Peer links: the two things people come here to do, side by side,
@@ -28600,20 +28110,8 @@ p.set-hint {
   border-color: var(--accent);
 }
 
-.prompts-add button {
+.prompts-add .btn {
   align-self: flex-end;
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.prompts-add button:hover {
-  border-color: var(--accent);
 }
 
 #instance-list {
@@ -30770,32 +30268,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   margin-top: 8px;
 }
 
-.queue-actions button {
+.queue-actions .btn {
   flex: 1;
-  cursor: pointer;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.queue-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.queue-actions button.primary:hover {
-  filter: brightness(1.08);
-}
-
-.queue-actions button:hover {
-  border-color: var(--accent);
 }
 
 .queue-flags {
@@ -31017,29 +30492,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   margin-top: 6px;
 }
 
-.queue-item-edit-btns button {
-  cursor: pointer;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.queue-item-edit-btns .qi-save {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.queue-item-edit-btns button:hover {
-  border-color: var(--accent);
-}
-
 .queue-item-ctrls button {
   cursor: pointer;
   border: 1px solid var(--border);
@@ -31065,19 +30517,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .queue-clear {
   margin-top: 12px;
   width: 100%;
-  cursor: pointer;
-  font-size: 13px;
-  padding: 8px;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--muted);
-  border-radius: var(--radius);
-}
-
-.queue-clear:hover {
-  color: var(--red);
-  border-color: var(--red);
 }
 
 
@@ -31197,22 +30636,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .notif-settings:hover {
   color: var(--text);
   border-color: var(--border);
-}
-
-.notif-clear {
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--muted);
-}
-
-.notif-clear:hover {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .notif-list {
@@ -31713,23 +31136,12 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 /* While a line is read: one plain button that stops all of it (Esc too). */
-.mic-pop .mic-stop-talking {
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
+/* "Voice commands…" (btn-ghost) sits left-aligned; the assistant's toggle
+   above it keeps this quiet text look (a menu item). */
+.mic-pop .mic-commands {
+  align-self: flex-start;
 }
 
-.mic-pop .mic-stop-talking:hover {
-  border-color: var(--accent);
-}
-
-/* "Voice commands…": the cheat sheet (components/voice/VoiceCommands) without
-   saying "what can I say". A quiet text button, left-aligned. */
 .mic-pop .mic-commands-btn {
   align-self: flex-start;
   padding: 2px 0;
@@ -31784,7 +31196,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   min-width: 0;
 }
 
-.flock-answer button {
+.flock-answer button:where(:not(.btn)) {
   font: inherit;
   font-size: 11px;
   padding: var(--ctl-pad-xs);
@@ -31801,33 +31213,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   flex: 0 1 auto;
 }
 
-.flock-answer button:hover:not(:disabled) {
+.flock-answer button:where(:not(.btn)):hover:not(:disabled) {
   border-color: rgba(var(--accent-rgb), 0.7);
 }
 
-.flock-answer button:focus-visible {
+.flock-answer button:where(:not(.btn)):focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
 
-.flock-answer button .k {
+.flock-answer button:where(:not(.btn)) .k {
   color: var(--muted);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 9.5px;
   margin-right: 4px;
 }
 
-.flock-answer button.primary {
+.flock-answer button.is-default {
   background: rgba(var(--accent-rgb), 0.9);
   border-color: transparent;
   color: #fff;
 }
 
-.flock-answer button.primary .k {
+.flock-answer button.is-default .k {
   color: rgba(255, 255, 255, 0.75);
 }
 
-.flock-answer button:disabled {
+.flock-answer button:where(:not(.btn)):disabled {
   cursor: default;
   opacity: 0.55;
 }
@@ -32554,19 +31966,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .shortcuts-restore {
   margin-left: auto;
   margin-right: 10px;
-  cursor: pointer;
-  background: var(--panel-2);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 11px;
-  padding: 3px 9px;
-  font-weight: 500;
-}
-
-.shortcuts-restore:hover {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .shortcuts-hint {
@@ -32604,20 +32003,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .shortcuts-edit {
   margin-left: auto;
   margin-right: 10px;
-  cursor: pointer;
-  background: none;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
-.shortcuts-edit:hover,
-.shortcuts-edit.on {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .shortcuts-edit ~ .shortcuts-restore {
@@ -33142,26 +32527,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
-}
-
-.paused-body .paused-resume {
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.paused-body .paused-resume:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.paused-body .paused-resume:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 /* The pin belongs above the terminal whichever lands in the DOM first. The
@@ -34246,26 +33611,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.term-cover button {
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.term-cover button:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.term-cover button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 /* The header's ⋯ (PaneMoreMenu): the folded tabs and controls. Fixed, not
    absolute — the header scrolls sideways and would clip it. */
 .pane-head .act.pane-more {
@@ -34365,17 +33710,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
   border-left: 3px solid var(--tone-broken, var(--red));
-}
-
-.pane-noagent button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  cursor: pointer;
 }
 
 /* The New tour's ring target around ⋯ — a box of its own (not display:
@@ -34978,20 +34312,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   border-color: transparent;
 }
 
-.diff-toolbar .diff-collapse-all {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
+.diff-toolbar .diff-collapse-all,
+.diff-toolbar .diff-back {
   flex: none;
-}
-
-.diff-toolbar .diff-collapse-all:hover {
-  border-color: var(--accent);
 }
 
 /* side-by-side (split) diff */
@@ -35015,22 +34338,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .split-diff .sd-file.clickable:hover {
   background: var(--panel-2);
   text-decoration: underline;
-}
-
-.diff-toolbar .diff-back {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  flex: none;
-}
-
-.diff-toolbar .diff-back:hover {
-  border-color: var(--accent);
 }
 
 .diff-toolbar .diffstat.file {
@@ -35250,9 +34557,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   cursor: default;
 }
 
-.cm-btn,
-.cm-actions button,
-.cm-add button,
 .cm-add select {
   background: transparent;
   border: 1px solid var(--border);
@@ -35267,40 +34571,34 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   white-space: nowrap;
 }
 
-.cm-btn:hover:enabled,
-.cm-actions button:hover:enabled,
-.cm-add button:hover:enabled {
-  border-color: var(--accent);
+/* The map's buttons are the system's (btn btn-secondary btn-sm cm-btn); these
+   keep the map's own meanings on top: pressed (on) and the rule tones. */
+.btn.cm-btn {
+  font-size: 11px;
+  white-space: nowrap;
 }
 
-.cm-btn.on {
+.btn.cm-btn.on {
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.14);
 }
 
-.cm-btn.red {
+.btn.cm-btn.red {
   color: var(--red);
   border-color: rgba(var(--cm-red-rgb), 0.45);
 }
 
-.cm-btn.green {
+.btn.cm-btn.green {
   color: var(--green);
   border-color: rgba(var(--cm-green-rgb), 0.45);
 }
 
-.cm-btn.red:hover:enabled {
+.btn.cm-btn.red:hover:enabled {
   border-color: var(--red);
 }
 
-.cm-btn.green:hover:enabled {
+.btn.cm-btn.green:hover:enabled {
   border-color: var(--green);
-}
-
-.cm-btn:disabled,
-.cm-actions button:disabled,
-.cm-add button:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* Segmented control: Blast 1 2 3, entry kinds, zone kind. */
@@ -35647,13 +34945,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .cm-add-tell.disabled {
   color: var(--muted);
   cursor: default;
-}
-
-.cm-add button.cm-add-go {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
 }
 
 .cm-add-status {
@@ -36325,7 +35616,7 @@ button.ct-chip:hover {
   flex-wrap: wrap;
 }
 
-.cm-btn.gold {
+.btn.cm-btn.gold {
   color: var(--gold);
   border-color: rgba(var(--cm-gold-rgb), 0.5);
 }
@@ -37058,22 +36349,6 @@ button.ct-chip:hover {
   margin: 8px 0 4px;
 }
 
-.cm-actions button {
-  color: var(--text);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
-.cm-actions button.cm-primary {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
-.cm-actions button.cm-primary:hover:enabled {
-  filter: brightness(1.1);
-}
 
 .cm-err {
   color: var(--red);
@@ -37181,13 +36456,13 @@ button.ct-chip:hover {
   white-space: nowrap;
 }
 
-.cm-actions button.cm-primary.green {
+.cm-actions .btn.cm-primary.green {
   background: transparent;
   color: var(--green);
   border-color: rgba(var(--cm-green-rgb), 0.55);
 }
 
-.cm-actions button.cm-primary.green:hover:enabled {
+.cm-actions .btn.cm-primary.green:hover:enabled {
   border-color: var(--green);
   background: rgba(var(--cm-green-rgb), 0.08);
 }
@@ -38315,20 +37590,6 @@ button.ct-chip:hover {
   color: var(--muted);
 }
 
-.mt-skip {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  padding: 0;
-}
-
-.mt-skip:hover {
-  color: var(--text);
-}
-
 .mt-card h3 {
   margin: 0 0 4px;
   font-size: 14px;
@@ -38784,19 +38045,6 @@ button.ct-chip:hover {
    the find arrows' look, so the bar keeps one control style. */
 .hist-bar .hist-copy {
   flex: none;
-  padding: 0 8px;
-  line-height: 18px;
-  font-size: 11px;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.hist-bar .hist-copy:hover {
-  border-color: var(--accent);
 }
 
 /* The page itself: native scrolling and selection are the whole feature.
@@ -41081,18 +40329,7 @@ button.ct-chip:hover {
 }
 
 :is(#repo-browse-btn, .repo-browse) {
-  border-radius: var(--radius);
-  padding: 0 12px;
-  font-size: 12px;
-  cursor: pointer;
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-:is(#repo-browse-btn, .repo-browse):hover {
-  border-color: var(--accent);
 }
 
 /* The one-sentence door at the top of the body. Like .nf-suggest below it, it
@@ -41390,35 +40627,8 @@ button.ct-chip:hover {
   gap: 8px;
 }
 
-.rb-head #rb-up {
-  border-radius: var(--radius);
-  padding: 2px 9px;
-  font-size: 13px;
-  cursor: pointer;
+.rb-head .btn {
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rb-head #rb-up:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.rb-head #rb-mkdir {
-  border-radius: var(--radius);
-  padding: 2px 10px;
-  font-size: 11px;
-  cursor: pointer;
-  flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rb-head #rb-mkdir:hover {
-  border-color: var(--accent);
 }
 
 /* The inline new-folder row, between the path and the list.
@@ -41453,24 +40663,7 @@ button.ct-chip:hover {
 }
 
 .rb-new .rb-new-go {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  font-size: 11px;
-  cursor: pointer;
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.rb-new .rb-new-go:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.rb-new .rb-new-go:not(:disabled):hover {
-  border-color: var(--accent);
 }
 
 .rb-cwd {
@@ -41609,7 +40802,7 @@ button.ct-chip:hover {
   margin-top: 4px;
 }
 
-.modal-actions button {
+.modal-actions button:where(:not(.btn)) {
   border-radius: var(--radius);
   padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);
@@ -41620,30 +40813,14 @@ button.ct-chip:hover {
   color: var(--text);
 }
 
-.modal-actions button[type=submit] {
+.modal-actions button:where(:not(.btn))[type=submit] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
-/* Page 1's ONE primary is Start: it is what Enter does, so the accent and the
-   ↵ sit on one control, and it wears what the form's Start wears because it
-   leads there — the agent reads the sentence and the form opens for review. */
-#new-describe-start {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  font-size: 12px;
-  white-space: nowrap;
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--accent-ink);
-}
-
-#new-describe-start:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
+/* Page 1's ONE primary is Start (btn-primary): it is what Enter does, so the
+   accent and the ↵ sit on one control. */
 #new-describe-start .nf-key,
 #new-create .nf-key {
   border-color: rgba(255, 255, 255, 0.55);
@@ -41660,19 +40837,6 @@ button.ct-chip:hover {
    right after the sentence saying so. */
 .nf-fallback {
   margin-left: 6px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--accent);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-#new-describe-start:disabled {
-  opacity: .55;
-  cursor: not-allowed;
 }
 
 /* Page 1's plain-language explanation, under the box and above everything the
@@ -41709,22 +40873,11 @@ button.ct-chip:hover {
   opacity: .85;
 }
 
-/* The escape hatch. Quiet on purpose and pushed away from the two real actions
-   by its own margin: .modal-actions is justify-content:flex-end, so auto here
-   is what puts the whole gap between "not this" and the two that commit.
-   Deliberately NOT .linklike, which is accent-coloured AND underlined and made
-   the least important control on the page the loudest thing on it. */
+/* The escape hatch (btn-ghost), pushed away from the real action by its own
+   margin: .modal-actions is justify-content:flex-end, so auto here is what
+   puts the whole gap between "not this" and the one that commits. */
 .nf-quiet {
   margin-right: auto;
-  background: none !important;
-  border-color: transparent !important;
-  color: var(--muted) !important;
-  text-decoration: none;
-}
-
-.nf-quiet:hover {
-  color: var(--text) !important;
-  border-color: var(--border) !important;
 }
 
 /* The ↵ badge on "Review details first": what Enter does, shown instead of
@@ -42097,7 +41250,7 @@ button.ct-chip:hover {
   border-radius: var(--radius);
 }
 
-#new-form .rt-step button {
+#new-form .rt-step .rt-step-btn {
   border: none;
   background: none;
   color: var(--text);
@@ -42107,7 +41260,7 @@ button.ct-chip:hover {
   cursor: pointer;
 }
 
-#new-form .rt-step button:disabled {
+#new-form .rt-step .rt-step-btn:disabled {
   color: var(--muted);
   cursor: default;
 }
@@ -42173,7 +41326,7 @@ button.ct-chip:hover {
   min-width: 0;
 }
 
-.preset-name-row button {
+.preset-name-row button:where(:not(.btn)) {
   flex: none;
   border-radius: var(--radius);
   padding: var(--ctl-pad-sm);
@@ -42185,11 +41338,11 @@ button.ct-chip:hover {
   color: var(--text);
 }
 
-.preset-name-row button:hover:not(:disabled) {
+.preset-name-row button:where(:not(.btn)):hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-.preset-name-row button:disabled {
+.preset-name-row button:where(:not(.btn)):disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -42216,31 +41369,6 @@ button.ct-chip:hover {
   flex-direction: column;
   gap: 10px;
   color: var(--text);
-}
-
-.tpl-btn {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.tpl-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.tpl-btn:disabled {
-  opacity: .6;
-  cursor: default;
-}
-
-.tpl-del {
-  color: var(--red);
 }
 
 .tpl-intro {
@@ -42462,31 +41590,6 @@ button.ct-chip:hover {
   text-align: left;
 }
 
-.tpl-row-actions button {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-}
-
-.tpl-row-actions button:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.tpl-row-actions button.tpl-save {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.tpl-row-actions button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
 
 /* Narrow: each label stacks over its control, as New's Works in does. */
 @media (max-width: 520px) {
@@ -42512,10 +41615,6 @@ button.ct-chip:hover {
   font-size: 11.5px;
   margin-top: 3px;
   overflow-wrap: anywhere;
-}
-
-.tpl-run {
-  border-color: var(--accent);
 }
 
 /* A cron schedule: the expression field, and the server's reading of it
@@ -42798,13 +41897,6 @@ button.ct-chip:hover {
   font-size: 12px;
 }
 
-/* Templates: a Run now that can't run LOOKS it — dimmed, its accent dropped —
-   and the reason is a line on the card, not only a hover title. */
-.tpl-run:disabled {
-  border-color: var(--border);
-  opacity: .45;
-  cursor: not-allowed;
-}
 
 .tpl-needs {
   margin-top: 4px;
@@ -42955,12 +42047,6 @@ button.ct-chip:hover {
 #new-form #new-save-tpl {
   font-size: 12px;
   align-self: flex-start;
-}
-
-/* Start can't go (the folder isn't there): it says so, greyed. */
-#new-form #new-create:disabled {
-  opacity: .55;
-  cursor: not-allowed;
 }
 
 .nf-skip-perms {
@@ -43425,40 +42511,15 @@ button.ct-chip:hover {
 
 /* ✨ — a quiet accent-tinted affordance, not a second submit button: the eye
    should still land on Commit. Sized to the label row it sits on. */
+/* The system's secondary (btn-sm); inline-flex + gap come with .btn, so the
+   "Writing…" spinner sits on the text's line. Mid-generation it is disabled
+   but its label stays the progress: the wait cursor says so. */
 #commit-form #commit-write {
   flex: none;
-  /* inline-flex + gap so the "Writing…" spinner sits on the text's line without
-     the button jumping height mid-generation. */
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 4px 10px;
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.6;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
-#commit-form #commit-write:hover:enabled {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-#commit-form #commit-write:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* Mid-generation: still legible (the label is the only progress indicator this
-   dialog has), but plainly not pressable again. */
 #commit-form #commit-write:disabled {
   cursor: progress;
-  opacity: 0.65;
 }
 
 #commit-form textarea {
@@ -43702,7 +42763,7 @@ button.ct-chip:hover {
   font-size: var(--dlg-title-size, 16px);
 }
 
-.ws-head button {
+.ws-head button:where(:not(.btn)) {
   border-radius: var(--radius);
   padding: var(--ctl-pad);
   min-height: var(--ctl-h);
@@ -43713,7 +42774,7 @@ button.ct-chip:hover {
   color: var(--text);
 }
 
-.ws-head button:hover {
+.ws-head button:where(:not(.btn)):hover {
   border-color: var(--accent);
 }
 
@@ -43809,6 +42870,14 @@ button.ct-chip:hover {
   border-radius: var(--radius-md);
   background: var(--panel-2);
   font-size: 11px;
+}
+
+/* Its buttons are the system's (btn-sm); only the row's layout is here. */
+.dlg-bulk-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
 /* A picked row has to be obvious from across the list: the checkbox alone is
@@ -44091,44 +43160,8 @@ button.ct-chip:hover {
   flex: none;
 }
 
-.recent-actions button {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
+.recent-actions .btn {
   flex: none;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.recent-actions .recent-reopen {
-  border-color: var(--accent);
-  color: #fff;
-  background: rgba(var(--accent-rgb), 0.28);
-}
-
-.recent-actions .recent-reopen:hover {
-  background: rgba(var(--accent-rgb), 0.45);
-}
-
-.recent-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.recent-actions .danger {
-  color: var(--red);
-}
-
-.recent-actions .danger:hover {
-  border-color: var(--red);
-  background: rgba(222, 97, 62, 0.12);
-}
-
-.recent-actions button:hover {
-  border-color: var(--accent);
 }
 }
 
@@ -44327,7 +43360,7 @@ button.ct-chip:hover {
   flex: 1 1 120px;
 }
 
-.rzd-add button {
+.rzd-add button:where(:not(.btn)) {
   flex: none;
   border-radius: var(--radius);
   padding: var(--ctl-pad);
@@ -44339,11 +43372,11 @@ button.ct-chip:hover {
   color: var(--text);
 }
 
-.rzd-add button:hover:enabled {
+.rzd-add button:where(:not(.btn)):hover:enabled {
   border-color: var(--accent);
 }
 
-.rzd-add button:disabled {
+.rzd-add button:where(:not(.btn)):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -44583,27 +43616,6 @@ button.ct-chip:hover {
   margin-left: auto;
 }
 
-.sch-sw {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  font-size: 12px;
-  color: var(--accent);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.sch-sw:hover:not(:disabled) {
-  background: var(--panel-2);
-  border-color: var(--border);
-}
-
-.sch-sw:disabled {
-  opacity: .5;
-  cursor: default;
-}
 
 /* Paused: the strip says so in amber and the cadence steps back. */
 .sch-strip.is-paused .sch-cadence {
@@ -44671,18 +43683,6 @@ button.ct-chip:hover {
   background: color-mix(in srgb, var(--accent) 12%, var(--panel));
 }
 
-.sch-empty .tpl-run {
-  font-size: 13px;
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.sch-empty .tpl-run:hover {
-  background: var(--accent-deep);
-}
 
 /* --- The template editor, round 5 ---------------------------------------- */
 
@@ -44784,7 +43784,7 @@ button.ct-chip:hover {
   padding-top: 8px;
 }
 
-.tpl-row-actions button.tpl-stop {
+.tpl-row-actions .tpl-stop {
   margin-right: auto;
 }
 
@@ -44949,26 +43949,6 @@ button.ct-chip:hover {
 
 #conn-banner #conn-elapsed {
   flex: 1;
-}
-
-#conn-banner #conn-fix {
-  cursor: pointer;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#conn-banner #conn-fix:hover {
-  border-color: var(--accent);
-}
-
-#conn-banner #conn-fix:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 /* Stale indicator while disconnected: the grid dims and fades slightly. */
@@ -45270,39 +44250,6 @@ body.conn-lost #cs-errors {
   display: flex;
   justify-content: flex-end;
 }
-
-#state-notice .sn-btn {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#state-notice .sn-btn:hover {
-  border-color: var(--accent);
-}
-
-/* "Copy the rename command": small, inline after the sentence it acts on. */
-#state-notice .sn-copy {
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#state-notice .sn-copy:hover {
-  border-color: var(--accent);
-}
 }
 
 /* 200 */
@@ -45354,8 +44301,7 @@ body.conn-lost #cs-errors {
 }
 
 #peer-session-dialog .psv-tab,
-#peer-session-dialog .psv-close,
-#peer-session-dialog .psv-say button {
+#peer-session-dialog .psv-close {
   cursor: pointer;
   font-size: 12px;
   padding: var(--ctl-pad-sm);
@@ -45373,9 +44319,8 @@ body.conn-lost #cs-errors {
 
 /* Off until the safety number is confirmed (the body says why). */
 #peer-session-dialog .psv-tab:disabled {
-  cursor: default;
+  cursor: not-allowed;
   opacity: 0.5;
-  border-style: dashed;
 }
 
 #peer-session-dialog .psv-close {
@@ -45438,7 +44383,7 @@ body.conn-lost #cs-errors {
   flex: 1;
 }
 
-#peer-session-dialog .psv-filelist li button {
+#peer-session-dialog .psv-filelist li .psv-file {
   display: block;
   width: 100%;
   text-align: left;
@@ -45456,8 +44401,8 @@ body.conn-lost #cs-errors {
   white-space: nowrap;
 }
 
-#peer-session-dialog .psv-filelist li button:hover,
-#peer-session-dialog .psv-filelist li button.active {
+#peer-session-dialog .psv-filelist li .psv-file:hover,
+#peer-session-dialog .psv-filelist li .psv-file.active {
   background: var(--panel-2);
 }
 
@@ -45633,39 +44578,9 @@ body.conn-lost #cs-errors {
   justify-content: flex-end;
 }
 
-/* "See what's using it": a link on the left, Hide stays on the right. */
+/* "See what's using it" on the left, Hide stays on the right. */
 #memory-notice .mn-see {
   margin-right: auto;
-  align-self: center;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-#memory-notice .mn-see:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-#memory-notice .mn-btn {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#memory-notice .mn-btn:hover {
-  border-color: var(--accent);
 }
 }
 
@@ -45877,8 +44792,8 @@ body.conn-lost #cs-errors {
   flex-wrap: wrap;
 }
 
-.setup-actions button,
-.setup-acct-row button,
+.setup-actions button:where(:not(.btn)),
+.setup-acct-row button:where(:not(.btn)),
 .test-btn {
   cursor: pointer;
   font-size: 12px;
@@ -45890,8 +44805,8 @@ body.conn-lost #cs-errors {
   color: var(--text);
 }
 
-.setup-actions button:hover,
-.setup-acct-row button:hover,
+.setup-actions button:where(:not(.btn)):hover,
+.setup-acct-row button:where(:not(.btn)):hover,
 .test-btn:hover:not(:disabled) {
   border-color: var(--accent);
 }
@@ -45903,23 +44818,13 @@ body.conn-lost #cs-errors {
    broken". The title attribute already explains WHY each one is off; this is
    what makes a person go looking for it. Same opacity the make-PR and
    recently-closed dialogs already use for their own disabled actions. */
-.setup-actions button:disabled,
-.setup-acct-row button:disabled,
+.setup-actions button:where(:not(.btn)):disabled,
+.setup-acct-row button:where(:not(.btn)):disabled,
 .test-btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.setup-actions .setup-new {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.setup-actions .setup-new:hover {
-  filter: brightness(1.1);
-}
 
 .setup-acct-row {
   display: flex;
@@ -45928,7 +44833,7 @@ body.conn-lost #cs-errors {
   margin-bottom: 6px;
 }
 
-.setup-acct-row button {
+.setup-acct-row button:where(:not(.btn)) {
   flex: none;
   min-width: 130px;
   text-align: center;
@@ -46526,7 +45431,7 @@ button.linklike {
   min-width: 0;
 }
 
-.preset-row button {
+.preset-row button:where(:not(.btn)) {
   flex: none;
   border-radius: var(--radius);
   padding: 0 10px;
@@ -46537,7 +45442,7 @@ button.linklike {
   color: var(--text);
 }
 
-.preset-row button:hover {
+.preset-row button:where(:not(.btn)):hover {
   border-color: var(--accent);
 }
 
@@ -46635,22 +45540,6 @@ button.linklike {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-}
-
-.missing-body .missing-cleanup {
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--red);
-}
-
-.missing-body .missing-cleanup:hover {
-  border-color: var(--red);
-  background: rgba(222, 97, 62, 0.12);
 }
 
 /* --------------------------------------------------------------------------- *
@@ -47691,18 +46580,6 @@ button.linklike {
   font-size: 13px;
 }
 
-.ik-pickbar .ik-pick-go {
-  font-size: 13px;
-  font-weight: 600;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-
 .ik-pickbar .linklike {
   margin-left: auto;
 }
@@ -47776,18 +46653,6 @@ button.linklike {
 }
 .ik-secret-clear {
   flex: none;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--muted);
-  cursor: pointer;
-}
-.ik-secret-clear:hover {
-  color: var(--text);
 }
 
 /* --- Source card form rhythm ------------------------------------------------
@@ -48135,33 +47000,8 @@ button.linklike {
 
 .ik-head-action {
   flex: none;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
   margin: 3px 0;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
 }
-.ik-head-action:hover {
-  color: var(--text);
-  background: var(--panel);
-  border-color: var(--border);
-}
-.ik-head-action.fix {
-  color: var(--red);
-  font-weight: 600;
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-  background: color-mix(in srgb, var(--red) 8%, var(--panel));
-}
-.ik-head-action.done {
-  color: var(--accent);
-  font-weight: 600;
-}
-.ik-head-action:focus-visible,
 .ik-detail-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -48353,54 +47193,13 @@ button.linklike {
   margin-top: -8px;
 }
 
-/* Arm-then-confirm: the first press turns the button red and says exactly what
-   the second press destroys. */
+/* Arm-then-confirm: the first press turns the button red (btn-danger) and
+   says exactly what the second press destroys. */
 .ik-arm {
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  cursor: pointer;
   white-space: nowrap;
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.ik-arm:hover {
-  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
-}
-.ik-arm.armed {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--red-ink);
-  font-weight: 600;
-}
-
-/* A quiet text button (Cancel, Manage…, Edit repositories). */
-.ik-quiet-btn {
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.ik-quiet-btn:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border);
-  background: var(--panel-2);
-}
-.ik-quiet-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* GitHub: one line with its real state. */
@@ -48445,23 +47244,12 @@ button.linklike {
   background: var(--border);
 }
 
-/* A dialog head's primary action — Intake's "+ Add source", Verify's add,
-   Schedule's "+ New template": accent-outlined, so it reads as the dialog's
-   action without shouting over the work below it. */
+/* A dialog head's add action — Incoming work's "+ Add source", Schedule's
+   "+ New template", Decisions' "+ Add": the system's secondary, centred on
+   the title's line. */
 .ws-head > #intake-add-source,
-.ws-head > #vf-repo-add-btn,
 .ws-head > #templates-new {
   align-self: center;
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
-  font-weight: 600;
-}
-.ws-head > #intake-add-source:disabled,
-.ws-head > #vf-repo-add-btn:disabled,
-.ws-head > #templates-new:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 .ik-add {
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
@@ -51424,7 +50212,7 @@ span.pr-open-ref.ob-ref {
   gap: 2px;
 }
 
-.cz-move button {
+.cz-move .cz-move-btn {
   width: 24px;
   height: 22px;
   padding: 0;
@@ -51437,12 +50225,12 @@ span.pr-open-ref.ob-ref {
   line-height: 1;
 }
 
-.cz-move button:hover:not(:disabled) {
+.cz-move .cz-move-btn:hover:not(:disabled) {
   color: var(--text);
   border-color: var(--accent);
 }
 
-.cz-move button:disabled {
+.cz-move .cz-move-btn:disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -53380,36 +52168,11 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
   margin-top: 20px;
 }
 
-.break-btn {
-  cursor: pointer;
-  font-family: inherit;
+/* A larger button than a dialog's: this card is the whole screen. */
+.break-actions .btn.break-btn {
   font-size: 13px;
   padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-}
-
-.break-btn:hover {
-  border-color: var(--accent);
-}
-
-.break-btn.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.break-btn.primary:hover {
-  filter: brightness(1.08);
-}
-
-.break-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* The idle flock: the whole window, over everything, and explicitly NOT a
@@ -53521,22 +52284,6 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
   display: flex;
   gap: 6px;
   flex: none;
-}
-
-.ext-bar .ext-btn {
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.ext-bar .ext-btn:hover {
-  border-color: var(--accent);
 }
 
 /* The shared extension dialog: a FIXED-size centered card like #settings-panel
@@ -53980,27 +52727,8 @@ button.infotip-btn.infotip-help.open {
 
 .fpw-use {
   flex: none;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
 }
 
-.fpw-use:hover:not(:disabled) {
-  background: var(--accent-deep);
-}
-
-.fpw-use:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.fpw-use:focus-visible,
 .fpw-close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -54027,24 +52755,6 @@ button.infotip-btn.infotip-help.open {
 
 .path-field-browse {
   flex: none;
-  border-radius: var(--radius);
-  padding: 0 12px;
-  font-size: 12px;
-  font-family: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.path-field-browse:hover {
-  border-color: var(--accent);
-}
-
-.path-field-browse:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 /* Tab completion (usePathCompletion): the matches of an ambiguous Tab, a
@@ -54833,16 +53543,33 @@ button.mf-chip:focus-visible {
   filter: brightness(1.08);
 }
 
-/* Disabled looks unavailable in both themes (the quiet panel, not a faded
-   accent that still reads as pressable on the dark panel). */
+/* A small destructive action (Remove a row, Discard a draft, Delete that
+   asks first): the ghost tier in the broken tone. The filled red is kept for
+   the big irreversible confirm. `btn btn-ghost btn-broken`. */
+.btn.btn-ghost.btn-broken {
+  color: var(--tone-broken);
+}
+
+.btn.btn-ghost.btn-broken:hover:not(:disabled) {
+  color: var(--tone-broken);
+  background: color-mix(in srgb, var(--tone-broken) 12%, transparent);
+}
+
+/* THE disabled look, every tier, both themes: no fill, a solid edge, muted
+   text. Not a faded accent (on the dark panel 45% of a bright violet still
+   read as a button to press) and not the panel-2 fill (that is exactly what
+   every LIVE secondary wears, pass 2 M9). Settings once drew a dashed edge
+   for this; it leaked app-wide and read as a wrong style, so the edge is
+   solid everywhere. */
 .btn:disabled,
 .btn-primary:disabled {
   cursor: not-allowed;
-  background: var(--panel-2);
+  background: transparent;
   border-color: var(--border);
+  border-style: solid;
   color: var(--muted);
   filter: none;
-  opacity: 1;
+  opacity: 0.7;
 }
 
 .btn.btn-ghost:disabled {

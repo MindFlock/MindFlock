@@ -199,9 +199,9 @@ function Step({
   );
 }
 
-/** A primary button: accent-coloured only on the step to do next, so there is
- * one obvious thing to press — and that one carries the tour's
- * `data-tour="setup-next"`. */
+/** A step's button: the system's primary only on the step to do next, so
+ * there is one obvious thing to press — and that one carries the tour's
+ * `data-tour="setup-next"`; secondary everywhere else. */
 function Action({
   next,
   className,
@@ -218,7 +218,7 @@ function Action({
   return (
     <button
       type="button"
-      className={className + (next ? " setup-primary" : "")}
+      className={className + (next ? " btn btn-primary" : " btn btn-secondary")}
       data-tour={next ? "setup-next" : undefined}
       title={title}
       onClick={(e) => {

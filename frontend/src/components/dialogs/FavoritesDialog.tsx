@@ -97,14 +97,14 @@ export function FavoritesDialog() {
               </span>
               <span className="fav-acts">
                 {r.state === "open" && (
-                  <button type="button" className="fav-open" onClick={() => go(r.title)}>
+                  <button type="button" className="btn btn-primary btn-sm fav-open" onClick={() => go(r.title)}>
                     Open
                   </button>
                 )}
                 {r.state === "closed" && (
                   <button
                     type="button"
-                    className="fav-reopen"
+                    className="btn btn-primary btn-sm fav-reopen"
                     title="Reopen it with the same folder, branch and conversation"
                     onClick={() => void reopen(r)}
                   >
@@ -113,7 +113,7 @@ export function FavoritesDialog() {
                 )}
                 <button
                   type="button"
-                  className="fav-unstar"
+                  className="btn btn-ghost btn-sm fav-unstar"
                   title="Remove from Favorites (the session itself is not touched)"
                   onClick={() => void setFavorite(r.title, false)}
                 >

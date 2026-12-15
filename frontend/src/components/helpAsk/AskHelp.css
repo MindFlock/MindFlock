@@ -78,23 +78,6 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
-#ask-help .ask-go {
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-#ask-help .ask-go:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 #ask-help .ask-starters {
   display: flex;
   flex-direction: column;
@@ -249,23 +232,6 @@
 #ask-help .ask-places-label {
   color: var(--muted);
   font-size: 12px;
-}
-
-#ask-help .ask-place {
-  padding: 4px 9px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-#ask-help .ask-place:hover,
-#ask-help .ask-place:focus-visible {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  outline: none;
 }
 
 #ask-help .ask-source {

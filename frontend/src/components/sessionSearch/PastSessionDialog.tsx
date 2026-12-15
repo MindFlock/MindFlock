@@ -176,6 +176,7 @@ export function PastSessionDialog() {
           <div className="past-open">
             {open.kind === "select" && (
               <button
+                className="btn btn-primary btn-sm"
                 type="button"
                 onClick={() => {
                   closePastSession();
@@ -186,12 +187,13 @@ export function PastSessionDialog() {
               </button>
             )}
             {open.kind === "reopen" && (
-              <button type="button" disabled={busy || open.exists === false} onClick={() => void reopen(open.closed_id)}>
+              <button className="btn btn-primary btn-sm" type="button" disabled={busy || open.exists === false} onClick={() => void reopen(open.closed_id)}>
                 Reopen
               </button>
             )}
             {open.kind === "resume" && open.command && (
               <button
+                className="btn btn-secondary btn-sm"
                 type="button"
                 title={(open.folder ? "cd " + open.folder + " && " : "") + open.command}
                 onClick={() =>
@@ -219,7 +221,7 @@ export function PastSessionDialog() {
                   type="button"
                   role="radio"
                   aria-checked={form === f}
-                  className={form === f ? "active" : ""}
+                  className={"past-form-opt" + (form === f ? " active" : "")}
                   onClick={() => setForm(f)}
                 >
                   {f === "focused" ? "Short" : "Full"}
@@ -252,18 +254,22 @@ export function PastSessionDialog() {
           {memoryAsk && (
             <p className="past-memory">
               {memoryAsk}{" "}
-              <button type="button" disabled={busy} onClick={() => void start(true)}>
+              <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => void start(true)}>
                 Start anyway
               </button>
             </p>
           )}
           <div className="past-actions">
             <button
+              className="btn btn-ghost"
               type="button"
               disabled={!prompt || loading}
               onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy"))}
             >
               Copy
+            </button>
+            <button className="btn btn-secondary past-close" type="button" onClick={closePastSession}>
+              Close
             </button>
             <label className="past-agent">
               in{" "}
@@ -277,14 +283,11 @@ export function PastSessionDialog() {
             </label>
             <button
               type="button"
-              className="primary"
+              className="btn btn-primary"
               disabled={!prompt || loading || busy || !src || (!src.folder_exists && !src.repo)}
               onClick={() => void start(false)}
             >
               Start new session
-            </button>
-            <button type="button" onClick={closePastSession}>
-              Close
             </button>
           </div>
         </div>

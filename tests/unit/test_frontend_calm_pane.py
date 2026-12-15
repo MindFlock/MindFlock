@@ -180,7 +180,7 @@ def test_copy_all_and_the_header_copy_share_one_loader():
     assert "void copyPaneHistory(title, termTab);" in pane
     hist = _read("components/grid/HistoryOverlay.tsx")
     assert "Copy all" in hist
-    assert 'className="hist-copy"' in hist
+    assert 'className="btn btn-secondary btn-sm hist-copy"' in hist
     assert "onClick={copyAll}" in hist
     assert "const copyAll = () => void copyPaneHistory(title, pane, text);" in hist
     assert "/history?pane=" not in hist

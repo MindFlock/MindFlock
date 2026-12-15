@@ -146,7 +146,7 @@ export function MemoryNotice() {
         <button
           type="button"
           ref={seeRef}
-          className="linklike mn-see"
+          className="btn btn-secondary btn-sm mn-see"
           title="Sessions and other processes, biggest first"
           onClick={(ev) => {
             // the popover's outside-click close must not see this click
@@ -158,7 +158,7 @@ export function MemoryNotice() {
         >
           See what&apos;s using it
         </button>
-        <button type="button" className="mn-btn" onClick={() => setHiddenAt(rank)}>
+        <button type="button" className="btn btn-ghost btn-sm mn-btn" onClick={() => setHiddenAt(rank)}>
           Hide
         </button>
       </div>

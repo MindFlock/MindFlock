@@ -103,36 +103,11 @@
   margin-top: 20px;
 }
 
-.break-btn {
-  cursor: pointer;
-  font-family: inherit;
+/* A larger button than a dialog's: this card is the whole screen. */
+.break-actions .btn.break-btn {
   font-size: 13px;
   padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-}
-
-.break-btn:hover {
-  border-color: var(--accent);
-}
-
-.break-btn.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.break-btn.primary:hover {
-  filter: brightness(1.08);
-}
-
-.break-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* The idle flock: the whole window, over everything, and explicitly NOT a

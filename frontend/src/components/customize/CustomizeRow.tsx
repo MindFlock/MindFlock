@@ -89,10 +89,10 @@ export function CustomizeRow({
         <span className="cz-note">{note}</span>
       </span>
       <span className="cz-move">
-        <button type="button" aria-label={"Move " + label + " up"} title="Move up" disabled={first} onClick={() => onMove(-1)}>
+        <button className="cz-move-btn" type="button" aria-label={"Move " + label + " up"} title="Move up" disabled={first} onClick={() => onMove(-1)}>
           ↑
         </button>
-        <button type="button" aria-label={"Move " + label + " down"} title="Move down" disabled={last} onClick={() => onMove(1)}>
+        <button className="cz-move-btn" type="button" aria-label={"Move " + label + " down"} title="Move down" disabled={last} onClick={() => onMove(1)}>
           ↓
         </button>
       </span>

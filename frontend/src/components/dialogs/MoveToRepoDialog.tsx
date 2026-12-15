@@ -157,10 +157,10 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" id="move-repo-cancel" onClick={onClose}>
+          <button className="btn btn-secondary" type="button" id="move-repo-cancel" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" id="move-repo-submit" disabled={!!why || busy} title={why || undefined}>
+          <button className="btn btn-primary" type="submit" id="move-repo-submit" disabled={!!why || busy} title={why || undefined}>
             {busy ? "Moving…" : "Move"}
           </button>
         </div>

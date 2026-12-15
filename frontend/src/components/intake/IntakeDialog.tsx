@@ -394,7 +394,7 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
                 <button
                   type="button"
                   id="intake-add-source"
-                  className="btn-primary"
+                  className="btn btn-secondary"
                   title="Connect a tracker, or watch a GitHub repository"
                   onClick={() => {
                     const [intent, on] = addFrom();

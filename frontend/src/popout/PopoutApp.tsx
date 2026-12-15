@@ -204,7 +204,7 @@ export function PopoutBar({
       </span>
       <span className="popout-drag" />
       {children}
-      <button type="button" className="popout-back" title="Back to main window (Ctrl+W)" onClick={onBack}>
+      <button type="button" className="btn btn-secondary btn-sm popout-back" title="Back to main window (Ctrl+W)" onClick={onBack}>
         Back to main window
       </button>
     </div>
@@ -218,7 +218,7 @@ export function GoneNotice({ name, onClose }: { name: string; onClose: () => voi
     <div className="popout-gone" role="status">
       <p>“{name}” was closed.</p>
       <p className="popout-gone-sub">This window closes in a few seconds.</p>
-      <button type="button" className="popout-close" onClick={onClose} autoFocus>
+      <button type="button" className="btn btn-primary popout-close" onClick={onClose} autoFocus>
         Close
       </button>
     </div>

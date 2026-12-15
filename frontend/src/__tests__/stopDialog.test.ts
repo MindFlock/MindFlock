@@ -71,7 +71,7 @@ describe("a stop that can change", () => {
     expect(buttons(html).filter((b) => ["Remove", "Duplicate", "Cancel", "Save"].includes(b))).toEqual(["Remove", "Duplicate", "Cancel", "Save"]);
     expect(html).toMatch(/<button type="submit" class="btn-primary" title="Keep it as it is">Save<\/button>/);
     expect(code("components/flights/StopDialog.tsx")).toContain("if (dirty) void save();\n          else p.onClose();");
-    expect(html).toContain('class="test-btn stop-dialog-danger"');
+    expect(html).toContain('class="btn btn-ghost btn-broken"');
   });
 
   it("a halt point starts pressed", () => {

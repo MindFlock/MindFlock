@@ -93,30 +93,9 @@
   min-height: var(--ctl-h-lg);
 }
 
-/* One obvious next action: only the next step's button is accent-coloured.
-   (.setup-new is accent everywhere else — SetupDialog.css — so it is reset
-   here unless it is the next action.) */
-.setup-checklist .setup-actions .setup-new:not(.setup-primary) {
-  background: var(--panel-2);
-  border-color: var(--border);
-  color: var(--text);
-  font-weight: 400;
-}
-
-.setup-checklist .setup-actions .setup-primary,
-.setup-checklist .setup-step.is-next #doctor-install-btn,
-.setup-checklist .setup-step.is-next .agent-card .conn-actions button:not(.linklike) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.setup-checklist .setup-actions .setup-primary:hover,
-.setup-checklist .setup-step.is-next #doctor-install-btn:hover,
-.setup-checklist .setup-step.is-next .agent-card .conn-actions button:not(.linklike):hover {
-  filter: brightness(1.1);
-}
+/* One obvious next action: only the next step's button is the system's
+   primary — chosen in the markup (SetupChecklist Action, InstallTerminal's
+   install button, AgentSignIn / Connections' `primary` on the next step). */
 
 /* Step ①: the install button, then only what is missing. */
 .setup-checklist .doctor-install {

@@ -115,7 +115,7 @@ function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
 describe("Templates cards", () => {
   it("every card has Run now; a folder-less one is disabled with the reason ON the card", () => {
     const html = view();
-    expect(html.match(/tpl-btn tpl-run"/g)?.length).toBe(2);
+    expect(html.match(/btn btn-primary btn-sm tpl-run"/g)?.length).toBe(2);
     expect(html).toMatch(/disabled="" title="Run now needs a folder"[^>]*>▶ Run now/);
     // Not only a hover title: a line on the card, with the way to fix it.
     expect(html.match(/class="tpl-needs"/g)?.length).toBe(1);
@@ -130,7 +130,7 @@ describe("Templates cards", () => {
     expect(sched).toContain(">Change schedule<");
     expect(sched).not.toContain(">Schedule…<");
     const loose = html.slice(html.indexOf('data-name="loose"'));
-    expect(loose).toContain('class="tpl-btn tpl-sched"');
+    expect(loose).toContain('class="btn btn-secondary btn-sm tpl-sched"');
     expect(loose).toContain(">Schedule…<");
     expect(loose).not.toContain("sch-strip");
   });

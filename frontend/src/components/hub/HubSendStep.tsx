@@ -127,7 +127,7 @@ export function HubSendStep({ items, onBack, onDone }: { items: HubItem[]; onBac
       }}
     >
       <div className="hub-send-head">
-        <button type="button" className="hub-btn hub-back" onClick={onBack} title="Back to the list (Esc)">
+        <button type="button" className="btn btn-ghost hub-back" onClick={onBack} title="Back to the list (Esc)">
           ← Back
         </button>
         <h3 id="hub-send-h">
@@ -268,12 +268,12 @@ export function HubSendStep({ items, onBack, onDone }: { items: HubItem[]; onBac
         </p>
       )}
       <div className="hub-send-actions">
-        <button type="button" className="hub-btn" onClick={onBack}>
+        <button type="button" className="btn btn-secondary" onClick={onBack}>
           Back
         </button>
         <button
           type="button"
-          className="hub-btn primary"
+          className="btn btn-primary"
           disabled={!title || busy || (mode === "copy" && !many && (!path.trim() || !!pathErr))}
           onClick={() => void go()}
         >

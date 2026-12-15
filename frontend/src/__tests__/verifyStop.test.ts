@@ -270,7 +270,7 @@ describe("the Verify stop's editor", () => {
     const html = form({ who: "agent", wait_live: true });
     expect(html).toContain("It runs against live");
     expect(html).toContain("The route goes on by itself when every step passes");
-    expect(html).toMatch(/class="on" aria-pressed="true">When it reaches the environment&#x27;s branch/);
+    expect(html).toMatch(/class="rt-seg-opt on" aria-pressed="true">When it reaches the environment&#x27;s branch/);
   });
 });
 

@@ -131,20 +131,6 @@
 .wn-show {
   flex: none;
   margin-top: 1px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.wn-show:hover {
-  border-color: var(--accent);
 }
 
 .wn-also {
@@ -178,19 +164,6 @@
 .wn-star:focus-visible {
   color: var(--accent);
   text-decoration: underline;
-}
-
-.wn-primary {
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* A phone: the "Show me" drops under its words rather than squeezing them. */

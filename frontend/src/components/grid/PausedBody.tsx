@@ -23,7 +23,7 @@ export function PausedBody({ title, hidden }: { title: string; hidden: boolean }
         <p className="paused-head">Paused</p>
         <p className="paused-text">{PAUSED_TEXT}</p>
         <button
-          className="paused-resume"
+          className="btn btn-primary paused-resume"
           type="button"
           disabled={busy}
           title="Resume — starts the agent again in the same worktree"

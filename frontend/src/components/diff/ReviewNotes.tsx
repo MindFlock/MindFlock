@@ -434,11 +434,11 @@ function Composer(props: { target?: NoteTarget; note?: ReviewNote }) {
         </div>
       )}
       <div className="rn-actions">
-        <button type="button" className="rn-primary" disabled={busy} onClick={() => void save()}>
-          {editing ? "Save" : "Add note"}
-        </button>
-        <button type="button" onClick={c.close} disabled={busy}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={c.close} disabled={busy}>
           Cancel
+        </button>
+        <button type="button" className="btn btn-primary btn-sm rn-primary" disabled={busy} onClick={() => void save()}>
+          {editing ? "Save" : "Add note"}
         </button>
         <span className="muted rn-keys">Ctrl+Enter saves · Esc cancels · paste an image to attach it</span>
       </div>
@@ -545,7 +545,7 @@ export function NotesToolbar() {
     <span className="rn-toolbar">
       <button
         type="button"
-        className={"rn-toggle" + (c.panel ? " active" : "")}
+        className={"btn btn-secondary btn-sm rn-toggle" + (c.panel ? " active" : "")}
         aria-expanded={c.panel}
         title="Your notes on this diff: hover a line and press + to add one"
         onClick={() => c.setPanel(!c.panel)}
@@ -555,7 +555,7 @@ export function NotesToolbar() {
       {unsent > 0 && (
         <button
           type="button"
-          className="rn-send"
+          className="btn btn-primary btn-sm rn-send"
           disabled={busy}
           title="Send every unsent note to the agent as one message (it arrives between turns)"
           onClick={() => void send()}

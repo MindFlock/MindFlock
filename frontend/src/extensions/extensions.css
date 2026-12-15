@@ -58,22 +58,6 @@
   flex: none;
 }
 
-.ext-bar .ext-btn {
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.ext-bar .ext-btn:hover {
-  border-color: var(--accent);
-}
-
 /* The shared extension dialog: a FIXED-size centered card like #settings-panel
    and #intake-panel — the body scrolls, the frame never resizes with what the
    extension renders (an explorer tree that grows on expand must not walk the

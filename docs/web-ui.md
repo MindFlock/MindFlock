@@ -153,6 +153,30 @@ Overview, the finder and the phone read as one app. Use them; don't restyle them
   **secondary** (outline; `.test-btn` is the older spelling), **ghost**
   (text only), **danger** (filled red), at the default 28px or `sm` 24px.
   In a row that needs you, the first action is always primary.
+  - **Every button is one of these.** Each `<button>` in `components/`,
+    `popout/` and `extensions/` wears `btn` + a tier, or is a control with a
+    look of its own that is not a push button: an icon (✕, ⋯, ↑ ↓), a tab, a
+    chip, a whole row, a menu item, a segmented option, a link in a sentence.
+    Those are named, each with its reason, in the allow-list of
+    `__tests__/buttonsSystem.test.ts`, which reads every `<button` tag to its
+    closing `>` and fails on a bare one or on a home-made tier (`primary`,
+    `danger`, `x-primary`). A new control kind goes on that list with one
+    line saying what it is. Don't give a button a background, border or
+    colour of its own; a layout class beside `btn` (margin, flex) is fine.
+  - **One primary** per dialog footer or row at most. Cancel and other
+    second actions are `btn-secondary`; quiet extras `btn-ghost`.
+  - **Destructive:** `btn-danger` (filled red) only for the big irreversible
+    confirm (delete from disk, kill a connection, the confirm row of a
+    Delete). A small one (Remove a row, Discard a draft, Revoke…, the button
+    that opens a confirm) is `btn btn-ghost btn-broken`: quiet, in the broken
+    tone.
+  - **Footer order**, every dialog: quiet extras at the left, then Cancel,
+    then the primary at the far right. `InlineConfirm` follows it: Cancel,
+    then the go-ahead (`kind="primary"` for a confirm that isn't
+    destructive, red otherwise).
+  - **Disabled**, every tier and both themes: no fill, a solid border, muted
+    text (`.btn:disabled` in `styles/system.css`). A dashed disabled edge is
+    gone everywhere; it read as a wrong style.
 - **One corner**: `--radius-control` (6px) for every chip and button.
 - **Type scale** (`styles/tokens.css`): `--fs-xs` 11, `--fs-sm` 12,
   `--fs-md` 13, `--fs-lg` 15, `--fs-xl` 18 (a dialog's title), at
@@ -6933,8 +6957,8 @@ it. **List** is the same items on one screen
 **Every control is the design system's** (`styles/system.css`): buttons are
 `btn` + a variant (one primary per row or card; a destructive action, such as
 Couldn't do's **Remove from the list**, is `btn-danger`), chips are
-`mf-chip` with a tone, a disabled button is the system's quiet panel with a
-solid edge in every tab. The only buttons with a look of their own are the
+`mf-chip` with a tone, a disabled button is the system's disabled look (no
+fill, a solid edge) in every tab. The only buttons with a look of their own are the
 tabs, the **?**, the mode toggle, the hint's ✕, links in a sentence
 (`linklike`), whole-row pickers (Couldn't do's and Ready to check's rows), the
 check card's ✕, and the deck card's session name and quick-answer chips

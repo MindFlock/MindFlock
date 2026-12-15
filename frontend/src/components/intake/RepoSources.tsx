@@ -739,12 +739,12 @@ export function AddRepoFlow({
         <span className="ik-add-error" role="alert">
           {error}
         </span>
-        <button type="button" className="ik-quiet-btn" disabled={busy} onClick={() => void commit(false)}>
+        <button type="button" className="btn btn-ghost ik-quiet-btn" disabled={busy} onClick={() => void commit(false)}>
           {saveAnyway ? "Save anyway" : "Finish with defaults"}
         </button>
         <button
           type="button"
-          className="btn-primary"
+          className="btn btn-primary"
           id="ik-add-next"
           disabled={busy || !repo}
           onClick={() => void commit(true)}

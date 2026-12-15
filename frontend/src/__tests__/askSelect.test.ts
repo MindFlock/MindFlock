@@ -514,7 +514,7 @@ describe("the view", () => {
 
   it("single: option buttons, the description under each, the first one highlighted", () => {
     const html = view(single());
-    expect(html).toMatch(/class="ask-opt primary" data-key="1"[^>]*>.*OAuth<\/span><span class="ask-opt-desc">Sign in with GitHub<\/span>/);
+    expect(html).toMatch(/class="ask-opt is-default" data-key="1"[^>]*>.*OAuth<\/span><span class="ask-opt-desc">Sign in with GitHub<\/span>/);
     expect(html).not.toContain('role="checkbox"');
     expect(html).not.toContain("ask-select-next");
     expect(html).toContain("Cancel the question");
@@ -539,7 +539,7 @@ describe("the view", () => {
     expect(html).not.toContain('class="k"');
     // The house .modal-actions row: Back, then Cancel, then the one primary.
     expect(html).toContain('<div class="ask-sel-nav modal-actions">');
-    expect(html).toMatch(/id="ask-select-back".*id="ask-select-cancel"[^>]*>Cancel<\/button><button type="submit" id="ask-select-submit"[^>]*>Submit answers<\/button>/);
+    expect(html).toMatch(/id="ask-select-back".*id="ask-select-cancel"[^>]*>Cancel<\/button><button class="btn btn-primary" type="submit" id="ask-select-submit"[^>]*>Submit answers<\/button>/);
     expect(html.match(/type="submit"/g)).toHaveLength(1);
     // Its Cancel IS the question's cancel: no second "Cancel the question".
     expect(html).not.toContain("Cancel the question");
@@ -582,9 +582,9 @@ describe("the view", () => {
     expect(navLabel(null)).toBe("Next ›");
     expect(navLabel("Submit")).toBe("Submit");
     const next = view(multi());
-    expect(next).toMatch(/<button type="submit" id="ask-select-next"[^>]*>Next ›<\/button>/);
+    expect(next).toMatch(/<button class="btn btn-primary" type="submit" id="ask-select-next"[^>]*>Next ›<\/button>/);
     const last = view({ ...multi(), button: "Submit" });
-    expect(last).toMatch(/<button type="submit" id="ask-select-next"[^>]*>Submit<\/button>/);
+    expect(last).toMatch(/<button class="btn btn-primary" type="submit" id="ask-select-next"[^>]*>Submit<\/button>/);
     // Back on the left, the primary last.
     expect(last.indexOf("ask-select-back")).toBeLessThan(last.indexOf("ask-select-next"));
   });

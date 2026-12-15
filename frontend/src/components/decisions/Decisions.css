@@ -1274,13 +1274,3 @@ p.dc-muted {
 #decisions-view .todo-menu-pop button {
   justify-content: flex-start;
 }
-
-/* Every disabled button in Decisions is the system's disabled look
-   (system.css: the quiet panel, a solid edge). Settings' older dashed look
-   (screens.css `.btn-primary:disabled`) leaks its border-style into any
-   `.btn-primary`, which read as a different kind of control (Left over's
-   Close with nothing ticked). */
-#decisions-view .btn:disabled,
-#decisions-view .btn-primary:disabled {
-  border-style: solid;
-}

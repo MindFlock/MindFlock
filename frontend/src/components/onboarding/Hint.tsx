@@ -38,7 +38,7 @@ export function Hint({ id, children, action, className }: Props) {
         {action && (
           <button
             type="button"
-            className="hint-action"
+            className="btn btn-primary btn-sm hint-action"
             onClick={() => {
               action.onClick();
               dismissHint(id);

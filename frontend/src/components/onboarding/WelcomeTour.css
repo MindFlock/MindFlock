@@ -36,15 +36,6 @@
   position: absolute;
   top: 12px;
   right: 14px;
-  background: none;
-  border: 0;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.wt-skip:hover {
-  color: var(--text);
 }
 
 /* The logo, title and two lines as one centred group; scrolls on a very
@@ -131,26 +122,7 @@
   justify-content: center;
 }
 
-.wt-btn {
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-
-.wt-btn.primary {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.wt-btn.primary:hover {
-  filter: brightness(1.08);
-}
-
-.wt-btn.wt-go {
+.btn.wt-go {
   min-width: 140px;
   padding: 9px 22px;
 }

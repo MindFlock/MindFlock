@@ -328,10 +328,10 @@ export function Providers({ gotoScreen }: ScreenProps) {
 
         {mgr?.editable && (
           <div className="prov-conn-actions">
-            <button type="button" onClick={() => edit(mgr)}>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={() => edit(mgr)}>
               Edit
             </button>
-            <button type="button" onClick={() => setConfirmDel(row.name)} disabled={confirmDel === row.name}>
+            <button className="btn btn-ghost btn-sm btn-broken" type="button" onClick={() => setConfirmDel(row.name)} disabled={confirmDel === row.name}>
               Delete
             </button>
           </div>
@@ -404,14 +404,14 @@ export function Providers({ gotoScreen }: ScreenProps) {
             </span>
           </label>
           <div className="prov-form-actions">
-            <button type="button" id="prov-add-btn" onClick={save}>
-              {editing ? "Save changes" : "Add agent"}
-            </button>
             {editing && (
-              <button type="button" id="prov-cancel-btn" onClick={cancelEdit}>
+              <button type="button" id="prov-cancel-btn" className="btn btn-secondary" onClick={cancelEdit}>
                 Cancel
               </button>
             )}
+            <button type="button" id="prov-add-btn" className="btn btn-primary" onClick={save}>
+              {editing ? "Save changes" : "Add agent"}
+            </button>
           </div>
           <p id="prov-error" className="error">{error}</p>
           {/* Saved, but it won't start as written — the fix is one field up. */}

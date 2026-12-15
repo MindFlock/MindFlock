@@ -131,11 +131,11 @@ function ApprovalRow({ req }: { req: SetupApprovalRequest }) {
         {req.text}
       </pre>
       <div className="setup-approval-actions">
-        <button type="button" className="test-btn primary" disabled={!!busy} onClick={() => void answer("approve")}>
-          {busy === "approve" ? "Approving…" : "Approve and run"}
-        </button>
-        <button type="button" className="test-btn" disabled={!!busy} onClick={() => void answer("decline")}>
+        <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => void answer("decline")}>
           {busy === "decline" ? "…" : "Don't run"}
+        </button>
+        <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => void answer("approve")}>
+          {busy === "approve" ? "Approving…" : "Approve and run"}
         </button>
         <span className="setup-approval-hash" title={"SHA-256 " + req.hash}>
           {req.hash.slice(0, 12)}

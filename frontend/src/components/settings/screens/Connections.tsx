@@ -490,6 +490,7 @@ export function ConnectionRowView({
             label={a.label || "Sign in"}
             onDone={onChanged}
             dataTour={tourNext ? "setup-next" : undefined}
+            primary={tourNext}
           />
         ) : null}
         {handler && (
@@ -497,7 +498,7 @@ export function ConnectionRowView({
             type="button"
             // A button like Test beside it, never a link: one control type for
             // every action on this screen.
-            className="test-btn conn-configure"
+            className={tourNext ? "btn btn-primary conn-configure" : "test-btn conn-configure"}
             data-tour={tourNext ? "setup-next" : githubOnButton ? "settings-github" : undefined}
             onClick={handler}
           >
