@@ -186,7 +186,8 @@ describe("nav: a peeked advanced screen goes last", () => {
   it("keeps basic screens out from under the Advanced heading", () => {
     const shown = navScreens(S, false, "p");
     expect(shown.map((s) => s.key)).toEqual(["a", "w", "z", "p"]);
-    expect(shown.map((_, i) => navHeading(shown, i, false))).toEqual(["", "", "", "Advanced"]);
+    // Basic screens keep their own group headings; only the peek is "Advanced".
+    expect(shown.map((_, i) => navHeading(shown, i, false))).toEqual(["", "C", "D", "Advanced"]);
   });
 });
 

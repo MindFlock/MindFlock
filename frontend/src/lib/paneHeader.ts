@@ -269,3 +269,57 @@ export function fitDecision(cur: FitState, avail: number, need: number, hyst = F
   if (cur.textNeed === null) return { icons: false, textNeed: null };
   return { icons: avail < cur.textNeed + hyst, textNeed: cur.textNeed };
 }
+
+/** The header's steps, roomiest first (workspace sweep, 2026-12-14):
+ *  0 every tab names itself (`.head-words`) — in a roomy tile the tabs read
+ *    "Agent · Terminal · Diff · Map", not five icons — and ⏩ off says
+ *    "⏩ Goes as far as…";
+ *  1 the Workers button's word and the memory number give way first
+ *    (`.head-lean`): every tab still named, ⏩ still in words;
+ *  2 the tab you are on and Diff keep their words, the others are icons,
+ *    and ⏩ is its bare glyph (`.head-tight`);
+ *  3 icons only (`.head-icons`).
+ * In the usability lab's first-click tests (simulated personas, ux-lab
+ * orla-ab sweep/workspace) non-programmers found Diff 6/9 with icons and 9/9
+ * with every tab named, and a bare ⏩ was found by 3 of 20 people asked to
+ * make a session commit and push by itself, "⏩ Goes as far as…" by 19.
+ *
+ * A row of words↔icons switches, each a `fitDecision` with its own
+ * remembered need: switch i is step i against the steps after it. */
+export type FitSteps = FitState[];
+
+export type FitLevel = 0 | 1 | 2 | 3;
+
+/** How many steps a header has (FitSteps holds one switch fewer). */
+export const FIT_LEVELS = 4;
+
+/** A header that has measured nothing yet: it tries every word first. */
+export const FIT_START: FitSteps = Array.from({ length: FIT_LEVELS - 1 }, () => ({ icons: false, textNeed: null }));
+
+export function fitLevelOf(s: FitSteps): FitLevel {
+  const i = s.findIndex((x) => !x.icons);
+  return (i < 0 ? s.length : i) as FitLevel;
+}
+
+/** The header's contents changed: what each step needed is unknown again. */
+export function fitForget(s: FitSteps): FitSteps {
+  return s.map((x) => ({ ...x, textNeed: null }));
+}
+
+/** One measure of the header as drawn now (`need`, at its current step):
+ * the next state. It first asks the step above whether it fits again (or,
+ * unknown, tries it — before paint, by the caller), then lets the current
+ * step record its need and give way to the next if it overflows; measured
+ * again after each change, the header settles on the roomiest step that
+ * fits. */
+export function fitStep(s: FitSteps, avail: number, need: number, hyst = FIT_HYSTERESIS_PX): FitSteps {
+  if (avail <= 0) return s;
+  const level = fitLevelOf(s);
+  const next = s.slice();
+  if (level > 0) {
+    next[level - 1] = fitDecision(s[level - 1], avail, need, hyst);
+    if (!next[level - 1].icons) return next;
+  }
+  if (level < s.length) next[level] = fitDecision(s[level], avail, need, hyst);
+  return next;
+}

@@ -1,0 +1,276 @@
+/** The 2026-12-14 settings sweep (page by page, with the usability lab):
+ *  - Settings search finds a setting by the words a person uses for the job
+ *    ("slowed down", "keep awake", "long command", "git author", "ticket
+ *    source", "hooks", "merge"), and "git author" no longer lands on Security
+ *    nor "log in" on System logs;
+ *  - every search anchor is an id its screen really renders;
+ *  - Custom agents folds the agents that aren't installed into one closed
+ *    "Not installed on this computer (N)";
+ *  - Connections no longer calls 43 uninstalled agents "on this computer";
+ *  - Notifications' longer alert list sits under small headings;
+ *  - General's power fold is grouped by job and shows (closed) in basic mode;
+ *  - Customize names the bundled extensions' bars;
+ *  - Help lists the tours and How MindFlock works;
+ *  - the nav's switch says "Show all settings" and names what it adds; two
+ *    screens are renamed (IDE → Editor, Engine & updates → Updates &
+ *    restart) and the old names still find them;
+ *  - the welcome picture's three parts stay on one line at phone width. */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { SETTINGS_SEARCH, searchSettings } from "../components/palette/settingsSearch";
+import { splitProviderRows, type Row } from "../lib/providerRows";
+import { installableLine, otherAgentsView } from "../components/settings/screens/Connections";
+import { MORE_SUBGROUPS, RULE_GROUPS, groupMore, moreSummary } from "../components/settings/screens/notifyCopy";
+import { AdvancedFold, AdvancedToggle, SettingsModeCtx, moreLine, SHOW_ALL, SHOW_FEWER } from "../components/settings/settingsMode";
+import { resolveScreenKey } from "../components/settings/screenKeys";
+import { ASSISTANT_SETTINGS_SCREENS } from "../lib/assistantHost";
+import type { ConnectionRow } from "../api/types";
+import { SOURCES, src } from "./sourceText";
+
+const first = (q: string) => searchSettings(q, 3)[0]?.label;
+
+describe("settings search finds a setting by the job's words", () => {
+  const cases: Array<[string, string]> = [
+    ["slowed down", "General → Make room for new work when the CPU is busy"],
+    ["cpu", "General → Make room for new work when the CPU is busy"],
+    ["long command", "General → Long-running commands"],
+    ["command warning", "General → Long-running commands"],
+    ["keep awake", "General → Keep this computer awake"],
+    ["lid", "General → Keep this computer awake"],
+    ["crash", "General → After a shutdown or crash"],
+    ["what's new", "General → What's new"],
+    ["ticket source", "Connections → Ticket tracker"],
+    ["git author", "Your devices → You"],
+    ["email", "Your devices → You"],
+    ["pre-commit", "Workspace → Retryable pre-commit hooks"],
+    ["merge", "Workspace → Goes as far as"],
+    ["yolo", "Agents → Extra flags for new sessions"],
+    ["budgets, resume and sleep", "General → Cost, restarts, memory and sleep"],
+    ["money", "General → Cost, restarts, memory and sleep"],
+  ];
+  for (const [q, want] of cases) it(`"${q}" → ${want}`, () => expect(first(q)).toBe(want));
+
+  it('"git author" no longer lands on Security, nor "log in" on System logs', () => {
+    expect(first("git author")).not.toBe("Security");
+    expect(searchSettings("log in", 2).map((e) => e.label)).not.toContain("System logs");
+    expect(searchSettings("second account", 1)[0].label).toBe("Accounts");
+    // Both kinds of hook, the commit's and your own scripts.
+    expect(searchSettings("hooks", 2).map((e) => e.label).sort()).toEqual([
+      "Agent orchestration → Guard hooks",
+      "Workspace → Retryable pre-commit hooks",
+    ]);
+  });
+
+  it("every anchor is an id or attribute the app's sources render", () => {
+    for (const e of SETTINGS_SEARCH) {
+      if (!e.anchor) continue;
+      const id = /^#([\w-]+)$/.exec(e.anchor)?.[1];
+      const attr = /^\[([\w-]+)="([\w-]+)"\]$/.exec(e.anchor);
+      const hit = Object.values(SOURCES).some((t) =>
+        id ? t.includes('id="' + id + '"') : attr ? t.includes(attr[1] + "=") : false
+      );
+      expect(hit, e.label + " " + e.anchor).toBe(true);
+    }
+  });
+
+  it("no entry turns advanced settings on any more: its fold shows in basic mode", () => {
+    expect(SETTINGS_SEARCH.filter((e) => e.advanced)).toEqual([]);
+  });
+});
+
+const prow = (name: string, over: Partial<Extract<Row, { kind: "provider" }>> = {}): Row => ({
+  kind: "provider",
+  name,
+  isDefault: false,
+  installed: false,
+  installLabel: "",
+  installTitle: "",
+  installHint: "",
+  launchHint: "",
+  signIn: "not-installed",
+  signInLabel: "",
+  signInDetail: "",
+  canSignIn: false,
+  binaryPath: "",
+  binaryPinnedBy: "",
+  ...over,
+});
+
+describe("Custom agents folds the agents that aren't installed", () => {
+  it("keeps the default, installed, custom, pathed and broken rows open; folds the rest in order", () => {
+    const rows: Row[] = [
+      prow("claude", { isDefault: true, installed: true }),
+      prow("codex"),
+      prow("aider", { installed: true }),
+      prow("goose"),
+      prow("mycli"),
+      prow("pi", { binaryPath: "/opt/pi" }),
+      { kind: "error", file: "bad.toml", error: "parse" },
+    ];
+    const { shown, folded } = splitProviderRows(rows, (n) => n === "mycli");
+    expect(shown.map((r) => (r.kind === "error" ? r.file : r.name))).toEqual(["claude", "aider", "mycli", "pi", "bad.toml"]);
+    expect(folded.map((r) => r.name)).toEqual(["codex", "goose"]);
+  });
+
+  it("the screen draws the folded ones in one closed fold with their count", () => {
+    const providers = src("components/settings/screens/Providers.tsx");
+    expect(providers).toContain('<details className="pr-advanced set-adv-fold" id="prov-not-installed">');
+    expect(providers).toContain("{`Not installed on this computer (${folded.length})`}");
+    expect(providers).toContain("{folded.map(renderRow)}");
+  });
+});
+
+const conn = (id: string, status: ConnectionRow["status"]): ConnectionRow =>
+  ({ id, name: id, kind: "agent", status, detail: "", action: null, test: null, provider: id }) as ConnectionRow;
+
+describe("Connections' other agents", () => {
+  it("counts only the agents on this computer; the rest is one line", () => {
+    const v = otherAgentsView([conn("codex", "off"), conn("aider", "connected"), conn("goose", "needs_attention"), conn("pi", "off")]);
+    expect(v.here.map((c) => c.id)).toEqual(["aider", "goose"]);
+    expect(v.installable).toBe(2);
+    expect(installableLine(2)).toBe("2 more agents can be installed.");
+    expect(installableLine(1)).toBe("1 more agent can be installed.");
+  });
+
+  it("the fold's count is the installed ones, and the line points at Agents", () => {
+    const c = src("components/settings/screens/Connections.tsx");
+    expect(c).toContain("{`Other agents on this computer (${otherHere.length})`}");
+    expect(c).not.toContain("Other agents on this computer (${otherAgents.length})");
+    expect(c).toMatch(/id="connections-installable"[\s\S]*deps\.gotoScreen\("coding"\)[\s\S]*Set one up in Agents ›/);
+  });
+});
+
+/** Every rule id the server ships (backend/web/addons/notify.py); the python
+ * test tests/unit/test_settings_sweep_notify_groups.py pins this list there. */
+const SERVER_IDS = [
+  "session_offline", "needs_input", "pr_closed", "pr_approved", "pr_changes_requested", "budget_exceeded",
+  "usage_limit", "usage_restored", "session_idle", "run_needs_you", "run_finished", "run_task_shipped",
+  "precommit_running", "precommit_failed", "verify_plan_ready", "verify_plan_failed", "verify_plan_due",
+  "verify_run_failed", "verify_needs_you", "verify_run_finished", "verify_run_gave_up", "long_command",
+  "red_zone_blocked", "red_zone_breached", "red_zone_tampered", "device_join", "device_pair_unfinished",
+  "flight_needs_you", "todo_due", "todo_answered", "todo_checked", "todo_review_ready", "followup_needs_you",
+  "flight_finished", "sessions_held", "sessions_slept", "cleanup_available", "template_run_failed",
+  "template_run_skipped",
+];
+
+describe("Notifications' longer list sits under headings", () => {
+  it("every server rule has a home: a top group or a sub-heading, each once", () => {
+    const placed = [...RULE_GROUPS, ...MORE_SUBGROUPS].flatMap((g) => g.ids);
+    expect(new Set(placed).size).toBe(placed.length);
+    expect([...placed].sort()).toEqual([...SERVER_IDS].sort());
+  });
+
+  it("groups in the sub-headings' order, unknown rules last under Other, empty headings dropped", () => {
+    const g = groupMore([{ id: "new_rule" }, { id: "run_finished" }, { id: "todo_due" }, { id: "flight_needs_you" }]);
+    expect(g.map((x) => x.title)).toEqual(["Routes and to-dos", "Team runs", "Other"]);
+    expect(g[0].rules.map((r) => r.id)).toEqual(["flight_needs_you", "todo_due"]);
+    expect(g[2].rules.map((r) => r.id)).toEqual(["new_rule"]);
+  });
+
+  it("the fold says what it holds and how many are on", () => {
+    expect(moreSummary(21, 29)).toBe("More alerts: routes, to-dos, Verify, team runs and this computer (21 of 29 on)");
+    const n = src("components/settings/screens/Notifications.tsx");
+    expect(n).toContain("{groupMore(grouped.more).map((g) => (");
+    expect(n).toContain("summary={moreSummary(moreOn, grouped.more.length)}");
+  });
+});
+
+describe("General's power fold", () => {
+  const general = src("components/settings/screens/General.tsx");
+  it("is grouped by job: cost, restarts, this computer", () => {
+    const at = (s: string) => general.indexOf(s);
+    expect(at('id="general-cost">Cost</h4>')).toBeGreaterThan(at('<AdvancedFold id="general-advanced"'));
+    expect(at("window_budget_usd")).toBeLessThan(at('id="general-restarts"'));
+    expect(at("<ResumeOnUsageResetRow />")).toBeGreaterThan(at('id="general-restarts"'));
+    expect(at("<SaveScrollbackRow />")).toBeLessThan(at('id="general-computer"'));
+    for (const row of ["<KeepAwakeRow />", "<FairShareRow />", "<LongCommandRow />", "<SleepIdleRow />"])
+      expect(at(row), row).toBeGreaterThan(at('id="general-computer"'));
+  });
+
+  it("shows, closed, in basic mode (a rare setting folds, it doesn't disappear)", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        SettingsModeCtx.Provider,
+        { value: false },
+        createElement(AdvancedFold, { id: "general-advanced", summary: "Cost, restarts, memory and sleep", defaultOpen: false, children: "row" })
+      )
+    );
+    expect(html).toContain("<summary>Cost, restarts, memory and sleep</summary>");
+    expect(html).not.toMatch(/<details[^>]*open/);
+  });
+});
+
+describe("Customize and Help", () => {
+  it("Customize names each bundled extension's bar, so two Usage rows can be told apart", () => {
+    const picker = src("components/customize/SidebarBarsPicker.tsx");
+    for (const k of ["ext:optimizer", "ext:workflow", "ext:dbclient"]) expect(picker, k).toContain('"' + k + '": {');
+    expect(picker).toContain("Usage Optimizer extension");
+  });
+
+  it("Help lists Tours and how it works, which opens Settings → General's Help", () => {
+    const help = src("components/sidebar/HelpMenu.tsx");
+    const rows = help.slice(help.indexOf("const rows = (["));
+    expect(rows.indexOf('label: "Tours and how it works"')).toBeGreaterThan(rows.indexOf('label: "Keyboard shortcuts"'));
+    expect(rows.indexOf('label: "Tours and how it works"')).toBeLessThan(rows.indexOf('label: "What\'s new"'));
+    expect(help).toMatch(/openSettings\("general"\);\s*revealInSettings\("#general-tours"\);/);
+  });
+});
+
+describe("the nav's switch and the renamed screens", () => {
+  it("names the first few screens it adds, not just a count", () => {
+    expect(moreLine([])).toBe("");
+    expect(moreLine(["People", "Security"])).toBe("2 more: People, Security");
+    expect(moreLine(["A", "B", "C", "D", "E"])).toBe("5 more: A, B, C, D, …");
+    const off = renderToStaticMarkup(createElement(AdvancedToggle, { advanced: false, hidden: ["People", "Security"], onChange: () => {} }));
+    expect(off).toContain(">" + SHOW_ALL + "<");
+    expect(off).toContain('<span class="set-mode-more">2 more: People, Security</span>');
+    const on = renderToStaticMarkup(createElement(AdvancedToggle, { advanced: true, hidden: ["People"], onChange: () => {} }));
+    expect(on).toContain(">" + SHOW_FEWER + "<");
+    expect(on).not.toContain("set-mode-more");
+  });
+
+  it("keeps the keys and the old names: the term tooltip, search and the assistant's labels", () => {
+    const dialog = src("components/settings/SettingsDialog.tsx");
+    expect(dialog).toMatch(/\{ key: "ide", label: "Editor", [^\n]*term: "IDE"/);
+    expect(dialog).toMatch(/\{ key: "advanced", label: "Updates & restart", [^\n]*term: "Engine & updates"/);
+    expect(ASSISTANT_SETTINGS_SCREENS.ide).toBe("Editor");
+    expect(ASSISTANT_SETTINGS_SCREENS.advanced).toBe("Updates & restart");
+    expect(searchSettings("engine & updates")[0]?.key).toBe("advanced");
+    expect(searchSettings("ide")[0]?.key).toBe("ide");
+    expect(searchSettings("editor")[0]?.key).toBe("ide");
+    expect(resolveScreenKey("advanced", ["advanced", "ide"])).toBe("advanced");
+  });
+
+  it("Updates & restart opens on Updates, not on an 'Engine' heading over one pointer row", () => {
+    const adv = src("components/settings/screens/Advanced.tsx");
+    const body = adv.slice(adv.indexOf("export function Advanced("));
+    expect(body).not.toContain(">Engine</h3>");
+    expect(body.indexOf("<UpdatesBlock />")).toBeLessThan(body.indexOf('id="engine-ticket-sessions"'));
+  });
+});
+
+describe("first run: the welcome picture at phone width", () => {
+  it("narrows the three cells so they stay on one line (no dangling arrow)", () => {
+    const css = src("components/onboarding/Vision.css");
+    const m = css.match(/@media \(max-width: 480px\) \{([\s\S]*?)\n\}/);
+    expect(m, "phone-width rule").toBeTruthy();
+    expect(m![1]).toMatch(/\.vp-cell[\s\S]*width: 88px/);
+    // 3 cells + 2 arrows fit a 420px window's card (~340px of content).
+    expect(3 * 88 + 2 * 20).toBeLessThanOrEqual(340);
+  });
+});
+
+describe("pointers where people looked first (the first-click test)", () => {
+  it("Agents points at General's fair-share switch, opening its fold", () => {
+    const c = src("components/settings/screens/CodingCli.tsx");
+    expect(c).toMatch(/id="coding-fair-share-pointer"[\s\S]*gotoScreen\("general"\);\s*revealInSettings\("#general-fair-share"\);/);
+    expect(src("components/settings/screens/General.tsx")).toContain('id="general-fair-share"');
+  });
+
+  it("Notifications' This computer group points at the long-command warning itself", () => {
+    const n = src("components/settings/screens/Notifications.tsx");
+    expect(n).toMatch(/g\.key === "computer"[\s\S]*id="notif-long-command-pointer"[\s\S]*revealInSettings\("#general-long-command"\)/);
+    expect(MORE_SUBGROUPS.find((g) => g.key === "computer")?.ids).toContain("long_command");
+  });
+});

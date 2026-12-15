@@ -136,6 +136,20 @@ export function isOtherAgent(c: ConnectionRow): boolean {
   return c.kind === "agent" && !c.default && !!extras(c).provider;
 }
 
+/** The other agents, split: the ones on this computer (rows), and how many
+ * more could be installed (one line pointing at Agents). The fold used to
+ * read "Other agents on this computer (43)" over 43 agents that were NOT on
+ * it — install cards that Agents and Custom agents already show. */
+export function otherAgentsView(others: readonly ConnectionRow[]): { here: ConnectionRow[]; installable: number } {
+  const here = others.filter((c) => c.status !== "off");
+  return { here, installable: others.length - here.length };
+}
+
+/** The one line for the agents you could install. */
+export function installableLine(n: number): string {
+  return n === 1 ? "1 more agent can be installed." : n + " more agents can be installed.";
+}
+
 /** What you use / other agents / everything else, each in the server's order. */
 export function splitRows(rows: ConnectionRow[]): {
   core: ConnectionRow[];
@@ -556,6 +570,7 @@ export function Connections({ gotoScreen }: ScreenProps) {
   const deps: ActionDeps = { gotoScreen, openDialogFor, closeDialog };
   const { core, otherAgents, rest } = conns ? splitRows(conns) : { core: [], otherAgents: [], rest: [] };
   const more = groupRows(rest);
+  const { here: otherHere, installable } = otherAgentsView(otherAgents);
   // The count is "what you use" in BOTH modes, so it means one thing: an
   // agent CLI or a device row nobody asked about never reads as "needs
   // attention" up here, and advanced mode shows the same numbers.
@@ -607,16 +622,24 @@ export function Connections({ gotoScreen }: ScreenProps) {
                 {core.map(renderRow)}
               </section>
             ) : null}
-            {otherAgents.length ? (
+            {otherHere.length ? (
               // A plain fold, not AdvancedFold: it stays visible (closed) in
               // basic mode — "can I use Codex too?" is a basic question.
               <details className="pr-advanced set-adv-fold" id="connections-other-agents">
-                <summary>{`Other agents on this computer (${otherAgents.length})`}</summary>
+                <summary>{`Other agents on this computer (${otherHere.length})`}</summary>
                 <div className="pr-advanced-body set-adv-fold-body">
                   <p className="set-hint">Only if you want to try another agent. Nothing here needs fixing.</p>
-                  {otherAgents.map(renderRow)}
+                  {otherHere.map(renderRow)}
                 </div>
               </details>
+            ) : null}
+            {installable ? (
+              <p className="set-hint" id="connections-installable">
+                {installableLine(installable)}{" "}
+                <button type="button" className="linklike" data-goto-screen="coding" onClick={() => deps.gotoScreen("coding")}>
+                  Set one up in Agents ›
+                </button>
+              </p>
             ) : null}
             {more.length ? (
               // Folded even in advanced mode: the rows above are what you

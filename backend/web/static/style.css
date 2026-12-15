@@ -13343,6 +13343,21 @@ details.fl-group-waiting > summary {
   width: 96px;
 }
 
+/* A phone-width window: three narrower cells still fit on one line (at
+   112px the third wrapped under the first two, its arrow left dangling at
+   the start of the new line). */
+@media (max-width: 480px) {
+  .vp-cell,
+  .vision-picture.is-compact .vp-cell {
+    width: 88px;
+  }
+  .vp-sketch,
+  .vision-picture.is-compact .vp-sketch {
+    height: 40px;
+    max-width: 84px;
+  }
+}
+
 .vp-ink {
   fill: none;
   stroke: currentColor;
@@ -25597,6 +25612,14 @@ body.narrow .sidebar-resizer {
   gap: 6px;
 }
 
+/* "Panes on screen" over Auto 1 2 4 9 (only while they show). */
+#sidebar .vm-caption {
+  margin: 0 0 -2px 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
 #view-modes .vm-nums {
   display: flex;
   flex: 1;
@@ -25811,6 +25834,11 @@ body.narrow .sidebar-resizer {
 
 #sidebar .device-group .dev-toggle {
   gap: 4px;
+  /* The name is never cut ("This device (preview-…"): when it and the
+     counts don't fit on one line, the counts drop under it (workspace
+     sweep, pass 2). */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 
 #sidebar .device-group .dev-caret {
@@ -25823,6 +25851,9 @@ body.narrow .sidebar-resizer {
   color: var(--text);
   flex: 0 1 auto;
   min-width: 4em;
+  /* Whole, not "…": a host longer than the rail wraps rather than cuts. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #sidebar .device-group .dev-counts {
@@ -26039,6 +26070,15 @@ body.narrow .sidebar-resizer {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The empty rail's one quiet line (no sessions at all): words, not a second
+   New session button — the main area has that. */
+#sidebar .rail-empty {
+  margin: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 }
 
@@ -29288,6 +29328,80 @@ p.set-hint {
   background: rgba(222, 97, 62, 0.12);
 }
 
+/* Workspace sweep (2026-12-14): the ⋮ and ✕ cost the name no width. Held as
+   invisible slots they took ~45px from every row, so at the rail's default
+   width a name beside a chip read "billing-…", "db-migrat…", "invoice-cl…".
+   Where a pointer can hover they sit OVER the row's bottom-right corner, on
+   the row's own fill: on a row with its purpose under it, that is the end of
+   the purpose line (the least-read words), never the name or the chip. Still
+   drawn on hover, keyboard focus, the selected row and an open menu, and
+   still nothing reflows when they appear. Touch (no hover) keeps them in
+   the row, always drawn. */
+@media (hover: hover) {
+  .inst-row > .row-kebab,
+  .inst-row > .kill {
+    position: absolute;
+    bottom: 2px;
+    z-index: 2;
+    height: 17px;
+    min-height: 0;
+    margin: 0;
+    background: var(--panel-2);
+  }
+
+  /* Fixed widths, butted together, so no purpose text shows between them;
+     the ⋮'s left edge fades the text it covers instead of cutting it. */
+  .inst-row > .kill {
+    right: 4px;
+    width: 26px;
+    padding: 0;
+    text-align: center;
+  }
+
+  /* A window row's empty stand-in for the ⋮ costs nothing either, so its
+     chip still lines up with the session rows'. */
+  .inst-row > .row-kebab-slot {
+    width: 0;
+    margin: 0;
+  }
+
+  .inst-row > .row-kebab {
+    right: 30px;
+    width: 20px;
+    box-shadow: -8px 0 6px -2px var(--panel-2);
+  }
+
+  .inst-row > .kill:hover {
+    background: color-mix(in srgb, var(--red) 14%, var(--panel-2));
+  }
+
+  .inst-row > .row-kebab:hover {
+    background: color-mix(in srgb, var(--text) 10%, var(--panel-2));
+  }
+
+  .inst-row > .row-kebab.open {
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  }
+
+  /* Hidden, they are not there for the pointer either: a click on the
+     row's corner selects the row, as everywhere else on it. */
+  .inst-row > .row-kebab:not(.open),
+  .inst-row > .kill:not(.cleanup) {
+    pointer-events: none;
+  }
+
+  .inst-row:hover > .row-kebab,
+  .inst-row:has(:focus-visible) > .row-kebab,
+  .inst:focus-visible .inst-row > .row-kebab,
+  .inst.active .inst-row > .row-kebab,
+  .inst-row:hover > .kill,
+  .inst-row:has(:focus-visible) > .kill,
+  .inst:focus-visible .inst-row > .kill,
+  .inst.active .inst-row > .kill {
+    pointer-events: auto;
+  }
+}
+
 /* The row's session menu (RowMenu.tsx): a popover over the whole window,
    placed by lib/menuPlace so all of it is on screen, scrolling only when the
    window is shorter than the menu. Its items are SessionMenu.css's (the same
@@ -29982,6 +30096,46 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    still separates them). */
 #sidebar #instance-list > .inst {
   margin-bottom: 2px;
+}
+
+/* The row's marks beside its state chip (lib/rowMarks, workspace sweep
+   2026-12-14): as many as fit on the name's line show, the rest fold into
+   "+N". The wrapper costs the row
+   nothing (its marks stay the row's own flex items); a folded mark is not
+   drawn, and its words are in the "+N" menu. */
+.inst-row > .row-marks {
+  display: contents;
+}
+.inst-row > .row-marks > [data-folded] {
+  display: none !important;
+}
+.inst .stagechip.row-more {
+  flex: none;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.inst .stagechip.row-more:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+.more-marks-menu .more-marks-line {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  max-width: 320px;
+}
+/* A "+N" holding something that went wrong (lib/rowMarks markIsBad) reads
+   red, like the chip it holds. */
+.inst .stagechip.row-more.row-more-bad {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+.more-marks-menu .more-marks-bad {
+  color: var(--red);
 }
 }
 
@@ -33681,6 +33835,69 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   margin-left: 3px;
 }
 
+/* The roomiest step (lib/paneHeader fitStep, workspace sweep 2026-12-14):
+   every tab says its word beside its icon — "Agent · Terminal · Diff · Map"
+   — while the whole row fits, and while it fits with the Workers word and
+   the memory number gone (.head-lean); the step below names only the tab
+   you are on and Diff. Simulated non-programmers found Diff 9/9 named, 6/9
+   as an icon. */
+.pane-head.head-words .tabs button:not(.active) .tab-label,
+.pane-head.head-lean .tabs button:not(.active) .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-words .tabs button,
+.pane-head.head-lean .tabs button {
+  padding: 4px 8px 4px 6px;
+}
+
+/* What gives way first (workspace sweep, pass 2): the Workers button's word
+   and the memory number (a warning-coloured one stays), at .head-lean —
+   every tab still named, ⏩ still in words. */
+.pane-head.head-lean .nextstep-flock .wk-word,
+.pane-head.head-tight .nextstep-flock .wk-word,
+.pane-head.head-icons .nextstep-flock .wk-word {
+  display: none;
+}
+
+.pane-head.head-lean .nextstep-flock .flock-bird,
+.pane-head.head-tight .nextstep-flock .flock-bird,
+.pane-head.head-icons .nextstep-flock .flock-bird {
+  margin-right: 0;
+}
+
+.pane-head.head-lean .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-tight .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-icons .ctxline.mem-chip:not(.mem-warn):not(.mem-crit) {
+  display: none !important;
+}
+
+/* The middle step (.head-tight) keeps Diff named beside the tab you are on:
+   the tab simulated non-programmers looked for (2/9 as an icon in a 3×3). */
+.pane-head.head-tight .tabs button[data-tab="diff"] .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-tight .tabs button[data-tab="diff"] {
+  padding: 4px 8px 4px 6px;
+}
+
+/* ⏩ off says what it is ("⏩ Goes as far as…") until the header is short
+   of room: then the glyph alone (.head-tight), before the tabs lose the
+   active tab's word (.head-icons). */
+.pane-head.head-tight .nextstep-fast .ft-word,
+.pane-head.head-icons .nextstep-fast .ft-word {
+  display: none;
+}
+
 /* History: a word in a roomy header, the glyph in a tight one (the
    aria-label names it either way). Copy all is ALWAYS its clipboard glyph —
    the owner preferred the icon to the words. */
@@ -33943,16 +34160,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 /* ⋯'s read-outs the header leaves out (cost, diff-stat), above its items. */
+/* The read-outs the header leaves out, labelled (Cost / Context / Changes /
+   Memory): a two-column list, the words in the UI font, the numbers in
+   tabular figures. */
 .pane-more-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0 0 4px;
   padding: 4px 10px 7px;
-  margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.pane-more-summary .pms-row {
+  display: contents;
+}
+
+.pane-more-summary dt {
+  color: var(--muted);
+}
+
+.pane-more-summary dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pane-more-menu {
@@ -34380,14 +34614,17 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 10px 12px;
 }
 
-/* sticky toolbar: diffstat + split/unified toggle */
+/* sticky toolbar: diffstat + split/unified toggle. It wraps onto a second
+   line in a narrow tile (a 3×3 cut it at "Unc…": All changes / Uncommitted
+   and the split/unified switch were off the edge — workspace sweep). */
 .diff-toolbar {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 6px 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);

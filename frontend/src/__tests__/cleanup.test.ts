@@ -337,7 +337,9 @@ describe("the screen", () => {
 
 describe("the wiring", () => {
   it("is a Settings screen, found by search and by the assistant", () => {
-    expect(navSrc).toContain(`{ key: "cleanup", label: "Disk cleanup", group: "Code", advanced: true`);
+    // Basic since the 2026-12 settings sweep ("free up disk space": 2/20 found
+    // it behind the advanced switch, 20/20 in the short list).
+    expect(navSrc).toContain(`{ key: "cleanup", label: "Disk cleanup", group: "Projects", lede: `);
     expect(searchSettings("disk space").some((e) => e.key === "cleanup")).toBe(true);
     expect(searchSettings("old worktrees").some((e) => e.key === "cleanup")).toBe(true);
     expect(ASSISTANT_SETTINGS_SCREENS.cleanup).toBe("Disk cleanup");

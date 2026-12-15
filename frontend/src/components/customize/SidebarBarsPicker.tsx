@@ -55,6 +55,21 @@ const EXT_NOTES: Record<string, BarNote> = {
     text: "Things you need to do by hand — off by default: the top bar's To-do opens the same list",
     link: { label: "Settings → Extensions", dialog: "settings", target: "extensions" },
   },
+  // The bundled extensions say which one they are: the Usage Optimizer's bar
+  // is also called "Usage", and two "Usage" rows that both read "From an
+  // extension" left no way to tell it from the top bar's gauge.
+  "ext:optimizer": {
+    text: "Usage Optimizer extension — how much of each plan window you use, and what to do about it",
+    link: { label: "Settings → Extensions", dialog: "settings", target: "extensions" },
+  },
+  "ext:workflow": {
+    text: "Workflow Optimizer extension — where the time goes between starting work and its commit",
+    link: { label: "Settings → Extensions", dialog: "settings", target: "extensions" },
+  },
+  "ext:dbclient": {
+    text: "Database Client extension — your database connections and queries",
+    link: { label: "Settings → Extensions", dialog: "settings", target: "extensions" },
+  },
 };
 
 const EXTENSION_NOTE: BarNote = { text: "From an extension" };

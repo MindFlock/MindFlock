@@ -1,6 +1,6 @@
 /** Settings, round 4 (ux-lab round3/settings/report.md):
- *  - basic mode renders NO power-user fold (one advanced mechanism, not two);
- *    only Notifications' optional folds opt back in with `basic`;
+ *  - basic mode shows a power-user fold CLOSED, never hides it (the 2026-12
+ *    settings sweep: rare settings fold, they don't disappear);
  *  - phone alerts: "Set up" saves a real topic, the placeholder is no longer
  *    a random name that changes every visit, "Send a test" says why it waits;
  *  - every save marks its control "✓ Saved" (savedCue.ts), number fields
@@ -46,8 +46,11 @@ function fold(advanced: boolean, basic = false): string {
 }
 
 describe("AdvancedFold", () => {
-  it("renders nothing at all in basic mode", () => {
-    expect(fold(false)).toBe("");
+  it("is a closed fold in basic mode, not nothing", () => {
+    const html = fold(false);
+    expect(html).toContain('id="x-fold"');
+    expect(html).toContain("power row");
+    expect(html).not.toMatch(/<details[^>]*open/);
   });
   it("is an open fold in advanced mode", () => {
     const html = fold(true);

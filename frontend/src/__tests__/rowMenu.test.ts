@@ -141,7 +141,7 @@ describe("the row's actions button (⋮)", () => {
     expect(src).toMatch(/<RowMenu[\s\S]{0,300}<SessionMenu[\s\S]{0,40}model=\{sessionMenu\(inst, ctx, \{/);
   });
 
-  it("never shifts the layout: hidden by opacity, always holding its slot", () => {
+  it("never shifts the layout: hidden by opacity, never by display", () => {
     const sheet = css("components/sidebar/SidebarRow.css");
     const rule = /\.inst \.row-kebab \{([^}]*)\}/.exec(sheet)?.[1] || "";
     expect(rule).toContain("opacity: 0");
@@ -162,6 +162,25 @@ describe("the row's actions button (⋮)", () => {
     // A window row holds the same slot, so its chip lines up.
     expect(code("components/sidebar/WindowList.tsx")).toContain('className="row-kebab-slot"');
     expect(sheet).toMatch(/\.inst \.row-kebab-slot \{[^}]*width: 16px/);
+  });
+
+  // Workspace sweep (2026-12-14): held as invisible slots, the ⋮ and ✕ took
+  // ~45px from every row and cut names to "billing-…". Where a pointer can
+  // hover they now float over the row's bottom-right corner (the end of the
+  // purpose line) on the row's own fill, and cost the name nothing.
+  it("the ⋮ and ✕ cost the name no width where there is hover", () => {
+    const sheet = css("components/sidebar/SidebarRow.css");
+    const m = sheet.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/);
+    expect(m, "a (hover: hover) block").toBeTruthy();
+    const block = m![1];
+    expect(block).toMatch(/\.inst-row > \.row-kebab,\s*\.inst-row > \.kill \{[^}]*position: absolute;[^}]*bottom: 2px;[^}]*background: var\(--panel-2\);/);
+    expect(block).toMatch(/\.inst-row > \.row-kebab-slot \{\s*width: 0;/);
+    // Hidden, they don't catch the pointer: the corner selects the row.
+    expect(block).toMatch(/\.inst-row > \.row-kebab:not\(\.open\),\s*\.inst-row > \.kill:not\(\.cleanup\) \{\s*pointer-events: none;/);
+    expect(block).toContain(".inst-row:hover > .row-kebab,");
+    expect(block).toContain(".inst.active .inst-row > .kill {\n    pointer-events: auto;");
+    // Touch keeps them in the row, always drawn.
+    expect(sheet).toMatch(/@media \(hover: none\) \{\s*\.inst \.row-kebab \{\s*opacity: 1;/);
   });
 
   it("the menu is a popover over the whole window, not an accordion in the row", () => {

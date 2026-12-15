@@ -84,7 +84,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic
   localmodel: "Local model",
   orchestration: "Agent orchestration",
   workspace: "Workspace",
-  ide: "IDE",
+  ide: "Editor",
   cleanup: "Disk cleanup",
   security: "Security",
   appearance: "Appearance",
@@ -95,7 +95,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<SettingsScreen, "traffic
   extensions: "Extensions",
   doctor: "Doctor",
   logs: "System logs",
-  advanced: "Engine & updates",
+  advanced: "Updates & restart",
 };
 
 // --- names ----------------------------------------------------------------------- //
