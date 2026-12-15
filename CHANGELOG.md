@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it. Every other case still gets the toast, and the bell and the desktop
   notification don't change.
 
+### Fixed
+
+- **The desktop window buttons show on every theme.** On a theme whose top bar
+  has its own colour (a blue bar, say), minimise, maximise and close took the
+  window's colour and could not be seen. They now use the top bar's text colour.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added
