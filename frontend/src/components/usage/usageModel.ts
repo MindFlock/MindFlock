@@ -94,28 +94,54 @@ export function asUsageWindows(data: UsageResponse | null | undefined): UsageWin
 // on the value cell, same as _usageTableEl's r[2].
 export type UsageRowData = [string, string] | [string, string, string];
 
-// --- Notes (verbatim from the vanilla fragment) ---------------------------- //
+// --- Notes (plain words: what each number is, over which time, and what
+// happens at 100%; the workspace sweep's follow-up, 2026-12-15) ----------- //
 
 export const USAGE_NOTE =
-  "Totals are cumulative across every turn — each turn re-reads " +
-  "the whole context, so cache-read dwarfs real input. Cost is estimated from " +
-  "daily feed prices.";
+  "What the sessions open now have used so far. Each reply re-reads the " +
+  "whole conversation, so \"Re-read from cache\" is much bigger than what was " +
+  "typed. Cost is an estimate at today's API prices.";
 
 export const USAGE_WINDOW_NOTE: Record<"day" | "week" | "month" | "year", string> = {
-  day: "Rolling last 24 hours across all sessions. Cost estimated from daily feed prices.",
-  week: "Rolling last 7 days across all sessions. Cost estimated from daily feed prices.",
-  month: "Rolling last 30 days across all sessions. Cost estimated from daily feed prices.",
-  year: "Rolling last 365 days across all sessions. Cost estimated from daily feed prices.",
+  day: "The last 24 hours, every session, open or closed. Cost is an estimate at API prices.",
+  week: "The last 7 days, every session, open or closed. Cost is an estimate at API prices.",
+  month: "The last 30 days, every session, open or closed. Cost is an estimate at API prices.",
+  year: "The last 12 months, every session, open or closed. Cost is an estimate at API prices.",
 };
 
 // Shown alongside the breakdown when the default CLI runs on a subscription
 // plan (mode "windowed" from /api/usage): marginal spend is $0 there, so
 // dollars are only an API-equivalent yardstick.
 export const USAGE_NOTE_PLAN =
-  "You're on a subscription plan — dollar figures are " +
-  "API-equivalent estimates of what this usage would cost pay-per-token, not " +
-  "billed spend. Window % is estimated against your budget in Settings; the " +
-  "provider's real server-side meter may differ.";
+  "Your plan has a fixed price, so these dollars are not a bill: they are " +
+  "what the same use would cost at API prices. The % is how much of your " +
+  "plan's limit is used; at 100% the agent stops until the limit starts " +
+  "over (with extra usage on, it keeps going and you pay for it). " +
+  "\"Estimate\" means it is worked out from your budget in Settings, not read " +
+  "from your plan's own meter.";
+
+/** The metered tab's note when the provider sends none of its own. */
+export const USAGE_NOTE_METERED =
+  "Runs on your own API key: you pay for each use, and there is no plan limit to run out of.";
+
+/** The By account table's note. */
+export const USAGE_NOTE_ACCOUNTS = "Split by account from the day you added accounts; earlier days count only in the total.";
+
+/** The popover's tabs: every agent together, then one per agent. */
+export const USAGE_ALL_TAB = "All agents";
+
+/** The row labels for tokens and cost, one set for every usage table (the
+ * top bar's popover and a session's own). */
+export const USAGE_LABEL = {
+  planCost: "Cost at API prices",
+  cost: "Estimated cost",
+  context: "Conversation size",
+  in: "Tokens sent",
+  out: "Tokens written",
+  cacheRead: "Re-read from cache",
+  cacheWrite: "Saved to cache",
+  model: "Model",
+} as const;
 
 /** The caveat under the Year figure when part of it is an estimate, or null.
  * Only the year can reach back to days the older ledger approximated. */
@@ -124,19 +150,20 @@ export function yearEstimateNote(
   estimatedBefore: string | null | undefined,
 ): string | null {
   if (period !== "year" || !estimatedBefore) return null;
-  return "Includes estimates before " + estimatedBefore + ".";
+  return "Days before " + estimatedBefore + " are estimates.";
 }
 
 // --- Periods --------------------------------------------------------------- //
 
 export type UsagePeriodKey = "session" | "day" | "week" | "month" | "year";
 
+/** Each period's button: the sessions open now, then rolling spans. */
 export const USAGE_PERIODS: ReadonlyArray<readonly [UsagePeriodKey, string]> = [
-  ["session", "Session"],
-  ["day", "Day"],
-  ["week", "Week"],
-  ["month", "Month"],
-  ["year", "Year"],
+  ["session", "Open now"],
+  ["day", "24 hours"],
+  ["week", "7 days"],
+  ["month", "30 days"],
+  ["year", "12 months"],
 ];
 
 export const ZERO_AGG: UsageAgg = { cost: 0, in: 0, out: 0, cache_read: 0, cache_write: 0 };
@@ -168,21 +195,21 @@ export function usageHeadline(info: Instance): string {
  * you spot which session eats the window). */
 export function usageRows(info: Instance, plan = false): UsageRowData[] {
   const rows: UsageRowData[] = [
-    [plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)],
+    [plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost, "~" + fmtUsd(info.tokens_cost || 0)],
   ];
   const win = info.tokens_ctx_window || 0;
   if (win) {
     const used = info.tokens_ctx || 0;
     rows.push([
-      "Context",
+      USAGE_LABEL.context,
       fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round((100 * used) / win) + "%)",
     ]);
   }
-  rows.push(["Input", (info.tokens_in || 0).toLocaleString()]);
-  rows.push(["Output", (info.tokens || 0).toLocaleString()]);
-  rows.push(["Cache read", (info.tokens_cache_read || 0).toLocaleString()]);
-  rows.push(["Cache write", (info.tokens_cache_write || 0).toLocaleString()]);
-  if (info.tokens_model) rows.push(["Model", info.tokens_model]);
+  rows.push([USAGE_LABEL.in, (info.tokens_in || 0).toLocaleString()]);
+  rows.push([USAGE_LABEL.out, (info.tokens || 0).toLocaleString()]);
+  rows.push([USAGE_LABEL.cacheRead, (info.tokens_cache_read || 0).toLocaleString()]);
+  rows.push([USAGE_LABEL.cacheWrite, (info.tokens_cache_write || 0).toLocaleString()]);
+  if (info.tokens_model) rows.push([USAGE_LABEL.model, info.tokens_model]);
   return rows;
 }
 
@@ -283,14 +310,19 @@ export function windowGauge(w: PlanWindow | null | undefined): { share: number |
 
 /** The single-provider view's heading suffix: what the plan meters. */
 export function planHeadLabel(w: PlanWindow | null | undefined): string {
-  return isWeekly(w) ? "weekly limit" : "plan window";
+  return isWeekly(w) ? "weekly limit" : "5-hour limit";
+}
+
+/** A provider tab's heading: "Claude · 5-hour limit", "Aider · pay per use". */
+export function providerHead(p: UsageProviderEntry): string {
+  return p.label + " · " + (p.mode === "windowed" ? planHeadLabel(p.window) : "pay per use");
 }
 
 function meterValue(m: PlanMeter, weekday: boolean): string {
-  let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "active";
+  let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "in use";
   if (m.end) {
     v +=
-      " · resets " +
+      " · starts over " +
       (weekday
         ? new Date(m.end * 1000).toLocaleDateString([], { weekday: "short" })
         : fmtWeeklyReset(m.end));
@@ -301,7 +333,7 @@ function meterValue(m: PlanMeter, weekday: boolean): string {
 function modelRows(w: PlanWindow, weekday: boolean): UsageRowData[] {
   return (w.weekly_models || [])
     .filter((m) => m && m.label && (m.percent_used != null || m.end))
-    .map((m) => ["Weekly (" + m.label + ")", meterValue(m, weekday)] as UsageRowData);
+    .map((m) => [m.label + " this week", meterValue(m, weekday)] as UsageRowData);
 }
 
 /** [label, value] rows describing ONE plan window (used %, reset, weekly cap,
@@ -312,16 +344,17 @@ function modelRows(w: PlanWindow, weekday: boolean): UsageRowData[] {
 export function planStripRows(w: PlanWindow | null | undefined): UsageRowData[] {
   const rows: UsageRowData[] = [];
   const live = !!w && w.source === "live"; // provider's own meter vs our estimate
+  const est = live ? "" : " (estimate)";
   if (w && isWeekly(w)) {
     if (w.percent_used != null) {
-      rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+      rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + est]);
     } else {
-      rows.push(["Weekly limit used", "not known yet — the live meter is unavailable", "wrap"]);
+      rows.push(["Weekly limit used", "not known yet — your plan's meter can't be read right now", "wrap"]);
     }
-    if (w.end) rows.push(["Week resets", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
-    if (w.cost != null) rows.push(["Week cost (≈API)", "~" + fmtUsd(w.cost)]);
+    if (w.end) rows.push(["Week starts over", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
+    if (w.cost != null) rows.push(["This week at API prices", "~" + fmtUsd(w.cost)]);
     if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) {
-      rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, false)]);
+      rows.push(["Opus this week", meterValue(w.weekly_opus, false)]);
     }
     modelRows(w, false).forEach((r) => rows.push(r));
   } else if (w && w.end) {
@@ -330,40 +363,40 @@ export function planStripRows(w: PlanWindow | null | undefined): UsageRowData[] 
       // single ambiguous "plan window" number.
       w.groups.forEach((g) => {
         if (g.percent_used == null && !g.end) return;
-        let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "active";
-        if (g.end) v += " · resets " + fmtResetIn(g.end);
-        rows.push([g.label || "Quota", v]);
+        let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "in use";
+        if (g.end) v += " · starts over in " + fmtResetIn(g.end);
+        rows.push([g.label || "Limit", v]);
       });
     } else if (w.percent_used != null) {
-      rows.push(["Plan window used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+      rows.push(["5-hour limit used", w.percent_used.toFixed(0) + "%" + est]);
     }
     if (!(w.groups && w.groups.length)) {
       const at = new Date(w.end * 1000).toLocaleTimeString([], {
         hour: "numeric",
         minute: "2-digit",
       });
-      rows.push(["Window resets", at + " (in " + fmtResetIn(w.end) + ")"]);
+      rows.push(["5 hours start over", at + " (in " + fmtResetIn(w.end) + ")"]);
     }
-    if (w.cost != null) rows.push(["Window cost (≈API)", "~" + fmtUsd(w.cost)]);
+    if (w.cost != null) rows.push(["These 5 hours at API prices", "~" + fmtUsd(w.cost)]);
     if (w.weekly && w.weekly.percent_used != null) {
-      rows.push(["Weekly cap", meterValue(w.weekly, true)]);
+      rows.push(["Weekly limit used", meterValue(w.weekly, true)]);
     }
     if (w.weekly_opus && w.weekly_opus.percent_used != null) {
-      rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, true)]);
+      rows.push(["Opus this week", meterValue(w.weekly_opus, true)]);
     }
     modelRows(w, true).forEach((r) => rows.push(r));
   } else {
-    rows.push(["Plan window", "fresh — your next message starts a new one", "wrap"]);
+    rows.push(["5-hour limit", "not started — your next message starts it", "wrap"]);
     return rows;
   }
   if (w.extra && w.extra.limit) {
     rows.push([
-      "Extra usage (billed)",
-      "$" + w.extra.used.toFixed(0) + " / $" + w.extra.limit.toFixed(0) + " this month",
+      "Extra usage you pay for",
+      "$" + w.extra.used.toFixed(0) + " of $" + w.extra.limit.toFixed(0) + " this month",
     ]);
   }
   const stale = staleLabel(w);
-  if (stale) rows.push(["Live reading", stale]);
+  if (stale) rows.push(["Numbers from", stale.replace(/^as of /, "")]);
   return rows;
 }
 
@@ -380,13 +413,13 @@ export function periodRows(
   plan: boolean,
 ): UsageRowData[] {
   const t = period === "session" ? sessionAgg : periods && periods[period];
-  if (!t) return [["—", "no data yet"]];
+  if (!t) return [["Nothing recorded yet", ""]];
   return [
-    [plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(t.cost || 0)],
-    ["Input", (t.in || 0).toLocaleString()],
-    ["Output", (t.out || 0).toLocaleString()],
-    ["Cache read", (t.cache_read || 0).toLocaleString()],
-    ["Cache write", (t.cache_write || 0).toLocaleString()],
+    [plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost, "~" + fmtUsd(t.cost || 0)],
+    [USAGE_LABEL.in, (t.in || 0).toLocaleString()],
+    [USAGE_LABEL.out, (t.out || 0).toLocaleString()],
+    [USAGE_LABEL.cacheRead, (t.cache_read || 0).toLocaleString()],
+    [USAGE_LABEL.cacheWrite, (t.cache_write || 0).toLocaleString()],
   ];
 }
 
@@ -397,16 +430,16 @@ export function providerSummaryRow(p: UsageProviderEntry): UsageRowData {
     if (w && isWeekly(w) && (w.end || w.percent_used != null)) {
       const left =
         w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "this week";
-      return [p.label, w.end ? left + " · resets " + fmtWeeklyReset(w.end) : left];
+      return [p.label, w.end ? left + " · starts over " + fmtWeeklyReset(w.end) : left];
     }
     if (w && w.end) {
       const left =
-        w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left" : "active";
-      return [p.label, left + " · resets " + fmtResetIn(w.end)];
+        w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% of 5 hours left" : "in use";
+      return [p.label, left + " · starts over in " + fmtResetIn(w.end)];
     }
-    return [p.label, "fresh window"];
+    return [p.label, "nothing used yet"];
   }
-  return [p.label, "metered (own API key)"];
+  return [p.label, "pay per use (your API key)"];
 }
 
 // --- localStorage persistence (same keys as the vanilla app) --------------- //

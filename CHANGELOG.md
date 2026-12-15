@@ -23,6 +23,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
 
+### Changed
+
+- **The word "MindFlock" stays on the top bar.** A crowded bar used to give
+  the wordmark up first, so with the gauges on the bar it was gone on an
+  ordinary window. Now it goes last: first the version number beside it, then
+  Settings and Schedule into ⋯, then the gauges' labels and then their numbers
+  (a dot each), and the word only when nothing else is left to fold.
+- **One door: Needs you.** The top bar's "Your list" button is gone; Needs you
+  opens Decisions, whose Your list tab and + Add show without scrolling, and
+  its tooltip says your own list is in there. Alt+T, the palette, voice,
+  `#todo` links and the due reminder still open Your list.
+- **The Behaviors board is the Verify board**, as its stop and its card are
+  named: the Overview's ⋯ and the palette say "Show the Verify board" (typing
+  "behaviors board" still finds it).
+- **The usage popover in plain words**: what each number is, over which span
+  of time ("Open now", "24 hours" … "12 months"), and what happens at 100%.
+  The numbers are the same.
+- **Recently closed: "Hand off…" is "Continue in a new session…"**, with a
+  tooltip saying what carries over (the task, what was done, what is still
+  open, the files it changed).
+
 ## [0.19.0] - 2026-12-15
 
 ### Added

@@ -181,8 +181,9 @@ which carries only the daily loop — **New**, the **Terminals · Overview** tog
 on a phone-narrow window; its home is the sidebar, and a desktop with the
 sidebar hidden switches with `Ctrl+Y` or the palette), **Incoming work**
 (`Alt+I`; see [Incoming work (formerly Intake)](#incoming-work)), **Needs you** (it opens Decisions, `Alt+J`; see
-[Decisions](#decisions-what-waits-on-you-in-one-place)), **Your list** (`Alt+T`; Decisions'
-Your list tab, [above it](#decisions-list-and-your-list)), **Schedule**
+[Decisions](#decisions-what-waits-on-you-in-one-place); your own list is in
+there too, as Decisions' **Your list** tab, and the tooltip says so —
+*Needs you — what is waiting on you, and your own list: …*), **Schedule**
 (`Alt+S`; see [Schedule](#schedule)) and **Settings** — and ends in a
 monochrome magnifier icon (`#palette-btn`, *Find a session*) that opens the
 same session finder as the rail's **Find a session** box and `/` — every
@@ -199,13 +200,27 @@ carries **one** count (`lib/todoHub` `todoTally` / `placePill`): in the
 [one need-you count](#one-need-you-count) the rail, the Overview and the phone
 show; with nothing needing you, the work ready to check (`ready` from
 `GET /api/todo/badge`) as a quiet outlined count, named for what it is (*3 to
-check*); nothing at all, no count. **Your list** has no count: your own
-to-dos wait for you, nothing is stopped on them. Never two pills side by side. Its
+check*); nothing at all, no count. Your own to-dos are not in the count: they
+wait for you, nothing is stopped on them. There is no separate **Your list**
+button any more (the owner: "having needs you and your list seems redundant
+they both go to the same menu"): **Needs you** is the one door, and Decisions'
+head shows the **Your list** tab and **+ Add** without scrolling (checked at
+1100 px). `Alt+T`, the palette's **Your list…**, voice *open my list*, `#todo`
+links and the due reminder still open the tab itself. Never two pills side by side. Its
 name and tooltip say what the number counts, then the breakdown — *6 need
 you · 3 to check · 2 open to-dos, 2 marked for you*. An older server
-that sends only `count` reads as open to-dos. Like New and Incoming work it never folds into ⋯ on a narrow window (Your list does fold: after Settings and Schedule, before the view toggle). The **MindFlock** wordmark (carrying the *running engine's* version, plus a
+that sends only `count` reads as open to-dos. Like New and Incoming work it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
+
+**What a narrow bar gives up, in order** (`fitTopBar` in `TopBar.tsx`, which
+measures the bar rather than using breakpoints): first the version number
+beside the wordmark (the logo's tooltip still names it), then **Settings** and
+**Schedule**, right to left, into one **⋯** (and on a phone-narrow window the
+view toggle last), then the gauges' labels, then each gauge becomes a dot —
+and only when nothing else is left to fold, the word **MindFlock** itself. Until
+0.19 the word went *first*; with the gauges on the bar that meant it was gone on
+an ordinary window, and the owner wants it always there.
 
 **The gauges** (`usage/TopGauges.tsx`, each one `usage/Gauge.tsx`) sit at the
 right end of that strip, always in sight: the agent's usage, the CPU and the
@@ -214,9 +229,9 @@ Mem 3.3/25 GB*. Amber when busy or low, red when overloaded or critical (usage:
 amber from 80 % of the window used, red from 95 % or on credits). Each opens
 its popover, dropping down from the bar (CPU and Mem share the memory
 popover). They used to be lines at the rail's foot; there they took rows the
-session list could use. On a narrower window the labels go first (at 1180 px),
-then each gauge is a coloured dot with its tooltip (at 900 px); the bar's fit
-counts them, so the wordmark folds before anything overlaps. In the desktop
+session list could use. On a narrower window the bar's fit (above) drops their
+labels, then draws each as a coloured dot with its tooltip (`#topbar[data-gauges]`)
+— after the version and the foldable items, before the wordmark. In the desktop
 shell they end where the window buttons begin, and they never drag the window.
 Each is still a switch in Customize → Sidebar (*Usage*, *Memory*), and the calm
 first hour keeps them hidden as it did in the rail.
@@ -305,12 +320,12 @@ place (`lib/flights.ts` `legacyFlightsRoute`):
 | `#flights`, `#flights/sky[/<title>]`, `#flights/board` | the Overview (`#sky`, `#sky/<title>`) |
 | `#flights/flyways[/<id>]` (and `#flights/plans[/<id>]`) | the Overview with the flyway shelf open — and that flyway's card |
 | `#flights/sources[/<tab>[:<source>]]` | Incoming work (`#intake/…`) |
-| `#flights/checklists` | the Behaviors board in the Overview (`#behaviors`) |
+| `#flights/checklists` | the Verify board in the Overview (`#behaviors`) |
 | `#flights/checklists/<branch>` | that branch's behaviors in the Overview (`#sky`; docs/behaviors.md §4) |
 | `#flights/schedule` | Schedule (`#schedule`) |
 
 `#behaviors` / `#behaviors/<plan id>` is an Overview link, not a surface: it switches
-to the Overview and flies to the Behaviors board or that plan's card
+to the Overview and flies to the Verify board or that plan's card
 (`lib/behaviorsFocus.ts` `openBehaviors`), and stays the address until the
 view moves.
 
@@ -1031,7 +1046,7 @@ agent only. If the file can't be read the editor says *Couldn't load the
 instructions.* with a **Retry**, and Save stays off until it loads, so an empty
 box never overwrites the real file; a failed restart is reported, and a click
 outside never drops unsaved edits. The to-do list that used to sit here is the **To-do** bar now —
-off by default, since the top bar's **Your list** opens the same list; turn it on in Customize →
+off by default, since the top bar's **Needs you** (its **Your list** tab) opens the same list; turn it on in Customize →
 Sidebar; see [To-do](#to-do)), the **Shared files** row (**Open** · **Add**, right
 under To-do — or under the Assistant when To-do is off; see
 [Shared files](#shared-files)), the **Prompts** bar (your saved prompts, one click from any
@@ -5281,7 +5296,7 @@ where it lives, its name and the default mode came out of a second one
      ones the deck has: open, or sent back and finished again; newest first),
      one line each: the work's title and its session. The proof status, the
      diff and the PR are on the card (the right side, and the row's tooltip).
-- **Your list** (its tab; `#mylist-btn`, Alt+T) — the To-do extension's own
+- **Your list** (its tab; Alt+T) — the To-do extension's own
   list, mounted calm (`ctx.calm`, `view.js` `isCalm`): its **Add a to-do…** box
   first, then the filter (no To do / History switch of its own: History is
   Decisions' tab), then its groups, the picked to-do whole on the right. The
@@ -5828,7 +5843,7 @@ After an update to a release with big features, a **What's new** window
 explains them once (`components/whatsNew/WhatsNew.tsx`; the entries are data in
 `frontend/src/whatsNew/releases.ts`, the rules pure in `lib/whatsNew.ts`). Each
 feature is a quiet row with an optional **Show me** (the Overview, its tour, the
-saved routes shelf, the Behaviors board, Settings → Agents); **Got it**, ×,
+saved routes shelf, the Verify board, Settings → Agents); **Got it**, ×,
 `Esc` and the backdrop all record the running version as seen — in the synced
 `prefs.whats_new_seen`, so the tab, the desktop app and the phone share it, with
 this browser's localStorage (`mf_whats_new_seen`) as the fallback. It never
@@ -6020,11 +6035,12 @@ agent · age, the matching snippet with the words highlighted, and the way back:
 
 * **Open session** — it is still running: closes the dialog and focuses it.
 * **Reopen** — it is in Recently closed and its folder is still there (says
-  *Its folder is gone; hand it off instead.* when it isn't).
+  *Its folder is gone; continue it in a new session instead.* when it isn't).
 * **Copy resume command** — neither, but its CLI can resume a conversation by
   id (Codex): copies `cd "<folder>" && codex resume <id>`.
 
-Under that, **Hand off to a new session** builds a prompt that lets a new
+Under that, **Continue in a new session** (it said *Hand off to a new session*
+until 2026-12-15) builds a prompt that lets a new
 session pick the work up (`GET /api/session-handoff`): **Short** (the task, the
 latest requests, the agent's last reply, the open checklist, the files it
 changed, where the folder and the full transcript are; ≤ 8,000 characters) or
@@ -6034,9 +6050,10 @@ orders. The prompt is an editable text box with its character count. **Copy**
 copies it; **Start new session** in *<agent>* (the installed agents; the old
 session's own by default) starts a session with it as the first prompt — in the
 old folder, in place, while that folder exists, else as a new worktree of its
-repo — and says *Started <title> from the hand-off*. When memory is tight the
+repo — and says *Started <title> — it picks up where the old one left off*. When memory is tight the
 dialog shows the server's warning and a **Start anyway** button. The same
-dialog opens from a Recently closed row's **Hand off…**, without the snippet.
+dialog opens from a Recently closed row's **Continue in a new session…** (its
+tooltip says what carries over), without the snippet.
 `Esc` closes it and leaves whatever is under it open.
 
 ## Recently closed
@@ -6081,7 +6098,7 @@ branch is still in the repo.* or *Its branch is gone too.* (`branch_exists`).
 Per row: **Reopen** (a closed session whose directory is still there; a
 closed shared-folder session — `peer-<name>-<id>` — shows **Reopen from
 People** instead, which opens its card there, since the generic reopen is
-refused for it), **Hand off…** (a closed session, not a shared-folder one:
+refused for it), **Continue in a new session…** (a closed session, not a shared-folder one:
 opens the [Past session](#searching-past-sessions-and-handing-off) dialog on
 the conversation it had when it closed), **Delete**
 (the directory — absent for an in-place session, whose folder is your own repo,
@@ -6791,8 +6808,8 @@ waiting just starts at the most urgent):
 - picking a session on the rail while Decisions shows brings its card on top
   (its row in the list).
 
-The old To-do doors land in the right spot: the top bar's **Your list**
-(`#mylist-btn`, no count), **Alt+T**, the palette's **Your list…**, voice *open
+The old To-do doors land in the right spot (the top bar's own **Your list**
+button is gone since 2026-12-15: **Needs you** is the one door): **Alt+T**, the palette's **Your list…**, voice *open
 my list* / *open to-do*, the due reminder's **Open your list** and the sidebar
 To-do bar's **Open** open the **Your list** tab (`lib/todoHub` `openTodo`;
 the pinned pane instead when the person pinned it); `#todo`, the
@@ -10188,8 +10205,20 @@ with only a weekly limit (`window_kind: "weekly"`) — "Claude usage: 65% left t
 week · resets Tue 9:00 AM", with no 5-hour countdown anywhere. A plan with both shows
 the session window first and the weekly cap under it. When the live reading is
 being served from the shared cache through a rate-limit backoff, the popover's
-**Live reading** row (and the readout's tooltip) says how old it is ("as of 12
-min ago").
+**Numbers from** row ("12 min ago") and the readout's tooltip ("as of 12 min
+ago") say how old it is.
+
+The popover (click the agent's gauge on the top bar) speaks plain words
+(2026-12-15): tabs **All agents** and one per agent; spans **Open now** (the
+sessions open now), **24 hours**, **7 days**, **30 days**, **12 months**; rows
+**Cost at API prices** (a plan) or **Estimated cost**, **Tokens sent**, **Tokens
+written**, **Re-read from cache**, **Saved to cache**; a plan's **5-hour limit
+used**, **5 hours start over**, **Weekly limit used**, **Extra usage you pay
+for**; "(estimate)" where the % is worked out from your budget in Settings, not
+read from the plan's own meter. The note under a plan says the dollars are not a
+bill and what happens at 100%: the agent stops until the limit starts over, or,
+with extra usage on, keeps going and you pay for it. A per-session popup uses the
+same row names.
 
 The Tools fold's extension buttons say what they open in plain words:
 **Database → Browse**, **Usage → Pacing**, **Workflow → Where time goes**

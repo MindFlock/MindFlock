@@ -267,7 +267,7 @@ def test_the_palette_lists_commands_before_focus_rows():
         '  "pr",\n',
         '  "merge",\n',
         'label: "Verify — next that needs you"',
-        'label: "Show the Behaviors board"',
+        'label: "Show the Verify board"',
         'label: "Customize…", hint: "choose sidebar bars and the pane header"',
     ):
         assert label in src, label

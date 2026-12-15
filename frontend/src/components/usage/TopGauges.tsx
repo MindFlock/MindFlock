@@ -9,9 +9,10 @@
  * the wordmark stays centred between two equal zones; the gaps between the
  * gauges still drag the desktop window, the gauges themselves do not.
  *
- * Narrow windows (TopBar.css): the labels go first, then each gauge is a
- * coloured dot with its tooltip; the bar's fit (TopBar fitTopBar) counts
- * the cluster's width, so the wordmark folds before anything overlaps. */
+ * Narrow windows: the bar's fit (TopBar fitTopBar, #topbar[data-gauges])
+ * drops the labels, then draws each gauge as a coloured dot with its
+ * tooltip — after the version and the foldable items have made room, and
+ * before the word "MindFlock" would go. */
 
 import { forwardRef } from "react";
 import { useUi } from "../../state/store";

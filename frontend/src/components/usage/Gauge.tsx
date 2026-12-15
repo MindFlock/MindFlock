@@ -1,7 +1,7 @@
 /** One top-bar gauge (TopGauges): a short label, a small meter and a number
  * — "Claude 42%", "CPU 31%", "Mem 3.3/25 GB" — in the state colours when
  * the reading is not ok (amber `warn`, red `crit`, the tokens the rail's rows
- * used). The bar narrows it in steps (TopBar.css): the label goes first,
+ * used). The bar narrows it in steps (TopBar fitTopBar): the label goes first,
  * then the meter and number give way to a coloured dot; the tooltip always
  * says it whole.
  *

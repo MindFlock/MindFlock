@@ -42351,7 +42351,7 @@ function placePill(t) {
 }
 function placeTitle(t, keys = "") {
 	const pill = placePill(t);
-	const lines = ["Needs you — everything waiting on you, in Decisions: agents stopped until you answer or approve, and finished work to check; your own list too." + keys];
+	const lines = ["Needs you — what is waiting on you, and your own list: agents stopped until you answer or approve, finished work to check, and your own to-dos and notes (in Decisions)." + keys];
 	if (pill?.tone === "need") lines.push("The number: " + pill.label + " — sessions and routes stopped until you act.");
 	else if (pill) lines.push("The number: " + pill.label + ".");
 	const line = todoTallyLine(t);
@@ -47561,7 +47561,7 @@ async function askBehaviorsForBranch(repo, branch, opts = {}) {
 			repo: repo.root,
 			branch
 		} });
-		toast(r.existing ? branch + " already has behaviors — they're on the Behaviors board" : opts.empty ? "Started empty behaviors for " + branch + " — add what it should do" : "Asked the agent to write behaviors for " + branch + " — up to three minutes");
+		toast(r.existing ? branch + " is already on the Verify board" : opts.empty ? "Started empty behaviors for " + branch + " — add what it should do" : "Asked the agent to write behaviors for " + branch + " — up to three minutes");
 		refreshTestPlans();
 		return r.plan || "";
 	} catch (err) {
@@ -54337,7 +54337,7 @@ var VERIFY_TOUR = {
 		},
 		{
 			target: "[data-tour=\"behaviors-board\"], .sky-bh",
-			title: "The Behaviors board",
+			title: "The Verify board",
 			body: "Behaviors with no session in the Overview wait on this board, and Alt+V flies to the next one that needs you."
 		}
 	]
@@ -56986,6 +56986,8 @@ var listeners$5 = /* @__PURE__ */ new Set();
 function emit$1() {
 	for (const l of listeners$5) l();
 }
+var CONTINUE_LABEL = "Continue in a new session";
+var CONTINUE_TITLE = "Start a new session that picks this one up: it begins with a prompt holding the task, what was done, what is still open and the files it changed (you can edit it first)";
 function openPastSession(view) {
 	current$1 = view;
 	emit$1();
@@ -57093,7 +57095,7 @@ function PastSessionDialog() {
 			closePastSession();
 			await refreshInstances();
 			if (inst?.title) selectSession(inst.title);
-			toast("Started " + (inst?.title || "a new session") + " from the hand-off");
+			toast("Started " + (inst?.title || "a new session") + " — it picks up where the old one left off");
 		} catch (err) {
 			const b = err instanceof ApiError ? err.body : null;
 			if (b && b.memory_confirm) setMemoryAsk(err.message);
@@ -57154,7 +57156,7 @@ function PastSessionDialog() {
 						}),
 						open.kind === "reopen" && open.exists === false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "muted",
-							children: " Its folder is gone; hand it off instead."
+							children: " Its folder is gone; continue it in a new session instead."
 						})
 					]
 				}),
@@ -57163,10 +57165,13 @@ function PastSessionDialog() {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "past-handoff-head",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Hand off to a new session" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+								title: CONTINUE_TITLE,
+								children: CONTINUE_LABEL
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "past-forms",
 								role: "radiogroup",
-								"aria-label": "Hand-off length",
+								"aria-label": "Prompt length",
 								children: ["focused", "full"].map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									role: "radio",
@@ -57186,8 +57191,8 @@ function PastSessionDialog() {
 							children: error
 						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
 							className: "past-prompt",
-							"aria-label": "Hand-off prompt",
-							value: loading && !prompt ? "Building the hand-off…" : prompt,
+							"aria-label": "Prompt for the new session",
+							value: loading && !prompt ? "Writing the prompt…" : prompt,
 							readOnly: loading,
 							onChange: (e) => setPrompt(e.target.value),
 							spellCheck: false
@@ -57219,7 +57224,7 @@ function PastSessionDialog() {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									disabled: !prompt || loading,
-									onClick: () => void copyText(prompt).then((ok) => toast(ok ? "Hand-off copied" : "Couldn't copy")),
+									onClick: () => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy")),
 									children: "Copy"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -57448,8 +57453,8 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => openBehaviors({ next: true })
 	});
 	acts.push({
-		label: "Show the Behaviors board",
-		keywords: "verify behaviors board closed sessions other branches watched repositories",
+		label: "Show the Verify board",
+		keywords: "verify behaviors board behaviors closed sessions other branches watched repositories",
 		run: () => openBehaviors({ board: true })
 	});
 	acts.push({
@@ -71465,24 +71470,37 @@ function useNow(ms) {
 function asUsageWindows(data) {
 	return data ? data : null;
 }
-var USAGE_NOTE = "Totals are cumulative across every turn — each turn re-reads the whole context, so cache-read dwarfs real input. Cost is estimated from daily feed prices.";
+var USAGE_NOTE = "What the sessions open now have used so far. Each reply re-reads the whole conversation, so \"Re-read from cache\" is much bigger than what was typed. Cost is an estimate at today's API prices.";
 var USAGE_WINDOW_NOTE = {
-	day: "Rolling last 24 hours across all sessions. Cost estimated from daily feed prices.",
-	week: "Rolling last 7 days across all sessions. Cost estimated from daily feed prices.",
-	month: "Rolling last 30 days across all sessions. Cost estimated from daily feed prices.",
-	year: "Rolling last 365 days across all sessions. Cost estimated from daily feed prices."
+	day: "The last 24 hours, every session, open or closed. Cost is an estimate at API prices.",
+	week: "The last 7 days, every session, open or closed. Cost is an estimate at API prices.",
+	month: "The last 30 days, every session, open or closed. Cost is an estimate at API prices.",
+	year: "The last 12 months, every session, open or closed. Cost is an estimate at API prices."
 };
-var USAGE_NOTE_PLAN = "You're on a subscription plan — dollar figures are API-equivalent estimates of what this usage would cost pay-per-token, not billed spend. Window % is estimated against your budget in Settings; the provider's real server-side meter may differ.";
+var USAGE_NOTE_PLAN = "Your plan has a fixed price, so these dollars are not a bill: they are what the same use would cost at API prices. The % is how much of your plan's limit is used; at 100% the agent stops until the limit starts over (with extra usage on, it keeps going and you pay for it). \"Estimate\" means it is worked out from your budget in Settings, not read from your plan's own meter.";
+var USAGE_NOTE_METERED = "Runs on your own API key: you pay for each use, and there is no plan limit to run out of.";
+var USAGE_NOTE_ACCOUNTS = "Split by account from the day you added accounts; earlier days count only in the total.";
+var USAGE_ALL_TAB = "All agents";
+var USAGE_LABEL = {
+	planCost: "Cost at API prices",
+	cost: "Estimated cost",
+	context: "Conversation size",
+	in: "Tokens sent",
+	out: "Tokens written",
+	cacheRead: "Re-read from cache",
+	cacheWrite: "Saved to cache",
+	model: "Model"
+};
 function yearEstimateNote(period, estimatedBefore) {
 	if (period !== "year" || !estimatedBefore) return null;
-	return "Includes estimates before " + estimatedBefore + ".";
+	return "Days before " + estimatedBefore + " are estimates.";
 }
 var USAGE_PERIODS = [
-	["session", "Session"],
-	["day", "Day"],
-	["week", "Week"],
-	["month", "Month"],
-	["year", "Year"]
+	["session", "Open now"],
+	["day", "24 hours"],
+	["week", "7 days"],
+	["month", "30 days"],
+	["year", "12 months"]
 ];
 var ZERO_AGG = {
 	cost: 0,
@@ -71500,17 +71518,17 @@ function usageHeadParts(info) {
 	};
 }
 function usageRows(info, plan = false) {
-	const rows = [[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)]];
+	const rows = [[plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost, "~" + fmtUsd(info.tokens_cost || 0)]];
 	const win = info.tokens_ctx_window || 0;
 	if (win) {
 		const used = info.tokens_ctx || 0;
-		rows.push(["Context", fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
+		rows.push([USAGE_LABEL.context, fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
 	}
-	rows.push(["Input", (info.tokens_in || 0).toLocaleString()]);
-	rows.push(["Output", (info.tokens || 0).toLocaleString()]);
-	rows.push(["Cache read", (info.tokens_cache_read || 0).toLocaleString()]);
-	rows.push(["Cache write", (info.tokens_cache_write || 0).toLocaleString()]);
-	if (info.tokens_model) rows.push(["Model", info.tokens_model]);
+	rows.push([USAGE_LABEL.in, (info.tokens_in || 0).toLocaleString()]);
+	rows.push([USAGE_LABEL.out, (info.tokens || 0).toLocaleString()]);
+	rows.push([USAGE_LABEL.cacheRead, (info.tokens_cache_read || 0).toLocaleString()]);
+	rows.push([USAGE_LABEL.cacheWrite, (info.tokens_cache_write || 0).toLocaleString()]);
+	if (info.tokens_model) rows.push([USAGE_LABEL.model, info.tokens_model]);
 	return rows;
 }
 function fmtResetIn(endEpochSec) {
@@ -71586,71 +71604,74 @@ function windowGauge(w) {
 	};
 }
 function planHeadLabel(w) {
-	return isWeekly(w) ? "weekly limit" : "plan window";
+	return isWeekly(w) ? "weekly limit" : "5-hour limit";
+}
+function providerHead(p) {
+	return p.label + " · " + (p.mode === "windowed" ? planHeadLabel(p.window) : "pay per use");
 }
 function meterValue(m, weekday) {
-	let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "active";
-	if (m.end) v += " · resets " + (weekday ? (/* @__PURE__ */ new Date(m.end * 1e3)).toLocaleDateString([], { weekday: "short" }) : fmtWeeklyReset(m.end));
+	let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "in use";
+	if (m.end) v += " · starts over " + (weekday ? (/* @__PURE__ */ new Date(m.end * 1e3)).toLocaleDateString([], { weekday: "short" }) : fmtWeeklyReset(m.end));
 	return v;
 }
 function modelRows(w, weekday) {
-	return (w.weekly_models || []).filter((m) => m && m.label && (m.percent_used != null || m.end)).map((m) => ["Weekly (" + m.label + ")", meterValue(m, weekday)]);
+	return (w.weekly_models || []).filter((m) => m && m.label && (m.percent_used != null || m.end)).map((m) => [m.label + " this week", meterValue(m, weekday)]);
 }
 function planStripRows(w) {
 	const rows = [];
-	const live = !!w && w.source === "live";
+	const est = !!w && w.source === "live" ? "" : " (estimate)";
 	if (w && isWeekly(w)) {
-		if (w.percent_used != null) rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+		if (w.percent_used != null) rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + est]);
 		else rows.push([
 			"Weekly limit used",
-			"not known yet — the live meter is unavailable",
+			"not known yet — your plan's meter can't be read right now",
 			"wrap"
 		]);
-		if (w.end) rows.push(["Week resets", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
-		if (w.cost != null) rows.push(["Week cost (≈API)", "~" + fmtUsd(w.cost)]);
-		if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, false)]);
+		if (w.end) rows.push(["Week starts over", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
+		if (w.cost != null) rows.push(["This week at API prices", "~" + fmtUsd(w.cost)]);
+		if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) rows.push(["Opus this week", meterValue(w.weekly_opus, false)]);
 		modelRows(w, false).forEach((r) => rows.push(r));
 	} else if (w && w.end) {
 		if (w.groups && w.groups.length) w.groups.forEach((g) => {
 			if (g.percent_used == null && !g.end) return;
-			let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "active";
-			if (g.end) v += " · resets " + fmtResetIn(g.end);
-			rows.push([g.label || "Quota", v]);
+			let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "in use";
+			if (g.end) v += " · starts over in " + fmtResetIn(g.end);
+			rows.push([g.label || "Limit", v]);
 		});
-		else if (w.percent_used != null) rows.push(["Plan window used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+		else if (w.percent_used != null) rows.push(["5-hour limit used", w.percent_used.toFixed(0) + "%" + est]);
 		if (!(w.groups && w.groups.length)) {
 			const at = (/* @__PURE__ */ new Date(w.end * 1e3)).toLocaleTimeString([], {
 				hour: "numeric",
 				minute: "2-digit"
 			});
-			rows.push(["Window resets", at + " (in " + fmtResetIn(w.end) + ")"]);
+			rows.push(["5 hours start over", at + " (in " + fmtResetIn(w.end) + ")"]);
 		}
-		if (w.cost != null) rows.push(["Window cost (≈API)", "~" + fmtUsd(w.cost)]);
-		if (w.weekly && w.weekly.percent_used != null) rows.push(["Weekly cap", meterValue(w.weekly, true)]);
-		if (w.weekly_opus && w.weekly_opus.percent_used != null) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, true)]);
+		if (w.cost != null) rows.push(["These 5 hours at API prices", "~" + fmtUsd(w.cost)]);
+		if (w.weekly && w.weekly.percent_used != null) rows.push(["Weekly limit used", meterValue(w.weekly, true)]);
+		if (w.weekly_opus && w.weekly_opus.percent_used != null) rows.push(["Opus this week", meterValue(w.weekly_opus, true)]);
 		modelRows(w, true).forEach((r) => rows.push(r));
 	} else {
 		rows.push([
-			"Plan window",
-			"fresh — your next message starts a new one",
+			"5-hour limit",
+			"not started — your next message starts it",
 			"wrap"
 		]);
 		return rows;
 	}
-	if (w.extra && w.extra.limit) rows.push(["Extra usage (billed)", "$" + w.extra.used.toFixed(0) + " / $" + w.extra.limit.toFixed(0) + " this month"]);
+	if (w.extra && w.extra.limit) rows.push(["Extra usage you pay for", "$" + w.extra.used.toFixed(0) + " of $" + w.extra.limit.toFixed(0) + " this month"]);
 	const stale = staleLabel(w);
-	if (stale) rows.push(["Live reading", stale]);
+	if (stale) rows.push(["Numbers from", stale.replace(/^as of /, "")]);
 	return rows;
 }
 function periodRows(sessionAgg, periods, period, plan) {
 	const t = period === "session" ? sessionAgg : periods && periods[period];
-	if (!t) return [["—", "no data yet"]];
+	if (!t) return [["Nothing recorded yet", ""]];
 	return [
-		[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(t.cost || 0)],
-		["Input", (t.in || 0).toLocaleString()],
-		["Output", (t.out || 0).toLocaleString()],
-		["Cache read", (t.cache_read || 0).toLocaleString()],
-		["Cache write", (t.cache_write || 0).toLocaleString()]
+		[plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost, "~" + fmtUsd(t.cost || 0)],
+		[USAGE_LABEL.in, (t.in || 0).toLocaleString()],
+		[USAGE_LABEL.out, (t.out || 0).toLocaleString()],
+		[USAGE_LABEL.cacheRead, (t.cache_read || 0).toLocaleString()],
+		[USAGE_LABEL.cacheWrite, (t.cache_write || 0).toLocaleString()]
 	];
 }
 function providerSummaryRow(p) {
@@ -71658,15 +71679,15 @@ function providerSummaryRow(p) {
 		const w = p.window;
 		if (w && isWeekly(w) && (w.end || w.percent_used != null)) {
 			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "this week";
-			return [p.label, w.end ? left + " · resets " + fmtWeeklyReset(w.end) : left];
+			return [p.label, w.end ? left + " · starts over " + fmtWeeklyReset(w.end) : left];
 		}
 		if (w && w.end) {
-			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left" : "active";
-			return [p.label, left + " · resets " + fmtResetIn(w.end)];
+			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% of 5 hours left" : "in use";
+			return [p.label, left + " · starts over in " + fmtResetIn(w.end)];
 		}
-		return [p.label, "fresh window"];
+		return [p.label, "nothing used yet"];
 	}
-	return [p.label, "metered (own API key)"];
+	return [p.label, "pay per use (your API key)"];
 }
 function loadUsagePeriod() {
 	try {
@@ -71736,7 +71757,7 @@ function aggregate(instances) {
 }
 function pillText(usage, provs, instances, focused, agg, aggByProvider) {
 	let head = "Usage  ~" + fmtUsd(agg.cost);
-	let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
+	let title = "Estimated cost and tokens of every session — click for the breakdown";
 	let gauge = {
 		label: "Usage",
 		share: null,
@@ -71759,7 +71780,7 @@ function pillText(usage, provs, instances, focused, agg, aggByProvider) {
 					...windowGauge(w)
 				};
 				const stale = staleLabel(w);
-				title = target.label + (isWeekly(w) ? " weekly limit: " : " plan window: ") + text + (focusedProv ? " (focused session)" : " (default)") + (stale ? " — " + stale : "") + " — click for the breakdown";
+				title = target.label + (isWeekly(w) ? " weekly limit: " : " 5-hour limit: ") + text + (focusedProv ? " (focused session)" : " (default)") + (stale ? " — " + stale : "") + " — click for the breakdown";
 			} else {
 				head = tag + "none yet this window";
 				gauge = {
@@ -71768,7 +71789,7 @@ function pillText(usage, provs, instances, focused, agg, aggByProvider) {
 					value: "0%",
 					tone: ""
 				};
-				title = target.label + ": nothing used yet — no plan window is open; your next message starts one. Click for the breakdown";
+				title = target.label + ": nothing used yet — your next message starts the 5-hour limit. Click for the breakdown";
 			}
 		} else {
 			const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
@@ -71779,7 +71800,7 @@ function pillText(usage, provs, instances, focused, agg, aggByProvider) {
 				value: "~" + fmtUsd(c),
 				tone: ""
 			};
-			title = target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
+			title = target.label + " runs on your own API key — you pay for each use. Click for the breakdown";
 		}
 	}
 	return {
@@ -71886,7 +71907,7 @@ function OverallUsage() {
 						ev.stopPropagation();
 						setTab("combined");
 					},
-					children: "Combined"
+					children: USAGE_ALL_TAB
 				}), provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "usage-tab" + (tab === "p:" + p.name ? " active" : ""),
@@ -71912,7 +71933,7 @@ function OverallUsage() {
 			active ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "usage-pop-head",
-					children: active.label + (active.mode === "windowed" ? " · " + planHeadLabel(active.window) : " · metered")
+					children: providerHead(active)
 				}),
 				active.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: planStripRows(active.window) }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(aggByProvider[active.name] || ZERO_AGG, active.periods, period, active.mode === "windowed") }),
@@ -71926,10 +71947,10 @@ function OverallUsage() {
 						const t = a.periods && a.periods[period];
 						return [a.label || a.id, t ? "~" + fmtUsd(t.cost || 0) : "—"];
 					}) }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: "Split from the day accounts were configured; earlier days count in the total only." })
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_ACCOUNTS })
 				] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
-				active.mode === "windowed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [active.window_note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note }) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note || "Runs on your own API key — the model API's rate limits apply; no MindFlock-managed window." })
+				active.mode === "windowed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [active.window_note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note }) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note || USAGE_NOTE_METERED })
 			] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				provs.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: provs.map(providerSummaryRow) }) : null,
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(agg, usage, period, plan) }),
@@ -72094,24 +72115,48 @@ function resultLine(r) {
 }
 //#endregion
 //#region src/components/TopBar.tsx
-function fitTopBar({ room, fixed, brand, items, more }) {
+function fitTopBar({ room, fixed, brand, version = 0, items, more, gauges = [] }) {
 	const fits = (w) => w <= room + .5;
-	const upTo = (n) => items.slice(0, n).reduce((a, b) => a + b, fixed);
-	if (fits(upTo(items.length) + brand)) return {
+	const g = gauges.length ? gauges : [0];
+	const all = items.length;
+	const need = (f) => items.slice(0, f.shown).reduce((a, b) => a + b, fixed) + (f.shown < all ? more : 0) + g[f.gauges] + (f.brand ? brand + (f.version ? version : 0) : 0);
+	const steps = [{
 		brand: true,
-		shown: items.length
-	};
-	if (fits(upTo(items.length))) return {
+		version: true,
+		shown: all,
+		gauges: 0
+	}];
+	if (version > 0) steps.push({
+		brand: true,
+		version: false,
+		shown: all,
+		gauges: 0
+	});
+	for (let shown = all - 1; shown >= 0; shown--) steps.push({
+		brand: true,
+		version: false,
+		shown,
+		gauges: 0
+	});
+	for (let level = 1; level < g.length; level++) steps.push({
+		brand: true,
+		version: false,
+		shown: 0,
+		gauges: level
+	});
+	steps.push({
 		brand: false,
-		shown: items.length
-	};
-	let shown = items.length - 1;
-	while (shown > 0 && !fits(upTo(shown) + more)) shown--;
-	return {
-		brand: false,
-		shown
-	};
+		version: false,
+		shown: 0,
+		gauges: g.length - 1
+	});
+	return steps.find((f) => fits(need(f))) ?? steps[steps.length - 1];
 }
+var GAUGE_STEPS = [
+	"",
+	"short",
+	"dots"
+];
 function TopBar() {
 	const ui = useUi(useShallow((s) => ({
 		narrow: s.narrow,
@@ -72179,15 +72224,6 @@ function TopBar() {
 			open: () => toggleView()
 		},
 		{
-			key: "mylist",
-			label: YOUR_LIST,
-			title: YOUR_LIST + " — your own to-dos and notes, in Decisions",
-			count: 0,
-			failing: false,
-			need: false,
-			open: () => openTodo()
-		},
-		{
 			key: "schedule",
 			label: "Schedule",
 			title: scheduleTitle,
@@ -72208,7 +72244,9 @@ function TopBar() {
 	].filter((f) => !!f);
 	const [fit, setFit] = (0, import_react.useState)({
 		brand: true,
-		shown: Infinity
+		version: true,
+		shown: Infinity,
+		gauges: 0
 	});
 	const folded = foldable.slice(fit.shown);
 	const leftovers = useLeftovers().data?.count ?? 0;
@@ -72247,8 +72285,24 @@ function TopBar() {
 			if (!key) fixed += width + menuGap;
 			else if (width > 0) seen[key] = width;
 		}
+		const verEl = document.getElementById("tb-version-word");
+		const verW = w(verEl);
+		if (verW > 0 && verEl) seen.version = verW + (parseFloat(getComputedStyle(verEl).marginLeft) || 0);
 		const brandW = w(brandRef.current);
-		if (brandW > 0) seen.brand = brandW;
+		if (brandW > 0) seen.brand = brandW - (verW > 0 ? seen.version || 0 : 0);
+		const gEl = gaugesRef.current;
+		const gNow = w(gEl);
+		const step = gEl ? fit.gauges : 0;
+		if (gEl && gNow > 0) {
+			seen["gauge" + step] = gNow;
+			if (step === 0) seen.gaugeLabels = Array.from(gEl.querySelectorAll(".tg-label")).reduce((a, el) => a + w(el) + (parseFloat(getComputedStyle(el.parentElement || el).columnGap) || 0), 0);
+		}
+		const nGauges = gEl ? gEl.querySelectorAll(".tb-gauge").length : 0;
+		const gauges = !gEl || !nGauges ? [0] : [
+			seen.gauge0 || gNow,
+			seen.gauge1 || (seen.gauge0 || gNow) - (seen.gaugeLabels || 0),
+			seen.gauge2 || nGauges * 18 + 8
+		];
 		const cs = getComputedStyle(bar);
 		const barGap = gap(bar);
 		const end = bar.querySelector(".tb-end");
@@ -72257,13 +72311,15 @@ function TopBar() {
 		if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
 		const next = fitTopBar({
 			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW,
-			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
+			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + (end ? barGap + w(end) : 0),
 			brand: (seen.brand || 0) + barGap,
+			version: version ? seen.version || 0 : 0,
+			gauges,
 			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
 			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
 		});
 		setFit((prev) => {
-			if (prev.brand === next.brand && prev.shown === next.shown) return prev;
+			if (prev.brand === next.brand && prev.version === next.version && prev.shown === next.shown && prev.gauges === next.gauges) return prev;
 			return next;
 		});
 	};
@@ -72358,6 +72414,7 @@ function TopBar() {
 		ref: barRef,
 		"data-mac": mac ? "" : void 0,
 		"data-mac-lights": mac && !fullScreen ? "" : void 0,
+		"data-gauges": GAUGE_STEPS[fit.gauges] || void 0,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tb-start",
@@ -72463,15 +72520,6 @@ function TopBar() {
 								"aria-hidden": "true",
 								children: todoCount.n
 							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "mylist-btn",
-							className: "tb-item" + (isFolded("mylist") ? " tb-folded" : ""),
-							"data-fold": "mylist",
-							type: "button",
-							title: YOUR_LIST + " — your own to-dos and notes, in Decisions" + keys("todo"),
-							onClick: () => openTodo(),
-							children: YOUR_LIST
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "schedule-btn",
@@ -72598,7 +72646,7 @@ function TopBar() {
 					version && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						id: "tb-version-word",
-						className: "tb-version-word",
+						className: "tb-version-word" + (fit.version ? "" : " tb-folded"),
 						title: "What's new",
 						onClick: openWhatsNew,
 						children: ["v", version]
@@ -161654,12 +161702,12 @@ function RecentDialog() {
 										e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											className: "recent-handoff",
 											disabled: busy,
-											title: "Build a prompt that lets a new session continue this one",
+											title: CONTINUE_TITLE,
 											onClick: () => openPastSession({
 												target: { closed_id: e.id },
 												title: label(e)
 											}),
-											children: "Hand off…"
+											children: CONTINUE_LABEL + "…"
 										}),
 										deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											className: "recent-wipe danger",
@@ -164852,7 +164900,7 @@ var BEHAVIORS_MAX = {
 	w: 900,
 	h: 1600
 };
-var BEHAVIORS_EXPLAIN = "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push";
+var BEHAVIORS_EXPLAIN = "What to verify that has no session in the Overview — a closed session, another branch, a watched repo's push";
 var VERIFIED_TODAY_S = 86400;
 var REVEAL_AFTER_MS = 320;
 var FLY_GIVE_UP_MS = 3e3;
@@ -165121,7 +165169,7 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 		ref: rootRef,
 		className: "sky-bh",
 		"data-tour": "behaviors-board",
-		"aria-label": "Behaviors",
+		"aria-label": "Verify board",
 		style: {
 			width: frameNow.w > 0 ? frameNow.w : void 0,
 			height: frameNow.h > 0 ? frameNow.h : void 0
@@ -165130,12 +165178,12 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "sky-bh-bar",
 				"data-sky-head": true,
-				title: draggable && onHeadDown ? "Drag to move the Behaviors board" : void 0,
+				title: draggable && onHeadDown ? "Drag to move the Verify board" : void 0,
 				onPointerDown: headDown,
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-bh-title",
-						children: "Behaviors"
+						children: "Verify"
 					}),
 					urgent > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-bh-count",
@@ -165147,8 +165195,8 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BoardSettingsButton, {}), onHide && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "fl-icon-btn sky-bh-hide",
-							"aria-label": "Hide the Behaviors board",
-							title: "Hide the Behaviors board — ⋯ › Show the Behaviors board brings it back",
+							"aria-label": "Hide the Verify board",
+							title: "Hide the Verify board — ⋯ › Show the Verify board brings it back",
 							onClick: onHide,
 							children: "×"
 						})]
@@ -165163,7 +165211,7 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 				className: "sky-bh-rows sky-own-scroll",
 				children: !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-bh-empty",
-					children: "Nothing here: every session's behaviors are on its frame in the Overview."
+					children: "Nothing here: what each session should verify is on its frame in the Overview."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "sky-bh-group is-" + g.tone,
 					"aria-label": g.label,
@@ -165188,8 +165236,8 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 				role: "separator",
 				tabIndex: 0,
 				"data-no-drag": true,
-				"aria-label": "Resize the Behaviors board",
-				title: "Drag to resize the Behaviors board",
+				"aria-label": "Resize the Verify board",
+				title: "Drag to resize the Verify board",
 				onPointerDown: resizeDown,
 				onPointerMove: resizeMove,
 				onPointerUp: resizeUp,
@@ -165289,15 +165337,15 @@ function BoardSettingsButton() {
 		className: "fl-icon-btn sky-bh-more" + (open ? " is-open" : ""),
 		"aria-haspopup": "dialog",
 		"aria-expanded": open,
-		"aria-label": "Behaviors settings",
-		title: "Behaviors settings: write them on every push, watched repositories, check another branch",
+		"aria-label": "Verify settings",
+		title: "Verify settings: write what to check on every push, watched repositories, check another branch",
 		onClick: () => open ? close(false) : setOpen(true),
 		children: "⋯"
 	}), open && at && typeof document !== "undefined" && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		ref: pop,
 		className: "sky-bh-pop",
 		role: "dialog",
-		"aria-label": "Behaviors settings",
+		"aria-label": "Verify settings",
 		style: {
 			top: at.top,
 			bottom: at.bottom,
@@ -173243,8 +173291,8 @@ function SkyView() {
 					},
 					{
 						key: "behaviors",
-						label: (behaviors.on ? "✓ " : "") + "Show the Behaviors board",
-						title: "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push — in a board right of the routes",
+						label: (behaviors.on ? "✓ " : "") + "Show the Verify board",
+						title: BEHAVIORS_EXPLAIN + " — in a board right of the routes",
 						className: "sky-behaviors-toggle",
 						onSelect: behaviors.toggle
 					}
