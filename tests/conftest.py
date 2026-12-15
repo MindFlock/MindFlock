@@ -261,6 +261,15 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))
+    # The first prompts kept until an agent is proven started
+    # (core.start_guard): a launch in a test must never write the owner's
+    # real file, nor inherit another test's in-memory start records.
+    monkeypatch.setenv(
+        "MINDFLOCK_START_SEEDS_FILE", str(tmp_path / "mindflock" / "start_seeds.json")
+    )
+    from backend.web.core import start_guard as _start_guard
+
+    _start_guard._reset_for_tests()
     # Paired phones (core.mobile_access): their hashed sign-ins and names —
     # a pairing test must never add a phone to the owner's real list.
     monkeypatch.setenv(
@@ -281,6 +290,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # test adds an item — never to the owner's real list.
     monkeypatch.setenv(
         "MINDFLOCK_COULDNT_DO_FILE", str(tmp_path / "mindflock" / "couldnt_do.json")
+    )
+    # Unattended runs that didn't succeed (core.unattended): a test's alert
+    # must never land in, or be read from, the owner's real store.
+    monkeypatch.setenv(
+        "MINDFLOCK_UNATTENDED_FILE", str(tmp_path / "mindflock" / "unattended.json")
     )
     # The person's guard hooks (and, beside it, their last runs): a test's
     # hooks must never land in, or run from, the owner's real config.

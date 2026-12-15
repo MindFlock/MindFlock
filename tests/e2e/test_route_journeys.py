@@ -190,6 +190,53 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
 
 
 # --------------------------------------------------------------------------- #
+# picking a session on the rail while Decisions shows
+# --------------------------------------------------------------------------- #
+def _rail_row(page, title: str):
+    """A rail row, to click on its name (the row's middle can be its state
+    chip, a button with its own action)."""
+    return page.locator("li.inst[data-title='%s'] .inst-row" % title)
+
+
+def test_picking_a_session_in_decisions_always_does_something(
+    mf_server, page, open_app
+):
+    """The owner: "it is weird to click on sessions and for it to do
+    absolutely nothing in the decisions page". In Decisions the rail selects
+    the session whose card is on top; a session that needs nothing opens in
+    the workspace; Needs you comes back to the card you were on; a second
+    click on the session in front opens it (lib/decisionsPick)."""
+    waiting, idle = "journey-pick-card", "journey-pick-none"
+    _create_session(mf_server, waiting)
+    _create_session(mf_server, idle)
+    _start_wait_for_me(mf_server, waiting)
+    open_app(mf_server)
+    expect(_badge(page)).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
+
+    view = _open_deck(page)
+    card = _card(view, waiting)
+    expect(card).to_be_visible(timeout=10_000)
+    active = "li.inst.active[data-title='%s']"
+    # The rail agrees with the deck: the card's session is the selected row.
+    expect(page.locator(active % waiting)).to_be_visible(timeout=10_000)
+
+    # A session that needs nothing: Decisions makes way, the session in front.
+    _rail_row(page, idle).click(position={"x": 40, "y": 10})
+    expect(page.locator("#decisions-view")).to_have_count(0, timeout=10_000)
+    expect(page.locator(active % idle)).to_be_visible()
+
+    # Needs you: back where I was, on that card.
+    view = _open_deck(page)
+    expect(_card(view, waiting)).to_be_visible(timeout=10_000)
+    expect(page.locator(active % waiting)).to_be_visible(timeout=10_000)
+
+    # The session in front, clicked again: it opens.
+    _rail_row(page, waiting).click(position={"x": 40, "y": 10})
+    expect(page.locator("#decisions-view")).to_have_count(0, timeout=10_000)
+    expect(page.locator(active % waiting)).to_be_visible()
+
+
+# --------------------------------------------------------------------------- #
 # closing the session a route waits on
 # --------------------------------------------------------------------------- #
 def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, open_app):

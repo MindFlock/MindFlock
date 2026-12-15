@@ -954,8 +954,10 @@ class SessionRunner:
 
                 took_off = False
                 try:
+                    # The pipeline's own auto-start: nobody pressed it, so
+                    # a failure is told (core.unattended, ``auto``).
                     flight = _flights.arm_pending(
-                        title, plan_id, subject, by="intake", branch=branch
+                        title, plan_id, subject, by="intake", branch=branch, auto=True
                     )
                     took_off = True
                     if armed is not None:

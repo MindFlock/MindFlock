@@ -1121,6 +1121,9 @@ def test_row_dto_and_event_data():
         },
         "join": None,
         "branch": None,
+        # Who started it, and (an unattended run that didn't succeed) why.
+        "by": "user",
+        "failure": None,
     }
     ev = F.event_data(f)
     assert set(ev) >= {

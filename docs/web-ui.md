@@ -4849,7 +4849,15 @@ and *To send text to a session that's already running, use Prompts.*, with
   (closed)* once it's gone — the same in **Recent runs**), or *Last run
   failed: …* in red (the card's border turns red, and the top bar counts a
   scheduled one), or *Skipped …: the previous run is still working*, and the
-  **Recent runs (n)** fold. A one-off's card reads *Once on Wed 28 Oct at
+  **Recent runs (n)** fold. Each card also says its **health**
+  (`healthLines()` in `lib/unattended.ts`, from the row's `health` — the
+  same for a scheduled saved route): *Last run failed today 09:02: Couldn't
+  start: Claude is logged out on ethans-mac-mini — Log in there, then press
+  Retry* or *Last run didn't start …: the folder /gone is not there* in red,
+  *Running · started today 09:00*, *Last run succeeded yesterday 21:00*
+  in grey, and *2 due times passed with no run (last today 09:00):
+  MindFlock wasn't running then* in red when the watchdog found any — a
+  failed, unstarted or missed run turns the card's border red. A one-off's card reads *Once on Wed 28 Oct at
   21:00 EDT · next Oct 28 21:00* until its minute, then *Ran once on Wed 28
   Oct at 21:00 EDT* (or *Skipped once on …* / *Failed once on …*) with no
   next run and no **Pause** — the template keeps its schedule, spent, and
@@ -6954,7 +6962,8 @@ waiting just starts at the most urgent):
 - the bell's *N need you → Decisions* line and a row it names
   (`mf-open-bell`), a rail chip — these start at *their* row;
 - picking a session on the rail while Decisions shows brings its card on top
-  (its row in the list).
+  (its row in the list) — see [Picking a session in
+  Decisions](#picking-a-session-in-decisions).
 
 The old To-do doors land in the right spot (the top bar's own **Your list**
 button is gone since 2026-12-15: **Needs you** is the one door): **Alt+T**, the palette's **Your list…**, voice *open
@@ -6966,7 +6975,10 @@ the pinned pane instead when the person pinned it); `#todo`, the
 or session title opens Needs you on it (`store` `tabForTarget`). On the phone
 page (`/m`), the home ⋯ menu has a **Decisions** row. Ctrl+Y from Decisions
 goes back to the Terminals view; **Open session** goes to the terminal, and
-coming back (Alt+J, the button) starts on the same session's card.
+coming back (Alt+J, the button) starts on the same session's card. A plain
+door (the top bar's **Needs you**, Alt+J, the View row) whose session has
+nothing waiting goes back to where Decisions was left: the same tab and the
+same card or row (store `deckReturn`, `lib/decisionsPick` `doorStart`).
 
 **The head.** One row that never clips: on the left **Decisions**, a **?**
 (`#dc-help`) and, on the deck, its counter (*1 of 13*) and keys (*← reject →
@@ -7030,6 +7042,58 @@ outside the scope clears it. The rail has no repo or device filter to follow
 (its old filter box is gone; the session finder jumps rather than filters),
 so the header's count is the one scope door; the store takes a repo scope
 too, for a future one.
+
+### Picking a session in Decisions
+
+The rail stays beside Decisions, and a click on a session there always does
+something you can see (the owner: "it is weird to click on sessions and for it
+to do absolutely nothing in the decisions page"). Before, a click on a session
+with nothing waiting only moved the rail's highlight — and reset the deck to
+its first card — and a session on Left over or Couldn't do stayed out of sight.
+The rule is one pure function, `lib/decisionsPick` `decisionsPick`;
+`selectSession` asks the view first (`pickInDecisions`, registered by
+`DecisionsView` while it is mounted).
+
+| Gesture | The session has something in Decisions | It has nothing (or it is already in front) |
+|---|---|---|
+| Click on its rail row, Enter on it, its Alt+N, Ctrl+Tab | its card on top of the deck (a card put Later comes back), or its row picked in the list and scrolled into view; on Couldn't do or Left over when that is where it is (the tab showing is looked at first, then Needs you) | Decisions makes way: the session opens in the workspace, focused |
+| A second click on the session in front (so a double-click) | opens it in the workspace | — |
+| A rail chip, the answer strip's open, a toast's or a notification's open | as a click | as a click |
+| The palette's **Focus: …** and the session finder, a voice switch, **Open session**, a tab of it (Thread, Map, Diff) | open it in the workspace — a command that names a session goes to it | the same |
+
+- **Coming back** is one click: **Needs you** (or Alt+J) starts where you
+  were — the tab, the mode and the card or row — unless the session you are
+  on now has something waiting, which then starts on top.
+- **The rail agrees.** The session whose card is on top (deck) or whose row
+  is picked (list) is the rail's selected row, scrolled into view
+  (`sidebar/railFollow`); approving, rejecting, Later, undo and the arrow keys
+  move it along. Only the focus moves — not the grid behind — and nothing that
+  Decisions selects asks Decisions again, so it never loops. A card about a
+  whole team run (no session) leaves the rail where it was.
+- **A scope** (a device header's count): a session outside it that has
+  something waiting is shown, with the scope cleared.
+- **Decided or dismissed** cards are not "something": once you answered a
+  session, a click on it goes to it.
+- **Decisions in a window of its own**: a session picked in the main window
+  comes up there (the main window has no Decisions to leave), and the
+  window brings its card forward when it has one — without coming to the
+  front (`windowLink` `todo` with `pick`). The window's own **Open session**
+  shows the session in the main window, as before.
+- **Not the person's pick**: following a guest's focus (`guestFocus`) leaves
+  Decisions alone (`selectSession(…, {stay: true})`).
+- The **?** says the rule in a sentence (`DECISIONS_PICK_HELP`). The rail
+  row's own tooltip does not yet say what a click does while Decisions shows.
+- The phone page (`/m`) has no rail beside its Decisions row, so it has no
+  such click.
+
+Why leave rather than stay with a "needs nothing" panel: a person who clicks a
+session that needs nothing from them wants to look at it; a panel in the card's
+place would lose their card all the same and offer one button — the same
+place, one click later. Tried by looking in the preview (`scenario todo`;
+before/after shots and a mock of the panel in
+`~/MindFlock/ux-lab/decisions-rail-flow/`). Tests:
+`__tests__/decisionsPick.test.ts`, the journey
+`tests/e2e/test_route_journeys.py::test_picking_a_session_in_decisions_always_does_something`.
 
 **What's new waits.** The What's new window never opens by itself over
 Decisions (as it never did over the To-do dialog): it holds back while the
@@ -7200,6 +7264,41 @@ rich card and every offline, closed, gone and remote path) and
 --scenario decisions --view decisions` (it has an offline, a closed and a
 deleted session with cards), `decisions-steer` (only those three) and
 `decisions-empty`.
+
+### A run that started by itself and didn't succeed
+
+When a schedule, a watched branch, a hook or the ticket pipeline started
+something that didn't succeed (backend `core/unattended.py`, docs/flights.md
+"Unattended runs"), it says so at the time, once, wherever you are: a toast
+(*Scheduled run of “Weekly blog post” didn't succeed: Couldn't start: Claude
+is logged out on ethans-mac-mini — Log in there, then press Retry*, its click
+opens Decisions on it), a bell row, the OS notification (the desktop app's
+while its window isn't focused, the browser's otherwise) and your phone's
+push — all under one switch, Settings → Notifications → Schedule → *A
+scheduled or automatic run didn't succeed* (on by default).
+
+In Decisions its route's card leads with the reason as its headline, and
+draws the facts instead of the agent's quote (`FailureFacts`): **What
+happened**, **Stopped at**, **When**, **What to do** and **Retry** (what
+Retry does). The same block is in List mode's detail pane, the List row's
+line says the reason and the fix, and the rail chip's tooltip
+(`haltedHint`) says them after *Step failed at …*. A schedule that didn't
+start at all (a missed due time, a refused start, a ticket the pipeline gave
+up on) has no route to Retry: it is its own card and row, chip *Didn't start*
+or *Didn't succeed*, with **Run it now** (starts it the way its schedule
+would) and **Dismiss**. When the run succeeds after all, its card goes.
+
+**A route on another of your devices** is moved on from here: Retry, Skip,
+Done, Carry on and Skip on a paused stop act on that device
+(`lib/routeRemote.ts` → `POST /api/instances/<device>::<title>/route/<verb>`,
+guarded by the stop the card showed), on the deck, in List mode (row and
+detail) and on the phone. A stop that moved on meanwhile says *That stop has
+moved on — showing where the route is now*; a device that isn't answering
+keeps the buttons and says *Couldn't reach ethans-mac-mini: it isn't
+answering. Try again when it's back*; a device on an older MindFlock says
+it needs updating first. The agent fix, editing the route and Run again stay
+on that device. A peer's shared session stays read-only (*only they can move
+its route on*).
 
 ## Incoming work
 

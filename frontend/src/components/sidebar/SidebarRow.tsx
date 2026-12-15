@@ -1122,13 +1122,13 @@ export const SidebarRow = memo(function SidebarRow({
       type="button"
       className={"stagechip chip-restart " + chip.cls + " " + chipCls}
       title={chip.title}
-      aria-label={STATE_WORDS.offline.label + " — restart it"}
+      aria-label={chip.label + " — " + (ss.restartLabel ? ss.restartLabel.toLowerCase() : "restart it")}
       onClick={(e) => act(() => void reviveSession(title), e)}
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {chip.label}
       <span className="chip-act" aria-hidden="true">
-        ↻ Restart
+        ↻ {ss.restartLabel || "Restart"}
       </span>
     </button>
   ) : inst.sleeping && !inst.device && !paused ? (

@@ -7,7 +7,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An agent that can't start for a reason outside its task now tries again
+  by itself.** On WSL, Claude Code refuses to start when the Windows drive
+  stops answering ("Unable to read managed policy settings … EIO"). The row
+  now says "Couldn't start: Windows drive not answering. Trying again…".
+  Before each try, MindFlock checks that the file answers again, and it
+  retries about four times over two minutes. Notifications stay quiet
+  meanwhile, one session is retried at a time, and none while memory is
+  short. If retrying can't fix it, one To-do names the file, says what is
+  wrong and how to fix it, and Try again on the row starts it again. While
+  the drive isn't answering, new automatic starts wait for it, a minute at
+  most. `mindflock doctor` shows the drive's state. The same error pasted
+  into a prompt never counts: only what a CLI shows when it fails to start
+  does. Agent CLIs declare their start-failure patterns as provider data
+  (`[[classify.start_failures]]`, `start_paths`, `on = "exit"` or
+  `"dialog"`). Claude, codex, aider and opencode ship with patterns taken
+  from their real error screens. See docs/providers.md.
+- **You're told when a scheduled or automatic run doesn't succeed.** A run a
+  schedule, a watched branch, a hook or the ticket pipeline started — on
+  this computer or another of your devices — that didn't succeed raises one
+  toast, bell row, OS notification and phone push at the time, with the
+  reason in plain words and the fix: *Couldn't start: Claude is logged out
+  on ethans-mac-mini — Log in there, then press Retry*, *Run the tests
+  failed: 2 failed, 41 passed (exit 1)*. A due time that passed with no run
+  is noticed too (the device that runs schedules was offline, or the
+  schedule didn't start it); times missed while this computer was off or
+  asleep are one quiet item with *Open Schedule*, never a push. Only a start
+  nobody pressed counts: routes and Intake started by hand notify exactly as
+  before, and a ticket you start from Intake never raises one. The phone
+  push says only fixed words, the run's name and the device — never what an
+  agent or a command printed. A dismissed item stays dismissed (restarts
+  included) until its condition ends and begins again, and one Dismiss
+  clears it on every device. Items close when their run succeeds, the route
+  moves on, their session or schedule goes, or after 7 days. Only devices in
+  your own fleet relay items, each in its own budget. A sleeping, queued or
+  still-running session is never called stuck. The house secret scrub now
+  also takes URL credentials, `Authorization:` headers, password flags and
+  short `password=` values (the feedback dialog too). Decisions' card and List row
+  say why, when and what Retry does; the Schedule shows each schedule's
+  last outcome and missed times, and so do `mindflock templates` and
+  `mindflock flight plans`. One switch: Settings → Notifications → Schedule
+  → *A scheduled or automatic run didn't succeed* (on by default). New
+  `GET /api/unattended` and `classify.signed_out_patterns` for providers.
+  See docs/flights.md "Unattended runs".
+
+- **A route on another of your devices moves on from here.** Retry, Skip,
+  Done, Carry on and Skip on a paused stop work on Decisions' cards, List
+  rows and the phone for a route running on another of your devices
+  (`POST /api/instances/<device>::<title>/route/<verb>`), instead of
+  "open it there". A device that isn't answering, or runs an older
+  MindFlock, is said in words.
+
 ### Changed
+
+- **A click on a session in Decisions always does something.** A session with
+  something waiting brings it to the front: its card on top of the deck, its
+  row picked in the list, or its item on Couldn't do or Left over. A session
+  that needs nothing, or a second click on the one in front, opens it in the
+  workspace, and Needs you brings you back to the tab and card you were on.
+  The rail now selects the session whose card is on top and follows the deck
+  as you go. Before, such a click only moved the rail's highlight (and reset
+  the deck to its first card). The palette's Focus, a voice switch and Open
+  session always go to the session. Decisions in a window of its own brings
+  the card forward when you pick its session in the main window.
 
 - **Every button in the app is the design system's, not only Decisions'.**
   Bare browser buttons and look-alikes with a style of their own are gone from
@@ -52,6 +116,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   working 12m" reads "→ PR · 12m"). Words that say something the chip does
   not stay, a line with nothing left is not drawn, and the full words stay
   in the tooltip.
+- **A worker whose first launch failed no longer sits at an empty prompt.**
+  Its task used to go in only with the first launch, and every relaunch
+  resumed without it. The first prompt is now kept until the agent has
+  really started, and any relaunch before that hands it over again. It is
+  never handed to a later session that reuses the name.
 - **A review stop that ran its rounds is no longer recorded as "skipped by
   you".** A clean round after the agent answered earlier findings now ends
   the stop done with all of them in its receipt ("1 finding, answered ·
@@ -86,7 +155,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with Cancel move. A late rollback never closes a copy someone has since
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
-
 ### Changed
 
 - **One door: Needs you.** The top bar's "Your list" button is gone; Needs you

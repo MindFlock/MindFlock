@@ -246,6 +246,12 @@ class GenericProvider(BaseProvider):
     def is_natural_exit(self, code) -> bool:
         return code in self.cfg.natural_codes
 
+    def start_failure_patterns(self) -> tuple:
+        return tuple(self.cfg.start_failures)
+
+    def start_paths(self) -> tuple:
+        return tuple(self.cfg.start_paths)
+
     # --- terminal classification ------------------------------------------ #
     def trust_prompt(self) -> Optional[TrustSpec]:
         if not self.cfg.trust_patterns:
@@ -261,6 +267,9 @@ class GenericProvider(BaseProvider):
 
     def waiting_prompt_patterns(self) -> tuple:
         return tuple(self.cfg.waiting_patterns)
+
+    def signed_out_patterns(self) -> tuple:
+        return tuple(self.cfg.signed_out_patterns)
 
     # --- the input box ----------------------------------------------------- #
     def input_draft(self, screen_ansi: str) -> Optional[bool]:

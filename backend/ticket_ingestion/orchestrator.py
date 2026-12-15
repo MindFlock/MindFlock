@@ -1143,6 +1143,9 @@ class PipelineOrchestrator:
                 branch=story.slug,
                 status="in_flight",
                 processed_at=marked_at,
+                # Nobody pressed anything: core/unattended tells the person
+                # if this start fails.
+                auto=True,
             ),
         )
 

@@ -34,7 +34,8 @@ export function useScheduleStatus(): { templates: Template[]; status: TemplateRu
     const bus = window.mindflock?.events;
     const offs: Array<() => void> = [];
     if (bus) {
-      for (const name of ["template.run_started", "template.run_failed"]) {
+      // An unattended run's alert raised or cleared moves a card's health.
+      for (const name of ["template.run_started", "template.run_failed", "run.unattended_failed", "run.unattended_cleared"]) {
         offs.push(
           bus.subscribe(name, (env) => {
             if (typeof bus.isReplay === "function" && bus.isReplay(env)) return;

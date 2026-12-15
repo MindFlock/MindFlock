@@ -562,6 +562,14 @@ def _launch_queue(old: str, new: str) -> None:
     m.rename(old, new)
 
 
+def _start_guard(old: str, new: str) -> None:
+    """``start_seeds.json`` (core.start_guard): a first prompt kept until the
+    agent is proven started, and the guard's retry record."""
+    from backend.web.core import start_guard as m
+
+    m.rename(old, new)
+
+
 def _memory(old: str, new: str) -> None:
     import importlib
 
@@ -689,6 +697,7 @@ def install() -> None:
     # its kind's factory, which reads the sleep store and the prompt-queue
     # state under the NEW title.
     register("launch queue", _launch_queue, files=("launch_queue.json",))
+    register("start guard", _start_guard, files=("start_seeds.json",))
     # core.rename's own map, so the coverage test sees it declared.
     register("renamed_from", lambda old, new: None, files=(_rename._MAP_FILE,))
 

@@ -155,7 +155,7 @@ def test_the_phone_says_your_step_and_paused_by_you():
 def test_the_phone_leads_with_the_fix_on_a_test_ci_or_verify_failure():
     assert "var FIX_LEADS = { test: true, checks: true, verify: true };" in JS
     assert (
-        "acts: fl.step ? (fixLeads ? [FIX, RETRY, SKIP] : [RETRY, FIX, SKIP]) : [],"
+        "acts: !fl.step ? [] : remoteRoute(inst) ? [RETRY, SKIP] : fixLeads ? [FIX, RETRY, SKIP] : [RETRY, FIX, SKIP],"
         in JS
     )
     assert '"/op/fix"' in JS

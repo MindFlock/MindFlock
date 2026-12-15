@@ -122,10 +122,13 @@ export interface TodoBoardProps {
   list?: WaitingList;
   /** Shown when nothing is waiting. */
   emptyWords?: string;
+  /** Told the session of the picked Needs-you row or card to check ("" for
+   * none): Decisions' rail follows it (lib/decisionsPick). */
+  onFront?(title: string): void;
 }
 
 /** The two panes: the groups on the left, the picked item on the right. */
-export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords }: TodoBoardProps) {
+export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront }: TodoBoardProps) {
   const all = useWaiting();
   const list = given || all;
   const rows = parts.needs ? list.needs : NO_ROWS;
@@ -167,13 +170,26 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
     setPick(hit);
     const k = hit.group === "blocking" ? hit.key : hit.group === "ready" ? checkKey(hit.id) : "";
     setFlash(k);
+    // Picked from elsewhere (the rail): its row is scrolled into view.
+    const f = requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(".todo-list .todo-row.is-selected, .todo-list .rv-row.selected")
+        ?.scrollIntoView({ block: "nearest" })
+    );
     const t = setTimeout(() => setFlash(null), 1600);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      cancelAnimationFrame(f);
+    };
     // Only when the target (or its nonce) changes — not on every refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, nonce]);
 
   const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : undefined;
+  const frontTitle = selRow ? selRow.title || "" : shown?.group === "ready" ? cards.find((c) => c.id === shown.id)?.session || "" : "";
+  useEffect(() => {
+    onFront?.(frontTitle);
+  }, [frontTitle, onFront]);
   const empty = rows.length === 0 && cards.length === 0;
   const at = selRow ? rows.indexOf(selRow) : -1;
   const lead = selRow ? focusLead(at, rows.length) : null;
@@ -285,10 +301,11 @@ export function useListTabs(): DialogTab[] {
   ];
 }
 
-/** One of your list's views, drawn. */
-export function ListView({ view, leave }: { view: TodoView; leave(): void }) {
-  if (view === "couldnt") return <CouldntDoView onLeave={leave} />;
-  if (view === "leftovers") return <TidyView onLeave={leave} />;
+/** One of your list's views, drawn. `target`: a session a pick brought
+ * here (lib/decisionsPick) — its item is picked and shown. */
+export function ListView({ view, leave, target = "", nonce = 0 }: { view: TodoView; leave(): void; target?: string; nonce?: number }) {
+  if (view === "couldnt") return <CouldntDoView onLeave={leave} target={target} nonce={nonce} />;
+  if (view === "leftovers") return <TidyView onLeave={leave} target={target} nonce={nonce} />;
   return <TodoBoard parts={{ yours: true }} listTab={view === "history" ? "history" : "todo"} leave={leave} />;
 }
 

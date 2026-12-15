@@ -24339,6 +24339,16 @@ var STATE_WORDS = {
 		tone: "failed",
 		needsYou: false
 	},
+	couldnt_start: {
+		label: "Couldn't start",
+		tone: "failed",
+		needsYou: false
+	},
+	trying_again: {
+		label: "Trying again",
+		tone: "quiet",
+		needsYou: false
+	},
 	working: {
 		label: "Working",
 		tone: "working",
@@ -24389,7 +24399,11 @@ function stateWordKey(ss, inst) {
 		case "flight_halted": return "halted";
 		default: return null;
 	}
-	if (ss.state === "offline") return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+	if (ss.state === "offline") {
+		if (ss.label === STATE_WORDS.couldnt_start.label) return "couldnt_start";
+		return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+	}
+	if (ss.state === "starting") return ss.label === STATE_WORDS.trying_again.label ? "trying_again" : null;
 	if (ss.state === "working") return ss.label === STATE_WORDS.working.label ? "working" : null;
 	if (ss.state === "idle") {
 		if (ss.label === STATE_WORDS.ready_to_check.label) return "ready_to_check";
@@ -25732,7 +25746,8 @@ var WAIT_WHYS = [
 	"cap",
 	"spacing",
 	"queue",
-	"restart"
+	"restart",
+	"drive"
 ];
 function asWaitWhy(v) {
 	return typeof v === "string" && WAIT_WHYS.includes(v) ? v : null;
@@ -25742,6 +25757,7 @@ function whyFromReason(reason) {
 	if (/automatic starts stop at/i.test(r)) return "cap";
 	if (/automatic starts are \d+\s*s apart|the last agent started/i.test(r)) return "spacing";
 	if (/before the restart/i.test(r)) return "restart";
+	if (/isn't answering/i.test(r)) return "drive";
 	if (/still starting/i.test(r)) return "warming";
 	return "memory";
 }
@@ -25764,6 +25780,7 @@ function waitChip(why, position = 1) {
 			return ahead ? "Queued — " + ahead + " ahead" : "Queued";
 		}
 		case "restart": return "Queued";
+		case "drive": return "Waiting for the drive";
 	}
 }
 function waitClears(why) {
@@ -25774,6 +25791,7 @@ function waitClears(why) {
 		case "cap": return "It starts by itself when a running agent finishes or goes to sleep";
 		case "queue": return "It starts by itself after the ones ahead of it";
 		case "restart": return "It was waiting before MindFlock restarted and starts by itself when its turn comes";
+		case "drive": return "A drive agents read at start isn't answering; it starts by itself once it does (a minute at most)";
 	}
 }
 function waitKindWord(kind, creates) {
@@ -25823,6 +25841,7 @@ function holdHead(why) {
 		case "spacing": return "Starting agents one at a time";
 		case "queue":
 		case "restart": return "New agents queued";
+		case "drive": return "A drive isn't answering — new agents wait";
 	}
 }
 function runWaitBadge(why) {
@@ -25848,6 +25867,10 @@ function runWaitBadge(why) {
 			label: "queued",
 			title: "Queued tasks start in turn"
 		};
+		case "drive": return {
+			label: "drive",
+			title: "A drive agents read at start isn't answering — queued tasks start once it does"
+		};
 	}
 }
 function runWaitLine(why) {
@@ -25858,6 +25881,7 @@ function runWaitLine(why) {
 		case "spacing": return "starting queued lines one at a time";
 		case "queue":
 		case "restart": return "queued lines start in turn";
+		case "drive": return "waiting for a drive that isn't answering — queued lines start once it does";
 	}
 }
 function gaugeOkWords(why) {
@@ -25868,6 +25892,7 @@ function gaugeOkWords(why) {
 		case "spacing": return "OK — starting agents one at a time";
 		case "queue":
 		case "restart": return "OK — new agents queued";
+		case "drive": return "OK — a drive isn't answering, new agents wait";
 	}
 }
 function stopWaitingToast(name, creates) {
@@ -26049,7 +26074,8 @@ function haltPointLabel(stepTitle) {
 }
 function haltedHint(fl) {
 	const at = String(fl.step?.title || "").trim();
-	const why = haltedWhy(at, fl.reason);
+	const f = fl.failure;
+	const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
 	return REASON_LABEL$1.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
 }
 function haltedState(fl) {
@@ -26083,6 +26109,31 @@ function startFailedHint(f) {
 	const prompt = String(f.prompt_preview || "").trim();
 	if (prompt) hint += "\nIts prompt: " + prompt;
 	return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
+}
+function agentStartHint(a) {
+	const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
+	if (a.state === "gave_up") lines.push("Try again starts it again. Its task is kept until the agent starts.");
+	else lines.push("Its task is kept and goes to the agent once it starts.");
+	return lines.filter(Boolean).join("\n");
+}
+function agentStartState(inst, a) {
+	if (a.state === "gave_up") return {
+		state: "offline",
+		label: STATE_WORDS.couldnt_start.label,
+		tone: "broken",
+		inBell: false,
+		restartable: !inst.device,
+		restartLabel: "Try again",
+		hint: agentStartHint(a)
+	};
+	return {
+		state: "starting",
+		label: STATE_WORDS.trying_again.label,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: agentStartHint(a)
+	};
 }
 function startFailedState(f) {
 	return {
@@ -26277,6 +26328,7 @@ function deriveSessionState(inst, extras) {
 	};
 	if (inst.waiting_for_memory) return waitingState(inst.waiting_for_memory, now);
 	if (inst.start_failed) return startFailedState(inst.start_failed);
+	if (inst.agent_start) return agentStartState(inst, inst.agent_start);
 	if (inst.pending || inst.status === "loading") return {
 		state: "starting",
 		label: STATE_LABEL$1.starting,
@@ -28402,7 +28454,7 @@ function installPopoutLink(h = {}) {
 	const off = onLink((m) => {
 		if (m.t === "held") useHeld.getState().setHeld(m.titles.filter((t) => typeof t === "string"));
 		else if (m.t === "sky") h.sky?.(m.focus ?? null, m.mode ?? null, !!m.raise);
-		else if (m.t === "todo") h.todo?.(m.target ?? null);
+		else if (m.t === "todo") h.todo?.(m.target ?? null, !!m.pick);
 	});
 	postLink({ t: "held?" });
 	if (h.sky) postLink({ t: "sky?" });
@@ -29158,6 +29210,8 @@ var useUi = create((set, get) => ({
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	deckStart: null,
+	deckReturn: null,
+	setDeckReturn: (r) => set({ deckReturn: r }),
 	deckScope: null,
 	gridRows: load$1("cs_gridrows", []),
 	sidebarHidden: load$1("cs_sidebar", "", false) === "hidden",
@@ -29295,10 +29349,12 @@ var useUi = create((set, get) => ({
 	takeSkyShelf: () => set({ skyShelf: null }),
 	openDecisions: (opts = {}) => {
 		const target = opts.target ?? get().focused ?? "";
+		const plain = opts.target === void 0 && !opts.tab;
 		const deckStart = {
 			target: target || "",
 			n: (get().deckStart?.n || 0) + 1,
-			...opts.tab ? { tab: opts.tab } : {}
+			...opts.tab ? { tab: opts.tab } : {},
+			...plain && get().deckReturn ? { back: get().deckReturn } : {}
 		};
 		if (!isPopoutWindow() && isViewPoppedOut("todo")) {
 			postLink({
@@ -29664,7 +29720,10 @@ var useUi = create((set, get) => ({
 	},
 	threadOpen: (title, opts) => {
 		if (!title) return;
-		if (_selectSession) _selectSession(title, { noKeyboard: true });
+		if (_selectSession) _selectSession(title, {
+			noKeyboard: true,
+			open: true
+		});
 		else {
 			get().setHidden(title, false);
 			get().touchMru(title);
@@ -29682,7 +29741,10 @@ var useUi = create((set, get) => ({
 	},
 	openMap: (title, focus) => {
 		if (!title) return;
-		if (_selectSession) _selectSession(title, { noKeyboard: true });
+		if (_selectSession) _selectSession(title, {
+			noKeyboard: true,
+			open: true
+		});
 		else {
 			get().setHidden(title, false);
 			get().touchMru(title);
@@ -29698,7 +29760,10 @@ var useUi = create((set, get) => ({
 	},
 	openDiff: (title, path) => {
 		if (!title) return;
-		if (_selectSession) _selectSession(title, { noKeyboard: true });
+		if (_selectSession) _selectSession(title, {
+			noKeyboard: true,
+			open: true
+		});
 		else {
 			get().setHidden(title, false);
 			get().touchMru(title);
@@ -29995,6 +30060,64 @@ function dropSideFor(rect, clientX, clientY) {
 	const dy = (clientY - rect.top) / rect.height - .5;
 	if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? "left" : "right";
 	return dy < 0 ? "top" : "bottom";
+}
+//#endregion
+//#region src/lib/decisionsPick.ts
+var DECISIONS_PICK_HELP = "Click a session on the left to see what it needs; click it again, or one that needs nothing, to go to it. Needs you brings you back here.";
+var LOOK = [
+	"waiting",
+	"couldnt",
+	"leftovers"
+];
+function decisionsPick(title, s) {
+	if (!title) return {
+		kind: "open",
+		why: "nothing"
+	};
+	if (s.front && s.front === title) return {
+		kind: "open",
+		why: "front"
+	};
+	const on = (tab) => tab === "waiting" ? s.waiting.includes(title) || s.elsewhere.includes(title) : (tab === "couldnt" ? s.couldnt : s.leftovers).includes(title);
+	const order = LOOK.includes(s.tab) ? [s.tab, ...LOOK.filter((t) => t !== s.tab)] : LOOK;
+	for (const tab of order) {
+		if (!on(tab)) continue;
+		return {
+			kind: "show",
+			tab,
+			target: title,
+			unscope: tab === "waiting" && !s.waiting.includes(title)
+		};
+	}
+	return {
+		kind: "open",
+		why: "nothing"
+	};
+}
+function doorStart(door, hasWaiting) {
+	if (door.tab) return {
+		tab: door.tab,
+		target: ""
+	};
+	if (door.target && hasWaiting(door.target)) return {
+		tab: "waiting",
+		target: door.target
+	};
+	if (door.back) return {
+		tab: door.back.tab,
+		target: door.back.target
+	};
+	return {
+		tab: "waiting",
+		target: door.target
+	};
+}
+var picker = null;
+function setDecisionsPicker(fn) {
+	picker = fn;
+}
+function pickInDecisions(title) {
+	return picker ? picker(title) : "open";
 }
 //#endregion
 //#region src/lib/stageWatch.ts
@@ -34053,6 +34176,14 @@ function selectSession(title, opts) {
 		ui.setFocused(null);
 		return;
 	}
+	if (ui.view === "decisions" && !isPopoutWindow() && !opts?.stay) {
+		if (!opts?.open && !opts?.voice && pickInDecisions(title) === "shown") return;
+		ui.setView("grid");
+	} else if (!opts?.stay && isViewPoppedOut("todo") && !isPopoutWindow()) postLink({
+		t: "todo",
+		target: title,
+		pick: true
+	});
 	if (popoutView() === "todo") {
 		postLink({
 			t: "select",
@@ -38381,6 +38512,10 @@ function waitingChip(w) {
 		text: w.reason || "the check failed on the merged branch",
 		cls: "bad"
 	};
+	if (w.kind === "unattended") return {
+		text: w.reason || "it didn't succeed",
+		cls: "bad"
+	};
 	if (w.kind === "stray") return {
 		text: w.reason || "changes no worker owns in the lead's folder",
 		cls: "warn"
@@ -38454,6 +38589,33 @@ function waitingActions(w, can) {
 			label: "Cancel the team run",
 			primary: true,
 			title: "Stop the team run — its sessions and branches are kept"
+		});
+		return out;
+	}
+	if (w.kind === "unattended") {
+		const u = w.unattended;
+		if (a.has("run_now")) out.push({
+			key: "run_now",
+			label: "Run it now",
+			primary: true,
+			title: u?.reason?.retry || "Start it again now, the way its schedule would"
+		});
+		if (a.has("schedule")) out.push({
+			key: "schedule",
+			label: "Open Schedule",
+			primary: !a.has("run_now"),
+			title: "See each schedule and run any you still want"
+		});
+		if (a.has("open") && can.row) out.push({
+			key: "open",
+			label: "Open ↗",
+			primary: !a.has("run_now") && !a.has("schedule")
+		});
+		if (a.has("dismiss")) out.push({
+			key: "dismiss",
+			label: "Dismiss",
+			primary: !out.length,
+			title: "Take it off the list — nothing is run"
 		});
 		return out;
 	}
@@ -46847,6 +47009,137 @@ function DecisionsGlyph({ className = "tb-view-icon" }) {
 	});
 }
 //#endregion
+//#region src/lib/unattended.ts
+function failureFacts(f, now = Date.now() / 1e3) {
+	if (!f || !f.text) return [];
+	const out = [{
+		label: "What happened",
+		text: f.text
+	}];
+	if (f.step) out.push({
+		label: "Stopped at",
+		text: f.step
+	});
+	if (f.at) out.push({
+		label: "When",
+		text: whenWords(f.at, now)
+	});
+	if (f.fix) out.push({
+		label: "What to do",
+		text: f.fix
+	});
+	if (f.retry) out.push({
+		label: "Retry",
+		text: f.retry
+	});
+	return out;
+}
+function whenWords(at, now = Date.now() / 1e3) {
+	const d = /* @__PURE__ */ new Date(at * 1e3);
+	const clock = d.toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+	return ((/* @__PURE__ */ new Date(now * 1e3)).toDateString() === d.toDateString() ? "" : d.toLocaleDateString([], { weekday: "short" }) + " ") + clock + " (" + relTime(at, { now }) + ")";
+}
+function failureLine(f) {
+	if (!f || !f.text) return "";
+	return f.fix ? f.text + " — " + f.fix : f.text;
+}
+function rowFailure(inst) {
+	const f = inst?.flight?.failure;
+	return f && f.text ? f : null;
+}
+function routeActionError(err, device) {
+	const where = device || "that device";
+	if (err instanceof ApiError) {
+		const body = err.body && typeof err.body === "object" ? err.body : {};
+		if (err.status === 0 || err.status === 502 || err.status === 504) return "Couldn't reach " + where + ": it isn't answering. Try again when it's back";
+		if (err.status === 404 && !body.error) return where + " needs updating before it can be moved on from here — open the session there for now";
+		if (typeof body.detail === "string" && body.detail) return body.detail;
+		if (typeof body.error === "string" && body.error) return body.error;
+		return err.message;
+	}
+	return err instanceof Error ? err.message : String(err);
+}
+function routeAction(title, verb, step = "", note = "") {
+	return instApi(title, "/route/" + verb, { json: {
+		step,
+		...note ? { note } : {}
+	} });
+}
+function unattendedAct(key, what) {
+	return api("/api/unattended/" + encodeURIComponent(key) + "/" + what, { method: "POST" });
+}
+var UNATTENDED_RULE = "unattended_failed";
+function unattendedNote(data) {
+	if (!data || !data.reason?.text || data.quiet) return null;
+	return {
+		title: data.title || "A scheduled run didn't succeed",
+		body: data.detail || failureLine(data.reason)
+	};
+}
+function healthLines(h, now = /* @__PURE__ */ new Date()) {
+	if (!h) return [];
+	const out = [];
+	const when = h.at ? " " + whenLabel(h.at, now) : "";
+	const why = h.reason?.text || h.text.replace(/^(Failed|Didn't start):\s*/, "");
+	const fix = h.reason?.fix ? " — " + h.reason.fix : "";
+	if (h.state === "failed") out.push({
+		text: "Last run failed" + when + ": " + why + fix,
+		tone: "failed"
+	});
+	else if (h.state === "did_not_start") out.push({
+		text: "Last run didn't start" + when + ": " + why + fix,
+		tone: "failed"
+	});
+	else if (h.state === "running") out.push({
+		text: h.text + (when ? " · started" + when : ""),
+		tone: "running"
+	});
+	else if (h.state === "succeeded") out.push({
+		text: "Last run " + (h.text === "Succeeded" ? "succeeded" : "ran") + when,
+		tone: "ok"
+	});
+	else if (h.state === "stopped") out.push({
+		text: "Last run stopped before the end" + when,
+		tone: "muted"
+	});
+	if (h.missed > 0) {
+		const last = h.missed_at ? " (last " + whenLabel(h.missed_at, now) + ")" : "";
+		const words = h.missed === 1 ? "A due time passed with no run" : h.missed + " due times passed with no run";
+		const reason = h.reason && (h.reason.code === "missed" || h.reason.code === "device_offline") ? ": " + h.reason.text : "";
+		out.push({
+			text: words + last + reason,
+			tone: "failed"
+		});
+	}
+	return out;
+}
+function healthFailing(h) {
+	return !!h && (h.state === "failed" || h.state === "did_not_start" || h.missed > 0);
+}
+function healthTellsLast(h) {
+	return !!h && [
+		"failed",
+		"did_not_start",
+		"running",
+		"succeeded",
+		"stopped"
+	].includes(h.state);
+}
+var BY_WORDS = {
+	schedule: "scheduled",
+	main_push: "branch-watch",
+	main_red: "failing-checks",
+	hook: "webhook",
+	intake: "ticket pipeline"
+};
+function runHeadline(by, name, f) {
+	const w = BY_WORDS[by || ""] || "automatic";
+	return w.charAt(0).toUpperCase() + w.slice(1) + " run" + (name ? " of “" + name + "”" : "") + (f?.code === "missed" || f?.code === "device_offline" ? " didn't start" : " didn't succeed");
+}
+//#endregion
 //#region src/lib/flockActions.ts
 var obj$2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var str$2 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
@@ -49362,7 +49655,7 @@ function OwedNote({ note, groups, place = "below", align = "start" }) {
 //#endregion
 //#region src/components/outbox/WaitingRow.tsx
 function openSession(title, tab) {
-	selectSession(title);
+	selectSession(title, { open: true });
 	if (tab) useUi.getState().setLastTab(title, tab);
 	useUi.getState().closeDialog();
 	document.dispatchEvent(new CustomEvent("mf-close-bell"));
@@ -49406,6 +49699,22 @@ function doWaitAction(key, w, runId, taskId) {
 		case "release_merge": return runAction$1("Open PR", runPath(runId, "/release"), { merge_when_green: true }, "Opening the PR — it merges once checks pass");
 		case "retry_check": return runAction$1("Run the check", runPath(runId, "/check"), {}, "Running the check again");
 		case "cancel_group": return cancelRun(runId, w.run?.name || "");
+		case "schedule":
+			useUi.getState().openDialogFor("schedule");
+			return Promise.resolve(true);
+		case "run_now":
+		case "dismiss": {
+			const u = w.unattended;
+			if (!u?.key) return Promise.resolve(false);
+			const name = u.name || "it";
+			return unattendedAct(u.key, key === "run_now" ? "run" : "dismiss").then((r) => {
+				toast(key === "run_now" ? "Started " + name + (r?.started ? " — " + r.started : "") : "Dismissed");
+				return true;
+			}, (err) => {
+				errorPop(key === "run_now" ? "Couldn't start " + name : "Couldn't dismiss it", errMsg(err));
+				return false;
+			}).finally(() => void refreshRuns());
+		}
 		default: return Promise.resolve(false);
 	}
 }
@@ -52148,6 +52457,7 @@ var NOTIF_CLASS = {
 	"session.message": "info",
 	"flight.notified": "info",
 	"template.run_failed": "needs_you",
+	"run.unattended_failed": "needs_you",
 	"template.run_skipped": "info",
 	"device.join_requested": "needs_you",
 	"device.joined": "info",
@@ -52234,12 +52544,27 @@ function notifFromEvent(env) {
 			text: "created",
 			cls: "n-info"
 		};
-		case "template.run_failed": return {
-			text: String(d.detail || "a scheduled run couldn't start — " + (d.error || "failed")),
-			cls: "n-warn",
-			template: true,
-			rule: "template_run_failed"
-		};
+		case "run.unattended_failed": {
+			const n = unattendedNote(d);
+			if (!n) return null;
+			return {
+				text: n.title + " — " + n.body,
+				cls: "n-warn",
+				session: String(d.session || "") || void 0,
+				rule: UNATTENDED_RULE,
+				dedupe: "unattended:" + String(d.key || ""),
+				template: true,
+				decisions: true
+			};
+		}
+		case "template.run_failed":
+			if (d.covered_by) return null;
+			return {
+				text: String(d.detail || "a scheduled run couldn't start — " + (d.error || "failed")),
+				cls: "n-warn",
+				template: true,
+				rule: "template_run_failed"
+			};
 		case "template.run_skipped": return {
 			text: String(d.detail || "skipped a scheduled run — " + (d.reason || "")),
 			cls: "n-muted"
@@ -52653,6 +52978,9 @@ function NotificationsBell() {
 					planId: n.verify,
 					title: n.session || n.verify
 				});
+			} else if (n.decisions) {
+				setOpen(false);
+				useUi.getState().openDecisions(n.session ? { target: n.session } : {});
 			} else if (n.template && !n.session) {
 				setOpen(false);
 				useUi.getState().openDialogFor("schedule");
@@ -58386,7 +58714,7 @@ function buildPaletteActions({ config, host, extensions }) {
 			label: "Focus: " + windowName(inst.title),
 			state: headChip(ss, inst),
 			top: need >= 0 ? NEEDS_TOP + need / 100 : recent >= 0 && recent < 3 ? TOP.recent + recent / 10 : void 0,
-			run: () => selectSession(inst.title)
+			run: () => selectSession(inst.title, { open: true })
 		});
 	}
 	for (const ext of extensions || []) {
@@ -58482,7 +58810,7 @@ function CommandPalette({ host }) {
 				label: r.name,
 				sub: finderSub(r, many) || void 0,
 				state: r.state,
-				run: () => selectSession(r.title)
+				run: () => selectSession(r.title, { open: true })
 			}));
 		}
 		const out = rankActions(actions, query, {
@@ -68736,6 +69064,7 @@ function bridge() {
 	return w.mfnotify && typeof w.mfnotify.show === "function" ? w.mfnotify : null;
 }
 var SESSION_TARGET = "session:";
+var DECISIONS_TARGET = "decisions:";
 function slotted(title) {
 	const n = slotNumber(title);
 	return (n ? "[" + n + "] " : "") + windowName(title);
@@ -68769,6 +69098,15 @@ function desktopNoteFor(event, data, env) {
 				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
 				body: text ? clip$3(text) : "It asked you a question in its reply",
 				target: SESSION_TARGET + title
+			};
+		}
+		case "run.unattended_failed": {
+			const n = unattendedNote(d);
+			if (!n) return null;
+			return {
+				title: n.title,
+				body: clip$3(n.body, 240),
+				target: DECISIONS_TARGET + String(d.session || "")
 			};
 		}
 		case "device.join_requested": {
@@ -68853,7 +69191,10 @@ function desktopNotify(event, data, env) {
 	}
 }
 function openNotifyTarget(target) {
-	if (target.startsWith(SESSION_TARGET)) {
+	if (target.startsWith(DECISIONS_TARGET)) {
+		const title = target.slice(10);
+		useUi.getState().openDecisions(title ? { target: title } : {});
+	} else if (target.startsWith(SESSION_TARGET)) {
 		const title = target.slice(8);
 		if (!title) return;
 		selectSession(title, { noKeyboard: true });
@@ -69943,6 +70284,23 @@ function MainWindowToasts() {
 				duration: 8e3
 			});
 		}));
+		unsubs.push(ev.subscribe("run.unattended_failed", (env) => {
+			refreshRuns();
+			refreshInstances();
+			if (isReplay(env)) return;
+			if (!ruleOn(UNATTENDED_RULE)) return;
+			const d = env.data || {};
+			const n = unattendedNote(d);
+			if (!n) return;
+			desktopNotify(env.event, env.data);
+			notifyOnce("*unattended:" + String(d.key || ""), "failed", n.title + ": " + n.body, {
+				onClick: () => useUi.getState().openDecisions(d.session ? { target: d.session } : {}),
+				duration: 12e3
+			});
+		}), ev.subscribe("run.unattended_cleared", () => {
+			refreshRuns();
+			refreshInstances();
+		}));
 		unsubs.push(installDesktopNotifyClicks());
 		unsubs.push(installPresenceReporter());
 		for (const name of [
@@ -70533,7 +70891,12 @@ function useScheduleStatus() {
 		ensureTemplates().then(reload).catch(() => {});
 		const bus = window.mindflock?.events;
 		const offs = [];
-		if (bus) for (const name of ["template.run_started", "template.run_failed"]) offs.push(bus.subscribe(name, (env) => {
+		if (bus) for (const name of [
+			"template.run_started",
+			"template.run_failed",
+			"run.unattended_failed",
+			"run.unattended_cleared"
+		]) offs.push(bus.subscribe(name, (env) => {
 			if (typeof bus.isReplay === "function" && bus.isReplay(env)) return;
 			ensureTemplates(true).then(reload).catch(() => {});
 		}));
@@ -76630,7 +76993,7 @@ function ideInstalled() {
 	}
 	return ideKnown;
 }
-function openTab$1(title, tab) {
+function openTab(title, tab) {
 	selectSession(title, { noKeyboard: true });
 	useUi.getState().setLastTab(title, tab);
 }
@@ -76796,7 +77159,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "terminal",
 			label: "Terminal",
 			title: "A shell in this session's folder",
-			run: () => openTab$1(title, "shell")
+			run: () => openTab(title, "shell")
 		},
 		ctx.caps.git !== false && !inst.general && !tabs.has("diff") && {
 			key: "diff",
@@ -76809,7 +77172,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "flyway",
 			label: "Add a stop…",
 			title: "Open this session's Route tab: add a stop, or a saved route, to its route",
-			run: () => openTab$1(title, "flight")
+			run: () => openTab(title, "flight")
 		},
 		!remote && !peer && !inst.pending && {
 			key: "sky",
@@ -77404,7 +77767,10 @@ function applyFocusEvent(env, opts = {}) {
 	};
 	notify$1();
 	if (opts.replay) return "";
-	if (following === link) selectSession(title, { noKeyboard: true });
+	if (following === link) selectSession(title, {
+		noKeyboard: true,
+		stay: true
+	});
 	return d.joined ? `${guestName(String(d.label || ""))} joined — on ${displayName(title)}` : "";
 }
 function installGuestFocusEvents() {
@@ -79049,13 +79415,13 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		type: "button",
 		className: "stagechip chip-restart " + chip.cls + " " + chipCls,
 		title: chip.title,
-		"aria-label": STATE_WORDS.offline.label + " — restart it",
+		"aria-label": chip.label + " — " + (ss.restartLabel ? ss.restartLabel.toLowerCase() : "restart it"),
 		onClick: (e) => act(() => void reviveSession(title), e),
 		onDoubleClick: (e) => e.stopPropagation(),
-		children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "chip-act",
 			"aria-hidden": "true",
-			children: "↻ Restart"
+			children: ["↻ ", ss.restartLabel || "Restart"]
 		})]
 	}) : inst.sleeping && !inst.device && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
@@ -127674,31 +128040,42 @@ function TemplatesDialogView(p) {
 	const outcome = (info) => {
 		const last = lastLine(info, now);
 		const session = info.last_session || "";
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [lastRunFailed(info) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-run-error error",
-			children: ["Last run failed: ", info.last_error]
-		}) : info.last_skip ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-run-skip muted",
-			children: [
-				"Skipped ",
-				whenLabel(info.last_skip_at, now),
-				": ",
-				info.last_skip
-			]
-		}) : last && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "tpl-runs",
-			children: session && last.endsWith(" → " + session) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [last.slice(0, last.length - session.length), sessionRef(session)] }) : last
-		}), info.history && info.history.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-			className: "tpl-history",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
-				"Recent runs (",
-				info.history.length,
-				")"
-			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: info.history.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-				className: failedRow(h) ? "error" : h.skipped ? "muted" : "",
-				children: historyRow(h)
-			}, i)) })]
-		})] });
+		const health = healthLines(info.health, now);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			health.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tpl-health tpl-health-" + h.tone + (h.tone === "failed" ? " error" : h.tone === "muted" ? " muted" : ""),
+				children: h.text
+			}, i)),
+			healthTellsLast(info.health) ? last && session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tpl-runs",
+				children: ["Its session: ", sessionRef(session)]
+			}) : lastRunFailed(info) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tpl-run-error error",
+				children: ["Last run failed: ", info.last_error]
+			}) : info.last_skip ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tpl-run-skip muted",
+				children: [
+					"Skipped ",
+					whenLabel(info.last_skip_at, now),
+					": ",
+					info.last_skip
+				]
+			}) : last && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tpl-runs",
+				children: session && last.endsWith(" → " + session) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [last.slice(0, last.length - session.length), sessionRef(session)] }) : last
+			}),
+			info.history && info.history.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "tpl-history",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+					"Recent runs (",
+					info.history.length,
+					")"
+				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: info.history.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: failedRow(h) ? "error" : h.skipped ? "muted" : "",
+					children: historyRow(h)
+				}, i)) })]
+			})
+		] });
 	};
 	const card = (t) => {
 		if (ui.editing === t.name && !ui.scheduleOnly) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -127711,7 +128088,7 @@ function TemplatesDialogView(p) {
 		const scheduled = hasSchedule(t);
 		const paused = scheduled && !!(t.schedule?.paused || info.paused);
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-card" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && lastRunFailed(info) ? " is-failing" : ""),
+			className: "tpl-card" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : ""),
 			"data-name": t.name,
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -127857,7 +128234,7 @@ function TemplatesDialogView(p) {
 		const noFolder = !(f.session?.repo_path || "").trim();
 		const delAsk = p.planDelete?.id === f.id ? p.planDelete : null;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-card sch-flyway" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && lastRunFailed(info) ? " is-failing" : ""),
+			className: "tpl-card sch-flyway" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : ""),
 			"data-plan": f.id,
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -146863,7 +147240,11 @@ var MORE_SUBGROUPS = [
 	{
 		key: "schedule",
 		title: "Schedule",
-		ids: ["template_run_failed", "template_run_skipped"]
+		ids: [
+			"unattended_failed",
+			"template_run_failed",
+			"template_run_skipped"
+		]
 	}
 ];
 function moreSummary(on, total) {
@@ -174972,6 +175353,75 @@ function shipCard(w, inst) {
 		since: w.since || 0
 	};
 }
+function unattendedCard(w, inst) {
+	const u = w.unattended;
+	const failure = u?.reason?.text ? u.reason : void 0;
+	const acts = waitingActions(w, {
+		row: !!inst,
+		run: false,
+		task: false
+	});
+	const run = acts.find((a) => a.key === "run_now");
+	const sched = acts.find((a) => a.key === "schedule");
+	const dismiss = acts.find((a) => a.key === "dismiss");
+	const missed = failure?.code === "missed" || failure?.code === "device_offline";
+	return {
+		key: "unattended:" + (u?.key || w.key || w.title) + "@" + String(w.since || ""),
+		kind: "unattended",
+		title: w.title || "",
+		device: deviceOfTitle(w.title) || "",
+		chip: {
+			label: missed ? "Didn't start" : "Didn't succeed",
+			tone: "failed"
+		},
+		want: w.text || failure?.text || "A scheduled run didn't succeed",
+		reason: failure ? failureLine(failure) : w.reason || "",
+		prep: { diff: diffOf(inst) },
+		approve: run ? {
+			label: run.label,
+			op: {
+				op: "wait",
+				key: "run_now"
+			},
+			why: run.title
+		} : sched ? {
+			label: sched.label,
+			op: {
+				op: "wait",
+				key: "schedule"
+			},
+			why: sched.title
+		} : inst ? {
+			label: "Open",
+			op: null,
+			why: "Open the session it left to see what happened",
+			opens: true
+		} : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
+		reject: dismiss ? {
+			label: "Dismiss",
+			op: {
+				op: "wait",
+				key: "dismiss"
+			},
+			why: dismiss.title
+		} : off("Dismiss", "Nothing to dismiss"),
+		steer: inst ? steerSend(w.title, { placeholder: "Tell its agent what to do…" }) : {
+			label: "Steer",
+			op: null,
+			why: "No session to tell — this run never got one",
+			placeholder: ""
+		},
+		hasDiff: hasDiffHere(inst),
+		since: failure?.at || w.since || 0,
+		failure,
+		runName: u?.name || ""
+	};
+}
+function cardSubject(card, windowName) {
+	if (card.title) return windowName(card.title);
+	if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
+	return "the team run";
+}
 function teamCard(w, inst) {
 	const runId = w.run?.id || "";
 	const task = w.run?.task || inst?.run?.task || "";
@@ -175068,14 +175518,15 @@ function routeOf(r, inst) {
 		step_title: at.title || fl?.step?.title || step?.title || "",
 		step_kind: at.kind || fl?.step?.kind || step?.kind || "",
 		plan: fl?.plan_name || full?.plan_name || w?.text || "",
-		reason: full?.reason || w?.reason || ""
+		reason: full?.reason || w?.reason || fl?.reason || ""
 	};
 }
-var remoteRoute = (title) => "This route runs on " + (deviceOfTitle(title) || "another device") + " — open it there to move it on";
+var peerRoute = (inst) => "This session is shared with you from " + (deviceOfTitle(inst?.title) || "a peer") + "'s machine — only they can move its route on";
 function routeCard(r, inst) {
 	const fl = routeOf(r, inst);
 	const title = r.title;
-	const remote = !!title && (title.includes("::") || !!inst?.device);
+	const peer = !!inst?.remote_peer;
+	const failure = rowFailure(inst) || void 0;
 	const wk = r.waiting?.kind || "";
 	const state = inst?.flight?.state || r.flight?.state || "";
 	const paused = wk === "flight_paused" || r.kind === "wait_for_me" && state === "paused";
@@ -175087,17 +175538,18 @@ function routeCard(r, inst) {
 		key: (halted ? "halt:" : paused ? "pause:" : "step:") + (fl?.id || title) + ":" + (fl?.step_id || ""),
 		title,
 		device: deviceOfTitle(title),
-		reason: halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
+		reason: failure ? failureLine(failure) : halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
 		prep: { diff: diffOf(inst) },
 		hasDiff: hasDiffHere(inst),
-		since: r.waiting?.since || inst?.activity_since || 0,
+		since: failure?.at || r.waiting?.since || inst?.activity_since || 0,
 		flight: fl ? {
 			id: fl.id,
 			step_id: fl.step_id,
 			verify
-		} : void 0
+		} : void 0,
+		failure
 	};
-	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
+	const can = (label, op, why) => peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
 		label,
 		op,
 		why
@@ -175106,11 +175558,11 @@ function routeCard(r, inst) {
 		...base,
 		kind: "halted",
 		chip: chipOfKey("halted"),
-		want: "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
+		want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
 		approve: can("Retry", {
 			op: "flight",
 			verb: "retry"
-		}, "Run the stop again"),
+		}, failure?.retry || "Run the stop again"),
 		reject: can("Skip", {
 			op: "flight",
 			verb: "skip"
@@ -175424,7 +175876,7 @@ function withPresence(card, presence, where) {
 	if (presence === "away") {
 		const dev = deviceOfTitle(card.title) || "another device";
 		const why = dev + " isn't answering — open it on " + dev;
-		const offIfNeeded = (a) => needsSession(a.op) || a.op?.op === "flight" ? off(a.label, why) : a;
+		const offIfNeeded = (a) => needsSession(a.op) ? off(a.label, why) : a;
 		out.approve = offIfNeeded(card.approve);
 		out.reject = offIfNeeded(card.reject);
 		out.steer = {
@@ -175588,8 +176040,12 @@ var FAMILY_OF = {
 	halted: "halted",
 	plan: "plan",
 	ready_to_check: "check",
-	ready_for_pr: "ship"
+	ready_for_pr: "ship",
+	unattended: "halted"
 };
+function typeWords(card, family) {
+	return card.kind === "unattended" ? "Automatic run" : FAMILY_WORDS[family];
+}
 var FAMILY_WORDS = {
 	permission: "Permission",
 	question: "Question",
@@ -175635,7 +176091,7 @@ function decisionCards(src) {
 			case "approval": {
 				const w = r.waiting;
 				if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
-					push(w.kind === "approve" ? shipCard(w, inst) : teamCard(w, inst));
+					push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : teamCard(w, inst));
 					break;
 				}
 				if (!inst) break;
@@ -175761,10 +176217,38 @@ var KIND_WORDS = {
 	halted: "A route stopped on a failure",
 	plan: "A plan waiting for Go",
 	ready_to_check: "Finished work to check",
-	ready_for_pr: "Pushed work, ready for a PR"
+	ready_for_pr: "Pushed work, ready for a PR",
+	unattended: "A scheduled or automatic run that didn't succeed"
 };
 function leftWords(n) {
 	return n === 0 ? "Nothing left" : n === 1 ? "1 left" : n + " left";
+}
+//#endregion
+//#region src/lib/routeRemote.ts
+async function remoteRouteAct(card, verb) {
+	const name = windowName(card.title);
+	try {
+		await routeAction(card.title, verb, card.flight?.step_id || "");
+		toast(remoteDoneWords(verb, name));
+		return true;
+	} catch (err) {
+		const body = err instanceof ApiError && err.body && typeof err.body === "object" ? err.body : {};
+		if (err instanceof ApiError && err.status === 409 && body.error === "moved_on") {
+			toast(body.detail || "That stop has moved on — showing where the route is now");
+			return false;
+		}
+		errorPop("Couldn't move " + (name || "the route") + " on", routeActionError(err, card.device));
+		return false;
+	} finally {
+		refreshInstances();
+	}
+}
+function remoteDoneWords(verb, name) {
+	const who = name || "the route";
+	if (verb === "retry") return "Retrying the stop on " + who;
+	if (verb === "done") return "Marked done on " + who;
+	if (verb === "resume") return "Carrying on with " + who;
+	return "Skipped the stop on " + who;
 }
 //#endregion
 //#region src/lib/decisionsRun.ts
@@ -175847,7 +176331,9 @@ async function startFresh(card, text) {
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function waitingRow(card) {
-	return (queryClient.getQueryData(["outbox"])?.groups?.waiting || []).find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
+	const rows = queryClient.getQueryData(["outbox"])?.groups?.waiting || [];
+	if (card.kind === "unattended") return rows.find((w) => w.kind === "unattended" && card.key.startsWith("unattended:" + (w.unattended?.key || w.key || w.title) + "@")) || null;
+	return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
 async function viaSelect(title, d, posts) {
 	const out = await runSelect(d, posts, {
@@ -175929,6 +176415,7 @@ async function runDecision(card, op, ctx = {}) {
 				return true;
 			case "wait": {
 				const w = waitingRow(card);
+				if (w?.kind === "unattended") return await doWaitAction(op.key, w, "", "");
 				if (!w || !card.run) return false;
 				return await doWaitAction(op.key, w, card.run.id, card.run.task);
 			}
@@ -175936,6 +176423,7 @@ async function runDecision(card, op, ctx = {}) {
 			case "flight": {
 				const f = card.flight;
 				if (!f) return false;
+				if (card.device) return await remoteRouteAct(card, op.verb);
 				if (op.verb === "done") return await stepDone(f.id, f.step_id);
 				if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
 				if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
@@ -176073,6 +176561,13 @@ function rowChip(r, inst, dialog) {
 		label: STATE_WORDS.halted.label,
 		tone: "failed"
 	};
+	if (r.waiting?.kind === "unattended") {
+		const code = r.waiting.unattended?.reason?.code;
+		return {
+			label: code === "missed" || code === "device_offline" ? "Didn't start" : "Didn't succeed",
+			tone: "failed"
+		};
+	}
 	if (r.kind === "asking") return {
 		label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label,
 		tone: "attention"
@@ -176117,7 +176612,12 @@ function rowAsk(r, inst, dialog) {
 	const w = r.waiting;
 	const step = String(w?.flight?.step_title || "").trim();
 	if (r.kind === "halted") {
-		const why = String(w?.reason || "").trim();
+		const failed = failureLine(inst?.flight?.failure);
+		if (failed) return {
+			code: "",
+			text: failed
+		};
+		const why = String(w?.reason || inst?.flight?.reason || "").trim();
 		if (why && !/^halted\b/i.test(why)) return {
 			code: "",
 			text: (step ? step + ": " : "") + why
@@ -176324,7 +176824,30 @@ function RowActions({ it, inst, strip, leave }) {
 		},
 		children: "Open"
 	}) });
+	if (it.waiting?.kind === "unattended") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UnattendedActions, {
+		w: it.waiting,
+		open
+	});
 	return openBtn(true);
+}
+function UnattendedActions({ w, open }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const acts = waitingActions(w, {
+		row: !!open,
+		run: false,
+		task: false
+	}).filter((a) => a.key !== "open");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [acts.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass(i === 0 ? "primary" : "secondary", "sm"),
+		disabled: busy,
+		title: a.title,
+		onClick: () => {
+			setBusy(true);
+			doWaitAction(a.key, w, "", "").finally(() => setBusy(false));
+		},
+		children: a.label
+	}, a.key)), open] });
 }
 function RouteActions({ it, inst, open, openLead }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -176351,6 +176874,13 @@ function RouteActions({ it, inst, open, openLead }) {
 		}
 	};
 	if (!id || !stepId) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
+	const device = deviceOfTitle(it.title);
+	if (device && inst?.remote_peer) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
+	const there = (verb, here) => device ? () => remoteRouteAct({
+		title: it.title,
+		device,
+		flight: { step_id: stepId }
+	}, verb) : here;
 	const skip = (fn, title) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: btnClass("secondary", "sm"),
@@ -176367,7 +176897,7 @@ function RouteActions({ it, inst, open, openLead }) {
 			canFix: !!full && !gone && canFixStep(full),
 			gone,
 			retryWorks: retryWorksGone(kind, kinds)
-		});
+		}).filter((r) => !device || r === "retry" || r === "skip");
 		const lead = remedies[0];
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			lead === "again" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -176389,10 +176919,10 @@ function RouteActions({ it, inst, open, openLead }) {
 				className: btnClass("primary", "sm"),
 				disabled: busy,
 				title: "Run “" + (at || "this stop") + "” again",
-				onClick: () => void run(() => stepRetry(id, stepId)),
+				onClick: () => void run(there("retry", () => stepRetry(id, stepId))),
 				children: "Retry"
 			}),
-			remedies.includes("skip") && skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+			remedies.includes("skip") && skip(there("skip", () => stepSkip(id, stepId)), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
 			open
 		] });
 	}
@@ -176402,13 +176932,13 @@ function RouteActions({ it, inst, open, openLead }) {
 			className: btnClass("primary", "sm"),
 			disabled: busy,
 			title: "Carry on — “" + (at || "this stop") + "” runs and the route goes on",
-			onClick: () => void run(() => controlFlight(id, "resume")),
+			onClick: () => void run(there("resume", () => controlFlight(id, "resume"))),
 			children: "Carry on"
 		}),
-		skip(() => skipPausedStop({
+		skip(there("skip_paused", () => skipPausedStop({
 			id,
 			step: { id: stepId }
-		}, full), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+		}, full)), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
 		open
 	] });
 	const ask = full && full.steps[full.cursor]?.id === stepId ? flightAsk(full) : "";
@@ -176426,12 +176956,27 @@ function RouteActions({ it, inst, open, openLead }) {
 			className: btnClass("primary", "sm"),
 			disabled: busy,
 			title: "Mark “" + (at || "this stop") + "” done — the route goes on",
-			onClick: () => void run(() => stepDone(id, stepId)),
+			onClick: () => void run(there("done", () => stepDone(id, stepId))),
 			children: "Done"
 		}),
 		skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
 		open
 	] });
+}
+//#endregion
+//#region src/components/unattended/FailureFacts.tsx
+function FailureFacts({ failure, now }) {
+	const facts = failureFacts(failure, now);
+	if (!facts.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
+		className: "mf-failure mf-tone-failed",
+		"data-code": failure?.code || void 0,
+		"aria-label": "Why it didn't succeed",
+		children: facts.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mf-failure-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: f.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: f.text })]
+		}, f.label))
+	});
 }
 //#endregion
 //#region src/components/todo/BlockingDetail.tsx
@@ -176446,6 +176991,7 @@ function BlockingDetail({ it, leave }) {
 	const purpose = rowPurpose(it, inst);
 	const ask = rowAsk(it, inst, d);
 	const question = it.kind === "asking" && isQuestion(it, inst, d);
+	const failure = it.waiting?.kind === "unattended" && it.waiting.unattended?.reason?.text ? it.waiting.unattended.reason : it.kind === "halted" || it.kind === "wait_for_me" ? rowFailure(inst) : null;
 	const canPress = it.kind === "asking" && !question && pressable(d);
 	const showOnSky = (title) => {
 		leave();
@@ -176528,9 +177074,18 @@ function BlockingDetail({ it, leave }) {
 					})
 				]
 			}),
-			it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure }) : it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "todo-detail-reason",
 				children: ask.text
+			}),
+			!it.flight && inst?.device && (it.kind === "wait_for_me" || it.kind === "halted") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-acts todo-detail-remote",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteActions, {
+					it,
+					inst,
+					open: null,
+					openLead: null
+				})
 			}),
 			it.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-detail-stop",
@@ -177108,10 +177663,16 @@ function modelLabel(it) {
 	if (it.model) return it.model;
 	return it.program ? `${it.program} · default model` : "";
 }
-function CouldntDoView({ onLeave }) {
+function CouldntDoView({ onLeave, target = "", nonce = 0 }) {
 	const q = useCouldntDo();
 	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
 	const [pick, setPick] = (0, import_react.useState)(null);
+	const targetId = target ? items.find((i) => i.session === target && i.state === "open")?.id || "" : "";
+	(0, import_react.useEffect)(() => {
+		if (!targetId) return;
+		setPick(targetId);
+		requestAnimationFrame(() => document.querySelector(".cd-row.selected")?.scrollIntoView({ block: "nearest" }));
+	}, [targetId, nonce]);
 	const shown = items.find((i) => i.id === pick) ?? items[0] ?? null;
 	(0, import_react.useEffect)(() => {
 		if (pick && !items.some((i) => i.id === pick)) setPick(null);
@@ -177365,7 +177926,7 @@ function outcomeWord(o) {
 //#endregion
 //#region src/components/tidy/TidyView.tsx
 var TIDY_INTRO = "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
-function TidyView({ onLeave }) {
+function TidyView({ onLeave, target = "", nonce = 0 }) {
 	const q = useLeftovers();
 	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
 	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
@@ -177379,6 +177940,11 @@ function TidyView({ onLeave }) {
 		seeded.current = true;
 		setSel(selectAllSafe(items, false));
 	}, [q.data, items]);
+	const picked = target && items.some((i) => i.title === target) ? target : "";
+	(0, import_react.useEffect)(() => {
+		if (!picked) return;
+		requestAnimationFrame(() => [...document.querySelectorAll("#tidy-view [data-leftover]")].find((el) => el.dataset.leftover === picked)?.scrollIntoView({ block: "nearest" }));
+	}, [picked, nonce]);
 	const sending = toClose(items, sel);
 	const tally = tallyLine(items);
 	const onKeepBranch = (on) => {
@@ -177457,6 +178023,7 @@ function TidyView({ onLeave }) {
 						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyRow, {
 							it,
 							ticked: sel.has(it.title),
+							picked: picked === it.title,
 							onTick: () => setSel((s) => toggle(s, it)),
 							onOpen: () => open(it.title)
 						}) }, it.title))
@@ -177504,11 +178071,12 @@ function TidyView({ onLeave }) {
 		]
 	});
 }
-function TidyRow({ it, ticked, onTick, onOpen }) {
+function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
 	const can = tickable(it);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : ""),
+		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "") + (picked ? " is-picked" : ""),
 		"data-leftover": it.title,
+		"aria-current": picked ? "true" : void 0,
 		children: [
 			can ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "checkbox",
@@ -177638,7 +178206,7 @@ function focusAddBox(root) {
 		box?.focus();
 	}, 30);
 }
-function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords }) {
+function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront }) {
 	const all = useWaiting();
 	const list = given || all;
 	const rows = parts.needs ? list.needs : NO_ROWS;
@@ -177686,10 +178254,18 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 		setPick(hit);
 		const k = hit.group === "blocking" ? hit.key : hit.group === "ready" ? checkKey(hit.id) : "";
 		setFlash(k);
+		const f = requestAnimationFrame(() => document.querySelector(".todo-list .todo-row.is-selected, .todo-list .rv-row.selected")?.scrollIntoView({ block: "nearest" }));
 		const t = setTimeout(() => setFlash(null), 1600);
-		return () => clearTimeout(t);
+		return () => {
+			clearTimeout(t);
+			cancelAnimationFrame(f);
+		};
 	}, [target, nonce]);
 	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
+	const frontTitle = selRow ? selRow.title || "" : shown?.group === "ready" ? cards.find((c) => c.id === shown.id)?.session || "" : "";
+	(0, import_react.useEffect)(() => {
+		onFront?.(frontTitle);
+	}, [frontTitle, onFront]);
 	const empty = rows.length === 0 && cards.length === 0;
 	const at = selRow ? rows.indexOf(selRow) : -1;
 	const lead = selRow ? focusLead(at, rows.length) : null;
@@ -177842,9 +178418,17 @@ function useListTabs() {
 		}
 	];
 }
-function ListView({ view, leave }) {
-	if (view === "couldnt") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: leave });
-	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: leave });
+function ListView({ view, leave, target = "", nonce = 0 }) {
+	if (view === "couldnt") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, {
+		onLeave: leave,
+		target,
+		nonce
+	});
+	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, {
+		onLeave: leave,
+		target,
+		nonce
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
 		parts: { yours: true },
 		listTab: view === "history" ? "history" : "todo",
@@ -177964,7 +178548,8 @@ function useDeckSources(gone) {
 	};
 }
 var START_WINDOW_MS = 4e3;
-function Deck({ frame, start, nonce, scope, windowed }) {
+var PICK_SETTLE_MS = 1500;
+function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 	const [gone, setGone] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
 	const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
 	const cards = (0, import_react.useMemo)(() => {
@@ -177995,6 +178580,7 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 		if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
 		const hit = cardFor(cards, a.target);
 		if (hit) {
+			setLater((l) => l.includes(hit.key) ? l.filter((k) => k !== hit.key) : l);
 			setStartKey(hit.key);
 			startCard.current = {
 				key: hit.key,
@@ -178049,6 +178635,14 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 	]);
 	const top = deck[0] || null;
 	const topKey = top?.key || "";
+	const liveSig = deck.map((c) => c.title).join("\n");
+	(0, import_react.useEffect)(() => {
+		onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
+	}, [
+		liveSig,
+		top?.title,
+		onDeck
+	]);
 	(0, import_react.useEffect)(() => {
 		setSteering(false);
 		setSteerText("");
@@ -178202,7 +178796,7 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 			timer: 0
 		};
 		const word = label || a.label;
-		const name = card.title ? windowName(card.title) : "the team run";
+		const name = cardSubject(card, windowName);
 		const reviveWord = card.where?.revive || "Restart";
 		const line = op.op === "revive_send" || p.revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
@@ -178390,9 +178984,6 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })] })] }));
 }
 var WAITING_TAB = "waiting";
-function openTab(tab) {
-	return tab || WAITING_TAB;
-}
 function DecisionsView({ windowed = false }) {
 	const narrow = useUi((s) => s.narrow);
 	const [mode, setModeState] = (0, import_react.useState)(() => deckMode());
@@ -178407,37 +178998,130 @@ function DecisionsView({ windowed = false }) {
 	};
 	const deckStart = useUi((s) => s.deckStart);
 	const scope = useUi((s) => s.deckScope);
-	const focused = useUi((s) => s.focused);
-	const [req, setReq] = (0, import_react.useState)(() => ({
-		target: deckStart ? deckStart.target : useUi.getState().focused || "",
-		n: 0
-	}));
-	const seenFocus = (0, import_react.useRef)(focused);
-	(0, import_react.useEffect)(() => {
-		if (deckStart) setReq((r) => ({
-			target: deckStart.target,
-			n: r.n + 1
-		}));
-	}, [deckStart]);
-	(0, import_react.useEffect)(() => {
-		if (focused === seenFocus.current) return;
-		seenFocus.current = focused;
-		if (focused) setReq((r) => ({
-			target: focused,
-			n: r.n + 1
-		}));
-	}, [focused]);
-	const start = req.target;
-	const nonce = req.n;
-	const [tab, setTab] = (0, import_react.useState)(() => openTab(deckStart?.tab));
-	(0, import_react.useEffect)(() => {
-		if (deckStart) setTab(openTab(deckStart.tab));
-	}, [deckStart]);
 	const list = useScopedWaiting(scope);
 	const all = useWaiting();
+	const couldnt = useCouldntDo().data;
+	const leftovers = useLeftovers().data;
+	const doorAt = (d) => doorStart({
+		target: d.target,
+		tab: d.tab,
+		back: d.back
+	}, (t) => startIndex(all.items, t) >= 0);
+	const [req, setReq] = (0, import_react.useState)(() => deckStart ? {
+		...doorAt(deckStart),
+		n: 0
+	} : {
+		tab: WAITING_TAB,
+		target: useUi.getState().focused || "",
+		n: 0
+	});
+	const [tab, setTabState] = (0, import_react.useState)(req.tab);
+	const seenDoor = (0, import_react.useRef)(deckStart);
+	(0, import_react.useEffect)(() => {
+		if (!deckStart || deckStart === seenDoor.current) return;
+		seenDoor.current = deckStart;
+		const at = doorAt(deckStart);
+		setReq((r) => ({
+			...at,
+			n: r.n + 1
+		}));
+		setTabState(at.tab);
+	}, [deckStart]);
+	const start = req.target;
+	const nonce = req.n;
 	(0, import_react.useEffect)(() => {
 		if (scope && start && startIndex(list.items, start) < 0 && startIndex(all.items, start) >= 0) useUi.getState().setDeckScope(null);
 	}, [nonce]);
+	const [waitingFront, setWaitingFront] = (0, import_react.useState)("");
+	const [shownOn, setShownOn] = (0, import_react.useState)(null);
+	const front = tab === WAITING_TAB ? waitingFront : shownOn?.tab === tab ? shownOn.title : "";
+	const deckLive = (0, import_react.useRef)(null);
+	const picking = (0, import_react.useRef)(null);
+	const reportFront = (0, import_react.useCallback)((top) => {
+		const p = picking.current;
+		if (p && top !== p.title && Date.now() - p.at < PICK_SETTLE_MS) return;
+		picking.current = null;
+		setWaitingFront(top);
+	}, []);
+	const onDeck = (0, import_react.useCallback)((titles, top) => {
+		deckLive.current = titles;
+		reportFront(top);
+	}, [reportFront]);
+	const setTab = (t) => {
+		setTabState(t);
+		setShownOn(null);
+	};
+	(0, import_react.useEffect)(() => {
+		if (windowed || tab !== WAITING_TAB || !waitingFront) return;
+		const ui = useUi.getState();
+		if (ui.focused !== waitingFront) ui.setFocused(waitingFront);
+	}, [
+		windowed,
+		tab,
+		waitingFront
+	]);
+	const sources = (0, import_react.useRef)({
+		tab,
+		front,
+		waiting: [],
+		elsewhere: [],
+		couldnt: [],
+		leftovers: []
+	});
+	sources.current = {
+		tab,
+		front,
+		waiting: mode === "cards" && deckLive.current || list.items.map((i) => i.title),
+		elsewhere: scope ? all.items.map((i) => i.title).filter((t) => t && !list.items.some((i) => i.title === t)) : [],
+		couldnt: (couldnt?.items || []).filter((i) => i.state === "open" && i.session).map((i) => i.session),
+		leftovers: (leftovers?.items || []).map((i) => i.title)
+	};
+	(0, import_react.useEffect)(() => {
+		setDecisionsPicker((title) => {
+			const out = decisionsPick(title, sources.current);
+			if (out.kind === "open") return "open";
+			if (out.unscope) useUi.getState().setDeckScope(null);
+			setTabState(out.tab);
+			setShownOn(out.tab === WAITING_TAB ? null : {
+				tab: out.tab,
+				title: out.target
+			});
+			sources.current = {
+				...sources.current,
+				tab: out.tab,
+				front: out.target
+			};
+			if (out.tab === WAITING_TAB) {
+				picking.current = {
+					title: out.target,
+					at: Date.now()
+				};
+				setWaitingFront(out.target);
+			}
+			setReq((r) => ({
+				tab: out.tab,
+				target: out.target,
+				n: r.n + 1
+			}));
+			if (!windowed) useUi.getState().setFocused(title);
+			return "shown";
+		});
+		return () => setDecisionsPicker(null);
+	}, [windowed]);
+	const here = (0, import_react.useRef)({
+		tab,
+		front
+	});
+	here.current = {
+		tab,
+		front
+	};
+	(0, import_react.useEffect)(() => () => {
+		if (!windowed) useUi.getState().setDeckReturn({
+			tab: here.current.tab,
+			target: here.current.front
+		});
+	}, [windowed]);
 	const leave = windowed ? () => {} : () => setView("grid");
 	const listTabs = useListTabs();
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
@@ -178569,7 +179253,7 @@ function DecisionsView({ windowed = false }) {
 				title: "Decisions",
 				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
 					id: "dc-help",
-					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."
+					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " + DECISIONS_PICK_HELP
 				}),
 				meta: (meta || hint) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [meta, hint] }),
 				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -178589,7 +179273,9 @@ function DecisionsView({ windowed = false }) {
 	});
 	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
 		view: tab,
-		leave
+		leave,
+		target: shownOn?.tab === tab ? shownOn.title : "",
+		nonce
 	}));
 	if (mode === "list") return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
 		parts: {
@@ -178600,14 +179286,16 @@ function DecisionsView({ windowed = false }) {
 		target: start,
 		nonce,
 		leave,
-		emptyWords: scope ? "Nothing here needs you." : void 0
+		emptyWords: scope ? "Nothing here needs you." : void 0,
+		onFront: reportFront
 	}));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Deck, {
 		frame,
 		start,
 		nonce,
 		scope,
-		windowed
+		windowed,
+		onDeck
 	});
 }
 function ProgressStrip({ items, current }) {
@@ -178771,7 +179459,7 @@ function DecisionCardView(p) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-type-badge",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, { family }), FAMILY_WORDS[family]]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, { family }), typeWords(card, family)]
 					}),
 					waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dc-wait",
@@ -178779,10 +179467,10 @@ function DecisionCardView(p) {
 						children: waiting
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
-					liveState ? liveState.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+					liveState ? liveState.label.toLowerCase() !== typeWords(card, family).toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
 						state: liveState,
 						inst
-					}) : card.chip.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+					}) : card.chip.label.toLowerCase() !== typeWords(card, family).toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
 						label: card.chip.label,
 						tone: card.chip.tone
 					})
@@ -178802,7 +179490,7 @@ function DecisionCardView(p) {
 						title: card.title ? "Open " + windowName(card.title) : "",
 						onClick: p.onOpen,
 						disabled: !card.title || presence === "gone",
-						children: card.title ? windowName(card.title) : "Team run"
+						children: card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"
 					}),
 					(where?.repo || where?.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-where",
@@ -178834,7 +179522,7 @@ function DecisionCardView(p) {
 				className: "dc-want",
 				children: card.want
 			}),
-			card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
+			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: card.failure }) : card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
 				className: "dc-quote",
 				title: "The agent's own words",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: card.reason }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("cite", { children: ["— ", provider ? agentName(provider) : "the agent"] })]
@@ -182988,7 +183676,11 @@ function ViewApp({ view }) {
 			if (focus) ui.setFocused(focus);
 			if (raise) raiseThisWindow();
 		} : void 0,
-		todo: view === "todo" ? (target) => {
+		todo: view === "todo" ? (target, pick) => {
+			if (pick) {
+				if (target) pickInDecisions(target);
+				return;
+			}
 			const tab = tabForTarget(target);
 			const ui = useUi.getState();
 			useUi.setState({ deckStart: {

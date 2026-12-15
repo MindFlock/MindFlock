@@ -42,6 +42,7 @@ TOML shape::
     idle_pattern = "(Y)es/(N)o"
     working_patterns = ["(?i)esc to interrupt"]   # status line of a LIVE turn
     waiting_patterns = ["Apply this change\\?"]   # paused-for-the-human prompts
+    signed_out_patterns = ["Please run /login"]   # its "not signed in" screen
     dialog_layout = "aider"     # read its dialogs as one of the known CLIs'
     progress_pattern = "([\\d.,]+\\s*[kmKM]?)\\s*tokens"  # climbing turn counter
 """
@@ -55,7 +56,10 @@ import re
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from . import start_failures as _start_failures
+from .start_failures import StartFailurePattern
 
 # Keystroke names -> raw bytes sent to the PTY to dismiss a prompt.
 KEYSTROKES: Dict[str, bytes] = {
@@ -102,6 +106,10 @@ class ProviderConfig:
     #: (permission prompt / plan approval / clarifying question). Feeds
     #: :meth:`BaseProvider.waiting_prompt_patterns` -> the UI's 'clarify' state.
     waiting_patterns: Tuple[str, ...] = ()
+    #: Regexes for the CLI's own signed-out screen (a login menu, "run
+    #: /login"). Feeds :meth:`BaseProvider.signed_out_patterns`: an
+    #: unattended run parked on one is told as "logged out" with the fix.
+    signed_out_patterns: Tuple[str, ...] = ()
     #: Which known CLI's dialogs this one draws — a key of
     #: :data:`backend.providers.dialogs.LAYOUTS` ("aider", "opencode", "cline",
     #: "goose", "antigravity"). Set, :meth:`GenericProvider.parse_dialog` reads
@@ -121,6 +129,15 @@ class ProviderConfig:
     #: Regex with ONE capture group holding a climbing turn counter from the
     #: CLI's status line. Feeds :meth:`BaseProvider.progress_token_pattern`.
     progress_pattern: str = ""
+    #: How the CLI says it could not START (``[[classify.start_failures]]``):
+    #: :class:`backend.providers.start_failures.StartFailurePattern` each — a
+    #: regex naming ``errno`` (and ``path``), optionally the cause and whether
+    #: a retry can help. Empty = no start-failure detection.
+    start_failures: Tuple[Any, ...] = ()
+    #: Absolute paths the CLI reads before it starts (``[classify]
+    #: start_paths``): doctor and the launch hold stat the ones on a Windows
+    #: drive under WSL.
+    start_paths: Tuple[str, ...] = ()
     #: Template appended to the base command to resume ONE specific
     #: conversation by id (``{id}`` placeholder), e.g. codex ``"resume {id}"``,
     #: antigravity ``"--conversation {id}"``. Used with a per-window recorded
@@ -840,6 +857,50 @@ def validate_ready_pattern(value) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# Start failures the bundled CLIs print when they cannot read their own files
+# (backend.providers.start_failures). Each was SEEN, 2026-12-15, by running
+# the real CLI with HOME on a scratch drive that answers every lookup with
+# EIO (a FUSE mount inside a private user+mount namespace — no real file was
+# touched): the text below is what it left on its screen.
+# --------------------------------------------------------------------------- #
+#: codex-cli 0.164.0 exits 1 with
+#: "Error: exec-server protocol error: failed to read environment config
+#: `~/.codex/environments.toml`: I/O error (os error 5)".
+CODEX_START_FAILURES = (
+    StartFailurePattern(
+        name="config-read",
+        pattern=r"^Error: [^\n]*`(?P<path>/[^`\n]+)`: [^\n]*\(os error (?P<errno>\d+)\)",
+    ),
+)
+#: aider 0.86.2 prints its crash report ("# Uncaught OSError in pathlib.py
+#: …", then "OSError: [Errno 5] Input/output error: '~/.aider/oauth-keys.env'")
+#: and stays up on "Open a GitHub Issue …? (Y/n)".
+AIDER_START_FAILURES = (
+    StartFailurePattern(
+        name="config-read",
+        # It stays up on "Open a GitHub Issue …? (Y/n)": read on the live pane.
+        on="dialog",
+        pattern=(
+            r"(?s)^# Uncaught OSError in .{0,3000}?"
+            r"^OSError: \[Errno (?P<errno>\d+)\] [^\n]*?: '(?P<path>[^'\n]+)'"
+        ),
+    ),
+)
+#: opencode 1.17.15 (Bun) exits 1 with "EIO: i/o error, mkdir
+#: '~/.local/share/opencode'" and the error's fields (path, syscall, errno,
+#: code: "EIO") under it.
+OPENCODE_START_FAILURES = (
+    StartFailurePattern(
+        name="data-dir",
+        pattern=(
+            r"^(?P<errno>E[A-Z]+): [^,\n]+, \w+ '(?P<path>[^'\n]+)'\n"
+            r"(?:[^\n]*\n){0,8}?\s*code: \"(?P=errno)\""
+        ),
+    ),
+)
+
+
+# --------------------------------------------------------------------------- #
 # Bundled providers. Flags are conservative defaults; some are marked TODO
 # because the upstream CLIs change them — they are pure data and a user can
 # override any of them with a TOML file (no code change).
@@ -847,6 +908,7 @@ def validate_ready_pattern(value) -> str:
 BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="codex",
+        start_failures=CODEX_START_FAILURES,
         program_aliases=("codex",),
         # Verified against codex-cli 0.142.5: `--full-auto` is gone; the
         # skip-all-prompts flag (parity with Claude's --dangerously-skip-
@@ -1056,6 +1118,11 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
             # footer keeps "esc to cancel", so without this it read working.
             r"Allow access to .+\?",
         ),
+        # Signed out: the login-method menu (captured live, agy 1.1.10).
+        signed_out_patterns=(
+            "You are currently not signed in",
+            "Select login method:",
+        ),
         # Its dialogs as data: the ">" numbered permission / question menus.
         dialog_layout="antigravity",
         # Plan-based Google quota: each model group (Gemini / Claude+GPT)
@@ -1097,6 +1164,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="aider",
+        start_failures=AIDER_START_FAILURES,
         program_aliases=("aider",),
         skip_perms_flag="--yes-always",  # auto-confirm edits/commands
         # aider's chat-history restore is OPT-IN (--restore-chat-history default
@@ -1188,6 +1256,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="opencode",
+        start_failures=OPENCODE_START_FAILURES,
         # opencode2 is the v2 build's second name for the same binary (npm
         # @opencode/cli maps both; the v2 installer adds an opencode2 wrapper).
         program_aliases=("opencode", "opencode2"),
@@ -2510,9 +2579,18 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         idle_pattern=classify.get("idle_pattern", ""),
         working_patterns=tuple(classify.get("working_patterns", ()) or ()),
         waiting_patterns=tuple(classify.get("waiting_patterns", ()) or ()),
+        signed_out_patterns=tuple(
+            p
+            for p in (classify.get("signed_out_patterns", ()) or ())
+            if _valid_regex(str(p))
+        ),
         dialog_layout=validate_dialog_layout(classify.get("dialog_layout", "")),
         input_prompt=_valid_regex(classify.get("input_prompt", "")),
         progress_pattern=classify.get("progress_pattern", ""),
+        start_failures=_start_failures.parse_patterns(
+            classify.get("start_failures", ())
+        ),
+        start_paths=_start_failures.parse_paths(classify.get("start_paths", ())),
         resume_id_flag=launch.get("resume_id_flag", ""),
         session_id_flag=validate_session_id_flag(launch.get("session_id_flag", "")),
         session_glob=validate_session_glob(launch.get("session_glob", "")),

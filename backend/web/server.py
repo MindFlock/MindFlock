@@ -378,6 +378,7 @@ from backend.web.core.agent_sessions import (
     HELD_REFUSED,
     MOVING_REFUSED,
     PAUSED_REFUSED,
+    START_RETRY_REFUSED,
     WAITING_TURN_REFUSED,
     _ensure_agent_session,
     _ensure_shell_session,
@@ -948,6 +949,13 @@ async def lifespan(app: FastAPI):
     if _team_run_loop_enabled():
         _flight_driver.subscribe()
         _register_task(_flight_driver.run_loop())
+    # Unattended runs (core.unattended): a scheduled / automatic run that
+    # didn't succeed is told once, with why; the missed-run watchdog; the
+    # linked devices' own items. Off under pytest like the flight loop.
+    if _team_run_loop_enabled():
+        from backend.web.core import unattended as _unattended_loop
+
+        _register_task(_unattended_loop.run_loop())
     # PR watch: a note to a session between its turns when its PR changes
     # (core.pr_watch). Reads the published rows and the bus, polls nothing.
     # Off under pytest like the team-run loop.
@@ -2726,10 +2734,19 @@ def _instances_tick() -> None:
                 if _cfg.check_command:
                     _wt_setup.start_check(title, wt, _cfg.check_command)
                     d["check"] = _wt_setup.check_summary(wt)
-            # Before the emit: an agent the kernel just killed is queued to
-            # come back by itself (core.revive), and its Offline goes
-            # unannounced while it does.
-            _revive.observe(sys.modules[__name__], title, inst, d["activity"])
+            # Before the emit: an agent that could not START (a drive not
+            # answering, core.start_guard) is retried by itself, or handed to
+            # the person — its death is not core.revive's to judge.
+            from backend.web.core import start_guard as _start_guard
+
+            if not _start_guard.observe(
+                sys.modules[__name__], title, inst, d["activity"]
+            ):
+                # An agent the kernel just killed is queued to come back by
+                # itself (core.revive), and its Offline goes unannounced
+                # while it does.
+                _revive.observe(sys.modules[__name__], title, inst, d["activity"])
+            d["agent_start"] = _start_guard.row_state(title)
             d["auto_revive"] = _revive.auto_state(title)
             d["waiting_for_memory"] = _launch_gate.waiting(title)
             # …or is now held offline (core.held), or no longer is.
@@ -2769,6 +2786,11 @@ def _instances_tick() -> None:
     # Relaunch (at most) one agent the kernel killed, once memory allows — on
     # its own thread, so it never holds up this tick (core.revive.auto_tick).
     _revive.auto_tick(sys.modules[__name__])
+    # Retry (on their own threads) the agents that could not start, once the
+    # file they could not read answers again (core.start_guard).
+    from backend.web.core import start_guard as _start_guard
+
+    _start_guard.auto_tick(sys.modules[__name__])
     # Publish the freshly computed state so AppContext.sessions() (Addon API
     # v2) and GET /api/instances can serve it without recomputing it — all
     # but a row a landed reply republished after this tick read it.
@@ -12908,8 +12930,11 @@ app.include_router(_review_notes_routes.router)
 
 # The "Couldn't do" list (routes/couldnt_do; core.couldnt_do).
 from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
+from backend.web.routes import unattended as _unattended_routes  # noqa: E402
 
 app.include_router(_couldnt_do_routes.router)
+# --- Unattended runs that didn't succeed: routes/unattended.py ---------------
+app.include_router(_unattended_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
@@ -17673,7 +17698,10 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         # Moving between devices (core.input_hold): not final either — the
         # pane checks again, and attaches once the move is over.
         moving = err == MOVING_REFUSED
-        waiting = err == WAITING_TURN_REFUSED or memory or moving
+        # Couldn't start, and retrying by itself (core.start_guard): not
+        # final either — the pane checks again and attaches once it is up.
+        retrying = err == START_RETRY_REFUSED
+        waiting = err == WAITING_TURN_REFUSED or memory or moving or retrying
         frame = {"type": "error", "message": err}
         if memory:
             frame["waiting_for_memory"] = True
@@ -17689,7 +17717,11 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                 reason=(
                     "waiting for memory"
                     if memory
-                    else "being moved" if moving else "waiting its turn"
+                    else (
+                        "being moved"
+                        if moving
+                        else "trying again" if retrying else "waiting its turn"
+                    )
                 ),
             )
         else:

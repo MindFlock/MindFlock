@@ -17,15 +17,16 @@
  *   cap      Waiting for a free agent slot               an agent finishes
  *   queue    Queued — N ahead                            the ones ahead start
  *   restart  Queued                                      its turn after a restart
+ *   drive    Waiting for the drive                       the drive answers (≤1 min)
  *
  * An older server sends no `why`: it is read from the `reason` text (the
  * regexes `holdingLine` used to apply). Pure. */
 
 import { relTime } from "./format";
 
-export type WaitWhy = "memory" | "warming" | "cap" | "spacing" | "queue" | "restart";
+export type WaitWhy = "memory" | "warming" | "cap" | "spacing" | "queue" | "restart" | "drive";
 
-export const WAIT_WHYS: readonly WaitWhy[] = ["memory", "warming", "cap", "spacing", "queue", "restart"];
+export const WAIT_WHYS: readonly WaitWhy[] = ["memory", "warming", "cap", "spacing", "queue", "restart", "drive"];
 
 /** The value as a WaitWhy, or null for anything else. */
 export function asWaitWhy(v: unknown): WaitWhy | null {
@@ -39,6 +40,7 @@ export function whyFromReason(reason: string | null | undefined): WaitWhy {
   if (/automatic starts stop at/i.test(r)) return "cap";
   if (/automatic starts are \d+\s*s apart|the last agent started/i.test(r)) return "spacing";
   if (/before the restart/i.test(r)) return "restart";
+  if (/isn't answering/i.test(r)) return "drive";
   if (/still starting/i.test(r)) return "warming";
   return "memory";
 }
@@ -81,6 +83,8 @@ export function waitChip(why: WaitWhy, position = 1): string {
     }
     case "restart":
       return "Queued";
+    case "drive":
+      return "Waiting for the drive";
   }
 }
 
@@ -99,6 +103,8 @@ export function waitClears(why: WaitWhy): string {
       return "It starts by itself after the ones ahead of it";
     case "restart":
       return "It was waiting before MindFlock restarted and starts by itself when its turn comes";
+    case "drive":
+      return "A drive agents read at start isn't answering; it starts by itself once it does (a minute at most)";
   }
 }
 
@@ -188,6 +194,8 @@ export function holdHead(why: WaitWhy): string {
     case "queue":
     case "restart":
       return "New agents queued";
+    case "drive":
+      return "A drive isn't answering — new agents wait";
   }
 }
 
@@ -205,6 +213,8 @@ export function runWaitBadge(why: WaitWhy): { label: string; title: string } {
     case "queue":
     case "restart":
       return { label: "queued", title: "Queued tasks start in turn" };
+    case "drive":
+      return { label: "drive", title: "A drive agents read at start isn't answering — queued tasks start once it does" };
   }
 }
 
@@ -222,6 +232,8 @@ export function runWaitLine(why: WaitWhy): string {
     case "queue":
     case "restart":
       return "queued lines start in turn";
+    case "drive":
+      return "waiting for a drive that isn't answering — queued lines start once it does";
   }
 }
 
@@ -240,6 +252,8 @@ export function gaugeOkWords(why: WaitWhy): string {
     case "queue":
     case "restart":
       return "OK — new agents queued";
+    case "drive":
+      return "OK — a drive isn't answering, new agents wait";
   }
 }
 

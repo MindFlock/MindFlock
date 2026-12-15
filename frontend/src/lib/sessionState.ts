@@ -194,6 +194,9 @@ export interface SessionState {
   resumeAt?: number;
   /** The chip offers Restart (offline, local, not paused, folder present). */
   restartable: boolean;
+  /** What that Restart reads, when not "Restart": "Try again" on an agent
+   * that could not start. */
+  restartLabel?: string;
   /** Tooltip detail: the hook that failed, how long it has been idle. */
   hint?: string;
   /** Held offline after a crash (lib/heldOffline): its remedy is Start, and
@@ -451,9 +454,17 @@ export { haltedWhy };
 
 /** The tooltip of a halted route's chip: "Halted at CI checks — Failed: 2
  * of 14 checks red", then which route waits and where to act. */
-export function haltedHint(fl: { plan_name?: string; reason?: string; step?: { title?: string } | null }): string {
+export function haltedHint(fl: {
+  plan_name?: string;
+  reason?: string;
+  step?: { title?: string } | null;
+  failure?: { text?: string; fix?: string } | null;
+}): string {
   const at = String(fl.step?.title || "").trim();
-  const why = haltedWhy(at, fl.reason);
+  // A run that started by itself says why in plain words, and the fix
+  // (backend core/unattended — lib/unattended failureLine).
+  const f = fl.failure;
+  const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
   return (
     REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
     "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell"
@@ -503,6 +514,24 @@ export function startFailedHint(f: NonNullable<Instance["start_failed"]>): strin
   const prompt = String(f.prompt_preview || "").trim();
   if (prompt) hint += "\nIts prompt: " + prompt;
   return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
+}
+
+/** The tooltip of an agent that could not start: what happened, what it
+ * means, and what happens next. */
+export function agentStartHint(a: NonNullable<Instance["agent_start"]>): string {
+  const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
+  if (a.state === "gave_up") lines.push("Try again starts it again. Its task is kept until the agent starts.");
+  else lines.push("Its task is kept and goes to the agent once it starts.");
+  return lines.filter(Boolean).join("\n");
+}
+
+function agentStartState(inst: Pick<Partial<Instance>, "device">, a: NonNullable<Instance["agent_start"]>): SessionState {
+  // Out of the bell either way: retrying asks nothing of anyone, and a
+  // give-up raised its one needs-you To-do (the bell counts that). Its
+  // Restart reads "Try again" and follows the plain offline row's rule.
+  if (a.state === "gave_up")
+    return { state: "offline", label: STATE_WORDS.couldnt_start.label, tone: "broken", inBell: false, restartable: !inst.device, restartLabel: "Try again", hint: agentStartHint(a) };
+  return { state: "starting", label: STATE_WORDS.trying_again.label, tone: "muted", inBell: false, restartable: false, hint: agentStartHint(a) };
 }
 
 function startFailedState(f: NonNullable<Instance["start_failed"]>): SessionState {
@@ -754,6 +783,10 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   // An automatic start that waited and then failed: never a healthy
   // "Starting" or a plain "Offline" — it says what failed.
   if (inst.start_failed) return startFailedState(inst.start_failed);
+  // Its agent could not START (backend core/start_guard): never "Agent
+  // closed" or "Awaiting task" as if nothing was wrong, and never a Question
+  // over the error dialog it stays up on.
+  if (inst.agent_start) return agentStartState(inst, inst.agent_start);
   if (inst.pending || inst.status === "loading")
     return { state: "starting", label: STATE_LABEL.starting, tone: "muted", inBell: false, restartable: false, hint: "Provisioning workspace" };
   // Held offline after a crash (backend core/held.py): no agent, no memory,

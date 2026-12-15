@@ -2362,10 +2362,27 @@ def _normalize_flight(fid, raw) -> Optional[dict]:
     if edits is not None:
         # An EDITOR: a source's default stops on the board, never flown.
         out["edits_default"] = edits
+    if raw.get("auto"):
+        # Started by the ticket pipeline's own auto-start (nobody pressed
+        # anything): with ``by`` "intake", an unattended run (core.unattended).
+        # A person's Intake start never carries it.
+        out["auto"] = True
     if raw.get("free"):
         # A chain on the board, run in a folder with no session (n8n's
         # workflow: the run is an execution, the chain stays).
         out["free"] = True
+    failure = raw.get("failure")
+    if isinstance(failure, dict) and failure.get("text"):
+        # Why an unattended run didn't succeed (core.unattended.make_reason):
+        # kept on the route so its session row carries it everywhere.
+        out["failure"] = {
+            k: (
+                _float(failure.get(k))
+                if k == "at"
+                else _text(failure.get(k), 300 if k == "text" else 200)
+            )
+            for k in ("code", "text", "fix", "retry", "step", "at", "device", "source")
+        }
     last = raw.get("last_run")
     if isinstance(last, dict) and last.get("state") in FINAL:
         out["last_run"] = {
@@ -2775,8 +2792,12 @@ def take_off(
     note: str = "",
     sent: bool = False,
     intake: bool = False,
+    auto: bool = False,
 ) -> dict:
     """Create a ``running`` flight of ``plan`` bound to ``session``.
+
+    ``auto``: nobody pressed anything — the ticket pipeline's own auto-start
+    (core.unattended treats it as unattended; unknown is attended).
 
     ``note``: the history line of a start that does not begin at the first
     stop, in place of "started at <stop>" (a carry-on says where from).
@@ -2861,6 +2882,7 @@ def take_off(
             "by": by,
             "start_on": start_on if ready else "now",
             "ready_since": ts if ready else 0.0,
+            **({"auto": True} if auto else {}),
         },
     )
     if flight is None:
@@ -2939,6 +2961,7 @@ def arm_pending(
     by: str = "intake",
     replaced: Optional[list] = None,
     branch: str = "",
+    auto: bool = False,
 ) -> dict:
     """The intake hook: a ``running`` flight for ``title`` BEFORE its session
     exists (keyed like autopilot — an intake title is deterministic). The plan's
@@ -2959,6 +2982,7 @@ def arm_pending(
         replaced=replaced,
         branch=str(branch or ""),
         intake=True,
+        auto=bool(auto),
     )
 
 
@@ -3675,6 +3699,11 @@ def row_dto(
         "step": _row_step(f, step) if step else None,
         "join": join_dto(f),
         "branch": branch,
+        # Who started it (``user`` / ``schedule`` / ``hook`` / …) and, for a
+        # run that started by itself and didn't succeed, why — with the fix
+        # and what Retry does (core.unattended; docs/web-api.md).
+        "by": f.get("by") or "user",
+        "failure": _unattended_failure(f),
         **(
             # Checks a Verify stop left for the end (``ask`` "end"), while
             # the route still flies: the list, and its line.
@@ -3683,6 +3712,17 @@ def row_dto(
             else {}
         ),
     }
+
+
+def _unattended_failure(f: dict) -> Optional[dict]:
+    """The row's ``flight.failure`` (core.unattended.failure_of), None on
+    any error — a row build never fails on it."""
+    try:
+        from backend.web.core import unattended
+
+        return unattended.failure_of(f)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _row_step(f: dict, step: dict) -> dict:

@@ -51,6 +51,7 @@ const EXPECTED: ReadonlyArray<[string, NotifClass, Partial<NotifEnvelope>?]> = [
   ["session.message", I],
   ["flight.notified", I],
   ["template.run_failed", N],
+  ["run.unattended_failed", N],
   ["template.run_skipped", I],
   ["device.join_requested", N],
   ["device.joined", I],

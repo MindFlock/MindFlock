@@ -10,6 +10,7 @@
  * per browser (migratePresetsOnce), so the two lists that overlapped are one.
  */
 
+import type { RunHealth } from "./unattended";
 import { api } from "../api/client";
 import { presetKey, writeLocal } from "./prefs";
 import { LANE_CHOICES, LANE_LABEL } from "./autopilot";
@@ -120,6 +121,9 @@ export interface TemplateRunInfo {
   /** A one-off whose single slot is behind it on this device, and how it
    * went (`schedule_label` then reads "Ran once on …"; no `next_at`). */
   once_done?: "ran" | "skipped" | "failed";
+  /** How its last run went and any due time that passed with no run
+   * (backend core/unattended health; lib/unattended healthLines). */
+  health?: RunHealth;
 }
 
 export interface TemplateRunsStatus {

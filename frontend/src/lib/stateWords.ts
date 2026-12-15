@@ -13,6 +13,8 @@
  *   route paused before a step   paused          Paused          attention
  *   halted or failed             halted          Step failed     failed
  *   crashed or not running       offline         Agent closed    failed
+ *   couldn't start, gave up      couldnt_start   Couldn't start  failed
+ *   couldn't start, retrying     trying_again    Trying again    quiet
  *   working                      working         Working         working
  *   idle                         idle            Awaiting task   quiet
  *   finished, unreviewed         ready_to_check  Ready to check  quiet
@@ -24,6 +26,14 @@
  * Permission) and Awaiting task (was Idle) scored best in every group but
  * short of the clear-win bar; Your turn (was Your step) was within noise
  * (non-programmers and switchers preferred it, programmers did not).
+ *
+ * Couldn't start / Trying again: the agent CLI refused to start for a
+ * reason outside its task (backend core/start_guard: a file it reads first
+ * could not be read — the Windows drive not answering inside WSL). While the
+ * server retries by itself the chip says Trying again (quiet: nothing to
+ * do); once it gives up, Couldn't start, with Restart as its Try again. The
+ * full sentence ("Couldn't start: Windows drive not answering. Trying
+ * again…") is the chip's tooltip.
  *
  * Offline: the agent's process exited or crashed (the row's `activity`
  * "offline", or `held_offline`) — the chip says "Agent closed" and nothing more;
@@ -59,6 +69,8 @@ export type StateWordKey =
   | "paused"
   | "halted"
   | "offline"
+  | "couldnt_start"
+  | "trying_again"
   | "working"
   | "idle"
   | "ready_to_check";
@@ -78,6 +90,8 @@ export const STATE_WORDS: Readonly<Record<StateWordKey, StateWord>> = {
   paused: { label: "Paused", tone: "attention", needsYou: true },
   halted: { label: "Step failed", tone: "failed", needsYou: true },
   offline: { label: "Agent closed", tone: "failed", needsYou: false },
+  couldnt_start: { label: "Couldn't start", tone: "failed", needsYou: false },
+  trying_again: { label: "Trying again", tone: "quiet", needsYou: false },
   working: { label: "Working", tone: "working", needsYou: false },
   idle: { label: "Awaiting task", tone: "quiet", needsYou: false },
   ready_to_check: { label: "Ready to check", tone: "quiet", needsYou: false },
@@ -148,7 +162,11 @@ export function stateWordKey(ss: Pick<SessionState, "state" | "reason" | "end"> 
         return null;
     }
   }
-  if (ss.state === "offline") return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+  if (ss.state === "offline") {
+    if (ss.label === STATE_WORDS.couldnt_start.label) return "couldnt_start";
+    return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+  }
+  if (ss.state === "starting") return ss.label === STATE_WORDS.trying_again.label ? "trying_again" : null;
   if (ss.state === "working") return ss.label === STATE_WORDS.working.label ? "working" : null;
   if (ss.state === "idle") {
     if (ss.label === STATE_WORDS.ready_to_check.label) return "ready_to_check";
