@@ -172,6 +172,20 @@ describe("the base palette", () => {
     for (const v of REGION_VARS) expect(light, v).not.toContain(v + ":");
   });
 
+  it("the desktop window buttons wear the top bar's text colour", () => {
+    // #mf-winctl is injected on <body>, outside #topbar, so the region rebind
+    // doesn't reach it: on a bar with its own hue (Macaw's blue) the – □ ✕
+    // took the window's --muted and could not be seen.
+    const regions = src("styles/regions.css");
+    const m = regions.match(/body:has\(#topbar\) #mf-winctl \.mf-wbtn\s*\{([^}]*)\}/);
+    expect(m, "no rule colours the window buttons from the top bar").toBeTruthy();
+    expect(m![1]).toContain("color: var(--topbar-text)");
+    // Only where a top bar exists: a torn-off window has none.
+    expect(regions).not.toMatch(/^body #mf-winctl \.mf-wbtn\s*\{/m);
+    // Close keeps its red hover.
+    expect(regions).toMatch(/#mf-winctl \.mf-wbtn\.mf-close:hover\s*\{[^}]*#e5484d/);
+  });
+
   it("each region rebinds the generic surface tokens on itself", () => {
     // That's what makes every control inside a region follow its hue with no
     // per-component CSS.
