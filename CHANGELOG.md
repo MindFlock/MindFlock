@@ -23,6 +23,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
 
+### Changed
+
+- **Decisions opens on one card at a time again, for everyone.** v0.19.0
+  made List the default; the deck is back as the way in, with its stacked
+  cards, progress strip and keys. Only a press on the head's toggle is
+  remembered now: the mode v0.19.0 stored could not tell its own default from
+  a choice, so it is forgotten once and everyone starts on the deck. A one-time
+  note under the toggle says where List went.
+- **Decisions' head is one aligned row.** Title and ? on the left; the mode
+  (Needs you only), + Add and ⋯ on the right, all the same height, with the
+  page's normal top padding. On a narrow window the right-hand group moves
+  under the title as one; the deck's key legend hides under 800px.
+- **Every button in Decisions is the design system's.** Left over's Open and
+  Select all safe were raw browser buttons; Couldn't do's Mark done and
+  Remove from the list too; the Ready to check card drew its own. They are
+  standard buttons now (Remove from the list is the destructive red), the
+  chips are standard chips, and Ready to check's detail lost its dialog-style
+  frame and capital-letter labels. A test renders every tab and fails on a
+  raw button.
+
+### Fixed
+
+- **Left over:** "Close finished sessions" with nothing ticked had a dashed
+  outline; it is the standard disabled button, with a tooltip saying to tick
+  the sessions to close. "Needs a look" is a warning chip beside the row's
+  other chips, and a row that can never be closed from here has no checkbox.
+- **Decisions' + Add** sat against the window's top edge and could be cut
+  off.
+- **Empty Decisions tabs** said "nothing" twice (once per pane) or showed
+  "Couldn't do 0" beside "Pick something on the left"; each now says in one
+  line what would appear there.
+- **Done on a route's card in the deck** after a Skip went to the stop
+  before (the server answered "does not need you now") while the card showed
+  the next one.
+
 ## [0.19.0] - 2026-12-15
 
 ### Added

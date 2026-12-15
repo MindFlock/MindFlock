@@ -115,9 +115,9 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
         ) : q.error ? (
           <p className="tidy-empty muted">Couldn’t load the list: {errMsg(q.error)}</p>
         ) : !items.length ? (
-          <p className="tidy-empty muted" id="tidy-empty">
-            Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that
-            can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops.
+          <p className="tidy-empty todo-empty-line muted" id="tidy-empty">
+            Nothing left over. Finished agent sessions that can’t close by themselves (unmerged commits, uncommitted
+            changes, a job still running) show up here.
           </p>
         ) : (
           groups.map((g) => (

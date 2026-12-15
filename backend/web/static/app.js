@@ -176549,6 +176549,15 @@ function CouldntDoView({ onLeave }) {
 	}, [items, pick]);
 	const summary = reasonSummary(q.data?.counts);
 	const fixable = fixableNote(q.data?.counts);
+	if (q.data && !q.error && !items.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "todo-body cd-body is-empty",
+		id: "couldnt-do-view",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "todo-empty-line muted",
+			id: "couldnt-do-empty",
+			children: "Nothing here. Tasks an agent couldn’t finish land here — from a session’s menu (Couldn’t do this…) or a worker’s failed report."
+		})
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "todo-body cd-body",
 		id: "couldnt-do-view",
@@ -176858,9 +176867,9 @@ function TidyView({ onLeave }) {
 					className: "tidy-empty muted",
 					children: ["Couldn’t load the list: ", errMsg(q.error)]
 				}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-empty muted",
+					className: "tidy-empty todo-empty-line muted",
 					id: "tidy-empty",
-					children: "Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops."
+					children: "Nothing left over. Finished agent sessions that can’t close by themselves (unmerged commits, uncommitted changes, a job still running) show up here."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "tidy-group" + (g.gone ? " is-gone" : ""),
 					"aria-label": groupLabel(g),
@@ -177115,6 +177124,15 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 	const empty = rows.length === 0 && cards.length === 0;
 	const at = selRow ? rows.indexOf(selRow) : -1;
 	const lead = selRow ? focusLead(at, rows.length) : null;
+	if (parts.needs && !parts.yours && empty) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "todo-body is-empty",
+		"data-layout": "list",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "todo-empty-line muted",
+			id: "todo-list-empty",
+			children: emptyWords || "Nothing needs you right now. When an agent stops for you or finishes work to check, it shows up here."
+		})
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "todo-body",
 		"data-layout": "list",
@@ -177164,11 +177182,6 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 						})
 					})]
 				}),
-				parts.needs && !parts.yours && empty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "todo-detail-empty muted",
-					id: "todo-list-empty",
-					children: emptyWords || "Nothing needs you and nothing is waiting to be checked."
-				}),
 				parts.yours && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 					className: "todo-group todo-yours",
 					id: "todo-group-yours",
@@ -177208,7 +177221,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 				}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "todo-detail-empty muted",
 					id: "todo-detail-empty",
-					children: empty && !hist && parts.needs ? "Nothing is blocked on you and nothing is waiting to be checked." : hist ? "Pick a past item to see it here." : "Pick something on the left to see it here."
+					children: hist ? null : "Pick something on the left to see it here."
 				}),
 				parts.yours && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "todo-ext-detail",

@@ -20317,9 +20317,12 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   padding-right: 2px;
 }
 
+/* Loading / couldn't load / nothing left over: the board's one-line look
+   (.todo-empty-line, TodoDialog.css). */
 .tidy-empty {
   margin: 8px 0;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
+  line-height: 1.45;
   max-width: 70ch;
 }
 
@@ -54222,6 +54225,18 @@ input.path-miss {
   overflow-y: auto;
   border-left: 1px solid var(--border);
   padding: 2px 4px 2px 16px;
+}
+
+/* A tab with nothing in it: one plain line, one column, where the list
+   would start (Needs you in List, Couldn't do, Left over). */
+.todo-body.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.todo-empty-line {
+  margin: 8px 0;
+  max-width: 70ch;
+  font-size: var(--fs-md);
+  line-height: 1.45;
 }
 
 .todo-detail-empty {

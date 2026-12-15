@@ -52,6 +52,17 @@ export function CouldntDoView({ onLeave }: { onLeave(): void }) {
   const summary = reasonSummary(q.data?.counts);
   const fixable = fixableNote(q.data?.counts);
 
+  // Nothing here: ONE line, one column (no "0" head, no "pick something"
+  // beside an empty list).
+  if (q.data && !q.error && !items.length)
+    return (
+      <div className="todo-body cd-body is-empty" id="couldnt-do-view">
+        <p className="todo-empty-line muted" id="couldnt-do-empty">
+          Nothing here. Tasks an agent couldn’t finish land here — from a session’s menu (Couldn’t do this…) or a worker’s failed report.
+        </p>
+      </div>
+    );
+
   return (
     <div className="todo-body cd-body" id="couldnt-do-view">
       <div className="todo-list" aria-label="Couldn’t do">

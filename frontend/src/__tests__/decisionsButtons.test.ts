@@ -340,3 +340,23 @@ describe("Couldn't do: chips and actions", () => {
     expect(sheet.slice(sheet.indexOf(".cd-summary {"), sheet.indexOf("}", sheet.indexOf(".cd-summary {")))).not.toContain("font-weight: 600");
   });
 });
+
+describe("empty tabs: one plain line, one column", () => {
+  it("List, Couldn't do and Left over each say what would appear there, once", () => {
+    storage.set("mf_decisions_mode_pick", "list");
+    const list = render(undefined, false);
+    expect(list).toContain('class="todo-body is-empty"');
+    expect(list).toContain("Nothing needs you right now. When an agent stops for you or finishes work to check, it shows up here.");
+    expect(list).not.toContain("todo-detail-pane");
+    const cd = render("couldnt", false);
+    expect(cd).toContain('class="todo-body cd-body is-empty"');
+    expect(cd).toContain("Nothing here. Tasks an agent couldn’t finish land here");
+    expect(cd).not.toContain("Pick something on the left");
+    expect(cd).not.toContain('class="todo-count"');
+    const left = render("leftovers", false);
+    expect(left).toContain('id="tidy-empty"');
+    expect(left).not.toContain("tidy-foot");
+    // History: the list says it is empty; the pane points at nothing.
+    expect(render("history", false)).not.toContain("Pick something on the left");
+  });
+});

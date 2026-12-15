@@ -40,9 +40,12 @@
   padding-right: 2px;
 }
 
+/* Loading / couldn't load / nothing left over: the board's one-line look
+   (.todo-empty-line, TodoDialog.css). */
 .tidy-empty {
   margin: 8px 0;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
+  line-height: 1.45;
   max-width: 70ch;
 }
 
