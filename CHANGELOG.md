@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Its task used to go in only with the first launch, and every relaunch
   resumed without it. The first prompt is now kept until the agent has
   really started, and any relaunch before that hands it over again.
+- **A review stop that ran its rounds is no longer recorded as "skipped by
+  you".** A clean round after the agent answered earlier findings now ends
+  the stop done with all of them in its receipt ("1 finding, answered ·
+  round 2: no findings"), so a later proof-of-review stop sees that the
+  review ran. A skip never overwrites a stop that is already done (409
+  `already_done`), and an MCP `control_flight` skip with no step names the
+  group member still at work, not the one that passed. A skip that does cut a
+  review short says what ran ("skipped by you after round 1: 1 finding,
+  answered · round 2 not finished"), and a skip an agent asks for says
+  'skipped by the agent "<title>"' (#542).
 
 ## [0.20.0] - 2026-12-15
 

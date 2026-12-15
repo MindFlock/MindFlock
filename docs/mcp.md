@@ -1700,6 +1700,10 @@ asks at the end has checks waiting for the person.
   Confirm verified, on one parked because its check couldn't finish it checks
   again, and it never passes a Verify stop's open steps. `retry` also runs a
   Verify stop parked blocked or on memory again.
+  At a parallel group, a `skip` with no `step` names a member that failed,
+  waits on the person or is still at work, never one already done; a done
+  stop answers 409 `already_done`. `skip` sends `{"by": "agent:<you>"}`, so
+  its note reads `skipped by the agent "<you>"`, not "skipped by you".
 - `jump` → `POST /api/flights/{id}/jump {step}`, which needs `step`.
 - `run` → `POST /api/flights/{id}/run`: a **ready** route (built on its
   session, waiting for ▶ Run or the session's next prompt — round 19) takes
