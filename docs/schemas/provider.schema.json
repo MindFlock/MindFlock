@@ -76,6 +76,11 @@
           "default": "",
           "description": "Fills `ProviderConfig.idle_pattern`."
         },
+        "input_prompt": {
+          "type": "string",
+          "default": "",
+          "description": "Regex the line right under the CLI's input-box rule (a `───` or `╌╌╌` line) starts with: its input prompt (`> `). Set, the box is read as data (`GenericProvider.input_draft`): text after the prompt that is not drawn dim is something a person typed and did not send (a dim placeholder is not). Moving a session between devices needs that answer to move it by itself; empty = the box can't be read, so the CLI is moved only by hand, after the person says move anyway (docs/placement.md). Verified against the real CLI's screen only. Fills `ProviderConfig.input_prompt`."
+        },
         "progress_pattern": {
           "type": "string",
           "default": "",
