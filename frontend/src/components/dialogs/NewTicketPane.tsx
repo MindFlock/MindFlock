@@ -215,7 +215,7 @@ export function NewTicketPane() {
         <div className="modal-actions">
           <button
             type="button"
-            className="linklike"
+            className="btn btn-ghost"
             onClick={() => {
               setFiled(null);
               setBrief("");
@@ -227,10 +227,10 @@ export function NewTicketPane() {
           >
             File another
           </button>
-          <button type="button" onClick={() => openDialogFor("intake", "tickets")}>
+          <button className="btn btn-secondary" type="button" onClick={() => openDialogFor("intake", "tickets")}>
             Open Incoming work
           </button>
-          <button type="button" onClick={closeDialog}>
+          <button className="btn btn-primary" type="button" onClick={closeDialog}>
             Done
           </button>
         </div>
@@ -247,7 +247,7 @@ export function NewTicketPane() {
           Connect one under Incoming work → Tickets and this tab will use it.
         </p>
         <div className="modal-actions">
-          <button type="button" onClick={() => openDialogFor("intake", "tickets")}>
+          <button className="btn btn-primary" type="button" onClick={() => openDialogFor("intake", "tickets")}>
             Open Incoming work
           </button>
         </div>
@@ -358,10 +358,10 @@ export function NewTicketPane() {
       )}
 
       <div className="modal-actions">
-        <button type="button" className="linklike" onClick={closeDialog}>
+        <button type="button" className="btn btn-secondary" onClick={closeDialog}>
           Cancel
         </button>
-        <button type="button" disabled={!ready} onClick={file}>
+        <button className="btn btn-primary" type="button" disabled={!ready} onClick={file}>
           {filing
             ? slow && !draft
               ? "Still writing…"

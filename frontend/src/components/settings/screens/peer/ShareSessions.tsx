@@ -192,7 +192,7 @@ export function ShareSessionsDialog(props: {
         )}
         {err && <p className="error">{err}</p>}
         <div className="modal-actions">
-          <button type="button" id="peer-sessions-cancel" onClick={onClose}>
+          <button className="btn btn-secondary" type="button" id="peer-sessions-cancel" onClick={onClose}>
             Close
           </button>
           <button
@@ -214,7 +214,7 @@ export function ShareSessionsDialog(props: {
                   <span className="peer-grow">{mineLine(m)}</span>
                   <button
                     type="button"
-                    className="test-btn peer-danger"
+                    className="btn btn-ghost btn-sm btn-broken"
                     disabled={!!busy}
                     data-withdraw={m.title}
                     onClick={() => void withdraw(m.title)}

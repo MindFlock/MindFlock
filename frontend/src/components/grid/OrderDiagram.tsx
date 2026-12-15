@@ -101,7 +101,7 @@ export function OrderDiagram({
                       <div className="od-actions">
                         <button
                           type="button"
-                          className="th-btn"
+                          className="btn btn-primary btn-sm th-btn"
                           disabled={!!busy}
                           title="Hand it its task now, whatever it is waiting on"
                           onClick={() => void startNow(c.title)}

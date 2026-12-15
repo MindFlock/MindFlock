@@ -281,7 +281,7 @@ export function GuestLinks() {
           </span>
           <button
             type="button"
-            className="test-btn peer-danger"
+            className="btn btn-danger"
             id="peer-guests-kill-btn"
             disabled={busy}
             title="Revoke every guest link and close the public address — open guest terminals close at once"
@@ -357,7 +357,7 @@ export function GuestLinks() {
               </ul>
             )}
             <div className="modal-actions">
-              <button type="button" id="peer-guests-cancel" onClick={cancelPick}>
+              <button className="btn btn-secondary" type="button" id="peer-guests-cancel" onClick={cancelPick}>
                 Cancel
               </button>
               <button
@@ -453,7 +453,7 @@ export function GuestLinks() {
               </button>{" "}
               <button
                 type="button"
-                className="test-btn peer-danger"
+                className="btn btn-ghost btn-sm btn-broken"
                 disabled={busy || confirmRevoke === l.id}
                 onClick={() => setConfirmRevoke(l.id)}
               >

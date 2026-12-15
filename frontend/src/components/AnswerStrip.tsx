@@ -293,7 +293,7 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
                 type="button"
                 className={
                   "fa-opt" +
-                  (d.options.indexOf(o) === prim ? " primary" : "") +
+                  (d.options.indexOf(o) === prim ? " is-default" : "") +
                   (state.picked === o.key ? " picked" : "")
                 }
                 data-key={o.key}
@@ -314,7 +314,7 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
           {onOpen && (
             <button
               type="button"
-              className="fa-open ghost"
+              className="fa-open"
               title="Open the prompt"
               aria-label="Open the prompt"
               onClick={() => onOpen()}
@@ -360,12 +360,12 @@ export function AskedInWordsView({
       </div>
       <div className="fa-box">
         <div className="fa-btns">
-          <button type="button" className="fa-opt fa-reply primary" title="Answer it — type or say the reply" onClick={() => onReply()}>
+          <button type="button" className="fa-opt fa-reply is-default" title="Answer it — type or say the reply" onClick={() => onReply()}>
             Reply
           </button>
           {variant === "thread" && <span className="fa-sp" />}
           {onOpen && (
-            <button type="button" className="fa-open ghost" title="Open the prompt" aria-label="Open the prompt" onClick={() => onOpen()}>
+            <button type="button" className="fa-open" title="Open the prompt" aria-label="Open the prompt" onClick={() => onOpen()}>
               {variant === "thread" ? "Open ↗" : "↗"}
             </button>
           )}

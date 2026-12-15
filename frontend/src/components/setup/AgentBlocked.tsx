@@ -166,6 +166,7 @@ function Banner({ block, title }: { block: AgentBlock; title: string }) {
       <span>{blockedSentence(block)}</span>
       {block.why === "missing" ? (
         <button
+          className="btn btn-primary btn-sm"
           type="button"
           onClick={(e) => {
             e.stopPropagation();
@@ -176,6 +177,7 @@ function Banner({ block, title }: { block: AgentBlock; title: string }) {
         </button>
       ) : block.exited ? (
         <button
+          className="btn btn-primary btn-sm"
           type="button"
           onClick={(e) => {
             e.stopPropagation();

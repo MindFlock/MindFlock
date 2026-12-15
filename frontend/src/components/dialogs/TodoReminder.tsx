@@ -127,11 +127,11 @@ export function TodoReminder() {
               <div className="tr-text">{t.text}</div>
               <div className="tr-when muted">Due {formatDue(t.due)}</div>
               <div className="tr-acts">
-                <button type="button" className="btn-primary" disabled={busy} onClick={() => void act(t.id, "done")}>
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act(t.id, "done")}>
                   Done
                 </button>
                 {choices.map((c) => (
-                  <button key={c.label} type="button" disabled={busy} title={"Remind me again " + (c.label === "Tomorrow 9 AM" ? c.label.toLowerCase() : "in " + c.label)} onClick={() => void act(t.id, "snooze", { until: c.until })}>
+                  <button className="btn btn-secondary btn-sm" key={c.label} type="button" disabled={busy} title={"Remind me again " + (c.label === "Tomorrow 9 AM" ? c.label.toLowerCase() : "in " + c.label)} onClick={() => void act(t.id, "snooze", { until: c.until })}>
                     {c.label}
                   </button>
                 ))}
@@ -153,11 +153,11 @@ export function TodoReminder() {
                     }}
                   />
                 ) : (
-                  <button type="button" disabled={busy} onClick={() => setPicking(t.id)}>
+                  <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => setPicking(t.id)}>
                     Pick a time…
                   </button>
                 )}
-                <button type="button" className="tr-dismiss" disabled={busy} title="Stop reminding me (the todo stays on the list)" onClick={() => void act(t.id, "dismiss")}>
+                <button type="button" className="btn btn-ghost btn-sm tr-dismiss" disabled={busy} title="Stop reminding me (the todo stays on the list)" onClick={() => void act(t.id, "dismiss")}>
                   Dismiss
                 </button>
               </div>
@@ -167,7 +167,7 @@ export function TodoReminder() {
         <div className="tr-foot">
           <button
             type="button"
-            className="tr-open"
+            className="btn btn-ghost tr-open"
             onClick={() => {
               setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
               openTodo();
@@ -175,7 +175,7 @@ export function TodoReminder() {
           >
             Open your list
           </button>
-          <button type="button" onClick={() => setHiddenUntil(Date.now() + CLOSE_HIDE_MS)}>
+          <button className="btn btn-secondary" type="button" onClick={() => setHiddenUntil(Date.now() + CLOSE_HIDE_MS)}>
             Later
           </button>
         </div>

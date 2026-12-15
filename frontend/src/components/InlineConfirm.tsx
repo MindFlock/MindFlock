@@ -14,7 +14,11 @@ import type React from "react";
  * in every host, and it can show the consequence next to the thing it is
  * about instead of in a box the OS draws over everything.
  *
- * Focus lands on Cancel: the safe answer is the one Enter gives. */
+ * Focus lands on Cancel: the safe answer is the one Enter gives. Cancel sits
+ * left of the go-ahead, which is at the far right (every footer's order). The
+ * go-ahead is the filled red by default: most of these guard something that
+ * can't be undone; `kind="primary"` for one that only asks before a harmless
+ * step (Make reachable, Add, Join). */
 export function InlineConfirm(props: {
   /** One line: what is about to happen. */
   title: string;
@@ -25,6 +29,8 @@ export function InlineConfirm(props: {
   /** The safe answer's label. Default "Cancel"; Verify says "Keep it". */
   cancelLabel?: string;
   busy?: boolean;
+  /** The go-ahead's tier: "danger" (default) or "primary". */
+  kind?: "danger" | "primary";
   onConfirm(): void;
   onCancel(): void;
   id?: string;
@@ -37,20 +43,20 @@ export function InlineConfirm(props: {
       <div className="set-confirm-actions">
         <button
           type="button"
-          className="test-btn set-confirm-yes"
-          disabled={props.busy}
-          onClick={props.onConfirm}
-        >
-          {props.confirmLabel}
-        </button>
-        <button
-          type="button"
-          className="test-btn"
+          className="btn btn-secondary btn-sm"
           autoFocus
           disabled={props.busy}
           onClick={props.onCancel}
         >
           {props.cancelLabel ?? "Cancel"}
+        </button>
+        <button
+          type="button"
+          className={props.kind === "primary" ? "btn btn-primary btn-sm set-confirm-yes" : "btn btn-danger btn-sm set-confirm-yes"}
+          disabled={props.busy}
+          onClick={props.onConfirm}
+        >
+          {props.confirmLabel}
         </button>
       </div>
     </div>

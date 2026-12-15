@@ -333,7 +333,7 @@ export function PathField({
       <button
         type="button"
         ref={btnRef}
-        className="path-field-browse"
+        className="btn btn-secondary path-field-browse"
         id={input.id ? input.id + "-browse" : undefined}
         title="Pick a folder in a window you can move"
         onClick={(e) => {

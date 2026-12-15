@@ -214,7 +214,7 @@ export function PeerLinkCard(props: {
         </div>
       </div>
       <div className="peer-row">
-        <button type="button" className="test-btn peer-danger" disabled={!!busy} onClick={() => setConfirm("unlink")}>
+        <button type="button" className="btn btn-ghost btn-broken" disabled={!!busy} onClick={() => setConfirm("unlink")}>
           Remove connection…
         </button>
       </div>

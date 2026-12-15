@@ -149,6 +149,7 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
             title={FAR_TURN_ON_TITLE}
             body={FAR_TURN_ON_BODY}
             confirmLabel={busy ? "Turning it on…" : "Turn it on and make a code"}
+            kind="primary"
             busy={busy}
             onConfirm={() => void make(true)}
             onCancel={() => setAsk(false)}

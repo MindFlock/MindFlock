@@ -42,14 +42,8 @@
   gap: 6px;
   align-items: center;
 }
-#todo-reminder .tr-acts button {
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
 #todo-reminder .tr-dismiss {
   margin-left: auto;
-  color: var(--muted);
 }
 #todo-reminder .tr-pick {
   font-size: 12px;
@@ -61,6 +55,4 @@
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-#todo-reminder .tr-foot button {
-  font-size: 12px;
-}
+

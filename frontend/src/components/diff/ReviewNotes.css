@@ -256,38 +256,13 @@
   flex-wrap: wrap;
 }
 
-.rn-actions button,
-.rn-toolbar button {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-}
-
-.rn-actions button:hover,
-.rn-toolbar button:hover {
-  border-color: var(--accent);
-}
-
-.rn-actions .rn-primary,
-.rn-toolbar .rn-send {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-
 .rn-toolbar {
   display: inline-flex;
   gap: 4px;
   flex: none;
 }
 
-.rn-toolbar .rn-toggle.active {
+.rn-toolbar .btn.rn-toggle.active {
   border-color: var(--accent);
   color: var(--accent);
 }

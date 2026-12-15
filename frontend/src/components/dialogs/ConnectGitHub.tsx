@@ -431,7 +431,7 @@ export function ConnectGitHub({
           <span className="gh-step-row">
             <button
               type="button"
-              className="gh-token-save"
+              className="btn btn-primary gh-token-save"
               disabled={!!busy || !token.trim()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -471,7 +471,7 @@ export function ConnectGitHub({
             {onDone && (
               <button
                 type="button"
-                className="setup-primary"
+                className="btn btn-primary"
                 id="gh-done"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -532,6 +532,7 @@ export function ConnectGitHub({
             ) : (
               <div className="setup-actions">
                 <button
+                  className="btn btn-primary"
                   type="button"
                   id="gh-device-start"
                   disabled={!!busy}
@@ -619,6 +620,7 @@ export function ConnectGitHub({
               onClick={(e) => e.stopPropagation()}
             />
             <button
+              className="btn btn-primary"
               type="button"
               id="gh-ident-save"
               disabled={!!busy || !name.trim() || !email.trim()}
@@ -646,6 +648,7 @@ export function ConnectGitHub({
       {st.connected && (
         <div className="setup-acct-row gh-test-row">
           <button
+            className="btn btn-secondary"
             type="button"
             id="gh-connection-test"
             disabled={!!busy}
@@ -672,6 +675,7 @@ export function ConnectGitHub({
       {/* No token needed: it asks your repository's remote with git itself. */}
       <div className="setup-acct-row gh-push-row">
         <button
+          className="btn btn-secondary"
           type="button"
           id="gh-push-check"
           disabled={!!busy}
@@ -719,6 +723,7 @@ export function ConnectGitHub({
         )}
         {push?.ok === false && push.id === "https_auth" && st.connected && (
           <button
+            className="btn btn-primary"
             type="button"
             id="gh-git-credential"
             disabled={!!busy}

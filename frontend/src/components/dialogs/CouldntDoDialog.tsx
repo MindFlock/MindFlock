@@ -156,10 +156,10 @@ function CouldntDoForm({ title }: { title: string }) {
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" onClick={close}>
+          <button className="btn btn-secondary" type="button" onClick={close}>
             Cancel
           </button>
-          <button type="submit" disabled={busy || !task.trim()}>
+          <button className="btn btn-primary" type="submit" disabled={busy || !task.trim()}>
             {busy ? "Saving…" : "Add to the list"}
           </button>
         </div>

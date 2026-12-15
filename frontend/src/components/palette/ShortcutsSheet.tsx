@@ -241,7 +241,7 @@ export function ShortcutsSheet() {
         <div className="shortcuts-head">
           <span>Keyboard shortcuts</span>
           <button
-            className={"shortcuts-edit linklike" + (editing ? " on" : "")}
+            className={"shortcuts-edit btn btn-sm " + (editing ? "btn-primary on" : "btn-secondary")}
             type="button"
             aria-pressed={editing}
             title="Click a shortcut, then press the new keys to replace it"
@@ -254,7 +254,7 @@ export function ShortcutsSheet() {
           </button>
           {anyCustom && editing && (
             <button
-              className="shortcuts-restore"
+              className="btn btn-ghost btn-sm shortcuts-restore"
               type="button"
               title="Forget every custom binding and go back to the defaults"
               onClick={() => {
@@ -272,7 +272,7 @@ export function ShortcutsSheet() {
             </button>
           )}
           <button
-            className="shortcuts-tour linklike"
+            className="btn btn-ghost btn-sm shortcuts-tour"
             type="button"
             title="Replay the welcome tour"
             onClick={() => {

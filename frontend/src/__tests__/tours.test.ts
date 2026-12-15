@@ -367,7 +367,7 @@ describe("the coach mark", () => {
 
 describe("every exit marks the tour seen", () => {
   it("Skip, Esc and Done all call onClose; the host's onClose is closeCoachTour", () => {
-    expect(COACH_SRC).toMatch(/className=\{c\("skip"\)\} onClick=\{onClose\}/);
+    expect(COACH_SRC).toMatch(/className=\{"btn btn-ghost btn-sm " \+ c\("skip"\)\} onClick=\{onClose\}/);
     expect(COACH_SRC).toMatch(/e\.key === "Escape"[\s\S]{0,80}onClose\(\)/);
     expect(COACH_SRC).toContain("last ? onClose() : go(i + 1)");
     expect(COACH_SRC).toContain("onClose={closeCoachTour}");

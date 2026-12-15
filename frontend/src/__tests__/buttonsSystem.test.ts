@@ -1,0 +1,351 @@
+/**
+ * Every button in the app is the design system's (styles/system.css; see
+ * components/ui/Button.tsx): `btn` plus a tier (`btn-primary`, `btn-secondary`,
+ * `btn-ghost`, `btn-danger`; `btn-ghost btn-broken` for a small destructive
+ * action), or a control that is not a push button at all — an icon, a tab, a
+ * chip, a whole row, a menu item, a link in a sentence — named in ALLOWED
+ * below with the reason. The owner pointed at bare, unstyled buttons three
+ * times (Decisions' Left over, the help menu's dialogs), so this is a rule now,
+ * not a fix per screenshot.
+ *
+ * A source scan, because rendering every surface is impractical: every
+ * `<button` tag in components/, popout/ and extensions/ is read to its closing
+ * `>` (multi-line tags included, braces and strings skipped) and its className
+ * judged. It fails on a bare `<button type="button" onClick=…>` anywhere, and on
+ * a home-made tier (`primary`, `danger`, `ghost`, `x-primary`, `x-danger`) — the
+ * classes that imitated the system's tiers with a look of their own.
+ */
+import { describe, expect, it } from "vitest";
+import { CSS, SRC, css } from "./sourceText";
+
+/** Not a push button: a class that names a control with a look of its own. */
+const ALLOWED: Record<string, string> = {
+  linklike: "a link inside a sentence (styles: linklike), not a button",
+  linkish: "a link inside a sentence, as linklike",
+  "moved-hint-link": "the link inside a one-line 'moved' note",
+  "ask-x": "icon ×: closes Ask how it works",
+  "ask-starter": "a suggested question, drawn as a pill",
+  "shortcuts-close": "icon ×: closes the shortcut sheet",
+  "shortcut-add": "18px icon + on a shortcut row",
+  "shortcut-reset": "18px icon ↺ on a shortcut row",
+  "wn-x": "icon ×: closes What's new",
+  "hint-dismiss": "icon ×: dismisses a hint",
+  "tour-btn": "the ? icon beside a dialog's title that replays its tour",
+  "dlg-tab": "a dialog's tab strip (Modal.tsx DialogTabs)",
+  "dlg-close": "icon ×: a dialog head's Close (Modal.tsx)",
+  "infotip-btn": "the ? beside a title (InfoTip)",
+  "dc-mode-btn": "Decisions' One at a time | List segmented control",
+  "dc-mode-hint-x": "icon ×: the mode hint's close",
+  "dc-session": "the deck card's session name, a link to it",
+  "dc-chip": "the deck card's quick answers, drawn as chips",
+  "cd-row": "a Couldn't do row: the whole row picks it",
+  "rv-row": "a Ready to check row: the whole row picks it",
+  "rv-x": "icon ×: the check card's close",
+  "set-nav-item": "Settings' side navigation, one entry per screen",
+  "set-mode-toggle": "Settings nav's 'Show all settings' footer line",
+  "voice-chip-x": "icon × on a word chip",
+  "usage-period": "a segmented choice (7d / 30d, People / Clicks)",
+  "accent-swatch": "a colour or theme swatch you pick",
+  vchip: "a verify chip (the check's state, drawn as a chip)",
+  "logs-path": "a file path shown as a link that opens its folder",
+  "nt-chip": "a pick-one chip (a folder, a template, a repo) in a chip row",
+  "nf-where-chip": "a 'where it works' chip, as nt-chip",
+  "flag-chip": "a flag you toggle, drawn as a chip",
+  "nf-tab": "the New dialog's tab strip",
+  "nf-general-door": "the New dialog's one-sentence door: a whole card you press",
+  "nt-act": "a template chip's small icon actions (▶ run, ⏰ schedule)",
+  "rt-x": "icon ×: takes a row out of a list",
+  "rzd-x": "icon ×: removes a zone",
+  "dlg-filter-clear": "icon ×: clears a filter box",
+  "dlg-sort-dir": "icon ↑/↓: flips a sort",
+  "rt-step-btn": "a number stepper's − / +",
+  "rt-seg-opt": "one option of a segmented control (rt-seg)",
+  "ask-opt": "an answer option of the ask pop-up: a whole-row choice",
+  "ask-mic": "the ask pop-up's mic, the top bar mic's look",
+  "prompt-card-main": "a saved prompt card: the whole card pastes it",
+  "prompt-card-expand": "icon ⋮ on a prompt card",
+  "prompt-card-del": "icon ✕ on a prompt card",
+  "rb-item": "a folder row in the folder browser",
+  "setup-chip": "the top bar's 'Finish setup' status chip",
+  "chip-noagent": "a pane's 'agent missing' status chip",
+  "notif-settings": "icon ⚙ in the bell's head",
+  "notif-waiting": "the bell's 'waiting in Decisions' line: a whole row",
+  "path-cand": "a Tab-completion candidate chip",
+  "mic-pop-close": "icon ×: closes the mic popover",
+  "mic-commands-btn": "a menu item of the mic popover (role menuitemcheckbox)",
+  "psv-close": "icon ×: closes the session viewer",
+  "psv-tab": "the session viewer's tab strip",
+  "psv-file": "a file row in the session viewer",
+  "fpw-close": "icon ✕: closes the folder window",
+  "fa-opt": "an answer option of a pane's answer strip: the prompt's own choice",
+  "fa-open": "icon ↗: opens the prompt",
+  "tb-item": "a top-bar item (the top bar's own look)",
+  "cm-linkbtn": "a link-style choice inside a code map sentence",
+  "cm-chip": "a code map filter chip",
+  "cm-row": "a code map list row: the whole row opens it",
+  "cm-row-act": "a code map row's inline action, sized to the row and shown on hover",
+  "cm-fence": "a fence path chip in the code map",
+  "cm-seg-opt": "one option of the code map's segmented rule control",
+  "ct-link": "a link-style action in the code map's status line",
+  "ct-x": "icon ×: dismisses a code map toast",
+  "ct-close": "icon ×: closes a code map card",
+  "ct-tog": "a code map fold toggle (▸ / ▾)",
+  "ct-act-row": "a code map activity row: the whole row opens it",
+  "ct-chip": "a code map name chip",
+  "ct-bix-q": "icon ? « »: the bird index's head icons",
+  "ct-rail-tile": "a bird index summary tile",
+  "ct-rail-row": "a bird index session row",
+  "ct-bix-follow": "a bird index follow row",
+  "ct-bix-more": "a bird index fold caret",
+  "ct-bix-sub": "a bird index sub-session row",
+  "ct-bix-file": "a bird index file row",
+  "ct-rule-go": "a bird index rule row",
+  "ct-bix-risk-tog": "the bird index's 'Could break' toggle",
+  "ct-bix-atrisk": "the bird index's 'most at risk' row",
+  "ct-bix-zb": "a bird index zoom sign (+ / −)",
+  "ct-bix-fname": "a bird index folder row",
+  "ct-bix-allf": "a link-style 'show all folders'",
+  "hub-chip": "a Shared files filter chip",
+  "hub-link": "a link-style action in a Shared files sentence",
+  "hub-notice-x": "icon ✕: dismisses the Shared files notice",
+  "hub-thumb-btn": "an image thumbnail you press to open",
+  "hub-name-btn": "an item's name, pressed to open it",
+  "hub-ref": "an item's ref code chip (press to copy)",
+  "hub-pin-btn": "icon 📌: pins an item",
+  "hub-att-x": "icon ✕: drops an attachment",
+  "hub-attach-btn": "icon 📎: the composer's attach",
+  "diff-file-map": "a Diff toolbar tool (icon + word), the toolbar's own look",
+  "vf-menu-item": "a menu item (the ⋯ menus)",
+  "fl-stopmenu-item": "a menu item (the Sky's stop menus)",
+  "sky-tool-on": "the Sky: secondary (Sky.css)",
+  "sky-zoom-btn": "the Sky: secondary, segmented (Sky.css)",
+  "sky-stop-chip": "the Sky: quiet (StopShelf.css: no border or fill at rest)",
+  "fl-pick": "the Sky: chip",
+  "fl-toggle": "the Sky: chip, a switch",
+  "sky-ready-run": "the Sky: chip, a ready chain's ▶ Run pill (SkyChain.css)",
+  "fl-icon-btn": "the Sky: quiet",
+  "fl-gap-add": "the Sky: quiet, accent-edged (FlywayCanvas.css)",
+  "skl-card-fold": "the Sky: quiet (SkyLine.css)",
+  "sky-new-close": "the Sky: quiet (NewSessionBlock.css)",
+  "sky-lane-toggle": "the Sky: quiet (IntakeLane.css)",
+  "sky-lane-more": "the Sky: quiet (IntakeLane.css)",
+  "sky-lane-rail-icon": "the Sky: quiet, a kind badge (IntakeLane.css)",
+  "sky-shelf-fold": "the Sky: quiet, a tab (StopShelf.css)",
+  "sky-drawer-tab": "the Sky: quiet, a tab (Sky.css)",
+  "sky-perch-name": "the Sky: link, a name (Sky.css)",
+  "fl-strip-line": "the Sky: link, a strip's line (Flights.css)",
+  "sky-start-on": "the Sky: link, quiet: a ready chain's start-on line (SkyChain.css)",
+  "fl-check-row": "the Sky: a card row (Flights.css)",
+  "fl-palette-item": "the Sky: a palette card (StopParts.css)",
+  "vf-who-opt": "the Sky: a Verify stop's who-checks choice card (StopParts.css)",
+  "rn-add": "icon +: adds a review note on a diff line",
+  "rn-link": "a link-style action in a review note",
+  "voice-cmds-close": "icon ×: closes the voice commands sheet",
+  "assist-close": "icon ×: closes the assistant strip",
+  "assist-chip": "an assistant result chip (press to open)",
+  "chat-launcher": "the chat dock's launcher pill",
+  "chat-pill": "a chat window's pill in the dock",
+  "chat-btn": "icon ▁ / ×: a chat window's head icons",
+  "bh-text-toggle": "a behavior's text, pressed to unclamp it",
+  "bh-caret": "a behavior row's fold caret",
+  "acct-chip": "the pane head's account chip",
+  "qi-send": "icon ▶: a queued prompt's send",
+  "qi-edit": "icon ✎: a queued prompt's edit",
+  "qi-add-above": "icon +↑: adds a prompt above",
+  "qi-add-below": "icon +↓: adds a prompt below",
+  "qi-del": "icon ✕: removes a queued prompt",
+  "od-link": "a session name in the order diagram, a link",
+  "hist-find-btn": "icon ↑ / ↓: history find's previous / next",
+  "cz-move-btn": "icon ↑ / ↓: moves a Customize row",
+  "cz-preview-tab": "a tab in Customize's (inert) pane head preview",
+  "drive-ctl": "the pane head's driving / watching state chip",
+  "guest-pill": "a guest's pill in the pane head",
+  "tk-bucket-toggle": "an Incoming work group's fold toggle (the whole head row)",
+  "ik-detail-btn": "an Incoming work group's detail line, link-style",
+  "tk-bucket-x": "icon ✕: removes an Incoming work group",
+  "pr-open-chip": "an open PR chip",
+  "repo-chip-x": "icon ✕: removes a repo chip",
+  "pr-open-ref": "a PR reference, link-style",
+  act: "a pane head's toolbar action (the head's own icon look)",
+  nextstep: "a pane head's next-step pill",
+  "pane-purpose-mark": "icon ❯: a pane's purpose mark",
+  "prompt-pin-mark": "icon ❯: the pinned prompt's mark",
+  "bl-dur": "a duration chip in the pane's block menu",
+  "pane-find-opt": "a pane find bar option toggle",
+  "pane-find-btn": "icon ↑ ↓ ×: a pane find bar's controls",
+  "map-arrived-x": "icon ×: hides the Map tab that arrived by itself, inside the pane's tab strip",
+  "diff-reload": "icon ↻: reloads the diff",
+  "diff-mode-opt": "one option of the Diff tab's segmented mode control",
+};
+
+/** The older spellings of the tiers, the same rules (styles/system.css). */
+const OLD_SPELLINGS: Record<string, string> = {
+  "test-btn": "the older spelling of btn btn-secondary (dialogs/SetupDialog.css, the same look)",
+};
+
+/** Roles whose buttons are not push buttons: a menu's items, a tab strip, a
+ * listbox's options, a radio group's or a switch's parts. */
+const ROLES = /\brole=["{]+"?(menuitem|menuitemradio|menuitemcheckbox|tab|option|radio|switch)\b/;
+
+/**
+ * TEMPORARY: files being changed by other sessions right now, left out so
+ * neither side conflicts. Each comes back under the rule once that work lands;
+ * delete its line then.
+ */
+const SKIPPED: Record<string, string> = {
+  "components/feedback/FeedbackDialog.tsx": "its footer was fixed on another branch and is being edited there (already compliant)",
+  "components/TopBar.tsx": "outside this change's reach: another session is changing it",
+  "components/sidebar/": "outside this change's reach: another session is changing it",
+  "components/grid/ThreadTab.tsx": "being changed by another session",
+  "components/grid/RunLeadPanel.tsx": "being changed by another session",
+  "components/usage/": "its strings are being reworded by another session",
+  "components/LongCommandNotice.tsx": "being changed by another session",
+};
+
+const ROOTS = /^(components|popout|extensions)\//;
+
+/** Comments blanked to spaces (a `<button>` in a comment is not a button). */
+const blank = (s: string): string =>
+  s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[ \t])\/\/[^\n]*/gm, (m) => m.replace(/[^\n]/g, " "));
+
+/** The index of the `>` that closes the tag opened before `i`: braces and
+ * strings inside the tag are skipped, so `onClick={() => a > b}` does not end it. */
+export function tagEnd(s: string, i: number): number {
+  let depth = 0;
+  let q: string | null = null;
+  for (; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === "\\") i++;
+      else if (c === q) q = null;
+    } else if (c === '"' || c === "'" || (c === "`" && depth > 0)) q = c;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return i;
+  }
+  return i;
+}
+
+/** The className value of a tag: `"…"` or the balanced `{…}`. */
+export function classValue(tag: string): string | undefined {
+  const m = /\bclassName=/.exec(tag);
+  if (!m) return undefined;
+  const i = m.index + m[0].length;
+  if (tag[i] === '"') return tag.slice(i, tag.indexOf('"', i + 1) + 1);
+  let d = 0;
+  let q: string | null = null;
+  for (let j = i; j < tag.length; j++) {
+    const c = tag[j];
+    if (q) {
+      if (c === "\\") j++;
+      else if (c === q) q = null;
+    } else if (c === '"' || c === "'" || c === "`") q = c;
+    else if (c === "{") d++;
+    else if (c === "}" && --d === 0) return tag.slice(i, j + 1);
+  }
+  return tag.slice(i);
+}
+
+/** Every class a className value can carry: its string literals' words (a
+ * comparison's right-hand string, `x === "on"`, is a value, not a class). */
+export function classesIn(value: string): Set<string> {
+  const v = value.replace(/[!=]==?\s*("[^"]*"|'[^']*')/g, "");
+  const out = new Set<string>();
+  for (const m of v.matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)) {
+    const text = m[1] ?? m[2] ?? (m[3] || "").replace(/\$\{[^}]*\}/g, " ");
+    for (const w of text.split(/\s+/)) if (w) out.add(w);
+  }
+  return out;
+}
+
+const HOME_MADE = (c: string) => c === "primary" || c === "danger" || c === "ghost" || (/-(primary|danger)$/.test(c) && !c.startsWith("btn-"));
+
+/** Why a button's className is not the system's, or "" when it is. */
+export function verdict(value: string | undefined): string {
+  if (value === undefined) return "no class at all";
+  if (/\b(btnClass|stateChipClass)\(/.test(value)) return "";
+  const t = classesIn(value);
+  if (t.has("btn-primary") || (t.has("btn") && (t.has("btn-secondary") || t.has("btn-ghost") || t.has("btn-danger")))) return "";
+  if ([...t].some((c) => c in ALLOWED)) return "";
+  const home = [...t].filter(HOME_MADE);
+  if (home.length) return "a home-made tier (" + home.join(" ") + "): use btn + btn-primary / btn-secondary / btn-ghost / btn-danger";
+  if ([...t].some((c) => c in OLD_SPELLINGS)) return "";
+  return "no tier: " + ([...t].join(" ") || value);
+}
+
+/** Every `<button` of one file that is not the system's: [line, why, tag]. */
+export function offenders(source: string): [number, string, string][] {
+  const s = blank(source);
+  const out: [number, string, string][] = [];
+  for (const m of s.matchAll(/<button\b/g)) {
+    const start = m.index!;
+    const tag = s.slice(start, tagEnd(s, start + 7) + 1);
+    let value = classValue(tag);
+    // `{...props}` / `className={cls}`: the object's or the constant's class.
+    const spread = /\{\.\.\.(\w+)\}/.exec(tag);
+    if (value === undefined && spread) {
+      const defs = [...s.slice(0, start).matchAll(new RegExp("const " + spread[1] + "\\s*=\\s*\\{\\s*className:\\s*([^\\n]+)", "g"))];
+      if (defs.length) value = defs[defs.length - 1][1];
+    }
+    const ident = value && /^\{(\w+)\}$/.exec(value);
+    if (ident) {
+      const defs = [...s.slice(0, start).matchAll(new RegExp("const " + ident[1] + "\\s*=\\s*([^\\n;]+)", "g"))];
+      if (defs.length) value = defs[defs.length - 1][1];
+    }
+    const why = ROLES.test(tag) ? "" : verdict(value);
+    if (why) out.push([s.slice(0, start).split("\n").length, why, tag.replace(/\s+/g, " ").slice(0, 120)]);
+  }
+  return out;
+}
+
+const FILES = Object.entries(SRC).filter(([p]) => ROOTS.test(p) && p.endsWith(".tsx") && !Object.keys(SKIPPED).some((k) => p.startsWith(k)));
+
+describe("every button is the design system's", () => {
+  it("scans the app (components/, popout/, extensions/)", () => {
+    expect(FILES.length).toBeGreaterThan(200);
+    expect(FILES.some(([p]) => p.startsWith("popout/"))).toBe(true);
+    expect(FILES.some(([p]) => p.startsWith("extensions/"))).toBe(true);
+  });
+
+  it("no bare or home-made button anywhere", () => {
+    const bad = FILES.flatMap(([p, text]) => offenders(text).map(([line, why, tag]) => `${p}:${line} ${why} — ${tag}`));
+    expect(bad).toEqual([]);
+  });
+
+  it("fails on a bare button, one-line or multi-line, and on a home-made tier", () => {
+    expect(offenders('<button type="button" onClick={go}>Go</button>')).toHaveLength(1);
+    expect(offenders('<button\n  type="button"\n  disabled={a > b}\n  onClick={() => go(x > 1)}\n>\n  Go\n</button>')).toHaveLength(1);
+    expect(offenders('<button type="button" className="queue-add primary">Add</button>')[0][1]).toContain("home-made");
+    expect(offenders('<button type="button" className="hub-btn danger">Remove</button>')[0][1]).toContain("home-made");
+    expect(offenders('<button type="button" className="mc-danger">Start</button>')[0][1]).toContain("home-made");
+    // `btn` with no tier is not a tier.
+    expect(offenders('<button type="button" className="btn btn-sm">Check</button>')).toHaveLength(1);
+    // A comment is not a button.
+    expect(offenders("/* <button type=\"button\" onClick={go}> */")).toEqual([]);
+  });
+
+  it("passes the system's tiers, the allowed controls and the menu roles", () => {
+    expect(offenders('<button type="button" className="btn btn-secondary btn-sm">Edit</button>')).toEqual([]);
+    expect(offenders('<button type="button" className={busy ? "btn btn-danger" : "btn btn-ghost btn-broken"}>Remove</button>')).toEqual([]);
+    expect(offenders('<button type="button" className="dlg-close" aria-label="Close">×</button>')).toEqual([]);
+    expect(offenders('<button type="button" role="menuitem" className="danger">Remove</button>')).toEqual([]);
+    expect(offenders('const cls = "btn btn-secondary";\n<button type="button" className={cls}>Retry</button>')).toEqual([]);
+  });
+
+  it("every allowed class is still in use, and every skipped path still exists", () => {
+    const all = Object.entries(SRC).filter(([p]) => ROOTS.test(p)).map(([, t]) => t).join("\n");
+    for (const c of Object.keys(ALLOWED)) expect(all, c).toMatch(new RegExp("[\"' ]" + c.replace(/[-]/g, "\\-") + "[\"' ]"));
+    for (const p of Object.keys(SKIPPED)) expect(Object.keys(SRC).some((k) => k.startsWith(p)), p).toBe(true);
+  });
+});
+
+describe("the system's look, not a local imitation", () => {
+  it("one disabled look for every tier, in system.css; no dashed disabled edge anywhere", () => {
+    expect(css("styles/system.css")).toMatch(/\.btn:disabled,\s*\.btn-primary:disabled \{[^}]*background: transparent;[^}]*border-style: solid;/);
+    expect(Object.keys(CSS).map(css).join("\n")).not.toMatch(/:disabled[^{]*\{[^}]*border-style: dashed/);
+  });
+
+  it("a small destructive action: ghost in the broken tone", () => {
+    expect(css("styles/system.css")).toMatch(/\.btn\.btn-ghost\.btn-broken \{[^}]*color: var\(--/);
+  });
+});

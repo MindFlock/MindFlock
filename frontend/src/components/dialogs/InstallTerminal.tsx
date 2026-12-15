@@ -287,11 +287,11 @@ function InstallWindow({
         {exit === 0 && (
           <div className="install-next" id="install-next">
             {agent ? (
-              <button type="button" className="setup-primary" id="install-signin" onClick={() => onSignIn(agent)}>
+              <button type="button" className="btn btn-primary" id="install-signin" onClick={() => onSignIn(agent)}>
                 Sign in to {agentName(agent)}
               </button>
             ) : (
-              <button type="button" className="setup-primary" id="install-done" onClick={() => void close()}>
+              <button type="button" className="btn btn-primary" id="install-done" onClick={() => void close()}>
                 Done
               </button>
             )}
@@ -422,7 +422,7 @@ export function InstallMissing({
     <div className="doctor-install" id="doctor-install">
       <button
         type="button"
-        className={"test-btn" + (tourNext ? " setup-primary" : "")}
+        className={tourNext ? "btn btn-primary" : "btn btn-secondary"}
         id="doctor-install-btn"
         data-tour={tourNext ? "setup-next" : undefined}
         onClick={() => setOpen(true)}

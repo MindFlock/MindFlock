@@ -287,7 +287,7 @@
   gap: 2px;
 }
 
-.cz-move button {
+.cz-move .cz-move-btn {
   width: 24px;
   height: 22px;
   padding: 0;
@@ -300,12 +300,12 @@
   line-height: 1;
 }
 
-.cz-move button:hover:not(:disabled) {
+.cz-move .cz-move-btn:hover:not(:disabled) {
   color: var(--text);
   border-color: var(--accent);
 }
 
-.cz-move button:disabled {
+.cz-move .cz-move-btn:disabled {
   opacity: 0.35;
   cursor: default;
 }

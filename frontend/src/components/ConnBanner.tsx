@@ -176,6 +176,7 @@ export function ConnBanner() {
         <span id="conn-elapsed">{elapsed}</span>
         {canFix && (
           <button
+            className={fixArmed ? "btn btn-danger btn-sm" : "btn btn-secondary btn-sm"}
             id="conn-fix"
             type="button"
             disabled={fixBusy}

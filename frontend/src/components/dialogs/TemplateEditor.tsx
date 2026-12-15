@@ -621,14 +621,14 @@ export function ScheduleEditor(p: {
           ) : null}
         </p>
         {p.onStop && (
-          <button type="button" className="tpl-stop" disabled={p.busy} onClick={p.onStop}>
+          <button type="button" className="btn btn-ghost tpl-stop" disabled={p.busy} onClick={p.onStop}>
             Stop schedule
           </button>
         )}
-        <button type="button" className="tpl-cancel" onClick={p.onCancel}>
+        <button type="button" className="btn btn-secondary tpl-cancel" onClick={p.onCancel}>
           Cancel
         </button>
-        <button type="submit" className="tpl-save" disabled={p.busy}>
+        <button type="submit" className="btn btn-primary tpl-save" disabled={p.busy}>
           {p.busy ? "Saving…" : "Save"}
         </button>
       </div>
@@ -942,10 +942,10 @@ export function TemplateEditor(p: TemplateEditorProps) {
             </>
           ) : null}
         </p>
-        <button type="button" className="tpl-cancel" onClick={p.onCancel}>
+        <button type="button" className="btn btn-secondary tpl-cancel" onClick={p.onCancel}>
           Cancel
         </button>
-        <button type="submit" className="tpl-save" disabled={p.busy}>
+        <button type="submit" className="btn btn-primary tpl-save" disabled={p.busy}>
           {p.busy ? "Saving…" : "Save"}
         </button>
       </div>

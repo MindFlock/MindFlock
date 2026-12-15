@@ -418,20 +418,9 @@
   border-color: transparent;
 }
 
-.diff-toolbar .diff-collapse-all {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
+.diff-toolbar .diff-collapse-all,
+.diff-toolbar .diff-back {
   flex: none;
-}
-
-.diff-toolbar .diff-collapse-all:hover {
-  border-color: var(--accent);
 }
 
 /* side-by-side (split) diff */
@@ -455,22 +444,6 @@
 .split-diff .sd-file.clickable:hover {
   background: var(--panel-2);
   text-decoration: underline;
-}
-
-.diff-toolbar .diff-back {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  flex: none;
-}
-
-.diff-toolbar .diff-back:hover {
-  border-color: var(--accent);
 }
 
 .diff-toolbar .diffstat.file {

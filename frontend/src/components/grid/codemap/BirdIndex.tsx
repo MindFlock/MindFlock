@@ -543,7 +543,7 @@ function AgentRow({ p, A, subs, open, onToggle }: { p: BirdIndexProps; A: AgentS
               <ul className="ct-bix-files" role="list">
                 {changed.slice(0, 8).map((ff) => (
                   <li key={ff.id}>
-                    <button type="button" onClick={() => p.onFile(ff)} title={`${ff.path}\n${ff.usedBy.length} files import it — click to light them`}>
+                    <button className="ct-bix-file" type="button" onClick={() => p.onFile(ff)} title={`${ff.path}\n${ff.usedBy.length} files import it — click to light them`}>
                       <span className="fn">{dispName(M, ff)}</span>
                       <span className="dep">{ff.usedBy.length ? ff.usedBy.length + " depend" : "—"}</span>
                     </button>
@@ -713,7 +713,7 @@ function Changes({
             <li key={f.id}>
               <button
                 type="button"
-                className={p.riskFile === f.id ? "on" : ""}
+                className={"ct-bix-file" + (p.riskFile === f.id ? " on" : "")}
                 aria-pressed={p.riskFile === f.id}
                 onClick={() => (p.onRiskFile ? p.onRiskFile(f) : p.onFile(f))}
                 title={`${f.path}\n${f.usedBy.length} files import it — ${p.riskFile === f.id ? "click to show every changed file's again" : "click to show only its dependents on the map"}`}

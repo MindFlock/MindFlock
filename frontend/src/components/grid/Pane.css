@@ -337,26 +337,6 @@
   color: var(--text);
 }
 
-.paused-body .paused-resume {
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.paused-body .paused-resume:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.paused-body .paused-resume:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 /* The pin belongs above the terminal whichever lands in the DOM first. The
    terminal container is appended imperatively (it is not a React child), so
    React has no following sibling to insert before once it exists and appends
@@ -1439,26 +1419,6 @@
   overflow-wrap: anywhere;
 }
 
-.term-cover button {
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.term-cover button:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.term-cover button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
 /* The header's ⋯ (PaneMoreMenu): the folded tabs and controls. Fixed, not
    absolute — the header scrolls sideways and would clip it. */
 .pane-head .act.pane-more {
@@ -1558,17 +1518,6 @@
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
   border-left: 3px solid var(--tone-broken, var(--red));
-}
-
-.pane-noagent button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  cursor: pointer;
 }
 
 /* The New tour's ring target around ⋯ — a box of its own (not display:

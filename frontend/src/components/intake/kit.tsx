@@ -494,7 +494,7 @@ export function HeadAction({
   return (
     <button
       type="button"
-      className={"ik-head-action" + (editing ? " done" : broken ? " fix" : "")}
+      className={"btn btn-ghost btn-sm ik-head-action" + (editing ? " done" : broken ? " btn-broken fix" : "")}
       aria-expanded={editing}
       title={editing ? "Close " + name + "'s settings" : (broken ? "Fix " : "Edit ") + name}
       onClick={onClick}
@@ -534,7 +534,7 @@ export function ArmButton({
     <button
       type="button"
       id={id}
-      className={"ik-arm" + (armed ? " armed" : "") + (className ? " " + className : "")}
+      className={(armed ? "btn btn-danger ik-arm armed" : "btn btn-secondary ik-arm") + (className ? " " + className : "")}
       title={armed ? "Press again to confirm" : title}
       data-armed={armed || undefined}
       onBlur={() => setArmed(false)}
@@ -577,7 +577,7 @@ export function GithubStatusLine({ buttonId, needFor }: { buttonId?: string; nee
       <button
         type="button"
         id={buttonId}
-        className={on ? "ik-quiet-btn" : "test-btn"}
+        className={on ? "btn btn-ghost btn-sm ik-quiet-btn" : "btn btn-secondary"}
         onClick={() => openConnectGitHub()}
       >
         {on ? "Manage…" : "Connect GitHub"}
@@ -763,7 +763,7 @@ export function AddFlowShell({
             );
           })}
         </ol>
-        <button type="button" className="ik-quiet-btn" id="ik-add-cancel" onClick={onCancel}>
+        <button type="button" className="btn btn-secondary btn-sm ik-quiet-btn" id="ik-add-cancel" onClick={onCancel}>
           {cancelLabel}
         </button>
       </div>

@@ -98,26 +98,6 @@
   margin: 6px 0 8px;
 }
 
-/* The one next action in these windows (outside the checklist, whose own
-   sheet styles .setup-primary): Sign in after an install, Done after a
-   GitHub sign-in. */
-.install-next .setup-primary,
-.gh-connected-row .setup-primary {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.install-next .setup-primary:hover,
-.gh-connected-row .setup-primary:hover {
-  filter: brightness(1.1);
-}
-
 /* The status read failed: the sentence and its Retry, the reason under it. */
 .gh-load-failed p {
   margin: 0;

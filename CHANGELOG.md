@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Every button in the app is the design system's, not only Decisions'.**
+  Bare browser buttons and look-alikes with a style of their own are gone from
+  the help menu's dialogs (Ask how something works, Keyboard shortcuts, What's
+  new, the tours), Settings, New, Schedule, Incoming work, the confirm dialogs,
+  the bell, memory and mic pop-ups, Shared files, the Map, the Queue and Diff
+  tabs, past sessions, the extension bar and the pop-out window. Each is a
+  primary, secondary, quiet or danger button now, at most one primary per
+  footer or row. A test reads every button in the app and fails on a bare one;
+  icons, tabs, chips, rows and menu items are on a written list, each with its
+  reason.
+- **One order in every dialog footer:** quiet extras on the left, then
+  Cancel, then the main action at the far right. The inline confirms (Delete
+  a template, Approve a device…) follow it too.
+- **A small destructive action is a quiet red-text button** (Remove a row,
+  Discard a draft, Revoke…, Clear all); the filled red stays for the big
+  irreversible ones.
+
 ### Fixed
 
 - **A rail row's marks no longer fall out of the row.** Ports, checks, a red
@@ -43,6 +62,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   review short says what ran ("skipped by you after round 1: 1 finding,
   answered · round 2 not finished"), and a skip an agent asks for says
   'skipped by the agent "<title>"' (#542).
+- **Needs you on a session asking permission** opened Decisions on its card
+  for a moment, then jumped to the first card in the deck. The card changes
+  its key once its prompt is read; the deck now follows it and keeps it on top.
+- **Disabled buttons** had a dashed outline in places (a Settings rule that
+  reached the whole app). Every disabled button now has the same look in both
+  themes: no fill, a solid edge, muted text.
 
 ## [0.20.0] - 2026-12-15
 

@@ -50,35 +50,4 @@
   justify-content: flex-end;
 }
 
-#state-notice .sn-btn {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
 
-#state-notice .sn-btn:hover {
-  border-color: var(--accent);
-}
-
-/* "Copy the rename command": small, inline after the sentence it acts on. */
-#state-notice .sn-copy {
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#state-notice .sn-copy:hover {
-  border-color: var(--accent);
-}

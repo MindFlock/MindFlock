@@ -81,22 +81,6 @@
   font-family: ui-monospace, Menlo, Consolas, monospace;
 }
 
-.missing-body .missing-cleanup {
-  cursor: pointer;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--red);
-}
-
-.missing-body .missing-cleanup:hover {
-  border-color: var(--red);
-  background: rgba(222, 97, 62, 0.12);
-}
-
 /* --------------------------------------------------------------------------- *
  * L8 — no-origin push hint: when a committed session has no origin remote the
  * next-step button becomes a subdued, non-destructive hint (tooltip carries

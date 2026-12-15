@@ -170,16 +170,33 @@ button.mf-chip:focus-visible {
   filter: brightness(1.08);
 }
 
-/* Disabled looks unavailable in both themes (the quiet panel, not a faded
-   accent that still reads as pressable on the dark panel). */
+/* A small destructive action (Remove a row, Discard a draft, Delete that
+   asks first): the ghost tier in the broken tone. The filled red is kept for
+   the big irreversible confirm. `btn btn-ghost btn-broken`. */
+.btn.btn-ghost.btn-broken {
+  color: var(--tone-broken);
+}
+
+.btn.btn-ghost.btn-broken:hover:not(:disabled) {
+  color: var(--tone-broken);
+  background: color-mix(in srgb, var(--tone-broken) 12%, transparent);
+}
+
+/* THE disabled look, every tier, both themes: no fill, a solid edge, muted
+   text. Not a faded accent (on the dark panel 45% of a bright violet still
+   read as a button to press) and not the panel-2 fill (that is exactly what
+   every LIVE secondary wears, pass 2 M9). Settings once drew a dashed edge
+   for this; it leaked app-wide and read as a wrong style, so the edge is
+   solid everywhere. */
 .btn:disabled,
 .btn-primary:disabled {
   cursor: not-allowed;
-  background: var(--panel-2);
+  background: transparent;
   border-color: var(--border);
+  border-style: solid;
   color: var(--muted);
   filter: none;
-  opacity: 1;
+  opacity: 0.7;
 }
 
 .btn.btn-ghost:disabled {
