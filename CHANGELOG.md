@@ -39,6 +39,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bridge, so a call in flight says whose it is. Only MindFlock itself can
   restart a shared server (agents cannot), and a call stopped by a restart is
   told to call again.
+- **An agent that can't start for a reason outside its task now tries again
+  by itself.** On WSL, Claude Code refuses to start when the Windows drive
+  stops answering ("Unable to read managed policy settings … EIO"). The row
+  now says "Couldn't start: Windows drive not answering. Trying again…".
+  Before each try, MindFlock checks that the file answers again, and it
+  retries about four times over two minutes. Notifications stay quiet
+  meanwhile, one session is retried at a time, and none while memory is
+  short. If retrying can't fix it, one To-do names the file, says what is
+  wrong and how to fix it, and Try again on the row starts it again. While
+  the drive isn't answering, new automatic starts wait for it, a minute at
+  most. `mindflock doctor` shows the drive's state. The same error pasted
+  into a prompt never counts: only what a CLI shows when it fails to start
+  does. Agent CLIs declare their start-failure patterns as provider data
+  (`[[classify.start_failures]]`, `start_paths`, `on = "exit"` or
+  `"dialog"`). Claude, codex, aider and opencode ship with patterns taken
+  from their real error screens. See docs/providers.md.
 - **You're told when a scheduled or automatic run doesn't succeed.** A run a
   schedule, a watched branch, a hook or the ticket pipeline started — on
   this computer or another of your devices — that didn't succeed raises one
@@ -106,6 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A worker whose first launch failed no longer sits at an empty prompt.**
+  Its task used to go in only with the first launch, and every relaunch
+  resumed without it. The first prompt is now kept until the agent has
+  really started, and any relaunch before that hands it over again. It is
+  never handed to a later session that reuses the name.
 - **A review stop that ran its rounds is no longer recorded as "skipped by
   you".** A clean round after the agent answered earlier findings now ends
   the stop done with all of them in its receipt ("1 finding, answered ·
@@ -140,7 +161,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with Cancel move. A late rollback never closes a copy someone has since
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
-
 ### Changed
 
 - **One door: Needs you.** The top bar's "Your list" button is gone; Needs you

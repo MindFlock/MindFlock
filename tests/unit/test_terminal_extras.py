@@ -223,9 +223,11 @@ def test_wrap_launch_cmd_shape(marker_dir):
     q = str(marker)
     # Clears stale marker first, raises the OOM score (so the agent's tree is
     # the OOM killer's pick before the server), runs cmd, then records $?.
+    # …and, on a non-zero code, saves the pane's screen (start guard).
+    tail = terminal._exit_screen_tail(q, terminal._exit_screen_path("sess1"))
     assert wrapped == (
         "rm -f %s; { echo 500 >/proc/self/oom_score_adj; } 2>/dev/null || :; "
-        "claude --resume; echo $? > %s" % (q, q)
+        "claude --resume; echo $? > %s%s" % (q, q, tail)
     )
     # The marker's parent dir gets created as a side effect.
     assert marker.parent.exists()
@@ -239,7 +241,7 @@ def test_wrap_launch_cmd_quotes_marker_with_spaces(monkeypatch, tmp_path):
     # shlex.quote wraps a path containing spaces in single quotes.
     assert ("'%s'" % marker) in wrapped
     assert wrapped.startswith("rm -f '")
-    assert wrapped.endswith("'")
+    assert ("echo $? > '%s'" % marker) in wrapped
 
 
 def test_wrap_launch_cmd_sanitized_session_name(marker_dir):

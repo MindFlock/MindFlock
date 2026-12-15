@@ -74,8 +74,10 @@ Two kinds of caller:
   holding it: ``"memory"`` (the level is low/critical now, or the budget has
   no room), ``"warming"`` (it would read low once the agents still starting
   have grown), ``"cap"`` (the live-agent cap), ``"spacing"`` (the stagger),
-  ``"queue"`` (others are ahead of it) or ``"restart"`` (it came back after
-  a restart and has not been judged again yet). ``reason`` is the sentence.
+  ``"queue"`` (others are ahead of it), ``"restart"`` (it came back after
+  a restart and has not been judged again yet) or ``"drive"`` (a drive agent
+  CLIs read at start is not answering: :func:`backend.web.core.start_guard.
+  drive_hold`, at most a minute). ``reason`` is the sentence.
 
   **Starting.** An admitted launch leaves the queue for the in-flight list
   and runs in its own daemon thread, so one slow create (provisioning can
@@ -205,7 +207,7 @@ CPU_IDLE_PSI = 10.0
 #: stagger) only with room for at least this many sessions in the budget.
 LOW_ADMIT_ROOM = 3
 #: What can hold a queued automatic start (a record's ``why``).
-WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart", "placed")
+WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart", "placed", "drive")
 #: Queued launches past which a new automatic one is refused (``MINDFLOCK_LAUNCH_QUEUE_MAX``).
 DEFAULT_QUEUE_MAX = 32
 #: How often the drainer re-reads while something waits.
@@ -1129,6 +1131,22 @@ def decide(
             reason=_memory_reason(a),
             why="memory" if a["level"] in ("low", "critical") else "warming",
         )
+        return out
+    # A drive an agent CLI reads at start is not answering (core.start_guard
+    # saw a retryable start failure on it in the last minute, and its newest
+    # probe still fails): starting more agents now only fails each the same
+    # way. A short hold — it lifts as soon as the file answers its probe, and
+    # a minute after the last failure at most. Every automatic start waits,
+    # not only one of the CLI that failed: the gate is asked before a create
+    # has an instance, and the stall is a machine-wide state.
+    try:
+        from backend.web.core import start_guard as _start_guard
+
+        drive = _start_guard.drive_hold(now)
+    except Exception:  # noqa: BLE001 — a hint, never a reason to refuse
+        drive = None
+    if drive:
+        out.update(decision="wait", why="drive", reason="waiting: " + drive)
         return out
     cap, live = a["cap"], a["live"]
     if cap and live is not None and live >= cap:

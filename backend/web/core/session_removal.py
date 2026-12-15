@@ -412,6 +412,10 @@ def _forget_session_state(title: str) -> None:
     _sleep.drop(title)
     # …nor held offline.
     _held.drop(title)
+    # …nor still retrying a start that failed, nor holding its first prompt.
+    from backend.web.core import start_guard as _start_guard
+
+    _start_guard.forget(title)
     # …nor keeps its review notes (the Diff tab's notes are per session).
     from backend.web.core import review_notes as _review_notes
 
@@ -455,6 +459,12 @@ def _prune_session_state(live_titles) -> None:
     _sleep.prune(live)
     _held.prune(live)
     _task_headlines.prune(live)
+    # The start guard: retry records, launches and kept first prompts of
+    # sessions gone without a route (a pending seed must never reach a later
+    # session of the same title).
+    from backend.web.core import start_guard as _start_guard
+
+    _start_guard.prune(live)
     # Old names whose session went, or whose agent relaunched under the new
     # one (core.rename; throttled — it asks tmux for each entry's pane pid).
     from backend.web.core import rename as _rename

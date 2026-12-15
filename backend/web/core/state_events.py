@@ -36,6 +36,7 @@ from backend.web.core import ownership as _ownership
 from backend.web.core import pane_scroll_find as _pane_scroll_find
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import revive as _revive
+from backend.web.core import start_guard as _start_guard
 from backend.web.core import sleep as _sleep
 from backend.web.core import spoken as _spoken
 
@@ -385,6 +386,17 @@ def _emit_state_changes(title: str, status: str, activity: str, stage: str) -> N
             and activity == "offline"
             and prev.get("activity") != "offline"
             and _revive.holds_offline(title)
+        ):
+            snap["activity"] = prev.get("activity")
+        # An agent that could not START (core.start_guard): its Offline — or
+        # the error dialog it stays up on, read as a question — is the
+        # guard's to tell (the row while it retries, ONE To-do when it gives
+        # up), never a bell, toast or push of its own.
+        if (
+            prev is not None
+            and activity in ("offline", "clarify")
+            and prev.get("activity") != activity
+            and _start_guard.holds_quiet(title)
         ):
             snap["activity"] = prev.get("activity")
         # A move INTO a transient stage parks like a settling activity; a
