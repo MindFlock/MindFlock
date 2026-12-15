@@ -25,7 +25,14 @@ import {
   useCouldntDo,
   type CouldntDoItem,
 } from "../../lib/couldntDo";
+import type { StateTone } from "../../lib/stateWords";
+import { btnClass } from "../ui/Button";
+import { stateChipClass } from "../ui/StateChip";
 import "./CouldntDoView.css";
+
+/** A reason's chip tone (the system's chips): unclear asks you, a model limit
+ * is a hard stop, the rest quiet. */
+const REASON_TONE: Record<string, StateTone> = { unclear: "attention", model_limit: "failed", no_check: "quiet", "": "quiet" };
 
 /** The model a row names: what it ran on, else its agent's own default. */
 export function modelLabel(it: Pick<CouldntDoItem, "model" | "program">): string {
@@ -91,7 +98,7 @@ export function CouldntDoView({ onLeave }: { onLeave(): void }) {
 }
 
 function ReasonChip({ reason }: { reason: CouldntDoItem["reason"] }) {
-  return <span className={"cd-chip cd-chip-" + (reason || "unsorted")}>{REASON_LABEL[reason]}</span>;
+  return <span className={stateChipClass(REASON_TONE[reason || ""] || "quiet") + " cd-chip cd-chip-" + (reason || "unsorted")}>{REASON_LABEL[reason]}</span>;
 }
 
 function CouldntDoRow({ it, selected, onSelect }: { it: CouldntDoItem; selected: boolean; onSelect(): void }) {
@@ -143,7 +150,7 @@ function CouldntDoDetail({ it, onLeave }: { it: CouldntDoItem; onLeave(): void }
             type="button"
             role="radio"
             aria-checked={it.reason === r}
-            className={"cd-chip cd-chip-" + r + (it.reason === r ? " on" : "")}
+            className={btnClass("secondary", "sm") + " cd-pick cd-pick-" + r + (it.reason === r ? " on" : "")}
             disabled={busy}
             onClick={() => void act("Couldn’t sort it", () => patchItem(it.id, { reason: it.reason === r ? "" : r }))}
           >
@@ -191,7 +198,7 @@ function CouldntDoDetail({ it, onLeave }: { it: CouldntDoItem; onLeave(): void }
       <div className="todo-detail-acts">
         <button
           type="button"
-          className="btn-primary"
+          className={btnClass("primary")}
           disabled={busy}
           title="Opens New with the task, what went wrong last time, and a request to say first how the result will be checked"
           onClick={() => {
@@ -201,11 +208,12 @@ function CouldntDoDetail({ it, onLeave }: { it: CouldntDoItem; onLeave(): void }
         >
           Try again…
         </button>
-        <button type="button" disabled={busy} onClick={() => void act("Couldn’t mark it done", () => markDone(it.id))}>
+        <button type="button" className={btnClass("secondary")} disabled={busy} onClick={() => void act("Couldn’t mark it done", () => markDone(it.id))}>
           Mark done
         </button>
         <button
           type="button"
+          className={btnClass("danger")}
           disabled={busy}
           title="Takes it off the list"
           onClick={() => void act("Couldn’t remove it", () => dropItem(it.id))}

@@ -1,64 +1,51 @@
-/** How Decisions shows what waits on you — one card at a time, or the list —
- * the person's choice (the head's toggle), remembered in this browser
- * (`mf_decisions_mode`). Pure, so vitest covers it in node.
+/** How Decisions shows what waits on you — one card at a time, or the list.
+ * Pure, so vitest covers it in node.
  *
- *   cards  one card at a time: approve, reject, steer or later (the deck)
+ *   cards  one card at a time: approve, reject, steer or later (the deck) —
+ *          THE default, for everyone
  *   list   every item on one screen, most urgent first, each its name, one
  *          chip, one line of what it asks and ONE action (the rest behind its
- *          ⋯); the picked item whole on the right (To-do's old list)
+ *          ⋯); the picked item whole on the right
  *
- * To-do's old "One thing at a time" setting (`mf_todo_layout = focus`) was the
- * same wish as the cards: a browser that had it starts on the cards. So does
- * one that used the deck before it had a List (settleDeckMode, once, at boot). */
+ * Only a press on the head's toggle is a choice, and only a choice is stored
+ * (`mf_decisions_mode_pick`). v0.19.0 wrote `mf_decisions_mode` at boot for
+ * everyone, "list" for most — a default, not a choice — and the same key on a
+ * toggle press, so the two can't be told apart: that key (and To-do's older
+ * `mf_todo_layout`) is dropped once at boot and never read, which puts
+ * everyone back on the deck once; a toggle press from then on is remembered. */
 
 export type DeckMode = "cards" | "list";
-export const DECK_MODE_KEY = "mf_decisions_mode";
-/** To-do's old layout key: "focus" meant one thing at a time. */
-export const OLD_TODO_LAYOUT_KEY = "mf_todo_layout";
-/** With no choice made: the list (the unity A/B, UNITY-REPORT.md: it won
- * overall and with programmers and switchers; non-programmers leaned to the
- * cards — one click away in the head, and remembered). */
-export const DEFAULT_DECK_MODE: DeckMode = "list";
+/** The person's choice: written ONLY by a press on the toggle (setDeckMode). */
+export const DECK_MODE_KEY = "mf_decisions_mode_pick";
+/** v0.19.0's key (a boot default or a choice, indistinguishable) and To-do's
+ * older layout key: dropped at boot (dropOldDeckMode), never read. */
+export const OLD_DECK_MODE_KEYS = ["mf_decisions_mode", "mf_todo_layout"] as const;
+/** With no choice made: one card at a time (the deck). */
+export const DEFAULT_DECK_MODE: DeckMode = "cards";
 
 export function deckMode(kv: Pick<Storage, "getItem"> | null = safeStorage()): DeckMode {
   try {
     const v = kv?.getItem(DECK_MODE_KEY);
-    if (v === "cards" || v === "list") return v;
-    if (kv?.getItem(OLD_TODO_LAYOUT_KEY) === "focus") return "cards";
-    return DEFAULT_DECK_MODE;
+    return v === "cards" || v === "list" ? v : DEFAULT_DECK_MODE;
   } catch {
     return DEFAULT_DECK_MODE;
   }
 }
 
-/** Traces the deck (cards only, before List existed) left in this browser: a
- * card dismissed for good, or Decisions as the view the app last showed. */
-export const DECK_HISTORY_KEYS = { dismissed: "mf.decisions.dismissed", view: "mf_view" } as const;
-
-/** Once per browser, at boot (before anything sets the view this load):
- * with no choice stored, store one — the cards for a person who used the deck
- * or To-do's one-at-a-time, else the List. Read later, "Decisions is my view"
- * says nothing: everyone opening it on List writes that too. */
-export function settleDeckMode(kv: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = safeStorage()): DeckMode | null {
+/** At boot: forget the keys that may hold a default rather than a choice
+ * (above). Idempotent; a choice under DECK_MODE_KEY is untouched. */
+export function dropOldDeckMode(kv: Pick<Storage, "removeItem"> | null = safeStorage()): void {
   try {
-    if (!kv) return null;
-    const had = kv.getItem(DECK_MODE_KEY);
-    if (had === "cards" || had === "list") return had;
-    const used =
-      kv.getItem(OLD_TODO_LAYOUT_KEY) === "focus" ||
-      kv.getItem(DECK_HISTORY_KEYS.dismissed) !== null ||
-      kv.getItem(DECK_HISTORY_KEYS.view) === "decisions";
-    const mode: DeckMode = used ? "cards" : DEFAULT_DECK_MODE;
-    kv.setItem(DECK_MODE_KEY, mode);
-    kv.removeItem(OLD_TODO_LAYOUT_KEY);
-    return mode;
+    for (const k of OLD_DECK_MODE_KEYS) kv?.removeItem(k);
   } catch {
-    return null;
+    /* storage unavailable: nothing to drop */
   }
 }
 
-/** The one-time hint at the mode toggle (first open of Decisions). */
-export const MODE_HINT_KEY = "mf_decisions_mode_hint";
+/** The one-time hint at the mode toggle (first open of Decisions). A new key
+ * since the deck became the default again: everyone v0.19.0 put on the List
+ * lands on the deck and is told once where the List went. */
+export const MODE_HINT_KEY = "mf_decisions_mode_hint2";
 
 export function modeHintSeen(kv: Pick<Storage, "getItem"> | null = safeStorage()): boolean {
   try {
@@ -79,14 +66,14 @@ export function markModeHintSeen(kv: Pick<Storage, "setItem"> | null = safeStora
 /** The hint's words, by the mode Decisions opened in. */
 export function modeHintWords(mode: DeckMode): string {
   return mode === "list"
-    ? "Everything waiting on you, in one list. Prefer one card at a time? Switch here."
-    : "One card at a time, as before. To see everything at once, switch to List here.";
+    ? "Everything waiting on you, in one list. For one card at a time, switch here."
+    : "One card at a time. To see everything on one screen, switch to List here.";
 }
 
-export function setDeckMode(v: DeckMode, kv: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage()): void {
+/** A press on the toggle: the person's choice, remembered in this browser. */
+export function setDeckMode(v: DeckMode, kv: Pick<Storage, "setItem"> | null = safeStorage()): void {
   try {
     kv?.setItem(DECK_MODE_KEY, v);
-    kv?.removeItem(OLD_TODO_LAYOUT_KEY);
   } catch {
     /* storage unavailable: the choice lasts this page */
   }

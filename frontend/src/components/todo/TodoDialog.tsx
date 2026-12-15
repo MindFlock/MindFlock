@@ -237,7 +237,11 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
           <CheckCardDetail id={shown.id} onClose={() => setPick(null)} />
         ) : shown?.group === "yours" ? null : (
           <div className="todo-detail-empty muted" id="todo-detail-empty">
-            {empty && !hist && parts.needs ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."}
+            {empty && !hist && parts.needs
+              ? "Nothing is blocked on you and nothing is waiting to be checked."
+              : hist
+                ? "Pick a past item to see it here."
+                : "Pick something on the left to see it here."}
           </div>
         )}
         {/* The extension's own DOM goes in here (ctx.detailHost); React

@@ -23,6 +23,7 @@ import {
   KIND_LABEL,
   ageText,
   closeLabel,
+  closeTitle,
   groupByParent,
   groupLabel,
   resultLine,
@@ -34,6 +35,8 @@ import {
   type Leftover,
 } from "./tidyModel";
 import { closeLeftovers, useLeftovers } from "./useLeftovers";
+import { btnClass } from "../ui/Button";
+import { stateChipClass } from "../ui/StateChip";
 import "./TidyView.css";
 
 export const TIDY_INTRO =
@@ -151,6 +154,7 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
       <div className="tidy-foot">
         <button
           type="button"
+          className={btnClass("secondary")}
           id="tidy-select-safe"
           title="Tick every row with nothing to lose"
           onClick={() => setSel(selectAllSafe(items, keepBranch))}
@@ -158,13 +162,20 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
           Select all safe
         </button>
         <label className="tidy-keep" title="Also close sessions whose commits are not merged — their branch stays in git">
-          <input type="checkbox" checked={keepBranch} onChange={(e) => onKeepBranch(e.target.checked)} />
+          <input type="checkbox" className="tidy-check" checked={keepBranch} onChange={(e) => onKeepBranch(e.target.checked)} />
           Include unmerged work (keep branch)
         </label>
         <span className="tidy-result muted" id="tidy-result" aria-live="polite">
           {result}
         </span>
-        <button type="button" className="btn-primary" id="tidy-close" disabled={!sending.length || busy} onClick={doClose}>
+        <button
+          type="button"
+          className={btnClass("primary")}
+          id="tidy-close"
+          disabled={!sending.length || busy}
+          title={closeTitle(sending.length, busy)}
+          onClick={doClose}
+        >
           {busy ? "Closing…" : closeLabel(sending.length)}
         </button>
       </div>
@@ -187,19 +198,29 @@ function TidyRow({
   const can = tickable(it);
   return (
     <div className={"tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "")} data-leftover={it.title}>
-      <input
-        type="checkbox"
-        className="tidy-tick"
-        checked={can && ticked}
-        disabled={!can}
-        title={can ? ACTION_LABEL[it.action] : "Never closed from here — open it"}
-        aria-label={(can ? "Close " : "Can’t close ") + displayName(it.title)}
-        onChange={onTick}
-      />
+      {/* A row that is never closed from here has no box to tick at all —
+          an empty cell keeps the rows' text in one column. */}
+      {can ? (
+        <input
+          type="checkbox"
+          className="tidy-tick tidy-check"
+          checked={ticked}
+          title={ACTION_LABEL[it.action]}
+          aria-label={"Close " + displayName(it.title)}
+          onChange={onTick}
+        />
+      ) : (
+        <span className="tidy-tick tidy-tick-none" aria-hidden="true" />
+      )}
       <div className="tidy-main">
         <div className="tidy-top">
           <span className="tidy-title">{displayName(it.title)}</span>
-          <span className={"tidy-chip tidy-chip-" + it.kind}>{KIND_LABEL[it.kind]}</span>
+          <span className={stateChipClass("quiet") + " tidy-chip tidy-chip-" + it.kind}>{KIND_LABEL[it.kind]}</span>
+          {!can && (
+            <span className={stateChipClass("attention") + " tidy-look"} title="Never closed from here — open it">
+              {ACTION_LABEL[it.action]}
+            </span>
+          )}
           <span className="tidy-age muted" title={it.asleep ? "Asleep" : "Idle"}>
             quiet {ageText(it.age_s)}
           </span>
@@ -230,8 +251,8 @@ function TidyRow({
         )}
       </div>
       <div className="tidy-acts">
-        <span className={"tidy-action tidy-action-" + it.action}>{ACTION_LABEL[it.action]}</span>
-        <button type="button" className="tidy-open" onClick={onOpen} title={"Open " + displayName(it.title)}>
+        {can && <span className={"tidy-action tidy-action-" + it.action}>{ACTION_LABEL[it.action]}</span>}
+        <button type="button" className={btnClass("secondary", "sm") + " tidy-open"} onClick={onOpen} title={"Open " + displayName(it.title)}>
           Open
         </button>
       </div>

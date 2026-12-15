@@ -35,7 +35,7 @@ import { loadTipsProgress, rearm as rearmTipsProgress, saveTipsProgress } from "
 // A cycle (behaviorsFocus reads this store), safe because each side only
 // calls the other inside an action, never at module load.
 import { openBehaviors } from "../lib/behaviorsFocus";
-import { settleDeckMode } from "../lib/deckMode";
+import { dropOldDeckMode } from "../lib/deckMode";
 
 export type ViewMode = "auto" | "2" | "4" | "9";
 
@@ -619,9 +619,9 @@ export function setSessionSelector(fn: SessionSelector | null): void {
 let _threadSeq = 0;
 let _focusSeq = 0;
 
-// Decisions' List / One at a time, settled before this load sets any view: a
-// person who used the deck before List existed keeps the cards (lib/deckMode).
-settleDeckMode();
+// Decisions opens on one card at a time unless the person pressed List: the
+// v0.19.0 key that can't tell a default from a choice goes (lib/deckMode).
+dropOldDeckMode();
 
 export const useUi = create<UiState>((set, get) => ({
   focused: null,
