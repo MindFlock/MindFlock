@@ -1536,7 +1536,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   `tmux list-panes` (about 2 ms), a full 10,000-line pane captures in about
   11 ms and saves in about 16 ms, off the event loop, at most every 30 s and
   only when it changed; a file is capped at 512 KB. Settings → General →
-  Budgets, resume and sleep → **Keep each agent's earlier output after a
+  Cost, restarts, memory and sleep → **Keep each agent's earlier output after a
   restart**. Per device (never synced). `MINDFLOCK_SCROLLBACK` wins.
 - **Keep the machine awake** (`general.keep_awake`: `off` | `auto` | `on`;
   unset = **off**): `auto` holds a sleep lock while any local session is
@@ -1549,7 +1549,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   -i -s -w <server pid>`. **WSL: nothing** — the Windows host decides when
   the machine sleeps; use the desktop app's keep-awake (its tray menu).
   `GET /api/server/keep-awake` shows the mode, the platform, whether the lock
-  is held, and why not. Settings → General → Budgets, resume and sleep →
+  is held, and why not. Settings → General → Cost, restarts, memory and sleep →
   **Keep this computer awake while agents work** (Off / While agents are
   working / Always), with that answer under it. Per device (never synced).
   `MINDFLOCK_KEEP_AWAKE` wins.

@@ -111,17 +111,18 @@ describe("the nav and the palette use the new names", () => {
     expect(byKey.security).toBe("Security");
   });
 
-  it("the three sit in one group, Security stays under This device", () => {
+  it("the three sit in one group, and Security joins them (2026-12 sweep)", () => {
     const group = (key: string) => NAV.match(new RegExp('key: "' + key + '"[^\\n]*group: "([^"]+)"'))?.[1];
     expect(group("devices")).toBe("Devices and people");
     expect(group("mobile")).toBe("Devices and people");
     expect(group("peer")).toBe("Devices and people");
-    expect(group("security")).toBe("This device");
+    expect(group("security")).toBe("Devices and people");
   });
 
-  it("Voice sits right after Your phone, in the basic nav (no `advanced`)", () => {
+  it("Voice leads Devices and people, in the basic nav (no `advanced`)", () => {
     const i = (key: string) => LIVE_KEYS.indexOf(key);
-    expect(i("voice")).toBe(i("mobile") + 1);
+    expect(i("voice")).toBeLessThan(i("mobile"));
+    expect(i("voice")).toBe(i("cleanup") + 1);
     // No `advanced` between the group and the screen's lede / element.
     expect(NAV).toMatch(/\{ key: "voice", label: "Voice", group: "Devices and people", (lede: "[^"]*", )?el: /);
     expect(resolveScreenKey("mobile-voice", LIVE_KEYS)).toBe("voice");

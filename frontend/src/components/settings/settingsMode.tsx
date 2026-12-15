@@ -4,9 +4,9 @@
  * the other screens (other machines, the phone, people, accounts, providers'
  * internals, orchestration, extensions, troubleshooting) are real features
  * but noise on day one. So the nav shows the basic screens until the person
- * flips "Show advanced settings" at its foot, and the advanced controls that
- * live ON a basic screen sit in an <AdvancedFold> there, which basic mode
- * does not render at all.
+ * flips "Show all settings" (was "Show advanced settings") at its foot, and the advanced controls that
+ * live ON a basic screen sit in an <AdvancedFold> there: closed in basic
+ * mode, open in advanced mode.
  *
  * The choice is a synced pref (`prefs.settings_advanced`, localStorage
  * `mf_settings_advanced` as the cache — lib/prefs.ts), so it follows the
@@ -57,15 +57,30 @@ export function navScreens<T extends ModeScreen>(screens: readonly T[], advanced
   return peek ? [...basic, peek] : basic;
 }
 
-/** The heading to draw before nav item `i` of `shown`, or "" for none. In
- * advanced mode that is the group heading at each group's first screen. In
- * basic mode the few screens left read as one short list with no headings
- * (a heading over a single item is noise), except "Advanced" over a peeked
- * advanced screen, so it does not pass for a basic one. */
+/** The heading to draw before nav item `i` of `shown`, or "" for none: the
+ * group heading at each group's first screen, in both modes (the 2026-12
+ * sweep's nav: the short list grouped too — Agents, Projects, Devices and
+ * people — tested better than a flat list of seven). In basic mode a peeked
+ * advanced screen sits last under "Advanced" instead, so it does not pass
+ * for a basic one. */
 export function navHeading(shown: readonly ModeScreen[], i: number, advanced: boolean): string {
   const s = shown[i];
-  if (!advanced) return s.advanced && !shown[i - 1]?.advanced ? "Advanced" : "";
+  if (!advanced && s.advanced) return shown[i - 1]?.advanced ? "" : "Advanced";
   return s.group && s.group !== shown[i - 1]?.group ? s.group : "";
+}
+
+/** The switch's words. "All", not "advanced": what it hides is not expert,
+ * just rarer (People, Security, logs). */
+export const SHOW_ALL = "Show all settings";
+export const SHOW_FEWER = "Show fewer settings";
+
+/** The line under the switch in basic mode: how many screens it adds, and
+ * the first few by name, so a person can tell whether what they want is
+ * behind it ("11 more: Custom agents, Local model, …"). */
+export function moreLine(hidden: readonly string[], names = 4): string {
+  if (!hidden.length) return "";
+  const shown = hidden.slice(0, names).join(", ");
+  return hidden.length + " more: " + shown + (hidden.length > names ? ", …" : "");
 }
 
 /** Whether the person is in advanced mode — read by the folds on basic
@@ -83,10 +98,11 @@ export function AdvancedToggle({
   onChange,
 }: {
   advanced: boolean;
-  /** How many screens basic mode leaves out. */
-  hidden: number;
+  /** The labels of the screens basic mode leaves out, in nav order. */
+  hidden: readonly string[];
   onChange(on: boolean): void;
 }) {
+  const more = advanced ? "" : moreLine(hidden);
   return (
     <div className="set-mode-foot" data-tour="settings-advanced">
       <button
@@ -96,33 +112,33 @@ export function AdvancedToggle({
         aria-pressed={advanced}
         onClick={() => onChange(!advanced)}
       >
-        {advanced ? "Hide advanced settings" : "Show advanced settings"}
+        {advanced ? SHOW_FEWER : SHOW_ALL}
       </button>
-      {!advanced && hidden > 0 ? <span className="set-mode-more">{hidden} more screens</span> : null}
+      {more ? <span className="set-mode-more">{more}</span> : null}
     </div>
   );
 }
 
-/** An "Advanced" section on a basic screen: power-user rows that only exist
- * in advanced mode. Basic mode renders NOTHING for it — not a closed fold —
- * so a newcomer never meets "Merge when green" or pre-commit hook ids one
- * click away; there is one advanced mechanism (the nav's "Show advanced
- * settings"), not two. In advanced mode it is an open fold the person can
- * collapse.
+/** An "Advanced" section on a screen: power-user rows, folded. In basic mode
+ * it is a CLOSED fold, so a rare setting is one click away on the screen it
+ * belongs to rather than missing until the person finds the nav's "Show
+ * advanced settings" (the 2026-12 settings sweep: "keep this computer awake"
+ * and "make room when the CPU is busy" were unreachable from basic mode, and
+ * Settings search could not name them). In advanced mode it starts open; the
+ * person can collapse it either way.
  *
- * `basic` keeps it on basic screens as a CLOSED fold instead — for a part
- * that is optional rather than expert (Notifications' phone alerts and its
- * longer alert list). */
+ * `basic` is kept for the callers that set it (Notifications' phone alerts
+ * and longer alert list): it now changes nothing, since every fold shows in
+ * basic mode. */
 export function AdvancedFold({
   id,
   summary = "Advanced",
-  basic = false,
   defaultOpen,
   children,
 }: {
   id: string;
   summary?: string;
-  /** Show it (folded) in basic mode too. */
+  /** Kept for callers: every fold now shows (closed) in basic mode. */
   basic?: boolean;
   /** Whether it starts open; default: open in advanced mode. `false` keeps a
    * long, rarely-needed section (Connections' "More connections") folded
@@ -134,7 +150,6 @@ export function AdvancedFold({
   const initial = defaultOpen ?? advanced;
   const [open, setOpen] = useState(initial);
   useEffect(() => setOpen(initial), [initial]);
-  if (!advanced && !basic) return null;
   return (
     <details
       className="pr-advanced set-adv-fold"

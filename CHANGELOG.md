@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings: a nav you can scan, and nothing hidden behind one switch.**
+  The short list now has ten screens under headings: General, Appearance and
+  Notifications, then **Agents** (Agents, Accounts), **Projects**
+  (Connections, Workspace, Disk cleanup) and **Devices and people** (Voice,
+  Your phone). **Show all settings** (was *Show advanced settings*) names
+  what it adds (*11 more: Custom agents, Local model, …*). The full list
+  groups the rest: Security moves beside devices and people, and Extensions,
+  Doctor, System logs and updates share **Help and upkeep**. Two renames:
+  **Engine & updates** is **Updates & restart**, and **IDE** is **Editor**.
+  Screen keys, deep links and the old names in search all still work. In
+  simulated usability tests, the personas preferred the new nav 17 to 0.
+  These are model-simulated people, so treat it as a hint.
+- **Settings: rare settings are one click away, not missing.** In the short
+  view, a screen's Advanced section is now a closed fold instead of
+  nothing. Keep this computer awake, Make room for new work when the CPU is
+  busy and the long-command warning could only be reached through *Show
+  advanced settings*. General's fold is now *Cost, restarts, memory and
+  sleep*, under three subheadings. Search finds each of these rows by its
+  job ("awake", "slow", "long command", "crash", "pre-commit", "ticket
+  source", "second login", "quiet", "darker").
+- **Settings → Notifications: More alerts is grouped.** The 29 switches sit
+  under Routes and to-dos, Verify and commits, Team runs, Protected files,
+  This computer and Schedule. The fold's summary says what is inside.
+- **Settings → Custom agents** lists the agents you have. The bundled
+  agents that are not installed wait in a fold, *Not installed on this
+  computer (N)*, so the screen no longer opens on 44 cards. **Connections**
+  stops listing those 43 agents as well and links to Agents instead.
+- **Help menu: Tours and how it works** opens General's tours, so the
+  tours can be found without going through Settings. **Customize** names the
+  Usage Optimizer, Workflow and database extensions' rows instead of
+  showing *From an extension*.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added

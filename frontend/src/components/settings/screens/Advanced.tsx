@@ -1,4 +1,4 @@
-/** Settings → Advanced (partial 115): engine + platform fields, Updates, and
+/** Settings → Updates & restart (key "advanced"; was Engine & updates; partial 115): Updates, platform fields, the ticket-sessions pointer, and
  * the on-demand server restart. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -53,16 +53,8 @@ export function Advanced(_: ScreenProps) {
     !!String(s.get("platform", "wt_command") ?? "").trim();
   return (
     <>
-      <h3 className="set-section-title">Engine</h3>
-      {/* Ticket sessions in MindFlock (engine.enabled) and worktree vs clone
-          (engine.mode) moved to Incoming work › Auto-start's "Ticket sessions" fold,
-          with the rest of ticket setup. */}
-      <SetInIntake
-        id="engine-ticket-sessions"
-        label="Ticket sessions in MindFlock"
-        hint="Whether tickets become MindFlock sessions, and how they copy the repo."
-        selector="#ik-engine-sessions-row"
-      />
+      {/* Updates lead: the screen is "Updates & restart" (it was "Engine &
+          updates" and opened on an "Engine" heading over one pointer row). */}
       <UpdatesBlock />
       {showPlatform && (
         <>
@@ -104,6 +96,16 @@ export function Advanced(_: ScreenProps) {
           from the terminal.
         </p>
       )}
+      <h3 className="set-section-title">Tickets</h3>
+      {/* Ticket sessions in MindFlock (engine.enabled) and worktree vs clone
+          (engine.mode) moved to Incoming work › Auto-start's "Ticket sessions" fold,
+          with the rest of ticket setup. */}
+      <SetInIntake
+        id="engine-ticket-sessions"
+        label="Ticket sessions in MindFlock"
+        hint="Whether tickets become MindFlock sessions, and how they copy the repo."
+        selector="#ik-engine-sessions-row"
+      />
       <UninstallSection />
     </>
   );

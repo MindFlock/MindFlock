@@ -30,32 +30,31 @@ import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding
 import { SessionSearchSetting } from "../../sessionSearch/SessionSearchSetting";
 import "./General.css";
 
+/** The power fold's name: what is in it, by the job (the 2026-12 settings
+ * sweep; it was "Budgets, resume and sleep" over nine rows in no order, and
+ * basic mode hid it). Search still finds the old words. */
+export const GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";
+
 export function General(_: ScreenProps) {
   return (
     <>
       {/* Budgets, resuming, reviving and sleeping only mean something once
           sessions run, so they wait in a NAMED fold, closed until opened —
           the screen used to open on a bare "▼ Advanced" heading (the owner
-          disliked that) — advanced mode only, like every power-user row on a
-          basic screen (settingsMode.tsx); their keys are unchanged. */}
+          disliked that). Basic mode shows it closed too (settingsMode.tsx),
+          under three small headings by job; their keys are unchanged. */}
       {/* The one everyday knob leads: the terminal's wheel speed (basic mode
           shows it too). */}
       <ScrollSpeedRow />
       {/* Opt-in, and a privacy choice: shown in basic mode too. */}
       <SessionSearchSetting />
-      <AdvancedFold id="general-advanced" summary="Budgets, resume and sleep" defaultOpen={false}>
+      <AdvancedFold id="general-advanced" summary={GENERAL_FOLD_SUMMARY} defaultOpen={false}>
+        <h4 className="set-subtitle" id="general-cost">Cost</h4>
         <label className="set-row">
           <span className="set-label">Per-session budget (USD, 0 = off)</span>
           <SettingField group="general" field="session_budget_usd" type="number" placeholder="0" />
           <span className="set-hint">One alert when a session's estimated cost passes this.</span>
         </label>
-        <ResumeOnUsageResetRow />
-        <ReviveOnStartRow />
-        <SleepIdleRow />
-        <LongCommandRow />
-        <FairShareRow />
-        <SaveScrollbackRow />
-        <KeepAwakeRow />
         <label className="set-row">
           <span className="set-label">Plan window budget (≈USD per window, 0 = off)</span>
           <SettingField group="general" field="window_budget_usd" type="number" placeholder="0" />
@@ -63,6 +62,15 @@ export function General(_: ScreenProps) {
             Powers the "% left" in the sidebar's Usage bar. An estimate, not billed dollars.
           </span>
         </label>
+        <h4 className="set-subtitle" id="general-restarts">When usage runs out or MindFlock restarts</h4>
+        <ResumeOnUsageResetRow />
+        <ReviveOnStartRow />
+        <SaveScrollbackRow />
+        <h4 className="set-subtitle" id="general-computer">This computer</h4>
+        <KeepAwakeRow />
+        <FairShareRow />
+        <LongCommandRow />
+        <SleepIdleRow />
       </AdvancedFold>
       {/* Last, under Help: where to replay a tour is a help question, not the
           first thing General is for (the owner found it odd up top). Basic
