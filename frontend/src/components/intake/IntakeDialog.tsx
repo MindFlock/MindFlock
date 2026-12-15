@@ -41,7 +41,6 @@ import { collectQueued, isQueued } from "./queue";
 import { kindsText, useIntakeSwitches } from "./switches";
 import type { RepoUse } from "./repoUses";
 import type { DraftStash } from "./addDraft";
-import { nextScheduledText, useScheduledTemplates } from "./ScheduledTemplates";
 import { TourButton } from "../onboarding/TourButton";
 import { useAutoTour } from "../onboarding/useAutoTour";
 
@@ -238,9 +237,12 @@ export function EpicsCount() {
 
 /** One line above the tabs saying what starts on its own right now: the
  * three switches (read the same way the Auto-start tab's switches and every
- * row chip read them — ./switches.ts) plus the next scheduled template. Its
- * link goes to the switches, on the Auto-start tab. Hidden until there is
- * something to say: on a first open the add flow is the one thing on screen. */
+ * row chip read them — ./switches.ts). Its link goes to the switches, on the
+ * Auto-start tab. Hidden until a source is set up: on a first open the add
+ * flow is the one thing on screen. It used to add "Next to start on its own:
+ * <a scheduled template>" — Schedule's answer, said here a second (and on
+ * Auto-start a third) time; Auto-start's "N scheduled — Open Schedule ›" is
+ * the one pointer to it now. */
 function AutoStartLine({
   ticketSources,
   gotoTab,
@@ -249,9 +251,7 @@ function AutoStartLine({
   gotoTab(key: IntakeTabKey): void;
 }) {
   const p = useIntakeSwitches(ticketSources);
-  const sched = useScheduledTemplates();
-  const next = nextScheduledText(sched.templates, sched.status);
-  if (!p.anyConfigured && !next) return null;
+  if (!p.anyConfigured) return null;
   const line = p.onKinds.length
     ? "Auto-start is on for " + kindsText(p.onKinds) + "."
     : p.anyConfigured
@@ -261,14 +261,8 @@ function AutoStartLine({
     <div className="ik-autostart-line" id="ik-autostart-row">
       <span className="ik-autostart-text" id="ik-autostart-status" role="status" aria-live="polite">
         {line}
-        {next ? (
-          <span className="ik-autostart-next">
-            {line ? " " : ""}Next to start on its own: {next}.
-          </span>
-        ) : null}
       </span>
-      {p.anyConfigured ? (
-        <button
+      <button
           type="button"
           id="ik-turn-on-btn"
           className="linklike"
@@ -279,7 +273,6 @@ function AutoStartLine({
               "Turn on ›" that only switched tabs read as a broken button. */}
           Auto-start switches ›
         </button>
-      ) : null}
     </div>
   );
 }
