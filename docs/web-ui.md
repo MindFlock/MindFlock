@@ -4593,7 +4593,7 @@ start a **new** session — when you run one, or by themselves on a schedule.*
 and *To send text to a session that's already running, use Prompts.*, with
 **+ New template** and **Close** in the header. Top to bottom:
 
-- **Next** — one band: *NEXT nightly-deps in 2h — today 21:00*, the soonest
+- **Next** — one band: *Next nightly-deps in 2h — today 21:00*, the soonest
   run of any schedule that isn't paused (or *Schedules start on mac-mini —
   the computer that runs schedules.* when another device fires them).
 - **Scheduled (n)** — the scheduled templates, soonest next run first, then
@@ -4640,6 +4640,45 @@ and *To send text to a session that's already running, use Prompts.*, with
   reset it — **Pause** or **Change schedule → Stop schedule** stops it
   starting. With no scheduled flyway the section is not drawn
   at all (`scheduledFlyways` / `flywayNextLine` in `TemplatesDialog.tsx`).
+
+<a id="route-starts"></a>**When “<route>” starts** (`TakeoffDialog.tsx`; a scheduled saved
+route's **Edit** here, and **What starts it…** in a saved route's menu on the
+shelf or in All stops). Left-aligned labelled rows; the head and the footer
+(**Cancel** / **Save**) stay in view while the rows scroll:
+
+- **Starts** — one question: **By hand** · **On a schedule** · **When
+  something happens** — until the third is picked, a muted line under it
+  lists what it holds (*A ticket, a PR, an issue, main moves or goes red, a
+  hook.*, `EVENT_GROUP_HINT`). Only the third asks which thing, as chips: **A
+  ticket**, **A pull request**, **An issue** (Incoming work starts it, when
+  that item's source takes this route), **Main moves**, **Main is red** (a
+  repository it **Watches**, with Browse…), **A hook fires** (the
+  **Address** outside systems POST to, with **Copy**, once saved). One line
+  under the chosen kind says what starts it (`TRIGGER_GROUPS`,
+  `EVENT_TRIGGERS`, `EVENT_LABEL`, `TRIGGER_HINT` in `lib/flights.ts`; a
+  card's *Starts:* chip keeps `TRIGGER_LABEL`). Only the chosen kind's fields
+  show.
+- **When** (a schedule) — Schedule's own editor (`ScheduleWhen`): the days, a
+  24-hour time or a cron, the server's preview of the next runs.
+- **On** (a schedule or a watcher) — a switch reading **Starts by itself**;
+  ON means it starts by itself, OFF is paused (`trigger.paused`) and the line
+  under it says *Paused: nothing is deleted, it just won't start until you switch this back on.* It
+  used to be a switch labelled *Paused* that looked ON while paused.
+- **Repository** and **Agent** (the kinds that start their own session) —
+  the repository box with **Browse…** (*Needed: without a folder it can't
+  start by itself.* when empty and not By hand); the agent as **Default ·
+  <the app's default>**, the agents installed on this computer (at most
+  four), the one chosen, and **More…**, which opens a search over every agent
+  MindFlock knows (`AgentPick.tsx`) — not a wall of 45 chips.
+- **More options**, folded (open by itself when something in it is set, its
+  summary naming what is on): **Model**; a schedule's **Before it runs** —
+  **Check first** and **Spread the start**; a watcher's **Quiet** minutes.
+
+A schedule's **Check first** and **Spread the start** fold under **More
+options** in Schedule's own editors too (**Change schedule**, a template's
+**Edit**), open by themselves while either is set: the caption over a
+full-width command box with a one-line note, the spread a checkbox beside its
+words (`ScheduleExtrasFields`).
 
 Every card has **▶ Run now**, **Edit** and **Delete** at its top right.
 With no templates at all the surface is one dashed panel: *Save a session as
@@ -6916,11 +6955,13 @@ everywhere.*
 
 **What auto-starts, in one line.** A line above the tabs says what starts on its
 own right now across the three switches (*Auto-start is on for tickets and PR
-comments.*, *Auto-start is off everywhere.*) and the next scheduled template
-(*Next to start on its own: nightly tests, Fri 07:30 — tomorrow's run
-skipped.*); its link, **Auto-start switches ›**, goes to the
+comments.*, *Auto-start is off everywhere.*); its link, **Auto-start
+switches ›**, goes to the switches. What starts on a timer is Schedule's: the
+Auto-start tab's last line, *2 scheduled — **Open Schedule ›***, is the one
+pointer to it (the head and the queue's empty line used to repeat *Next to
+start on its own: …*). The link goes to the
 switches (`intake/switches.ts` reads the three together, for this line, the
-row chips and New → Ticket alike). It is hidden until something is set up, so a
+row chips and New → Ticket alike). It is hidden until a source is set up, so a
 first open shows only the add flow. **New → Ticket** reads the same ticket switch, so it never says
 auto-start is on while Incoming work says off.
 
@@ -10560,8 +10601,14 @@ session that needs you inside each fold and checks it is still on top.
   behind **Show N more**. Each card has a question or permission, a route stop
   waiting on you, a route paused at its halt point, a halt, a plan to approve,
   or work ready to ship. **An offline agent is not one**: it is listed with
-  its device, red, with **Restart** on its row, and no count counts it. The
-  header (*6 need you*), this list's count, the device headers and the ‹
+  its device, red, with **Restart** on its row (**Start** for one held
+  offline after a crash: the session's header and the desktop say the same),
+  and no need-you count counts it. The line under the title stays *6 need
+  you · 3 working · 8 quiet*: a *2 closed* there was tried and dropped
+  (usability sweep, 2026-12-14), because asked to reopen a session they had
+  closed, 18 of 20 simulated people tapped that count, which is not a
+  button and is not Recently closed; with *8 quiet*, 16 of 20 opened ⋯. The
+  header's *6 need you*, this list's count, the device headers and the ‹
   badge are one number (`fold()`, `columns()` and `home()` count the same
   rows). Every card's first action is a filled pill (the primary), a second
   one (**No…**) outlined; every Home button has the same pill radius. With
@@ -10629,6 +10676,23 @@ and its stop, the change count and the repo. Tap a card to open the session. Tap
 the sheet's **Open the session** goes to the session. Long-press a card for its ⋯.
 What you type stays with the screen you typed it on: each session keeps its
 own draft, and Home its own.
+
+With no sessions, Home says what MindFlock is in two layers
+(`docs/vocabulary.md`): *MindFlock runs AI agents for you, several at once.*,
+then what to do (*Tell one what to do in the box below…*), then, smaller,
+*Each session is one agent on one task, on its own branch (its own copy of
+the code).* and **Start a session**.
+
+Every control a thumb reaches takes a 44 px tap. The small pills (a compact
+card's 36 px pill, the ask sheet's ‹ ›, landscape Home's + and ⋯) are drawn
+the size they were, with a transparent border around the paint and a
+negative margin, so nothing moves. A landscape row's 26–28 px Yes / No… /
+Done gets 40 px: its card clips at its top edge, and growing it down would
+put Yes over the row's own text. A landscape quiet row (30 px, on a 36 px
+pitch) and its *Show N workers* line (26 px, on the card above it) keep
+their size: a 44 px box would overlap the next row's.
+`tests/unit/test_mobile_sweep_targets.py` counts the pixels a finger really
+gets (`elementFromPoint`), not the box.
 
 The box at the bottom of Home starts a new session, and its button says
 **Start**. The sentence goes straight to the plan step (*Start this
@@ -10759,9 +10823,31 @@ A session opens on Chat, or on Agent with Home ⋯ → *Open a session's termina
 first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
 has no Terminal or Diff. ⋯ keeps every old action and adds:
 
+- **Stop** while the agent works (above the git steps and Close session;
+  on Chat it is also on the screen itself, below):
+  it interrupts the turn and keeps the session, writing the provider's stop
+  key (`GET /keys` → `stop`: Esc for Claude Code) to the agent's terminal,
+  the agent keys' **Stop** that Chat does not show. Only on the session on
+  screen, through its Agent socket; with none it says so. Close session is
+  not a stop: the usability sweep (2026-12-14) found every persona would tap
+  Close session to stop a working agent until Stop was there;
 - all four git steps, the next one marked;
-- *Chat text* (the reader's A− / A+);
+- under *This phone*, **Shared files** first (where people look for it from
+  a session: 14 of 20 in the first-click test), then Recently closed, Keys…;
+- *Chat text* (the reader's A− / A+, side by side);
 - *Classic layout*.
+
+On Chat, while the agent works, **■ Stop** sits above the message box at
+the left, 44 px, with *Stops what it's doing now. The session stays.* beside
+it: the same Stop, one tap (`chatStopSync`). It shows only on the session on
+screen, never a peer's, and goes when the turn ends; the Agent tab has its
+own Stop key. It is never under Send (the other end of the box).
+
+The Sessions sheet switches sessions. In the Flock its footer is
+**Recently closed** and Done: New session is Home's + and box, Shared files
+is in the session's ⋯ and Home ⋯ (in the first-click test nobody took the
+Sessions sheet for either). The classic layout, where it is the hub, keeps
+all four.
 
 The voice ⚙ sits beside the mic. The terminal socket follows the session on
 screen (`connect()` refuses any other), and Send goes only to that session.
@@ -11153,7 +11239,8 @@ never pops up on its own — a reply that merely says "question" is not a
 prompt: it keeps its **Question** chip on the row, its notification and its
 ntfy push, and its sheet opens when you tap the row or the notification. It
 shows the session's number (the Sessions sheet's, so "session two" by
-voice is the same one) and name, the kind of ask (**Permission**, **Question**,
+voice is the same one; in the Flock only while voice is on, so it never
+sits beside *1 of 3* for a hand that taps) and name, the kind of ask (**Permission**, **Question**,
 **Plan approval**, plus *from &lt;agent&gt;* for a background sub-agent's
 prompt), the question, and the command in monospace. Then the way to answer it
 right there:
@@ -11230,8 +11317,9 @@ or already answered, nor while you are typing into that session's compose box
 (it opens once you stop), and not by itself at all with the ask pop-up
 setting off (`notifications.ask_popup`, read from `GET /api/notify/ntfy`; on
 when absent) — that setting is the switch for dialogs. Whatever that setting says, an asking
-row in the Sessions sheet reads **Question** with the question under it (a
-prose question no longer reads *Idle*), tapping it opens the session with its
+row in the Sessions sheet reads **Asks permission** (a dialog) or **Question**
+(prose), the desktop's words, with the ask under it (a prose question no
+longer reads *Idle*), tapping it opens the session with its
 ask sheet on top, and the tab's title counts the asking sessions
 (`(2) MindFlock — Mobile`). Asks arrive with the 4 s session poll; while voice
 is on, the events socket's `session.question` / clarify frames bring them at

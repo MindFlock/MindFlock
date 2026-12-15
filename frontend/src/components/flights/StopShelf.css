@@ -112,10 +112,8 @@
   flex: none;
   padding-right: 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
