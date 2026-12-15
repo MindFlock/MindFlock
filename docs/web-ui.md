@@ -8705,12 +8705,17 @@ A few screens got quieter:
   list sits under subheadings: **Routes and to-dos**, **Verify and commits**,
   **Team runs**, **Protected files**, **This computer** and **Schedule**
   (`MORE_SUBGROUPS` in `notifyCopy.ts`; an id it doesn't name lands under
-  **Other**). Each row's words come from `screens/notifyCopy.ts`, keyed by
+  **Other**). **This computer** opens with a pointer to the warning itself
+  (*General › Long-running commands*, `#notif-long-command-pointer`): its
+  switch below only silences the alert. Each row's words come from `screens/notifyCopy.ts`, keyed by
   rule id; the server's `title`/`body` are the alert's own templates
   (`{session}`, `{detail}`) and are never shown as a description.
 - **General** keeps one plain line per control (no event ids); **Reduce
   motion**, **Take a break** and **Idle flock** moved to **Appearance →
   Comfort**.
+- **Agents** ends *Sessions running at once* with *Agents slowed down while
+  the computer is busy? General › Make room for new work when the CPU is
+  busy* (`#coding-fair-share-pointer`), since that is where people look for it.
 - **Agents** shows the default agent's own Connections row (status, Test,
   Sign in) so the two screens give one answer. The picker greys out every
   agent that isn't installed, and right under it **Not installed — how to

@@ -260,3 +260,17 @@ describe("first run: the welcome picture at phone width", () => {
     expect(3 * 88 + 2 * 20).toBeLessThanOrEqual(340);
   });
 });
+
+describe("pointers where people looked first (the first-click test)", () => {
+  it("Agents points at General's fair-share switch, opening its fold", () => {
+    const c = src("components/settings/screens/CodingCli.tsx");
+    expect(c).toMatch(/id="coding-fair-share-pointer"[\s\S]*gotoScreen\("general"\);\s*revealInSettings\("#general-fair-share"\);/);
+    expect(src("components/settings/screens/General.tsx")).toContain('id="general-fair-share"');
+  });
+
+  it("Notifications' This computer group points at the long-command warning itself", () => {
+    const n = src("components/settings/screens/Notifications.tsx");
+    expect(n).toMatch(/g\.key === "computer"[\s\S]*id="notif-long-command-pointer"[\s\S]*revealInSettings\("#general-long-command"\)/);
+    expect(MORE_SUBGROUPS.find((g) => g.key === "computer")?.ids).toContain("long_command");
+  });
+});

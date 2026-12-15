@@ -74691,6 +74691,25 @@ function SessionsAtOnce({ gotoScreen }) {
 				}),
 				"."
 			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "set-hint",
+			id: "coding-fair-share-pointer",
+			children: [
+				"Agents slowed down while the computer is busy?",
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike",
+					"data-goto-screen": "general",
+					onClick: () => {
+						gotoScreen("general");
+						revealInSettings("#general-fair-share");
+					},
+					children: "General › Make room for new work when the CPU is busy"
+				}),
+				"."
+			]
 		})
 	] });
 }
@@ -145472,10 +145491,32 @@ function Notifications({ gotoScreen }) {
 				children: groupMore(grouped.more).map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "notif-group notif-subgroup",
 					"data-group": g.key,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-						className: "notif-group-title",
-						children: g.title
-					}), g.rules.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RuleRow, { rule }, rule.id))]
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+							className: "notif-group-title",
+							children: g.title
+						}),
+						g.key === "computer" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "set-hint",
+							id: "notif-long-command-pointer",
+							children: [
+								"These switch the alerts off. When a command counts as long, or never:",
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "linklike",
+									"data-goto-screen": "general",
+									onClick: () => {
+										gotoScreen("general");
+										revealInSettings("#general-long-command");
+									},
+									children: "General › Long-running commands"
+								}),
+								"."
+							]
+						}) : null,
+						g.rules.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RuleRow, { rule }, rule.id))
+					]
 				}, g.key))
 			}) : null] })
 		}),
