@@ -790,6 +790,25 @@ body.narrow .sidebar-resizer {
   white-space: nowrap;
 }
 
+/* The count as a door (Decisions, only this device's): the same pill,
+   pressable. */
+#sidebar .device-group .dev-needs-btn {
+  flex: none;
+  border: 0;
+  font-family: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+#sidebar .device-group .dev-needs-btn:hover {
+  filter: brightness(0.95);
+}
+
+#sidebar .device-group .dev-needs-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 #sidebar .device-group .dev-more {
   flex: none;
   width: 20px;

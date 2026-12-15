@@ -1,37 +1,8 @@
 /* --- To-do (components/todo/TodoDialog.tsx) ------------------------------ */
-/* A wide top-bar dialog: a list on the left in groups (Need you, Ready to
+/* The board (TodoBoard): a list on the left in groups (Needs you, Ready to
    check, then the To-do extension's own list), the selected item's detail
-   on the right — or, "One thing at a time", the picked item on top and the
-   groups folded under it. Its top edge and ceiling are the top-bar dialogs'
-   shared ones (.modal.top-dialog, Modal.css) — never set here; its title
-   row and tabs are every dialog's (DialogHead, DialogTabs). Every Blocking
-   item is one TodoRow. */
-
-#todo-card {
-  width: min(1120px, 96vw);
-  min-height: min(520px, var(--dlg-max-h));
-  padding: 16px 18px 18px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
-
-.todo-head button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* The Left over view with nothing in it: no blank half-window under one
-   sentence — the card is as tall as what it says. */
-#todo-card[data-view="leftovers"]:has(#tidy-empty) {
-  min-height: 0;
-}
+   on the right — in Decisions' List mode and its list tabs (Decisions.css
+   sizes it there). Every Needs-you item is one TodoRow. */
 
 .todo-body {
   flex: 1 1 auto;
@@ -381,77 +352,6 @@
 }
 
 /* A group that folds (TodoFold): its name and count, one line. */
-.todo-fold-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-
-.todo-fold-head {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  text-align: left;
-  cursor: pointer;
-}
-
-.todo-fold-head:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-
-.todo-fold-head:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.todo-fold-chev {
-  width: 12px;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.todo-fold.is-open > .todo-fold-line > .todo-fold-head {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.todo-fold-body {
-  padding: var(--sp-3) 0 var(--sp-2);
-}
-
-/* Focus: one column — the next thing whole, then the folds. */
-.todo-body.is-focus {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
-  max-width: 760px;
-  width: 100%;
-  margin: 0 auto;
-  padding-right: 4px;
-}
-
-.todo-focus {
-  flex: none;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel-2);
-}
-
-.todo-focus:has(.todo-ext-detail:not([hidden])) {
-  background: var(--panel);
-}
-
 .todo-focus-lead {
   display: flex;
   align-items: baseline;
@@ -465,14 +365,8 @@
   color: var(--tone-attention-text);
 }
 
-.todo-folds {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* The head's ⋯: One thing at a time, New window and Pin as pane, out of
-   the way. */
+/* The head's ⋯ (My list's, Decisions'): New window and Pin as pane, out
+   of the way. */
 .todo-menu {
   position: relative;
 }
@@ -514,22 +408,4 @@
     padding: 12px 0 0;
   }
 
-}
-
-/* To-do in a window of its own (popout/ViewApp, `TodoDialogBody windowed`):
-   the card fills the window under its bar — no modal, no shadow, no rounded
-   frame floating over nothing. */
-#todo-dialog.todo-window {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  --dlg-max-h: 100%;
-}
-#todo-dialog.todo-window #todo-card {
-  width: 100%;
-  min-height: 0;
-  flex: 1 1 auto;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }

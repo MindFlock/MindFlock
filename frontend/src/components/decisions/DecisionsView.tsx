@@ -14,7 +14,7 @@
  * waiting one at once. What each card's buttons do is lib/decisions'
  * table; lib/decisionsRun carries it out through the existing helpers. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { Dialog, Instance } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -24,6 +24,7 @@ import { useUi } from "../../state/store";
 import { useReviewQuery } from "../todo/review/data";
 import {
   actionOf,
+  cardFor,
   decisionCards,
   deckKey,
   deckOrder,
@@ -59,7 +60,18 @@ import { setView } from "../../lib/viewMode";
 import { reducedMotion } from "../../lib/viewMode";
 import { parseUnifiedDiff } from "../../lib/diff";
 import { openSession } from "../outbox/WaitingRow";
-import { DialogHead } from "../Modal";
+import { DialogHead, DialogTabs } from "../Modal";
+import { HelpTip } from "../InfoTip";
+import { AddDoor, focusAddBox, ListView, TodoBoard, useListTabs, type TodoView } from "../todo/TodoDialog";
+import { deckMode, markModeHintSeen, modeHintSeen, modeHintWords, setDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
+import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
+import { pinTodoAsPane } from "../../lib/todoHub";
+import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
+import { TODO_EXT_ID } from "../../lib/todoExt";
+import { viewPopoutSupported } from "../../lib/popout";
+import { popOutView } from "../../lib/sessionActions";
+import { viewTearProps } from "../grid/viewTear";
+import type { ReactNode } from "react";
 import { btnClass } from "../ui/Button";
 import { StateChip } from "../ui/StateChip";
 import { deriveSessionState } from "../../lib/sessionState";
@@ -166,9 +178,53 @@ function useDeckSources(gone: ReadonlySet<string>) {
   return { cards, instances: instances || [], dialogs, read, sigs };
 }
 
-export function DecisionsView() {
+/** How long after a door opened Decisions its start card may still turn up
+ * (the prompt is read, the cards load) and go on top. */
+const START_WINDOW_MS = 4000;
+
+/** The view's frame around a body: its head (meta words, the deck's key
+ * hint), the tabs and the scope line — DecisionsView draws it. */
+type Frame = (meta: ReactNode, hint: ReactNode, body: ReactNode) => ReactNode;
+
+function Deck({
+  frame,
+  start,
+  nonce,
+  scope,
+  windowed,
+}: {
+  frame: Frame;
+  start: string;
+  nonce: number;
+  scope: WaitScope | null;
+  windowed: boolean;
+}) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
-  const { cards, instances, dialogs, read, sigs } = useDeckSources(gone);
+  const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
+  // The view's scope (a rail device header's count): its cards only.
+  const cards = useMemo(() => {
+    if (!scope) return allCards;
+    const byTitle = new Map(instances.map((i) => [i.title, i]));
+    return allCards.filter((c) => inScope(c.title, scope, byTitle));
+  }, [allCards, scope, instances]);
+  // Where a door opened it: that session's (or row's) card on top, the rest
+  // in THE order after it. The card may turn up a moment later (its prompt
+  // being read): it is looked for while the door is fresh.
+  const [startKey, setStartKey] = useState("");
+  const asked = useRef<{ target: string; at: number }>({ target: start, at: Date.now() });
+  useEffect(() => {
+    asked.current = { target: start, at: Date.now() };
+    setStartKey("");
+  }, [start, nonce]);
+  useEffect(() => {
+    const a = asked.current;
+    if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
+    const hit = cardFor(cards, a.target);
+    if (hit) {
+      setStartKey(hit.key);
+      asked.current = { target: "", at: 0 };
+    }
+  }, [cards, nonce]);
   const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
   const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily }>>([]);
   const [reviving, setReviving] = useState<Reviving[]>([]);
@@ -185,7 +241,7 @@ export function DecisionsView() {
   const undoStack = useRef<Array<{ kind: "later" | "decided"; key: string }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
-  const deck = useMemo(() => deckOrder(cards, later, doneSet), [cards, later, doneSet]);
+  const deck = useMemo(() => deckOrder(cards, later, doneSet, startKey), [cards, later, doneSet, startKey]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
 
@@ -377,10 +433,12 @@ export function DecisionsView() {
     });
   }, [undo]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Open session: its terminal; coming back (Alt+J, the View switch) starts
+  // on this session's card again — it is the focused one now.
   const openCard = (card: DecisionCard) => {
     if (!card.title) return toast("This one is about a whole team run — open it from the bell");
     openSession(card.title, card.kind === "plan" ? "map" : undefined);
-    setView("grid");
+    if (!windowed) setView("grid");
   };
 
   const run = useCallback(
@@ -447,24 +505,16 @@ export function DecisionsView() {
     [decided, deck]
   );
   const doneN = strip.filter((x) => x.done).length;
-  return (
-    <main id="decisions-view" className={"dc-view" + (narrow ? " dc-narrow" : "")} aria-label="Decisions">
-      <DialogHead
-        className="dc-head"
-        title="Decisions"
-        meta={
-          <span className="dc-count" aria-live="polite">
-            {left ? progressWords(doneN, left) : leftWords(0)}
-          </span>
-        }
-        actions={
-          top && (
-          <span className="dc-keys" aria-hidden="true">
-            <kbd>←</kbd> reject <kbd>→</kbd> approve <kbd>↑</kbd> steer <kbd>↓</kbd> later <kbd>Z</kbd> undo
-          </span>
-          )
-        }
-      />
+  return frame(
+    <span className="dc-count" aria-live="polite">
+      {left ? progressWords(doneN, left) : leftWords(0)}
+    </span>,
+    top && !narrow && (
+      <span className="dc-keys" aria-hidden="true">
+        <kbd>←</kbd> reject <kbd>→</kbd> approve <kbd>↑</kbd> steer <kbd>↓</kbd> later <kbd>Z</kbd> undo
+      </span>
+    ),
+    <>
       {strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
       {top ? (
         <div className="dc-stage">
@@ -515,8 +565,231 @@ export function DecisionsView() {
           <EmptyDeck instances={instances} />
         </>
       )}
+    </>
+  );
+}
+
+const WAITING_TAB = "waiting";
+type DeckTab = typeof WAITING_TAB | TodoView;
+
+/** The tab a door asks for: one of your list's, or what needs you. */
+function openTab(tab: TodoView | undefined): DeckTab {
+  return tab || WAITING_TAB;
+}
+
+/** Decisions — THE one place for what waits on you (docs/web-ui.md): the
+ * deck (one card at a time) or the list of the same items, the person's
+ * choice (lib/deckMode); your own list and its views beside it. A door
+ * (lib/store `openDecisions`) says where to start: the session you were on,
+ * the chip or bell row you pressed. */
+export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
+  const narrow = useUi((s) => s.narrow);
+  const [mode, setModeState] = useState<DeckMode>(() => deckMode());
+  // The first open says where the other way of looking is — once per
+  // browser (seen as soon as it shows), gone on ✕ or on using the toggle.
+  const [hint, setHint] = useState(() => !windowed && !modeHintSeen());
+  useEffect(() => {
+    if (hint) markModeHintSeen();
+  }, [hint]);
+  const chooseMode = (m: DeckMode) => {
+    setDeckMode(m);
+    setModeState(m);
+    setHint(false);
+  };
+  const deckStart = useUi((s) => s.deckStart);
+  const scope = useUi((s) => s.deckScope);
+  // Where to start: the door's target (store openDecisions) — or, with none
+  // (a reload on #decisions), the focused session. While Decisions shows,
+  // picking a session on the rail is a door too: its card comes on top, its
+  // row is picked.
+  const focused = useUi((s) => s.focused);
+  const [req, setReq] = useState(() => ({ target: deckStart ? deckStart.target : useUi.getState().focused || "", n: 0 }));
+  const seenFocus = useRef(focused);
+  useEffect(() => {
+    if (deckStart) setReq((r) => ({ target: deckStart.target, n: r.n + 1 }));
+  }, [deckStart]);
+  useEffect(() => {
+    if (focused === seenFocus.current) return;
+    seenFocus.current = focused;
+    if (focused) setReq((r) => ({ target: focused, n: r.n + 1 }));
+  }, [focused]);
+  const start = req.target;
+  const nonce = req.n;
+  const [tab, setTab] = useState<DeckTab>(() => openTab(deckStart?.tab));
+  useEffect(() => {
+    if (deckStart) setTab(openTab(deckStart.tab));
+  }, [deckStart]);
+  const list = useScopedWaiting(scope);
+  const all = useWaiting();
+  // A door that names something the scope hides: show everything.
+  useEffect(() => {
+    if (scope && start && startIndex(list.items, start) < 0 && startIndex(all.items, start) >= 0) useUi.getState().setDeckScope(null);
+    // Only when a door asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nonce]);
+  const leave = windowed ? () => {} : () => setView("grid");
+  const listTabs = useListTabs();
+  useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
+  const extOn = extensionEnabled(TODO_EXT_ID);
+
+  // The head's ⋯ closes on a press anywhere else.
+  const menuRef = useRef<HTMLDetailsElement | null>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      const m = menuRef.current;
+      if (m?.open && !m.contains(e.target as Node)) m.open = false;
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, []);
+  const closeMenu = () => {
+    if (menuRef.current) menuRef.current.open = false;
+  };
+  const addToList = () => {
+    setTab("todo");
+    focusAddBox("#decisions-view");
+  };
+  const modeToggle = tab === WAITING_TAB && (
+    <span className="dc-mode-wrap">
+    <span className="dc-mode" role="group" aria-label="Show" id="dc-mode">
+      {(["cards", "list"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          id={"dc-mode-" + m}
+          className={"dc-mode-btn" + (mode === m ? " active" : "")}
+          aria-pressed={mode === m}
+          title={DECK_MODE_WORDS[m].title}
+          onClick={() => chooseMode(m)}
+        >
+          {DECK_MODE_WORDS[m].label}
+        </button>
+      ))}
+    </span>
+      {hint && (
+        <span className="dc-mode-hint" id="dc-mode-hint" role="note">
+          {modeHintWords(mode)}
+          <button type="button" className="dc-mode-hint-x" aria-label="Dismiss" title="Got it" onClick={() => setHint(false)}>
+            ×
+          </button>
+        </span>
+      )}
+    </span>
+  );
+  const menu = (
+    <details className="todo-menu dc-menu" id="dc-menu" ref={menuRef}>
+      <summary className={btnClass("ghost", "md")} title="More" aria-label="More Decisions options">
+        ⋯
+      </summary>
+      <div className="todo-menu-pop" role="group" aria-label="More Decisions options">
+        {!windowed && viewPopoutSupported() && (
+          <button
+            type="button"
+            id="dc-popout"
+            className={btnClass("secondary", "md")}
+            title="Open Decisions in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)"
+            onClick={() => popOutView("todo")}
+            {...viewTearProps("todo")}
+          >
+            <span aria-hidden="true">⧉ </span>New window
+          </button>
+        )}
+        {!windowed && (
+          <button
+            type="button"
+            id="dc-pin"
+            className={btnClass("secondary", "md")}
+            disabled={!extOn}
+            title={
+              extOn
+                ? "Open your list as a pane in Terminals from now on (the pane’s “Open in Decisions” brings it back here)"
+                : "The pane is the To-do extension's — it is turned off"
+            }
+            onClick={() => {
+              closeMenu();
+              pinTodoAsPane();
+            }}
+          >
+            Pin your list as a pane
+          </button>
+        )}
+      </div>
+    </details>
+  );
+  const tabs = (
+    <DialogTabs
+      tabs={[
+        { key: WAITING_TAB, label: "Needs you", count: list.count, tone: "attention", id: "dc-tab-waiting", title: "Agents stopped until you act, and finished work to check" },
+        ...listTabs,
+      ]}
+      value={tab}
+      onChange={(k) => setTab(k as DeckTab)}
+      label="Decisions views"
+      idPrefix="dc"
+      id="dc-tabs"
+    />
+  );
+  const scopeLine = scope && (
+    <div className="dc-scope" id="dc-scope" role="status">
+      <span>
+        {scopeWords(scope)} — {all.count - list.count > 0 ? all.count - list.count + " more need you elsewhere" : "nothing else needs you"}
+      </span>
+      <button type="button" className="linklike" id="dc-scope-all" onClick={() => useUi.getState().setDeckScope(null)}>
+        Show all
+      </button>
+    </div>
+  );
+  const frame: Frame = (meta, hint, body) => (
+    <main
+      id="decisions-view"
+      className={"dc-view" + (narrow ? " dc-narrow" : "") + (tab !== WAITING_TAB || mode === "list" ? " dc-has-board" : "")}
+      aria-label="Decisions"
+      data-mode={mode}
+      data-tab={tab}
+    >
+      <DialogHead
+        className="dc-head"
+        title="Decisions"
+        help={
+          <HelpTip id="dc-help">
+            {"Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. " +
+              "One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. " +
+              "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."}
+          </HelpTip>
+        }
+        meta={meta}
+        actions={
+          <>
+            {hint}
+            {modeToggle}
+            <AddDoor onAdd={addToList} />
+            {menu}
+          </>
+        }
+      />
+      {tabs}
+      {scopeLine}
+      {body}
     </main>
   );
+  if (tab !== WAITING_TAB) return frame(null, null, <ListView view={tab} leave={leave} />);
+  if (mode === "list") {
+    // Each number once: the Needs you tab says the count, the Ready to check
+    // group its own — no head line repeating them, no second Needs you head.
+    return frame(
+      null,
+      null,
+      <TodoBoard
+        parts={{ needs: true, check: true }}
+        list={list}
+        target={start}
+        nonce={nonce}
+        leave={leave}
+        emptyWords={scope ? "Nothing here needs you." : undefined}
+      />
+    );
+  }
+  return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} />;
 }
 
 /** N of M, one segment per card of this visit, each in its type's colour:

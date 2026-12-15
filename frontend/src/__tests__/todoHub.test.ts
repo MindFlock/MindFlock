@@ -1,9 +1,9 @@
-/** To-do, the place for what waits on you (docs/vision/todo.md, phases 1 +
- * 2 UI): the top bar's To-do item with its one count, the To-do
- * dialog (Blocking an agent · Ready to check · the To-do extension's own
- * list), Pin as pane, the doors that open it, and the bell turned into a
- * feed with one line pointing here. Pure seams, a static render of the
- * dialog, and source pins for the wiring node can't render. */
+/** What waits on you, in one place (docs/web-ui.md "Decisions: what waits on
+ * you, in one place"; To-do folded into Decisions): the top bar's Decisions
+ * item with its one count, the board (Needs you · Ready to check · the To-do
+ * extension's own list), Pin as pane, the doors that open it, and the bell
+ * turned into a feed with one line pointing here. Pure seams, a static
+ * render of the board, and source pins for the wiring node can't render. */
 
 /// <reference types="vite/client" />
 import { createElement } from "react";
@@ -22,7 +22,7 @@ vi.mock("../state/queries", async (orig) => ({
   useInstances: () => ({ data: [{ title: "fix-login", status: "running", activity: "idle" }] }),
   useFlightKinds: () => ({ data: [] }),
 }));
-vi.mock("../state/runs", async (orig) => ({ ...((await orig()) as object), useRuns: () => ({ data: [] }) }));
+vi.mock("../state/runs", async (orig) => ({ ...((await orig()) as object), useRuns: () => ({ data: [] }), useOutbox: () => ({ data: [] }) }));
 // The answer strip reads the session's live dialog; its own tests cover it.
 // The To-do row reads the session's live dialog through useAnswerStrip; here
 // nothing has been read yet (dialog null), so a row falls back to Answer.
@@ -41,7 +41,8 @@ const { useUi } = await import("../state/store");
 const { KEYMAP } = await import("../lib/keymap");
 const { syncExtensions } = await import("../extensions/host");
 const hub = await import("../lib/todoHub");
-const { TodoDialog, TodoDialogBody, TODO_INTRO, rowForTarget, settlePick } = await import("../components/todo/TodoDialog");
+const { TodoBoard, ListView, pickForTarget, settlePick, viewForTarget } = await import("../components/todo/TodoDialog");
+const { waitingList } = await import("../lib/waiting");
 const { embedCtx } = await import("../components/todo/TodoListEmbed");
 const { todoBadgeRefreshOn } = await import("../components/todo/useTodoBadge");
 const { blockingRowFor } = await import("../components/NotificationsBell");
@@ -95,21 +96,17 @@ describe("the top bar's one count", () => {
     for (const r of [null, undefined, "3", [3], {}, { count: "3" }, { count: -2, ready: NaN }])
       expect(hub.todoTally(0, r), JSON.stringify(r)).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 0 });
   });
-  it("one pill: the need-you count (attention), else quiet for to-dos marked for you and work to check, else none — each saying what it counts", () => {
+  it("one pill: the need-you count (attention), else quiet for the work to check, else none — each saying what it counts", () => {
     // The number labelled "need you" is exactly lib/needsYou's count.
-    expect(hub.todoPill(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toEqual({ n: 2, tone: "need", label: "2 need you" });
-    expect(hub.todoPill(hub.todoTally(1, { needs_you: 1 }))).toEqual({ n: 1, tone: "need", label: "1 needs you" });
-    expect(hub.todoPill(hub.todoTally(0, { needs_you: 0, ready: 5, open: 12 }))).toEqual({ n: 5, tone: "check", label: "5 in To-do: 5 to check" });
-    expect(hub.todoPill(hub.todoTally(0, { needs_you: 2, ready: 3, open: 2 }))).toEqual({
-      n: 5,
-      tone: "check",
-      label: "5 in To-do: 2 to-dos marked for you, 3 to check",
-    });
-    // Nothing quiet is ever called "need you".
-    expect(hub.todoPill(hub.todoTally(0, { needs_you: 2, ready: 3 }))!.label).not.toContain("need");
-    // Open to-dos that don't need you are not a count on the bar.
-    expect(hub.todoPill(hub.todoTally(0, { needs_you: 0, ready: 0, open: 12 }))).toBeNull();
-    expect(hub.todoPill(hub.todoTally(0, null))).toBeNull();
+    expect(hub.placePill(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toEqual({ n: 2, tone: "need", label: "2 need you" });
+    expect(hub.placePill(hub.todoTally(1, { needs_you: 1 }))).toEqual({ n: 1, tone: "need", label: "1 needs you" });
+    expect(hub.placePill(hub.todoTally(0, { needs_you: 0, ready: 5, open: 12 }))).toEqual({ n: 5, tone: "check", label: "5 to check" });
+    // Your own to-dos (even marked for you) are never on the bar: nothing is
+    // stopped on them.
+    expect(hub.placePill(hub.todoTally(0, { needs_you: 2, ready: 0, open: 2 }))).toBeNull();
+    expect(hub.placePill(hub.todoTally(0, { needs_you: 2, ready: 3 }))!.label).not.toContain("need");
+    expect(hub.placePill(hub.todoTally(0, { needs_you: 0, ready: 0, open: 12 }))).toBeNull();
+    expect(hub.placePill(hub.todoTally(0, null))).toBeNull();
   });
   it("say the breakdown in one line, zeros left out", () => {
     expect(hub.todoTallyLine(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toBe("2 need you · 5 to check · 12 open to-dos, 1 marked for you");
@@ -119,22 +116,18 @@ describe("the top bar's one count", () => {
     expect(hub.todoTallyLine(hub.todoTally(0, {}))).toBe("");
   });
   it("say each count in the tooltip", () => {
-    expect(hub.todoTitle(hub.todoTally(0, null), " (Alt+T)")).toBe(
-      "To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list. (Alt+T)"
+    expect(hub.placeTitle(hub.todoTally(0, null), " (Alt+J)")).toBe(
+      "Needs you — everything waiting on you, in Decisions: agents stopped until you answer or approve, and finished work to check; your own list too. (Alt+J)"
     );
     // Two layers (E10): the plain verbs first, then exactly what is counted.
-    expect(hub.todoTitle(hub.todoTally(1, null), " (Alt+T)").split("\n")).toEqual([
-      "To-do — what's waiting on you. 1 needs you: agents stopped until you answer or approve. Also here: finished work to check, and your own list. (Alt+T)",
-      "Counted: sessions and routes stopped until you act.",
+    expect(hub.placeTitle(hub.todoTally(1, null)).split("\n").slice(1)).toEqual([
+      "The number: 1 needs you — sessions and routes stopped until you act.",
       "1 needs you",
     ]);
-    expect(hub.todoTitle(hub.todoTally(2, { ready: 3, needs_you: 1, open: 4 })).split("\n").slice(1)).toEqual([
-      "Counted: sessions and routes stopped until you act.",
+    expect(hub.placeTitle(hub.todoTally(2, { ready: 3, needs_you: 1, open: 4 })).split("\n").slice(2)).toEqual([
       "2 need you · 3 to check · 4 open to-dos, 1 marked for you",
     ]);
-    expect(hub.todoTitle(hub.todoTally(0, { ready: 3, needs_you: 1, open: 4 })).split("\n")[1]).toBe(
-      "The number: 4 in To-do: 1 to-do marked for you, 3 to check"
-    );
+    expect(hub.placeTitle(hub.todoTally(0, { ready: 3, needs_you: 1, open: 4 })).split("\n")[1]).toBe("The number: 3 to check.");
   });
   it("refetch on the extension's events and on a check card changing", () => {
     expect(todoBadgeRefreshOn("addon.todo.changed")).toBe(true);
@@ -151,17 +144,28 @@ describe("the top bar's one count", () => {
     expect(todo).toBeLessThan(bar.indexOf('id="schedule-btn"'));
     const tag = bar.slice(todo - 40, bar.indexOf("</button>", todo));
     expect(tag).not.toContain("data-fold");
-    expect(tag).toContain("onClick={() => openTodo()}");
+    expect(tag).toContain("onClick={() => openWaiting()}");
     expect(has(tag, 'className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet")}')).toBe(true);
-    // Its name says what the number counts ("To-do, 6 need you").
-    expect(has(tag, 'aria-label={todoCount ? "To-do, " + todoCount.label : "To-do"}')).toBe(true);
+    // Its word is "Needs you" (the unity A/B), and its name says what the
+    // number counts ("Needs you, 6 need you").
+    expect(hub.NEEDS_YOU_DOOR).toBe("Needs you");
+    expect(tag).toContain("{NEEDS_YOU_DOOR}");
+    expect(has(tag, 'aria-label={todoCount ? NEEDS_YOU_DOOR + ", " + todoCount.label : NEEDS_YOU_DOOR}')).toBe(true);
     expect((tag.match(/className=\{?"tb-count/g) || []).length).toBe(1);
     expect(has(bar, "const todo = todoTally(needsYouCount(needs), useTodoBadge());")).toBe(true);
-    expect(has(bar, "const todoCount = todoPill(todo);")).toBe(true);
-    expect(has(bar, 'title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
+    expect(has(bar, "const todoCount = placePill(todo);")).toBe(true);
+    expect(has(bar, 'title={placeTitle(todo, keys("decisions")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
+    // ONE count on the bar: Your list's door (right after it) carries none,
+    // and opens your list in Decisions (or its pinned pane).
+    const mine = bar.indexOf('id="mylist-btn"');
+    expect(mine).toBeGreaterThan(todo);
+    expect(mine).toBeLessThan(bar.indexOf('id="schedule-btn"'));
+    const door = bar.slice(mine - 40, bar.indexOf("</button>", mine));
+    expect(door).toContain("onClick={() => openTodo()}");
+    expect(door).toContain("{YOUR_LIST}");
+    expect(door).not.toContain("tb-count");
     const raw = src("components/TopBar.tsx");
-    expect(raw).toContain("New, Incoming work, To-do and the palette never fold.");
-    expect(raw).not.toContain("Everything that waits on you is the\n * bell's");
+    expect(raw).toContain("New, Incoming work, Decisions and the palette never fold.");
     // The purple pill is gone: one colour (the attention fill) for what needs
     // you, an outline in the bar's own ink for work to check.
     expect(css("components/TopBar.css")).toContain("#topbar .tb-count.mf-count-need-you {");
@@ -172,7 +176,7 @@ describe("the top bar's one count", () => {
 });
 
 describe("the doors", () => {
-  it("land on the dialog unless pinned (and the pane exists only with the extension on)", () => {
+  it("land in Decisions unless pinned (and the pane exists only with the extension on)", () => {
     expect(hub.todoDoor(false, true)).toBe("dialog");
     expect(hub.todoDoor(false, false)).toBe("dialog");
     expect(hub.todoDoor(true, true)).toBe("pane");
@@ -188,24 +192,29 @@ describe("the doors", () => {
     hub.setTodoPinned(false, kv);
     expect(hub.todoPinned(kv)).toBe(false);
   });
-  it("Alt+T opens the To-do dialog (a free key; Ctrl+T is talk)", () => {
+  it("Alt+T opens your list in Decisions (a free key; Ctrl+T is talk)", () => {
     const k = KEYMAP.find((e) => e.id === "todo")!;
     expect(k).toMatchObject({ key: "t", alt: true });
     expect(KEYMAP.filter((e) => e.key === "t" && e.alt && !e.mod)).toHaveLength(1);
     k.run({} as KeyboardEvent);
-    expect(useUi.getState().openDialog).toBe("todo");
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(useUi.getState().view).toBe("decisions");
+    expect(useUi.getState().deckStart).toMatchObject({ tab: "todo" });
   });
   it("every one goes through openTodo: palette, voice, due reminder, the sidebar bar's Open", () => {
-    expect(code("components/palette/CommandPalette.tsx")).toMatch(/label: "To-do…",\s*hint: "Alt\+T",[\s\S]{0,200}run: \(\) => openTodo\(\)/);
+    expect(code("components/palette/CommandPalette.tsx")).toMatch(/label: YOUR_LIST \+ "…",\s*hint: "Alt\+T",[\s\S]{0,200}run: \(\) => openTodo\(\)/);
     expect(code("lib/assistantHost.ts")).toContain('if (name === "todo") openTodo();');
     expect(code("components/dialogs/TodoReminder.tsx")).toContain("openTodo();");
     expect(has(fn("extensions/ExtensionBar.tsx", "runBarButton"), "if (extId === TODO_EXT_ID && command === TODO_OPEN_COMMAND) openTodo();")).toBe(true);
     expect(code("extensions/ExtensionBar.tsx")).toContain("onClick={() => runBarButton(ext.id, b.command)}");
   });
-  it("is a dialog name with a #todo address, mounted in the app", () => {
+  it("keeps the #todo address and the \"todo\" dialog name, both landing in Decisions; no dialog mounted", () => {
     expect(code("state/store.ts")).toContain('| "todo"');
     expect(code("lib/surfaceHash.ts")).toContain('todo: "todo",');
-    expect(code("App.tsx")).toContain("<TodoDialog />");
+    expect(code("App.tsx")).not.toContain("<TodoDialog");
+    useUi.getState().openDialogFor("todo");
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(useUi.getState().view).toBe("decisions");
   });
   it("the pinned pane's way back is its head's Open as dialog", () => {
     const pane = code("components/grid/SpecialPane.tsx");
@@ -217,18 +226,23 @@ describe("the doors", () => {
 
 describe("the dialog's selection", () => {
   const rs = [row("asking", "a"), row("plan", "b", { plan: 2 })];
-  it("a target names a Blocking row by key, by session, or by its group", () => {
+  it("a target names a Needs-you row by key, by session, by its run, or a card to check", () => {
     const g = row("approval", "run::r1", { title: "", waiting: { key: "run::r1", title: "", kind: "approve", run: { id: "r1" } } as never });
-    expect(rowForTarget(rs, "b")?.key).toBe("b");
-    expect(rowForTarget([...rs, g], "run:r1")?.key).toBe("run::r1");
-    expect(rowForTarget(rs, "nope")).toBeNull();
-    expect(rowForTarget(rs, null)).toBeNull();
+    expect(pickForTarget(rs, [], "b")).toEqual({ group: "blocking", key: "b" });
+    expect(pickForTarget([...rs, g], [], "run:r1")).toEqual({ group: "blocking", key: "run::r1" });
+    expect(pickForTarget(rs, [{ id: "rv_1", session: "z" } as never], "z")).toEqual({ group: "ready", id: "rv_1" });
+    expect(pickForTarget(rs, [], "nope")).toBeNull();
+    expect(pickForTarget(rs, [], null)).toBeNull();
+    // Your list's views are tabs, not picks.
+    expect(viewForTarget("couldnt-do")).toBe("couldnt");
+    expect(viewForTarget("leftovers")).toBe("leftovers");
+    expect(viewForTarget("todo:history")).toBe("history");
+    expect(viewForTarget("b")).toBeNull();
   });
-  it("keeps the pick while it is there, else the first Blocking row, else the first open card", () => {
-    const cards = [
-      { id: "rv_x", verdict: { state: "looks_good" as const } },
-      { id: "rv_y", verdict: { state: "open" as const } },
-    ];
+  it("keeps the pick while it is there, else the first Needs-you row, else the first card to check", () => {
+    // The cards are lib/waiting's check group already (ONE filter, upstream:
+    // review/model listedCards) — no second verdict filter here.
+    const cards = [{ id: "rv_y" }, { id: "rv_x" }];
     expect(settlePick({ group: "blocking", key: "b" }, rs, cards)).toEqual({ group: "blocking", key: "b" });
     expect(settlePick({ group: "blocking", key: "gone" }, rs, cards)).toEqual({ group: "blocking", key: "a" });
     expect(settlePick({ group: "ready", id: "rv_x" }, rs, cards)).toEqual({ group: "ready", id: "rv_x" });
@@ -255,49 +269,34 @@ describe("the dialog's selection", () => {
   });
 });
 
-/** The open dialog. (A static render reads the store's initial state, so the
- * open/closed switch itself is pinned by source.) */
-function render(target: string | null = null) {
+/** The board: what needs you (and the work to check), or your list. */
+function render(target: string | null = null, yours = false) {
   const client = new QueryClient();
-  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TodoDialogBody, { target })));
+  const list = waitingList(rows, []);
+  const board = yours
+    ? createElement(ListView, { view: "todo", leave: () => {} })
+    : createElement(TodoBoard, { parts: { needs: true, check: true }, list, target, leave: () => {} });
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, board));
 }
 
-describe("the dialog", () => {
-  it("draws nothing while closed", () => {
-    const client = new QueryClient();
-    expect(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TodoDialog)))).toBe("");
-    expect(code("components/todo/TodoDialog.tsx")).toContain('const open = useUi((s) => s.openDialog === "todo");');
-  });
-
-  it("has its head: title, intro, History, Pin as pane, Close", () => {
-    const html = render();
-    expect(html).toContain('id="todo-dialog"');
-    expect(html).toContain("top-dialog");
-    expect(html).toContain('<h2 id="todo-title">To-do</h2>');
-    expect(html).toContain(TODO_INTRO);
-    for (const id of ["todo-history", "todo-pin", "todo-close"]) expect(html).toContain('id="' + id + '"');
-  });
-
-  it("with nothing waiting, says so — and with the extension off, where to turn it on", () => {
+describe("the board", () => {
+  it("with nothing waiting, says so", () => {
     const html = render();
     expect(html).not.toContain("todo-group-blocking");
-    expect(html).toContain("Nothing is blocked on you and nothing is waiting to be checked.");
+    expect(html).toContain("Nothing needs you and nothing is waiting to be checked.");
+  });
+
+  it("your list with the extension off says where to turn it on; on, it mounts the extension's list", () => {
+    let html = render(null, true);
     expect(html).toContain('id="todo-ext-off"');
     expect(html).toContain("Turn it on in Settings → Extensions");
-    // History and the pane are the extension's.
-    expect(html).toMatch(/id="todo-history"[^>]*disabled/);
-    expect(html).toMatch(/id="todo-pin"[^>]*disabled/);
-  });
-
-  it("with the extension on, mounts its list in place of the off line", () => {
     syncExtensions([todoExt()]);
-    const html = render();
+    html = render(null, true);
     expect(html).not.toContain("todo-ext-off");
     expect(html).toContain('class="todo-ext-embed"');
-    expect(html).not.toMatch(/id="todo-pin"[^>]*disabled/);
   });
 
-  it("lists Blocking rows first, each with its action in the row, the first selected with its detail", () => {
+  it("lists Needs-you rows first, each with its action in the row, the first selected with its detail", () => {
     rows = [
       row("asking", "fix-login", { rank: 0, attn: { p: 0, title: "fix-login", reason: "Question", question: "Which branch?" } }),
       row("plan", "docs", { plan: 3 }),
@@ -305,15 +304,13 @@ describe("the dialog", () => {
     const html = render();
     expect(html).toContain('id="todo-group-blocking"');
     // Its count wears the attention tone, like every need-you count.
-    expect(html).toMatch(/Need you<span class="todo-count mf-count-need-you">2<\/span>/);
+    expect(html).toMatch(/Needs you<span class="todo-count mf-count-need-you">2<\/span>/);
     // One row component for every item: name, chip, then its own action —
     // a question in words gets Answer, the plan its Open.
     expect(html.match(/class="todo-row[ "]/g)?.length).toBe(2);
     expect(html).toContain('<span class="todo-row-name">fix-login</span><span class="todo-chip mf-chip mf-chip-sm mf-tone-attention"');
     expect(html).toContain(">Question</span>");
     expect(html).toContain('title="Read the plan on the session&#x27;s Map and press Go">Open</button>');
-    // The groups in order: Blocking, (Ready to check), your list.
-    expect(html.indexOf("todo-group-blocking")).toBeLessThan(html.indexOf("todo-group-yours"));
     // The first row is selected; the right side is its detail.
     expect(html).toMatch(/aria-current="true" data-needs="fix-login"/);
     expect(html).toContain('class="todo-detail todo-blocking-detail"');
@@ -333,30 +330,30 @@ describe("the dialog", () => {
 
   it("builds the Ready to check group and its detail from the review module's interface", () => {
     const dlg = code("components/todo/TodoDialog.tsx");
-    expect(dlg).toContain('import { CheckCardDetail, ReadyToCheckGroup, useReviewCards, type ReviewCard } from "./review";');
+    expect(dlg).toContain('import { CheckCardDetail, ReadyToCheckList, type ReviewCard } from "./review";');
     expect(dlg).toContain("onSelect={(id) => pickHere({ group: \"ready\", id })}");
     expect(dlg).toContain("<CheckCardDetail id={shown.id} onClose={() => setPick(null)} />");
   });
 });
 
 describe("the bell is a feed", () => {
-  it("has no Needs-you section; its badge counts unread alerts (and says so); one line points at To-do", () => {
+  it("has no Needs-you section; its badge counts unread alerts (and says so); one line points at Decisions", () => {
     const bell = code("components/NotificationsBell.tsx");
     expect(bell).not.toContain("notif-attn");
     expect(bell).not.toContain("<AnswerStrip");
     expect(bell).not.toContain("<WaitingRow");
     expect(bell).toContain('className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")}');
     expect(bell).toContain("{waitingLine(attn.length)}");
-    expect(hub.waitingLine(3)).toBe("3 need you → To-do");
-    expect(hub.waitingLine(1)).toBe("1 needs you → To-do");
+    expect(hub.waitingLine(3)).toBe("3 need you → Decisions");
+    expect(hub.waitingLine(1)).toBe("1 needs you → Decisions");
   });
-  it("an mf-open-bell naming a Blocking row opens To-do on it instead", () => {
+  it("an mf-open-bell naming a Needs-you row opens Decisions on it instead", () => {
     const rs = [row("asking", "fix-login"), row("approval", "run::r1", { title: "", waiting: { run: { id: "r1" } } as never })];
     expect(blockingRowFor(rs, "fix-login")?.key).toBe("fix-login");
     expect(blockingRowFor(rs, "run:r1")?.key).toBe("run::r1");
     expect(blockingRowFor(rs, "")).toBeNull();
     expect(blockingRowFor(rs, "other")).toBeNull();
-    expect(code("components/NotificationsBell.tsx")).toContain('useUi.getState().openDialogFor("todo", row.key);');
+    expect(code("components/NotificationsBell.tsx")).toContain("openWaiting(row.key);");
   });
 });
 

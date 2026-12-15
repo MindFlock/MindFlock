@@ -143,7 +143,8 @@ var MindFlockHomeTodo = (function () {
     if (!list.length) return;
     var head = document.createElement("h2");
     head.className = "fl-head";
-    head.textContent = "To-do";
+    // The one word for your own list (docs/vocabulary.md "Your list").
+    head.textContent = "Your list";
     var c = document.createElement("span");
     c.className = "fl-count";
     c.textContent = String(list.length);

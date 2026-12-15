@@ -1,17 +1,18 @@
 /** The app of a VIEW's window (lib/popout `?popview=sky|todo`): the Sky, or
- * To-do, in an OS window of its own — torn off the main window like a session
+ * Decisions, in an OS window of its own — torn off the main window like a session
  * (its button dragged out, its ⧉ New window, Alt+O), so it can sit on another
  * screen beside the grid.
  *
  * What it is: the slim window bar a session's pop-out has (the grip that
  * drags it back onto the main window, its name, Back to main window) over
- * the view itself — `<SkyView/>`, or the To-do dialog's body laid out as a
- * window (`TodoDialogBody windowed`).
+ * the view itself — `<SkyView/>`, or `<DecisionsView windowed/>` (what
+ * waits on you and your list; the "todo" key is its old name, kept so saved
+ * windows and links still open it).
  *
  * What it is not: the main app. No rail, no grid, no top bar, no toasts or
  * OS notifications, no prefs sync; it writes no saved layout but its view's
  * own (lib/popout popoutMayWrite). A dialog it does not have opens in the main
- * window (lib/windowLink "dialog"); To-do's "open that session" goes there
+ * window (lib/windowLink "dialog"); Decisions' "open that session" goes there
  * too ("select"). The Sky's cards defer to the main window for a session its
  * grid has on screen ("held"): one window holds a session's terminal.
  *
@@ -20,7 +21,8 @@
 
 import { useEffect, useState } from "react";
 import { refreshInstances, useExtensions } from "../state/queries";
-import { useUi, type DialogName } from "../state/store";
+import { tabForTarget, useUi, type DialogName } from "../state/store";
+import { DecisionsView } from "../components/decisions/DecisionsView";
 import {
   VIEW_LABEL,
   announcePopout,
@@ -34,7 +36,6 @@ import { backToMainWindow, installKeymap, type KeymapHost } from "../lib/keymap"
 import { forceActivity } from "../lib/stage";
 import { syncExtensions } from "../extensions/host";
 import { SkyView } from "../components/flights/SkyView";
-import { TodoDialogBody } from "../components/todo/TodoDialog";
 import { VIEW_DRAG_MIME } from "../components/grid/viewTear";
 import { CommitDialog } from "../components/dialogs/CommitDialog";
 import { MakePrDialog } from "../components/dialogs/MakePrDialog";
@@ -65,9 +66,6 @@ export function ViewApp({ view }: { view: PopView }) {
   const { macLights, shellButtons } = useWindowChrome();
   const label = VIEW_LABEL[view];
   useOwnTitle(label + " — MindFlock");
-  // To-do's target from the main window (a Blocking row to select).
-  const [todoTarget, setTodoTarget] = useState<string | null>(null);
-
   // Tell the main window this view is here (browser path), and follow its
   // close request.
   useEffect(() => announcePopout(() => viewKey(view), { onClose: () => closeThisPopout() }), [view]);
@@ -89,7 +87,11 @@ export function ViewApp({ view }: { view: PopView }) {
         todo:
           view === "todo"
             ? (target) => {
-                setTodoTarget(target);
+                // Decisions in this window: start where the main window's
+                // door said (a session, a row, one of your list's views).
+                const tab = tabForTarget(target);
+                const ui = useUi.getState();
+                useUi.setState({ deckStart: { target: tab ? "" : target || "", n: (ui.deckStart?.n || 0) + 1, ...(tab ? { tab } : {}) } });
                 raiseThisWindow();
               }
             : undefined,
@@ -99,7 +101,7 @@ export function ViewApp({ view }: { view: PopView }) {
   useEffect(() => installKeymap(NO_HOST), []);
   useForwardDialogs(VIEW_DIALOGS);
 
-  // To-do's own list is the To-do extension's: feed the host its enabled set,
+  // Your list is the To-do extension's: feed the host its enabled set,
   // as the main window does (App.tsx). Activation only registers surfaces.
   // The body waits for that first sync: the dialog reads "is the extension
   // on" as it renders, and before the sync every extension reads as off.
@@ -134,7 +136,6 @@ export function ViewApp({ view }: { view: PopView }) {
     <ViewWindow
       view={view}
       ready={extReady}
-      todoTarget={todoTarget}
       macLights={macLights}
       shellButtons={shellButtons}
     />
@@ -153,14 +154,12 @@ function raiseThisWindow() {
 export function ViewWindow({
   view,
   ready = true,
-  todoTarget = null,
   macLights = false,
   shellButtons = false,
 }: {
   view: PopView;
   /** The view can draw (To-do: its extensions are known). */
   ready?: boolean;
-  todoTarget?: string | null;
   macLights?: boolean;
   shellButtons?: boolean;
 }) {
@@ -181,7 +180,7 @@ export function ViewWindow({
         ) : view === "sky" ? (
           <SkyView />
         ) : (
-          <TodoDialogBody target={todoTarget} windowed />
+          <DecisionsView windowed />
         )}
       </div>
       <CommitDialog />

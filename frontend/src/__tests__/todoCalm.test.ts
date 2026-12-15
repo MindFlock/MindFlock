@@ -1,9 +1,9 @@
-/** Calm To-do (the A/B in ~/MindFlock/ux-lab/orla-ab/TODO-REPORT.md): the
- * list most urgent first, ONE action per row with a ⋯ for the rest, the
- * picked item whole on the right under "Start here", + Add in the head, and
- * "One thing at a time" as the person's choice — every capability still
- * reachable. Pure seams, static renders, and source pins for what node can't
- * render (CSS, the extension's own DOM). */
+/** Calm To-do, now Decisions' List (the A/Bs in ~/MindFlock/ux-lab/orla-ab
+ * TODO-REPORT.md and UNITY-REPORT.md): the list most urgent first, ONE action
+ * per row with a ⋯ for the rest, the picked item whole on the right under
+ * "Start here", + Add in the head, and One at a time / List as the person's
+ * choice — every capability still reachable. Pure seams, static renders, and
+ * source pins for what node can't render (CSS, the extension's own DOM). */
 
 /// <reference types="vite/client" />
 import { createElement } from "react";
@@ -20,13 +20,13 @@ import VIEW_JS from "../../../backend/web/static/extensions/todo/view.js?raw";
 vi.mock("../api/client", async (orig) => ({ ...((await orig()) as object), api: vi.fn(() => Promise.resolve({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 let rows: NeedsYouRow[] = [];
-vi.mock("../lib/needsYou", async (orig) => ({ ...((await orig()) as object), useNeedsYou: () => rows }));
+vi.mock("../lib/needsYou", async (orig) => ({ ...((await orig()) as object), useNeedsYou: () => rows, useAttentionRows: () => rows }));
 vi.mock("../state/queries", async (orig) => ({
   ...((await orig()) as object),
   useInstances: () => ({ data: [{ title: "fix-login", status: "running", activity: "idle" }] }),
   useFlightKinds: () => ({ data: [] }),
 }));
-vi.mock("../state/runs", async (orig) => ({ ...((await orig()) as object), useRuns: () => ({ data: [] }) }));
+vi.mock("../state/runs", async (orig) => ({ ...((await orig()) as object), useRuns: () => ({ data: [] }), useOutbox: () => ({ data: [] }) }));
 vi.mock("../components/AnswerStrip", async (orig) => ({
   ...((await orig()) as object),
   useAnswerStrip: () => ({
@@ -37,16 +37,27 @@ vi.mock("../components/AnswerStrip", async (orig) => ({
   }),
 }));
 
-const { TodoDialogBody } = await import("../components/todo/TodoDialog");
+const { TodoBoard } = await import("../components/todo/TodoDialog");
+const { DecisionsView } = await import("../components/decisions/DecisionsView");
 const { embedCtx } = await import("../components/todo/TodoListEmbed");
-const layout = await import("../lib/todoLayout");
+const { byUrgency } = await import("../lib/needsYou");
+const { focusLead, waitingList } = await import("../lib/waiting");
+const deck = await import("../lib/deckMode");
 
 const row = (kind: NeedsYouRow["kind"], key: string, extra: Partial<NeedsYouRow> = {}): NeedsYouRow =>
   ({ key, title: key, rank: 1, kind, ...extra }) as NeedsYouRow;
 
+/** Decisions' List: the board over what needs you and the work to check. */
 function render() {
   const client = new QueryClient();
-  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TodoDialogBody, { target: null })));
+  const board = createElement(TodoBoard, { parts: { needs: true, check: true }, list: waitingList(rows, []), leave: () => {} });
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, board));
+}
+
+/** The whole Decisions view (its head, tabs, and body in the chosen mode). */
+function renderView() {
+  const client = new QueryClient();
+  return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(DecisionsView)));
 }
 
 function memStorage(init: Record<string, string> = {}) {
@@ -64,8 +75,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("most urgent first (lib/todoLayout)", () => {
-  it("a prompt, then your steps, then a halted route, then a paused one; ties keep their order", () => {
+describe("most urgent first (lib/needsYou byUrgency — THE order)", () => {
+  it("a prompt, then your steps (approval, Wait for me, plan), then a halted route, then a paused one; ties keep their order", () => {
     const list = [
       row("wait_for_me", "paused", { waiting: { kind: "flight_paused" } as never }),
       row("halted", "halted"),
@@ -75,33 +86,35 @@ describe("most urgent first (lib/todoLayout)", () => {
       row("asking", "ask2"),
       row("approval", "approve"),
     ];
-    expect(layout.byUrgency(list).map((r) => r.key)).toEqual(["ask1", "ask2", "plan", "step", "approve", "halted", "paused"]);
+    expect(byUrgency(list).map((r) => r.key)).toEqual(["ask1", "ask2", "approve", "step", "plan", "halted", "paused"]);
     expect(list[0].key).toBe("paused"); // a copy, not the caller's array
   });
 
   it("the lead over the picked item: Start here on the first, its place among the rest", () => {
-    expect(layout.focusLead(0, 6)).toEqual({ label: "Start here", of: "1 of 6 that need you" });
-    expect(layout.focusLead(2, 6)).toEqual({ label: "Needs you", of: "3 of 6 that need you" });
-    expect(layout.focusLead(0, 1)).toEqual({ label: "Start here", of: "" });
+    expect(focusLead(0, 6)).toEqual({ label: "Start here", of: "1 of 6 that need you" });
+    expect(focusLead(2, 6)).toEqual({ label: "Needs you", of: "3 of 6 that need you" });
+    expect(focusLead(0, 1)).toEqual({ label: "Start here", of: "" });
   });
 
-  it("the layout is the list unless the person chose one thing at a time, remembered", () => {
+  it("the mode is the list unless the person chose the cards, remembered; To-do's old choice carries over", () => {
     const kv = memStorage();
-    expect(layout.todoLayout(kv)).toBe("list");
-    layout.setTodoLayout("focus", kv);
-    expect(kv.m.get("mf_todo_layout")).toBe("focus");
-    expect(layout.todoLayout(kv)).toBe("focus");
-    layout.setTodoLayout("list", kv);
-    expect(kv.m.has("mf_todo_layout")).toBe(false);
-    // The A/B's other values (and junk) read as the default.
-    for (const v of ["classic", "urgency", "split", "x"]) expect(layout.todoLayout(memStorage({ mf_todo_layout: v }))).toBe("list");
-    expect(layout.todoLayout(null)).toBe("list");
+    expect(deck.deckMode(kv)).toBe(deck.DEFAULT_DECK_MODE);
+    deck.setDeckMode("list", kv);
+    expect(kv.m.get("mf_decisions_mode")).toBe("list");
+    expect(deck.deckMode(kv)).toBe("list");
+    deck.setDeckMode("cards", kv);
+    expect(deck.deckMode(kv)).toBe("cards");
+    // To-do's "One thing at a time" was the cards; its list was the list.
+    expect(deck.deckMode(memStorage({ mf_todo_layout: "focus" }))).toBe("cards");
+    // (Its list was the default and was never stored.)
+    for (const v of ["classic", "x"]) expect(deck.deckMode(memStorage({ mf_decisions_mode: v }))).toBe(deck.DEFAULT_DECK_MODE);
+    expect(deck.deckMode(null)).toBe(deck.DEFAULT_DECK_MODE);
     const broken = { getItem: () => { throw new Error("denied"); } };
-    expect(layout.todoLayout(broken)).toBe("list");
+    expect(deck.deckMode(broken)).toBe(deck.DEFAULT_DECK_MODE);
   });
 });
 
-describe("the list (default)", () => {
+describe("the list", () => {
   it("draws each waiting item as one calm row: name, chip, one line, ONE action and ⋯", () => {
     rows = [
       row("plan", "docs", { plan: 3 }),
@@ -123,25 +136,13 @@ describe("the list (default)", () => {
     expect(html).toContain("Which branch?");
   });
 
-  it("the head: + Add and ⋯ (One thing at a time, New window, Pin as pane), no counts", () => {
+  it("the group is headed like Ready to check, its count THE count in the need-you fill; no head line repeats it", () => {
     rows = [row("asking", "fix-login")];
-    const html = render();
-    expect(html).toContain('id="todo-add-door"');
-    expect(html).toContain(">+ Add<");
-    expect(html).toMatch(/<details class="todo-menu" id="todo-menu">/);
-    expect(code("components/todo/TodoDialog.tsx")).toContain('document.addEventListener("pointerdown", away, true);');
-    expect(html).toMatch(/id="todo-layout-focus"[^>]*aria-pressed="false"/);
-    expect(html).toContain(">One thing at a time<");
-    expect(html).toContain('id="todo-pin"');
-    expect(html).not.toContain("todo-tally");
-    // The count is said once: in the To-do tab and the group's heading.
-    expect(html).toMatch(/Need you<span class="todo-count mf-count-need-you">1<\/span>/);
-  });
-
-  it("+ Add goes to the Add box, opening your list if folded", () => {
-    const dlg = code("components/todo/TodoDialog.tsx");
-    expect(dlg).toContain('setFold("yours", true);');
-    expect(dlg).toContain('document.querySelector<HTMLInputElement>("#todo-card .mfx-todo-add input")');
+    expect(render()).toMatch(/<h3 class="todo-group-head mf-section-label" id="todo-group-blocking-h">Needs you<span class="todo-count mf-count-need-you">1<\/span><\/h3>/);
+    expect(render()).not.toContain("todo-tally");
+    const view = renderView();
+    expect(view).toMatch(/>Needs you<span class="dlg-tab-count tone-attention mf-count-need-you">1<\/span>/);
+    expect(view).not.toContain('class="dc-count"');
   });
 
   it("hands the embedded list the calm flag", () => {
@@ -158,30 +159,49 @@ describe("the list (default)", () => {
   });
 });
 
-describe("one thing at a time (the person's choice)", () => {
-  it("shows the most urgent thing whole on top, the groups folded under it with their counts", () => {
-    vi.stubGlobal("localStorage", memStorage({ mf_todo_layout: "focus" }));
-    rows = [row("plan", "docs", { plan: 1 }), row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Question", question: "Which branch?" } })];
-    const html = render();
-    expect(html).toContain('data-layout="focus"');
-    const top = html.indexOf('id="todo-focus"');
-    expect(top).toBeGreaterThan(-1);
-    expect(top).toBeLessThan(html.indexOf('id="todo-group-blocking"'));
-    expect(html.slice(top, html.indexOf('class="todo-folds"'))).toContain("Which branch?");
-    // Folded: its line says the name and count; the rows are there, hidden.
-    expect(html).toMatch(/aria-expanded="false" aria-controls="todo-group-blocking-body"/);
-    expect(html).toMatch(/<span class="todo-fold-label">Need you<\/span><span class="todo-count mf-count-need-you">2<\/span>/);
-    expect(html).toMatch(/id="todo-group-blocking-body" hidden=""/);
-    expect(html).toContain('<span class="todo-fold-label">Your list</span>');
-    expect(html).toMatch(/id="todo-layout-focus"[^>]*aria-pressed="true"/);
-    expect(html).toContain(">✓ One thing at a time<");
+describe("Decisions' head: one place, every capability", () => {
+  it("tabs: Needs you (THE count) and your list's views; the mode toggle; + Add; ⋯ with New window and Pin", () => {
+    rows = [row("asking", "fix-login"), row("plan", "docs", { plan: 1 })];
+    const html = renderView();
+    expect(html).toContain('id="decisions-view"');
+    expect(html).toContain("<h2>Decisions</h2>");
+    // The tabs: what needs you first, then your list's four views.
+    expect(html).toContain('id="dc-tabs"');
+    const tabs = html.slice(html.indexOf('id="dc-tabs"'));
+    for (const t of ["Needs you", "Your list", "Couldn’t do", "Left over", "History"]) expect(tabs).toContain(t);
+    expect(tabs.indexOf("Needs you")).toBeLessThan(tabs.indexOf("Your list"));
+    expect(html).toMatch(/id="dc-tab-waiting"[\s\S]{0,400}mf-count-need-you[^>]*>2</);
+    // One at a time / List — the person's choice; the list by default.
+    expect(html).toMatch(/id="dc-mode-list"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/id="dc-mode-cards"[^>]*aria-pressed="false"/);
+    expect(html).toContain(">One at a time<");
+    expect(html).toContain(">List<");
+    // + Add goes straight to your list's Add box.
+    expect(html).toContain('id="todo-add-door"');
+    expect(html).toContain(">+ Add<");
+    // ⋯: a window of its own, your list as a pane.
+    expect(html).toMatch(/<details class="todo-menu dc-menu" id="dc-menu">/);
+    expect(html).toContain('id="dc-pin"');
   });
 
-  it("with nothing waiting, your list is open", () => {
-    vi.stubGlobal("localStorage", memStorage({ mf_todo_layout: "focus" }));
-    const html = render();
-    expect(html).toMatch(/aria-expanded="true" aria-controls="todo-group-yours-body"/);
-    expect(html).not.toContain('id="todo-group-blocking"');
+  it("List mode draws the board under the same head", () => {
+    vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode: "list" }));
+    rows = [row("plan", "docs", { plan: 1 }), row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Question", question: "Which branch?" } })];
+    const html = renderView();
+    expect(html).toContain('data-mode="list"');
+    expect(html).toMatch(/id="dc-mode-list"[^>]*aria-pressed="true"/);
+    expect(html).toContain('data-layout="list"');
+    expect(html.indexOf('data-needs="fix-login"')).toBeLessThan(html.indexOf('data-needs="docs"'));
+    expect(html).toContain("Which branch?");
+    // No head line repeating the tab's count ("2 need you · …").
+    expect(html).not.toContain("2 need you");
+  });
+
+  it("+ Add opens your list's tab and focuses its Add box; the ⋯ closes on a press elsewhere", () => {
+    const view = code("components/decisions/DecisionsView.tsx");
+    expect(view).toContain('setTab("todo");\n    focusAddBox("#decisions-view");');
+    expect(view).toContain('document.addEventListener("pointerdown", away, true);');
+    expect(code("components/todo/TodoDialog.tsx")).toContain('document.querySelector<HTMLInputElement>(root + " .mfx-todo-add input")');
   });
 });
 

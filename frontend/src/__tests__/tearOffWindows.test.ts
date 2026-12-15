@@ -154,7 +154,7 @@ describe("the popped-out set holds sessions and views apart", () => {
     const rows = poppedOutEntries(new Set(["zeta", "alpha"]), new Set(["todo", "sky"]), (t) => (t === "zeta" ? "Aardvark" : t));
     expect(rows.map((r) => [r.kind, r.name])).toEqual([
       ["view", "Overview"],
-      ["view", "To-do"],
+      ["view", "Decisions"],
       ["session", "Aardvark"],
       ["session", "alpha"],
     ]);
@@ -260,29 +260,33 @@ describe("the main window, while a view is out", () => {
     expect(useUi.getState().view).toBe("grid");
   });
 
-  it("asking for To-do raises its window on the target, and opens no dialog here", async () => {
+  it("asking for Decisions (or an old To-do door) raises its window on the target, and opens nothing here", async () => {
     at("");
     const other = otherWindow();
-    useUi.setState({ openDialog: null });
+    useUi.setState({ openDialog: null, view: "grid" });
     usePopouts.getState().set([viewKey("todo")]);
     useUi.getState().openDialogFor("todo", "api");
     expect(useUi.getState().openDialog).toBeNull();
+    useUi.getState().openDecisions({ tab: "couldnt" });
+    expect(useUi.getState().view).toBe("grid");
     await tick();
     expect(other.got).toContainEqual({ t: "todo", target: "api" });
-    // Not out: the dialog, as ever.
+    expect(other.got).toContainEqual({ t: "todo", target: "couldnt-do" });
+    // Not out: the Decisions view, here.
     usePopouts.getState().set([]);
     useUi.getState().openDialogFor("todo");
-    expect(useUi.getState().openDialog).toBe("todo");
-    useUi.getState().closeDialog();
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(useUi.getState().view).toBe("decisions");
+    useUi.setState({ view: "grid" });
     other.close();
   });
 
-  it("Alt+O takes what is in front: To-do's dialog, else the Overview, else the focused session", () => {
+  it("Alt+O takes what is in front: Decisions or the Overview, else the focused session", () => {
     at("");
     const open = vi.fn((..._args: unknown[]) => ({}));
     g.window = { innerWidth: 1400, outerHeight: 900, innerHeight: 860, screenX: 0, screenY: 0, open };
     g.document = { querySelector: () => null, querySelectorAll: () => [] };
-    useUi.setState({ openDialog: "todo", view: "grid", focused: "api" });
+    useUi.setState({ openDialog: null, view: "decisions", focused: "api" });
     popOutCurrent();
     expect(open.mock.calls[0][0]).toBe("http://h/?popview=todo");
     useUi.setState({ openDialog: null, view: "sky" });
@@ -297,7 +301,7 @@ describe("the main window, while a view is out", () => {
 });
 
 describe("in a view's window", () => {
-  it("To-do's 'open that session' goes to the main window", async () => {
+  it("Decisions' 'open that session' goes to the main window", async () => {
     at("?popview=todo");
     const other = otherWindow();
     useUi.setState({ focused: null });

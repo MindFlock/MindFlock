@@ -663,7 +663,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "j",
     alt: true,
     id: "decisions",
-    help: ["Navigation", "Alt+J", "Decisions — one card at a time for everything waiting on you (→ approve, ← reject, ↑ steer, ↓ later)"],
+    help: ["Navigation", "Alt+J", "Decisions — everything waiting on you, starting at the session you are on (cards: → approve, ← reject, ↑ steer, ↓ later)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions"),
   },
@@ -695,28 +695,29 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => useUi.getState().openDialogFor("schedule"),
   },
   {
-    // To-do — what waits on you (components/todo/TodoDialog, or the grid
-    // pane when the person pinned it: lib/todoHub openTodo). The top bar's
-    // word after Intake, on the same terms as Alt+I / Alt+S: guarded, since
-    // Option+T types † on macOS (Ctrl+T is talk).
+    // Your list — Decisions' "Your list" tab (or the grid pane when the
+    // person pinned it: lib/todoHub openTodo); To-do folded into Decisions,
+    // and Alt+T kept its old job: your own to-dos and notes. On the same terms
+    // as Alt+I / Alt+S: guarded, since Option+T types † on macOS (Ctrl+T is
+    // talk).
     key: "t",
     alt: true,
     id: "todo",
-    help: ["Navigation", "Alt+T", "To-do — agents blocked on you, work to check, your own list"],
+    help: ["Navigation", "Alt+T", "Your list — your own to-dos and notes (in Decisions)"],
     when: () => !isEditingTarget(document.activeElement),
     run: () => openTodo(),
   },
   {
     // Open in new window (lib/popout): whatever is in front goes into a
-    // window of its own — To-do while its dialog is open, else the Sky when
-    // that is the view, else the focused session (lib/sessionActions
+    // window of its own — the Sky or Decisions when that is the view, else
+    // the focused session (lib/sessionActions
     // popOutCurrent). Alt like Alt+I / S / T; free since "outbox" retired it
     // (RETIRED_KEY_IDS). Option+O types ø on a Mac and M-o is unbound in
     // readline, both prevented here. Main window only.
     key: "o",
     alt: true,
     id: "popout",
-    help: ["Navigation", "Alt+O", "Open in new window — the focused session, the Overview or To-do, in a window of its own"],
+    help: ["Navigation", "Alt+O", "Open in new window — the focused session, the Overview or Decisions, in a window of its own"],
     when: () => popoutKeyAllowed(),
     run: () => popOutCurrent(),
   },

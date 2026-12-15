@@ -1106,3 +1106,135 @@ p.dc-muted {
   flex-basis: 100%;
   height: 40px;
 }
+
+/* --- One place: the head's toggle, the scope line, the board -------------- */
+
+/* The head wraps on a narrow window rather than pushing its buttons off. */
+.dc-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-2);
+}
+
+/* The toggle and, on the first open, its hint under it (a note, not a
+   dialog: nothing waits on it). */
+.dc-mode-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dc-mode-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 280px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
+}
+
+.dc-mode-hint::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 24px;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid var(--accent);
+  border-top: 1px solid var(--accent);
+  background: var(--panel);
+  transform: rotate(45deg);
+}
+
+.dc-mode-hint-x {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.dc-mode-hint-x:hover {
+  color: var(--text);
+}
+
+/* One at a time | List (lib/deckMode): one segmented control, the picked
+   half lit. */
+.dc-mode {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex: none;
+}
+.dc-mode-btn {
+  padding: 4px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dc-mode-btn + .dc-mode-btn {
+  border-left: 1px solid var(--border);
+}
+.dc-mode-btn:hover {
+  color: var(--text);
+}
+.dc-mode-btn.active {
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.dc-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* "Only mac-mini — 2 more need you elsewhere · Show all". */
+.dc-scope {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.dc-scope {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+
+/* The board (List, Your list, Couldn't do, Left over, History) fills the view
+   under the head and scrolls inside its own columns. */
+#decisions-view.dc-has-board {
+  overflow: hidden;
+}
+#decisions-view > .todo-body,
+#decisions-view > .tidy-body,
+#decisions-view > .todo-body.cd-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+}
+#decisions-view .todo-menu-pop button {
+  justify-content: flex-start;
+}

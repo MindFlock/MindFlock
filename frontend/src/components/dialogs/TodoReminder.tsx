@@ -1,7 +1,7 @@
 /** The reminder dialog for timed todos (the To-do list, `due`):
  * pops up by itself when a todo's time has come — at it or any time after —
  * over whatever is open, until you check it off, snooze it or dismiss it.
- * "Open the To-do list" opens To-do (lib/todoHub openTodo: the dialog, or
+ * "Open your list" opens it (lib/todoHub openTodo: Decisions' Your list, or
  * the To-do extension's pane when the person pinned it).
  *
  * The server owns the clock (backend/web/addons/assistant.py): `GET
@@ -173,7 +173,7 @@ export function TodoReminder() {
               openTodo();
             }}
           >
-            Open the To-do list
+            Open your list
           </button>
           <button type="button" onClick={() => setHiddenUntil(Date.now() + CLOSE_HIDE_MS)}>
             Later

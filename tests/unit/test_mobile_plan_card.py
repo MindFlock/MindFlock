@@ -53,7 +53,9 @@ def test_zone_chip_and_rank_follow_the_rail():
     )
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
-    assert out["plan"] == ["plan · 3", "rz-warn rz-plan", 1]
+    # A plan's Go is one of your steps: after approvals and Wait for me, before
+    # a halted route (THE order, lib/needsYou byUrgency).
+    assert out["plan"] == ["plan · 3", "rz-warn rz-plan", 0.4]
     assert out["breach"][0] == "⛔2"
     assert out["off"][0] == "!"
     assert out["shield"][0] == "🛡" and out["shield"][2] == 9

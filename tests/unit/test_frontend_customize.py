@@ -167,9 +167,10 @@ def test_a_click_that_replaces_its_own_control_keeps_the_bell_open():
     src = _code("components/NotificationsBell.tsx")
     assert "e.composedPath()" in src
     assert "popRef.current?.contains(t)" not in src
-    # mf-open-bell naming a waiting row opens To-do on that row. A group-level
-    # escalation (no session) is sent as "run:<id>" and found by its run id.
-    assert 'useUi.getState().openDialogFor("todo", row.key);' in src
+    # mf-open-bell naming a waiting row opens Decisions at that row (To-do
+    # folded into it: lib/todoHub openWaiting). A group-level escalation (no
+    # session) is sent as "run:<id>" and found by its run id.
+    assert "openWaiting(row.key);" in src
     assert "r.waiting?.run?.id === runId" in src
     assert '"run:" + n.run' in _src("components/EventToasts.tsx")
 
