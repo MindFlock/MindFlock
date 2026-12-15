@@ -14351,7 +14351,7 @@
   function askHistoryPush() {
     if (ask.history || !ask.open) return;
     // A Back of our own still on its way would pop this entry: after it.
-    if (ask.popping || (typeof sheetBack !== "undefined" && sheetBack.popping)) { setTimeout(askHistoryPush, 80); return; }
+    if (ask.popping || sheetBackPending()) { setTimeout(askHistoryPush, 80); return; }
     try { history.pushState({ mfAsk: true }, ""); ask.history = true; } catch (e) {}
   }
   function askHistoryPop() {
@@ -15536,7 +15536,7 @@
   }
   function flockHistory(screen) {
     if (screen === "session" && !flock.history) {
-      if (sheetBack.popping) { setTimeout(function () { flockHistory(flock.state.screen); }, 80); return; }
+      if (sheetBackPending()) { setTimeout(function () { flockHistory(flock.state.screen); }, 80); return; }
       try { history.pushState({ mfFlock: "session", title: flock.state.current }, ""); flock.history = true; } catch (e) {}
     }
     if (screen === "home") flock.history = false;
@@ -16882,25 +16882,41 @@
     "voice-tut": "voice-tut-ok", "keys-sheet": "keys-done", "phones-sheet": "phones-done",
   };
   var sheetBack = { held: [], popping: 0 };
+  // A Back of ours on its way, or one about to start: a held sheet already
+  // closed whose entry the observer has not popped yet (it runs after the
+  // click that closed it). A push now would land above that entry and the
+  // pop would take it instead — a row in Sessions that opens its ask sheet
+  // lost the sheet that way.
+  function sheetBackPending() {
+    if (typeof sheetBack === "undefined" || !sheetBack) return false;
+    if (sheetBack.popping) return true;
+    return sheetBack.held.some(function (id) {
+      var el = document.getElementById(id);
+      return !el || el.classList.contains("hidden");
+    });
+  }
   function sheetBackPush(id) {
-    if (sheetBack.popping) { setTimeout(function () { sheetBackPush(id); }, 80); return; }
+    if (sheetBackPending()) { setTimeout(function () { sheetBackPush(id); }, 80); return; }
     var el = document.getElementById(id);
     if (!el || el.classList.contains("hidden") || sheetBack.held.indexOf(id) >= 0) return;
     try { history.pushState({ mfSheet: id }, ""); sheetBack.held.push(id); } catch (e) {}
   }
   function sheetBackWatch() {
     var mo = new MutationObserver(function (records) {
-      var gone = 0;
+      // Closed first, then opened: a sheet that opens as another closes
+      // (one tap) pushes its entry after the closed one's is popped.
+      var gone = 0, opened = [];
       records.forEach(function (r) {
         var id = r.target.id, open = !r.target.classList.contains("hidden");
         var at = sheetBack.held.indexOf(id);
-        if (open && at < 0) sheetBackPush(id);
+        if (open && at < 0) { if (opened.indexOf(id) < 0) opened.push(id); }
         else if (!open && at >= 0) { sheetBack.held.splice(at, 1); gone++; }
       });
       if (gone) {
         sheetBack.popping += 1;   // one traversal, one popstate
         try { history.go(-gone); } catch (e) { sheetBack.popping = 0; }
       }
+      opened.forEach(sheetBackPush);
     });
     Object.keys(FLOCK_SHEET_CLOSE).forEach(function (id) {
       var el = document.getElementById(id);
