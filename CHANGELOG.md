@@ -34,6 +34,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PR is refused up front.
 - **`followup.closed_worked`**: a follow-up its own check closed as worked
   says so in the activity feed (no push).
+  "after it ships to production".
+  **In Your list**, only what you must act on is under **For you**: an
+  approval wanted comes first as a card that says what happened and exactly
+  what Approve does (**Approve** / **I'll do it myself** / **Not needed**),
+  and a to-do whose PR was closed or whose check couldn't start says why,
+  with **Have an agent check again** / **I'll do it**. Everything else sits
+  in a smaller **Handled for you** group under it, each with one plain line
+  ("An agent checks this when PR #3931 merges. Nothing for you to do."), and
+  a to-do an agent checked and closed this week shows "Checked for you: …"
+  with **See what it found**. Handled to-dos count nowhere (the Your list
+  tab, its For you count, the top bar's tooltip says "· 3 handled for you").
+  A to-do that reads like it waits offers "Let an agent check it then" (No
+  is remembered); every row's ⋯ has **Have an agent check this later…**,
+  **Stop waiting** and **Approve now…**. The phone list shows the same
+  groups and card. `localStorage.mf_todo_handled = "folded"` folds Handled
+  to two lines (a temporary switch). A new push, **A to-do is ready for
+  your approval** (`todo_approval_wanted`, on by default).
 
 ### Changed
 

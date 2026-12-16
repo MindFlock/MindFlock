@@ -1,10 +1,14 @@
 """The ``waits`` preview scenario: a To-do list whose items wait on events.
 
-Nine to-dos (invented names, sample PR URLs that point nowhere): two waiting
-on a PR to merge, one waiting for its PR to be live, one whose PR went live
-and now waits for the person to approve its one action, one an agent
-already checked and closed (with the evidence on its thread, in History),
-and four that only a person can do (ask, decide, send, ticket). No sessions.
+Thirteen to-dos (invented names, sample PR URLs that point nowhere): two
+waiting on a PR to merge, one waiting for its PR to be live, one whose PR
+went live and now waits for the person to approve its one action, one an
+agent already checked and closed (with the evidence on its thread, in
+History), four that only a person can do (ask, decide, send, ticket), and
+the states the To-do window draws differently: one whose PR was closed
+without merging, one whose check couldn't start, one whose check is
+running, and one whose words read like a wait (the server suggests one).
+No sessions.
 
 The items are written straight into the sandbox's ``todos.json`` (the server
 reads it per request): the watcher states (met, approval wanted, checked)
@@ -173,6 +177,96 @@ def _items(now: float) -> List[Dict[str, Any]]:
             "done": False,
             "created_at": now - 8 * h,
         },
+        {
+            "id": "wait10",
+            "text": "After its PR merges, check the receipts page shows the new tax line",
+            "done": False,
+            "kind": "needs_you",
+            "source": "agent",
+            "session": "receipts-tax",
+            "pr_url": REPO + "421",
+            "created_at": now - 9 * h,
+            "wait": {
+                "on": "pr_merged",
+                "pr_url": REPO + "421",
+                "state": "waiting",
+                "since": now - 9 * h,
+                "error": "closed without merging",
+            },
+            "thread": [
+                {
+                    "role": "agent",
+                    "kind": "check",
+                    "at": now - 2 * h,
+                    "text": "Still waiting: the PR was closed without merging. It needs you.",
+                }
+            ],
+        },
+        {
+            "id": "wait11",
+            "text": "Confirm the weekly digest email goes out once it is live",
+            "done": False,
+            "kind": "needs_you",
+            "source": "agent",
+            "pr_url": REPO + "402",
+            "created_at": now - 20 * h,
+            "wait": {
+                "on": "live",
+                "pr_url": REPO + "402",
+                "delay_min": 15,
+                "state": "met",
+                "since": now - 20 * h,
+                "met_at": now - 90 * 60,
+                "seen": "PR #402 merged 10:20, live from 10:35",
+            },
+            "check": {
+                "session": "",
+                "state": "stopped",
+                "at": now - 90 * 60,
+                "reported_at": now - 90 * 60,
+                "error": "no folder to start a session in",
+            },
+            "thread": [
+                {
+                    "role": "agent",
+                    "kind": "check",
+                    "at": now - 90 * 60,
+                    "text": "Couldn't start the check: no folder to start a session in. It needs you.",
+                }
+            ],
+        },
+        {
+            "id": "wait12",
+            "text": "Check the sitemap lists the new category pages after it merges",
+            "done": False,
+            "source": "agent",
+            "session": "sitemap-categories",
+            "pr_url": REPO + "427",
+            "created_at": now - 10 * h,
+            "wait": {
+                "on": "pr_merged",
+                "pr_url": REPO + "427",
+                "state": "met",
+                "since": now - 10 * h,
+                "met_at": now - 6 * 60,
+                "seen": "PR #427 merged 13:58",
+            },
+            "check": {
+                "session": "check-sitemap",
+                "state": "working",
+                "how": "new",
+                "at": now - 6 * 60,
+            },
+        },
+        {
+            "id": "wait13",
+            "text": "Once its PR merges, confirm the coupon field accepts lowercase codes",
+            "done": False,
+            "source": "agent",
+            "session": "coupon-case",
+            "pr_url": REPO + "433",
+            "created_at": now - 11 * h,
+        },
     ]
 
 
@@ -180,7 +274,9 @@ def register(scenarios) -> None:
     scenarios.SCENARIOS["waits"] = {
         "summary": "To-dos that wait on events (view #todo): two waiting on a "
         "PR, one waiting for live, one ready and waiting for your approval, "
-        "one an agent checked and closed, four only you can do.",
+        "one an agent checked and closed, four only you can do, a PR closed "
+        "unmerged, a check that couldn't start, a check running, one the "
+        "server suggests a wait for.",
         "sessions": [],
         "routes": [],
         "todos": False,
@@ -197,7 +293,7 @@ def register(scenarios) -> None:
             path.write_text(
                 json.dumps(_items(time.time()), indent=2) + "\n", encoding="utf-8"
             )
-            made["todos"] = 9
+            made["todos"] = 13
         return made
 
     scenarios.seed = seed

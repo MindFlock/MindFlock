@@ -43,6 +43,7 @@ export interface TodoBadgeResp {
   needs_you?: unknown;
   open?: unknown;
   ready?: unknown;
+  waiting?: unknown;
 }
 
 function num(v: unknown): number | null {
@@ -52,23 +53,29 @@ function num(v: unknown): number | null {
 /** What To-do holds, counted: `needYou` = agents blocked on you — exactly
  * lib/needsYou's count (`blocked`, the same number); `mine` = your open
  * to-dos marked for you (kind needs_you / manual_test); `toCheck` = work
- * ready to check; `open` = your open to-dos (`mine` among them). An answer
- * without `needs_you` (an older server) has no to-dos marked for you and its
- * `count` as `open`; one without `ready` has no check cards. Anything
- * malformed is 0. */
+ * ready to check; `open` = your open to-dos (`mine` among them), the ones
+ * MindFlock handles for you left out; `handled` = those (the badge's
+ * `waiting`: to-dos waiting on an event that an agent then checks — Your
+ * list's "Handled for you"). An answer without `needs_you` (an older
+ * server) has no to-dos marked for you and its `count` as `open`; one
+ * without `ready` has no check cards, one without `waiting` none handled.
+ * Anything malformed is 0. */
 export interface TodoTally {
   needYou: number;
   blocked: number;
   mine: number;
   toCheck: number;
   open: number;
+  handled: number;
 }
 
 export function todoTally(blocked: number, resp: unknown): TodoTally {
   const r = (resp && typeof resp === "object" ? resp : {}) as TodoBadgeResp;
   const b = Math.max(0, Math.floor(Number(blocked) || 0));
   const mine = num(r.needs_you) ?? 0;
-  return { needYou: b, blocked: b, mine, toCheck: num(r.ready) ?? 0, open: num(r.open) ?? num(r.count) ?? 0 };
+  const all = num(r.open) ?? num(r.count) ?? 0;
+  const handled = Math.min(all, num(r.waiting) ?? 0);
+  return { needYou: b, blocked: b, mine, toCheck: num(r.ready) ?? 0, open: all - handled, handled };
 }
 
 /** "1 needs you" / "6 need you": the words of THE count (lib/needsYou). */
@@ -77,9 +84,10 @@ export function needYouWords(n: number): string {
 }
 
 /** The breakdown in one line, zeros left out: "6 need you · 3 to check ·
- * 2 open to-dos, 2 marked for you" ("" when To-do is empty). The tooltip's
- * and the dialog head's. Only the first part says "need you", and it is
- * lib/needsYou's count. */
+ * 2 open to-dos, 2 marked for you · 4 handled for you" ("" when To-do is
+ * empty). The tooltip's and the dialog head's. Only the first part says
+ * "need you", and it is lib/needsYou's count; what MindFlock handles for you
+ * is said apart, never in the open to-dos. */
 export function todoTallyLine(t: TodoTally): string {
   const parts: string[] = [];
   if (t.needYou > 0) parts.push(needYouWords(t.needYou));
@@ -89,6 +97,7 @@ export function todoTallyLine(t: TodoTally): string {
       t.open + (t.open === 1 ? " open to-do" : " open to-dos") + (t.mine > 0 ? ", " + t.mine + " marked for you" : "")
     );
   else if (t.mine > 0) parts.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
+  if (t.handled > 0) parts.push(t.handled + " handled for you");
   return parts.join(" · ");
 }
 
