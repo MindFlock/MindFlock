@@ -60,8 +60,9 @@ PR_EVERY_S = 120
 #: A PR whose read kept failing (handed to the person: ``flagged_at``) is
 #: read only this often after that.
 PR_BACKOFF_S = 30 * 60
-#: At most this many PRs are read per tick (oldest read first): a read can
-#: take 30 s, and time waits and the sweeps must never wait behind them.
+#: At most this many PRs are read per tick (the one read longest ago
+#: first): a read can take 30 s. The sweeps and the time waits run before
+#: any read (:func:`tick`), so they never wait behind them.
 MAX_LOOKUPS_PER_TICK = 10
 #: An agent check that has not reported after this long is stopped.
 CHECK_TIMEOUT_MIN = 180
@@ -81,19 +82,25 @@ async def _fetch_pr(url: str) -> dict:
     return await github_pr.pr_by_url(url)
 
 
-async def _start_check(tid: str, extra: str, opener: str, rules: str) -> dict:
+async def _start_check(
+    tid: str, extra: str, opener: str, rules: str, approved: str = ""
+) -> dict:
     """Start the agent check of ``tid`` → its ``check.check`` result row
-    (``{ok, session, how, …}`` or ``{ok: false, code, error}``)."""
+    (``{ok, session, how, …}`` or ``{ok: false, code, error}``).
+    ``approved``: the approval token ``POST …/approve`` checked (the one
+    way past an unapproved approval)."""
     from . import check as _check
 
-    out = await _check.check([tid], None, {tid: extra}, opener, rules)
+    out = await _check.check(
+        [tid], None, {tid: extra}, opener, rules, {tid: approved} if approved else None
+    )
     return out["results"][0]
 
 
 #: ``async (url) -> {"state", "merged_at", "number"} | {"error"}``.
 fetch_pr: Callable[[str], Awaitable[dict]] = _fetch_pr
-#: ``async (id, extra text, thread-line lead, rules) -> result row``.
-start_check: Callable[[str, str, str, str], Awaitable[dict]] = _start_check
+#: ``async (id, extra text, thread-line lead, rules, approved="") -> row``.
+start_check: Callable[..., Awaitable[dict]] = _start_check
 #: The watcher's clock (epoch seconds).
 clock: Callable[[], float] = time.time
 
@@ -239,15 +246,26 @@ def _emit(event: str, item: dict, data: dict) -> None:
         pass
 
 
-async def _start(item: dict, extra: str, opener: str, rules: str) -> dict:
+async def _start(
+    item: dict, extra: str, opener: str, rules: str, approved: str = ""
+) -> dict:
     """Start the check of ``item``; a failed start is written on it (no
-    retry). An agent already on it (``busy``) is left alone."""
+    retry). An agent already on it (``busy``), or an approval it waits for
+    (``needs_approval``), is left alone."""
     tid = item["id"]
     try:
-        row = await start_check(tid, extra, opener, rules)
+        if approved:
+            row = await start_check(tid, extra, opener, rules, approved)
+        else:
+            row = await start_check(tid, extra, opener, rules)
     except Exception as err:  # noqa: BLE001 — written on the item, never raised
         row = {"id": tid, "ok": False, "code": "start_failed", "error": str(err)}
-    if not row.get("ok") and row.get("code") not in ("busy", "done", "not_found"):
+    if not row.get("ok") and row.get("code") not in (
+        "busy",
+        "done",
+        "not_found",
+        "needs_approval",
+    ):
         await asyncio.to_thread(
             store.check_failed, tid, str(row.get("error") or "it could not start")
         )
@@ -256,7 +274,10 @@ async def _start(item: dict, extra: str, opener: str, rules: str) -> dict:
 
 async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
     """One pass → ``{"met", "started", "asked", "stopped"}`` (to-do ids):
-    stop the checks that never reported, then look at the waiting waits."""
+    stop the checks that never reported, mark the starts that never
+    happened, judge the time waits, then read the PRs (re-reading the clock
+    after them) and judge the PR waits."""
+    explicit = now is not None
     now = clock() if now is None else now
     out: Dict[str, List[str]] = {"met": [], "started": [], "asked": [], "stopped": []}
     try:
@@ -291,78 +312,101 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
             },
         )
     items = [i for i in await asyncio.to_thread(store.list_items) if store.waiting(i)]
-    reads = await _reads(items, now) if items else {}
+    # The clock's waits first: they never wait behind a PR read.
     for item in items:
-        tid = item["id"]
-        wait = item["wait"]
-        since = store.num(wait.get("since"))
-        pr = None
-        if wait["on"] in store.WAIT_ON_PR:
-            key = _key(wait.get("pr_url", ""))
-            if key not in reads:
-                continue  # closed unmerged, or its read waits for a later tick
-            pr = reads[key]
-        seen, error = _judge(item, now, pr)
-        if not seen:
-            if error or wait.get("error") or wait.get("flagged_at"):
-                await asyncio.to_thread(store.lookup_result, tid, since, error, now)
-            continue
-        claimed = await asyncio.to_thread(store.wait_met, tid, since, seen, now)
-        if claimed is None:
-            continue  # someone else got there first (or it changed meanwhile)
-        after, nxt = claimed
-        out["met"].append(tid)
-        approval = after.get("approval") or {}
-        if nxt == "ask":
-            out["asked"].append(tid)
-            _emit(
-                "todo.approval_wanted",
-                after,
-                {
-                    "what": approval.get("what", ""),
-                    "seen": seen,
-                    "detail": "Ready: %s. Approve to have an agent %s."
-                    % (seen, approval.get("what", "")),
-                },
-            )
-            continue
-        if nxt != "check":
-            continue
-        from . import check as _check
-
-        # Nobody clicked: verify and report only — unless the person already
-        # approved this to-do's one action (then that action, nothing else).
-        rules = (
-            _check.approved_rules(approval.get("what", ""))
-            if approval.get("approved_at")
-            else _check.UNASKED_RULES
-        )
-        row = await _start(after, _check.seen_text(seen), OPENER, rules)
-        if row.get("ok"):
-            out["started"].append(tid)
+        if item["wait"]["on"] == "time":
+            await _settle(item, now, None, out)
+    pr_items = [i for i in items if i["wait"]["on"] in store.WAIT_ON_PR]
+    if pr_items:
+        reads = await _reads(pr_items, now)
+        if not explicit:
+            now = clock()  # the reads may have taken a while
+        for item in pr_items:
+            key = _key(item["wait"].get("pr_url", ""))
+            if key in reads:  # else closed unmerged, or read on a later tick
+                await _settle(item, now, reads[key], out)
     return out
 
 
-async def start_approved(item: dict) -> dict:
+async def _settle(
+    item: dict, now: float, pr: Optional[dict], out: Dict[str, List[str]]
+) -> None:
+    """Judge one waiting wait and act on it: record a lookup's result, or
+    flip it to met and start its check / ask for its approval."""
+    tid = item["id"]
+    wait = item["wait"]
+    since = store.num(wait.get("since"))
+    seen, error = _judge(item, now, pr)
+    if not seen:
+        if error or wait.get("error") or wait.get("flagged_at"):
+            await asyncio.to_thread(store.lookup_result, tid, since, error, now)
+        return
+    claimed = await asyncio.to_thread(store.wait_met, tid, since, seen, now)
+    if claimed is None:
+        return  # someone else got there first (or it changed meanwhile)
+    after, nxt = claimed
+    out["met"].append(tid)
+    approval = after.get("approval") or {}
+    if nxt == "ask":
+        out["asked"].append(tid)
+        _emit(
+            "todo.approval_wanted",
+            after,
+            {
+                "what": approval.get("what", ""),
+                "seen": seen,
+                "detail": "Ready: %s. Approve to have an agent %s."
+                % (seen, approval.get("what", "")),
+            },
+        )
+        return
+    if nxt != "check":
+        return
+    from . import check as _check
+
+    # Nobody clicked: verify and report only — unless the person already
+    # approved this to-do's one action (then that action, nothing else).
+    rules = (
+        _check.approved_rules(approval.get("what", ""))
+        if approval.get("approved_at")
+        else _check.UNASKED_RULES
+    )
+    row = await _start(after, _check.seen_text(seen), OPENER, rules)
+    if row.get("ok"):
+        out["started"].append(tid)
+
+
+async def start_approved(item: dict, early: bool = False) -> dict:
     """``POST …/approve``: the person approved ``item``'s one action
-    (``store.approve_check`` checked it) → the check start's result row.
-    ``approval.approved_at`` is stamped only when it started
-    (``store.mark_approved``), so a busy or failed start can be approved
-    again."""
+    (``store.approve_check`` checked it; ``item`` carries its
+    ``approval.token``) → the check start's result row, with ``approved``:
+    whether the approval was stamped. ``store.mark_approved`` stamps it —
+    and marks an early approval's wait met — only once the check started
+    and only if the to-do still says what was approved; a busy or failed
+    start leaves the to-do (and its wait) untouched, to approve again."""
     from . import check as _check
 
     approval = item.get("approval") or {}
     wait = item.get("wait") or {}
-    seen = str(wait.get("seen") or "")
+    seen = str(wait.get("seen") or "") if wait.get("state") == "met" else ""
     extra = _check.seen_text(seen) if seen and seen != "approved early" else ""
     row = await _start(
         item,
         extra,
         "You approved it, so an agent does it",
         _check.approved_rules(approval.get("what", "")),
+        str(approval.get("token") or ""),
     )
     if row.get("ok"):
-        await asyncio.to_thread(store.mark_approved, item["id"])
+        got = await asyncio.to_thread(
+            store.mark_approved,
+            item["id"],
+            str(approval.get("token") or ""),
+            str(row.get("session") or ""),
+            early,
+            store.num(approval.get("declined_at")),
+        )
+        row = dict(row, approved=bool(got and got[1]))
     return row
 
 

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.web.addons.todo.suggest import outward_action, overlay, suggest
+from backend.web.addons.todo.suggest import approval_what, overlay, suggest
 
 PR = "https://github.com/acme/widgets/pull/12"
 
@@ -115,17 +115,125 @@ def test_overlay_sets_and_clears():
     assert "suggest" not in items[1]
 
 
+# The auto gate (store._gate) and suggest's approval share approval_what: an
+# ALLOWLIST. Only a checking action — the "after/once/when …" clause taken
+# out — goes without the person's approval.
+GATED = [
+    # (the to-do, the approval.what the person reads)
+    (
+        "After PR #12 merges, roll out the new pricing to all customers",
+        "roll out the new pricing to all customers",
+    ),
+    (
+        "Once it is deployed, restart the production workers",
+        "restart the production workers",
+    ),
+    (
+        "After the merge, apply the migration to the prod database",
+        "apply the migration to the prod database",
+    ),
+    (
+        "When it merges, rotate the production API keys",
+        "rotate the production API keys",
+    ),
+    (
+        "After it ships, truncate the events table in production",
+        "truncate the events table in production",
+    ),
+    (
+        "Once PR #9 merges, kick off the backfill job on the live cluster",
+        "kick off the backfill job on the live cluster",
+    ),
+    ("After it merges, ship v2.1 to the app store", "ship v2.1 to the app store"),
+    (
+        "When PR #3 is merged, tag v1.4.0 and cut the release",
+        "tag v1.4.0 and cut the release",
+    ),
+    ("After it lands, terraform apply the new VPC", "terraform apply the new VPC"),
+    (
+        "Once merged, wipe the staging cache and reindex prod search",
+        "wipe the staging cache and reindex prod search",
+    ),
+    (
+        "After the deploy, we should delete the old S3 bucket",
+        "delete the old S3 bucket",
+    ),
+    ("After it merges, 1) delete the old bucket", "delete the old bucket"),
+    (
+        "After it merges: Slack the customer that it's fixed",
+        "slack the customer that it's fixed",
+    ),
+    (
+        "Once deployed, turn on the feature flag for everyone",
+        "turn on the feature flag for everyone",
+    ),
+    ("After it merges, scale prod down to 2 nodes", "scale prod down to 2 nodes"),
+    (
+        "After it merges, kubectl rollout restart deploy/api -n prod",
+        "kubectl rollout restart deploy/api -n prod",
+    ),
+    (
+        "After it merges, run the cleanup script on production",
+        "run the cleanup script on production",
+    ),
+    ("After it merges, please delete the old bucket", "delete the old bucket"),
+]
+CHECKING = [
+    "After it merges, confirm the cron fires",
+    "Check the search index picks up new listings once its PR merges",
+    "Once it is live, verify the signup page loads",
+    "After the deploy, see whether the error rate dropped",
+    "Once merged, look at the dashboard for new 5xx spikes",
+    "After it ships, make sure the export finishes in under ten minutes",
+    "Please test the coupon field accepts lowercase codes once its PR merges",
+    "After it merges, do the maintenance jobs fire on schedule?",
+    "We should review the error logs after it is deployed",
+    "1) Compare the p95 latency before and after the deploy",
+]
+
+
+@pytest.mark.parametrize("text,what", GATED)
+def test_every_outward_action_is_gated_with_its_own_words(text, what):
+    assert approval_what(text) == what
+
+
+@pytest.mark.parametrize("text", CHECKING)
+def test_a_checking_action_needs_no_approval(text):
+    assert approval_what(text) == ""
+
+
 @pytest.mark.parametrize(
-    "text,verb",
+    "text,gated",
+    [(t, a) for t, _, a in SUGGESTED] + [(t, True) for t in NOT_SUGGESTED],
+)
+def test_the_nine_list_texts(text, gated):
+    # The four suggested keep their approval verdicts; the five others are
+    # no checking action (asking, deciding, sending, ticketing): armed, they
+    # would ask the person.
+    assert bool(approval_what(text)) is gated
+
+
+@pytest.mark.parametrize(
+    "text",
     [
-        ("Deploy the board to production once its PR merges", "deploy"),
-        ("After it ships to production, forget the dropped rows", "forget"),
-        ("Once it merges, send Morgan the notice", "send"),
-        ("Confirm the deploy is green after it merges", ""),
-        ("Confirm the cron fires", ""),
+        "Confirm the cron fires once it merges; publish it if the rule store is stale",
+        "Check the logs once it is live and restart the workers if they stalled",
+        "Ask Jordan once it merges: is the retention setting fine",
+        "Verify it after the deploy, then email the customer",
     ],
 )
-def test_outward_action_is_the_todos_own_verb(text, verb):
-    # The store gates a wait on it (finding 1b): the event clause's own words
-    # ("after the deploy") never count.
-    assert outward_action(text) == verb
+def test_a_check_with_an_outward_step_later_is_gated(text):
+    assert approval_what(text)
+
+
+def test_the_what_is_cut_at_a_word_within_300():
+    what = approval_what("After it merges, delete " + "the very old bucket " * 30)
+    assert len(what) <= 300 and what.endswith("\u2026")
+    assert what[:-1] == what[:-1].rstrip() and what.startswith("delete the very")
+
+
+def test_suggest_uses_the_same_test():
+    for text, _ in GATED[:3]:
+        hint = suggest({"text": text})
+        assert hint["approval"] is True, text
+    assert suggest({"text": CHECKING[0]})["approval"] is False

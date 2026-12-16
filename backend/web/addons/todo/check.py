@@ -383,6 +383,7 @@ async def check(
     extra: Optional[Dict[str, str]] = None,
     opener: str = "Have an agent check this",
     rules: Optional[str] = None,
+    approved: Optional[Dict[str, str]] = None,
 ) -> dict:
     """Hand each to-do of ``ids`` to an agent → ``{results, todos}``.
 
@@ -391,6 +392,12 @@ async def check(
     guardrails (:data:`GUARDRAILS`): the watcher's :data:`UNASKED_RULES`,
     ``/approve``'s :func:`approved_rules`. ``opener`` leads the thread line
     ("Have an agent check this: sent to …").
+
+    A to-do whose approval is not approved (asked, or declined) is refused
+    with ``code: "needs_approval"``: ``approved`` (``{id: approval
+    token}``, given only by ``POST …/approve``) is the one way past. With
+    no ``rules`` given, a to-do with an unapproved approval would get
+    :data:`UNASKED_RULES`, never the person's-click guardrails.
 
     Each to-do is CLAIMED under the store lock before anything starts
     (``store.claim_checks``: ``check.state: "starting"``), so a click, a
@@ -431,73 +438,117 @@ async def check(
             continue
         candidates.append(tid)
     # The claim: under the store's locks, one caller per to-do from here on.
+    # A to-do whose approval is not approved is refused here, whoever asks:
+    # only /approve (``approved``: its token) reaches a session for it.
+    refused: Dict[str, str] = {}
     claims = await asyncio.to_thread(
-        store.claim_checks, candidates, list(srv.ENGINE.instances)
+        store.claim_checks,
+        candidates,
+        list(srv.ENGINE.instances),
+        None,
+        approved,
+        refused,
     )
-    for tid in candidates:
-        if tid not in claims:
-            results[tid] = _fail(
-                tid, "busy", "An agent check of this one is already starting."
-            )
-            continue
-        item = items[tid]
-        where, place, why = await asyncio.to_thread(route, item)
-        if where == "live":
-            live.append((item, place))
-            continue
-        # No folder known or given: "" — the create guesses the place from
-        # the check's text (a repo past sessions on the topic used, or a
-        # General session: backend.web.core.repo_guess), as voice and MCP
-        # spawns do.
-        place = given or place
-        fresh.setdefault(place, []).append((item, why))
-
-    for item, title in live:
-        tid = item["id"]
-        try:
-            await _ask.send_note(
-                title,
-                note_text(
-                    item, _ask.provider_of(title), (extra or {}).get(tid, ""), rules
-                ),
-            )
-        except Exception as err:  # noqa: BLE001 — a failed note frees the claim
-            await asyncio.to_thread(store.release_checks, {tid: claims[tid]})
-            results[tid] = _fail(
-                tid, "start_failed", "Couldn't send it to %s: %s" % (title, err)
-            )
-            continue
-        await asyncio.to_thread(
-            store.start_check,
-            [tid],
-            title,
-            "sent",
-            "%s: sent to %s." % (opener, title),
-        )
-        results[tid] = _ok(tid, title, "sent")
-
-    for place, entries in fresh.items():
-        tids = [e[0]["id"] for e in entries]
-        try:
-            title, err = await _start(place, entries, extra, rules)
-        except Exception as exc:  # noqa: BLE001 — a crashed start frees the claims
-            title, err = "", str(exc)
-        if not title:
-            await asyncio.to_thread(store.release_checks, {t: claims[t] for t in tids})
-            for tid in tids:
+    unresolved = dict(claims)
+    try:
+        for tid in candidates:
+            if tid in claims:
+                continue
+            if refused.get(tid) == store.NEEDS_APPROVAL:
                 results[tid] = _fail(
-                    tid, "start_failed", "Couldn't start a session to check it: " + err
+                    tid,
+                    store.NEEDS_APPROVAL,
+                    "Its action waits for your approval: Approve it to have an "
+                    "agent do exactly that.",
                 )
-            continue
-        await asyncio.to_thread(
-            store.start_check,
-            tids,
-            title,
-            "new",
-            "%s: started %s." % (opener, title),
-        )
-        for tid in tids:
-            results[tid] = _ok(tid, title, "new")
+            else:
+                results[tid] = _fail(
+                    tid, "busy", "An agent check of this one is already starting."
+                )
+        for tid in candidates:
+            if tid not in claims:
+                continue
+            item = items[tid]
+            where, place, why = await asyncio.to_thread(route, item)
+            if where == "live":
+                live.append((item, place))
+                continue
+            # No folder known or given: "" — the create guesses the place from
+            # the check's text (a repo past sessions on the topic used, or a
+            # General session: backend.web.core.repo_guess), as voice and MCP
+            # spawns do.
+            place = given or place
+            fresh.setdefault(place, []).append((item, why))
+
+        for item, title in live:
+            tid = item["id"]
+            try:
+                await _ask.send_note(
+                    title,
+                    note_text(
+                        item,
+                        _ask.provider_of(title),
+                        (extra or {}).get(tid, ""),
+                        rules or _default_rules([item]),
+                    ),
+                )
+            except Exception as err:  # noqa: BLE001 — a failed note frees the claim
+                await asyncio.to_thread(store.release_checks, {tid: claims[tid]})
+                unresolved.pop(tid, None)
+                results[tid] = _fail(
+                    tid, "start_failed", "Couldn't send it to %s: %s" % (title, err)
+                )
+                continue
+            await asyncio.to_thread(
+                store.start_check,
+                [tid],
+                title,
+                "sent",
+                "%s: sent to %s." % (opener, title),
+                {tid: claims[tid]},
+            )
+            unresolved.pop(tid, None)
+            results[tid] = _ok(tid, title, "sent")
+
+        for place, entries in fresh.items():
+            tids = [e[0]["id"] for e in entries]
+            try:
+                title, err = await _start(
+                    place,
+                    entries,
+                    extra,
+                    rules or _default_rules(e[0] for e in entries),
+                )
+            except Exception as exc:  # noqa: BLE001 — a crashed start frees the claims
+                title, err = "", str(exc)
+            if not title:
+                await asyncio.to_thread(
+                    store.release_checks, {t: claims[t] for t in tids}
+                )
+                for tid in tids:
+                    unresolved.pop(tid, None)
+                    results[tid] = _fail(
+                        tid,
+                        "start_failed",
+                        "Couldn't start a session to check it: " + err,
+                    )
+                continue
+            await asyncio.to_thread(
+                store.start_check,
+                tids,
+                title,
+                "new",
+                "%s: started %s." % (opener, title),
+                {t: claims[t] for t in tids},
+            )
+            for tid in tids:
+                unresolved.pop(tid, None)
+                results[tid] = _ok(tid, title, "new")
+    finally:
+        # Whatever raised (the route, a note, a create), no claim is left
+        # "starting": the to-do is free again.
+        if unresolved:
+            await asyncio.to_thread(store.release_checks, unresolved)
 
     after = {i["id"]: i for i in await asyncio.to_thread(store.list_items)}
     try:
@@ -511,6 +562,15 @@ async def check(
         "results": [results[t] for t in ids],
         "todos": [after[t] for t in ids if t in after],
     }
+
+
+def _default_rules(items) -> str:
+    """The rules when the caller gave none: the person's click
+    (:data:`GUARDRAILS`) — unless a to-do's approval is not approved, then
+    nobody asked for its action (:data:`UNASKED_RULES`)."""
+    if any(store.approval_unanswered(i) for i in items):
+        return UNASKED_RULES
+    return GUARDRAILS
 
 
 def _ok(tid: str, title: str, how: str) -> dict:

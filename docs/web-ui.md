@@ -5737,22 +5737,34 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   restarts. Only what needs you lands in **Needs you**:
   - a waiting to-do is being handled, so it is not counted as needs-you (the
     badge's `waiting` counts it instead);
-  - when the to-do's one action changes something outside the checkout
-    (deploy, publish, delete, run … on production) it carries an
-    **approval**: when the event happens no agent starts; the to-do becomes
+  - unless the to-do's action only looks — confirm, check, verify, see
+    whether, look at, make sure, test, watch, review, compare, measure,
+    count, read, or a question like "do the jobs fire on schedule", with no
+    outward step after it ("confirm X; publish it if …" is not just a look)
+    — it carries an **approval**: when the event happens no agent starts; the to-do becomes
     yours with "Ready: <what was seen>. Approve to have an agent <the
     action>." **Approve** starts the check for exactly that action and
     nothing beyond it; **Decline** leaves the to-do yours (its wait is
-    cancelled). The server adds the approval itself to a to-do whose own
-    words are such an action when it is armed without one: whether you are
-    asked is not the filing agent's choice. Only you can approve or decline:
-    the server takes it from your own MindFlock window and refuses an
-    agent's tool, the CLI or a script (`403 person_only`). What you approve
+    cancelled). The server adds the approval itself whenever such a to-do is
+    armed without one (its action, the "after/once/when …" clause taken
+    out, is what you are asked about): whether you are asked is not the
+    filing agent's choice. **Have an agent check** on a to-do whose
+    approval you have not given is refused (409 `needs_approval`, in a
+    batch that to-do is skipped): **Approve** is the one way to an agent
+    for it. Approve and Decline are taken only from calls that come from
+    the page itself — a request with a bearer token, one relayed from
+    another device, or one without the browser's same-origin header gets
+    `403 person_only`, which stops an agent's MCP tool, the CLI and
+    ordinary scripts. It does not stop a determined local process that
+    forges a browser's headers; the real protection is that a check the
+    server starts on its own is told to verify only. What you approve
     is what you read: the click sends the action and a short hash of the
     to-do, and a change since (its text, details, steps or the action) is
     said on its thread and makes the click a 409 "this changed since you
-    looked". A wait and its approval are set only by **Wait for it**
-    (`POST …/wait`), never by an edit;
+    looked"; one that changes while the approved check is starting is not
+    approved (a line says so). A wait and its approval are set only by
+    **Wait for it** (`POST …/wait`), never by an edit, and not while an
+    agent check of the to-do is starting or working;
   - a check the server starts with no approval is told nobody asked for it
     now: verify and report only, nothing outside the checkout, and name the
     one action that would need your approval;
@@ -5764,8 +5776,10 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     that can't start says why, the same way;
   - one to-do, one check: a click on **Have an agent check**, a watcher tick
     and an approval racing on it start one session (each start claims the
-    to-do first), and two servers sharing the Assistant folder flip a wait
-    once (`todos.json.lock`);
+    to-do first, and gives the claim back whatever goes wrong), and two
+    servers sharing the Assistant folder flip a wait once
+    (`todos.json.lock`). A claim nothing finished in 5 minutes is a failed
+    start: the to-do is yours again, with "the check didn't start", once;
   - a met wait always ends in a started check or a visible reason: when the
     server went down between seeing the event and starting the check, the
     to-do (met more than 5 minutes ago, no check, no approval still asked)

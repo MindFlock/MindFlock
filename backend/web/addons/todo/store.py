@@ -395,6 +395,9 @@ def norm_check(raw) -> dict:
     ):
         return {}
     out: dict = {"session": session, "state": state, "at": num(raw.get("at"))}
+    claim = _opt_str(raw.get("claim"))[:32]
+    if state == "starting" and claim:
+        out["claim"] = claim  # whose start this is (claim_checks)
     how = _opt_str(raw.get("how")).lower()
     if how in CHECK_HOW:
         out["how"] = how
@@ -469,20 +472,31 @@ def waiting(item: dict) -> bool:
 CHECK_NEEDS_PERSON = ("needs_you", "stopped")
 
 
-def handled(item: dict) -> bool:
+def stale_start(check, now: Optional[float] = None) -> bool:
+    """``check`` is a ``starting`` claim older than :data:`STARTING_TTL_S`
+    (by its ``at``): its start never finished — a crash, a restart. It is
+    not busy, not handled, and the watcher marks it (:func:`mark_orphans`)."""
+    if not isinstance(check, dict) or check.get("state") != "starting":
+        return False
+    t = time.time() if now is None else now
+    return t - num(check.get("at")) > STARTING_TTL_S
+
+
+def handled(item: dict, now: Optional[float] = None) -> bool:
     """MindFlock is handling ``item`` for the person, so it does not count as
     needs-you: its wait is waiting and no problem with it has been handed to
     the person (``flagged_at``: a PR closed unmerged, a lookup failing for
     30 minutes), or the wait was met and its agent check is starting or
-    working. A check that needs the person (``needs_you``, ``stopped``)
-    makes the to-do theirs again, whatever its wait says."""
+    working. A check that needs the person (``needs_you``, ``stopped``) —
+    or a ``starting`` claim gone stale (:func:`stale_start`) — makes the
+    to-do theirs again, whatever its wait says."""
     if not isinstance(item, dict) or item.get("done"):
         return False
     wait = item.get("wait")
     if not isinstance(wait, dict):
         return False
     check = item.get("check") if isinstance(item.get("check"), dict) else {}
-    if check.get("state") in CHECK_NEEDS_PERSON:
+    if check.get("state") in CHECK_NEEDS_PERSON or stale_start(check, now):
         return False
     if wait.get("state") == "waiting":
         return not wait.get("flagged_at")
@@ -1373,18 +1387,29 @@ def add_question(tid: str, text: str, session: str = "") -> Optional[dict]:
     return _transact(fn)
 
 
-def start_check(tids: List[str], session: str, how: str, line: str) -> List[dict]:
+def start_check(
+    tids: List[str],
+    session: str,
+    how: str,
+    line: str,
+    claims: Optional[Dict[str, dict]] = None,
+) -> List[dict]:
     """An agent check of each of ``tids`` went to ``session`` (``how``:
     ``sent`` / ``new``) → the items stamped (unknown ids skipped). Each gets
     ``check: {session, state: "working", at, how}`` and the person's ask on
     its thread (``line``, ``kind: "check"``), so the report reads as its
-    reply."""
+    reply. ``claims`` (:func:`claim_checks`'s): an item is stamped only
+    while ITS claim is still there — a claim that went stale and was marked
+    meanwhile (:func:`mark_orphans`) or taken by a newer start is never
+    overwritten."""
 
     def fn(tx: _Tx):
         out = []
         for tid in tids:
             item = tx.find(tid)
             if item is None:
+                continue
+            if claims is not None and not _holds(item, claims.get(tid)):
                 continue
             item["check"] = {
                 "session": session,
@@ -1812,22 +1837,19 @@ def _changed_while_pending(item: dict, fields: List[str], now: float) -> None:
 
 
 def _gate(item: dict) -> None:
-    """A to-do armed without an approval whose own words are an action
-    outside the checkout (deploy, publish, delete, send, file a ticket, run …
-    on production — ``suggest.outward_action``) gets one: ``{what: its
-    text}``. Whether the person is asked is not the filing agent's choice."""
+    """A to-do armed without an approval gets one — ``{what: its action}``,
+    the "after/once/when …" clause taken out — unless its action is a
+    checking action (``suggest.approval_what``: an allowlist of confirm,
+    check, verify, look at … or a question, with no outward verb in a later
+    clause). Whether the person is asked is not the filing agent's
+    choice."""
     if item.get("approval") or not item.get("wait"):
         return
-    try:
-        from .suggest import outward_action
-    except Exception:  # noqa: BLE001 — no heuristic, no auto gate
-        return
-    if not outward_action(str(item.get("text") or "")):
-        return
-    what = " ".join(str(item.get("text") or "").split())
-    if len(what) > MAX_APPROVAL:
-        what = what[: MAX_APPROVAL - 1].rstrip() + "…"
-    item["approval"] = {"what": what}
+    from .suggest import approval_what
+
+    what = approval_what(str(item.get("text") or ""))
+    if what:
+        item["approval"] = {"what": what[:MAX_APPROVAL]}
 
 
 def _set_wait(item: dict, spec: dict, approval, now: float) -> None:
@@ -1857,10 +1879,11 @@ def set_wait(tid: str, spec, approval=None) -> Optional[dict]:
     """Set (or replace) ``tid``'s wait → the item, or None — the ONE way to
     re-arm a wait or change an approval. ``spec``: :func:`clean_wait`'s
     output, ``""`` = drop the wait (and its approval). ``approval``:
-    :func:`clean_approval`'s output (``""`` drops it — unless the to-do's own
-    words are an outward action: :func:`_gate`; None keeps the one set,
+    :func:`clean_approval`'s output (``""`` drops it — unless the to-do's
+    action is not a checking action: :func:`_gate`; None keeps the one set,
     asked afresh). Raises ``ValueError`` (a PR wait with no PR link) and
-    :class:`WaitConflict` (the item is done)."""
+    :class:`WaitConflict` (the item is done, or an agent check of it is
+    starting or working)."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -1868,6 +1891,14 @@ def set_wait(tid: str, spec, approval=None) -> Optional[dict]:
             return None
         if item.get("done"):
             raise WaitConflict("this to-do is done: reopen it to wait on something")
+        check = item.get("check") if isinstance(item.get("check"), dict) else {}
+        if check.get("state") == "working" or (
+            check.get("state") == "starting" and not stale_start(check, tx.now)
+        ):
+            raise WaitConflict(
+                "an agent check of this to-do is running: set the wait after "
+                "it reports"
+            )
         if spec == "":
             item.pop("wait", None)
             item.pop("approval", None)
@@ -1906,7 +1937,9 @@ def wait_met(
     ``next``: ``check`` (start the agent check: no approval, or one already
     approved), ``ask`` (an approval is wanted: the item becomes needs-you
     with a "Ready: … Approve to …" line; no session starts) or ``declined``
-    (the person already said no: the item is theirs, nothing starts)."""
+    (the person already said no: the item is theirs, nothing starts) or
+    ``running`` (a check of it is already starting or working: an early
+    approval in flight — nothing more to do)."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -1923,7 +1956,12 @@ def wait_met(
             item.get("approval") if isinstance(item.get("approval"), dict) else {}
         )
         nxt = "check"
-        if approval and approval.get("declined_at"):
+        check = item.get("check") if isinstance(item.get("check"), dict) else {}
+        if check.get("state") == "working" or (
+            check.get("state") == "starting" and not stale_start(check, now)
+        ):
+            nxt = "running"  # an approval's start is in flight: nothing more
+        elif approval and approval.get("declined_at"):
             nxt = "declined"
             _agent_line(item, "Ready: %s. It's yours to do." % seen, tx.now)
             item["kind"] = "needs_you"
@@ -2039,29 +2077,76 @@ def _claim_free(item: dict, live: set, now: float) -> bool:
     check = item.get("check") if isinstance(item.get("check"), dict) else {}
     state = check.get("state")
     if state == "starting":
-        return now - num(check.get("at")) > STARTING_TTL_S  # a crash's leftover
+        return stale_start(check, now)  # a crash's leftover is free again
     if state == "working":
         return str(check.get("session") or "") not in live
     return True
 
 
-def claim_checks(tids: List[str], live, now: Optional[float] = None) -> Dict[str, dict]:
+def _holds(item: dict, claim: Optional[dict]) -> bool:
+    """``item``'s check is still the ``starting`` claim ``claim`` made."""
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    return (
+        isinstance(claim, dict)
+        and check.get("state") == "starting"
+        and bool(claim.get("claim"))
+        and check.get("claim") == claim.get("claim")
+    )
+
+
+def approval_unanswered(item: dict) -> bool:
+    """``item`` has an approval that is not approved (asked, or declined):
+    no agent check may start for it except through ``/approve``."""
+    approval = item.get("approval") if isinstance(item, dict) else None
+    return (
+        isinstance(approval, dict)
+        and bool(approval.get("what"))
+        and not approval.get("approved_at")
+    )
+
+
+#: Why :func:`claim_checks` refused an item (its ``refused`` out-dict).
+NEEDS_APPROVAL = "needs_approval"
+BUSY = "busy"
+
+
+def claim_checks(
+    tids: List[str],
+    live,
+    now: Optional[float] = None,
+    approved: Optional[Dict[str, str]] = None,
+    refused: Optional[Dict[str, str]] = None,
+) -> Dict[str, dict]:
     """Claim the agent check of each of ``tids`` under the locks, BEFORE
-    anything starts → ``{id: the check it had}`` for the ones claimed
-    (``check.state: "starting"``). Refused (left out): done, unknown, or
-    already being started / checked by a session in ``live`` (titles)."""
+    anything starts → ``{id: {"prev": the check it had, "claim": id}}`` for
+    the ones claimed (``check: {state: "starting", claim}``). Refused (left
+    out, the reason in ``refused``): done or unknown; already being started
+    or checked by a session in ``live`` (titles) — ``busy``; an approval
+    not approved — ``needs_approval``, unless ``approved`` maps the id to
+    its current :func:`approval_token` (``POST …/approve``: the one way to
+    a session for such a to-do)."""
     live = set(live or ())
+    approved = approved or {}
 
     def fn(tx: _Tx):
         t = tx.now if now is None else now
         out: Dict[str, dict] = {}
         for tid in tids:
             item = tx.find(tid)
-            if item is None or item.get("done") or not _claim_free(item, live, t):
+            if item is None or item.get("done"):
+                continue
+            if approval_unanswered(item) and approved.get(tid) != approval_token(item):
+                if refused is not None:
+                    refused[tid] = NEEDS_APPROVAL
+                continue
+            if not _claim_free(item, live, t):
+                if refused is not None:
+                    refused[tid] = BUSY
                 continue
             prev = item.get("check") if isinstance(item.get("check"), dict) else {}
-            out[tid] = dict(prev)
-            item["check"] = {"session": "", "state": "starting", "at": t}
+            cid = uuid.uuid4().hex[:12]
+            out[tid] = {"prev": dict(prev), "claim": cid}
+            item["check"] = {"session": "", "state": "starting", "at": t, "claim": cid}
             tx.dirty = True  # bookkeeping until the start says where it went
         return out
 
@@ -2070,16 +2155,14 @@ def claim_checks(tids: List[str], live, now: Optional[float] = None) -> Dict[str
 
 def release_checks(claims: Dict[str, dict]) -> None:
     """A claimed start did not happen: put back the check each item had
-    (only where the claim is still there)."""
+    (only where ITS claim is still there)."""
 
     def fn(tx: _Tx):
-        for tid, prev in claims.items():
+        for tid, claim in claims.items():
             item = tx.find(tid)
-            if item is None:
+            if item is None or not _holds(item, claim):
                 continue
-            check = item.get("check") if isinstance(item.get("check"), dict) else {}
-            if check.get("state") != "starting":
-                continue
+            prev = claim.get("prev") or {}
             if prev:
                 item["check"] = prev
             else:
@@ -2095,58 +2178,73 @@ def release_checks(claims: Dict[str, dict]) -> None:
 ORPHAN_ERROR = "the check didn't start (the server restarted)"
 
 
+#: What a ``starting`` claim nobody finished says (see :func:`mark_orphans`).
+STALE_START_ERROR = "the check didn't start (nothing reported back within 5 minutes)"
+
+
 def orphaned(item: dict, now: float, min_age_s: float) -> bool:
-    """``item``'s wait was met more than ``min_age_s`` ago and should have
-    started an agent check (no approval, or one already approved), but no
-    check of it exists: none at all, or a ``starting`` claim nobody finished
-    — the server went down between :func:`wait_met` and the start. Never a
-    wait waiting on the person's approval or one they declined, never an
-    item with a real check (working, reported or stopped)."""
+    """``item`` should have an agent check and has none, and never will on
+    its own:
+
+    * a ``starting`` claim older than :data:`STARTING_TTL_S` (whatever its
+      wait or approval): the start never finished — a crash, a restart, a
+      start that hung;
+    * a wait met more than ``min_age_s`` ago that should have started a
+      check (no approval, or one already approved) with no check at all —
+      the server went down between :func:`wait_met` and the claim.
+
+    Never a wait waiting on the person's approval or one they declined
+    (unless a claim of it went stale), never an item with a real check
+    (working, reported or stopped)."""
     if not isinstance(item, dict) or item.get("done"):
         return False
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    if check.get("state") == "starting":
+        return stale_start(check, now)
+    if check:
+        return False  # working, reported or stopped: someone has it
     wait = item.get("wait")
     if not isinstance(wait, dict) or wait.get("state") != "met":
         return False
-    approval = item.get("approval") if isinstance(item.get("approval"), dict) else {}
-    if approval and not approval.get("approved_at"):
+    if approval_unanswered(item):
         return False  # asking the person, or they declined: no check is due
     met_at = num(wait.get("met_at"))
-    if not met_at or now - met_at <= min_age_s:
-        return False
-    check = item.get("check") if isinstance(item.get("check"), dict) else {}
-    if not check:
-        return True
-    if check.get("state") == "starting":
-        return now - num(check.get("at")) > min_age_s
-    return False  # working, reported or stopped: someone has it
+    return bool(met_at) and now - met_at > min_age_s
 
 
 def mark_orphans(now: float, min_age_s: float) -> List[dict]:
     """Every :func:`orphaned` item is marked the way a failed start is
-    (``check.state`` ``stopped`` with :data:`ORPHAN_ERROR`, a thread line,
+    (``check.state`` ``stopped`` with :data:`ORPHAN_ERROR` — or
+    :data:`STALE_START_ERROR` for a claim that went stale —, a thread line,
     ``kind: needs_you``) — never started: a late start could double one that
-    did begin → the items. The check it now has makes this happen once."""
+    did begin → the items. The check it now has makes this happen once; a
+    start that finishes after this never overwrites it (its claim is gone:
+    :func:`start_check`)."""
 
     def fn(tx: _Tx):
         out = []
         for item in tx.items:
             if not orphaned(item, now, min_age_s):
                 continue
+            stale = (item.get("check") or {}).get("state") == "starting"
+            wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
+            error = STALE_START_ERROR if stale else ORPHAN_ERROR
             item["check"] = {
                 "session": "",
                 "state": "stopped",
                 "at": now,
                 "reported_at": now,
-                "error": ORPHAN_ERROR,
+                "error": error,
             }
             item["kind"] = "needs_you"
-            _agent_line(
-                item,
-                "Ready: %s, but %s. It needs you: check it yourself or have "
-                "an agent check it."
-                % (item["wait"].get("seen") or "it happened", ORPHAN_ERROR),
-                now,
-            )
+            if wait.get("state") == "met":
+                line = (
+                    "Ready: %s, but %s. It needs you: check it yourself or have "
+                    "an agent check it." % (wait.get("seen") or "it happened", error)
+                )
+            else:
+                line = "Couldn't start the check: %s. It needs you." % error
+            _agent_line(item, line, now)
             tx.changed("check_stopped", item["id"])
             out.append(dict(item))
         return out
@@ -2172,8 +2270,9 @@ def approve_check(tid: str, what, seen, early: bool = False) -> Optional[dict]:
     :func:`approval_token` (:class:`ApprovalChanged` otherwise). Raises
     :class:`WaitConflict`: nothing to approve, already approved, the item
     is done, or its wait is not met (waiting, cancelled — a declined one
-    too) unless ``early``: then the wait is met now ("approved early"), so
-    the watcher never acts on it again."""
+    too) unless ``early``. Nothing is written: :func:`mark_approved` marks
+    the wait met ("approved early") and stamps the approval only once the
+    check started. The item returned carries ``approval.token``."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -2204,30 +2303,67 @@ def approve_check(tid: str, what, seen, early: bool = False) -> Optional[dict]:
                 token,
             )
         wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
-        if wait and wait.get("state") != "met":
-            if not early:
-                raise WaitConflict(
-                    "what it waits for hasn't happened yet: send now: true to "
-                    "approve it anyway"
-                )
-            item["wait"] = dict(wait, state="met", met_at=tx.now, seen="approved early")
-            tx.changed("approved", tid)
-        return dict(item)
+        if wait and wait.get("state") != "met" and not early:
+            raise WaitConflict(
+                "what it waits for hasn't happened yet: send now: true to "
+                "approve it anyway"
+            )
+        # Nothing changes here: the wait is marked met and the approval
+        # stamped by mark_approved, once the check started.
+        return dict(item, approval=dict(approval, token=token))
 
     return _transact(fn)
 
 
-def mark_approved(tid: str) -> Optional[dict]:
-    """The approved check started: stamp ``approval.approved_at`` (a
-    declined one is approved now) → the item, or None."""
+def mark_approved(
+    tid: str, token: str, session: str, early: bool = False, declined_at: float = 0.0
+) -> Optional[Tuple[dict, bool]]:
+    """The approved check started in ``session``: stamp
+    ``approval.approved_at`` → ``(item, True)``; a wait not met yet (an
+    ``early`` approval) is marked met "approved early" in the same write,
+    so the watcher never acts on it again. Stamped ONLY when what was
+    approved is still what is stored — the approval's :func:`approval_token`
+    is still ``token``, it was not declined since (``declined_at``: what
+    ``/approve`` saw; a person may approve what they declined before), its
+    wait is met (or ``early``)
+    and the item's check is that session's — else nothing is approved and a
+    thread line says so → ``(item, False)``. None: no such item."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
-        if item is None or not isinstance(item.get("approval"), dict):
+        if item is None:
             return None
-        item["approval"] = {"what": item["approval"]["what"], "approved_at": tx.now}
+        approval = (
+            item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        )
+        wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
+        check = item.get("check") if isinstance(item.get("check"), dict) else {}
+        same = (
+            bool(approval.get("what"))
+            and not approval.get("approved_at")
+            and num(approval.get("declined_at")) == num(declined_at)
+            and approval_token(item) == token
+            and (not wait or wait.get("state") == "met" or early)
+            and check.get("state") == "working"
+            and check.get("session") == session
+        )
+        if not same:
+            _agent_line(
+                item,
+                "The approval didn't apply: this to-do changed while its check "
+                "was starting. %s checks only what you approved; anything new "
+                "needs your approval again." % (session or "The check"),
+                tx.now,
+            )
+            tx.changed("updated", tid)
+            return dict(item), False
+        if wait and wait.get("state") != "met":
+            item["wait"] = dict(wait, state="met", met_at=tx.now, seen="approved early")
+            for key in ("error", "error_since", "flagged_at"):
+                item["wait"].pop(key, None)
+        item["approval"] = {"what": approval["what"], "approved_at": tx.now}
         tx.changed("approved", tid)
-        return dict(item)
+        return dict(item), True
 
     return _transact(fn)
 

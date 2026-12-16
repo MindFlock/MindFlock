@@ -126,12 +126,15 @@ def _quiet_todos(items) -> None:
 
 
 async def _agent_refused(request: Request, what: str) -> Optional[JSONResponse]:
-    """403 ``{"error", "reason": "person_only"}`` unless the request is the
-    person at their browser: the same test that keeps a schedule's precheck
-    the person's (``core.schedules.precheck_caller``: no bearer token, not
-    relayed by another device, a browser's own same-origin fetch, and — on
-    Linux — not a process under one of this server's sessions). An agent's
-    MCP tool, the CLI or a script never approves its own outward action."""
+    """403 ``{"error", "reason": "person_only"}`` unless the request looks
+    like the page itself: the same test that keeps a schedule's precheck the
+    person's (``core.schedules.precheck_caller``: no bearer token, not
+    relayed by another device, a browser's same-origin fetch header, and —
+    on Linux — not a process under one of this server's sessions). That
+    stops an agent's MCP tool, the CLI and ordinary scripts; a local
+    process that forges a browser's headers gets past it. The real guard is
+    that a check the watcher starts on its own is told to verify only
+    (``check.UNASKED_RULES``)."""
     try:
         from backend.web.core import schedules as _sched
 
@@ -430,7 +433,7 @@ class TodoAddon(Addon):
                 return err
             if item is None:
                 return _error(404, "no such to-do")
-            row = await waits.start_approved(item)
+            row = await waits.start_approved(item, early)
             after = store.with_token(
                 next(
                     (
@@ -442,8 +445,10 @@ class TodoAddon(Addon):
                 )
             )
             if not row.get("ok"):
-                # Nothing approved: the person can approve it again.
-                status = 409 if row.get("code") == "busy" else 502
+                # Nothing approved, the wait untouched: approve it again.
+                # (needs_approval here: it changed between the check and the
+                # claim.)
+                status = 409 if row.get("code") in ("busy", "needs_approval") else 502
                 return JSONResponse(
                     {
                         "error": "Couldn't start the check: %s" % row.get("error", ""),
@@ -458,6 +463,9 @@ class TodoAddon(Addon):
                     "session": row.get("session", ""),
                     "how": row.get("how", ""),
                     "detail": row.get("detail", ""),
+                    # False: the check started, but the to-do changed while
+                    # it did, so nothing was approved (a thread line says so).
+                    "approved": bool(row.get("approved")),
                 }
             )
 
