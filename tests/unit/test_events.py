@@ -144,6 +144,7 @@ def test_event_names_vocabulary_is_complete():
         "todo.due",
         "todo.answered",
         "todo.checked",
+        "todo.approval_wanted",
         "todo.review",
         "followup.checking",
         "followup.needs_you",

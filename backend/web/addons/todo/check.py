@@ -41,6 +41,12 @@ person's click then asks for, and nothing beyond it; and something it can't
 do (a login, a physical test, a decision) comes back as "needs you", never a
 pretended done. The route takes no free text: what reaches the agent is the
 to-do already on the person's list.
+
+A to-do that waits on an event (``waits.py``) starts this same check itself
+once the event happened, and its note/task says what was seen
+(:func:`seen_text`). When the to-do's one action needs the person's approval,
+the check starts only after they approved it, and its text names exactly
+that one action and forbids anything beyond it (:func:`approved_text`).
 """
 
 from __future__ import annotations
@@ -73,6 +79,24 @@ GUARDRAILS = (
 )
 
 
+def seen_text(seen: str) -> str:
+    """What a check the watcher started is told about why it runs now."""
+    return (
+        "MindFlock started this check itself: the to-do waited for something "
+        "to happen, and it did (%s). Check it now." % seen
+    )
+
+
+def approved_text(what: str) -> str:
+    """The guardrail of a check the person approved: exactly one action."""
+    return (
+        'The person approved exactly this one action: "%s". Do that one '
+        "action and nothing beyond it: no other deploy, publish, delete, "
+        "message or change outside the checkout. If it turns out to need "
+        "more, stop and report what." % what
+    )
+
+
 def _server():
     from backend.web import server
 
@@ -101,9 +125,10 @@ def _report_how(tool: str, ids: List[str]) -> str:
     )
 
 
-def note_text(item: dict, provider: str) -> str:
+def note_text(item: dict, provider: str, extra: str = "") -> str:
     """The note the session that added ``item`` gets (one line once the
-    mailbox lane types it in)."""
+    mailbox lane types it in). ``extra``: why the check runs now and what
+    was approved (:func:`seen_text`, :func:`approved_text`)."""
     from backend.web.core import mailbox as _mailbox
 
     tid = str(item.get("id") or "")
@@ -121,6 +146,8 @@ def note_text(item: dict, provider: str) -> str:
         out += " Its details: «%s»" % details
     if item.get("link"):
         out += " Link: %s" % _mailbox.sanitize(str(item["link"]))
+    if extra:
+        out += " " + _mailbox.sanitize(extra)
     return "%s %s %s" % (out, GUARDRAILS, _report_how(_tool(provider), [tid]))
 
 
@@ -135,10 +162,14 @@ def _origin_line(item: dict, why: str) -> str:
     }.get(why, "Added by session %s, which is gone." % session)
 
 
-def task_text(entries: List[Tuple[dict, str]], provider: str) -> str:
+def task_text(
+    entries: List[Tuple[dict, str]],
+    provider: str,
+    extra: Optional[Dict[str, str]] = None,
+) -> str:
     """The new session's task for ``entries`` (``(item, why it can't go to
     its own session)``): self-contained — the to-dos, the rules, how to
-    report."""
+    report. ``extra``: per to-do id, why it runs now / what was approved."""
     ids = [str(item.get("id") or "") for item, _ in entries]
     many = len(entries) > 1
     lines = [
@@ -164,6 +195,8 @@ def task_text(entries: List[Tuple[dict, str]], provider: str) -> str:
         origin = _origin_line(item, why)
         if origin:
             lines.append(origin)
+        if extra and extra.get(tid):
+            lines.append(extra[tid])
     tail = ["", "Rules: " + GUARDRAILS, "", _report_how(_tool(provider), ids)]
     if many:
         tail.append("Report each to-do separately.")
@@ -243,7 +276,11 @@ def _status_line(title: str, how: str) -> str:
     return "Sent to %s. Its report shows up here." % title
 
 
-async def _start(folder: str, entries: List[Tuple[dict, str]]) -> Tuple[str, str]:
+async def _start(
+    folder: str,
+    entries: List[Tuple[dict, str]],
+    extra: Optional[Dict[str, str]] = None,
+) -> Tuple[str, str]:
     """A new session in ``folder`` checking ``entries`` → ``(title, "")``,
     or ``("", why it couldn't start)``."""
     from backend.web.addons.followup import runner as _fu
@@ -261,7 +298,7 @@ async def _start(folder: str, entries: List[Tuple[dict, str]]) -> Tuple[str, str
     payload = {
         "title": title,
         "repo_path": folder,
-        "prompt": task_text(entries, provider),
+        "prompt": task_text(entries, provider, extra),
         # No folder: MindFlock picks one from the prompt (or General).
         **({} if folder else {"guess_place": True}),
         # Quiet (core.quiet_sessions): the To-do window's chat shows the
@@ -300,8 +337,17 @@ def _clean_folder(folder) -> str:
     return os.path.abspath(path)
 
 
-async def check(ids: List[str], folder=None) -> dict:
+async def check(
+    ids: List[str],
+    folder=None,
+    extra: Optional[Dict[str, str]] = None,
+    opener: str = "Have an agent check this",
+) -> dict:
     """Hand each to-do of ``ids`` to an agent → ``{results, todos}``.
+
+    ``extra`` (per id) is added to the note / task: why the check runs now,
+    what the person approved (the watcher and ``/approve`` pass it).
+    ``opener`` leads the thread line ("Have an agent check this: sent to …").
 
     ``results``: one row per id, in order — ``{id, ok: true, session, how,
     detail}`` or ``{id, ok: false, code, error}`` with ``code`` one of
@@ -347,18 +393,21 @@ async def check(ids: List[str], folder=None) -> dict:
 
     for item, title in live:
         tid = item["id"]
-        await _ask.send_note(title, note_text(item, _ask.provider_of(title)))
+        await _ask.send_note(
+            title,
+            note_text(item, _ask.provider_of(title), (extra or {}).get(tid, "")),
+        )
         await asyncio.to_thread(
             store.start_check,
             [tid],
             title,
             "sent",
-            "Have an agent check this: sent to %s." % title,
+            "%s: sent to %s." % (opener, title),
         )
         results[tid] = _ok(tid, title, "sent")
 
     for place, entries in fresh.items():
-        title, err = await _start(place, entries)
+        title, err = await _start(place, entries, extra)
         tids = [e[0]["id"] for e in entries]
         if not title:
             for tid in tids:
@@ -371,7 +420,7 @@ async def check(ids: List[str], folder=None) -> dict:
             tids,
             title,
             "new",
-            "Have an agent check this: started %s." % title,
+            "%s: started %s." % (opener, title),
         )
         for tid in tids:
             results[tid] = _ok(tid, title, "new")

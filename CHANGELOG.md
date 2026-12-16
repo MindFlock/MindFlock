@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **To-dos that wait on an event and check themselves.** An agent can file
+  "after it merges, confirm the cron fires" with `add_todo(when="merged" |
+  "live" | "YYYY-MM-DDTHH:MM", pr_url=…)`, and any open to-do can be given a
+  wait (`POST /api/todo/items/{id}/wait`). The server watches the PR (by its
+  URL, no session needed: `gh`, else the GitHub token) or the clock, and once
+  it happened starts the agent check itself, exactly once, telling it what
+  was seen. A to-do whose one action changes production (`approve="run the
+  rejudge on production"`) starts nothing on its own: it lands in Needs you
+  as "Ready: PR #3931 merged 14:02. Approve to have an agent …", and
+  **Approve** runs exactly that one action. A waiting to-do no longer counts
+  as needs-you (the badge has a `waiting` count); a PR closed unmerged, or a
+  check that can't start, makes it yours with the reason. `GET /api/todo`
+  suggests a wait for to-dos whose words read like "once its PR merges" or
+  "after it ships to production".
+
+### Changed
+
+- **A follow-up check that reports "worked" closes the follow-up.** Agent and
+  command follow-ups now default to `auto_close`: the person finds them under
+  closed with the evidence instead of in Needs you. "Didn't work", a check
+  that never reported and running out of checks still need you; "Just remind
+  me" is unchanged. Follow-ups saved before keep their setting.
+- **An agent check that never reports stops after three hours** and the
+  to-do is yours again, instead of showing "Agent checking" for good.
+- **Agents are told not to hand the person "check it after the merge".**
+  The `add_todo` guidance sends those to `when=`; `needs_you` is for what a
+  person must do themselves (a decision, a login, asking someone).
+
 ## [0.21.1] - 2026-12-15
 
 ### Added

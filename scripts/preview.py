@@ -22,7 +22,7 @@ from mfpreview import scenarios  # noqa: E402
 from mfpreview.cli import main  # noqa: E402
 from preview_scenarios import register  # noqa: E402
 
-# Scenarios kept outside mfpreview (scripts/preview_scenarios/): "fleet".
+# Scenarios kept outside mfpreview (scripts/preview_scenarios/): "fleet", "waits".
 register(scenarios)
 
 if __name__ == "__main__":

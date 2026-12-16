@@ -97,6 +97,25 @@ CHECK_HOW = ("sent", "new")
 #: A reminder's local time, as the UI and the assistant write it.
 DUE_FMT = "%Y-%m-%dT%H:%M"
 
+#: A to-do that waits on an event and checks itself (``waits.py``; docs/
+#: web-ui.md "Waits"): ``wait`` on the item is ``{on, pr_url?, at?,
+#: delay_min?, state, since, met_at?, seen?, error?}``. ``on``: the PR merged,
+#: the merged PR is live (``delay_min`` after the merge; absent = Verify's
+#: deploy delay), or a local time. ``waiting`` until the watcher sees it
+#: happen (``met``: an agent check starts, or the person is asked to approve
+#: the one action first); ``cancelled`` when the person ticks the item done,
+#: deletes it, or cancels the wait.
+WAIT_ON = ("pr_merged", "live", "time")
+WAIT_STATES = ("waiting", "met", "cancelled")
+#: The ``on`` values that read a PR (and so need its URL).
+WAIT_ON_PR = ("pr_merged", "live")
+MAX_DELAY_MIN = 7 * 24 * 60
+MAX_SEEN = 300
+#: ``approval`` on the item: ``{what, approved_at?, declined_at?}`` — the one
+#: outward action (in plain words) the check would take, which the person
+#: approves once before any agent starts.
+MAX_APPROVAL = 300
+
 _KNOWN = frozenset(
     (
         "id",
@@ -110,6 +129,8 @@ _KNOWN = frozenset(
         "due",
         "thread",
         "check",
+        "wait",
+        "approval",
     )
     + TEXT_FIELDS
     + REMINDER_FIELDS
@@ -281,6 +302,12 @@ def norm_item(raw: dict, index: int) -> dict:
     steps = norm_steps(raw.get("steps"))
     if steps:
         out["steps"] = steps
+    wait = norm_wait(raw.get("wait"))
+    if wait:
+        out["wait"] = wait
+    approval = norm_approval(raw.get("approval"))
+    if approval:
+        out["approval"] = approval
     for key, val in raw.items():
         if key not in _KNOWN and key not in out and key != "steps":
             out[key] = val
@@ -343,13 +370,16 @@ def norm_thread(raw) -> List[dict]:
 
 
 def norm_check(raw) -> dict:
-    """A stored ``check`` → ``{session, state, at, how?, reported_at?}``, or
-    ``{}`` when it is malformed (no session, an unknown state)."""
+    """A stored ``check`` → ``{session, state, at, how?, reported_at?,
+    error?}``, or ``{}`` when it is malformed (an unknown state; no session,
+    except on a ``stopped`` check that never started — the watcher's start
+    failed — whose ``error`` says why)."""
     if not isinstance(raw, dict):
         return {}
     session = _opt_str(raw.get("session"))[:MAX_SHORT]
     state = _opt_str(raw.get("state")).lower()
-    if not session or state not in CHECK_STATES:
+    error = _opt_str(raw.get("error"))[:MAX_SEEN]
+    if state not in CHECK_STATES or not (session or (state == "stopped" and error)):
         return {}
     out: dict = {"session": session, "state": state, "at": num(raw.get("at"))}
     how = _opt_str(raw.get("how")).lower()
@@ -358,7 +388,86 @@ def norm_check(raw) -> dict:
     reported = num(raw.get("reported_at"))
     if reported:
         out["reported_at"] = reported
+    if error:
+        out["error"] = error
     return out
+
+
+def norm_wait(raw) -> dict:
+    """A stored ``wait`` → its canonical shape (see :data:`WAIT_ON`), or
+    ``{}`` when it is malformed (an unknown ``on`` or state, a PR wait with
+    no URL, a time wait with no time)."""
+    if not isinstance(raw, dict):
+        return {}
+    on = _opt_str(raw.get("on")).lower()
+    state = _opt_str(raw.get("state")).lower() or "waiting"
+    if on not in WAIT_ON or state not in WAIT_STATES:
+        return {}
+    out: dict = {"on": on, "state": state, "since": num(raw.get("since"))}
+    pr_url = _opt_str(raw.get("pr_url"))[:MAX_SHORT]
+    if pr_url:
+        out["pr_url"] = pr_url
+    at = norm_due(raw.get("at")) if raw.get("at") else ""
+    if at:
+        out["at"] = at
+    if (on in WAIT_ON_PR and not pr_url) or (on == "time" and not at):
+        return {}
+    delay = raw.get("delay_min")
+    if on == "live" and isinstance(delay, (int, float)) and not isinstance(delay, bool):
+        out["delay_min"] = max(0, min(int(delay), MAX_DELAY_MIN))
+    met_at = num(raw.get("met_at"))
+    if met_at:
+        out["met_at"] = met_at
+    for key in ("seen", "error"):
+        val = _opt_str(raw.get(key))[:MAX_SEEN]
+        if val:
+            out[key] = val
+    return out
+
+
+def norm_approval(raw) -> dict:
+    """A stored ``approval`` → ``{what, approved_at?, declined_at?}``, or
+    ``{}`` without a ``what``."""
+    if not isinstance(raw, dict):
+        return {}
+    what = _opt_str(raw.get("what"))[:MAX_APPROVAL]
+    if not what:
+        return {}
+    out: dict = {"what": what}
+    for key in ("approved_at", "declined_at"):
+        val = num(raw.get(key))
+        if val:
+            out[key] = val
+    return out
+
+
+def waiting(item: dict) -> bool:
+    """``item`` is open and its wait is still waiting."""
+    wait = item.get("wait") if isinstance(item, dict) else None
+    return (
+        not item.get("done")
+        and isinstance(wait, dict)
+        and wait.get("state") == "waiting"
+    )
+
+
+def handled(item: dict) -> bool:
+    """MindFlock is handling ``item`` for the person, so it does not count as
+    needs-you: its wait is waiting without an error, or the wait was met and
+    the agent check it started is working. A check that came back needing
+    the person, or a wait that cannot go on (a PR closed unmerged), is
+    theirs again."""
+    if not isinstance(item, dict) or item.get("done"):
+        return False
+    wait = item.get("wait")
+    if not isinstance(wait, dict):
+        return False
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    if check.get("state") == "needs_you":
+        return False
+    if wait.get("state") == "waiting":
+        return not wait.get("error")
+    return wait.get("state") == "met" and check.get("state") == "working"
 
 
 def checking(item: dict) -> str:
@@ -434,13 +543,19 @@ def is_followup_mirror(item: dict) -> bool:
 
 
 def counts(items: List[dict]) -> Dict[str, int]:
-    """``{"open", "needs_you", "high"}`` over the OPEN items, a follow-up's
-    mirror left out (its follow-up is the thing; see :func:`badge`)."""
+    """``{"open", "needs_you", "high", "waiting"}`` over the OPEN items, a
+    follow-up's mirror left out (its follow-up is the thing; see
+    :func:`badge`). An item MindFlock is handling (:func:`handled`: waiting
+    on an event, or its agent check running) is never ``needs_you``;
+    ``waiting`` counts those whose wait has not happened yet."""
     open_items = [i for i in items if not i.get("done") and not is_followup_mirror(i)]
     return {
         "open": len(open_items),
-        "needs_you": sum(1 for i in open_items if i.get("kind") in KINDS),
+        "needs_you": sum(
+            1 for i in open_items if i.get("kind") in KINDS and not handled(i)
+        ),
         "high": sum(1 for i in open_items if i.get("priority") == "high"),
+        "waiting": sum(1 for i in open_items if waiting(i) and handled(i)),
     }
 
 
@@ -556,6 +671,7 @@ def _finish(tx: _Tx) -> None:
         if item.get("done"):
             if not num(item.get("done_at")):
                 item["done_at"] = now  # the Assistant ticked it by hand
+            _cancel_wait(item)  # ticked done, by whoever: nothing to wait for
         else:
             item.pop("done_at", None)
             item.pop(AUTO_CLOSED, None)  # reopened: no longer the server's close
@@ -688,6 +804,10 @@ def _clean_fields(body: dict, allowed: Tuple[str, ...]) -> dict:
         val = _check_str(body, "pr_url", MAX_SHORT)
         if val is not None:
             out["pr_url"] = val
+    if "wait" in allowed and "wait" in body and body["wait"] is not None:
+        out["wait"] = clean_wait(body["wait"])
+    if "approval" in allowed and "approval" in body and body["approval"] is not None:
+        out["approval"] = clean_approval(body["approval"])
     if "steps" in allowed and body.get("steps") is not None:
         out["steps"] = clean_steps(body["steps"])
     if "step" in allowed and body.get("step") is not None:
@@ -714,6 +834,8 @@ NEW_FIELDS = (
     "steps",
     "branch",
     "pr_url",
+    "wait",
+    "approval",
 )
 PATCH_FIELDS = (
     "text",
@@ -728,7 +850,63 @@ PATCH_FIELDS = (
     "step",
     "branch",
     "pr_url",
+    "wait",
+    "approval",
 )
+
+
+def clean_wait(raw) -> object:
+    """A wait to set, validated → ``{on, pr_url?, at?, delay_min?}`` (the
+    store arms it: :func:`_arm_wait`), or ``""`` to drop the wait. A PR wait
+    without a ``pr_url`` is checked against the item's own ``pr_url`` when it
+    is armed. Raises ``ValueError``."""
+    if raw in ("", {}):
+        return ""
+    if not isinstance(raw, dict):
+        raise ValueError("wait must be {on, pr_url?, at?, delay_min?}")
+    on = raw.get("on")
+    if not isinstance(on, str) or on.strip().lower() not in WAIT_ON:
+        raise ValueError("wait.on must be pr_merged, live or time")
+    on = on.strip().lower()
+    out: dict = {"on": on}
+    pr_url = _check_str(raw, "pr_url", MAX_SHORT)
+    if pr_url:
+        out["pr_url"] = pr_url
+    if on == "time":
+        at = raw.get("at")
+        due = norm_due(at) if isinstance(at, (str, int, float)) else ""
+        if not due:
+            raise ValueError(
+                "a wait on a time needs at: a local time like 2026-11-10T09:00"
+            )
+        out["at"] = due
+    elif raw.get("at") not in (None, ""):
+        raise ValueError("wait.at goes with on: time only")
+    delay = raw.get("delay_min")
+    if delay is not None:
+        if on != "live":
+            raise ValueError("wait.delay_min goes with on: live only")
+        if isinstance(delay, bool) or not isinstance(delay, int):
+            raise ValueError("wait.delay_min must be whole minutes")
+        if delay < 0 or delay > MAX_DELAY_MIN:
+            raise ValueError("wait.delay_min must be 0 to %d" % MAX_DELAY_MIN)
+        out["delay_min"] = delay
+    return out
+
+
+def clean_approval(raw) -> object:
+    """``{what}`` (the one action, in plain words) → ``{"what"}``, or ``""``
+    to drop the approval. Raises ``ValueError``."""
+    if raw in ("", {}):
+        return ""
+    if isinstance(raw, str):
+        raw = {"what": raw}
+    if not isinstance(raw, dict):
+        raise ValueError("approval must be {what}")
+    what = _check_str(raw, "what", MAX_APPROVAL)
+    if not what:
+        raise ValueError("approval.what must say the one action, in plain words")
+    return {"what": what}
 
 
 class StepConflict(ValueError):
@@ -851,6 +1029,15 @@ def _apply(tx: _Tx, item: dict, changes: dict) -> str:
                 reason = reason or "updated"
         elif key == "priority" and val != item.get("priority", ""):
             tx.move_to_end(item)  # a new tier: the END of it
+        elif key == "wait" and val not in ("", None):
+            _arm_wait(item, val, tx.now)
+            reason = reason or "updated"
+            continue
+        elif key == "approval" and val not in ("", None):
+            if item.get("approval") != val:
+                item["approval"] = dict(val)  # fresh: not approved yet
+                reason = reason or "updated"
+            continue
         if val in ("", None):
             if key in item:
                 item.pop(key, None)
@@ -916,9 +1103,10 @@ def badge() -> dict:
     """What the sidebar bar and the top bar show.
 
     ``count`` / ``title`` as always (``count`` = the open to-dos; 0 = no
-    badge), plus ``needs_you`` (open to-dos of kind needs_you / manual_test),
-    ``open`` (= ``count``) and ``ready`` (open check cards). A follow-up's
-    mirror item counts nowhere (:func:`counts`)."""
+    badge), plus ``needs_you`` (open to-dos of kind needs_you / manual_test
+    that MindFlock is not handling: :func:`handled`), ``open`` (= ``count``),
+    ``ready`` (open check cards) and ``waiting`` (to-dos waiting on an event).
+    A follow-up's mirror item counts nowhere (:func:`counts`)."""
     c = counts(list_items())
     ready = _ready_count()
     out = {
@@ -926,6 +1114,7 @@ def badge() -> dict:
         "needs_you": c["needs_you"],
         "open": c["open"],
         "ready": ready,
+        "waiting": c["waiting"],
     }
     if not c["open"] and not ready:
         return dict(out, title="Nothing to do")
@@ -940,6 +1129,8 @@ def badge() -> dict:
         )
     if c["open"]:
         parts.append("%d open" % c["open"])
+    if c["waiting"]:
+        parts.append("%d waiting" % c["waiting"])
     if ready:
         parts.append("%d ready to check" % ready)
     return dict(out, title=" · ".join(parts))
@@ -972,8 +1163,10 @@ def add_items(entries: List[dict]) -> Tuple[List[dict], List[dict]]:
                 continue
             item = {"id": _new_id(tx.taken_ids()), "text": entry["text"], "done": False}
             for k, v in entry.items():
-                if k != "text" and v not in ("", None):
+                if k not in ("text", "wait") and v not in ("", None):
                     item[k] = v
+            if entry.get("wait"):
+                _arm_wait(item, entry["wait"], tx.now)
             item["created_at"] = tx.now
             tx.items.append(item)
             added.append(item)
@@ -1163,6 +1356,7 @@ def delete_item(tid: str) -> bool:
         if item is None:
             return False
         tx.items = [i for i in tx.items if i is not item]
+        _cancel_wait(item)
         tx.to_history(item, "removed", tx.now)
         tx.changed("removed", tid)
         return True
@@ -1400,3 +1594,286 @@ def announce_due(now: Optional[float] = None) -> list:
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("todo reminders: announce failed: %v", err)
     return [compat(i) for i in fresh]
+
+
+# --------------------------------------------------------------------------- #
+# Waits (``waits.py`` is the watcher; these are its writes and the routes')
+# --------------------------------------------------------------------------- #
+class WaitConflict(RuntimeError):
+    """The wait or approval is in the wrong state for this action (a 409)."""
+
+
+def _cancel_wait(item: dict) -> None:
+    wait = item.get("wait")
+    if isinstance(wait, dict) and wait.get("state") == "waiting":
+        item["wait"] = dict(wait, state="cancelled")
+
+
+def _arm_wait(item: dict, spec: dict, now: float) -> None:
+    """Set ``item``'s wait from :func:`clean_wait`'s ``spec``: ``waiting``
+    from ``now``, a PR wait falling back to the item's own ``pr_url``. A new
+    wait asks a set approval afresh. Raises ``ValueError`` when a PR wait
+    has no URL to read."""
+    on = spec["on"]
+    wait: dict = {"on": on, "state": "waiting", "since": now}
+    if on in WAIT_ON_PR:
+        pr_url = spec.get("pr_url") or _opt_str(item.get("pr_url"))
+        if not pr_url:
+            raise ValueError(
+                "a wait on %s needs the PR: send pr_url (or set the to-do's pr_url)"
+                % ("a merge" if on == "pr_merged" else "a deploy")
+            )
+        wait["pr_url"] = pr_url
+    if on == "time":
+        wait["at"] = spec["at"]
+    if on == "live" and spec.get("delay_min") is not None:
+        wait["delay_min"] = int(spec["delay_min"])
+    item["wait"] = wait
+    approval = item.get("approval")
+    if isinstance(approval, dict):
+        item["approval"] = {"what": approval.get("what", "")}
+
+
+def _agent_line(item: dict, text: str, now: float) -> None:
+    """A line from MindFlock itself on ``item``'s thread (part of its check)."""
+    _append(item, {"role": "agent", "text": text, "at": now, "kind": "check"})
+
+
+def set_wait(tid: str, spec, approval=None) -> Optional[dict]:
+    """Set (or replace) ``tid``'s wait → the item, or None. ``spec``:
+    :func:`clean_wait`'s output, ``""`` = drop the wait. ``approval``:
+    :func:`clean_approval`'s output (``""`` drops it; None keeps the one set,
+    asked afresh). Raises ``ValueError`` (a PR wait with no URL) and
+    :class:`WaitConflict` (the item is done)."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None:
+            return None
+        if item.get("done"):
+            raise WaitConflict("this to-do is done: reopen it to wait on something")
+        if spec == "":
+            item.pop("wait", None)
+        else:
+            _arm_wait(item, spec, tx.now)
+        if approval == "":
+            item.pop("approval", None)
+        elif approval is not None:
+            item["approval"] = dict(approval)
+        tx.changed("wait", tid)
+        return item
+
+    return _transact(fn)
+
+
+def cancel_wait(tid: str) -> Optional[dict]:
+    """The person cancelled ``tid``'s wait → the item, or None. A wait that
+    already happened (or was cancelled) is left as it is."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None:
+            return None
+        if waiting(item):
+            _cancel_wait(item)
+            tx.changed("wait", tid)
+        return item
+
+    return _transact(fn)
+
+
+def wait_met(
+    tid: str, since: float, seen: str, now: float
+) -> Optional[Tuple[dict, str]]:
+    """The watcher saw ``tid``'s wait (armed at ``since``) happen: flip it to
+    ``met`` FIRST, under the lock and on disk, so no later tick, second
+    server or restart acts on it again → ``(item, next)`` or None when it
+    was not still waiting (done, deleted, re-armed, cancelled, met).
+
+    ``next``: ``check`` (start the agent check), ``ask`` (an approval is
+    wanted: the item becomes needs-you with a "Ready: … Approve to …" line;
+    no session starts) or ``declined`` (the person already said no: the item
+    is theirs, nothing starts)."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None or not waiting(item):
+            return None
+        wait = item["wait"]
+        if num(wait.get("since")) != since:
+            return None
+        wait = dict(wait, state="met", met_at=now, seen=seen[:MAX_SEEN])
+        wait.pop("error", None)
+        item["wait"] = wait
+        approval = (
+            item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        )
+        nxt = "check"
+        if approval and approval.get("declined_at"):
+            nxt = "declined"
+            _agent_line(item, "Ready: %s. It's yours to do." % seen, tx.now)
+            item["kind"] = "needs_you"
+        elif approval and not approval.get("approved_at"):
+            nxt = "ask"
+            item["kind"] = "needs_you"
+            _agent_line(
+                item,
+                "Ready: %s. Approve to have an agent %s." % (seen, approval["what"]),
+                tx.now,
+            )
+        tx.changed("wait_met", tid)
+        return dict(item), nxt
+
+    return _transact(fn)
+
+
+def wait_error(
+    tid: str, since: float, error: str, needs_you: bool = False
+) -> Optional[dict]:
+    """The watcher could not go on with ``tid``'s wait: record ``error`` on
+    it (it stays waiting) → the item, or None when nothing changed (the same
+    error is already there: once, not every tick). ``needs_you``: the item
+    becomes the person's, with the reason on its thread. ``error`` ``""``
+    clears a recorded one (the PR is readable and open again)."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None or not waiting(item):
+            return None
+        wait = item["wait"]
+        if num(wait.get("since")) != since or wait.get("error", "") == error:
+            return None
+        wait = dict(wait)
+        if error:
+            wait["error"] = error[:MAX_SEEN]
+        else:
+            wait.pop("error", None)
+        item["wait"] = wait
+        if error and needs_you:
+            item["kind"] = "needs_you"
+            _agent_line(
+                item, "Still waiting: the PR was %s. It needs you." % error, tx.now
+            )
+            tx.changed("wait_error", tid)
+        else:
+            tx.dirty = True  # bookkeeping: the row shows it on its next fetch
+        return dict(item)
+
+    return _transact(fn)
+
+
+def check_failed(tid: str, reason: str) -> Optional[dict]:
+    """A check the watcher (or an approval) started could not start: the
+    item says why (``check.state`` ``stopped``, a thread line) and becomes
+    the person's. No retry."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None:
+            return None
+        item["check"] = {
+            "session": "",
+            "state": "stopped",
+            "at": tx.now,
+            "reported_at": tx.now,
+            "error": reason[:MAX_SEEN] or "it could not start",
+        }
+        item["kind"] = "needs_you"
+        _agent_line(
+            item, "Couldn't start the check: %s. It needs you." % reason, tx.now
+        )
+        tx.changed("check_stopped", tid)
+        return dict(item)
+
+    return _transact(fn)
+
+
+def approve(tid: str, early: bool = False) -> Optional[dict]:
+    """The person approved ``tid``'s one action → the item (``approval.
+    approved_at`` stamped), or None. The caller starts the check. Raises
+    :class:`WaitConflict`: nothing to approve, already approved or the
+    item is done, or the wait has not happened yet (unless ``early``: then
+    the wait is met now, so the watcher never acts on it again)."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None:
+            return None
+        approval = (
+            item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        )
+        if not approval:
+            raise WaitConflict("this to-do has no action waiting for approval")
+        if item.get("done"):
+            raise WaitConflict("this to-do is done")
+        if approval.get("approved_at"):
+            raise WaitConflict("already approved")
+        if waiting(item):
+            if not early:
+                raise WaitConflict(
+                    "what it waits for hasn't happened yet: send now: true to "
+                    "approve it anyway"
+                )
+            item["wait"] = dict(
+                item["wait"], state="met", met_at=tx.now, seen="approved early"
+            )
+        approval = {"what": approval["what"], "approved_at": tx.now}
+        item["approval"] = approval
+        tx.changed("approved", tid)
+        return dict(item)
+
+    return _transact(fn)
+
+
+def decline(tid: str) -> Optional[dict]:
+    """The person declined ``tid``'s one action → the item, or None: it
+    stays open as theirs (a waiting wait is cancelled: nothing would run
+    when it happens). Raises :class:`WaitConflict` when there is nothing to
+    decline (no approval, or already approved)."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None:
+            return None
+        approval = (
+            item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        )
+        if not approval:
+            raise WaitConflict("this to-do has no action waiting for approval")
+        if approval.get("approved_at"):
+            raise WaitConflict("already approved")
+        item["approval"] = {"what": approval["what"], "declined_at": tx.now}
+        _cancel_wait(item)
+        tx.changed("declined", tid)
+        return dict(item)
+
+    return _transact(fn)
+
+
+def stop_stale_checks(now: float, max_s: float) -> List[dict]:
+    """Every check still ``working`` ``max_s`` after it started: ``stopped``,
+    a "the check never reported" line, and the item is the person's →
+    the items (mirrors a follow-up's ``timeout_min``)."""
+
+    def fn(tx: _Tx):
+        out = []
+        for item in tx.items:
+            check = item.get("check")
+            if not checking(item) or item.get("done"):
+                continue
+            at = num(check.get("at"))
+            if not at or now - at <= max_s:
+                continue
+            item["check"] = dict(check, state="stopped", reported_at=now)
+            item["kind"] = "needs_you"
+            _agent_line(
+                item,
+                "The check never reported (no answer within %d minutes). It needs you."
+                % int(max_s // 60),
+                now,
+            )
+            tx.changed("check_stopped", item["id"])
+            out.append(dict(item))
+        return out
+
+    return _transact(fn)

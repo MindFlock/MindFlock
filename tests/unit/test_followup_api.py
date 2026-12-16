@@ -285,7 +285,7 @@ def test_close_and_reopen(client):
 
 
 def test_report_check(client):
-    row = add(client)
+    row = add(client, auto_close=False)  # worked closes it by default
     url = "/api/followups/%s/checks" % row["id"]
     r = client.post(
         url, json={"verdict": "worked", "summary": "p95 -30%", "evidence": "x"}
