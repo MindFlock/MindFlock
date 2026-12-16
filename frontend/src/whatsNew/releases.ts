@@ -37,6 +37,39 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.22.0",
+    date: "2026-12-16",
+    big: true,
+    headline: "To-dos that check themselves",
+    features: [
+      {
+        title: "An agent checks it at the right time",
+        body:
+          "A to-do like \"after it merges, confirm the nightly job still runs\" no longer sits on you. It waits for the pull request to merge, for the change to be live, or for a time; then an agent checks it and closes it with what it found.",
+      },
+      {
+        title: "Asked once, for what changes something real",
+        body:
+          "A step that reaches outside the code, like a deploy or a publish, waits for you. The card says what happened and quotes the one action; Approve has an agent do exactly that, and nothing else.",
+      },
+      {
+        title: "For you, and Handled for you",
+        body:
+          "Your list keeps what only you can do under For you. Below it, Handled for you shows what is waiting, what is being checked now and what was checked, with See what it found.",
+      },
+      {
+        title: "Hand over what is already there",
+        body:
+          "A to-do that reads like something to check after a merge gets an offer to let an agent check it then. Any to-do's menu has Have an agent check this later.",
+      },
+      {
+        title: "Your Mac's memory and CPU",
+        body:
+          "A Mac now measures its memory and CPU use, so its gauges show real numbers. The Mem popover and Settings, Your devices list your other devices with cores, CPU and free memory, without opening one of their sessions.",
+      },
+    ],
+  },
+  {
     version: "0.21.0",
     date: "2026-12-15",
     big: true,

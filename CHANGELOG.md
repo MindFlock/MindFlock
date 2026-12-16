@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-16
+
 ### Added
 
 - **To-dos that wait on an event and check themselves.** An agent can file
@@ -9873,7 +9875,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.21.1...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.22.0
 [0.21.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.21.1
 [0.21.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.21.0
 [0.20.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.20.0
