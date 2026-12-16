@@ -2237,6 +2237,20 @@
   font-weight: 600;
 }
 
+/* The action an approval is for, quoted on its own line: its words are the
+   to-do's, so no sentence is built around them. */
+.mfx-todo .mfx-todo-approval-what {
+  flex: 1 1 100%;
+  margin: 2px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 .mfx-todo .mfx-todo-approval-seen,
 .mfx-todo .mfx-todo-approval-ask {
   flex: 1 1 100%;

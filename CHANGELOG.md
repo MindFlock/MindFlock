@@ -39,9 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "after it ships to production".
   **In Your list**, only what you must act on is under **For you**: an
   approval wanted comes first as a card that says what happened and exactly
-  what Approve does (**Approve** / **I'll do it myself** / **Not needed**),
-  and a to-do whose PR was closed or whose check couldn't start says why,
-  with **Have an agent check again** / **I'll do it**. Everything else sits
+  what Approve does, with the action quoted on its own line (**Approve** /
+  **I'll do it myself** / **Not needed**), and a to-do whose PR was closed
+  or whose check couldn't start says why, with **Have an agent check
+  again** / **I'll do it** — or, when its action is still unanswered, the
+  card's answers: no plain check starts an agent on that one. A check
+  still "starting" after 5 minutes reads "The check didn't start." Everything else sits
   in a smaller **Handled for you** group under it, each with one plain line
   ("An agent checks this when PR #3931 merges. Nothing for you to do."), and
   a to-do an agent checked and closed this week shows "Checked for you: …"

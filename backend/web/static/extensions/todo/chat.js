@@ -6,6 +6,8 @@
  * first). This module reads that state for the window (view.js draws it);
  * nothing here touches the DOM, so vitest covers it. */
 
+import { checkBusy, unansweredApproval } from "./waits.js";
+
 /** The item's messages, cleaned: unknown roles and empty texts dropped. */
 export function threadOf(t) {
   const raw = t && Array.isArray(t.thread) ? t.thread : [];
@@ -88,6 +90,7 @@ export function pruneSeen(seen, ids) {
  * (state: working | done | needs_you | stopped); the agent's report is an
  * agent message on the thread with kind "check". */
 
+
 const CHECK_STATES = ["working", "done", "needs_you", "stopped"];
 
 /** The item's agent check, or null. */
@@ -98,17 +101,20 @@ export function checkOf(t) {
 }
 
 /** Is an agent on it right now? (running, or `starting`: the server has
- * claimed the item for a check whose session is not up yet) */
-export function checking(t) {
+ * claimed the item for a check whose session is not up yet — for at most
+ * waits.STARTING_STALE_S; an older claim never started). `nowS`: epoch
+ * seconds (the clock's when left out). */
+export function checking(t, nowS) {
   const c = checkOf(t);
   if (c && c.state === "working") return true;
-  const raw = t && t.check && typeof t.check === "object" ? t.check : null;
-  return !!raw && raw.state === "starting";
+  return checkBusy(t, nowS);
 }
 
-/** Can the person hand it to an agent? (open, and no agent on it) */
-export function canCheck(t) {
-  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t);
+/** Can the person hand it to an agent? (open, no agent on it, and no
+ * action waiting for their approval: only Approve starts an agent on that
+ * one — a plain check would run without the person's yes.) */
+export function canCheck(t, nowS) {
+  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t, nowS) && !unansweredApproval(t);
 }
 
 /** The row's chip for its check: {label, state, title}, or null. */

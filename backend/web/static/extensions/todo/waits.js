@@ -51,16 +51,47 @@ export function checkStateOf(t) {
   return c && typeof c.state === "string" ? c.state : "";
 }
 
-/** An agent check is on it: claimed (`starting`) or running (`working`). */
-export function checkBusy(t) {
+/** A `starting` claim older than this (seconds, from `check.at`) never got
+ * its session: the check didn't start (the server's same 5-minute rule). */
+export const STARTING_STALE_S = 300;
+
+/** `nowS` (epoch seconds), or the clock's when a caller gave none. */
+function nowOf(nowS) {
+  return typeof nowS === "number" && Number.isFinite(nowS) ? nowS : Date.now() / 1000;
+}
+
+/** A `starting` check whose claim is older than STARTING_STALE_S. */
+export function startStale(t, nowS) {
+  if (checkStateOf(t) !== "starting") return false;
+  const at = Number(t.check.at) || 0;
+  return !!at && nowOf(nowS) - at > STARTING_STALE_S;
+}
+
+/** An agent check is on it: claimed (`starting`, for up to
+ * STARTING_STALE_S) or running (`working`). */
+export function checkBusy(t, nowS) {
   const cs = checkStateOf(t);
-  return cs === "working" || cs === "starting";
+  return cs === "working" || (cs === "starting" && !startStale(t, nowS));
+}
+
+/** An action nobody answered yet: an approval neither approved nor
+ * declined. Nothing starts an agent on such an item but Approve. */
+export function unansweredApproval(t) {
+  const a = approvalOf(t);
+  return !!a && !a.approved_at && !a.declined_at;
 }
 
 /** "PR #3931" from a pull request URL ("the PR" when it has no number). */
 export function prName(url) {
   const m = /\/pulls?\/(\d+)/.exec(String(url || ""));
   return m ? "PR #" + m[1] : "the PR";
+}
+
+/** The same, spelled out for a first mention: "pull request (PR) #3931"
+ * ("the pull request (PR)" with no number). */
+export function prNameFirst(url) {
+  const m = /\/pulls?\/(\d+)/.exec(String(url || ""));
+  return m ? "pull request (PR) #" + m[1] : "the pull request (PR)";
 }
 
 /** A GitHub pull request URL (what the in-place form accepts). */
@@ -128,10 +159,9 @@ function cap(s) {
 
 /** The approval wanted now: the wait happened, its one action is neither
  * approved nor declined, the item is open. */
-export function wantsApproval(t) {
+export function wantsApproval(t, nowS) {
   const w = waitOf(t);
-  const a = approvalOf(t);
-  return !!t && !t.done && !!w && w.state === "met" && !!a && !a.approved_at && !a.declined_at && !checkBusy(t);
+  return !!t && !t.done && !!w && w.state === "met" && unansweredApproval(t) && !checkBusy(t, nowS);
 }
 
 /** Can the person approve early (the row menu's "Approve now")? The item
@@ -148,15 +178,24 @@ export function canApproveNow(t) {
  * minutes — `error` says which), or a check that couldn't start or never
  * reported. Not while an agent is on it; a wait whose lookup is failing but
  * not yet flagged is still MindFlock's (as the server's `store.handled`). */
-export function inTrouble(t) {
+export function inTrouble(t, nowS) {
   const w = waitOf(t);
-  if (!t || t.done || !w || checkBusy(t)) return false;
+  if (!t || t.done || !w || checkBusy(t, nowS)) return false;
   if (w.state === "waiting") return !!w.flagged_at;
-  return w.state === "met" && checkStateOf(t) === "stopped";
+  return w.state === "met" && (checkStateOf(t) === "stopped" || startStale(t, nowS));
+}
+
+/** The answers under an item in trouble, in order: one whose action nobody
+ * answered gets the approval card's (Approve now — after the in-place
+ * confirm —, I'll do it myself, Not needed: no check starts without that
+ * Approve); the rest Have an agent check again and I'll do it. */
+export function troubleActions(t, nowS) {
+  if (!inTrouble(t, nowS)) return [];
+  return unansweredApproval(t) ? ["approve_now", "decline", "notneeded"] : ["recheck", "take_back"];
 }
 
 /** Why it is the person's again, in words. */
-export function troubleLine(t) {
+export function troubleLine(t, nowS) {
   const w = waitOf(t);
   if (!w) return "";
   const pr = prName(w.pr_url);
@@ -168,7 +207,14 @@ export function troubleLine(t) {
     return "The wait stopped: " + e.replace(/\.$/, "") + ".";
   }
   const c = t.check && typeof t.check === "object" ? t.check : {};
-  if (c.error && !c.session) return "The check couldn't start: " + String(c.error).replace(/\.$/, "") + ".";
+  if (startStale(t, nowS)) return "The check didn't start.";
+  if (c.error && !c.session) {
+    const e = String(c.error).trim().replace(/\.$/, "");
+    // A reason that already says it ("the check didn't start (…)") is not
+    // led by "The check couldn't start: " again.
+    if (/^the check (didn'?t|did not|couldn'?t|could not) start\b/i.test(e)) return cap(e) + ".";
+    return "The check couldn't start: " + e + ".";
+  }
   return "The check never reported.";
 }
 
@@ -190,7 +236,7 @@ export function handledKind(t, nowS) {
   const w = waitOf(t);
   if (!w || cs === "needs_you" || cs === "stopped") return "";
   if (w.state === "waiting") return w.flagged_at ? "" : "waiting";
-  return w.state === "met" && checkBusy(t) ? "checking" : "";
+  return w.state === "met" && checkBusy(t, nowS) ? "checking" : "";
 }
 
 /** The agent's report: its newest check message ("" when none). */
@@ -223,14 +269,15 @@ export function firstSentence(text, max = 180) {
 export function waitLine(t, now) {
   const w = waitOf(t);
   const cs = checkStateOf(t);
-  const kind = handledKind(t, (now instanceof Date ? now : new Date(now)).getTime() / 1000);
+  const nowS = (now instanceof Date ? now : new Date(now)).getTime() / 1000;
+  const kind = handledKind(t, nowS);
   if (kind === "checked") {
     const r = firstSentence(reportOf(t));
     return r ? "Checked for you: " + lowerLead(r).replace(/[.!?…]?$/, (x) => x || ".") : "Checked for you.";
   }
   if (!t || t.done) return "";
-  if (checkBusy(t) && w) return "An agent is checking this now.";
-  if (inTrouble(t)) return troubleLine(t);
+  if (checkBusy(t, nowS) && w) return "An agent is checking this now.";
+  if (inTrouble(t, nowS)) return troubleLine(t, nowS);
   if (cs === "needs_you" && w) {
     const r = firstSentence(reportOf(t));
     return "An agent checked and says this needs you" + (r ? ": " + lowerLead(r) : ".");
@@ -239,11 +286,15 @@ export function waitLine(t, now) {
   const a = approvalOf(t);
   if (a && a.declined_at) return "";
   const ev = eventWords(w, now);
-  if (a && !a.approved_at) return cap(ev) + ", you're asked to approve; then an agent will " + a.what + ".";
+  if (a && !a.approved_at) return cap(ev) + ", you're asked to approve this; then an agent does it.";
   return "An agent checks this " + ev + ". Nothing for you to do.";
 }
 
-/** The approval card's words: {seen, ask}. */
+/** The approval card's words: {seen, ask, action}. The action is never
+ * spliced into a sentence (its words are whatever the to-do said): the card
+ * quotes it on its own line under `ask`. Any approval means it reaches
+ * outside the code — that is the fact the card says, never a guess from a
+ * word like "live". */
 export function approvalWords(t) {
   const w = waitOf(t) || {};
   const a = approvalOf(t) || { what: "" };
@@ -255,11 +306,10 @@ export function approvalWords(t) {
   if (w.on === "live") lead = "It's live (" + (seen || pr + " merged") + ").";
   else if (w.on === "time") lead = "It's time" + (seen ? " (" + seen.replace(/^the time came\s*\(?|\)$/g, "") + ")" : "") + ".";
   else lead = cap(seen || pr + " merged") + ".";
-  const prod = /\bprod(uction)?\b|\blive\b/i.test(a.what + " " + (t && t.text));
-  const why = prod ? "This changes production, so it waits for you." : "This reaches outside your code, so it waits for you.";
   return {
-    seen: lead + " " + why,
-    ask: "If you approve, an agent will " + a.what + " once and report what it did. Nothing else.",
+    seen: lead + " This changes something outside the code, so it waits for you.",
+    ask: "If you approve, an agent does this once and reports what it did. Nothing else:",
+    action: a.what,
   };
 }
 
@@ -329,7 +379,14 @@ export function refusalLine(status, body, fallback) {
   const b = body && typeof body === "object" ? body : {};
   if (status === 403 && b.reason === "person_only") return PERSON_ONLY_LINE;
   const said = typeof b.error === "string" ? b.error : "";
-  if (status === 400 && /pr_url|pull[- ]request|github\.com|\bPR\b/i.test(said)) return PR_LINK_LINE;
+  if (status === 400) {
+    // Plain words, never the field's own message ("wait.at goes with …").
+    if (/pr_url|pull[- ]request|github\.com|\bPR\b/i.test(said)) return PR_LINK_LINE;
+    if (/\bat\b|time/i.test(said)) return "Pick a day and time.";
+    if (/delay/i.test(said)) return "Say how many minutes after it merges.";
+    if (/approval/i.test(said)) return "Say in a few plain words what the agent should do.";
+    return "MindFlock couldn't set that up. Check the link or the time and try again.";
+  }
   return fallback || said || "MindFlock couldn't do that.";
 }
 
@@ -367,9 +424,8 @@ export function waitRequest(kind, t) {
 
 /** The in-place confirm line before "Approve now". */
 export function approveNowLine(t, now) {
-  const a = approvalOf(t) || { what: "" };
-  const ev = eventWords(waitOf(t), now);
-  return "Approve now? An agent will " + a.what + " right away instead of " + ev + ".";
+  // The action is quoted under this line (never spliced in).
+  return "Approve now? An agent does this right away instead of " + eventWords(waitOf(t), now) + ":";
 }
 
 /** Offer the server's wait suggestion? (open, not handled, not said No to) */
@@ -382,22 +438,47 @@ export function offersSuggest(t, no) {
 /** The offer's words. */
 export function suggestLine(t) {
   const s = (t && t.suggest) || {};
-  const ev = s.on === "live" ? (s.pr_url ? "when it is live, after " + prName(s.pr_url) + " merges" : "when it is live") : s.pr_url ? "when " + prName(s.pr_url) + " merges" : "once its PR merges";
+  const ev = s.on === "live" ? (s.pr_url ? "when it is live, after " + prNameFirst(s.pr_url) + " merges" : "when it is live") : s.pr_url ? "when " + prNameFirst(s.pr_url) + " merges" : "once its pull request (PR) merges";
   return s.approval ? "This reads like something an agent could do " + ev + ", after you approve." : "This reads like something an agent could check " + ev + ".";
 }
 
+/** The most an approval's words may run (the server's own cap). */
+export const ACTION_MAX = 300;
+
+/** The one action a to-do's text names, for an approval: the text without
+ * a leading event clause ("After it merges, …", "Once PR #9 merges, …",
+ * "When it is live, …"), its first letter lower-cased, cut to ACTION_MAX
+ * characters at a word boundary. Never the whole text blindly: the card
+ * quotes these words as what an agent will do. */
+export function actionWords(text) {
+  let s = String(text || "").replace(/\s+/g, " ").trim();
+  const cut = s.replace(/^(after|once|when)\b[^,:]{0,120}[,:]\s*/i, "");
+  if (cut) s = cut;
+  if (/^[A-Z][a-z]/.test(s)) s = s.charAt(0).toLowerCase() + s.slice(1);
+  if (s.length > ACTION_MAX) {
+    s = s.slice(0, ACTION_MAX + 1);
+    const sp = s.lastIndexOf(" ");
+    s = (sp > 0 ? s.slice(0, sp) : s.slice(0, ACTION_MAX)).replace(/[\s,;:]+$/, "");
+  }
+  return s;
+}
+
 /** POST /wait's body for the suggestion, or null when it names no PR (the
- * in-place form asks for one). */
+ * in-place form asks for one). An approval it asks for is the text's
+ * action words; one the item already has is left alone. */
 export function suggestBody(t) {
   const s = (t && t.suggest) || {};
   if (!s.pr_url || (s.on !== "pr_merged" && s.on !== "live")) return null;
   const body = { on: s.on, pr_url: s.pr_url };
-  if (s.approval) body.approval = { what: String(t.text || "").trim() };
+  if (s.approval && !approvalOf(t)) body.approval = { what: actionWords(t.text) };
   return body;
 }
 
-/** The in-place form's body ({on, pr, at, approve}) → POST /wait's body, or
- * {error} in words. */
+/** The in-place form's body ({on, pr, at, approve, approveWas}) → POST
+ * /wait's body, or {error} in words. The approval goes along only when the
+ * person changed the box (`approveWas`: how it opened): ticked asks for one
+ * (the text's action words), unticked sends "" (the server decides: it may
+ * keep one); left as it was, the item's own approval stays as it is. */
 export function formBody(f, t) {
   const on = f && (f.on === "time" || f.on === "live") ? f.on : "pr_merged";
   const body = { on };
@@ -409,15 +490,36 @@ export function formBody(f, t) {
     if (!isPrUrl(pr)) return { error: PR_LINK_LINE };
     body.pr_url = pr;
   }
-  if (f && f.approve) body.approval = { what: String((t && t.text) || "").trim() };
+  const was = f && typeof f.approveWas === "boolean" ? f.approveWas : false;
+  const now = !!(f && f.approve);
+  if (now !== was) body.approval = now ? { what: actionWords(t && t.text) } : "";
   return body;
 }
 
-/** The form's start: from the suggestion, else the item's own PR. */
+/** The form's start: from the suggestion, else the item's own PR. A box
+ * ticked from the suggestion counts as the person's choice (it opened
+ * unticked: nothing set yet). */
 export function formStart(t) {
   const s = (t && t.suggest) || {};
   const pr = s.pr_url || (t && t.pr_url) || "";
-  return { on: s.on === "live" ? "live" : "pr_merged", pr, at: "", approve: !!s.approval, error: "", sending: false };
+  return { on: s.on === "live" ? "live" : "pr_merged", pr, at: "", approve: !!s.approval, approveWas: false, error: "", sending: false };
+}
+
+/** The form for an item: a waiting wait opens on its own values and its
+ * approval as it stands (so leaving the box alone sends no approval),
+ * anything else starts from formStart. */
+export function formFor(t) {
+  const f = formStart(t);
+  const w = waitOf(t);
+  if (w && w.state === "waiting") {
+    f.on = w.on === "time" || w.on === "live" ? w.on : "pr_merged";
+    f.pr = w.pr_url || f.pr;
+    f.at = w.at || "";
+    f.approve = f.approveWas = !!approvalOf(t);
+  } else if (approvalOf(t)) {
+    f.approve = f.approveWas = true;
+  }
+  return f;
 }
 
 /** Your list, split:
@@ -439,11 +541,11 @@ export function splitYourList(items, nowS) {
       handled.push({ item: t, kind });
       continue;
     }
-    if (wantsApproval(t)) {
+    if (wantsApproval(t, nowS)) {
       approvals.push(t);
       continue;
     }
-    mine.push(!t.done && inTrouble(t) && t.kind !== "needs_you" && t.kind !== "manual_test" ? Object.assign({}, t, { kind: "needs_you" }) : t);
+    mine.push(!t.done && inTrouble(t, nowS) && t.kind !== "needs_you" && t.kind !== "manual_test" ? Object.assign({}, t, { kind: "needs_you" }) : t);
   }
   const rank = { checking: 0, waiting: 1, checked: 2 };
   const doneAt = (h) => Number(h.item.done_at) || 0;

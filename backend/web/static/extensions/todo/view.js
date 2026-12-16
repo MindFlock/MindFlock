@@ -114,7 +114,7 @@ import {
   refusalLine,
   withApproval,
   formBody,
-  formStart,
+  formFor,
   handledCounts,
   handledMode,
   HANDLED_KEY,
@@ -124,6 +124,7 @@ import {
   suggestBody,
   suggestLine,
   SUGGEST_NO_KEY,
+  troubleActions,
   waitLine,
   waitOf,
   waitRequest,
@@ -1285,6 +1286,9 @@ export function renderList(api, host) {
           el("span", { class: "mfx-todo-text" }, t.text ? renderInlineText(t.text) : "(no text)"),
           el("p", { class: "mfx-todo-approval-seen", text: w.seen }),
           el("p", { class: "mfx-todo-approval-ask", text: w.ask }),
+          // The action, quoted on its own line: its words are the to-do's,
+          // so no sentence is built around them.
+          el("blockquote", { class: "mfx-todo-approval-what", text: "“" + w.action + "”" }),
           el(
             "div",
             { class: "mfx-todo-wait-btns", "data-nosel": "" },
@@ -1326,16 +1330,19 @@ export function renderList(api, host) {
     if (extra) parts.push(extra);
     if (trouble) {
       const cs = checkState.get(t.id) || {};
-      parts.push(
-        el(
-          "div",
-          { class: "mfx-todo-wait-btns" },
+      // waits.troubleActions: an action nobody answered gets the approval
+      // card's answers (no check starts without Approve); the rest a
+      // re-check and I'll do it.
+      const btn = {
+        approve_now: () =>
+          el("button", { class: "mfx-todo-btn is-primary", type: "button", "data-key": "tapprove:" + t.id, disabled: !!st.sending || !canApproveNow(t), onClick: () => (waitUi.set(t.id, { mode: "confirm" }), draw(true), focusKey("approvenow:" + t.id)) }, "Approve now…"),
+        decline: () => el("button", { class: "mfx-todo-btn", type: "button", "data-key": "tdecline:" + t.id, disabled: !!st.sending, onClick: () => void waitCall(t.id, "decline", {}, "keep it as yours") }, "I'll do it myself"),
+        notneeded: () => el("button", { class: "mfx-todo-btn is-quiet", type: "button", "data-key": "tnotneeded:" + t.id, disabled: !!st.sending, onClick: () => setDone(t.id, true) }, "Not needed"),
+        recheck: () =>
           el("button", { class: "mfx-todo-btn", type: "button", "data-key": "recheck:" + t.id, disabled: !!(cs.sending || st.sending), onClick: () => void startCheck([t.id], "") }, cs.sending ? "Sending…" : "Have an agent check again"),
-          // "I'll do it" cancels a wait; a check that stopped after its
-          // wait happened is already the person's (tick it, or re-check).
-          (waitOf(t) || {}).state === "waiting" ? el("button", { class: "mfx-todo-btn", type: "button", "data-key": "mine:" + t.id, disabled: !!st.sending, onClick: () => void takeItBack(t.id) }, "I'll do it") : null
-        )
-      );
+        take_back: () => el("button", { class: "mfx-todo-btn", type: "button", "data-key": "mine:" + t.id, disabled: !!st.sending, onClick: () => void takeItBack(t.id) }, "I'll do it"),
+      };
+      parts.push(el("div", { class: "mfx-todo-wait-btns" }, troubleActions(t, Date.now() / 1000).map((k) => btn[k]())));
     } else if (offersSuggest(t, suggestNo) && !(ui && ui.mode === "form")) {
       parts.push(
         el(
@@ -1418,6 +1425,7 @@ export function renderList(api, host) {
         "div",
         { class: "mfx-todo-confirm", role: "group", onKeydown: panelKey(t.id) },
         el("span", { text: approveNowLine(t, new Date()) }),
+        el("blockquote", { class: "mfx-todo-approval-what", text: "“" + ((approvalOf(t) || {}).what || "") + "”" }),
         el(
           "div",
           { class: "mfx-todo-wait-btns" },
@@ -1432,14 +1440,9 @@ export function renderList(api, host) {
   function openForm(id) {
     const t = find(id);
     if (!t) return;
-    const f = formStart(t);
-    const w = waitOf(t);
-    if (w && w.state === "waiting") {
-      f.on = w.on;
-      f.pr = w.pr_url || f.pr;
-      f.at = w.at || "";
-      f.approve = !!approvalOf(t);
-    }
+    // waits.formFor: a waiting wait opens on its own values and its
+    // approval as it stands, so leaving the box alone sends none.
+    const f = formFor(t);
     waitUi.set(id, { mode: "form", form: f });
     draw(true);
     focusKey(f.on === "time" ? "wfat:" + id : "wfpr:" + id);
@@ -1496,7 +1499,7 @@ export function renderList(api, host) {
       "div",
       { class: "mfx-todo-waitform", role: "group", "aria-label": "Have an agent check this later", onKeydown: panelKey(t.id) },
       el("div", { class: "mfx-todo-wf-head", text: "An agent checks this…" }),
-      el("div", { class: "mfx-todo-wf-choices", role: "group" }, choice("pr_merged", "when a PR merges"), choice("live", "when it is live"), choice("time", "at a time")),
+      el("div", { class: "mfx-todo-wf-choices", role: "group" }, choice("pr_merged", "when a pull request (PR) merges"), choice("live", "when it is live"), choice("time", "at a time")),
       field,
       el("label", { class: "mfx-todo-wf-approve" }, approve, el("span", { text: "Ask me to approve first (it changes something outside the code)" })),
       el(
