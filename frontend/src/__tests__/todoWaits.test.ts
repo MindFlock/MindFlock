@@ -108,8 +108,8 @@ describe("For you vs Handled for you", () => {
     // The check that couldn't start had no kind: it is drawn under For you.
     expect(s.mine.find((t: Item) => t.id === "w9").kind).toBe("needs_you");
     expect(byId("w9").kind).toBeUndefined(); // a copy, the item itself untouched
-    expect(W.inTrouble(byId("w8"))).toBe(true);
-    expect(W.inTrouble(byId("w9"))).toBe(true);
+    expect(W.inTrouble(byId("w8"), NOW_S)).toBe(true);
+    expect(W.inTrouble(byId("w9"), NOW_S)).toBe(true);
     expect(W.handledKind(byId("w8"), NOW_S)).toBe("");
   });
   it("a check that came back needing the person, or a declined approval, is never handled", () => {
@@ -123,21 +123,21 @@ describe("For you vs Handled for you", () => {
     const starting: Item = { id: "s1", text: "Confirm it", wait: met, check: { state: "starting", at: NOW_S - 5 } };
     expect(W.handledKind(starting, NOW_S)).toBe("checking");
     expect(W.waitLine(starting, NOW)).toBe("An agent is checking this now.");
-    expect(W.inTrouble(starting)).toBe(false);
+    expect(W.inTrouble(starting, NOW_S)).toBe(false);
     const erring: Item = { id: "s2", text: "Confirm it", wait: { on: "pr_merged", pr_url: PR + "6", state: "waiting", since: NOW_S - H, error: "can't read the PR", error_since: NOW_S - 600 } };
     expect(W.handledKind(erring, NOW_S)).toBe("waiting");
-    expect(W.inTrouble(erring)).toBe(false);
+    expect(W.inTrouble(erring, NOW_S)).toBe(false);
     const flagged: Item = { ...erring, wait: { ...(erring.wait as object), flagged_at: NOW_S - 60 } };
     expect(W.handledKind(flagged, NOW_S)).toBe("");
-    expect(W.inTrouble(flagged)).toBe(true);
+    expect(W.inTrouble(flagged, NOW_S)).toBe(true);
     expect(W.waitLine(flagged, NOW)).toBe("MindFlock can't read PR #6 right now, so nothing checks this yet.");
     const stopped: Item = { id: "s3", text: "Confirm it", wait: met, check: { state: "stopped", error: "no folder" } };
     expect(W.handledKind(stopped, NOW_S)).toBe("");
-    expect(W.inTrouble(stopped)).toBe(true);
+    expect(W.inTrouble(stopped, NOW_S)).toBe(true);
     const pw = phoneWaits();
     for (const t of [starting, erring, flagged, stopped]) {
       expect(pw.handledKind(t, NOW_S), t.id).toBe(W.handledKind(t, NOW_S));
-      expect(pw.inTrouble(t), t.id).toBe(W.inTrouble(t));
+      expect(pw.inTrouble(t), t.id).toBe(W.inTrouble(t, NOW_S));
       expect(pw.waitLine(t, NOW), t.id).toBe(W.waitLine(t, NOW));
     }
   });
@@ -337,7 +337,7 @@ describe("the phone list keeps the same rules", () => {
     for (const t of ITEMS) {
       expect(phone._waits.handledKind(t, NOW_S), t.id).toBe(W.handledKind(t, NOW_S));
       expect(phone._waits.wantsApproval(t), t.id).toBe(W.wantsApproval(t));
-      expect(phone._waits.inTrouble(t), t.id).toBe(W.inTrouble(t));
+      expect(phone._waits.inTrouble(t), t.id).toBe(W.inTrouble(t, NOW_S));
       expect(phone._waits.waitLine(t, NOW), t.id).toBe(W.waitLine(t, NOW));
       if (W.wantsApproval(t)) {
         expect(phone._waits.approvalWords(t)).toEqual(W.approvalWords(t));
