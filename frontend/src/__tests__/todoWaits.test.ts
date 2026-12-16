@@ -29,7 +29,7 @@ const ROOT = new URL("../../../", import.meta.url).pathname;
 type Item = Record<string, unknown> & { id: string; text: string };
 
 /** The phone page's copy of the rules (static/mobile-todo.js, a classic script). */
-function phoneWaits(): { handledKind(t: Item, s: number): string; inTrouble(t: Item): boolean; waitLine(t: Item, d: Date): string } {
+function phoneWaits(): { handledKind(t: Item, s: number): string; inTrouble(t: Item, s?: number): boolean; waitLine(t: Item, d: Date): string } {
   const win: Record<string, unknown> = {};
   new Function("window", fs.readFileSync(ROOT + "backend/web/static/mobile-todo.js", "utf8"))(win);
   return (win.MindFlockHomeTodo as { _waits: ReturnType<typeof phoneWaits> })._waits;
@@ -137,7 +137,7 @@ describe("For you vs Handled for you", () => {
     const pw = phoneWaits();
     for (const t of [starting, erring, flagged, stopped]) {
       expect(pw.handledKind(t, NOW_S), t.id).toBe(W.handledKind(t, NOW_S));
-      expect(pw.inTrouble(t), t.id).toBe(W.inTrouble(t, NOW_S));
+      expect(pw.inTrouble(t, NOW_S), t.id).toBe(W.inTrouble(t, NOW_S));
       expect(pw.waitLine(t, NOW), t.id).toBe(W.waitLine(t, NOW));
     }
   });
@@ -331,7 +331,7 @@ describe("the phone list keeps the same rules", () => {
   const win: Record<string, unknown> = {};
   new Function("window", src)(win);
   const phone = win.MindFlockHomeTodo as {
-    _waits: { handledKind(t: Item, s: number): string; wantsApproval(t: Item): boolean; inTrouble(t: Item): boolean; waitLine(t: Item, d: Date): string; approvalWords(t: Item): { seen: string; ask: string }; approveBody(t: Item): unknown; approveResult(status: number, body: unknown): unknown };
+    _waits: { handledKind(t: Item, s: number): string; wantsApproval(t: Item): boolean; inTrouble(t: Item, s?: number): boolean; waitLine(t: Item, d: Date): string; approvalWords(t: Item): { seen: string; ask: string }; approveBody(t: Item): unknown; approveResult(status: number, body: unknown): unknown };
   };
   it("says every line, groups every item and words the approval card like the desktop", () => {
     for (const t of ITEMS) {
