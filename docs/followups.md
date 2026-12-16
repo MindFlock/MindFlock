@@ -178,7 +178,9 @@ that reports `worked` closes the follow-up without the person (it shows under
 closed with the check's summary and evidence). `didnt_work`, `stalled` and
 running out of checks still go to needs_you. Mode `you` ("Just remind me")
 never reports `worked` and defaults to false. A row saved before this default
-changed keeps the `auto_close: false` it was stored with.
+changed keeps the `auto_close: false` it was stored with. A close of this kind
+emits `followup.closed_worked` (`data: {id, title, summary, detail}`; no
+push), so the activity feed still says it happened.
 
 - `addon.followup.changed` on every change (clients refetch).
 - `followup.checking` `{id, title, via, session}` when a check starts.

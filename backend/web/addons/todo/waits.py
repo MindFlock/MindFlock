@@ -31,7 +31,13 @@ on it twice. Then exactly one of:
 
 Every tick also times out agent checks that never reported
 (:data:`CHECK_TIMEOUT_MIN`): ``stopped``, the item the person's,
-``todo.checked``.
+``todo.checked``; and it marks the orphans — a wait met more than
+:data:`ORPHAN_AFTER_S` ago that should have started a check but has none
+(the server went down between the flip to met and the start). An orphan is
+never started late (that could double a start that did begin): it gets
+``check.state`` ``stopped`` with "the check didn't start (the server
+restarted)", a thread line, ``kind: needs_you`` and ``todo.checked``, once.
+So a met wait always ends in a started check or a visible reason.
 
 The GitHub read, the check start and the clock are module attributes the
 tests replace (:data:`fetch_pr`, :data:`start_check`, :data:`clock`): no
@@ -51,8 +57,17 @@ from . import store
 TICK_SECONDS = 60
 #: One PR is read at most this often, whatever number of items wait on it.
 PR_EVERY_S = 120
+#: A PR whose read kept failing (handed to the person: ``flagged_at``) is
+#: read only this often after that.
+PR_BACKOFF_S = 30 * 60
+#: At most this many PRs are read per tick (oldest read first): a read can
+#: take 30 s, and time waits and the sweeps must never wait behind them.
+MAX_LOOKUPS_PER_TICK = 10
 #: An agent check that has not reported after this long is stopped.
 CHECK_TIMEOUT_MIN = 180
+#: A met wait with no check this long after it was met is an orphan
+#: (``store.mark_orphans``): the start never happened.
+ORPHAN_AFTER_S = 5 * 60.0
 #: The thread line's lead of a check the watcher started.
 OPENER = "It happened, so an agent checks this"
 
@@ -66,19 +81,19 @@ async def _fetch_pr(url: str) -> dict:
     return await github_pr.pr_by_url(url)
 
 
-async def _start_check(tid: str, extra: str, opener: str) -> dict:
+async def _start_check(tid: str, extra: str, opener: str, rules: str) -> dict:
     """Start the agent check of ``tid`` → its ``check.check`` result row
     (``{ok, session, how, …}`` or ``{ok: false, code, error}``)."""
     from . import check as _check
 
-    out = await _check.check([tid], None, {tid: extra}, opener)
+    out = await _check.check([tid], None, {tid: extra}, opener, rules)
     return out["results"][0]
 
 
 #: ``async (url) -> {"state", "merged_at", "number"} | {"error"}``.
 fetch_pr: Callable[[str], Awaitable[dict]] = _fetch_pr
-#: ``async (id, extra text, thread-line lead) -> result row``.
-start_check: Callable[[str, str, str], Awaitable[dict]] = _start_check
+#: ``async (id, extra text, thread-line lead, rules) -> result row``.
+start_check: Callable[[str, str, str, str], Awaitable[dict]] = _start_check
 #: The watcher's clock (epoch seconds).
 clock: Callable[[], float] = time.time
 
@@ -98,11 +113,15 @@ def _key(url: str) -> str:
     return str(url or "").strip().rstrip("/").lower()
 
 
-async def _pr(url: str, now: float) -> dict:
+def _ttl(item: dict) -> float:
+    """How often ``item``'s PR may be read: every :data:`PR_EVERY_S`, or
+    :data:`PR_BACKOFF_S` once its failing read was handed to the person."""
+    return PR_BACKOFF_S if item["wait"].get("flagged_at") else PR_EVERY_S
+
+
+async def _read(url: str, now: float) -> dict:
+    """Read ``url`` now (no cache check) and remember the answer."""
     key = _key(url)
-    hit = _PR_CACHE.get(key)
-    if hit is not None and now - hit[0] < PR_EVERY_S:
-        return hit[1]
     try:
         got = await fetch_pr(url)
     except Exception as err:  # noqa: BLE001 — a read that failed is an error, not met
@@ -139,43 +158,69 @@ def _pr_name(pr: dict, url: str) -> str:
 # --------------------------------------------------------------------------- #
 # One wait (pure but for the PR read)
 # --------------------------------------------------------------------------- #
-async def evaluate(item: dict, now: float) -> Tuple[str, str, bool]:
-    """Where ``item``'s waiting wait stands → ``(seen, error, needs_you)``:
-    ``seen`` non-empty = met (what was seen, in words); ``error`` = what
-    stops it ("" clears a recorded one); ``needs_you`` = the error is the
-    person's to sort out (a PR closed unmerged)."""
+def _judge(item: dict, now: float, pr: Optional[dict]) -> Tuple[str, str]:
+    """Where ``item``'s waiting wait stands → ``(seen, error)``: ``seen``
+    non-empty = met (what was seen, in words); ``error`` = what stops it
+    (``""``: nothing). ``pr``: the PR's last read (None for a time wait)."""
     wait = item["wait"]
     on = wait["on"]
     if on == "time":
         at = store.due_epoch({"due": wait.get("at", "")})
         if at and now >= at:
-            return "the time came (%s)" % wait["at"].replace("T", " "), "", False
-        return "", "", False
+            return "the time came (%s)" % wait["at"].replace("T", " "), ""
+        return "", ""
     url = wait.get("pr_url", "")
-    pr = await _pr(url, now)
+    pr = pr or {}
     if pr.get("error"):
-        return "", str(pr["error"]), False
+        return "", str(pr["error"])
     state = str(pr.get("state") or "").upper()
     if state == "CLOSED":
-        return "", "closed without merging", True
+        return "", store.CLOSED_UNMERGED
     if state != "MERGED":
-        return "", "", False
+        return "", ""
     merged = float(pr.get("merged_at") or 0.0)
     if not merged:
         merged = _MERGED_SEEN.setdefault(_key(url), now)
     name = _pr_name(pr, url)
     if on == "pr_merged":
-        return "%s merged %s" % (name, _hhmm(merged)), "", False
+        return "%s merged %s" % (name, _hhmm(merged)), ""
     delay = wait.get("delay_min")
     minutes = float(delay) if delay is not None else _deploy_delay_min()
     live_at = merged + minutes * 60.0
     if now >= live_at:
-        return (
-            "%s merged %s, live from %s" % (name, _hhmm(merged), _hhmm(live_at)),
-            "",
-            False,
-        )
-    return "", "", False
+        return "%s merged %s, live from %s" % (name, _hhmm(merged), _hhmm(live_at)), ""
+    return "", ""
+
+
+async def _reads(items: List[dict], now: float) -> Dict[str, Optional[dict]]:
+    """The PR reads this tick → ``{url key: answer}`` for every PR wait that
+    may be judged now (a fresh enough cached answer, or a read made now).
+
+    A PR closed without merging is not read again (``POST …/wait`` re-arms
+    it). The PRs due a read are read oldest-read first, at most
+    :data:`MAX_LOOKUPS_PER_TICK`: the rest wait for a later tick."""
+    ttl: Dict[str, float] = {}
+    url_of: Dict[str, str] = {}
+    for item in items:
+        wait = item["wait"]
+        if wait["on"] not in store.WAIT_ON_PR:
+            continue
+        if wait.get("error") == store.CLOSED_UNMERGED:
+            continue  # stops being polled
+        key = _key(wait.get("pr_url", ""))
+        url_of.setdefault(key, wait.get("pr_url", ""))
+        ttl[key] = min(ttl.get(key, PR_BACKOFF_S), _ttl(item))
+    out: Dict[str, Optional[dict]] = {}
+    due = []
+    for key, limit in ttl.items():
+        hit = _PR_CACHE.get(key)
+        if hit is not None and now - hit[0] < limit:
+            out[key] = hit[1]
+        else:
+            due.append((hit[0] if hit else 0.0, key))
+    for _, key in sorted(due)[:MAX_LOOKUPS_PER_TICK]:
+        out[key] = await _read(url_of[key], now)
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -194,12 +239,12 @@ def _emit(event: str, item: dict, data: dict) -> None:
         pass
 
 
-async def _start(item: dict, extra: str, opener: str) -> dict:
+async def _start(item: dict, extra: str, opener: str, rules: str) -> dict:
     """Start the check of ``item``; a failed start is written on it (no
     retry). An agent already on it (``busy``) is left alone."""
     tid = item["id"]
     try:
-        row = await start_check(tid, extra, opener)
+        row = await start_check(tid, extra, opener, rules)
     except Exception as err:  # noqa: BLE001 — written on the item, never raised
         row = {"id": tid, "ok": False, "code": "start_failed", "error": str(err)}
     if not row.get("ok") and row.get("code") not in ("busy", "done", "not_found"):
@@ -231,17 +276,36 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
                 % item.get("text", ""),
             },
         )
-    items = await asyncio.to_thread(store.list_items)
-    for item in [i for i in items if store.waiting(i)]:
+    # A met wait whose check never started (the server went down between
+    # the flip to met and the start): never started late — it could double a
+    # start that did begin — but marked, so the person sees why.
+    for item in await asyncio.to_thread(store.mark_orphans, now, ORPHAN_AFTER_S):
+        out["stopped"].append(item["id"])
+        _emit(
+            "todo.checked",
+            item,
+            {
+                "state": "stopped",
+                "detail": "The check of “%s” didn't start (the server "
+                "restarted): it needs you." % item.get("text", ""),
+            },
+        )
+    items = [i for i in await asyncio.to_thread(store.list_items) if store.waiting(i)]
+    reads = await _reads(items, now) if items else {}
+    for item in items:
         tid = item["id"]
-        since = store.num(item["wait"].get("since"))
-        seen, error, needs_you = await evaluate(item, now)
+        wait = item["wait"]
+        since = store.num(wait.get("since"))
+        pr = None
+        if wait["on"] in store.WAIT_ON_PR:
+            key = _key(wait.get("pr_url", ""))
+            if key not in reads:
+                continue  # closed unmerged, or its read waits for a later tick
+            pr = reads[key]
+        seen, error = _judge(item, now, pr)
         if not seen:
-            if error != item["wait"].get("error", ""):
-                if error or not needs_you:
-                    await asyncio.to_thread(
-                        store.wait_error, tid, since, error, needs_you
-                    )
+            if error or wait.get("error") or wait.get("flagged_at"):
+                await asyncio.to_thread(store.lookup_result, tid, since, error, now)
             continue
         claimed = await asyncio.to_thread(store.wait_met, tid, since, seen, now)
         if claimed is None:
@@ -266,10 +330,14 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
             continue
         from . import check as _check
 
-        extra = _check.seen_text(seen)
-        if approval.get("approved_at"):
-            extra += " " + _check.approved_text(approval.get("what", ""))
-        row = await _start(after, extra, OPENER)
+        # Nobody clicked: verify and report only — unless the person already
+        # approved this to-do's one action (then that action, nothing else).
+        rules = (
+            _check.approved_rules(approval.get("what", ""))
+            if approval.get("approved_at")
+            else _check.UNASKED_RULES
+        )
+        row = await _start(after, _check.seen_text(seen), OPENER, rules)
         if row.get("ok"):
             out["started"].append(tid)
     return out
@@ -277,16 +345,25 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
 
 async def start_approved(item: dict) -> dict:
     """``POST …/approve``: the person approved ``item``'s one action
-    (``store.approve`` stamped it) → the check start's result row."""
+    (``store.approve_check`` checked it) → the check start's result row.
+    ``approval.approved_at`` is stamped only when it started
+    (``store.mark_approved``), so a busy or failed start can be approved
+    again."""
     from . import check as _check
 
     approval = item.get("approval") or {}
     wait = item.get("wait") or {}
-    extra = _check.approved_text(approval.get("what", ""))
     seen = str(wait.get("seen") or "")
-    if seen and seen != "approved early":
-        extra = _check.seen_text(seen) + " " + extra
-    return await _start(item, extra, "You approved it, so an agent does it")
+    extra = _check.seen_text(seen) if seen and seen != "approved early" else ""
+    row = await _start(
+        item,
+        extra,
+        "You approved it, so an agent does it",
+        _check.approved_rules(approval.get("what", "")),
+    )
+    if row.get("ok"):
+        await asyncio.to_thread(store.mark_approved, item["id"])
+    return row
 
 
 def enabled() -> bool:

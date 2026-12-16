@@ -79,6 +79,25 @@ GUARDRAILS = (
 )
 
 
+#: The part of every rule set about the person and other sessions.
+_RULES_TAIL = (
+    "Don't approve prompts of other sessions. If it needs the person (a "
+    "login or credential, a physical or on-device test, a decision, access "
+    "you don't have), don't fake it: report what blocks it and leave it open."
+)
+
+#: The rules of a check MindFlock started ON ITS OWN (a to-do's wait was met,
+#: no approval given): nobody clicked anything, so nothing outward may run.
+UNASKED_RULES = (
+    "Nobody asked for this now: MindFlock started this check on its own "
+    "because what the to-do waited for happened. Verify and report only. "
+    "Take NO action outside the checkout: no deploy, publish, delete, send, "
+    "ticket, push, merge or command against production. If the to-do can "
+    "only be finished by such an action, leave it open and report exactly "
+    "which one action needs the person's approval. " + _RULES_TAIL
+)
+
+
 def seen_text(seen: str) -> str:
     """What a check the watcher started is told about why it runs now."""
     return (
@@ -94,6 +113,15 @@ def approved_text(what: str) -> str:
         "action and nothing beyond it: no other deploy, publish, delete, "
         "message or change outside the checkout. If it turns out to need "
         "more, stop and report what." % what
+    )
+
+
+def approved_rules(what: str) -> str:
+    """The rules of a check the person approved (``POST …/approve``, or a
+    wait met after it): that one action, nothing else outward."""
+    return "Do only what checking or doing this to-do takes. %s %s" % (
+        approved_text(what),
+        _RULES_TAIL,
     )
 
 
@@ -125,10 +153,14 @@ def _report_how(tool: str, ids: List[str]) -> str:
     )
 
 
-def note_text(item: dict, provider: str, extra: str = "") -> str:
+def note_text(
+    item: dict, provider: str, extra: str = "", rules: Optional[str] = None
+) -> str:
     """The note the session that added ``item`` gets (one line once the
-    mailbox lane types it in). ``extra``: why the check runs now and what
-    was approved (:func:`seen_text`, :func:`approved_text`)."""
+    mailbox lane types it in). ``extra``: why the check runs now
+    (:func:`seen_text`). ``rules``: the guardrails — the person's click
+    (:data:`GUARDRAILS`, the default), a check nobody asked for
+    (:data:`UNASKED_RULES`) or an approved one (:func:`approved_rules`)."""
     from backend.web.core import mailbox as _mailbox
 
     tid = str(item.get("id") or "")
@@ -148,7 +180,7 @@ def note_text(item: dict, provider: str, extra: str = "") -> str:
         out += " Link: %s" % _mailbox.sanitize(str(item["link"]))
     if extra:
         out += " " + _mailbox.sanitize(extra)
-    return "%s %s %s" % (out, GUARDRAILS, _report_how(_tool(provider), [tid]))
+    return "%s %s %s" % (out, rules or GUARDRAILS, _report_how(_tool(provider), [tid]))
 
 
 def _origin_line(item: dict, why: str) -> str:
@@ -166,10 +198,12 @@ def task_text(
     entries: List[Tuple[dict, str]],
     provider: str,
     extra: Optional[Dict[str, str]] = None,
+    rules: Optional[str] = None,
 ) -> str:
     """The new session's task for ``entries`` (``(item, why it can't go to
     its own session)``): self-contained — the to-dos, the rules, how to
-    report. ``extra``: per to-do id, why it runs now / what was approved."""
+    report. ``extra``: per to-do id, why it runs now. ``rules``: as in
+    :func:`note_text`."""
     ids = [str(item.get("id") or "") for item, _ in entries]
     many = len(entries) > 1
     lines = [
@@ -197,7 +231,12 @@ def task_text(
             lines.append(origin)
         if extra and extra.get(tid):
             lines.append(extra[tid])
-    tail = ["", "Rules: " + GUARDRAILS, "", _report_how(_tool(provider), ids)]
+    tail = [
+        "",
+        "Rules: " + (rules or GUARDRAILS),
+        "",
+        _report_how(_tool(provider), ids),
+    ]
     if many:
         tail.append("Report each to-do separately.")
     text = "\n".join(lines + tail)
@@ -280,6 +319,7 @@ async def _start(
     folder: str,
     entries: List[Tuple[dict, str]],
     extra: Optional[Dict[str, str]] = None,
+    rules: Optional[str] = None,
 ) -> Tuple[str, str]:
     """A new session in ``folder`` checking ``entries`` → ``(title, "")``,
     or ``("", why it couldn't start)``."""
@@ -298,7 +338,7 @@ async def _start(
     payload = {
         "title": title,
         "repo_path": folder,
-        "prompt": task_text(entries, provider, extra),
+        "prompt": task_text(entries, provider, extra, rules),
         # No folder: MindFlock picks one from the prompt (or General).
         **({} if folder else {"guess_place": True}),
         # Quiet (core.quiet_sessions): the To-do window's chat shows the
@@ -342,12 +382,20 @@ async def check(
     folder=None,
     extra: Optional[Dict[str, str]] = None,
     opener: str = "Have an agent check this",
+    rules: Optional[str] = None,
 ) -> dict:
     """Hand each to-do of ``ids`` to an agent → ``{results, todos}``.
 
-    ``extra`` (per id) is added to the note / task: why the check runs now,
-    what the person approved (the watcher and ``/approve`` pass it).
-    ``opener`` leads the thread line ("Have an agent check this: sent to …").
+    ``extra`` (per id) is added to the note / task: why the check runs now
+    (the watcher passes it). ``rules`` replaces the person's-click
+    guardrails (:data:`GUARDRAILS`): the watcher's :data:`UNASKED_RULES`,
+    ``/approve``'s :func:`approved_rules`. ``opener`` leads the thread line
+    ("Have an agent check this: sent to …").
+
+    Each to-do is CLAIMED under the store lock before anything starts
+    (``store.claim_checks``: ``check.state: "starting"``), so a click, a
+    watcher tick and an approval racing on one to-do start one session; a
+    start that fails puts the claim back (``store.release_checks``).
 
     ``results``: one row per id, in order — ``{id, ok: true, session, how,
     detail}`` or ``{id, ok: false, code, error}`` with ``code`` one of
@@ -368,6 +416,7 @@ async def check(
     results: Dict[str, dict] = {}
     live: List[Tuple[dict, str]] = []
     fresh: Dict[str, List[Tuple[dict, str]]] = {}
+    candidates: List[str] = []
     for tid in ids:
         item = items.get(tid)
         if item is None:
@@ -380,6 +429,18 @@ async def check(
         if busy and busy in srv.ENGINE.instances:
             results[tid] = _fail(tid, "busy", "%s is already checking this one." % busy)
             continue
+        candidates.append(tid)
+    # The claim: under the store's locks, one caller per to-do from here on.
+    claims = await asyncio.to_thread(
+        store.claim_checks, candidates, list(srv.ENGINE.instances)
+    )
+    for tid in candidates:
+        if tid not in claims:
+            results[tid] = _fail(
+                tid, "busy", "An agent check of this one is already starting."
+            )
+            continue
+        item = items[tid]
         where, place, why = await asyncio.to_thread(route, item)
         if where == "live":
             live.append((item, place))
@@ -393,10 +454,19 @@ async def check(
 
     for item, title in live:
         tid = item["id"]
-        await _ask.send_note(
-            title,
-            note_text(item, _ask.provider_of(title), (extra or {}).get(tid, "")),
-        )
+        try:
+            await _ask.send_note(
+                title,
+                note_text(
+                    item, _ask.provider_of(title), (extra or {}).get(tid, ""), rules
+                ),
+            )
+        except Exception as err:  # noqa: BLE001 — a failed note frees the claim
+            await asyncio.to_thread(store.release_checks, {tid: claims[tid]})
+            results[tid] = _fail(
+                tid, "start_failed", "Couldn't send it to %s: %s" % (title, err)
+            )
+            continue
         await asyncio.to_thread(
             store.start_check,
             [tid],
@@ -407,9 +477,13 @@ async def check(
         results[tid] = _ok(tid, title, "sent")
 
     for place, entries in fresh.items():
-        title, err = await _start(place, entries, extra)
         tids = [e[0]["id"] for e in entries]
+        try:
+            title, err = await _start(place, entries, extra, rules)
+        except Exception as exc:  # noqa: BLE001 — a crashed start frees the claims
+            title, err = "", str(exc)
         if not title:
+            await asyncio.to_thread(store.release_checks, {t: claims[t] for t in tids})
             for tid in tids:
                 results[tid] = _fail(
                     tid, "start_failed", "Couldn't start a session to check it: " + err

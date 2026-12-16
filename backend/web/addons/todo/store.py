@@ -7,10 +7,12 @@ tolerates a hand-written row (``{"id", "text", "done"}`` and nothing else),
 and every writer keeps the fields it was not told about — a field this module
 does not know is carried through verbatim, never wiped.
 
-Every read-modify-write runs under one process-wide lock (:data:`_LOCK`) and
-lands with an atomic replace, so the REST routes, the MCP tools (over REST),
-the Assistant's compat routes, the reminder loop and the auto sources can all
-write at once without losing an update. Every change that a person could see
+Every read-modify-write runs under one process-wide lock (:data:`_LOCK`)
+and a file lock (``todos.json.lock``: two servers sharing the Assistant
+folder), and lands with an atomic replace, so the REST routes, the MCP tools
+(over REST), the Assistant's compat routes, the reminder loop, the wait
+watcher and the auto sources can all write at once without losing an
+update. Every change that a person could see
 emits ``addon.todo.changed`` on the shared bus (after the lock is released).
 
 Order: the array order is the display order, kept in three tiers — ``high``,
@@ -26,14 +28,17 @@ been done for :data:`ARCHIVE_AFTER_S` it moves into the history file for good.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import json
+import re
 import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from backend import compat as _compat
 from backend.fsutil import atomic_write_text
 
 #: Tier words. Absent (or ``"normal"`` on the wire) is the middle tier.
@@ -88,8 +93,14 @@ MSG_KINDS = ("check",)
 #: with ``update_todo(answer=…)``. ``check`` on the item: ``{session, state,
 #: at, how, reported_at?}``. ``working`` while the agent is on it; its report
 #: makes it ``done`` (it checked the to-do off) or ``needs_you`` (the person
-#: still has to act); ``stopped`` = its session went away before it reported.
-CHECK_STATES = ("working", "done", "needs_you", "stopped")
+#: still has to act); ``stopped`` = its session went away before it reported
+#: (or it never started: ``error`` says why). ``starting``: claimed under the
+#: store lock by the one caller about to start it (:func:`claim_checks`), so
+#: a racing click / tick / approval sees it busy; replaced by ``working`` on
+#: the start, put back on a failed one (:func:`release_checks`).
+CHECK_STATES = ("working", "done", "needs_you", "stopped", "starting")
+#: A ``starting`` claim older than this was left by a crash: it is free again.
+STARTING_TTL_S = 300.0
 #: How the check reached its agent: ``sent`` to the session that added the
 #: to-do, or a ``new`` session started for it.
 CHECK_HOW = ("sent", "new")
@@ -379,7 +390,9 @@ def norm_check(raw) -> dict:
     session = _opt_str(raw.get("session"))[:MAX_SHORT]
     state = _opt_str(raw.get("state")).lower()
     error = _opt_str(raw.get("error"))[:MAX_SEEN]
-    if state not in CHECK_STATES or not (session or (state == "stopped" and error)):
+    if state not in CHECK_STATES or not (
+        session or state == "starting" or (state == "stopped" and error)
+    ):
         return {}
     out: dict = {"session": session, "state": state, "at": num(raw.get("at"))}
     how = _opt_str(raw.get("how")).lower()
@@ -415,9 +428,10 @@ def norm_wait(raw) -> dict:
     delay = raw.get("delay_min")
     if on == "live" and isinstance(delay, (int, float)) and not isinstance(delay, bool):
         out["delay_min"] = max(0, min(int(delay), MAX_DELAY_MIN))
-    met_at = num(raw.get("met_at"))
-    if met_at:
-        out["met_at"] = met_at
+    for key in ("met_at", "error_since", "flagged_at"):
+        val = num(raw.get(key))
+        if val:
+            out[key] = val
     for key in ("seen", "error"):
         val = _opt_str(raw.get(key))[:MAX_SEEN]
         if val:
@@ -451,23 +465,28 @@ def waiting(item: dict) -> bool:
     )
 
 
+#: Check states that hand the to-do back to the person.
+CHECK_NEEDS_PERSON = ("needs_you", "stopped")
+
+
 def handled(item: dict) -> bool:
     """MindFlock is handling ``item`` for the person, so it does not count as
-    needs-you: its wait is waiting without an error, or the wait was met and
-    the agent check it started is working. A check that came back needing
-    the person, or a wait that cannot go on (a PR closed unmerged), is
-    theirs again."""
+    needs-you: its wait is waiting and no problem with it has been handed to
+    the person (``flagged_at``: a PR closed unmerged, a lookup failing for
+    30 minutes), or the wait was met and its agent check is starting or
+    working. A check that needs the person (``needs_you``, ``stopped``)
+    makes the to-do theirs again, whatever its wait says."""
     if not isinstance(item, dict) or item.get("done"):
         return False
     wait = item.get("wait")
     if not isinstance(wait, dict):
         return False
     check = item.get("check") if isinstance(item.get("check"), dict) else {}
-    if check.get("state") == "needs_you":
+    if check.get("state") in CHECK_NEEDS_PERSON:
         return False
     if wait.get("state") == "waiting":
-        return not wait.get("error")
-    return wait.get("state") == "met" and check.get("state") == "working"
+        return not wait.get("flagged_at")
+    return wait.get("state") == "met" and check.get("state") in ("starting", "working")
 
 
 def checking(item: dict) -> str:
@@ -547,7 +566,8 @@ def counts(items: List[dict]) -> Dict[str, int]:
     follow-up's mirror left out (its follow-up is the thing; see
     :func:`badge`). An item MindFlock is handling (:func:`handled`: waiting
     on an event, or its agent check running) is never ``needs_you``;
-    ``waiting`` counts those whose wait has not happened yet."""
+    ``waiting`` counts every such handled item, so ``open - waiting`` is
+    what is left for the person to look at."""
     open_items = [i for i in items if not i.get("done") and not is_followup_mirror(i)]
     return {
         "open": len(open_items),
@@ -555,7 +575,7 @@ def counts(items: List[dict]) -> Dict[str, int]:
             1 for i in open_items if i.get("kind") in KINDS and not handled(i)
         ),
         "high": sum(1 for i in open_items if i.get("priority") == "high"),
-        "waiting": sum(1 for i in open_items if waiting(i) and handled(i)),
+        "waiting": sum(1 for i in open_items if handled(i)),
     }
 
 
@@ -711,9 +731,38 @@ def _emit_changed(reason: str, tid: str, c: Dict[str, int]) -> None:
         pass
 
 
+@contextlib.contextmanager
+def _file_lock():
+    """An advisory lock on ``todos.json.lock`` beside the list. Two servers
+    can share one list (an installed one and a dev one): the thread lock
+    covers only this process, and a wait both flipped to met would start its
+    check twice. The follow-up store's lock, the same way; best effort — no
+    lock file, no cross-process lock."""
+    path = todos_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(str(path) + ".lock", "a+")
+    except OSError:
+        yield
+        return
+    try:
+        try:
+            _compat.flock(fh, _compat.LOCK_EX)
+        except OSError:
+            pass
+        yield
+    finally:
+        try:
+            _compat.flock(fh, _compat.LOCK_UN)
+        except OSError:
+            pass
+        fh.close()
+
+
 def _transact(fn: Callable[[_Tx], object], announce: bool = True):
-    """Run ``fn(tx)`` under the lock; write what it changed; emit after."""
-    with _LOCK:
+    """Run ``fn(tx)`` under the locks (this process's and the file's); write
+    what it changed; emit after."""
+    with _LOCK, _file_lock():
         tx = _Tx(time.time())
         result = fn(tx)
         if not (tx.dirty or tx.history_dirty):
@@ -850,9 +899,31 @@ PATCH_FIELDS = (
     "step",
     "branch",
     "pr_url",
-    "wait",
-    "approval",
 )
+#: Set only by ``POST /api/todo/items/<id>/wait`` (and when an item is
+#: added): a PATCH carrying one is refused, so a wait cannot be re-armed and
+#: an approval cannot be stripped or rewritten behind the person's back.
+WAIT_ONLY_FIELDS = ("wait", "approval")
+#: What a GitHub pull request link looks like (a wait reads the PR by it).
+PR_URL_RE = re.compile(
+    r"^https?://(?:www\.)?github\.com/[^/\s?#]+/[^/\s?#]+/pulls?/\d+(?:[/?#].*)?$",
+    re.I,
+)
+PR_URL_HINT = (
+    "a GitHub pull request link like https://github.com/<owner>/<repo>/pull/<number>"
+)
+
+
+def check_pr_url(url: str) -> str:
+    """``url`` when it is a GitHub PR link, else ``ValueError`` saying what
+    one looks like (an issue, a commit, another host can never be read as a
+    merge)."""
+    url = (url or "").strip()
+    if not PR_URL_RE.match(url):
+        raise ValueError(
+            "a wait on a merge or a deploy needs %s, not %r" % (PR_URL_HINT, url[:200])
+        )
+    return url
 
 
 def clean_wait(raw) -> object:
@@ -871,7 +942,9 @@ def clean_wait(raw) -> object:
     out: dict = {"on": on}
     pr_url = _check_str(raw, "pr_url", MAX_SHORT)
     if pr_url:
-        out["pr_url"] = pr_url
+        if on not in WAIT_ON_PR:
+            raise ValueError("wait.pr_url goes with on: pr_merged or live only")
+        out["pr_url"] = check_pr_url(pr_url)
     if on == "time":
         at = raw.get("at")
         due = norm_due(at) if isinstance(at, (str, int, float)) else ""
@@ -903,9 +976,17 @@ def clean_approval(raw) -> object:
         raw = {"what": raw}
     if not isinstance(raw, dict):
         raise ValueError("approval must be {what}")
-    what = _check_str(raw, "what", MAX_APPROVAL)
+    what = raw.get("what")
+    if not isinstance(what, str):
+        raise ValueError("approval.what must say the one action, in plain words")
+    what = " ".join(what.split())  # one line: what the person reads is what runs
     if not what:
         raise ValueError("approval.what must say the one action, in plain words")
+    if len(what) > MAX_APPROVAL:
+        raise ValueError(
+            "approval.what is too long (max %d characters): name the one action"
+            % MAX_APPROVAL
+        )
     return {"what": what}
 
 
@@ -966,18 +1047,30 @@ def clean_steps(raw) -> object:
 
 
 def clean_new(body) -> dict:
-    """One item to add, validated (``text`` required)."""
+    """One item to add, validated (``text`` required; an ``approval`` only
+    with a ``wait``: it gates what runs when the wait is met)."""
     if not isinstance(body, dict):
         raise ValueError("each item must be an object")
     out = _clean_fields(body, NEW_FIELDS)
     if not out.get("text"):
         raise ValueError("text is required")
+    if out.get("approval") and not out.get("wait"):
+        raise ValueError("approval goes with a wait: the action runs once it happened")
+    for key in WAIT_ONLY_FIELDS:
+        if out.get(key) == "":
+            out.pop(key)  # nothing to drop on a new item
     return out
 
 
 def clean_patch(body) -> dict:
     if not isinstance(body, dict):
         raise ValueError("the body must be an object")
+    for key in WAIT_ONLY_FIELDS:
+        if key in body:
+            raise ValueError(
+                "%s can't be changed with PATCH: send it to "
+                "POST /api/todo/items/<id>/wait" % key
+            )
     return _clean_fields(body, PATCH_FIELDS)
 
 
@@ -1006,9 +1099,17 @@ def clean_answer(body) -> Optional[Tuple[str, str]]:
 
 def _apply(tx: _Tx, item: dict, changes: dict) -> str:
     """Apply validated ``changes`` to ``item`` in place → the change's reason
-    (``done`` / ``reopened`` / ``updated``), or ``""`` when nothing changed."""
+    (``done`` / ``reopened`` / ``updated``), or ``""`` when nothing changed.
+
+    ``wait`` / ``approval`` are never applied here (only ``POST …/wait`` and
+    a new item set them). A change to what the person is asked to approve
+    (``text``, ``details``, ``steps``) while an approval is pending adds a
+    thread line saying so, and changes the approval's ``token``."""
     reason = ""
+    before = {k: item.get(k) for k in APPROVAL_FIELDS}
     for key, val in changes.items():
+        if key in WAIT_ONLY_FIELDS:
+            continue
         if key == "done":
             if bool(val) != bool(item.get("done")):
                 item["done"] = bool(val)
@@ -1029,15 +1130,6 @@ def _apply(tx: _Tx, item: dict, changes: dict) -> str:
                 reason = reason or "updated"
         elif key == "priority" and val != item.get("priority", ""):
             tx.move_to_end(item)  # a new tier: the END of it
-        elif key == "wait" and val not in ("", None):
-            _arm_wait(item, val, tx.now)
-            reason = reason or "updated"
-            continue
-        elif key == "approval" and val not in ("", None):
-            if item.get("approval") != val:
-                item["approval"] = dict(val)  # fresh: not approved yet
-                reason = reason or "updated"
-            continue
         if val in ("", None):
             if key in item:
                 item.pop(key, None)
@@ -1045,6 +1137,9 @@ def _apply(tx: _Tx, item: dict, changes: dict) -> str:
         elif item.get(key) != val:
             item[key] = val
             reason = reason or "updated"
+    moved = [k for k in APPROVAL_FIELDS if item.get(k) != before[k]]
+    if moved and approval_pending(item):
+        _changed_while_pending(item, moved, tx.now)
     return reason
 
 
@@ -1130,7 +1225,7 @@ def badge() -> dict:
     if c["open"]:
         parts.append("%d open" % c["open"])
     if c["waiting"]:
-        parts.append("%d waiting" % c["waiting"])
+        parts.append("%d handled for you" % c["waiting"])
     if ready:
         parts.append("%d ready to check" % ready)
     return dict(out, title=" · ".join(parts))
@@ -1156,17 +1251,23 @@ def add_items(entries: List[dict]) -> Tuple[List[dict], List[dict]]:
                 )
             if hit is not None:
                 changes = {k: v for k, v in entry.items() if k != "key"}
-                if _apply(tx, hit, changes):
+                reason = _apply(tx, hit, changes)
+                # A wait sent again (the same agent re-adding its to-do) never
+                # re-arms one already there: only POST …/wait does.
+                if entry.get("wait") and not hit.get("wait"):
+                    _set_wait(hit, entry["wait"], entry.get("approval"), tx.now)
+                    reason = reason or "updated"
+                if reason:
                     tx.changed("updated", hit["id"])
                 if hit not in updated:
                     updated.append(hit)
                 continue
             item = {"id": _new_id(tx.taken_ids()), "text": entry["text"], "done": False}
             for k, v in entry.items():
-                if k not in ("text", "wait") and v not in ("", None):
+                if k not in ("text",) + WAIT_ONLY_FIELDS and v not in ("", None):
                     item[k] = v
             if entry.get("wait"):
-                _arm_wait(item, entry["wait"], tx.now)
+                _set_wait(item, entry["wait"], entry.get("approval"), tx.now)
             item["created_at"] = tx.now
             tx.items.append(item)
             added.append(item)
@@ -1446,7 +1547,9 @@ def replace_all(rows: List[Tuple[str, dict]]) -> List[dict]:
     as ``[(id, sent_fields)]``. For an id the store knows, every field the
     client did NOT send is kept (details, priority, kind, session, source,
     key, link, created_at, the reminder fields…); a changed ``due`` is a new
-    reminder. An item the client left out moves to history (``removed``)."""
+    reminder. ``wait`` and ``approval`` are never taken from the client: the
+    stored ones are kept. An item the client left out moves to history
+    (``removed``)."""
 
     def fn(tx: _Tx):
         before = {i["id"]: i for i in tx.items}
@@ -1456,6 +1559,14 @@ def replace_all(rows: List[Tuple[str, dict]]) -> List[dict]:
             merged = dict(old)
             merged.update(sent)
             merged["id"] = tid
+            # A wait and its approval are the server's: whatever the client
+            # sent, the stored ones stay (only POST …/wait sets them;
+            # approved_at / declined_at only the approve / decline routes).
+            for key in WAIT_ONLY_FIELDS:
+                if key in old:
+                    merged[key] = old[key]
+                else:
+                    merged.pop(key, None)
             row = norm_item(merged, index)
             if row.get("due") != old.get("due"):
                 for r in REMINDER_FIELDS:
@@ -1613,17 +1724,17 @@ def _arm_wait(item: dict, spec: dict, now: float) -> None:
     """Set ``item``'s wait from :func:`clean_wait`'s ``spec``: ``waiting``
     from ``now``, a PR wait falling back to the item's own ``pr_url``. A new
     wait asks a set approval afresh. Raises ``ValueError`` when a PR wait
-    has no URL to read."""
+    has no GitHub PR link to read."""
     on = spec["on"]
     wait: dict = {"on": on, "state": "waiting", "since": now}
     if on in WAIT_ON_PR:
         pr_url = spec.get("pr_url") or _opt_str(item.get("pr_url"))
         if not pr_url:
             raise ValueError(
-                "a wait on %s needs the PR: send pr_url (or set the to-do's pr_url)"
-                % ("a merge" if on == "pr_merged" else "a deploy")
+                "a wait on %s needs the PR: send pr_url (%s)"
+                % ("a merge" if on == "pr_merged" else "a deploy", PR_URL_HINT)
             )
-        wait["pr_url"] = pr_url
+        wait["pr_url"] = check_pr_url(pr_url)
     if on == "time":
         wait["at"] = spec["at"]
     if on == "live" and spec.get("delay_min") is not None:
@@ -1634,16 +1745,121 @@ def _arm_wait(item: dict, spec: dict, now: float) -> None:
         item["approval"] = {"what": approval.get("what", "")}
 
 
+#: What the person is asked to approve, besides ``approval.what``: a change
+#: to any of these while an approval is pending is said on the thread and
+#: changes the approval's ``token``.
+APPROVAL_FIELDS = ("text", "details", "steps")
+
+
+def approval_pending(item: dict) -> bool:
+    """``item`` has an approval nobody has answered yet."""
+    approval = item.get("approval") if isinstance(item, dict) else None
+    return (
+        isinstance(approval, dict)
+        and bool(approval.get("what"))
+        and not approval.get("approved_at")
+        and not approval.get("declined_at")
+    )
+
+
+def approval_token(item: dict) -> str:
+    """A short hash of what the person approves: the to-do's text, details
+    and steps and ``approval.what``. ``GET /api/todo`` returns it as
+    ``approval.token``; ``POST …/approve`` must send it back as ``seen``, so
+    an approval only ever covers what the person read."""
+    import hashlib
+
+    steps = [
+        [str(s.get("text") or ""), str(s.get("expect") or "")]
+        for s in norm_steps(item.get("steps"))
+    ]
+    approval = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+    blob = json.dumps(
+        [
+            str(item.get("text") or ""),
+            str(item.get("details") or ""),
+            steps,
+            str(approval.get("what") or ""),
+        ],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
+
+
+def with_token(item: dict) -> dict:
+    """``item`` (in place) with ``approval.token`` when it has an approval —
+    a computed field for the client, never stored (:func:`norm_approval`
+    drops it)."""
+    approval = item.get("approval") if isinstance(item, dict) else None
+    if isinstance(approval, dict) and approval.get("what"):
+        item["approval"] = dict(approval, token=approval_token(item))
+    return item
+
+
+def _changed_while_pending(item: dict, fields: List[str], now: float) -> None:
+    words = {
+        "text": "its text",
+        "details": "its details",
+        "steps": "its steps",
+        "approval": "the action to approve",
+    }
+    _agent_line(
+        item,
+        "Changed while it waits for your approval: %s. Read it again before you "
+        "approve." % ", ".join(words.get(f, f) for f in fields),
+        now,
+    )
+
+
+def _gate(item: dict) -> None:
+    """A to-do armed without an approval whose own words are an action
+    outside the checkout (deploy, publish, delete, send, file a ticket, run …
+    on production — ``suggest.outward_action``) gets one: ``{what: its
+    text}``. Whether the person is asked is not the filing agent's choice."""
+    if item.get("approval") or not item.get("wait"):
+        return
+    try:
+        from .suggest import outward_action
+    except Exception:  # noqa: BLE001 — no heuristic, no auto gate
+        return
+    if not outward_action(str(item.get("text") or "")):
+        return
+    what = " ".join(str(item.get("text") or "").split())
+    if len(what) > MAX_APPROVAL:
+        what = what[: MAX_APPROVAL - 1].rstrip() + "…"
+    item["approval"] = {"what": what}
+
+
+def _set_wait(item: dict, spec: dict, approval, now: float) -> None:
+    """Arm ``item``'s wait and set its approval (``approval``:
+    :func:`clean_approval`'s output; ``""`` drops it, None keeps the one set,
+    asked afresh), then :func:`_gate`. A pending approval whose action
+    changed says so on the thread."""
+    old = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+    was_pending = approval_pending(item)
+    _arm_wait(item, spec, now)
+    if approval == "":
+        item.pop("approval", None)
+    elif approval:
+        item["approval"] = {"what": approval["what"]}
+    _gate(item)
+    new = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+    if was_pending and new.get("what") != old.get("what"):
+        _changed_while_pending(item, ["approval"], now)
+
+
 def _agent_line(item: dict, text: str, now: float) -> None:
     """A line from MindFlock itself on ``item``'s thread (part of its check)."""
     _append(item, {"role": "agent", "text": text, "at": now, "kind": "check"})
 
 
 def set_wait(tid: str, spec, approval=None) -> Optional[dict]:
-    """Set (or replace) ``tid``'s wait → the item, or None. ``spec``:
-    :func:`clean_wait`'s output, ``""`` = drop the wait. ``approval``:
-    :func:`clean_approval`'s output (``""`` drops it; None keeps the one set,
-    asked afresh). Raises ``ValueError`` (a PR wait with no URL) and
+    """Set (or replace) ``tid``'s wait → the item, or None — the ONE way to
+    re-arm a wait or change an approval. ``spec``: :func:`clean_wait`'s
+    output, ``""`` = drop the wait (and its approval). ``approval``:
+    :func:`clean_approval`'s output (``""`` drops it — unless the to-do's own
+    words are an outward action: :func:`_gate`; None keeps the one set,
+    asked afresh). Raises ``ValueError`` (a PR wait with no PR link) and
     :class:`WaitConflict` (the item is done)."""
 
     def fn(tx: _Tx):
@@ -1654,12 +1870,9 @@ def set_wait(tid: str, spec, approval=None) -> Optional[dict]:
             raise WaitConflict("this to-do is done: reopen it to wait on something")
         if spec == "":
             item.pop("wait", None)
-        else:
-            _arm_wait(item, spec, tx.now)
-        if approval == "":
             item.pop("approval", None)
-        elif approval is not None:
-            item["approval"] = dict(approval)
+        else:
+            _set_wait(item, spec, approval, tx.now)
         tx.changed("wait", tid)
         return item
 
@@ -1686,14 +1899,14 @@ def wait_met(
     tid: str, since: float, seen: str, now: float
 ) -> Optional[Tuple[dict, str]]:
     """The watcher saw ``tid``'s wait (armed at ``since``) happen: flip it to
-    ``met`` FIRST, under the lock and on disk, so no later tick, second
+    ``met`` FIRST, under the locks and on disk, so no later tick, second
     server or restart acts on it again → ``(item, next)`` or None when it
     was not still waiting (done, deleted, re-armed, cancelled, met).
 
-    ``next``: ``check`` (start the agent check), ``ask`` (an approval is
-    wanted: the item becomes needs-you with a "Ready: … Approve to …" line;
-    no session starts) or ``declined`` (the person already said no: the item
-    is theirs, nothing starts)."""
+    ``next``: ``check`` (start the agent check: no approval, or one already
+    approved), ``ask`` (an approval is wanted: the item becomes needs-you
+    with a "Ready: … Approve to …" line; no session starts) or ``declined``
+    (the person already said no: the item is theirs, nothing starts)."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -1703,7 +1916,8 @@ def wait_met(
         if num(wait.get("since")) != since:
             return None
         wait = dict(wait, state="met", met_at=now, seen=seen[:MAX_SEEN])
-        wait.pop("error", None)
+        for key in ("error", "error_since", "flagged_at"):
+            wait.pop(key, None)
         item["wait"] = wait
         approval = (
             item.get("approval") if isinstance(item.get("approval"), dict) else {}
@@ -1727,34 +1941,64 @@ def wait_met(
     return _transact(fn)
 
 
-def wait_error(
-    tid: str, since: float, error: str, needs_you: bool = False
-) -> Optional[dict]:
-    """The watcher could not go on with ``tid``'s wait: record ``error`` on
-    it (it stays waiting) → the item, or None when nothing changed (the same
-    error is already there: once, not every tick). ``needs_you``: the item
-    becomes the person's, with the reason on its thread. ``error`` ``""``
-    clears a recorded one (the PR is readable and open again)."""
+#: The error a PR closed without merging leaves on its wait (never polled
+#: again: re-arm it with ``POST …/wait``).
+CLOSED_UNMERGED = "closed without merging"
+#: A lookup failing this long is handed to the person (once).
+LOOKUP_GIVE_UP_S = 30 * 60.0
+
+
+def lookup_result(tid: str, since: float, error: str, now: float) -> Optional[dict]:
+    """What the watcher's read of ``tid``'s PR said, when it was not met →
+    the item when it changed, else None.
+
+    * ``""``: readable and not merged yet — a recorded error is cleared (and
+      a to-do handed back for it is MindFlock's again).
+    * :data:`CLOSED_UNMERGED`: the wait stays ``waiting`` with that error,
+      ``flagged_at`` set, and the item is the person's with a line saying
+      why — once; the watcher stops reading that PR.
+    * any other error: recorded with ``error_since``; once it has lasted
+      :data:`LOOKUP_GIVE_UP_S` the item is the person's with the reason
+      (``flagged_at``), once; the watcher then reads it every 30 minutes."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
         if item is None or not waiting(item):
             return None
         wait = item["wait"]
-        if num(wait.get("since")) != since or wait.get("error", "") == error:
+        if num(wait.get("since")) != since:
             return None
+        before = dict(wait)
         wait = dict(wait)
-        if error:
-            wait["error"] = error[:MAX_SEEN]
+        if not error:
+            for key in ("error", "error_since", "flagged_at"):
+                wait.pop(key, None)
         else:
-            wait.pop("error", None)
-        item["wait"] = wait
-        if error and needs_you:
-            item["kind"] = "needs_you"
-            _agent_line(
-                item, "Still waiting: the PR was %s. It needs you." % error, tx.now
+            if wait.get("error") != error:
+                wait["error"] = error[:MAX_SEEN]
+            wait.setdefault("error_since", now)
+            give_up = error == CLOSED_UNMERGED or (
+                now - num(wait.get("error_since")) >= LOOKUP_GIVE_UP_S
             )
+            if give_up and not wait.get("flagged_at"):
+                wait["flagged_at"] = now
+                item["kind"] = "needs_you"
+                if error == CLOSED_UNMERGED:
+                    line = "Still waiting: the PR was %s. It needs you." % error
+                else:
+                    line = (
+                        "Still waiting, but MindFlock couldn't read the PR for "
+                        "30 minutes (%s). It needs you: fix the link with Wait "
+                        "for it, or check it yourself." % error
+                    )
+                _agent_line(item, line, tx.now)
+        if wait == before:
+            return None
+        item["wait"] = wait
+        if wait.get("flagged_at") and not before.get("flagged_at"):
             tx.changed("wait_error", tid)
+        elif before.get("flagged_at") and not wait.get("flagged_at"):
+            tx.changed("wait", tid)
         else:
             tx.dirty = True  # bookkeeping: the row shows it on its next fetch
         return dict(item)
@@ -1788,12 +2032,148 @@ def check_failed(tid: str, reason: str) -> Optional[dict]:
     return _transact(fn)
 
 
-def approve(tid: str, early: bool = False) -> Optional[dict]:
-    """The person approved ``tid``'s one action → the item (``approval.
-    approved_at`` stamped), or None. The caller starts the check. Raises
-    :class:`WaitConflict`: nothing to approve, already approved or the
-    item is done, or the wait has not happened yet (unless ``early``: then
-    the wait is met now, so the watcher never acts on it again)."""
+# --------------------------------------------------------------------------- #
+# Claims: one start per to-do, whoever races (a click, a tick, an approval)
+# --------------------------------------------------------------------------- #
+def _claim_free(item: dict, live: set, now: float) -> bool:
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    state = check.get("state")
+    if state == "starting":
+        return now - num(check.get("at")) > STARTING_TTL_S  # a crash's leftover
+    if state == "working":
+        return str(check.get("session") or "") not in live
+    return True
+
+
+def claim_checks(tids: List[str], live, now: Optional[float] = None) -> Dict[str, dict]:
+    """Claim the agent check of each of ``tids`` under the locks, BEFORE
+    anything starts → ``{id: the check it had}`` for the ones claimed
+    (``check.state: "starting"``). Refused (left out): done, unknown, or
+    already being started / checked by a session in ``live`` (titles)."""
+    live = set(live or ())
+
+    def fn(tx: _Tx):
+        t = tx.now if now is None else now
+        out: Dict[str, dict] = {}
+        for tid in tids:
+            item = tx.find(tid)
+            if item is None or item.get("done") or not _claim_free(item, live, t):
+                continue
+            prev = item.get("check") if isinstance(item.get("check"), dict) else {}
+            out[tid] = dict(prev)
+            item["check"] = {"session": "", "state": "starting", "at": t}
+            tx.dirty = True  # bookkeeping until the start says where it went
+        return out
+
+    return _transact(fn, announce=False)
+
+
+def release_checks(claims: Dict[str, dict]) -> None:
+    """A claimed start did not happen: put back the check each item had
+    (only where the claim is still there)."""
+
+    def fn(tx: _Tx):
+        for tid, prev in claims.items():
+            item = tx.find(tid)
+            if item is None:
+                continue
+            check = item.get("check") if isinstance(item.get("check"), dict) else {}
+            if check.get("state") != "starting":
+                continue
+            if prev:
+                item["check"] = prev
+            else:
+                item.pop("check", None)
+            tx.dirty = True
+        return None
+
+    if claims:
+        _transact(fn, announce=False)
+
+
+#: What an orphaned met wait says (see :func:`mark_orphans`).
+ORPHAN_ERROR = "the check didn't start (the server restarted)"
+
+
+def orphaned(item: dict, now: float, min_age_s: float) -> bool:
+    """``item``'s wait was met more than ``min_age_s`` ago and should have
+    started an agent check (no approval, or one already approved), but no
+    check of it exists: none at all, or a ``starting`` claim nobody finished
+    — the server went down between :func:`wait_met` and the start. Never a
+    wait waiting on the person's approval or one they declined, never an
+    item with a real check (working, reported or stopped)."""
+    if not isinstance(item, dict) or item.get("done"):
+        return False
+    wait = item.get("wait")
+    if not isinstance(wait, dict) or wait.get("state") != "met":
+        return False
+    approval = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+    if approval and not approval.get("approved_at"):
+        return False  # asking the person, or they declined: no check is due
+    met_at = num(wait.get("met_at"))
+    if not met_at or now - met_at <= min_age_s:
+        return False
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    if not check:
+        return True
+    if check.get("state") == "starting":
+        return now - num(check.get("at")) > min_age_s
+    return False  # working, reported or stopped: someone has it
+
+
+def mark_orphans(now: float, min_age_s: float) -> List[dict]:
+    """Every :func:`orphaned` item is marked the way a failed start is
+    (``check.state`` ``stopped`` with :data:`ORPHAN_ERROR`, a thread line,
+    ``kind: needs_you``) — never started: a late start could double one that
+    did begin → the items. The check it now has makes this happen once."""
+
+    def fn(tx: _Tx):
+        out = []
+        for item in tx.items:
+            if not orphaned(item, now, min_age_s):
+                continue
+            item["check"] = {
+                "session": "",
+                "state": "stopped",
+                "at": now,
+                "reported_at": now,
+                "error": ORPHAN_ERROR,
+            }
+            item["kind"] = "needs_you"
+            _agent_line(
+                item,
+                "Ready: %s, but %s. It needs you: check it yourself or have "
+                "an agent check it."
+                % (item["wait"].get("seen") or "it happened", ORPHAN_ERROR),
+                now,
+            )
+            tx.changed("check_stopped", item["id"])
+            out.append(dict(item))
+        return out
+
+    return _transact(fn)
+
+
+class ApprovalChanged(WaitConflict):
+    """What the person approved is not what is stored now (a 409 carrying
+    the current ``what`` and ``token``)."""
+
+    def __init__(self, message: str, what: str, token: str) -> None:
+        super().__init__(message)
+        self.what = what
+        self.token = token
+
+
+def approve_check(tid: str, what, seen, early: bool = False) -> Optional[dict]:
+    """The person's approval of ``tid``'s one action, checked → the item,
+    or None. Nothing is stamped here: :func:`mark_approved` does that once
+    the check really started, so a busy or failed start can be approved
+    again. ``what`` must be the stored ``approval.what`` and ``seen`` its
+    :func:`approval_token` (:class:`ApprovalChanged` otherwise). Raises
+    :class:`WaitConflict`: nothing to approve, already approved, the item
+    is done, or its wait is not met (waiting, cancelled — a declined one
+    too) unless ``early``: then the wait is met now ("approved early"), so
+    the watcher never acts on it again."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -1808,17 +2188,44 @@ def approve(tid: str, early: bool = False) -> Optional[dict]:
             raise WaitConflict("this to-do is done")
         if approval.get("approved_at"):
             raise WaitConflict("already approved")
-        if waiting(item):
+        token = approval_token(item)
+        given = " ".join(what.split()) if isinstance(what, str) else ""
+        if given != approval["what"]:
+            raise ApprovalChanged(
+                "this changed since you looked: the action is now “%s”"
+                % approval["what"],
+                approval["what"],
+                token,
+            )
+        if seen != token:
+            raise ApprovalChanged(
+                "this to-do changed since you looked: read it again, then approve",
+                approval["what"],
+                token,
+            )
+        wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
+        if wait and wait.get("state") != "met":
             if not early:
                 raise WaitConflict(
                     "what it waits for hasn't happened yet: send now: true to "
                     "approve it anyway"
                 )
-            item["wait"] = dict(
-                item["wait"], state="met", met_at=tx.now, seen="approved early"
-            )
-        approval = {"what": approval["what"], "approved_at": tx.now}
-        item["approval"] = approval
+            item["wait"] = dict(wait, state="met", met_at=tx.now, seen="approved early")
+            tx.changed("approved", tid)
+        return dict(item)
+
+    return _transact(fn)
+
+
+def mark_approved(tid: str) -> Optional[dict]:
+    """The approved check started: stamp ``approval.approved_at`` (a
+    declined one is approved now) → the item, or None."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None or not isinstance(item.get("approval"), dict):
+            return None
+        item["approval"] = {"what": item["approval"]["what"], "approved_at": tx.now}
         tx.changed("approved", tid)
         return dict(item)
 

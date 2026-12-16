@@ -1855,7 +1855,7 @@ call; both together add the top-level one first.
 | `steps` | — | the person's hands-on actions, in order: `[{text, expect?}]`, ≤ 30, ONE action each (a click, a command, a value to type) with `expect` = what they should see. The To-do window draws a checkbox per step ("Your steps"), so put them here, not only in `details` prose |
 | `branch` | — | the branch the to-do is about |
 | `pr_url` | — | the pull request it is about |
-| `when` | — | the item waits, then an agent checks it: `merged` (the PR merged), `live` (merged + Verify's deploy delay) — both need `pr_url` — or `YYYY-MM-DDTHH:MM` local time. Sent as `wait: {on: "pr_merged"\|"live"\|"time", pr_url?, at?}` |
+| `when` | — | the item waits, then an agent checks it: `merged` (the PR merged), `live` (merged + Verify's deploy delay) — both need `pr_url`, a GitHub pull request link (`https://github.com/<owner>/<repo>/pull/<number>`; anything else is a ToolError) — or `YYYY-MM-DDTHH:MM` local time. Sent as `wait: {on: "pr_merged"\|"live"\|"time", pr_url?, at?}` |
 | `approve` | — | with `when`: the one outward action the check takes, in plain words ("run ops rejudge on production"). When the event happens no session starts; the person sees "Ready: … Approve to have an agent …" and one click starts the check for exactly that action. Sent as `approval: {what}` |
 
 Something to verify or run after a merge, a deploy or a time is not the

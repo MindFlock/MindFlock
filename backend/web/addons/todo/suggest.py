@@ -64,6 +64,19 @@ def _event_clause(text: str):
     return None
 
 
+def outward_action(text: str) -> str:
+    """The to-do's own outward verb (deploy, publish, delete, forget, send,
+    post, push, file a ticket, run … on production …) at the start of one of
+    its clauses — the "after/once/when …" clause taken out — or ``""``. The
+    store gates a wait on it: such a to-do always asks the person before an
+    agent does it (``store._gate``)."""
+    text = str(text or "")
+    m = _event_clause(text)
+    rest = text if m is None else text[: m.start()] + " , " + text[m.end() :]
+    found = _OUTWARD.search(rest)
+    return " ".join(found.group(1).split()[:3]).lower() if found else ""
+
+
 def suggest(item: dict) -> Optional[dict]:
     """``item``'s suggested wait, or None (done, already has a wait, the
     person's own kind of to-do, or no event in its words)."""

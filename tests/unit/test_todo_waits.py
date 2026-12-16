@@ -114,6 +114,32 @@ def _item(tid="w1", text="After it merges, confirm the cron fires", **kw):
     return dict({"id": tid, "text": text, "done": False, "source": "agent"}, **kw)
 
 
+#: What the person's own browser sends (a same-origin fetch, no bearer
+#: token): ``/approve`` and ``/decline`` refuse anything else.
+PERSON = {"Sec-Fetch-Site": "same-origin"}
+
+
+def _listed(client, tid):
+    return next(t for t in client.get("/api/todo").json()["todos"] if t["id"] == tid)
+
+
+def approve(client, tid, **body):
+    """The person clicks Approve on what the list shows them."""
+    approval = (_listed(client, tid) if tid in _ids(client) else {}).get("approval")
+    approval = approval or {}
+    payload = {"what": approval.get("what", ""), "seen": approval.get("token", "")}
+    payload.update(body)
+    return client.post("/api/todo/items/%s/approve" % tid, json=payload, headers=PERSON)
+
+
+def decline(client, tid):
+    return client.post("/api/todo/items/%s/decline" % tid, headers=PERSON)
+
+
+def _ids(client):
+    return {t["id"] for t in client.get("/api/todo").json()["todos"]}
+
+
 def _wait(on="pr_merged", **kw):
     base = {"on": on, "state": "waiting", "since": T0}
     if on != "time":
@@ -211,7 +237,7 @@ def test_the_check_can_start_then_an_approval_holds_it(
     assert len(created) == 1  # still nothing until the person approves
     assert len([e for e in bus if e["event"] == "todo.approval_wanted"]) == 1
 
-    r = client.post("/api/todo/items/gated/approve", json={})
+    r = approve(client, "gated")
     assert r.status_code == 200, r.text
     assert len(created) == 2
     prompt = created[1]["prompt"]
@@ -223,7 +249,7 @@ def test_the_check_can_start_then_an_approval_holds_it(
     assert after["approval"]["approved_at"] > 0
     assert after["check"]["state"] == "working"
     # Approving twice is refused; the watcher never starts it again.
-    assert client.post("/api/todo/items/gated/approve", json={}).status_code == 409
+    assert approve(client, "gated").status_code == 409
     for n in range(10):
         tick(T0 + (n + 50) * 3 * MIN)
     assert len(created) == 2
@@ -273,10 +299,12 @@ def test_closed_unmerged_needs_you_once(files, created, prs, bus):  # proof f
     lines = [m["text"] for m in item["thread"] if "closed without merging" in m["text"]]
     assert lines == ["Still waiting: the PR was closed without merging. It needs you."]
     assert store.counts([item])["needs_you"] == 1  # the person's now
-    # Reopened and merged later: the wait goes on and fires once.
+    # A closed PR is not polled again (one read): reopened and merged later,
+    # nothing fires until the person re-arms the wait.
+    assert prs.reads == [PR]
     prs.set(PR, "MERGED", merged_at=T0 + 100 * MIN)
     tick(T0 + 103 * MIN)
-    assert len(created) == 1
+    assert created == [] and prs.reads == [PR]
 
 
 def test_a_stuck_check_times_out_to_needs_you(files, created, prs, bus):  # proof h
@@ -301,6 +329,86 @@ def test_a_stuck_check_times_out_to_needs_you(files, created, prs, bus):  # proo
     assert len(checked) == 1 and checked[0]["data"]["state"] == "stopped"
     tick(started + 200 * MIN)
     assert len([e for e in bus if e["event"] == "todo.checked"]) == 1
+
+
+def test_an_orphan_after_a_crash_becomes_needs_you_once(files, created, prs, bus):
+    """The server went down between the flip to met and the start: the
+    item is marked with the reason, once, and nothing starts late."""
+    files.write([_item(wait=_wait())])
+    claimed = store.wait_met("w1", T0, "PR #3931 merged 14:02", T0)
+    assert claimed is not None and claimed[1] == "check"  # start never called
+    saved = files.todos.read_text(encoding="utf-8")  # a restart: reload
+    waits.reset()
+    files.todos.write_text(saved, encoding="utf-8")
+    prs.set(PR, "MERGED", merged_at=T0)
+    stopped = []
+    for n in range(20):
+        stopped += tick(T0 + (n + 6) * MIN)["stopped"]
+    assert created == []  # 0 checks started
+    assert stopped == ["w1"]
+    item = files.get("w1")
+    assert item["kind"] == "needs_you"
+    assert item["check"]["state"] == "stopped"
+    assert item["check"]["error"] == store.ORPHAN_ERROR
+    assert store.ORPHAN_ERROR == "the check didn't start (the server restarted)"
+    lines = [m["text"] for m in item["thread"] if store.ORPHAN_ERROR in m["text"]]
+    assert len(lines) == 1 and lines[0].startswith("Ready: PR #3931 merged 14:02")
+    checked = [e for e in bus if e["event"] == "todo.checked"]
+    assert len(checked) == 1 and checked[0]["data"]["state"] == "stopped"
+    assert store.counts([item])["needs_you"] == 1
+
+
+def test_a_met_item_four_minutes_old_is_left_alone(files, created, prs):
+    files.write([_item(wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"))])
+    for s in range(0, 4 * 60 + 1, 30):
+        assert tick(T0 + s)["stopped"] == []
+    item = files.get("w1")
+    assert "check" not in item and item.get("kind") != "needs_you"
+    assert created == []
+
+
+def test_a_met_item_awaiting_approval_is_never_an_orphan(files, created, prs):
+    met = _wait(state="met", met_at=T0, seen="PR #3931 merged")
+    files.write(
+        [
+            _item("ask", wait=met, approval={"what": "publish it"}),
+            _item("no", wait=met, approval={"what": "publish it", "declined_at": T0}),
+        ]
+    )
+    for n in range(20):
+        assert tick(T0 + (n + 6) * 10 * MIN)["stopped"] == []
+    assert all("check" not in i for i in store.list_items())
+    assert created == []
+
+
+def test_a_met_item_with_a_working_check_is_left_alone(files, created, prs):
+    files.write(
+        [
+            _item(
+                wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"),
+                check={"session": "zz-checker", "state": "working", "at": T0},
+            )
+        ]
+    )
+    for n in range(20):
+        assert tick(T0 + (n + 6) * MIN)["stopped"] == []
+    item = files.get("w1")
+    assert item["check"]["state"] == "working" and item.get("kind") != "needs_you"
+    assert created == []
+
+
+def test_an_approved_met_item_without_a_check_is_an_orphan(files, created, prs):
+    files.write(
+        [
+            _item(
+                wait=_wait(state="met", met_at=T0, seen="approved early"),
+                approval={"what": "publish it", "approved_at": T0},
+            )
+        ]
+    )
+    assert tick(T0 + 6 * MIN)["stopped"] == ["w1"]
+    assert files.get("w1")["check"]["error"] == store.ORPHAN_ERROR
+    assert created == []
 
 
 def test_one_read_per_pr_per_two_minutes_shared_across_items(files, created, prs):
@@ -384,7 +492,11 @@ def test_a_waiting_item_is_not_needs_you(files):
             wait=_wait(state="met"),
             check={"session": "s", "state": "working", "at": T0},
         ),
-        _item("e", kind="needs_you", wait=_wait(error="closed without merging")),
+        _item(
+            "e",
+            kind="needs_you",
+            wait=_wait(error="closed without merging", flagged_at=T0),
+        ),
         _item(
             "n",
             kind="needs_you",
@@ -395,10 +507,10 @@ def test_a_waiting_item_is_not_needs_you(files):
     ]
     files.write(items)
     c = store.counts(store.list_items())
-    assert c == {"open": 5, "needs_you": 3, "high": 0, "waiting": 1}
+    assert c == {"open": 5, "needs_you": 3, "high": 0, "waiting": 2}
     badge = store.badge()
-    assert badge["waiting"] == 1 and badge["needs_you"] == 3
-    assert "1 waiting" in badge["title"]
+    assert badge["waiting"] == 2 and badge["needs_you"] == 3
+    assert "2 handled for you" in badge["title"]
 
 
 # --------------------------------------------------------------------------- #
@@ -421,7 +533,8 @@ def test_set_replace_and_cancel_a_wait(files, client):
     )
     todo = r.json()["todo"]
     assert todo["wait"]["on"] == "live" and todo["wait"]["delay_min"] == 15
-    assert todo["wait"]["pr_url"] == PR2 and todo["approval"] == {"what": "publish it"}
+    assert todo["wait"]["pr_url"] == PR2 and todo["approval"]["what"] == "publish it"
+    assert len(todo["approval"]["token"]) == 12  # what /approve sends back
     r = client.post("/api/todo/items/x/wait", json={"cancel": True})
     assert r.json()["todo"]["wait"]["state"] == "cancelled"
     assert (
@@ -450,7 +563,7 @@ def test_a_wait_missing_what_it_needs_is_a_400(files, client, body):
     assert "wait" not in files.get("x")
 
 
-def test_add_and_patch_accept_a_wait(files, client):
+def test_add_accepts_a_wait_and_patch_refuses_one(files, client):
     r = client.post(
         "/api/todo/items",
         json={
@@ -468,34 +581,41 @@ def test_add_and_patch_accept_a_wait(files, client):
     bad = client.post("/api/todo/items", json={"text": "x", "wait": {"on": "live"}})
     assert bad.status_code == 400 and "pr_url" in bad.json()["error"]
     tid = added["id"]
-    r = client.patch(
-        "/api/todo/items/" + tid,
-        json={"wait": {"on": "time", "at": "2027-01-04T09:00"}},
-    )
-    assert r.status_code == 200 and r.json()["todo"]["wait"]["on"] == "time"
-    r = client.patch("/api/todo/items/" + tid, json={"wait": ""})
-    assert "wait" not in r.json()["todo"]
+    # Only POST …/wait sets a wait or an approval: a PATCH carrying one is
+    # refused (it could re-arm a met wait or strip the approval).
+    for body in (
+        {"wait": {"on": "time", "at": "2027-01-04T09:00"}},
+        {"wait": ""},
+        {"approval": ""},
+        {"approval": {"what": "something else"}},
+    ):
+        r = client.patch("/api/todo/items/" + tid, json=body)
+        assert r.status_code == 400, body
+        assert "POST /api/todo/items/<id>/wait" in r.json()["error"]
+    after = files.get(tid)
+    assert after["wait"]["on"] == "pr_merged"
+    assert after["approval"] == {"what": "rerun the producers on production"}
 
 
 def test_approve_before_it_happened_is_a_409_unless_now(files, client, created):
     files.write([_item("g", wait=_wait(), approval={"what": "publish it"})])
-    r = client.post("/api/todo/items/g/approve", json={})
+    r = approve(client, "g")
     assert r.status_code == 409 and created == []
-    r = client.post("/api/todo/items/g/approve", json={"now": True})
+    r = approve(client, "g", now=True)
     assert r.status_code == 200, r.text
     assert len(created) == 1
     todo = r.json()["todo"]
     assert todo["wait"]["state"] == "met" and todo["approval"]["approved_at"] > 0
-    assert client.post("/api/todo/items/zz/approve", json={}).status_code == 404
+    assert approve(client, "zz").status_code == 404
     files.write([_item("plain")])
-    assert client.post("/api/todo/items/plain/approve", json={}).status_code == 409
+    assert approve(client, "plain").status_code == 409
 
 
 def test_decline_leaves_it_the_persons(files, client, created, prs):
     files.write(
         [_item("g", kind="needs_you", wait=_wait(), approval={"what": "publish it"})]
     )
-    r = client.post("/api/todo/items/g/decline")
+    r = decline(client, "g")
     assert r.status_code == 200
     todo = r.json()["todo"]
     assert todo["approval"]["declined_at"] > 0 and todo["done"] is False
@@ -503,8 +623,12 @@ def test_decline_leaves_it_the_persons(files, client, created, prs):
     prs.set(PR, "MERGED", merged_at=T0)
     tick(T0 + MIN)
     assert created == []
-    assert client.post("/api/todo/items/g/approve", json={}).status_code == 200
-    assert client.post("/api/todo/items/g/decline").status_code == 409
+    # Changing their mind: the wait was cancelled (not met), so approving
+    # needs now: true — the same rule as a wait still waiting.
+    assert approve(client, "g").status_code == 409 and created == []
+    assert approve(client, "g", now=True).status_code == 200
+    assert len(created) == 1
+    assert decline(client, "g").status_code == 409
 
 
 def test_the_list_carries_a_suggest_only_where_it_applies(files, client):
@@ -595,3 +719,461 @@ def test_pr_by_url_asks_gh_first(monkeypatch):
     got = asyncio.run(G.pr_by_url(PR))
     assert got == {"state": "MERGED", "merged_at": got["merged_at"], "number": 7}
     assert calls[0][1:4] == ["pr", "view", PR]
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes (each test failed before its fix)
+# --------------------------------------------------------------------------- #
+def _met_gated(files, prs, tid="g", what="run rejudge on staging", **kw):
+    files.write(
+        [
+            _item(
+                tid, "Rejudge after deploy", wait=_wait(), approval={"what": what}, **kw
+            )
+        ]
+    )
+    prs.set(PR, "MERGED", merged_at=T0)
+    assert tick(T0 + MIN)["asked"] == [tid]
+
+
+# Finding 1a: a check nobody clicked gets verify-only rules.
+def test_a_watcher_check_without_approval_is_verify_only(files, created, prs):
+    files.write([_item("d", "Confirm the board loads after it merges", wait=_wait())])
+    prs.set(PR, "MERGED", merged_at=T0)
+    assert tick(T0 + MIN)["started"] == ["d"]
+    prompt = created[0]["prompt"]
+    assert "the person's click" not in prompt
+    assert "Nobody asked for this now" in prompt
+    assert "Verify and report only. Take NO action outside the checkout" in prompt
+    assert "report exactly which one action needs the person's approval" in prompt
+
+
+def test_an_approved_check_gets_that_one_action_not_the_click_rule(
+    files, created, prs, client
+):
+    _met_gated(files, prs)
+    assert approve(client, "g").status_code == 200
+    prompt = created[0]["prompt"]
+    assert "the person's click" not in prompt
+    assert "Nobody asked for this now" not in prompt
+    assert (
+        'The person approved exactly this one action: "run rejudge on staging"'
+        in prompt
+    )
+
+
+# Finding 1b: an outward to-do armed without an approval gets one.
+def test_an_outward_todo_armed_without_an_approval_gets_one(
+    files, created, prs, client
+):
+    text = "Deploy the board to production once its PR merges"
+    r = client.post(
+        "/api/todo/items",
+        json={
+            "text": text,
+            "source": "agent",
+            "wait": {"on": "pr_merged", "pr_url": PR},
+        },
+    )
+    assert r.status_code == 200, r.text
+    tid = r.json()["added"][0]["id"]
+    assert files.get(tid)["approval"] == {"what": text}
+    # Dropping it through POST …/wait does not take it off either.
+    r = client.post(
+        "/api/todo/items/%s/wait" % tid,
+        json={"on": "pr_merged", "pr_url": PR, "approval": ""},
+    )
+    assert r.json()["todo"]["approval"]["what"] == text
+    prs.set(PR, "MERGED", merged_at=T0)
+    out = tick(T0 + MIN)
+    assert out["asked"] == [tid] and created == []
+    # Not outward: no gate.
+    r = client.post(
+        "/api/todo/items",
+        json={
+            "text": "Confirm the cron fires",
+            "wait": {"on": "pr_merged", "pr_url": PR2},
+        },
+    )
+    assert "approval" not in r.json()["added"][0]
+
+
+# Finding 2: the approval can't be stripped or forged.
+def test_patch_cannot_strip_the_approval_so_nothing_starts(files, created, prs, client):
+    files.write(
+        [
+            _item(
+                "g",
+                "Rejudge after deploy",
+                wait=_wait(),
+                approval={"what": "run rejudge on prod"},
+            )
+        ]
+    )
+    r = client.patch("/api/todo/items/g", json={"approval": ""})
+    assert r.status_code == 400
+    prs.set(PR, "MERGED", merged_at=T0)
+    out = tick(T0 + MIN)
+    assert out["asked"] == ["g"] and created == []
+
+
+def test_replace_all_keeps_the_stored_wait_and_approval(files, created, prs, client):
+    files.write([_item("g", wait=_wait(), approval={"what": "publish it"})])
+    r = client.put(
+        "/api/assistant/todos",
+        json={
+            "todos": [
+                {
+                    "id": "g",
+                    "text": "x",
+                    "approval": {"what": "publish it", "approved_at": 5},
+                    "wait": {
+                        "on": "time",
+                        "at": "2020-01-01T00:00",
+                        "state": "waiting",
+                    },
+                }
+            ]
+        },
+    )
+    assert r.status_code == 200, r.text
+    item = files.get("g")
+    assert item["approval"] == {"what": "publish it"}
+    assert item["wait"]["on"] == "pr_merged" and item["wait"]["since"] == T0
+    prs.set(PR, "MERGED", merged_at=T0)
+    assert tick(T0 + MIN)["asked"] == ["g"] and created == []
+    # A to-do the list sends without them keeps them too.
+    client.put("/api/assistant/todos", json={"todos": [{"id": "g", "text": "x"}]})
+    assert files.get("g")["approval"]["what"] == "publish it"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},  # a script, the CLI or an agent's MCP tool: no browser header
+        dict(PERSON, Authorization="Bearer t"),
+        dict(PERSON, **{"x-mindflock-remote": "1"}),
+        {"Sec-Fetch-Site": "cross-site"},
+    ],
+)
+def test_approve_and_decline_are_the_persons_only(files, created, prs, client, headers):
+    _met_gated(files, prs)
+    item = _listed(client, "g")
+    body = {"what": item["approval"]["what"], "seen": item["approval"]["token"]}
+    # (a relayed request is refused even earlier, by the auth gate)
+    relayed = "x-mindflock-remote" in headers
+    for r in (
+        client.post("/api/todo/items/g/approve", json=body, headers=headers),
+        client.post("/api/todo/items/g/decline", headers=headers),
+    ):
+        assert r.status_code == 403, r.text
+        assert relayed or r.json()["reason"] == "person_only"
+    assert created == [] and files.get("g")["approval"] == {
+        "what": "run rejudge on staging"
+    }
+
+
+# Finding 3: what is approved is what the person read.
+def test_approve_must_name_what_it_read(files, created, prs, client):
+    _met_gated(files, prs)
+    token = _listed(client, "g")["approval"]["token"]
+    r = approve(client, "g", what="drop the prod database")
+    assert r.status_code == 409 and r.json()["code"] == "changed"
+    assert r.json()["what"] == "run rejudge on staging" and r.json()["token"] == token
+    assert "this changed since you looked" in r.json()["error"]
+    assert approve(client, "g", seen="0" * 12).status_code == 409
+    assert approve(client, "g", seen="").status_code == 409
+    assert created == []
+    assert approve(client, "g", what="  run rejudge\non  staging ").status_code == 200
+
+
+def test_a_change_while_pending_is_said_and_needs_a_fresh_look(
+    files, created, prs, client
+):
+    _met_gated(files, prs)
+    old = _listed(client, "g")["approval"]["token"]
+    r = client.patch("/api/todo/items/g", json={"details": "also rotate keys"})
+    assert r.status_code == 200
+    line = files.get("g")["thread"][-1]["text"]
+    assert line.startswith("Changed while it waits for your approval: its details")
+    assert approve(client, "g", seen=old).status_code == 409 and created == []
+    # A new action through POST …/wait: said too, and a new token.
+    mid = _listed(client, "g")["approval"]["token"]
+    r = client.post(
+        "/api/todo/items/g/wait",
+        json={
+            "on": "pr_merged",
+            "pr_url": PR,
+            "approval": {"what": "drop the prod db"},
+        },
+    )
+    assert "the action to approve" in files.get("g")["thread"][-1]["text"]
+    new = _listed(client, "g")["approval"]["token"]
+    assert len({old, mid, new}) == 3
+    assert (
+        approve(client, "g", what="run rejudge on staging", seen=new).status_code == 409
+    )
+
+
+def test_clean_approval_is_one_line_and_capped():
+    assert store.clean_approval({"what": "  run\n\n the   job \t"}) == {
+        "what": "run the job"
+    }
+    with pytest.raises(ValueError):
+        store.clean_approval({"what": "x" * (store.MAX_APPROVAL + 1)})
+    with pytest.raises(ValueError):
+        store.clean_approval({"what": " \n "})
+
+
+# Finding 4: two servers on one todos.json take the file lock.
+def test_a_write_waits_for_the_file_lock(files):
+    import threading
+
+    from backend import compat
+
+    files.write([_item("a")])
+    lock = open(str(files.todos) + ".lock", "a+")
+    compat.flock(lock, compat.LOCK_EX)  # another process (its own open file)
+    done = threading.Event()
+    worker = threading.Thread(
+        target=lambda: (store.add_items([store.clean_new({"text": "b"})]), done.set())
+    )
+    worker.start()
+    try:
+        assert not done.wait(0.3)  # blocked behind the other holder
+        # (read the file itself: the blocked writer holds this process's lock)
+        assert [i["id"] for i in json.loads(files.todos.read_text())] == ["a"]
+    finally:
+        compat.flock(lock, compat.LOCK_UN)
+        lock.close()
+    worker.join(5)
+    assert done.is_set() and len(store.list_items()) == 2
+
+
+# Finding 5: racing starts start one session.
+def _slow_create(monkeypatch, delay=0.2):
+    calls = []
+
+    async def slow(payload, **kw):
+        calls.append(payload["title"])
+        await asyncio.sleep(delay)
+        return 202, {"title": payload["title"] + "-%d" % len(calls)}
+
+    monkeypatch.setattr(session_create, "create_result", slow)
+    return calls
+
+
+def test_a_tick_racing_a_click_starts_one_session(files, prs, monkeypatch):
+    calls = _slow_create(monkeypatch)
+    files.write([_item(wait=_wait())])
+    prs.set(PR, "MERGED", merged_at=T0)
+
+    async def both():
+        return await asyncio.gather(waits.tick(T0 + MIN), check_mod.check(["w1"]))
+
+    out_tick, out_click = asyncio.run(both())
+    assert len(calls) == 1
+    started = out_tick["started"] + [r["id"] for r in out_click["results"] if r["ok"]]
+    assert started == ["w1"]
+    loser = [r for r in out_click["results"] if not r["ok"]]
+    assert not loser or loser[0]["code"] == "busy"
+    assert files.get("w1")["check"]["state"] == "working"
+
+
+def test_two_ticks_at_once_start_one_session(files, prs, monkeypatch):
+    calls = _slow_create(monkeypatch, 0.1)
+    files.write([_item(wait=_wait())])
+    prs.set(PR, "MERGED", merged_at=T0)
+
+    async def both():
+        return await asyncio.gather(waits.tick(T0 + MIN), waits.tick(T0 + MIN))
+
+    asyncio.run(both())
+    assert len(calls) == 1
+
+
+def test_a_failed_start_gives_the_claim_back(files, monkeypatch):
+    async def broken(payload, **kw):
+        return 500, {"error": "no tmux"}
+
+    monkeypatch.setattr(session_create, "create_result", broken)
+    files.write([_item("c", "Confirm the board loads")])
+    out = asyncio.run(check_mod.check(["c"]))
+    assert out["results"][0]["code"] == "start_failed"
+    assert "check" not in files.get("c")  # not left "starting"
+    claims = store.claim_checks(["c"], [])
+    assert list(claims) == ["c"]  # free to start again
+    assert store.claim_checks(["c"], []) == {}  # …once
+
+
+def test_a_claim_left_by_a_crash_is_an_orphan(files, created, prs):
+    files.write(
+        [
+            _item(
+                "o",
+                wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"),
+                check={"session": "", "state": "starting", "at": T0},
+            )
+        ]
+    )
+    assert tick(T0 + 4 * MIN)["stopped"] == []
+    assert tick(T0 + 6 * MIN)["stopped"] == ["o"]
+    assert files.get("o")["check"]["error"] == store.ORPHAN_ERROR and created == []
+
+
+# Finding 6: only POST …/wait re-arms.
+def test_re_adding_by_key_never_rearms_a_met_wait(files, created, prs, client):
+    body = {
+        "text": "Confirm cron",
+        "key": "k1",
+        "source": "agent",
+        "wait": {"on": "pr_merged", "pr_url": PR},
+    }
+    tid = client.post("/api/todo/items", json=body).json()["added"][0]["id"]
+    prs.set(PR, "MERGED", merged_at=T0)
+    tick(T0 + MIN)
+    assert len(created) == 1 and files.get(tid)["wait"]["state"] == "met"
+    r = client.post("/api/todo/items", json=body)
+    assert r.json()["updated"][0]["id"] == tid
+    assert files.get(tid)["wait"]["state"] == "met"
+    for n in range(5):
+        tick(T0 + (n + 5) * 3 * MIN)
+    assert len(created) == 1
+    # A key hit with NO wait yet is armed by it.
+    client.post("/api/todo/items", json={"text": "Confirm cron 2", "key": "k2"})
+    r = client.post("/api/todo/items", json=dict(body, key="k2", text="Confirm cron 2"))
+    assert r.json()["updated"][0]["wait"]["state"] == "waiting"
+
+
+# Finding 8: a lookup that can't succeed reaches the person.
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/acme/widgets/issues/12",
+        "https://gitlab.com/acme/widgets/-/merge_requests/3",
+        "https://github.com/acme/widgets",
+        "https://github.com/acme/widgets/commit/abc123",
+    ],
+)
+def test_a_link_that_is_not_a_pr_is_refused_when_armed(files, client, url):
+    r = client.post(
+        "/api/todo/items",
+        json={"text": "Confirm it", "wait": {"on": "pr_merged", "pr_url": url}},
+    )
+    assert r.status_code == 400 and "/pull/<number>" in r.json()["error"]
+    r = client.post(
+        "/api/todo/items",
+        json={"text": "Confirm it", "pr_url": url, "wait": {"on": "live"}},
+    )
+    assert r.status_code == 400 and "/pull/<number>" in r.json()["error"]
+    files.write([_item("x", pr_url=url)])
+    r = client.post("/api/todo/items/x/wait", json={"on": "pr_merged"})
+    assert r.status_code == 400 and "wait" not in files.get("x")
+
+
+def test_a_lookup_failing_30_minutes_is_handed_over_once_then_backs_off(
+    files, created, prs, monkeypatch, bus
+):
+    reads = []
+
+    async def broken(url):
+        reads.append(url)
+        return {"error": "can't read the PR: HTTP 404"}
+
+    monkeypatch.setattr(waits, "fetch_pr", broken)
+    files.write([_item("e", wait=_wait())])
+    for n in range(30):
+        tick(T0 + n * MIN)
+    item = files.get("e")
+    assert item["wait"]["error"].endswith("HTTP 404") and not item.get("kind")
+    assert store.counts(store.list_items())["needs_you"] == 0
+    tick(T0 + 30 * MIN)
+    item = files.get("e")
+    assert item["kind"] == "needs_you" and item["wait"]["flagged_at"] == T0 + 30 * MIN
+    assert store.counts(store.list_items())["needs_you"] == 1
+    lines = [m["text"] for m in item["thread"] if "couldn't read the PR" in m["text"]]
+    assert len(lines) == 1 and "HTTP 404" in lines[0]
+    flagged = [
+        e
+        for e in bus
+        if e["event"] == "addon.todo.changed"
+        and e["data"].get("reason") == "wait_error"
+    ]
+    assert len(flagged) == 1
+    # From now on: every 30 minutes, not every 2.
+    before = len(reads)
+    for n in range(31, 91):
+        tick(T0 + n * MIN)
+    assert len(reads) - before == 2
+    assert (
+        len([m for m in files.get("e")["thread"] if "couldn't read" in m["text"]]) == 1
+    )
+
+
+# Finding 9: a stopped check is the person's, whatever the wait says.
+def test_a_stopped_check_on_a_waiting_wait_is_needs_you(files):
+    files.write(
+        [
+            _item(
+                "s",
+                kind="needs_you",
+                wait=_wait(),
+                check={
+                    "session": "chk",
+                    "state": "stopped",
+                    "at": T0,
+                    "reported_at": T0 + 1,
+                },
+            )
+        ]
+    )
+    item = files.get("s")
+    assert store.handled(item) is False
+    assert store.counts([item])["needs_you"] == 1
+
+
+# Finding 10: nothing is stamped unless the check really started.
+@pytest.mark.parametrize(
+    "row,status", [({"code": "busy"}, 409), ({"code": "start_failed"}, 502)]
+)
+def test_a_busy_or_failed_start_leaves_it_approvable(
+    files, prs, client, monkeypatch, row, status
+):
+    _met_gated(files, prs)
+    starts = []
+
+    async def fake(tid, extra, opener, rules):
+        starts.append(tid)
+        return dict(row, id=tid, ok=False, error="nope")
+
+    monkeypatch.setattr(waits, "start_check", fake)
+    monkeypatch.setattr(store, "check_failed", lambda tid, reason: None)
+    r = approve(client, "g")
+    assert r.status_code == status
+    assert "approved_at" not in files.get("g")["approval"]
+
+    async def ok(tid, extra, opener, rules):
+        starts.append(tid)
+        return {"id": tid, "ok": True, "session": "s1", "how": "new"}
+
+    monkeypatch.setattr(waits, "start_check", ok)
+    assert approve(client, "g").status_code == 200
+    assert files.get("g")["approval"]["approved_at"] > 0 and starts == ["g", "g"]
+
+
+# Lookups per tick are capped, oldest read first; time waits never starve.
+def test_lookups_per_tick_are_capped_oldest_first(files, created, prs, monkeypatch):
+    monkeypatch.setattr(waits, "MAX_LOOKUPS_PER_TICK", 10)
+    urls = ["https://github.com/acme/widgets/pull/%d" % n for n in range(100, 115)]
+    at = "2027-01-04T09:00"
+    epoch = store.due_epoch({"due": at})
+    files.write(
+        [_item("p%d" % n, wait=dict(_wait(), pr_url=u)) for n, u in enumerate(urls)]
+        + [_item("t", wait=_wait("time", at=at))]
+    )
+    out = tick(epoch)
+    assert len(prs.reads) == 10 and out["met"] == ["t"]
+    tick(epoch + MIN)  # the 10 are still fresh: the other 5 now
+    assert len(prs.reads) == 15 and set(prs.reads) == set(urls)
+    tick(epoch + 3 * MIN)  # all stale: the 10 read longest ago go first
+    assert prs.reads[15:25] == prs.reads[:10]

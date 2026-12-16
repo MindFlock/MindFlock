@@ -5743,9 +5743,35 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     yours with "Ready: <what was seen>. Approve to have an agent <the
     action>." **Approve** starts the check for exactly that action and
     nothing beyond it; **Decline** leaves the to-do yours (its wait is
-    cancelled);
+    cancelled). The server adds the approval itself to a to-do whose own
+    words are such an action when it is armed without one: whether you are
+    asked is not the filing agent's choice. Only you can approve or decline:
+    the server takes it from your own MindFlock window and refuses an
+    agent's tool, the CLI or a script (`403 person_only`). What you approve
+    is what you read: the click sends the action and a short hash of the
+    to-do, and a change since (its text, details, steps or the action) is
+    said on its thread and makes the click a 409 "this changed since you
+    looked". A wait and its approval are set only by **Wait for it**
+    (`POST …/wait`), never by an edit;
+  - a check the server starts with no approval is told nobody asked for it
+    now: verify and report only, nothing outside the checkout, and name the
+    one action that would need your approval;
   - a PR closed without merging leaves the wait waiting and the to-do yours,
-    with that reason, once; a check that can't start says why, the same way;
+    with that reason, once, and that PR is not read again; a PR the server
+    can't read for 30 minutes (a 404, a private repo, no token) makes the
+    to-do yours with the reason, once, and is then read every 30 minutes; a
+    link that is not a GitHub PR is refused when the wait is set; a check
+    that can't start says why, the same way;
+  - one to-do, one check: a click on **Have an agent check**, a watcher tick
+    and an approval racing on it start one session (each start claims the
+    to-do first), and two servers sharing the Assistant folder flip a wait
+    once (`todos.json.lock`);
+  - a met wait always ends in a started check or a visible reason: when the
+    server went down between seeing the event and starting the check, the
+    to-do (met more than 5 minutes ago, no check, no approval still asked)
+    is never started late — that could double a start that did begin — but
+    becomes yours, once, with "the check didn't start (the server
+    restarted)";
   - ticking the to-do done, or deleting it, cancels its wait.
   An open to-do with no wait whose words read like it waits on a merge or a
   deploy carries a **suggest** (`{on, pr_url?, approval, why}`, computed by a
