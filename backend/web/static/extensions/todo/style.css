@@ -1183,8 +1183,16 @@
   margin-left: auto;
 }
 
+.mfx-todo .mfx-todo-panelwrap {
+  padding: 0 8px 8px 44px;
+}
+
+.mfx-todo .mfx-todo-row.is-handled .mfx-todo-panelwrap {
+  padding-left: 22px;
+}
+
 .mfx-todo .mfx-todo-seg {
-  display: inline-flex;
+  display: flex;
   height: 28px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2101,4 +2109,351 @@
 .mfx-todo .mfx-todo-steps-finish-line {
   font-size: 12px;
   color: var(--green);
+}
+
+/* --- waits: to-dos that check themselves (waits.js) --------------------------
+   "Handled for you" sits under For you, smaller and quieter: no box, muted
+   text, a 12px line; its rows carry a mark (a clock while waiting, a dot
+   while the check runs, a tick once checked) where an open row has its
+   grip and box. The approval card leads For you; the reason line of an item
+   whose wait went wrong is the gold of For you. */
+.mfx-todo .mfx-todo-sub.is-handled {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 10px;
+}
+
+.mfx-todo .mfx-todo-sub.is-handled > .mfx-todo-sub-head {
+  margin-top: 0;
+}
+
+.mfx-todo .mfx-todo-row.is-handled {
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-row.is-handled .mfx-todo-line {
+  padding: 3px 4px 3px 2px;
+}
+
+.mfx-todo .mfx-todo-row.is-handled .mfx-todo-text {
+  color: var(--muted);
+  line-height: 18px;
+}
+
+.mfx-todo .mfx-todo-row.is-handled.is-done .mfx-todo-text {
+  text-decoration: none;
+}
+
+.mfx-todo .mfx-todo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 18px;
+  margin-right: 4px;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.mfx-todo .mfx-todo-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mfx-todo .mfx-todo-mark.is-checked {
+  color: var(--green, var(--accent));
+  opacity: 1;
+}
+
+.mfx-todo .mfx-todo-mark.is-approval {
+  width: 18px;
+  height: 20px;
+  margin: 0 4px 0 18px;
+  color: var(--gold);
+  opacity: 1;
+}
+
+.mfx-todo .mfx-todo-mark.is-approval svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mfx-todo .mfx-todo-waitbits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.mfx-todo .mfx-todo-waitline {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-row.is-handled .mfx-todo-waitline {
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.mfx-todo .mfx-todo-waitline.is-trouble {
+  color: var(--text);
+}
+
+.mfx-todo .mfx-todo-waitline.is-trouble::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.mfx-todo .mfx-todo-wait-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mfx-todo .mfx-todo-wait-err {
+  font-size: 12px;
+  color: var(--red);
+}
+
+.mfx-todo .mfx-todo-row.is-approval {
+  margin: 2px 0 4px;
+  padding: 2px 0 6px;
+  border-color: color-mix(in srgb, var(--gold) 35%, var(--border));
+  background: color-mix(in srgb, var(--gold) 6%, var(--panel));
+}
+
+.mfx-todo .mfx-todo-row.is-approval .mfx-todo-text {
+  font-weight: 600;
+}
+
+/* The action an approval is for, quoted on its own line: its words are the
+   to-do's, so no sentence is built around them. */
+/* Under the form's box: the server kept an approval the person unticked. */
+.mfx-todo .mfx-todo-wf-note {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-approval-what {
+  flex: 1 1 100%;
+  margin: 2px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-approval-seen,
+.mfx-todo .mfx-todo-approval-ask {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-approval-seen {
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 2px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-offer-text {
+  flex: 1 1 100%;
+  font-style: italic;
+}
+
+.mfx-todo .mfx-todo-link-btn.is-quiet {
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-found {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+/* The ⋯ and its in-place panel (never a window: the desktop app has none). */
+.mfx-todo .mfx-todo-menu-btn {
+  flex: none;
+  opacity: 0.55;
+}
+
+.mfx-todo .mfx-todo-row:hover .mfx-todo-menu-btn,
+.mfx-todo .mfx-todo-row:focus-within .mfx-todo-menu-btn,
+.mfx-todo .mfx-todo-menu-btn[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.mfx-todo .mfx-todo-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 280px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.mfx-todo .mfx-todo-menu-item {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mfx-todo .mfx-todo-menu-item:hover,
+.mfx-todo .mfx-todo-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  outline: none;
+}
+
+.mfx-todo .mfx-todo-confirm,
+.mfx-todo .mfx-todo-waitform {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.mfx-todo .mfx-todo-wf-head {
+  font-weight: 600;
+}
+
+.mfx-todo .mfx-todo-wf-choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mfx-todo .mfx-todo-wf-choice {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mfx-todo .mfx-todo-wf-choice.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+}
+
+.mfx-todo .mfx-todo-wf-input {
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  color-scheme: light dark;
+}
+
+.mfx-todo .mfx-todo-wf-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.mfx-todo .mfx-todo-wf-approve {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-wf-approve input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+/* The folded variant (localStorage mf_todo_handled = "folded"). */
+.mfx-todo .mfx-todo-fold-btn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  row-gap: 1px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mfx-todo .mfx-todo-fold-btn:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.mfx-todo .mfx-todo-fold-btn svg {
+  align-self: center;
+  width: 11px;
+  height: 11px;
+  transition: transform 0.12s;
+}
+
+.mfx-todo .mfx-todo-fold.is-open .mfx-todo-fold-btn svg {
+  transform: rotate(90deg);
+}
+
+.mfx-todo .mfx-todo-fold-label {
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* The one line under "Waiting on something": its own row, under the label. */
+.mfx-todo .mfx-todo-fold-sub {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding-left: 17px;
+  font-size: 11.5px;
 }

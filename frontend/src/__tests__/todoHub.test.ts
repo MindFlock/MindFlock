@@ -87,14 +87,14 @@ describe("Blocking an agent (lib/todoHub)", () => {
 
 describe("the top bar's one count", () => {
   it("what needs you = lib/needsYou's count, nothing added; your to-dos marked for you said apart", () => {
-    expect(hub.todoTally(2, { count: 7, needs_you: 1, open: 7, ready: 3 })).toEqual({ needYou: 2, blocked: 2, mine: 1, toCheck: 3, open: 7 });
-    expect(hub.todoTally(0, { needs_you: 0, ready: 0, count: 4, open: 4 })).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 4 });
+    expect(hub.todoTally(2, { count: 7, needs_you: 1, open: 7, ready: 3 })).toEqual({ needYou: 2, blocked: 2, mine: 1, toCheck: 3, open: 7, handled: 0 });
+    expect(hub.todoTally(0, { needs_you: 0, ready: 0, count: 4, open: 4 })).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 4, handled: 0 });
   });
   it("reads an older server's answer ({count, title}) as open to-dos, anything malformed as 0", () => {
-    expect(hub.todoTally(0, { count: 4, title: "4 open" })).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 4 });
+    expect(hub.todoTally(0, { count: 4, title: "4 open" })).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 4, handled: 0 });
     expect(hub.todoTally(1, { count: 4, ready: 2 })).toMatchObject({ needYou: 1, toCheck: 2, open: 4 });
     for (const r of [null, undefined, "3", [3], {}, { count: "3" }, { count: -2, ready: NaN }])
-      expect(hub.todoTally(0, r), JSON.stringify(r)).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 0 });
+      expect(hub.todoTally(0, r), JSON.stringify(r)).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 0, handled: 0 });
   });
   it("one pill: the need-you count (attention), else quiet for the work to check, else none — each saying what it counts", () => {
     // The number labelled "need you" is exactly lib/needsYou's count.

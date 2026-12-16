@@ -74,7 +74,9 @@ class TestRegistry:
             "manual test",
             "login",
             "decision",
-            "follow-up after merge",
+            # A check after a merge is NOT the person's (it waits: when=).
+            "after a merge, a deploy or a time",
+            "Do not hand it to the person",
             "One item per action",
             "NOT enough",
             '"manual_test"',
@@ -279,6 +281,97 @@ class TestAdd:
 # --------------------------------------------------------------------------- #
 # list_todos
 # --------------------------------------------------------------------------- #
+class TestWhen:
+    """add_todo(when=, pr_url=, approve=): the item waits and checks itself."""
+
+    PR = "https://github.com/acme/widgets/pull/3931"
+
+    def test_merged_and_live_send_a_wait_on_the_pr(self):
+        box, api, ctx = _box()
+        box.add_todo(
+            {
+                "text": "Confirm the producers fire",
+                "when": "merged",
+                "pr_url": self.PR,
+            },
+            ctx,
+        )
+        box.add_todo(
+            {
+                "text": "Forget the dropped rows",
+                "when": "live",
+                "pr_url": self.PR,
+                "approve": "forget the dropped rows on production",
+            },
+            ctx,
+        )
+        first, second = _posts(api)
+        assert first["wait"] == {"on": "pr_merged", "pr_url": self.PR}
+        assert "approval" not in first
+        assert second["wait"] == {"on": "live", "pr_url": self.PR}
+        assert second["approval"] == {"what": "forget the dropped rows on production"}
+
+    def test_a_time(self):
+        box, api, ctx = _box()
+        box.add_todo(
+            {"text": "Look at the nightly run", "when": "2027-01-04T09:00"}, ctx
+        )
+        (body,) = _posts(api)
+        assert body["wait"] == {"on": "time", "at": "2027-01-04T09:00"}
+
+    @pytest.mark.parametrize(
+        "args,needle",
+        [
+            ({"when": "merged"}, "pr_url"),
+            ({"when": "live"}, "pr_url"),
+            ({"when": "soon"}, "when must be"),
+            ({"when": "2027-01-04"}, "when must be"),
+            ({"approve": "publish it"}, "approve= goes with when="),
+            (
+                {"when": "merged", "pr_url": "https://github.com/a/b/issues/7"},
+                "pull request link like https://github.com/<owner>/<repo>/pull/",
+            ),
+            (
+                {"when": "live", "pr_url": "https://gitlab.com/a/b/-/merge_requests/7"},
+                "pull request link",
+            ),
+        ],
+    )
+    def test_refusals_say_what_is_missing(self, args, needle):
+        box, api, ctx = _box()
+        with pytest.raises(ToolError) as err:
+            box.add_todo(dict({"text": "x"}, **args), ctx)
+        assert needle in str(err.value)
+        assert _posts(api) == []
+
+    def test_list_shows_the_wait(self):
+        box, api, ctx = _box()
+        _seed(
+            api,
+            {
+                "text": "Confirm the producers fire",
+                "session": "w1",
+                "wait": {
+                    "on": "pr_merged",
+                    "state": "waiting",
+                    "since": 1.0,
+                    "pr_url": self.PR,
+                },
+            },
+        )
+        rows = box.list_todos({}, ctx)["todos"]
+        assert rows[0]["wait"] == {
+            "on": "pr_merged",
+            "state": "waiting",
+            "pr_url": self.PR,
+        }
+
+    def test_guidance_sends_merge_checks_to_when(self):
+        assert "after merge/deploy: when=" in INSTRUCTIONS
+        assert "add_todo(when=" in todos.D_ADD and "approve=" in todos.D_ADD
+        assert '"needs_you" only for what a person must do themselves' in todos.D_ADD
+
+
 class TestList:
     def _seeded(self, me="w1"):
         box, api, ctx = _box(me=me)

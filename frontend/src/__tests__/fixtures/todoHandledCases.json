@@ -1,0 +1,6582 @@
+[
+ {
+  "case": [
+   "none",
+   "none",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "none",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "none",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "none",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "none",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "none",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "pending",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "pending",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "approved",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "approved",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "declined",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "starting",
+   "declined",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "working",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "working",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "working",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "working",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "done",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "done",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "done",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "done",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "needs_you",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "needs_you",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "needs_you",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "needs_you",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "stopped",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "stopped",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "stopped",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "none",
+   "stopped",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "none",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "none",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "none",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "none",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "none",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "pending",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "pending",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "pending",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "pending",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "approved",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "approved",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "approved",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "approved",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "declined",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "declined",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "declined",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "starting",
+   "declined",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "working",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "waiting",
+   "done",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "needs_you",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "waiting",
+   "stopped",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "waiting",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "none",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "none",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "none",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "none",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "none",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "pending",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "pending",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "pending",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "pending",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "approved",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "approved",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "approved",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "approved",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "declined",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "declined",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "declined",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "starting",
+   "declined",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "working",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": true
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "done",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "needs_you",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "met",
+   "stopped",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "met",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "none",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "none",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "none",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "none",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "none",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "pending",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "pending",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "pending",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "pending",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "approved",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "approved",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "approved",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "approved",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "declined",
+   false,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "declined",
+   false,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "declined",
+   true,
+   "stale"
+  ],
+  "now": 1000400.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "starting",
+   "declined",
+   true,
+   "no_at"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "",
+    "state": "starting",
+    "claim": "c1"
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "working",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "working",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "done",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "done",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "needs_you",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "needs_you",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "none",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "none",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "pending",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "pending",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy"
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "approved",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "approved",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "approved_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "declined",
+   false,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ },
+ {
+  "case": [
+   "cancelled",
+   "stopped",
+   "declined",
+   true,
+   "fresh"
+  ],
+  "now": 1000060.0,
+  "item": {
+   "id": "x",
+   "text": "t",
+   "done": false,
+   "wait": {
+    "on": "pr_merged",
+    "state": "cancelled",
+    "since": 1000000.0,
+    "pr_url": "https://github.com/a/b/pull/1",
+    "flagged_at": 1000005.0,
+    "error": "closed without merging"
+   },
+   "check": {
+    "session": "s",
+    "state": "stopped",
+    "at": 1000000.0
+   },
+   "approval": {
+    "what": "deploy",
+    "declined_at": 1000002.0
+   }
+  },
+  "handled": false
+ }
+]

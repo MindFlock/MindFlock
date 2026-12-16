@@ -164,7 +164,7 @@ S_ADD = _obj(
         "priority": _PRIORITY,
         "auto_close": {
             "type": "boolean",
-            "description": "a worked verdict closes it outright",
+            "description": "a worked verdict closes it outright (default true)",
         },
     },
     ("title", "question"),
@@ -410,8 +410,8 @@ class FollowupTools:
             raise ToolError("priority must be one of %s" % ", ".join(PRIORITIES))
         if priority != "normal":
             body["priority"] = priority
-        if args.get("auto_close"):
-            body["auto_close"] = True
+        if isinstance(args.get("auto_close"), bool):
+            body["auto_close"] = args["auto_close"]
         # Registering a check for later is talking to the person, not steering
         # a session: no scope check (readonly sessions add them too).
         session = self.flock().self_title

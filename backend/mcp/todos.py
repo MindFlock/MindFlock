@@ -26,6 +26,12 @@ told to do or verify it and report with ``update_todo(id, answer=…)`` —
 ``done=true`` too when it verified it. The checking session may update that
 to-do (``check.session``) even when another session added it.
 
+A to-do can wait on an event and check itself: ``add_todo(when="merged" |
+"live" | "YYYY-MM-DDTHH:MM", pr_url=…, approve="the one action")`` sends a
+``wait`` (and an ``approval``) with the item; MindFlock starts that agent
+check once it happened (web/addons/todo/waits.py), asking the person first
+when ``approve`` is set.
+
 Peer mode (:mod:`backend.mcp.peer_tools`) never serves these: a peer's agent
 does not reach the owner's list.
 """
@@ -66,24 +72,35 @@ DETAILS_PREVIEW = 300
 DEFAULT_LIST_LIMIT = 100
 MAX_LIST_LIMIT = 500
 _DUE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?")
+#: A GitHub pull request link (the same test as the server's
+#: ``todo.store.PR_URL_RE``: an issue or another host is never a merge).
+_PR_URL_RE = re.compile(
+    r"^https?://(?:www\.)?github\.com/[^/\s?#]+/[^/\s?#]+/pulls?/\d+(?:[/?#].*)?$",
+    re.I,
+)
 
 D_ADD = (
     "Put an item on your person's To-do list: the ONE place they collect "
     "what they must do by hand across all their sessions. A line in chat "
     "scrolls away, so saying it in chat is NOT enough. Call this whenever the "
     "person has to act themselves: a manual test, a click in a product, a "
-    "login or credential, a decision, a follow-up after merge. One item per "
+    "login or credential, a decision, asking someone. Something to verify or "
+    "run after a merge, a deploy or a time? Do not hand it to the person: "
+    'add_todo(when=…, pr_url=…) and an agent checks it then (approve="…" '
+    "when it changes production: the person approves once). when: "
+    '"merged" | "live" (deployed) | "YYYY-MM-DDTHH:MM". One item per '
     'action. text: the one-line action ("Check the reset email on '
     'staging"). steps: [{text, expect}] the hands-on clicks it takes, in '
     "order, ONE action each (a click, a command, a value to type), expect = "
     "what they should see; the person gets a checkbox per step, so put them "
     "here, not only in prose. details: the rest (context, exact commands and "
     'URLs, copy-paste ready). kind: "manual_test" for a test, "needs_you" '
-    'for anything else that blocks on them, "task" (default) otherwise. '
+    "only for what a person must do themselves (a decision, a login, asking "
+    'someone), "task" (default) otherwise. '
     'priority: high | normal (default) | low. due: "YYYY-MM-DDTHH:MM" local '
     "time (a reminder). link: a URL to open. branch / pr_url: the work it is "
-    "about. Several at once: items=[{text, steps, ...}] (max 20). Each item "
-    "is stamped with your session. Works in every scope. Returns the ids: "
+    "about. Several at once: items=[{text, steps, ...}] (max 20). Stamped "
+    "with your session; every scope. Returns the ids: "
     "update_todo(id, done=true) once done or moot; list_todos first to avoid "
     "adding the same thing twice."
 )
@@ -179,6 +196,18 @@ _ITEM_PROPS = {
         "description": "the branch the to-do is about",
     },
     "pr_url": {"type": "string", "maxLength": 2000},
+    "when": {
+        "type": "string",
+        "maxLength": 16,
+        "description": 'wait, then an agent checks it: "merged" | "live" '
+        "(both need pr_url) | YYYY-MM-DDTHH:MM local time",
+    },
+    "approve": {
+        "type": "string",
+        "maxLength": 300,
+        "description": "the one outward action the check takes, in plain "
+        "words (the person approves it once first)",
+    },
 }
 S_ADD = _obj(
     dict(
@@ -281,10 +310,52 @@ def _item_payload(raw: Any, where: str, session: Optional[str]) -> dict:
     steps = _steps(raw.get("steps"), where)
     if steps:
         out["steps"] = steps
+    wait = _wait(raw, where, pr_url)
+    if wait:
+        out["wait"] = wait
+        approve = " ".join(str(raw.get("approve") or "").split())
+        if approve:
+            out["approval"] = {"what": approve[:300]}
+    elif str(raw.get("approve") or "").strip():
+        raise ToolError(
+            "%s approve= goes with when=: the action runs after what it waits "
+            "for, once the person approves it" % where
+        )
     if session:
         out["session"] = session
     out["source"] = "agent"
     return out
+
+
+def _wait(raw: dict, where: str, pr_url: str) -> Dict[str, Any]:
+    """``when=`` → the item's ``wait`` (``{}`` when not given)."""
+    when = str(raw.get("when") or "").strip()
+    if not when:
+        return {}
+    low = when.lower()
+    if low in ("merged", "merge", "pr_merged"):
+        on = "pr_merged"
+    elif low in ("live", "deployed", "deploy"):
+        on = "live"
+    elif _DUE_RE.fullmatch(when) and "T" in when:
+        return {"on": "time", "at": when}
+    else:
+        raise ToolError(
+            '%s when must be "merged", "live" or "YYYY-MM-DDTHH:MM" (local '
+            "time), got %r" % (where, when)
+        )
+    if not pr_url:
+        raise ToolError(
+            '%s when="%s" waits on a PR: pass pr_url (the PR\'s GitHub URL)'
+            % (where, low)
+        )
+    if not _PR_URL_RE.match(pr_url.strip()):
+        raise ToolError(
+            "%s pr_url must be a GitHub pull request link like "
+            "https://github.com/<owner>/<repo>/pull/<number>, got %r"
+            % (where, pr_url[:200])
+        )
+    return {"on": on, "pr_url": pr_url.strip()}
 
 
 def _steps(raw: Any, where: str) -> List[Dict[str, Any]]:
@@ -369,6 +440,14 @@ def _row(item: dict, full: bool = False) -> Dict[str, Any]:
     if check.get("session") and check.get("state"):
         # An agent check: who has it and where it stands.
         out["check"] = {"session": check["session"], "state": check["state"]}
+    wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
+    if wait.get("on") and wait.get("state"):
+        # Waiting on an event: MindFlock checks it then (no need to chase).
+        out["wait"] = {
+            k: wait[k]
+            for k in ("on", "state", "pr_url", "at", "seen", "error")
+            if wait.get(k)
+        }
     steps = _step_rows(item)
     if steps:
         if full:
@@ -459,6 +538,8 @@ class TodoTools:
                 "steps",
                 "branch",
                 "pr_url",
+                "when",
+                "approve",
             )
             if args.get(k) not in (None, "")
         }

@@ -1839,7 +1839,7 @@ not reach your list.
 
 ### `add_todo`
 
-`{text, details?, kind?, priority?, due?, link?, steps?, branch?, pr_url?, items?}` → `{added: [{id,
+`{text, details?, kind?, priority?, due?, link?, steps?, branch?, pr_url?, when?, approve?, items?}` → `{added: [{id,
 text}], updated: [{id, text}], session?, counts?}`. One item's fields at the
 top level, or `items: [{text, ...}, ...]` (at most 20) for several in one
 call; both together add the top-level one first.
@@ -1848,13 +1848,21 @@ call; both together add the top-level one first.
 |---|---|---|
 | `text` | required (per item) | the one-line action, ≤ 500 chars (whitespace runs fold to one space) |
 | `details` | — | everything needed to do it without re-reading the chat: exact commands, URLs, values, what to expect; ≤ 20000 chars |
-| `kind` | `task` | `manual_test` (a test step), `needs_you` (anything else that blocks on the person) or `task` |
+| `kind` | `task` | `manual_test` (a test step), `needs_you` (only what the person must do themselves: a decision, a login, asking someone) or `task` |
 | `priority` | `normal` | `high`, `normal` or `low` |
 | `due` | — | `YYYY-MM-DDTHH:MM` (or a date), local time: a reminder |
 | `link` | — | a URL to open (`pr_url` when it has none) |
 | `steps` | — | the person's hands-on actions, in order: `[{text, expect?}]`, ≤ 30, ONE action each (a click, a command, a value to type) with `expect` = what they should see. The To-do window draws a checkbox per step ("Your steps"), so put them here, not only in `details` prose |
 | `branch` | — | the branch the to-do is about |
 | `pr_url` | — | the pull request it is about |
+| `when` | — | the item waits, then an agent checks it: `merged` (the PR merged), `live` (merged + Verify's deploy delay) — both need `pr_url`, a GitHub pull request link (`https://github.com/<owner>/<repo>/pull/<number>`; anything else is a ToolError) — or `YYYY-MM-DDTHH:MM` local time. Sent as `wait: {on: "pr_merged"\|"live"\|"time", pr_url?, at?}` |
+| `approve` | — | with `when`: the one outward action the check takes, in plain words ("run ops rejudge on production"). When the event happens no session starts; the person sees "Ready: … Approve to have an agent …" and one click starts the check for exactly that action. Sent as `approval: {what}`. Left out, the server adds one anyway (the to-do's action without its "after …" clause) unless the to-do only checks (confirm, check, verify, look at … or a question) |
+
+Something to verify or run after a merge, a deploy or a time is not the
+person's to chase: `add_todo(when=…, pr_url=…)` and MindFlock starts the
+agent check when it happens (docs/web-ui.md "Waits"), with `approve=` when
+the action changes production. The server instructions say so in one line
+("after merge/deploy: when=").
 
 Sends `POST /api/todo/items` (one item's fields, or `{"items": [...]}` for
 several). Each item is stamped `session` = the caller's own session title
@@ -1875,7 +1883,9 @@ one item in full as `{todo}`, details uncut, with its `source`, `link`,
 `created_at` and `done_at`, and the whole `thread` (the person's questions
 and the answers). A row whose last message is the person's carries it as
 `question`: they are waiting on an `update_todo(answer=…)`. A to-do with
-steps carries `steps_done` (`"2/4"`: how many the person ticked); the full
+steps carries `steps_done` (`"2/4"`: how many the person ticked); one that
+waits on an event carries `wait: {on, state, pr_url?, at?, seen?, error?}`
+(MindFlock checks it then); the full
 item (`id`) has `steps: [{text, expect?, done}]`. `limit` defaults
 to 100 (max 500). Sends
 `GET /api/todo`.

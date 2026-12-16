@@ -43225,12 +43225,16 @@ function num$5(v) {
 function todoTally(blocked, resp) {
 	const r = resp && typeof resp === "object" ? resp : {};
 	const b = Math.max(0, Math.floor(Number(blocked) || 0));
+	const mine = num$5(r.needs_you) ?? 0;
+	const all = num$5(r.open) ?? num$5(r.count) ?? 0;
+	const handled = Math.min(all, num$5(r.waiting) ?? 0);
 	return {
 		needYou: b,
 		blocked: b,
-		mine: num$5(r.needs_you) ?? 0,
+		mine,
 		toCheck: num$5(r.ready) ?? 0,
-		open: num$5(r.open) ?? num$5(r.count) ?? 0
+		open: all - handled,
+		handled
 	};
 }
 function needYouWords(n) {
@@ -43242,6 +43246,7 @@ function todoTallyLine(t) {
 	if (t.toCheck > 0) parts.push(t.toCheck + " to check");
 	if (t.open > 0) parts.push(t.open + (t.open === 1 ? " open to-do" : " open to-dos") + (t.mine > 0 ? ", " + t.mine + " marked for you" : ""));
 	else if (t.mine > 0) parts.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
+	if (t.handled > 0) parts.push(t.handled + " handled for you");
 	return parts.join(" · ");
 }
 var NEEDS_YOU_DOOR = "Needs you";
@@ -147587,6 +147592,7 @@ var MORE_SUBGROUPS = [
 			"todo_due",
 			"todo_answered",
 			"todo_checked",
+			"todo_approval_wanted",
 			"todo_review_ready",
 			"followup_needs_you"
 		]

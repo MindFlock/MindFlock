@@ -26,6 +26,16 @@ session that added it when it is live, else a new session — which does or
 verifies it and reports with the same ``update_todo(answer=…)``; that report
 emits ``todo.checked`` (the "An agent checked a to-do" push) instead.
 
+A to-do can WAIT on an event and check itself (``waits.py``): ``POST
+/api/todo/items/<id>/wait`` ``{on: pr_merged | live | time, pr_url?, at?,
+delay_min?, approval?: {what}}`` (or ``{cancel: true}``) arms it; the
+watcher starts the agent check once it happened, or — when the to-do's one
+action needs an approval — asks the person first: ``…/approve`` (``{now:
+true}`` before it happened) starts the check for exactly that action,
+``…/decline`` leaves the to-do the person's. ``GET /api/todo`` adds a
+computed ``suggest`` (``suggest.py``) to an open item whose words read like
+it waits on a merge or a deploy.
+
 A to-do's ``steps`` (``[{text, expect, done}]``: what the person does by
 hand, in order) are checked off one at a time with ``PATCH`` ``{"step":
 {"index", "text", "done"}}`` — ``text`` is the step as the client saw it, and
@@ -34,7 +44,7 @@ a step that no longer matches (the list was replaced meanwhile) is a 409.
 Every change, whoever made it, emits ``addon.todo.changed`` (``data:
 {"reason", "id", "open", "needs_you"}``); clients refetch on it. Errors are
 ``{"error": "…"}`` with 400 (bad input), 404 (no such item), 409 (a step
-toggle that no longer matches) or 500 (the file could not be read or
+toggle that no longer matches; a wait or approval in the wrong state) or 500 (the file could not be read or
 written).
 """
 
@@ -58,6 +68,8 @@ from . import ask as _ask
 from . import auto, store
 from . import check as _check
 from . import review as _review
+from . import suggest as _suggest
+from . import waits
 
 
 def _emit_answered(item: dict, answer) -> None:
@@ -111,6 +123,45 @@ def _quiet_todos(items) -> None:
         _quiet.overlay_todos(items or [])
     except Exception:  # noqa: BLE001 — a display flag never fails the list
         pass
+
+
+async def _is_person(request: Request) -> bool:
+    """The request looks like the person's own page (the same advisory test
+    as :func:`_agent_refused`)."""
+    try:
+        from backend.web.core import schedules as _sched
+
+        return not await asyncio.to_thread(_sched.precheck_caller, request.scope)
+    except Exception:  # noqa: BLE001 — can't tell = not the person
+        return False
+
+
+async def _agent_refused(request: Request, what: str) -> Optional[JSONResponse]:
+    """403 ``{"error", "reason": "person_only"}`` unless the request looks
+    like the page itself: the same test that keeps a schedule's precheck the
+    person's (``core.schedules.precheck_caller``: no bearer token, not
+    relayed by another device, a browser's same-origin fetch header, and —
+    on Linux — not a process under one of this server's sessions). That
+    stops an agent's MCP tool, the CLI and ordinary scripts; a local
+    process that forges a browser's headers gets past it. The real guard is
+    that a check the watcher starts on its own is told to verify only
+    (``check.UNASKED_RULES``)."""
+    try:
+        from backend.web.core import schedules as _sched
+
+        caller = await asyncio.to_thread(_sched.precheck_caller, request.scope)
+    except Exception:  # noqa: BLE001 — can't tell = not the person's browser
+        caller = "a caller MindFlock couldn't identify"
+    if not caller:
+        return None
+    return JSONResponse(
+        {
+            "error": "Only you can %s this, from the MindFlock window: %s can't."
+            % (what, caller),
+            "reason": "person_only",
+        },
+        status_code=403,
+    )
 
 
 def _error(status: int, message: str) -> JSONResponse:
@@ -200,6 +251,13 @@ class TodoAddon(Addon):
             pass
         self.auto.start(ctx.subscribe)
         self.review.start(ctx.subscribe)
+        # The waits watcher. Off under pytest (tests drive waits.tick with a
+        # fixed clock and a fake PR read) and with MINDFLOCK_TODO_WAITS=0
+        # (the UI preview: its sample PRs are invented).
+        from backend.web.core import restart as _restart
+
+        if not _restart._under_pytest() and waits.enabled():
+            ctx.register_task(waits.run_loop())
 
     async def on_shutdown(self, ctx: AppContext) -> None:
         self.auto.stop()
@@ -219,6 +277,11 @@ class TodoAddon(Addon):
             # A check running in a quiet session (core.quiet_sessions: no
             # pane, no rail row) says so: ``check.quiet: true``, read live.
             await asyncio.to_thread(_quiet_todos, snap.get("todos"))
+            # ``suggest``: a computed "wait for it" hint (suggest.py).
+            _suggest.overlay(snap.get("todos"))
+            # ``approval.token``: what /approve must send back as ``seen``.
+            for todo in snap.get("todos") or []:
+                store.with_token(todo)
             return JSONResponse(snap)
 
         @router.post("/items")
@@ -235,7 +298,10 @@ class TodoAddon(Addon):
                 entries = [store.clean_new(r) for r in raw]
             except ValueError as err:
                 return _error(400, str(err))
-            out, err = await _run(store.add_items, entries)
+            try:
+                out, err = await _run(store.add_items, entries)
+            except ValueError as bad:  # a PR wait with no PR to read
+                return _error(400, str(bad))
             if err is not None:
                 return err
             added, updated = out
@@ -254,13 +320,15 @@ class TodoAddon(Addon):
                 item, err = await _run(store.patch_item, todo_id, changes, answer)
             except store.StepConflict as conflict:
                 return _error(409, str(conflict))
+            except ValueError as bad:  # a PR wait with no PR to read
+                return _error(400, str(bad))
             if err is not None:
                 return err
             if item is None:
                 return _error(404, "no such to-do")
             if answer is not None:
                 _emit_answered(item, answer)
-            return JSONResponse({"todo": item})
+            return JSONResponse({"todo": store.with_token(item)})
 
         @router.post("/items/{todo_id}/ask")
         async def ask_item(todo_id: str, request: Request) -> JSONResponse:
@@ -286,7 +354,11 @@ class TodoAddon(Addon):
             body = await _body(request)
             folder = body.get("folder") if isinstance(body, dict) else None
             try:
-                out = await _check.check_one(todo_id, folder)
+                # Not the person's page: a to-do with a wait gets the
+                # verify-only rules, never "the person's click".
+                out = await _check.check_one(
+                    todo_id, folder, person=await _is_person(request)
+                )
             except ValueError as err:
                 return _error(400, str(err))
             except _ask.AskError as err:
@@ -303,7 +375,11 @@ class TodoAddon(Addon):
             if not isinstance(body, dict):
                 return _error(400, 'send {"ids": [...], "folder"?: "..."}')
             try:
-                out = await _check.check(body.get("ids"), body.get("folder"))
+                out = await _check.check(
+                    body.get("ids"),
+                    body.get("folder"),
+                    person=await _is_person(request),
+                )
             except ValueError as err:
                 return _error(400, str(err))
             except store.StoreError as err:
@@ -311,6 +387,125 @@ class TodoAddon(Addon):
             except OSError as err:
                 return _error(500, "couldn't save the check: %s" % err)
             return JSONResponse(out)
+
+        @router.post("/items/{todo_id}/wait")
+        async def wait_item(todo_id: str, request: Request) -> JSONResponse:
+            body = await _body(request)
+            if not isinstance(body, dict):
+                return _error(
+                    400,
+                    'send {"on": "pr_merged" | "live" | "time", "pr_url"?, '
+                    '"at"?, "delay_min"?, "approval"?: {"what"}} or {"cancel": true}',
+                )
+            try:
+                if body.get("cancel") is True:
+                    item, err = await _run(store.cancel_wait, todo_id)
+                else:
+                    spec = store.clean_wait(
+                        {k: body.get(k) for k in ("on", "pr_url", "at", "delay_min")}
+                    )
+                    if spec == "":
+                        raise ValueError("wait.on must be pr_merged, live or time")
+                    approval = None
+                    if "approval" in body and body["approval"] is not None:
+                        approval = store.clean_approval(body["approval"])
+                    if approval == "" and not await _is_person(request):
+                        # Only the person takes an approval off (and only
+                        # when the to-do only looks: store._gate).
+                        approval = None
+                    item, err = await _run(store.set_wait, todo_id, spec, approval)
+            except store.WaitConflict as conflict:
+                return _error(409, str(conflict))
+            except ValueError as bad:
+                return _error(400, str(bad))
+            if err is not None:
+                return err
+            if item is None:
+                return _error(404, "no such to-do")
+            return JSONResponse({"todo": store.with_token(item)})
+
+        @router.post("/items/{todo_id}/approve")
+        async def approve_item(todo_id: str, request: Request) -> JSONResponse:
+            refused = await _agent_refused(request, "approve")
+            if refused is not None:
+                return refused
+            body = await _body(request)
+            body = body if isinstance(body, dict) else {}
+            early = body.get("now") is True
+            try:
+                item, err = await _run(
+                    store.approve_check,
+                    todo_id,
+                    body.get("what"),
+                    body.get("seen"),
+                    early,
+                )
+            except store.ApprovalChanged as changed:
+                return JSONResponse(
+                    {
+                        "error": str(changed),
+                        "code": "changed",
+                        "what": changed.what,
+                        "token": changed.token,
+                    },
+                    status_code=409,
+                )
+            except store.WaitConflict as conflict:
+                return _error(409, str(conflict))
+            if err is not None:
+                return err
+            if item is None:
+                return _error(404, "no such to-do")
+            row = await waits.start_approved(item, early)
+            after = store.with_token(
+                next(
+                    (
+                        i
+                        for i in await asyncio.to_thread(store.list_items)
+                        if i["id"] == todo_id
+                    ),
+                    item,
+                )
+            )
+            if not row.get("ok"):
+                # Nothing approved, the wait untouched: approve it again.
+                # (needs_approval here: it changed between the check and the
+                # claim.)
+                status = 409 if row.get("code") in ("busy", "needs_approval") else 502
+                return JSONResponse(
+                    {
+                        "error": "Couldn't start the check: %s" % row.get("error", ""),
+                        "code": row.get("code", "start_failed"),
+                        "todo": after,
+                    },
+                    status_code=status,
+                )
+            return JSONResponse(
+                {
+                    "todo": after,
+                    "session": row.get("session", ""),
+                    "how": row.get("how", ""),
+                    "detail": row.get("detail", ""),
+                    # False: the check started, but the to-do changed while
+                    # it did, so nothing was approved (a thread line says so).
+                    "approved": bool(row.get("approved")),
+                }
+            )
+
+        @router.post("/items/{todo_id}/decline")
+        async def decline_item(todo_id: str, request: Request) -> JSONResponse:
+            refused = await _agent_refused(request, "decline")
+            if refused is not None:
+                return refused
+            try:
+                item, err = await _run(store.decline, todo_id)
+            except store.WaitConflict as conflict:
+                return _error(409, str(conflict))
+            if err is not None:
+                return err
+            if item is None:
+                return _error(404, "no such to-do")
+            return JSONResponse({"todo": store.with_token(item)})
 
         @router.delete("/items/{todo_id}")
         async def delete_item(todo_id: str) -> JSONResponse:

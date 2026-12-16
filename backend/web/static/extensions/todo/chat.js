@@ -6,6 +6,8 @@
  * first). This module reads that state for the window (view.js draws it);
  * nothing here touches the DOM, so vitest covers it. */
 
+import { approvalBlocksCheck, checkBusy } from "./waits.js";
+
 /** The item's messages, cleaned: unknown roles and empty texts dropped. */
 export function threadOf(t) {
   const raw = t && Array.isArray(t.thread) ? t.thread : [];
@@ -88,6 +90,7 @@ export function pruneSeen(seen, ids) {
  * (state: working | done | needs_you | stopped); the agent's report is an
  * agent message on the thread with kind "check". */
 
+
 const CHECK_STATES = ["working", "done", "needs_you", "stopped"];
 
 /** The item's agent check, or null. */
@@ -97,15 +100,21 @@ export function checkOf(t) {
   return c;
 }
 
-/** Is an agent on it right now? */
-export function checking(t) {
+/** Is an agent on it right now? (running, or `starting`: the server has
+ * claimed the item for a check whose session is not up yet — for at most
+ * waits.STARTING_STALE_S; an older claim never started). `nowS`: epoch
+ * seconds (the clock's when left out). */
+export function checking(t, nowS) {
   const c = checkOf(t);
-  return !!c && c.state === "working";
+  if (c && c.state === "working") return true;
+  return checkBusy(t, nowS);
 }
 
-/** Can the person hand it to an agent? (open, and no agent on it) */
-export function canCheck(t) {
-  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t);
+/** Can the person hand it to an agent? (open, no agent on it, and no
+ * approval short of approved — asked or declined: only Approve starts an
+ * agent on that one, as the server's store.approval_unanswered.) */
+export function canCheck(t, nowS) {
+  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t, nowS) && !approvalBlocksCheck(t);
 }
 
 /** The row's chip for its check: {label, state, title}, or null. */
@@ -134,11 +143,13 @@ export function checkWords(t, known) {
 /** A bulk check's results ({id, ok, code?, error?, session?}) → what to
  * tell the person: {started: n, needFolder: [ids], errors: [lines]}. */
 export function checkOutcome(results) {
-  const out = { started: 0, needFolder: [], errors: [] };
+  const out = { started: 0, needFolder: [], needsApproval: [], errors: [] };
   for (const r of Array.isArray(results) ? results : []) {
     if (!r || typeof r !== "object") continue;
     if (r.ok) out.started++;
     else if (r.code === "need_folder") out.needFolder.push(String(r.id));
+    // Waits for the person's approval: said on its card, not as an error.
+    else if (r.code === "needs_approval") out.needsApproval.push(String(r.id));
     else if (r.error) out.errors.push(String(r.error));
   }
   return out;

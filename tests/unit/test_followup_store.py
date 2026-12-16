@@ -86,7 +86,10 @@ def test_create_defaults_and_file_shape(files):
         S.clean_new({"title": " T ", "question": "Q", "repo_path": "/r"}, NOW), NOW
     )
     assert row["title"] == "T" and row["mode"] == "agent"
-    assert row["prefer_origin"] is True and row["auto_close"] is False
+    # auto_close defaults ON for an agent / command check (a worked verdict
+    # closes it; the person still sees it under closed), OFF for "Just remind
+    # me" (mode you), which never reports worked.
+    assert row["prefer_origin"] is True and row["auto_close"] is True
     assert row["timeout_min"] == 180 and row["priority"] == "normal"
     assert row["status"] == "watching" and row["created_by"] == "you"
     assert len(row["id"]) == 8 and int(row["id"], 16) >= 0
@@ -187,8 +190,24 @@ def test_set_checking_emits(files, events):
     ) in events
 
 
-def test_worked_is_needs_you(files, events):
+def test_worked_closes_by_default_with_the_evidence(files, events):
+    for mode, extra in (("agent", {}), ("command", {"command": "true"})):
+        a = new(mode=mode, **extra)
+        row = report(a["id"], "worked", NOW + H, summary="p95 -30%")
+        assert row["status"] == "closed" and row["outcome"] == "worked", mode
+        assert row["outcome_note"] == "p95 -30%"
+        assert row["checks"][-1]["verdict"] == "worked"
+    assert new(mode="you")["auto_close"] is False
+
+
+def test_didnt_work_still_needs_you_by_default(files, events):
     a = new()
+    row = report(a["id"], "didnt_work", NOW + H)
+    assert row["status"] == "needs_you" and row["needs_you_reason"] == "it didn't work"
+
+
+def test_worked_is_needs_you_with_auto_close_off(files, events):
+    a = new(auto_close=False)
     claim(NOW + 2 * H)
     S.set_checking(a["id"], "new", "check-x", NOW + 2 * H)
     row = report(a["id"], "worked", NOW + 3 * H, evidence="4xx 0.7%")
@@ -216,6 +235,26 @@ def test_worked_with_auto_close_closes(files, events):
     assert row["outcome_note"] == "s-worked" and row["closed_at"] == NOW
     assert not [e for e, _ in events if e == "followup.needs_you"]
     assert files.open_todos() == []
+
+
+def test_auto_close_on_worked_says_so_without_a_push(files, events):
+    a = new(auto_close=True)
+    report(a["id"], "worked", NOW + H, summary="p95 -30%, errors flat")
+    closed = [d for e, d in events if e == "followup.closed_worked"]
+    assert closed == [
+        {
+            "id": a["id"],
+            "title": a["title"],
+            "summary": "p95 -30%, errors flat",
+            "detail": "Worked, so it closed: %s" % a["title"],
+        }
+    ]
+    assert not [e for e, _ in events if e == "followup.needs_you"]
+    # Closed by the person (or a verdict that leaves it open): no such event.
+    b = new(auto_close=False)
+    report(b["id"], "worked", NOW + H)
+    S.close(b["id"], "worked", "", NOW + 2 * H)
+    assert len([e for e, _ in events if e == "followup.closed_worked"]) == 1
 
 
 def test_didnt_work_is_needs_you(files):
@@ -398,7 +437,7 @@ def test_delete(files, events):
 # To-do bridge
 # --------------------------------------------------------------------------- #
 def test_needs_you_opens_one_todo_and_leaving_closes_it(files):
-    a = new(session="api-worker")
+    a = new(session="api-worker", auto_close=False)
     claim(NOW + 2 * H)
     S.set_checking(a["id"], "new", "check-halve", NOW + 2 * H)
     report(a["id"], "didnt_work", NOW + 3 * H, summary="4xx doubled")
@@ -437,7 +476,7 @@ def test_every_way_out_of_needs_you_closes_the_todo(files, leave):
 
 
 def test_reopened_then_needs_you_again_opens_a_fresh_todo(files):
-    a = new()
+    a = new(auto_close=False)
     report(a["id"], "worked", NOW)
     S.close(a["id"], "worked", "", NOW)
     S.reopen(a["id"], [NOW + H], NOW)
@@ -446,7 +485,7 @@ def test_reopened_then_needs_you_again_opens_a_fresh_todo(files):
 
 
 def test_ticking_the_todo_does_not_close_the_followup(files):
-    a = new()
+    a = new(auto_close=False)
     report(a["id"], "worked", NOW)
     [item] = files.open_todos()
     T.patch_item(item["id"], {"done": True})

@@ -217,7 +217,13 @@ def norm(raw: dict) -> dict:
     out["created_by"] = (
         out.get("created_by") if out.get("created_by") in CREATORS else "you"
     )
-    out["auto_close"] = out.get("auto_close") is True
+    # A ``worked`` verdict closes an agent / command check by default (the
+    # person still sees it under closed, with the evidence); "Just remind
+    # me" (mode you) never gets one. An explicit true / false is kept.
+    if isinstance(out.get("auto_close"), bool):
+        out["auto_close"] = out["auto_close"]
+    else:
+        out["auto_close"] = out["mode"] in ("agent", "command")
     out["timeout_min"] = int(_num(out.get("timeout_min")) or DEFAULT_TIMEOUT_MIN)
     for key in ("links", "tags"):
         val = out.get(key)
@@ -705,6 +711,32 @@ def _transition_effects(tx: _Tx, before: str, row: dict) -> None:
     elif before == "needs_you":
         key = todo_key(row["id"])
         tx.effects.append(lambda: _todo_close(key))
+    if after == "closed" and before != "closed" and closed_by_check(row):
+        # A check said it worked and closed it on its own (auto_close): say
+        # so, or the person never learns it happened. No push.
+        last = row["checks"][-1]
+        data = {
+            "id": row["id"],
+            "title": row["title"],
+            "summary": str(last.get("summary") or ""),
+            "detail": "Worked, so it closed: %s" % row["title"],
+        }
+        session = str(last.get("session") or "")
+        tx.effects.append(
+            lambda: _emit("followup.closed_worked", data, session=session)
+        )
+
+
+def closed_by_check(row: dict) -> bool:
+    """``row`` was closed by its own check's ``worked`` verdict (auto_close),
+    not by the person."""
+    last = row["checks"][-1] if row.get("checks") else {}
+    return (
+        row.get("status") == "closed"
+        and row.get("outcome") == "worked"
+        and last.get("verdict") == "worked"
+        and last.get("at") == row.get("closed_at")
+    )
 
 
 def _todo_upsert(entry: dict) -> None:

@@ -2418,6 +2418,38 @@ min-height: var(--ctl-h-lg); }
   font-size: 15px;
 }
 .fl-todo-err { margin-top: 4px; font-size: 13px; color: var(--tone-broken); }
+/* To-dos that check themselves (mobile-todo.js): an approval card first,
+   a reason under an item whose wait went wrong, and "Handled for you" —
+   smaller and quieter than the list above it. */
+.fl-todo-wline { margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.fl-todo-wline.is-trouble { color: var(--text); }
+.fl-todo-wline.is-trouble::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--tone-attention); }
+.fl-todo-wline.fl-todo-ask { color: var(--text); }
+/* The action an approval is for, quoted on its own line (never spliced into a sentence). */
+.fl-todo-wline.fl-todo-what { color: var(--text); font-weight: 600; padding-left: 10px; border-left: 2px solid var(--border); }
+.fl-todo-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#app .fl-todo-btn {
+  min-height: 40px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
+}
+#app .fl-todo-btn.is-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#app .fl-todo-btn.is-quiet { border-color: transparent; color: var(--muted); }
+#app .fl-todo-btn.is-link { min-height: 32px; margin-top: 2px; padding: 0; border: 0; color: var(--accent); font-size: 13px; }
+#app .fl-todo-btn[disabled] { opacity: 0.55; }
+.fl-todo.fl-todo-approval { border-color: var(--tone-attention); }
+.fl-todo-none { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.fl-todo-hgroup { margin-top: 12px; }
+.fl-todo-hhead { display: block; margin: 0 0 6px; padding: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+#app .fl-todo-hhead.fl-todo-fold { width: 100%; min-height: 36px; border: 0; background: none; text-align: left; font: inherit; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.fl-todo-hn { font-weight: 500; }
+.fl-todo-hsub { font-weight: 400; }
+.fl-todo.fl-todo-handled { gap: 10px; padding: 8px 12px; background: transparent; border-style: dashed; }
+.fl-todo-handled .fl-todo-text { font-size: 14px; color: var(--muted); }
+.fl-todo-handled .fl-todo-wline { font-size: 12px; }
+.fl-todo-hmark { flex: 0 0 auto; width: 18px; margin-top: 1px; text-align: center; font-size: 13px; color: var(--muted); }
+.fl-todo-handled.is-checked .fl-todo-hmark { color: var(--tone-working); }
+.fl-todo-handled.is-checking .fl-todo-hmark { color: var(--tone-attention); font-size: 10px; margin-top: 4px; }
+.fl-todo-report { white-space: pre-wrap; color: var(--text); }
 
 /* --- landscape phones: one header row ------------------------------------ */
 @media (orientation: landscape) and (max-height: 520px) {
