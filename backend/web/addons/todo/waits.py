@@ -20,10 +20,14 @@ Met = ``store.wait_met`` flips the wait to ``met`` on disk FIRST, under the
 store lock, so no later tick, restart or second server on the same file acts
 on it twice. Then exactly one of:
 
-* no ``approval`` on the item: the agent check starts (``check.check``, as
-  if the person clicked "Have an agent check"), told what was seen. A start
-  that fails is written on the item (``check.state`` ``stopped`` + a line)
-  and the item is the person's; no retry.
+* no ``approval`` on the item (its action only looks: ``store._gate`` asks
+  for one otherwise, here too): the agent check starts (``check.check``)
+  with its own head — "MindFlock started this check by itself because
+  <seen>. Nobody asked you to act." — and the verify-only
+  ``check.UNASKED_RULES``, never the person's-click rule. A start that
+  fails is written on the item (``check.state`` ``stopped`` + a line) and
+  the item is the person's; no retry. An approved one gets
+  ``check.approved_rules``: that one action, nothing else.
 * an ``approval`` not yet given: NO session starts. The item becomes
   needs-you with "Ready: <seen>. Approve to have an agent <what>." and
   ``todo.approval_wanted`` is emitted. ``POST …/approve`` starts the check
@@ -37,7 +41,10 @@ Every tick also times out agent checks that never reported
 never started late (that could double a start that did begin): it gets
 ``check.state`` ``stopped`` with "the check didn't start (the server
 restarted)", a thread line, ``kind: needs_you`` and ``todo.checked``, once.
-So a met wait always ends in a started check or a visible reason.
+So a met wait always ends in a started check or a visible reason. A
+``starting`` claim older than 5 minutes is marked the same way, with its
+own reason ("… nothing reported back within 5 minutes"); if that start
+does come back later, its session is adopted (``store.start_check``).
 
 The GitHub read, the check start and the clock are module attributes the
 tests replace (:data:`fetch_pr`, :data:`start_check`, :data:`clock`): no
@@ -307,8 +314,14 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
             item,
             {
                 "state": "stopped",
-                "detail": "The check of “%s” didn't start (the server "
-                "restarted): it needs you." % item.get("text", ""),
+                "detail": "The check of “%s” didn't start (%s): it needs you."
+                % (
+                    item.get("text", ""),
+                    str((item.get("check") or {}).get("error") or "")
+                    .replace("the check didn't start (", "")
+                    .rstrip(")")
+                    or "it never began",
+                ),
             },
         )
     items = [i for i in await asyncio.to_thread(store.list_items) if store.waiting(i)]
@@ -371,7 +384,12 @@ async def _settle(
         if approval.get("approved_at")
         else _check.UNASKED_RULES
     )
-    row = await _start(after, _check.seen_text(seen), OPENER, rules)
+    extra = (
+        _check.seen_text(seen)
+        if approval.get("approved_at")
+        else _check.unasked_reason(seen)  # the head of an unasked check
+    )
+    row = await _start(after, extra, OPENER, rules)
     if row.get("ok"):
         out["started"].append(tid)
 

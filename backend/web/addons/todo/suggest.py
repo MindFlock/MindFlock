@@ -28,7 +28,7 @@ model call; ``tests/unit/test_todo_suggest.py`` pins the examples.
 from __future__ import annotations
 
 import re
-from typing import Optional
+from typing import Dict, List, Optional
 
 #: The trigger word and the clause it opens (up to the next , ; : . or ")").
 _TRIGGER = re.compile(r"\b(after|once|when)\b([^,;:.()]*)", re.I)
@@ -152,23 +152,211 @@ def action(text: str) -> str:
     return text.strip()
 
 
+# --------------------------------------------------------------------------- #
+# The allowlist: does the action only look?
+# --------------------------------------------------------------------------- #
+#: Outward verbs (base forms). Every form counts: deletes, deleted,
+#: deleting, re-deploying … (:func:`_outward_form`).
+_OUTWARD_BASES = (
+    "deploy publish delete remove drop purge wipe truncate forget send email "
+    "e-mail slack message post notify tell announce push merge release ship "
+    "roll rollback revert restart reboot stop kill apply migrate kick trigger "
+    "backfill reindex rebuild rotate revoke reset tag cut terraform kubectl helm "
+    "scale turn enable disable flip toggle upgrade downgrade install uninstall "
+    "update change create file close archive pay charge refund invite grant "
+    "judge rejudge approve cancel launch rename edit write commit fire execute "
+    "run ask decide talk discuss call meet ping remind"
+).split()
+#: Irregular forms.
+_IRREGULAR = {
+    "sent": "send",
+    "ran": "run",
+    "told": "tell",
+    "wrote": "write",
+    "written": "write",
+    "cutting": "cut",
+    "running": "run",
+    "shipping": "ship",
+    "shipped": "ship",
+    "dropping": "drop",
+    "dropped": "drop",
+    "tagging": "tag",
+    "tagged": "tag",
+    "flipping": "flip",
+    "flipped": "flip",
+    "forgetting": "forget",
+    "forgot": "forget",
+    "forgotten": "forget",
+    "setting": "set",
+    "met": "meet",
+    "cancelling": "cancel",
+    "cancelled": "cancel",
+    "committing": "commit",
+    "committed": "commit",
+    "paid": "pay",
+}
+#: Verbs whose object decides: running tests is looking, running a
+#: script is not.
+_RUNS = {"run", "execute"}
+_TEST_OBJECT = re.compile(
+    r"\b(tests?|suites?|specs?|lint\w*|linters?|benchmarks?|smoke\w*|checks?|"
+    r"queries|query|ci|playwright|pytest|vitest|jest)\b",
+    re.I,
+)
+#: A checking action at the head of a clause (never "check with / in /
+#: out" — talking to someone, git — nor "confirm with").
+_CHECK_HEAD = re.compile(
+    r"^(?:confirm(?!\s+with\b)|check(?!\s+(?:with|in|out)\b)|verify|validate|test|"
+    r"smoke-test|double-check|watch|monitor|review|inspect|compare|measure|count|read|"
+    r"grep|query|report|ensure|make\s+sure|see\s+(?:whether|if|that|how)|"
+    r"look\s+(?:at|whether|if|for|into)|follow\s+up\s+on\s+(?:whether|if))"
+    r"(?![-\w])",
+    re.I,
+)
+#: "make sure / ensure / see that <state>": a check only when no state
+#: change follows ("is deleted", "is on for everyone", "gets purged").
+_STATE_HEAD = re.compile(r"^(?:make\s+sure|ensure|see\s+that)\b", re.I)
+_STATE_CHANGE = re.compile(
+    r"\b(?:is|are|was|were|be|been|gets?|got|stays?)\s+(?:now\s+)?(?:on|off|live|"
+    r"enabled|disabled|turned\s+\w+)\b",
+    re.I,
+)
+#: A question as the action ("do the producers fire on schedule").
+_ASK = re.compile(r"^(?:do|does|did|is|are|was|were|has|have|had)\b", re.I)
+#: Words after which a verb is the action itself: "by rolling back", "to
+#: email", "you delete", "we send".
+_SLOT = {"by", "to", "you", "we", "please", "then", "and", "so", "i"}
+#: Before an -ing a progressive state, not an act ("the job is running").
+_STATE_ING = {
+    "is",
+    "are",
+    "was",
+    "were",
+    "still",
+    "keeps",
+    "stopped",
+    "started",
+    "be",
+    "been",
+}
+#: Labels before the action ("Post-merge: …").
+_POST_LABEL = re.compile(
+    r"^(?:post|pre)-(?:merge|deploy|release|launch|ship)\b\s*:?\s*", re.I
+)
+#: Clause breaks (a "." only when it ends a sentence; " - " is a dash).
+_BREAKS = re.compile(
+    r"\s*(?:[;:,!?()\[\]]+|\.(?=\s|$)|\s[-–—]\s|\band\b|\bthen\b|\bor\b|\bbut\b)\s*",
+    re.I,
+)
+#: Before a clause's verb: fillers and polite askings ("can you …").
+_LEAD = re.compile(
+    r"^(?:(?:please|we\s+should|we\s+need\s+to|we\s+must|let'?s|let\s+us|you\s+should|"
+    r"can\s+you|could\s+you|will\s+you|would\s+you|also|then|and|so|now|just|"
+    r"great|ok(?:ay)?|good|if\s+so|if\s+not|otherwise|if\s+(?:it\s+is\s+)?fine|"
+    r"if\s+needed)\b[\s,]*)+",
+    re.I,
+)
+
+
+def _forms() -> Dict[str, str]:
+    out: Dict[str, str] = dict(_IRREGULAR)
+    for base in _OUTWARD_BASES:
+        stem = base[:-1] if base.endswith("e") else base
+        for form in (
+            base,
+            base + "s",
+            base + "es",
+            stem + "ed",
+            base + "d",
+            stem + "ing",
+            base + "ing",
+        ):
+            out.setdefault(form, base)
+    return out
+
+
+_FORMS = _forms()
+
+
+def _outward_form(word: str) -> str:
+    """``word``'s outward base verb ("re-deploying" → "deploy"), or ""."""
+    w = word.lower().strip("'\"`.,;:!?()[]")
+    w = re.sub(r"^(?:re|pre)-?(?=[a-z]{3})", "", w) if w not in _FORMS else w
+    if w in _FORMS:
+        return _FORMS[w]
+    if "-" in w:  # "test-fire": any outward part
+        for part in w.split("-"):
+            if part in _FORMS and part not in ("test", "smoke", "double"):
+                return _FORMS[part]
+    return ""
+
+
+def _runs_tests(words: List[str], i: int) -> bool:
+    return bool(_TEST_OBJECT.search(" ".join(words[i + 1 : i + 6])))
+
+
+def _clause_outward(clause: str, is_head_checking: bool) -> bool:
+    """``clause`` has an outward act in it, anywhere: as its own verb, after
+    "by / to / you / we", as an -ing form, after "if …", or — after "make
+    sure / ensure / see that" — as a state change."""
+    words = clause.split()
+    if not words:
+        return False
+    conditional = words[0].lower() == "if"
+    for i, word in enumerate(words):
+        base = _outward_form(word)
+        if not base:
+            continue
+        if base in _RUNS and _runs_tests(words, i):
+            continue  # running tests is looking
+        lower = word.lower().strip("'\"`.,;:!?()")
+        prev = words[i - 1].lower() if i else ""
+        if i == 0 and not is_head_checking:
+            return True  # its own verb
+        if prev in _SLOT:
+            return True  # "by rolling back", "to email", "you delete"
+        if conditional and base not in _RUNS and not lower.endswith(("ed", "en")):
+            return True  # "if errors spike roll it back"
+        if lower.endswith("ing") and prev not in _STATE_ING and base not in ("fire",):
+            return True  # "deleting duplicates", "tagging v2.0"
+    if _STATE_HEAD.match(clause):
+        for word in words[1:]:
+            low = word.lower().strip("'\"`.,;:!?()")
+            if low.endswith(("ed", "en")) and _outward_form(word):
+                return True  # "is deleted", "gets purged", "is scaled"
+        if _STATE_CHANGE.search(clause):
+            return True  # "is on for everyone"
+    return False
+
+
 def is_checking(text: str) -> bool:
-    """``text``'s action only looks (see the module docstring): it needs no
-    approval."""
-    act = action(text)
+    """``text``'s action only looks: some clause of it is a checking action
+    (confirm, check, verify, look at, make sure … or a question) and no
+    clause anywhere does something outward (see :func:`_clause_outward`).
+    Ambiguous means ask: anything else needs the person's approval."""
+    act = _POST_LABEL.sub("", action(text))
     if not act:
         return False
-    clauses = [c for c in _CLAUSES.split(act) if c and c.strip()]
-    first = clauses[0] if clauses else act
-    if not (_CHECKING.match(first) or _QUESTION.match(first)):
-        return False
-    for clause in clauses[1:]:
-        clause = _strip_filler(
-            re.sub(r"^(?:if\s+so|if\s+not|otherwise)\b\s*", "", clause, flags=re.I)
+    looks = False
+    for clause in _BREAKS.split(act):
+        clause = _LEAD.sub("", (clause or "").strip()).strip()
+        clause = re.sub(r"^(?:\d+[.)]|[-*•])\s*", "", clause)
+        if not clause:
+            continue
+        head_checks = bool(_CHECK_HEAD.match(clause))
+        if head_checks and re.match(r"^(?:run|re-?run|execute)\b", clause, re.I):
+            head_checks = _runs_tests(clause.split(), 0)
+        if re.match(r"^(?:run|re-?run)\b", clause, re.I) and _runs_tests(
+            clause.split(), 0
+        ):
+            head_checks = True  # "re-run the flaky test 20 times"
+        asks = bool(_ASK.match(clause)) and not re.match(
+            r"^\w+\s+(?:you|we|i)\b", clause, re.I
         )
-        if _OUTWARD.match(clause):
+        if _clause_outward(clause, head_checks or asks):
             return False
-    return True
+        looks = looks or head_checks or asks
+    return looks
 
 
 def approval_what(text: str) -> str:

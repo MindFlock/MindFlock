@@ -5739,16 +5739,23 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     badge's `waiting` counts it instead);
   - unless the to-do's action only looks — confirm, check, verify, see
     whether, look at, make sure, test, watch, review, compare, measure,
-    count, read, or a question like "do the jobs fire on schedule", with no
-    outward step after it ("confirm X; publish it if …" is not just a look)
-    — it carries an **approval**: when the event happens no agent starts; the to-do becomes
+    count, read, grep, query, run the tests, report, or a question like "do
+    the jobs fire on schedule" — and nothing in it anywhere does something
+    outward ("confirm X; publish it if …", "test the rollback by rolling
+    back production", "count the rows, deleting duplicates", "make sure the
+    old bucket is deleted": ambiguous means ask), it carries an
+    **approval**: when the event happens no agent starts; the to-do becomes
     yours with "Ready: <what was seen>. Approve to have an agent <the
     action>." **Approve** starts the check for exactly that action and
     nothing beyond it; **Decline** leaves the to-do yours (its wait is
     cancelled). The server adds the approval itself whenever such a to-do is
-    armed without one (its action, the "after/once/when …" clause taken
-    out, is what you are asked about): whether you are asked is not the
-    filing agent's choice. **Have an agent check** on a to-do whose
+    armed without one, whenever the words of a to-do with a wait change
+    into such an action (an edit; a line says so), and before any check of
+    it is claimed (its action, the "after/once/when …" clause taken out, is
+    what you are asked about): whether you are asked is not the filing
+    agent's choice. Only you take an approval off (**Wait for it** without
+    one, from the page), and only while the to-do only looks; the same from
+    an agent keeps it. **Have an agent check** on a to-do whose
     approval you have not given is refused (409 `needs_approval`, in a
     batch that to-do is skipped): **Approve** is the one way to an agent
     for it. Approve and Decline are taken only from calls that come from
@@ -5757,17 +5764,21 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     `403 person_only`, which stops an agent's MCP tool, the CLI and
     ordinary scripts. It does not stop a determined local process that
     forges a browser's headers; the real protection is that a check the
-    server starts on its own is told to verify only. What you approve
+    server starts on its own is told to verify only — and so is a **Have an
+    agent check** of a to-do with a wait that does not come from the page
+    (as advisory as the same test). What you approve
     is what you read: the click sends the action and a short hash of the
     to-do, and a change since (its text, details, steps or the action) is
     said on its thread and makes the click a 409 "this changed since you
     looked"; one that changes while the approved check is starting is not
-    approved (a line says so). A wait and its approval are set only by
-    **Wait for it** (`POST …/wait`), never by an edit, and not while an
-    agent check of the to-do is starting or working;
-  - a check the server starts with no approval is told nobody asked for it
-    now: verify and report only, nothing outside the checkout, and name the
-    one action that would need your approval;
+    approved (a line says so). A wait is set or re-armed only by **Wait
+    for it** (`POST …/wait`) — never by an edit, never by an agent adding
+    the same to-do again, and not while an agent check of the to-do is
+    starting or working;
+  - a check the server starts with no approval opens "MindFlock started
+    this check by itself because <what it saw>. Nobody asked you to act."
+    and is told to verify and report only, nothing outside the checkout,
+    and to name the one action that would need your approval;
   - a PR closed without merging leaves the wait waiting and the to-do yours,
     with that reason, once, and that PR is not read again; a PR the server
     can't read for 30 minutes (a 404, a private repo, no token) makes the
@@ -5779,7 +5790,12 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     to-do first, and gives the claim back whatever goes wrong), and two
     servers sharing the Assistant folder flip a wait once
     (`todos.json.lock`). A claim nothing finished in 5 minutes is a failed
-    start: the to-do is yours again, with "the check didn't start", once;
+    start: the to-do is yours again, with "the check didn't start", once.
+    If that start does come back (a suspended laptop, a slow create), its
+    session is adopted — the check is running again, "It started late: …"
+    on its thread, an approval stamped as usual — and a session no to-do
+    can take (it was ticked done, or a newer start won) is closed, so
+    nothing runs that no to-do owns;
   - a met wait always ends in a started check or a visible reason: when the
     server went down between seeing the event and starting the check, the
     to-do (met more than 5 minutes ago, no check, no approval still asked)

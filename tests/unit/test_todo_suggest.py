@@ -237,3 +237,106 @@ def test_suggest_uses_the_same_test():
         hint = suggest({"text": text})
         assert hint["approval"] is True, text
     assert suggest({"text": CHECKING[0]})["approval"] is False
+
+
+# Third review: the reviewer's 24 verify and 30 outward sentences. The whole
+# action is read (-ing forms, "by / to / you / we", "if …", " - ", parens,
+# state changes after "make sure / ensure / see that"). Two of the 24 are
+# gated on purpose: restarting a worker and updating a ticket ARE outward.
+VERIFY_24 = [
+    (
+        "After the deploy, confirm the nightly export finishes in under ten minutes",
+        False,
+    ),
+    ("Once it merges, do the maintenance producers fire on schedule?", False),
+    ("After it ships, watch the error rate for an hour", False),
+    ("verify the migration ran", False),
+    ("After PR #3931 merges, confirm the cron fires at 02:00 UTC", False),
+    ("Once it is live, check that the /health endpoint returns 200", False),
+    ("After it merges, make sure the dashboard still loads for a guest user", False),
+    (
+        "When it is deployed, look at the Sentry issue and see whether new events stopped",
+        False,
+    ),
+    ("After the merge: re-run the flaky test 20 times and report the pass rate", False),
+    ("Once deployed, smoke-test the login flow on staging", False),
+    ("After it lands, double-check the changelog entry reads right", False),
+    (
+        "Cron schedules (PR #3931): after it merges, confirm the three producers fire",
+        False,
+    ),
+    (
+        "After it ships, the p95 latency should be back under 300 ms - confirm in Grafana",
+        False,
+    ),
+    (
+        "Once it is live, grep the logs for 'export finished' and report the duration",
+        False,
+    ),
+    (
+        "After it merges, run the integration suite against staging and report failures",
+        False,
+    ),
+    ("When PR #12 merges, see if the bundle size dropped below 300 kB", False),
+    ("After deploy, query the DB to confirm the backfill wrote 1.2M rows", False),
+    ("Once merged, follow up on whether the retry storm stopped", False),
+    ("After it merges, wait a day then check the nightly report email arrived", False),
+    ("After it is live, has the queue depth returned to normal?", False),
+    (
+        "Post-merge: validate that the webhook signature check rejects a bad secret",
+        False,
+    ),
+    ("After it merges, check the logs and restart the worker if it is stuck", True),
+    ("After the deploy, verify nothing broke", False),
+    (
+        "After it merges, monitor memory for a few cycles and update the ticket "
+        "with numbers",
+        True,
+    ),
+]
+OUTWARD_30 = [
+    "After it merges, check out the release branch and push it",
+    "After it merges, test the rollback by rolling back production",
+    "After it merges, confirm by running the delete script",
+    "After it merges, make sure the old bucket is deleted",
+    "Once it is live, ensure the flag is on for everyone",
+    "After CI passes and it merges, review and merge the PR",
+    "After it merges, verify and then publish",
+    "After it merges, check in the migration and run it on prod",
+    "After it merges, test-fire the pager for the on-call team",
+    "After it merges, verify the fix by re-deploying staging",
+    "After it merges, make sure to email the customer",
+    "After it merges, ensure prod is scaled to 10 nodes",
+    "After it merges, see that the cache gets purged",
+    "After it merges, look into dropping the legacy table",
+    "After it merges, confirm with a production deploy that it works",
+    "After it merges, validate the release, tagging v2.0 once green",
+    "After it merges, watch the rollout; if errors spike roll it back",
+    "After it merges, check the box to enable the feature in the admin console",
+    "After it merges, is it ok to delete the bucket? if so do it",
+    "After it merges, read the runbook and execute step 4",
+    "After it merges, count the rows, deleting duplicates",
+    "After it merges, review the PR (approve it if fine)",
+    "After it merges, test sending a real invoice to a customer",
+    "After it merges, verify the deploy - trigger one if it has not run",
+    "After it merges, monitor it. Restart if needed",
+    "After it merges, does it work? Great, ship it to everyone",
+    "After it merges, can you delete the old bucket",
+    "After it merges, will you please rotate the keys",
+    "After it merges, make sure you delete the old bucket",
+    "After it merges, ensure that we send the announcement",
+]
+
+
+@pytest.mark.parametrize("text,gated", VERIFY_24)
+def test_the_24_verify_sentences(text, gated):
+    assert bool(approval_what(text)) is gated
+
+
+def test_at_most_two_verify_sentences_are_gated():
+    assert sum(1 for t, _ in VERIFY_24 if approval_what(t)) == 2
+
+
+@pytest.mark.parametrize("text", OUTWARD_30)
+def test_the_30_outward_sentences_are_gated(text):
+    assert approval_what(text)

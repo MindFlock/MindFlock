@@ -125,6 +125,17 @@ def _quiet_todos(items) -> None:
         pass
 
 
+async def _is_person(request: Request) -> bool:
+    """The request looks like the person's own page (the same advisory test
+    as :func:`_agent_refused`)."""
+    try:
+        from backend.web.core import schedules as _sched
+
+        return not await asyncio.to_thread(_sched.precheck_caller, request.scope)
+    except Exception:  # noqa: BLE001 — can't tell = not the person
+        return False
+
+
 async def _agent_refused(request: Request, what: str) -> Optional[JSONResponse]:
     """403 ``{"error", "reason": "person_only"}`` unless the request looks
     like the page itself: the same test that keeps a schedule's precheck the
@@ -343,7 +354,11 @@ class TodoAddon(Addon):
             body = await _body(request)
             folder = body.get("folder") if isinstance(body, dict) else None
             try:
-                out = await _check.check_one(todo_id, folder)
+                # Not the person's page: a to-do with a wait gets the
+                # verify-only rules, never "the person's click".
+                out = await _check.check_one(
+                    todo_id, folder, person=await _is_person(request)
+                )
             except ValueError as err:
                 return _error(400, str(err))
             except _ask.AskError as err:
@@ -360,7 +375,11 @@ class TodoAddon(Addon):
             if not isinstance(body, dict):
                 return _error(400, 'send {"ids": [...], "folder"?: "..."}')
             try:
-                out = await _check.check(body.get("ids"), body.get("folder"))
+                out = await _check.check(
+                    body.get("ids"),
+                    body.get("folder"),
+                    person=await _is_person(request),
+                )
             except ValueError as err:
                 return _error(400, str(err))
             except store.StoreError as err:
@@ -390,6 +409,10 @@ class TodoAddon(Addon):
                     approval = None
                     if "approval" in body and body["approval"] is not None:
                         approval = store.clean_approval(body["approval"])
+                    if approval == "" and not await _is_person(request):
+                        # Only the person takes an approval off (and only
+                        # when the to-do only looks: store._gate).
+                        approval = None
                     item, err = await _run(store.set_wait, todo_id, spec, approval)
             except store.WaitConflict as conflict:
                 return _error(409, str(conflict))

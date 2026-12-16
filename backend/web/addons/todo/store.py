@@ -396,8 +396,10 @@ def norm_check(raw) -> dict:
         return {}
     out: dict = {"session": session, "state": state, "at": num(raw.get("at"))}
     claim = _opt_str(raw.get("claim"))[:32]
-    if state == "starting" and claim:
+    if state in ("starting", "stopped") and claim:
         out["claim"] = claim  # whose start this is (claim_checks)
+        if state == "stopped" and isinstance(raw.get("was_kind"), str):
+            out["was_kind"] = raw["was_kind"] if raw["was_kind"] in KINDS else ""
     how = _opt_str(raw.get("how")).lower()
     if how in CHECK_HOW:
         out["how"] = how
@@ -480,6 +482,16 @@ def stale_start(check, now: Optional[float] = None) -> bool:
         return False
     t = time.time() if now is None else now
     return t - num(check.get("at")) > STARTING_TTL_S
+
+
+def check_running(item: dict, now: Optional[float] = None) -> bool:
+    """An agent check of ``item`` is starting (a live claim) or working."""
+    check = item.get("check") if isinstance(item, dict) else None
+    if not isinstance(check, dict):
+        return False
+    return check.get("state") == "working" or (
+        check.get("state") == "starting" and not stale_start(check, now)
+    )
 
 
 def handled(item: dict, now: Optional[float] = None) -> bool:
@@ -1154,6 +1166,16 @@ def _apply(tx: _Tx, item: dict, changes: dict) -> str:
     moved = [k for k in APPROVAL_FIELDS if item.get(k) != before[k]]
     if moved and approval_pending(item):
         _changed_while_pending(item, moved, tx.now)
+    elif moved and item.get("wait") and not item.get("approval"):
+        # New words on a to-do with a wait: asked about as if armed now.
+        _gate(item)
+        if item.get("approval"):
+            _agent_line(
+                item,
+                "Its words changed to an action outside the checkout: it now "
+                "needs your approval (%s)." % item["approval"]["what"],
+                tx.now,
+            )
     return reason
 
 
@@ -1268,7 +1290,11 @@ def add_items(entries: List[dict]) -> Tuple[List[dict], List[dict]]:
                 reason = _apply(tx, hit, changes)
                 # A wait sent again (the same agent re-adding its to-do) never
                 # re-arms one already there: only POST …/wait does.
-                if entry.get("wait") and not hit.get("wait"):
+                if (
+                    entry.get("wait")
+                    and not hit.get("wait")
+                    and not check_running(hit, tx.now)
+                ):
                     _set_wait(hit, entry["wait"], entry.get("approval"), tx.now)
                     reason = reason or "updated"
                 if reason:
@@ -1399,9 +1425,11 @@ def start_check(
     ``check: {session, state: "working", at, how}`` and the person's ask on
     its thread (``line``, ``kind: "check"``), so the report reads as its
     reply. ``claims`` (:func:`claim_checks`'s): an item is stamped only
-    while ITS claim is still there — a claim that went stale and was marked
-    meanwhile (:func:`mark_orphans`) or taken by a newer start is never
-    overwritten."""
+    while ITS claim is still there, or ADOPTED when that claim went stale
+    and was marked stopped meanwhile (:func:`mark_orphans`: the start only
+    took long) — then its kind comes back and a line says "It started
+    late". A newer claim, a done or a deleted item is never overwritten:
+    the caller closes a session nothing took (``check.check``)."""
 
     def fn(tx: _Tx):
         out = []
@@ -1409,8 +1437,11 @@ def start_check(
             item = tx.find(tid)
             if item is None:
                 continue
+            late = False
             if claims is not None and not _holds(item, claims.get(tid)):
-                continue
+                if not _marked_stale(item, claims.get(tid)):
+                    continue
+                late = True  # its claim went stale and was marked: adopt it
             item["check"] = {
                 "session": session,
                 "state": "working",
@@ -1418,6 +1449,17 @@ def start_check(
                 "how": how,
             }
             _append(item, {"role": "you", "text": line, "at": tx.now, "kind": "check"})
+            if late:
+                was = str((claims[tid].get("stopped") or {}).get("was_kind") or "")
+                if was:
+                    item["kind"] = was
+                else:
+                    item.pop("kind", None)
+                _agent_line(
+                    item,
+                    "It started late: %s is checking it after all." % session,
+                    tx.now,
+                )
             tx.changed("checking", tid)
             out.append(item)
         return out
@@ -1891,10 +1933,7 @@ def set_wait(tid: str, spec, approval=None) -> Optional[dict]:
             return None
         if item.get("done"):
             raise WaitConflict("this to-do is done: reopen it to wait on something")
-        check = item.get("check") if isinstance(item.get("check"), dict) else {}
-        if check.get("state") == "working" or (
-            check.get("state") == "starting" and not stale_start(check, tx.now)
-        ):
+        if check_running(item, tx.now):
             raise WaitConflict(
                 "an agent check of this to-do is running: set the wait after "
                 "it reports"
@@ -1952,6 +1991,7 @@ def wait_met(
         for key in ("error", "error_since", "flagged_at"):
             wait.pop(key, None)
         item["wait"] = wait
+        _gate(item)  # an item written without one is asked about too
         approval = (
             item.get("approval") if isinstance(item.get("approval"), dict) else {}
         )
@@ -2083,6 +2123,25 @@ def _claim_free(item: dict, live: set, now: float) -> bool:
     return True
 
 
+def _marked_stale(item: dict, claim: Optional[dict]) -> bool:
+    """``item``'s check is ``claim``'s, marked stopped by :func:`mark_orphans`
+    because it went stale — a start that took longer than
+    :data:`STARTING_TTL_S` (a suspended laptop, a hung create). Remembers the
+    stopped record on ``claim`` so the adoption can restore the kind."""
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    ok = (
+        not item.get("done")
+        and isinstance(claim, dict)
+        and bool(claim.get("claim"))
+        and check.get("state") == "stopped"
+        and check.get("error") == STALE_START_ERROR
+        and check.get("claim") == claim.get("claim")
+    )
+    if ok:
+        claim["stopped"] = dict(check)
+    return ok
+
+
 def _holds(item: dict, claim: Optional[dict]) -> bool:
     """``item``'s check is still the ``starting`` claim ``claim`` made."""
     check = item.get("check") if isinstance(item.get("check"), dict) else {}
@@ -2135,6 +2194,9 @@ def claim_checks(
             item = tx.find(tid)
             if item is None or item.get("done"):
                 continue
+            if item.get("wait") and not item.get("approval"):
+                _gate(item)  # whatever its words became, asked about first
+                tx.dirty = tx.dirty or bool(item.get("approval"))
             if approval_unanswered(item) and approved.get(tid) != approval_token(item):
                 if refused is not None:
                     refused[tid] = NEEDS_APPROVAL
@@ -2226,7 +2288,8 @@ def mark_orphans(now: float, min_age_s: float) -> List[dict]:
         for item in tx.items:
             if not orphaned(item, now, min_age_s):
                 continue
-            stale = (item.get("check") or {}).get("state") == "starting"
+            old = item.get("check") if isinstance(item.get("check"), dict) else {}
+            stale = old.get("state") == "starting"
             wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
             error = STALE_START_ERROR if stale else ORPHAN_ERROR
             item["check"] = {
@@ -2236,6 +2299,11 @@ def mark_orphans(now: float, min_age_s: float) -> List[dict]:
                 "reported_at": now,
                 "error": error,
             }
+            if stale and old.get("claim"):
+                # A start that only took long can still come back: it is
+                # adopted then (start_check), never left running unowned.
+                item["check"]["claim"] = old["claim"]
+                item["check"]["was_kind"] = str(item.get("kind") or "")
             item["kind"] = "needs_you"
             if wait.get("state") == "met":
                 line = (
