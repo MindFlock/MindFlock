@@ -1703,8 +1703,11 @@
   // A route on another of your devices (not a peer's shared session): its
   // stop's buttons go to that device, addressed by the session
   // (POST /api/instances/<device>::<title>/route/<verb>, core/session_route.py).
+  // Another device's row is told by its `device` or its namespaced title,
+  // as the desktop reads it (lib/needsYou.ts `elsewhere`): its route id
+  // means nothing here.
   function remoteRoute(inst) {
-    return !!(inst && inst.device && !isPeerRow(inst));
+    return !!(inst && (inst.device || String(inst.title || "").indexOf("::") >= 0) && !isPeerRow(inst));
   }
   function routeVerbPath(inst, fl, verb) {
     if (remoteRoute(inst)) return "/api/instances/" + encodeURIComponent(inst.title) + "/route/" + verb;
@@ -1716,6 +1719,45 @@
     var dev = String(inst && (inst.device_label || inst.device) || "that device");
     if (status === 502 || status === 504 || status === 0) return "Couldn't reach " + dev + ": it isn't answering. Try again when it's back";
     if (status === 404 && !(j && j.error)) return dev + " needs updating before it can be moved on from here — open the session there for now";
+    return (j && (j.detail || j.error)) || "request failed (" + status + ")";
+  }
+  // The route id the row showed is gone from this server (404
+  // unknown_flight / not_found, "no such route"): the route was replaced or
+  // cleared since the phone's list was read (a page woken from the
+  // background acts on its last list).
+  function routeIdGone(status, j) {
+    return status === 404 && !!j && (j.error === "unknown_flight" || j.error === "not_found");
+  }
+  function routePost(path, body) {
+    return fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j }; });
+    });
+  }
+  // A route stop's Done / Skip / Retry / Carry on → {r, j}. By the route's
+  // id here, as the desktop does; by the session on another device
+  // (routeVerbPath). When the id is gone here, ask again by the session
+  // (POST /api/instances/<title>/route/<verb>, core/session_route.py): the
+  // session's route NOW takes it if it still waits at the stop the card
+  // showed (409 moved_on if not), 404 no_route if it has none.
+  function routeFetch(inst, fl, verb) {
+    var step = fl && fl.step ? String(fl.step.id || "") : "";
+    var far = remoteRoute(inst);
+    return routePost(routeVerbPath(inst, fl, verb), far && step ? { step: step } : {}).then(function (x) {
+      if (far || !step || !routeIdGone(x.r.status, x.j)) return x;
+      return routePost("/api/instances/" + encodeURIComponent(inst.title) + "/route/" + verb, { step: step });
+    });
+  }
+  // What a route action that failed says — never "no such route".
+  function routeErrWords(inst, verb, status, j) {
+    if (routeIdGone(status, j) || (status === 404 && j && j.error === "no_route" && !remoteRoute(inst))) {
+      var what = verb === "done" ? "mark done" : verb === "skip" ? "skip" : verb === "retry" ? "retry" : "carry on";
+      return nameOf(inst.title) + " isn't on that route any more: it finished or was replaced. Nothing is left to " + what + " there.";
+    }
+    if (remoteRoute(inst)) return routeFailWords(inst, status, j);
     return (j && (j.detail || j.error)) || "request failed (" + status + ")";
   }
   // Kinds whose failure re-running alone rarely mends (lib/flights.ts FIX_LEADS).
@@ -2283,19 +2325,17 @@
     if (flightBusy) return;
     flightBusy = true;
     flightEl.querySelectorAll(".flight-act").forEach(function (b) { b.disabled = true; });
-    // Another device's route moves on there, by its session (routeVerbPath).
-    var far = remoteRoute(inst);
-    fetch(far ? routeVerbPath(inst, null, verb) : "/api/flights/" + encodeURIComponent(id) + "/steps/" + encodeURIComponent(step) + "/" + verb, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: far ? JSON.stringify({ step: step }) : "{}",
-    })
-      .then(function (r) {
-        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) {
-          throw new Error(far ? routeFailWords(inst, r.status, j) : (j && (j.detail || j.error)) || "request failed (" + r.status + ")");
-        });
+    // Another device's route moves on there, by its session; an id gone
+    // here is asked again by the session (routeFetch).
+    var act = routeAction(inst, { id: id, step: { id: step } }, verb);
+    act.send()
+      .then(function (x) {
+        if (!x.r.ok) throw new Error(act.words(x.r.status, x.j));
         flashStatus(verb === "done" ? "done — the route carries on" : "skipped — the route carries on");
         setTimeout(poll, 600);
+      }, function (e) {
+        var w = act.words(0, null);
+        throw w ? new Error(w) : e;
       })
       .catch(function (err) { setStatus((verb === "done" ? "Done" : "Skip") + " failed: " + errText(err, "error")); })
       .then(function () {
@@ -4662,15 +4702,15 @@
         });
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
-      actPost(routeVerbPath(inst, fl, verb), remoteRoute(inst) ? { step: fl.step.id } : {},
+      actPost(routeAction(inst, fl, verb),
         verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
           return verb === "retry" ? "Retrying " + (fl.step.title || "the stop")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
-        }, inst);
+        });
     } else if (fl && key === "route_resume") {
-      actPost(routeVerbPath(inst, fl, "resume"), remoteRoute(inst) && fl.step ? { step: fl.step.id } : {}, "Carry on failed", function () {
+      actPost(routeAction(inst, fl, "resume"), "Carry on failed", function () {
         return "Route carrying on";
-      }, inst);
+      });
     } else {
       actError("That has moved on — close this and look again.");
     }
@@ -4683,22 +4723,35 @@
   // route's plain sentence — else `error`).
   // `remoteOf`: the row of another device's route this moves on — a failure
   // then says the device isn't answering, or needs updating, in words.
-  function actPost(path, body, failWord, said, remoteOf) {
+  // A route stop's action for actPost: the request (routeFetch) and the
+  // words its failure says (routeErrWords) — a route that moved on or is
+  // gone gets the list read again, so its card shows what is true now.
+  function routeAction(inst, fl, verb) {
+    return {
+      send: function () { return routeFetch(inst, fl, verb); },
+      words: function (status, j) {
+        if (status === 404 || status === 409) setTimeout(poll, 300);
+        return status ? routeErrWords(inst, verb, status, j) : remoteRoute(inst) ? routeFailWords(inst, 0, null) : "";
+      },
+    };
+  }
+  function actPost(path, body, failWord, said) {
+    // (route, failWord, said): a routeAction — no body, its own words.
+    var route = typeof path === "object" ? path : null;
+    if (route) { said = failWord; failWord = body; }
     actBusy = true;
     actError("");
-    var far = remoteRoute(remoteOf) ? remoteOf : null;
-    fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body || {}),
-    })
-      .then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (j) {
-          if (!r.ok) throw new Error(far ? routeFailWords(far, r.status, j) : (j && (j.detail || j.error)) || "request failed (" + r.status + ")");
-          return j;
-        });
+    (route ? route.send() : routePost(path, body))
+      .then(function (x) {
+        if (!x.r.ok && !route && routeIdGone(x.r.status, x.j)) {
+          setTimeout(poll, 300);
+          throw new Error("That route isn't here any more: it finished or was replaced");
+        }
+        if (!x.r.ok) throw new Error(route ? route.words(x.r.status, x.j) : (x.j && (x.j.detail || x.j.error)) || "request failed (" + x.r.status + ")");
+        return x.j;
       }, function (e) {
-        throw far ? new Error(routeFailWords(far, 0, null)) : e;
+        var w = route && route.words(0, null);
+        throw w ? new Error(w) : e;
       })
       .then(function (j) {
         actBusy = false;
@@ -5266,9 +5319,53 @@
     if (seq0) send(seq0);
     if (composing) composeEl.focus();
   });
-  // The agent's keys above the bar (mobile-keys.js smartMount): "Stop · Esc"
-  // while its turn runs, the dialog's own options while it asks. Only on the
+  // The agent's keys above the bar (mobile-keys.js smartMount): the dialog's
+  // own options while it asks; its Stop while a turn runs only when no bar
+  // key sends it already (not Claude Code's Esc: the bar's esc is it). Only on the
   // agent's terminal (not Chat, Terminal or Diff, not Home, not a peer's).
+  // --- FULL: full screen for the session on screen --------------------------
+  // #full-btn (the session's bar) puts #app.full on: the bar, the tabs, the
+  // git row and the cards leave (mobile.css), so the agent's output and the
+  // box take the whole screen; #full-exit over the output's corner brings
+  // them back. Where the browser has full screen for a page (Android Chrome,
+  // desktop) it is asked for too, so its own bars go; iPhone Safari has none
+  // for a page, and the in-page mode stands alone there. Leaving the
+  // browser's full screen (its gesture, a keyboard's Esc) leaves ours. Kept
+  // for this visit (sessionStorage): a reload or the next session opens full.
+  var FULL_STORE = "mf_m_full";
+  var fullBtn = document.getElementById("full-btn");
+  var fullExitBtn = document.getElementById("full-exit");
+  var fullNativeHeld = false;   // the browser's full screen is ours, now
+  var fullApp = document.getElementById("app");
+  function fullOn() { return fullApp.classList.contains("full"); }
+  function fullNative() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fullSet(on, quiet) {
+    on = !!on;
+    fullApp.classList.toggle("full", on);
+    if (fullBtn) fullBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    try { if (on) sessionStorage.setItem(FULL_STORE, "1"); else sessionStorage.removeItem(FULL_STORE); } catch (e) {}
+    if (!quiet) {
+      try {
+        var el = document.documentElement;
+        var go = on ? !fullNative() && (el.requestFullscreen || el.webkitRequestFullscreen)
+                    : fullNative() && (document.exitFullscreen || document.webkitExitFullscreen);
+        var p = go ? (on ? go.call(el) : go.call(document)) : null;
+        if (p && p.catch) p.catch(function () {});   // refused: the in-page mode stands
+      } catch (e) {}
+    }
+    fitSoon();
+  }
+  if (fullBtn) fullBtn.addEventListener("click", function () { fullSet(!fullOn()); });
+  if (fullExitBtn) fullExitBtn.addEventListener("click", function () { fullSet(false); });
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(function (name) {
+    document.addEventListener(name, function () {
+      if (fullNative()) { fullNativeHeld = true; return; }
+      if (fullNativeHeld && fullOn()) fullSet(false, true);
+      fullNativeHeld = false;
+    });
+  });
+  try { if (sessionStorage.getItem(FULL_STORE) === "1") fullSet(true, true); } catch (e) {}
+
   var smartKeysEl = document.getElementById("smart-keys");
   function smartOnTerminal() {
     if (!current || view !== "agent" || tab !== "agent") return false;
@@ -8500,11 +8597,13 @@
   function voiceStripSync() {
     var off = voice.state === "off";
     voiceGearBtn.classList.toggle("hidden", off);
+    // "Tap to hear …" is not the strip's: it is a chip in the message row
+    // (moved there below), so a reply waiting to be heard takes no row
+    // from the output — the strip comes only with something to say.
     var show = !(off && !voice.hearPending && !voiceSpeech.playing) && !!(
       voiceCaptionEl.textContent ||
       !voiceHushBtn.classList.contains("hidden") ||
       !voiceCancelBtn.classList.contains("hidden") ||
-      voice.hearPending ||
       !voiceErrEl.classList.contains("hidden"));
     if (voiceStrip.classList.contains("hidden") === !show) return;
     voiceStrip.classList.toggle("hidden", !show);
@@ -13085,11 +13184,20 @@
     }
   });
 
-  // The one big button a deep link / a resume needs: a page cannot speak
-  // until it has been tapped once.
+  // The button a deep link / a resume needs: a page cannot speak until it
+  // has been tapped once. A small 🔊 chip in the message row, beside the mic
+  // (mobile.css #composer > #voice-hear): it was a full-width block in the
+  // strip, two lines tall for a long name, and pushed the output up for a
+  // button (the owner: "takes up too much space").
+  var composerRow = document.getElementById("composer");
+  if (composerRow && voiceBtn && voiceBtn.parentNode === composerRow) composerRow.insertBefore(voiceHearBtn, voiceBtn);
   function voiceHearShow(label, run) {
     voice.hearPending = run;
-    voiceHearBtn.textContent = label;
+    // The chip says 🔊 and whose reply (the CSS puts the 🔊); the whole
+    // sentence is its name and its tooltip.
+    voiceHearBtn.textContent = String(label).replace(/^Tap to hear /, "").replace(/^Tap to resume voice$/, "Resume");
+    voiceHearBtn.title = label;
+    voiceHearBtn.setAttribute("aria-label", label);
     voiceHearBtn.classList.remove("hidden");
     voiceStripSync();
     fitSoon();

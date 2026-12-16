@@ -1424,7 +1424,7 @@ min-height: var(--ctl-h-lg); }
 #voice-strip {
   position: relative;   /* #voice-level lies along its top edge */
   flex: 0 0 auto;
-  padding: 6px 8px;
+  padding: 3px 8px;
   background: var(--panel);
   border-top: 1px solid var(--border);
   font-size: 13px;
@@ -1493,6 +1493,33 @@ min-height: var(--ctl-h-lg); }
   font-family: inherit;
 }
 #voice-hear:active { background: rgba(var(--accent-rgb), 0.75); }
+/* "Tap to hear …" lives in the message row beside the mic (mobile.js moves
+   it there): a small chip, 🔊 and the session's name cut to fit (the whole
+   "Tap to hear …" is its label and tooltip), as tall as the mic. It takes no row from the output. While typing it leaves, so the
+   box keeps its width. */
+#composer > #voice-hear {
+  flex: 0 0 auto;   /* its name up to the cap; the box gives the room */
+  width: auto;
+  max-width: 26vw;
+  height: 42px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--radius);
+  /* outlined, so it never reads as a second Send */
+  background: var(--panel-2);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+#composer > #voice-hear:active { background: var(--border); }
+#composer > #voice-hear::before { content: "\1F50A\FE0E "; }
+#composer > #voice-hear.hidden,
+#app.typing #composer > #voice-hear { display: none; }
 #voice-error {
   margin-top: 6px;
   color: var(--tone-broken);
@@ -3745,3 +3772,69 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
    each); New session is Home's + and box, Shared files is in the session's
    ⋯ and Home ⋯. The classic layout, where this sheet is the hub, keeps both. */
 #app.flock #sessions-new, #app.flock #sessions-hub { display: none; }
+
+/* --- Full screen (mobile.js FULL section) ---------------------------------
+   #full-btn on the session's bar puts #app.full on: the bar (name, ⋯, the
+   tabs), the git row and the cards above the output leave, so the output
+   and the box below it take the whole screen. #full-exit, a small round
+   button over the output's top right corner, is the way back.
+   Home is never changed by it. */
+#full-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  line-height: 0;
+  touch-action: manipulation;
+}
+#full-btn:active { background: var(--border); }
+#app:not(.flock) #full-btn { width: auto; height: auto; min-height: var(--ctl-h); padding: var(--ctl-pad); border-radius: var(--radius); background: var(--bg); color: var(--text); }
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock #full-btn { order: 10; height: 40px; width: 40px; }
+}
+#full-exit { display: none; }
+#app.full:not([data-screen="home"]) > #full-exit {
+  display: inline-grid;
+  place-items: center;
+  position: absolute;
+  z-index: 20;   /* over the output, under the sheets (50) */
+  top: max(6px, env(safe-area-inset-top));
+  right: max(6px, env(safe-area-inset-right));
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  /* a 44 px tap on a 36 px circle */
+  box-sizing: content-box;
+  background: var(--panel) padding-box;
+  background-clip: padding-box;
+  color: var(--text);
+  opacity: 0.85;
+  line-height: 0;
+  touch-action: manipulation;
+}
+#app.full:not([data-screen="home"]) > #full-exit::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+#app.full:not([data-screen="home"]) > #full-exit:active { opacity: 1; background: var(--border); }
+#app.full:not([data-screen="home"]) > #bar,
+#app.full:not([data-screen="home"]) > #approve-cards,
+#app.full:not([data-screen="home"]) > #actions,
+#app.full:not([data-screen="home"]) > #plan-card,
+#app.full:not([data-screen="home"]) > #flight-card,
+#app.full:not([data-screen="home"]) > #setup-card,
+#app.full:not([data-screen="home"]) > #verify-card,
+#app.full:not([data-screen="home"]) > #voice-safari-banner,
+#app.full:not([data-screen="home"]) #chat-stop-hint,
+#app.full:not([data-screen="home"]) #read-btn { display: none !important; }
+/* The bar held the notch's inset; with it gone the output does. */
+#app.full:not([data-screen="home"]) { padding-top: env(safe-area-inset-top); box-sizing: border-box; }

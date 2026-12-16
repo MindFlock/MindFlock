@@ -125,7 +125,9 @@ console.log(JSON.stringify({
     # Voice off: a stale error never holds a row.
     assert out["offErr"]["strip"] is False
     assert out["offSpeaking"]["strip"] is True
-    assert out["hear"]["strip"] is True
+    # "Tap to hear …" alone is a chip in the message row now, not a strip
+    # row (the owner: the listen control "takes up too much space").
+    assert out["hear"]["strip"] is False
 
 
 # --------------------------------------------------------------------------- #
