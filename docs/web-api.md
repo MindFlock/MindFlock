@@ -5395,7 +5395,11 @@ read every 30 minutes; a good read clears it. Time waits are judged before
 any PR is read, and the clock is read again after the reads. Every start — a
 click, a tick, an approval — first claims the item under the store's locks
 (`check: {state: "starting", claim}`), so racing starts make one session;
-whatever fails gives the claim back. A claim older than 5 minutes is a
+whatever fails gives the claim back. Claims (and a working check's
+180-minute timeout) are stamped and aged by the store's own clock only —
+the watcher's `now` judges waits, never claims; and a claim reads which
+sessions are live under the same locks, so a check another start has just
+stamped `working` is busy, never taken over. A claim older than 5 minutes is a
 failed start: not busy, not handled, and the next tick marks it `stopped`
 ("the check didn't start (nothing reported back within 5 minutes)", `kind:
 needs_you`, `todo.checked` with that reason), once, keeping the claim's

@@ -376,7 +376,9 @@ async def _start(
     first = str(entries[0][0].get("text") or "")
     title = _fu.check_title(first if len(entries) == 1 else "todos", _fu.title_taken)
     try:
-        program = str(srv.ENGINE.default_program() or "")
+        # Off the loop: resolving it may shell out to the user's rc file
+        # (config.GetClaudeCommand, up to 15 s) — never block the server.
+        program = str(await asyncio.to_thread(srv.ENGINE.default_program) or "")
     except Exception:  # noqa: BLE001
         program = ""
     provider = os.path.basename(program.split()[0]) if program.split() else ""
@@ -494,8 +496,7 @@ async def check(
     claims = await asyncio.to_thread(
         store.claim_checks,
         candidates,
-        list(srv.ENGINE.instances),
-        None,
+        _live_titles,  # read under the store's locks (see claim_checks)
         approved,
         refused,
     )
@@ -630,6 +631,18 @@ async def check(
         "results": [results[t] for t in ids],
         "todos": [after[t] for t in ids if t in after],
     }
+
+
+def _live_titles() -> List[str]:
+    """The live session titles, now (any thread): what ``store.claim_checks``
+    reads under its locks."""
+    instances = _server().ENGINE.instances
+    for _ in range(5):
+        try:
+            return list(instances)
+        except RuntimeError:  # changed while listed: list it again
+            continue
+    return list(dict(instances))
 
 
 def _default_rules(items, person: bool = True) -> str:

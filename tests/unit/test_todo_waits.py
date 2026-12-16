@@ -17,6 +17,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from backend import fsutil
 from backend.web import server
 from backend.web.addons import assistant as A
 from backend.web.addons.todo import check as check_mod
@@ -318,12 +319,17 @@ def test_a_stuck_check_times_out_to_needs_you(files, created, prs, bus):  # proo
             _item(
                 "stuck",
                 "Confirm the board loads",
-                check={"session": "zz-gone", "state": "working", "at": started},
+                check={
+                    "session": "zz-gone",
+                    "state": "working",
+                    "at": time.time() - 179 * MIN,  # the store's clock
+                },
             )
         ]
     )
     assert tick(started + 179 * MIN)["stopped"] == []
     assert files.get("stuck")["check"]["state"] == "working"
+    _age_check(files, "stuck", 2 * MIN)
     out = tick(started + 181 * MIN)
     assert out["stopped"] == ["stuck"]
     item = files.get("stuck")
@@ -1017,11 +1023,12 @@ def test_a_claim_left_by_a_crash_is_an_orphan(files, created, prs):
             _item(
                 "o",
                 wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"),
-                check={"session": "", "state": "starting", "at": T0},
+                check={"session": "", "state": "starting", "at": time.time() - 4 * MIN},
             )
         ]
     )
     assert tick(T0 + 4 * MIN)["stopped"] == []
+    _age_check(files, "o", 2 * MIN)  # a claim ages by the store's clock
     assert tick(T0 + 6 * MIN)["stopped"] == ["o"]
     assert files.get("o")["check"]["error"] == store.STALE_START_ERROR
     assert created == []
@@ -1323,7 +1330,12 @@ def test_a_route_that_raises_gives_the_claim_back(
 
 
 def test_a_stale_starting_claim_is_not_busy_and_not_handled(files, created, prs):
-    starting = {"session": "", "state": "starting", "at": T0, "claim": "c1"}
+    starting = {
+        "session": "",
+        "state": "starting",
+        "at": time.time() - 6 * MIN,
+        "claim": "c1",
+    }
     item = _item(
         "g",
         kind="needs_you",
@@ -1331,8 +1343,8 @@ def test_a_stale_starting_claim_is_not_busy_and_not_handled(files, created, prs)
         approval={"what": "deploy"},
         check=starting,
     )
-    assert store.handled(item, T0 + 60) is True
-    assert store.handled(item, T0 + 6 * MIN) is False
+    assert store.handled(item, starting["at"] + 60) is True
+    assert store.handled(item, starting["at"] + 6 * MIN) is False
     files.write([item])
     # The watcher's sweep marks it once: stopped, the person's.
     out = tick(T0 + 6 * MIN)
@@ -1345,7 +1357,8 @@ def test_a_stale_starting_claim_is_not_busy_and_not_handled(files, created, prs)
 
 def test_a_start_finishing_after_a_newer_claim_never_overwrites_it(files):
     files.write([_item("g", "Confirm the board loads")])
-    claims = store.claim_checks(["g"], [], now=T0)
+    claims = store.claim_checks(["g"], [])
+    _age_check(files, "g", 6 * MIN)
     assert store.mark_orphans(T0 + 6 * MIN, waits.ORPHAN_AFTER_S)
     # A newer claim took over: the old start is not its to stamp.
     fresh = store.claim_checks(["g"], [])
@@ -1619,7 +1632,12 @@ def test_a_stale_claim_event_says_why_it_stopped(files, created, bus):
             _item(
                 "g",
                 "Confirm the board loads",
-                check={"session": "", "state": "starting", "at": T0, "claim": "c1"},
+                check={
+                    "session": "",
+                    "state": "starting",
+                    "at": time.time() - 6 * MIN,
+                    "claim": "c1",
+                },
             )
         ]
     )
@@ -1627,3 +1645,184 @@ def test_a_stale_claim_event_says_why_it_stopped(files, created, bus):
     (event,) = [e for e in bus if e["event"] == "todo.checked"]
     assert "server restarted" not in event["data"]["detail"]
     assert "nothing reported back within 5 minutes" in event["data"]["detail"]
+
+
+# --------------------------------------------------------------------------- #
+# One clock for claims (the racing-test flake): a claim is stamped and judged
+# by the store's clock only; a tick's ``now`` judges waits, never claims.
+# --------------------------------------------------------------------------- #
+@pytest.fixture(autouse=True)
+def _no_real_close(monkeypatch):
+    """No test here closes a session on the real engine, nor resolves the
+    agent CLI through the developer's real shell rc file (a check start
+    asks ``ENGINE.default_program``: ``$SHELL -c "source ~/.zshrc; which
+    claude"`` — seconds under load, up to its 15 s timeout)."""
+
+    async def fake(title):
+        return None
+
+    monkeypatch.setattr(check_mod, "close_session", fake)
+    monkeypatch.setattr(server.ENGINE, "default_program", lambda: "claude")
+
+
+def test_a_tick_judging_its_own_clock_never_takes_a_fresh_claim(
+    files, prs, monkeypatch
+):
+    # The click claims (stamped by the store's clock); a tick whose ``now`` is
+    # far from it runs while the click's create is still in flight.
+    files.write([_item(wait=_wait())])
+    prs.set(PR, "MERGED", merged_at=T0)
+    calls = []
+
+    async def create(payload, **kw):
+        calls.append(payload["title"])
+        if len(calls) == 1:
+            out["tick"] = await waits.tick(T0 + MIN)
+        return 202, {"title": payload["title"] + "-%d" % len(calls)}
+
+    out: dict = {}
+    monkeypatch.setattr(session_create, "create_result", create)
+    click = asyncio.run(check_mod.check(["w1"]))
+    assert len(calls) == 1 and click["results"][0]["ok"] is True
+    assert out["tick"]["met"] == ["w1"] and out["tick"]["started"] == []
+    assert out["tick"]["stopped"] == []
+    item = files.get("w1")
+    assert item["check"]["state"] == "working"
+    assert not any("didn't start" in m["text"] for m in item.get("thread", []))
+
+
+def _live_engine(monkeypatch) -> dict:
+    """A session list of the test's own (``ENGINE.instances``): a fake
+    create registers its session there, as the real one does before it
+    returns, so a check's session is live the way it is in the server."""
+    instances: dict = {}
+    monkeypatch.setattr(server.ENGINE, "instances", instances)
+    return instances
+
+
+def _racing_create(monkeypatch, rng, calls, instances=None):
+    # Durability is not what these loops test: skip the fsync of each write
+    # (the locks and the order are untouched).
+    monkeypatch.setattr(fsutil.os, "fsync", lambda fd: None)
+    if instances is None:
+        instances = _live_engine(monkeypatch)
+
+    async def create(payload, **kw):
+        calls.append(payload["title"])
+        await asyncio.sleep(rng.uniform(0, 0.004))
+        title = payload["title"] + "-%d" % len(calls)
+        instances[title] = object()  # live before the create returns
+        return 202, {"title": title}
+
+    monkeypatch.setattr(session_create, "create_result", create)
+
+
+def test_a_claim_reads_the_live_sessions_when_it_claims(files, monkeypatch):
+    # Click B lists the live sessions, then waits for the store; meanwhile
+    # click A's session is created and stamped "working". B must see that
+    # session as live (busy), not judge it by the list it made before.
+    import threading
+
+    files.write([_item("c", "Confirm the board loads")])
+    calls: list = []
+    instances = _live_engine(monkeypatch)
+    monkeypatch.setattr(fsutil.os, "fsync", lambda fd: None)
+
+    async def create(payload, **kw):
+        calls.append(payload["title"])
+        await asyncio.sleep(0.05)  # B lists the sessions meanwhile
+        title = payload["title"] + "-%d" % len(calls)
+        instances[title] = object()
+        return 202, {"title": title}
+
+    monkeypatch.setattr(session_create, "create_result", create)
+    stamped = threading.Event()
+    real_claim, real_start = store.claim_checks, store.start_check
+    n = {"claims": 0}
+
+    def claim(*a, **kw):
+        n["claims"] += 1
+        if n["claims"] == 2:
+            assert stamped.wait(5)  # B's claim runs after A's stamp
+        return real_claim(*a, **kw)
+
+    def start(*a, **kw):
+        out = real_start(*a, **kw)
+        stamped.set()
+        return out
+
+    monkeypatch.setattr(store, "claim_checks", claim)
+    monkeypatch.setattr(store, "start_check", start)
+
+    async def both():
+        return await asyncio.gather(
+            check_mod.check(["c"]), _after_s(0.01, check_mod.check(["c"]))
+        )
+
+    a, b = asyncio.run(both())
+    rows = a["results"] + b["results"]
+    assert len(calls) == 1, calls
+    assert sorted(r["ok"] for r in rows) == [False, True]
+    assert [r["code"] for r in rows if not r["ok"]] == ["busy"]
+
+
+async def _after_s(secs, coro):
+    await asyncio.sleep(secs)
+    return await coro
+
+
+async def _after(rng, coro):
+    await asyncio.sleep(rng.uniform(0, 0.004))
+    return await coro
+
+
+def test_200_ticks_racing_200_clicks_start_one_session_each(files, prs, monkeypatch):
+    import random
+
+    prs.set(PR, "MERGED", merged_at=T0)
+    for n in range(200):
+        rng = random.Random(n)
+        calls: list = []
+        _racing_create(monkeypatch, rng, calls)
+        files.write([_item(wait=_wait())])
+
+        async def both():
+            return await asyncio.gather(
+                _after(rng, waits.tick(T0 + MIN)),
+                _after(rng, check_mod.check(["w1"])),
+            )
+
+        asyncio.run(both())
+        item = files.get("w1")
+        assert len(calls) == 1, (n, calls)
+        assert item["check"]["state"] == "working", (n, item["check"])
+        assert not any("didn't start" in m["text"] for m in item.get("thread", [])), n
+
+
+def test_200_approvals_racing_200_ticks_start_one_session_each(files, prs, monkeypatch):
+    import random
+
+    prs.set(PR, "MERGED", merged_at=T0)
+    for n in range(200):
+        rng = random.Random(1000 + n)
+        calls: list = []
+        _racing_create(monkeypatch, rng, calls)
+        _asked(files)  # waiting, its approval asked: Approve now races the merge
+        token = store.approval_token(files.get("g"))
+        item = store.approve_check(
+            "g", "deploy build 9 to production", token, early=True
+        )
+
+        async def both():
+            return await asyncio.gather(
+                _after(rng, waits.tick(T0 + MIN)),
+                _after(rng, waits.start_approved(item, True)),
+            )
+
+        _, row = asyncio.run(both())
+        got = files.get("g")
+        assert len(calls) == 1, (n, calls)
+        assert row["ok"] is True and row["approved"] is True, (n, row)
+        assert got["check"]["state"] == "working", (n, got["check"])
+        assert got["approval"].get("approved_at"), n
+        assert not any("didn't start" in m["text"] for m in got.get("thread", [])), n

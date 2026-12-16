@@ -283,13 +283,16 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
     """One pass → ``{"met", "started", "asked", "stopped"}`` (to-do ids):
     stop the checks that never reported, mark the starts that never
     happened, judge the time waits, then read the PRs (re-reading the clock
-    after them) and judge the PR waits."""
+    after them) and judge the PR waits. ``now`` judges WAITS only (when a
+    time comes, when a merge is live, how old a met wait is): a claim or a
+    working check is aged by the store's own clock, the one it was stamped
+    by, so a caller's ``now`` can never make a fresh claim look stale."""
     explicit = now is not None
     now = clock() if now is None else now
     out: Dict[str, List[str]] = {"met": [], "started": [], "asked": [], "stopped": []}
     try:
         stale = await asyncio.to_thread(
-            store.stop_stale_checks, now, CHECK_TIMEOUT_MIN * 60.0
+            store.stop_stale_checks, CHECK_TIMEOUT_MIN * 60.0
         )
     except store.StoreError:
         return out

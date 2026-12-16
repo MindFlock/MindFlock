@@ -1997,9 +1997,7 @@ def wait_met(
         )
         nxt = "check"
         check = item.get("check") if isinstance(item.get("check"), dict) else {}
-        if check.get("state") == "working" or (
-            check.get("state") == "starting" and not stale_start(check, now)
-        ):
+        if check_running(item, tx.now):  # the store's clock: see claim_checks
             nxt = "running"  # an approval's start is in flight: nothing more
         elif approval and approval.get("declined_at"):
             nxt = "declined"
@@ -2172,7 +2170,6 @@ BUSY = "busy"
 def claim_checks(
     tids: List[str],
     live,
-    now: Optional[float] = None,
     approved: Optional[Dict[str, str]] = None,
     refused: Optional[Dict[str, str]] = None,
 ) -> Dict[str, dict]:
@@ -2183,12 +2180,22 @@ def claim_checks(
     or checked by a session in ``live`` (titles) — ``busy``; an approval
     not approved — ``needs_approval``, unless ``approved`` maps the id to
     its current :func:`approval_token` (``POST …/approve``: the one way to
-    a session for such a to-do)."""
-    live = set(live or ())
+    a session for such a to-do).
+
+    A claim is stamped and judged by the store's own clock (``tx.now``),
+    never by a caller's: one clock for every claim, so a caller judging
+    waits by another one (``waits.tick(now)``) can't see a fresh claim as
+    stale and take it over.
+
+    ``live``: the live session titles — best a callable, read HERE, under
+    the locks: a list made before the claim waited for them can miss a
+    session another start created meanwhile and has just stamped
+    ``working`` on the item, and would take it over (two sessions)."""
     approved = approved or {}
 
     def fn(tx: _Tx):
-        t = tx.now if now is None else now
+        t = tx.now
+        names = set((live() if callable(live) else live) or ())
         out: Dict[str, dict] = {}
         for tid in tids:
             item = tx.find(tid)
@@ -2201,7 +2208,7 @@ def claim_checks(
                 if refused is not None:
                     refused[tid] = NEEDS_APPROVAL
                 continue
-            if not _claim_free(item, live, t):
+            if not _claim_free(item, names, t):
                 if refused is not None:
                     refused[tid] = BUSY
                 continue
@@ -2244,7 +2251,9 @@ ORPHAN_ERROR = "the check didn't start (the server restarted)"
 STALE_START_ERROR = "the check didn't start (nothing reported back within 5 minutes)"
 
 
-def orphaned(item: dict, now: float, min_age_s: float) -> bool:
+def orphaned(
+    item: dict, now: float, min_age_s: float, claim_now: Optional[float] = None
+) -> bool:
     """``item`` should have an agent check and has none, and never will on
     its own:
 
@@ -2257,12 +2266,16 @@ def orphaned(item: dict, now: float, min_age_s: float) -> bool:
 
     Never a wait waiting on the person's approval or one they declined
     (unless a claim of it went stale), never an item with a real check
-    (working, reported or stopped)."""
+    (working, reported or stopped).
+
+    ``now`` (the watcher's clock, the one ``wait.met_at`` was stamped by)
+    ages the met wait; a claim is aged by the store's clock (``claim_now``,
+    default the real time), the one it was stamped by."""
     if not isinstance(item, dict) or item.get("done"):
         return False
     check = item.get("check") if isinstance(item.get("check"), dict) else {}
     if check.get("state") == "starting":
-        return stale_start(check, now)
+        return stale_start(check, claim_now)
     if check:
         return False  # working, reported or stopped: someone has it
     wait = item.get("wait")
@@ -2286,7 +2299,7 @@ def mark_orphans(now: float, min_age_s: float) -> List[dict]:
     def fn(tx: _Tx):
         out = []
         for item in tx.items:
-            if not orphaned(item, now, min_age_s):
+            if not orphaned(item, now, min_age_s, tx.now):
                 continue
             old = item.get("check") if isinstance(item.get("check"), dict) else {}
             stale = old.get("state") == "starting"
@@ -2295,8 +2308,8 @@ def mark_orphans(now: float, min_age_s: float) -> List[dict]:
             item["check"] = {
                 "session": "",
                 "state": "stopped",
-                "at": now,
-                "reported_at": now,
+                "at": tx.now,
+                "reported_at": tx.now,
                 "error": error,
             }
             if stale and old.get("claim"):
@@ -2312,7 +2325,7 @@ def mark_orphans(now: float, min_age_s: float) -> List[dict]:
                 )
             else:
                 line = "Couldn't start the check: %s. It needs you." % error
-            _agent_line(item, line, now)
+            _agent_line(item, line, tx.now)
             tx.changed("check_stopped", item["id"])
             out.append(dict(item))
         return out
@@ -2461,10 +2474,11 @@ def decline(tid: str) -> Optional[dict]:
     return _transact(fn)
 
 
-def stop_stale_checks(now: float, max_s: float) -> List[dict]:
+def stop_stale_checks(max_s: float) -> List[dict]:
     """Every check still ``working`` ``max_s`` after it started: ``stopped``,
     a "the check never reported" line, and the item is the person's →
-    the items (mirrors a follow-up's ``timeout_min``)."""
+    the items (mirrors a follow-up's ``timeout_min``). Judged by the store's
+    clock, the one ``check.at`` was stamped by (see :func:`claim_checks`)."""
 
     def fn(tx: _Tx):
         out = []
@@ -2473,15 +2487,15 @@ def stop_stale_checks(now: float, max_s: float) -> List[dict]:
             if not checking(item) or item.get("done"):
                 continue
             at = num(check.get("at"))
-            if not at or now - at <= max_s:
+            if not at or tx.now - at <= max_s:
                 continue
-            item["check"] = dict(check, state="stopped", reported_at=now)
+            item["check"] = dict(check, state="stopped", reported_at=tx.now)
             item["kind"] = "needs_you"
             _agent_line(
                 item,
                 "The check never reported (no answer within %d minutes). It needs you."
                 % int(max_s // 60),
-                now,
+                tx.now,
             )
             tx.changed("check_stopped", item["id"])
             out.append(dict(item))
