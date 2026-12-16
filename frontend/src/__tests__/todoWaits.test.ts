@@ -266,7 +266,7 @@ describe("the wait suggestion", () => {
     expect(W.suggestBody(t)).toEqual({ on: "pr_merged", pr_url: PR + "433" });
     const outward = { ...t, text: "Publish the rules once it is live", suggest: { on: "live", pr_url: PR + "9", approval: true } };
     expect(W.suggestLine(outward)).toBe("This reads like something an agent could do when it is live, after pull request (PR) #9 merges, after you approve.");
-    expect(W.suggestBody(outward)).toEqual({ on: "live", pr_url: PR + "9", approval: { what: "publish the rules once it is live" } });
+    expect(W.suggestBody(outward)).toEqual({ on: "live", pr_url: PR + "9", approval: { what: "publish the rules" } });
   });
   it("No is remembered: never offered again for that item", () => {
     expect(W.offersSuggest(t, new Set(["w11"]))).toBe(false);
@@ -289,7 +289,7 @@ describe("the wait suggestion", () => {
     expect(W.formBody(f, noPr)).toEqual({ error: "Paste the pull request's link, like https://github.com/org/repo/pull/123." });
     expect(W.formBody({ ...f, pr: PR + "7" }, noPr)).toEqual({ on: "pr_merged", pr_url: PR + "7" });
     expect(W.formBody({ ...f, on: "time", at: "" }, noPr)).toEqual({ error: "Pick a day and time." });
-    expect(W.formBody({ ...f, on: "time", at: "2026-12-22T15:00", approve: true }, noPr)).toEqual({ on: "time", at: "2026-12-22T15:00", approval: { what: "check it after it merges" } });
+    expect(W.formBody({ ...f, on: "time", at: "2026-12-22T15:00", approve: true }, noPr)).toEqual({ on: "time", at: "2026-12-22T15:00", approval: { what: "check it" } });
   });
 });
 
@@ -366,7 +366,7 @@ describe("the phone list keeps the same rules", () => {
     expect(src).toMatch(/approve\(t\); \}/);
     expect(src).not.toMatch(/act\(t, "\/approve"/);
     expect(src).toMatch(/act\(t, "\/decline"/);
-    expect(src).toMatch(/act\(t, "\/wait", \{ cancel: true \}\)/);
+    expect(src).toMatch(/var r = W.takeBack\(t\); act\(t, r.path, r.body\)/);
     expect(src).not.toMatch(/wait: "", approval: ""/);
     expect(src).toContain('"Handled for you"');
   });
@@ -386,7 +386,8 @@ describe("second review", () => {
     const asked: Item = { id: "a1", text: "Deploy build 9", wait: waitingFlagged, approval: unanswered };
     expect(chat.canCheck(asked)).toBe(false);
     expect(chat.canCheck({ ...asked, approval: { ...unanswered, approved_at: NOW_S } })).toBe(true);
-    expect(chat.canCheck({ ...asked, approval: { ...unanswered, declined_at: NOW_S } })).toBe(true);
+    // Declined counts too (store.approval_unanswered): only Approve starts one.
+    expect(chat.canCheck({ ...asked, approval: { ...unanswered, declined_at: NOW_S } })).toBe(false);
     expect(chat.canCheck({ id: "p", text: "plain" })).toBe(true);
     // A wait gone wrong with an unanswered approval offers the card's answers, not a check.
     expect(W.inTrouble(asked, NOW_S)).toBe(true);
@@ -556,5 +557,56 @@ describe("Handled for you agrees with the server's store.handled", () => {
     const swept: Item = { ...stale.item, check: { session: "", state: "stopped", error: "the check didn't start (nothing reported back within 5 minutes)" } };
     expect(W.waitLine(swept, new Date(stale.now * 1000))).toBe("The check didn't start (nothing reported back within 5 minutes).");
     expect(phone.waitLine(swept, new Date(stale.now * 1000))).toBe(W.waitLine(swept, new Date(stale.now * 1000)));
+  });
+});
+
+describe("third review", () => {
+  const win: Record<string, unknown> = {};
+  new Function("window", fs.readFileSync(ROOT + "backend/web/static/mobile-todo.js", "utf8"))(win);
+  const phone = (win.MindFlockHomeTodo as { _waits: Record<string, (...a: unknown[]) => unknown> })._waits;
+  const pr = PR + "1";
+  const flagged: Item = { id: "g", text: "Deploy after it merges", wait: { on: "pr_merged", state: "waiting", since: NOW_S - 9000, pr_url: pr, flagged_at: NOW_S - 10, error: "closed without merging" }, approval: { what: "deploy build 9", token: "abc" } };
+  const declined: Item = { id: "d", text: "Deploy after it merges", kind: "needs_you", wait: { on: "pr_merged", state: "cancelled", since: NOW_S - 9000, pr_url: pr }, approval: { what: "deploy build 9", declined_at: NOW_S - 5, token: "abc" } };
+
+  it("1. the phone's Approve now sends now: true, and both copies give the same answers", () => {
+    expect(phone.approveBody(flagged, true)).toEqual({ what: "deploy build 9", seen: "abc", now: true });
+    // One table, both copies: they cannot drift again.
+    const items: Item[] = [...ITEMS, flagged, declined, { ...declined, wait: { ...(declined.wait as object), state: "met", met_at: NOW_S - 100, seen: "PR #1 merged" } }];
+    for (const t of items) {
+      for (const now of [false, true]) expect(phone.approveBody(t, now), t.id).toEqual(W.approveBody(t, now));
+      const req = W.waitRequest("take_back", t);
+      expect(phone.takeBack(t), t.id).toEqual({ path: req.path.replace("/api/todo/items/" + encodeURIComponent(String(t.id)), ""), body: req.body });
+      expect(phone.handledKind(t, NOW_S), t.id).toBe(W.handledKind(t, NOW_S));
+      expect(phone.wantsApproval(t, NOW_S), t.id).toBe(W.wantsApproval(t, NOW_S));
+      expect(phone.inTrouble(t, NOW_S), t.id).toBe(W.inTrouble(t, NOW_S));
+      expect(phone.waitLine(t, NOW), t.id).toBe(W.waitLine(t, NOW));
+      if (W.approvalOf(t)) {
+        expect(phone.approvalWords(t), t.id).toEqual(W.approvalWords(t));
+        expect(phone.approveNowLine(t, NOW), t.id).toBe(W.approveNowLine(t, NOW));
+      }
+    }
+  });
+
+  it("2. a declined to-do is the person's own: no plain check, a quiet line, and 'Have an agent do it after all…'", () => {
+    expect(chat.canCheck(declined, NOW_S)).toBe(false);
+    expect(chat.canCheck({ ...declined, approval: { ...(declined.approval as object), approved_at: NOW_S } }, NOW_S)).toBe(true);
+    expect(W.waitLine(declined, NOW)).toBe("You said you'd do this yourself.");
+    expect(W.canApproveAfterAll(declined)).toBe(true);
+    expect(W.canApproveAfterAll({ ...declined, done: true })).toBe(false);
+    expect(W.canApproveAfterAll(flagged)).toBe(false);
+    expect(W.approveNowLine(declined, NOW)).toBe("Approve now? An agent does this right away:");
+    expect(W.waitRequest("approve_now", declined).body).toEqual({ what: "deploy build 9", seen: "abc", now: true });
+    const split = W.splitYourList([declined], NOW_S);
+    expect(split.mine.map((t: Item) => [t.id, t.kind])).toEqual([["d", "needs_you"]]);
+    expect(VIEW_JS).toContain("Have an agent do it after all…");
+    expect(VIEW_JS).toMatch(/canApproveAfterAll\(t\)/);
+  });
+
+  it("3. the action words drop an event clause at the end too", () => {
+    expect(W.actionWords("Restart the workers after it merges")).toBe("restart the workers");
+    expect(W.actionWords("Deploy build 9 to production, once it is live")).toBe("deploy build 9 to production");
+    expect(W.actionWords("Cron (PR #1): after it merges, restart the workers")).toBe("restart the workers");
+    expect(W.actionWords("Rotate the keys when the PR merges")).toBe("rotate the keys");
+    expect(W.actionWords("Ping Sam when ready")).toBe("ping Sam when ready");
   });
 });

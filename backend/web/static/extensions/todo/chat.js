@@ -6,7 +6,7 @@
  * first). This module reads that state for the window (view.js draws it);
  * nothing here touches the DOM, so vitest covers it. */
 
-import { checkBusy, unansweredApproval } from "./waits.js";
+import { approvalBlocksCheck, checkBusy } from "./waits.js";
 
 /** The item's messages, cleaned: unknown roles and empty texts dropped. */
 export function threadOf(t) {
@@ -111,10 +111,10 @@ export function checking(t, nowS) {
 }
 
 /** Can the person hand it to an agent? (open, no agent on it, and no
- * action waiting for their approval: only Approve starts an agent on that
- * one — a plain check would run without the person's yes.) */
+ * approval short of approved — asked or declined: only Approve starts an
+ * agent on that one, as the server's store.approval_unanswered.) */
 export function canCheck(t, nowS) {
-  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t, nowS) && !unansweredApproval(t);
+  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t, nowS) && !approvalBlocksCheck(t);
 }
 
 /** The row's chip for its check: {label, state, title}, or null. */
