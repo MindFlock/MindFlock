@@ -5383,7 +5383,12 @@ before anything else, so it acts once, across restarts. Then: no
 "Ready: <seen>. Approve to have an agent <what>.", and `todo.approval_wanted`
 (`data: {id, text, what, seen, detail}`). A PR closed without merging keeps
 the wait `waiting` with `error: "closed without merging"` and makes the item
-needs-you, once. Ticking the item done or deleting it cancels its wait.
+needs-you, once. A wait met more than 5 minutes ago that should have
+started a check (no approval, or one approved) but has no check at all — the
+server went down between the flip and the start — is never started late: it
+gets `check: {state: "stopped", error: "the check didn't start (the server
+restarted)"}`, a thread line, `kind: needs_you` and `todo.checked` (`state:
+"stopped"`), once. Ticking the item done or deleting it cancels its wait.
 Every tick also stops a check still `working` 180 minutes after it started
 (`state: "stopped"`, "The check never reported" on its thread, `kind:
 needs_you`, `todo.checked` with `state: "stopped"`). Off under pytest and

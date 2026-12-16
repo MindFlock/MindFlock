@@ -5746,6 +5746,12 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     cancelled);
   - a PR closed without merging leaves the wait waiting and the to-do yours,
     with that reason, once; a check that can't start says why, the same way;
+  - a met wait always ends in a started check or a visible reason: when the
+    server went down between seeing the event and starting the check, the
+    to-do (met more than 5 minutes ago, no check, no approval still asked)
+    is never started late — that could double a start that did begin — but
+    becomes yours, once, with "the check didn't start (the server
+    restarted)";
   - ticking the to-do done, or deleting it, cancels its wait.
   An open to-do with no wait whose words read like it waits on a merge or a
   deploy carries a **suggest** (`{on, pr_url?, approval, why}`, computed by a

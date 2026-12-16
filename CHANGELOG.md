@@ -22,7 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as needs-you (the badge has a `waiting` count); a PR closed unmerged, or a
   check that can't start, makes it yours with the reason. `GET /api/todo`
   suggests a wait for to-dos whose words read like "once its PR merges" or
-  "after it ships to production".
+  "after it ships to production". A check that never started because the
+  server restarted at the wrong moment is never started late: the to-do
+  becomes yours with that reason.
 
 ### Changed
 

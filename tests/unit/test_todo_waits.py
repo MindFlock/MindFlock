@@ -303,6 +303,86 @@ def test_a_stuck_check_times_out_to_needs_you(files, created, prs, bus):  # proo
     assert len([e for e in bus if e["event"] == "todo.checked"]) == 1
 
 
+def test_an_orphan_after_a_crash_becomes_needs_you_once(files, created, prs, bus):
+    """The server went down between the flip to met and the start: the
+    item is marked with the reason, once, and nothing starts late."""
+    files.write([_item(wait=_wait())])
+    claimed = store.wait_met("w1", T0, "PR #3931 merged 14:02", T0)
+    assert claimed is not None and claimed[1] == "check"  # start never called
+    saved = files.todos.read_text(encoding="utf-8")  # a restart: reload
+    waits.reset()
+    files.todos.write_text(saved, encoding="utf-8")
+    prs.set(PR, "MERGED", merged_at=T0)
+    stopped = []
+    for n in range(20):
+        stopped += tick(T0 + (n + 6) * MIN)["stopped"]
+    assert created == []  # 0 checks started
+    assert stopped == ["w1"]
+    item = files.get("w1")
+    assert item["kind"] == "needs_you"
+    assert item["check"]["state"] == "stopped"
+    assert item["check"]["error"] == store.ORPHAN_ERROR
+    assert store.ORPHAN_ERROR == "the check didn't start (the server restarted)"
+    lines = [m["text"] for m in item["thread"] if store.ORPHAN_ERROR in m["text"]]
+    assert len(lines) == 1 and lines[0].startswith("Ready: PR #3931 merged 14:02")
+    checked = [e for e in bus if e["event"] == "todo.checked"]
+    assert len(checked) == 1 and checked[0]["data"]["state"] == "stopped"
+    assert store.counts([item])["needs_you"] == 1
+
+
+def test_a_met_item_four_minutes_old_is_left_alone(files, created, prs):
+    files.write([_item(wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"))])
+    for s in range(0, 4 * 60 + 1, 30):
+        assert tick(T0 + s)["stopped"] == []
+    item = files.get("w1")
+    assert "check" not in item and item.get("kind") != "needs_you"
+    assert created == []
+
+
+def test_a_met_item_awaiting_approval_is_never_an_orphan(files, created, prs):
+    met = _wait(state="met", met_at=T0, seen="PR #3931 merged")
+    files.write(
+        [
+            _item("ask", wait=met, approval={"what": "publish it"}),
+            _item("no", wait=met, approval={"what": "publish it", "declined_at": T0}),
+        ]
+    )
+    for n in range(20):
+        assert tick(T0 + (n + 6) * 10 * MIN)["stopped"] == []
+    assert all("check" not in i for i in store.list_items())
+    assert created == []
+
+
+def test_a_met_item_with_a_working_check_is_left_alone(files, created, prs):
+    files.write(
+        [
+            _item(
+                wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"),
+                check={"session": "zz-checker", "state": "working", "at": T0},
+            )
+        ]
+    )
+    for n in range(20):
+        assert tick(T0 + (n + 6) * MIN)["stopped"] == []
+    item = files.get("w1")
+    assert item["check"]["state"] == "working" and item.get("kind") != "needs_you"
+    assert created == []
+
+
+def test_an_approved_met_item_without_a_check_is_an_orphan(files, created, prs):
+    files.write(
+        [
+            _item(
+                wait=_wait(state="met", met_at=T0, seen="approved early"),
+                approval={"what": "publish it", "approved_at": T0},
+            )
+        ]
+    )
+    assert tick(T0 + 6 * MIN)["stopped"] == ["w1"]
+    assert files.get("w1")["check"]["error"] == store.ORPHAN_ERROR
+    assert created == []
+
+
 def test_one_read_per_pr_per_two_minutes_shared_across_items(files, created, prs):
     files.write(
         [

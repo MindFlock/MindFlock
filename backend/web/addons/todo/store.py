@@ -1788,6 +1788,61 @@ def check_failed(tid: str, reason: str) -> Optional[dict]:
     return _transact(fn)
 
 
+#: What an orphaned met wait says (see :func:`mark_orphans`).
+ORPHAN_ERROR = "the check didn't start (the server restarted)"
+
+
+def orphaned(item: dict, now: float, min_age_s: float) -> bool:
+    """``item``'s wait was met more than ``min_age_s`` ago and should have
+    started an agent check (no approval, or one already approved), but
+    there is no check at all: the server went down between :func:`wait_met`
+    and the start. Never a wait waiting on the person's approval or one they
+    declined, never an item with any check (working, reported or stopped)."""
+    if not isinstance(item, dict) or item.get("done") or item.get("check"):
+        return False
+    wait = item.get("wait")
+    if not isinstance(wait, dict) or wait.get("state") != "met":
+        return False
+    approval = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+    if approval and not approval.get("approved_at"):
+        return False  # asking the person, or they declined: no check is due
+    met_at = num(wait.get("met_at"))
+    return bool(met_at) and now - met_at > min_age_s
+
+
+def mark_orphans(now: float, min_age_s: float) -> List[dict]:
+    """Every :func:`orphaned` item is marked the way a failed start is
+    (``check.state`` ``stopped`` with :data:`ORPHAN_ERROR`, a thread line,
+    ``kind: needs_you``) — never started: a late start could double one that
+    did begin → the items. The check it now has makes this happen once."""
+
+    def fn(tx: _Tx):
+        out = []
+        for item in tx.items:
+            if not orphaned(item, now, min_age_s):
+                continue
+            item["check"] = {
+                "session": "",
+                "state": "stopped",
+                "at": now,
+                "reported_at": now,
+                "error": ORPHAN_ERROR,
+            }
+            item["kind"] = "needs_you"
+            _agent_line(
+                item,
+                "Ready: %s, but %s. It needs you: check it yourself or have "
+                "an agent check it."
+                % (item["wait"].get("seen") or "it happened", ORPHAN_ERROR),
+                now,
+            )
+            tx.changed("check_stopped", item["id"])
+            out.append(dict(item))
+        return out
+
+    return _transact(fn)
+
+
 def approve(tid: str, early: bool = False) -> Optional[dict]:
     """The person approved ``tid``'s one action → the item (``approval.
     approved_at`` stamped), or None. The caller starts the check. Raises

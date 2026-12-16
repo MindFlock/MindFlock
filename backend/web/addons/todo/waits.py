@@ -31,7 +31,13 @@ on it twice. Then exactly one of:
 
 Every tick also times out agent checks that never reported
 (:data:`CHECK_TIMEOUT_MIN`): ``stopped``, the item the person's,
-``todo.checked``.
+``todo.checked``; and it marks the orphans — a wait met more than
+:data:`ORPHAN_AFTER_S` ago that should have started a check but has none
+(the server went down between the flip to met and the start). An orphan is
+never started late (that could double a start that did begin): it gets
+``check.state`` ``stopped`` with "the check didn't start (the server
+restarted)", a thread line, ``kind: needs_you`` and ``todo.checked``, once.
+So a met wait always ends in a started check or a visible reason.
 
 The GitHub read, the check start and the clock are module attributes the
 tests replace (:data:`fetch_pr`, :data:`start_check`, :data:`clock`): no
@@ -53,6 +59,9 @@ TICK_SECONDS = 60
 PR_EVERY_S = 120
 #: An agent check that has not reported after this long is stopped.
 CHECK_TIMEOUT_MIN = 180
+#: A met wait with no check this long after it was met is an orphan
+#: (``store.mark_orphans``): the start never happened.
+ORPHAN_AFTER_S = 5 * 60.0
 #: The thread line's lead of a check the watcher started.
 OPENER = "It happened, so an agent checks this"
 
@@ -229,6 +238,20 @@ async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
                 "state": "stopped",
                 "detail": "The check of “%s” never reported: it needs you."
                 % item.get("text", ""),
+            },
+        )
+    # A met wait whose check never started (the server went down between
+    # the flip to met and the start): never started late — it could double a
+    # start that did begin — but marked, so the person sees why.
+    for item in await asyncio.to_thread(store.mark_orphans, now, ORPHAN_AFTER_S):
+        out["stopped"].append(item["id"])
+        _emit(
+            "todo.checked",
+            item,
+            {
+                "state": "stopped",
+                "detail": "The check of “%s” didn't start (the server "
+                "restarted): it needs you." % item.get("text", ""),
             },
         )
     items = await asyncio.to_thread(store.list_items)
