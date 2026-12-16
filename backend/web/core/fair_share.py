@@ -1267,7 +1267,7 @@ def headroom(*, fresh: bool = False) -> dict:
     """This machine's room for more work, one dict (docs/scheduling.md,
     *Placement seam*)::
 
-        {"cpu": {"level", "cores", "free_cores", "psi_some_avg60"},
+        {"cpu": {"level", "cores", "free_cores", "psi_some_avg60", "util_pct"},
          "memory": {"level", "free_mb", "reserve_mb", "available_mb"},
          "room_for": int, "session_mb": int | None,
          "heavy": [{"title", "cores", "weight", "since"}],
@@ -1286,6 +1286,7 @@ def headroom(*, fresh: bool = False) -> dict:
                 "cores": None,
                 "free_cores": None,
                 "psi_some_avg60": None,
+                "util_pct": None,
             },
             "memory": {
                 "level": "unknown",
@@ -1315,6 +1316,7 @@ def headroom(*, fresh: bool = False) -> dict:
                     else None
                 ),
                 "psi_some_avg60": (snap.get("psi") or {}).get("some_avg60"),
+                "util_pct": util if isinstance(util, (int, float)) else None,
             }
         except Exception:  # noqa: BLE001
             pass

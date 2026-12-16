@@ -394,3 +394,24 @@
   font-size: 11px;
   color: var(--gold);
 }
+
+/* "Your other devices" (OtherDevices.tsx): name over its one line, muted. */
+.mem-device-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 2px 0;
+  color: var(--muted);
+}
+
+.mem-device-line {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mem-device-row.is-quiet .mem-device-line {
+  font-style: italic;
+  opacity: 0.8;
+}

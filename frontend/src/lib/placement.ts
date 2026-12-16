@@ -60,8 +60,11 @@ export interface CapabilityReport {
   cpu: { cores: number | null };
   ram_mb: number | null;
   headroom: {
-    cpu: { level: string; free_cores: number | null };
-    memory: { free_mb: number | null; reserve_mb: number };
+    /** `util_pct`: the machine's CPU use (absent from an older device). */
+    cpu: { level: string; free_cores: number | null; util_pct?: number | null };
+    /** `available_mb` / `level`: the machine's memory (absent from an older
+     * device); `free_mb` is what is free above the launch gate's reserve. */
+    memory: { free_mb: number | null; reserve_mb: number; available_mb?: number | null; level?: string };
     room_for: number | null;
     heavy: Array<{ title: string }>;
     source?: string;
@@ -231,17 +234,56 @@ export function proposalToast(d: { title?: string; device?: string; label?: stri
   return "This computer is overloaded. Move " + (d.title || "a session") + " to " + where + "?" + (why ? " " + why : "");
 }
 
-/** A device card's one-line headline: "8 cores · 25 GB · CPU busy · 6 GB free". */
+/** GB for a device line: one decimal under 10 GB ("9.1"), whole above ("31"). */
+function lineGb(mb: number): string {
+  const gb = mb / 1024;
+  return gb < 9.95 ? gb.toFixed(1) : String(Math.round(gb));
+}
+
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** A device's one line — its card headline in Settings → Your devices →
+ * Placement and its row under "Your other devices" in the Mem popover:
+ * "8 cores · CPU 23% · 9.1 of 16 GB free". The CPU's use where the report
+ * has it, else its level's word ("CPU calm" / "CPU busy"); memory as
+ * available of total once the device reports both. An older device's
+ * report (no `util_pct` / `available_mb`) reads what it has, as before:
+ * "8 cores · 25 GB · CPU busy · 6 GB free". */
 export function capsHeadline(r: CapabilityReport | null | undefined): string {
   if (!r) return "no report yet";
   const bits: string[] = [];
   if (r.cpu?.cores) bits.push(`${r.cpu.cores} cores`);
-  if (r.ram_mb) bits.push(`${Math.round(r.ram_mb / 1024)} GB`);
-  const lvl = r.headroom?.cpu?.level;
-  if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
-  const free = r.headroom?.memory?.free_mb;
-  if (typeof free === "number") bits.push(`${Math.round(free / 1024)} GB free`);
+  const cpu = r.headroom?.cpu;
+  const lvl = cpu?.level;
+  const util = num(cpu?.util_pct);
+  const mem = r.headroom?.memory;
+  const avail = num(mem?.available_mb);
+  const ram = num(r.ram_mb);
+  const full = ram != null && ram > 0 && avail != null;
+  if (ram && !full) bits.push(`${Math.round(ram / 1024)} GB`);
+  if (util != null) {
+    const hot = lvl === "busy" || lvl === "overloaded" ? ` (${lvl})` : "";
+    bits.push(`CPU ${Math.round(Math.max(0, Math.min(100, util)))}%${hot}`);
+  } else if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
+  if (full) {
+    const short = mem?.level === "low" || mem?.level === "critical" ? ` (memory ${mem.level})` : "";
+    bits.push(`${lineGb(Math.min(avail, ram))} of ${lineGb(ram)} GB free${short}`);
+  } else {
+    const free = num(mem?.free_mb);
+    if (free != null) bits.push(`${Math.round(free / 1024)} GB free`);
+  }
   return bits.join(" · ");
+}
+
+/** Another device's line, from this server's last pull of its report:
+ * "not reporting" when there is no report, the last pull failed, or the
+ * report is older than the server's stale line — never old numbers shown as
+ * now's. */
+export function peerHeadline(p: PeerEntry | null | undefined): string {
+  if (!p || !p.report || p.stale || !p.ok) return "not reporting";
+  return capsHeadline(p.report) || "reporting, no numbers";
 }
 
 /** The value beside a card's "GPU" label: "RTX 4090, 24 GB" /

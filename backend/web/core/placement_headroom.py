@@ -5,8 +5,8 @@ The fair-share scheduler (``backend.web.core.fair_share``) owns ONE machine:
 CPU pressure, free memory, the measured cost per session, demote/boost and
 admission. It exposes ``fair_share.headroom()``::
 
-    {"cpu": {"level", "free_cores"},
-     "memory": {"free_mb", "reserve_mb"},
+    {"cpu": {"level", "free_cores", "util_pct"},
+     "memory": {"free_mb", "reserve_mb", "available_mb", "level"},
      "room_for": n | None,
      "heavy": [{"title", "cpu_pct", "rss_mb", "background", "turn_idle"}],
      "at": epoch}
@@ -16,6 +16,11 @@ returns fair-share's reading when that function exists, and only falls back
 to the two gauges already on main (:mod:`backend.cpu_pressure`,
 :mod:`backend.memory_pressure`) plus the launch gate's ``room`` when it does
 not (an older build, or fair-share not merged yet). ``source`` says which.
+
+``cpu.util_pct`` (the machine's CPU use, percent), ``memory.available_mb``
+and ``memory.level`` (ok / low / critical / unknown) are what another
+device's Placement card and Mem popover show for it ("CPU 23% · 9.1 of 16
+GB free"); an older device's report lacks them (None / "unknown").
 
 Never raises; every number may be ``None`` (unknown).
 """
@@ -37,6 +42,15 @@ _CPU_FOLD = {
     "critical": "overloaded",
     "overloaded": "overloaded",
 }
+
+
+#: Memory levels (memory_pressure's); anything else folds to "unknown".
+MEMORY_LEVELS = ("ok", "low", "critical", "unknown")
+
+
+def _pct(v: Any) -> Optional[float]:
+    n = _num(v)
+    return None if n is None else max(0.0, min(100.0, n))
 
 
 def _num(v: Any) -> Optional[float]:
@@ -81,10 +95,17 @@ def normalize(raw: Any) -> Dict[str, Any]:
         "cpu": {
             "level": level,
             "free_cores": _num(cpu.get("free_cores")),
+            "util_pct": _pct(cpu.get("util_pct")),
         },
         "memory": {
             "free_mb": _num(mem.get("free_mb")),
             "reserve_mb": _num(mem.get("reserve_mb")) or 0.0,
+            "available_mb": _num(mem.get("available_mb")),
+            "level": (
+                str(mem.get("level"))
+                if str(mem.get("level") or "") in MEMORY_LEVELS
+                else "unknown"
+            ),
         },
         "room_for": (
             int(room)
@@ -121,6 +142,7 @@ def _from_gauges() -> dict:
     now = time.time()
     level = "unknown"
     free_cores: Optional[float] = None
+    util_pct: Optional[float] = None
     try:
         from backend import cpu_pressure
 
@@ -129,6 +151,8 @@ def _from_gauges() -> dict:
         cores = int(snap.get("cores") or 0)
         load = snap.get("load") or None
         util = snap.get("util")
+        if isinstance(util, (int, float)):
+            util_pct = float(util)
         if cores and isinstance(util, (int, float)):
             free_cores = round(max(0.0, cores * (100.0 - float(util)) / 100.0), 1)
         elif cores and load:
@@ -136,12 +160,16 @@ def _from_gauges() -> dict:
     except Exception:  # noqa: BLE001
         pass
     free_mb: Optional[float] = None
+    avail_mb: Optional[float] = None
+    mem_level = "unknown"
     try:
         from backend import memory_pressure
 
         m = memory_pressure.snapshot()
+        mem_level = str(m.get("level") or "unknown")
         avail = m.get("available")
         if avail is not None:
+            avail_mb = round(float(avail) / (1024 * 1024))
             free = float(avail)
             host = m.get("host")
             if host:
@@ -158,8 +186,13 @@ def _from_gauges() -> dict:
         room = None
     out = normalize(
         {
-            "cpu": {"level": level, "free_cores": free_cores},
-            "memory": {"free_mb": free_mb, "reserve_mb": 0},
+            "cpu": {"level": level, "free_cores": free_cores, "util_pct": util_pct},
+            "memory": {
+                "free_mb": free_mb,
+                "reserve_mb": 0,
+                "available_mb": avail_mb,
+                "level": mem_level,
+            },
             "room_for": room,
             "heavy": [],
             "at": now,

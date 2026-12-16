@@ -479,7 +479,8 @@ machine** and placement owns the **choice of machine**. The contract:
 
 * **Headroom.** `fair_share.headroom()` and `GET /api/scheduler/headroom`
   (shape in [web-api.md](web-api.md)) give `cpu.level` (ok / busy /
-  overloaded), `free_cores`, the memory budget (`free_mb`, `reserve_mb`),
+  overloaded), `free_cores`, `util_pct` (CPU use), the memory budget
+  (`level`, `free_mb`, `reserve_mb`, `available_mb`),
   `room_for` (the launch gate's measured room) and the `heavy` sessions
   `{title, cpu_pct, rss_mb, background, turn_idle, …}`. Placement embeds it
   in each device's capability report.

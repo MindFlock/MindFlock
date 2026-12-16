@@ -8,8 +8,8 @@ session — and then the OOM killer takes agents down mid-turn. This module is
 the one place that reads the signal; callers decide what to hold back:
 
 * ``level()`` — ``"ok"`` / ``"low"`` / ``"critical"`` (``"unknown"`` where
-  the probe has nothing to read: macOS, or a kernel without ``/proc``;
-  native Windows reads psutil instead, with only the available floor).
+  the probe has nothing to read: a kernel without ``/proc``, psutil
+  failing; native Windows and macOS read psutil instead — see below).
   Unknown never gates anything. ``low`` holds automatic starts (the launch
   gate's "wait"); ``critical``, held, lets the memory shield put idle agents
   to sleep.
@@ -100,6 +100,21 @@ signals:
   Windows is paging its own apps out whatever the guest holds — the one place
   raw available alone reads critical.
 
+**macOS.** No ``/proc``, no PSI, no vmstat: the numbers (total, available,
+swap) come from psutil and the LEVEL from the kernel's own pressure signal,
+``kern.memorystatus_vm_pressure_level`` (read with ``sysctlbyname`` through
+ctypes — no shell; 1 normal → ok, 2 warn → low, 4 critical → critical), the
+same signal the system's memory-pressure notifications rest on.
+``available`` is the larger of psutil's and the kernel's own estimate
+(``kern.memorystatus_level``, a share of RAM). The available floor is NOT used
+while that signal reads: macOS keeps free memory low on purpose (file cache,
+compressed memory), and psutil's ``available`` there is only free +
+inactive pages, so a healthy, busy Mac can show 1 GB "available" of 16 GB
+with the kernel at normal. Only where the sysctl cannot be read does the
+level fall back to a floor, and a deliberately low one
+(:data:`MAC_FALLBACK_LOW_BYTES` / :data:`MAC_FALLBACK_CRITICAL_BYTES`):
+a false ``low`` holds automatic starts and steers placement away.
+
 Stdlib only at import: the ticket pipeline (a separate process) imports it
 too, and reads the settings through the same lazy, never-raising path.
 ``MINDFLOCK_MEMORY_GUARD=0`` turns the guard off (level reads ``"unknown"``).
@@ -108,6 +123,7 @@ too, and reads the settings through the same lazy, never-raising path.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
@@ -128,6 +144,8 @@ __all__ = [
     "replay",
     "HOST_RAW_CRITICAL_BYTES",
     "SUSTAIN_SECONDS",
+    "mac_fallback_thresholds",
+    "MAC_PRESSURE_LEVELS",
 ]
 
 LEVELS = ("ok", "low", "critical")
@@ -203,6 +221,20 @@ _HOST_RECOVER_FROM_CRITICAL = (int(1.5 * _GiB), 94.0, HOST_PAGING_CRITICAL / 2)
 
 _RANK = {"ok": 0, "low": 1, "critical": 2}
 
+# macOS (see the module docstring).
+#: ``kern.memorystatus_vm_pressure_level`` → level (the kernel's
+#: NOTE_MEMORYSTATUS_PRESSURE_{NORMAL,WARN,CRITICAL}).
+MAC_PRESSURE_LEVELS = {1: "ok", 2: "low", 4: "critical"}
+_MAC_PRESSURE_SYSCTL = b"kern.memorystatus_vm_pressure_level"
+#: The share of RAM (percent) the kernel counts as available.
+_MAC_AVAILABLE_SYSCTL = b"kern.memorystatus_level"
+#: Available (free + inactive) floors used only where the kernel's pressure
+#: level cannot be read: low enough that a healthy Mac never trips them.
+MAC_FALLBACK_LOW_BYTES = 512 * _MiB
+MAC_FALLBACK_CRITICAL_BYTES = 256 * _MiB
+_MAC_FALLBACK_RECOVER_LOW_BYTES = 768 * _MiB
+_MAC_FALLBACK_RECOVER_CRITICAL_BYTES = 384 * _MiB
+
 _SHARE_CACHE: Dict[str, object] = {"at": -1e18, "val": None}
 
 #: Readings are cached this long: callers (the create route, the revive
@@ -240,6 +272,11 @@ def _enabled() -> bool:
     return os.environ.get("MINDFLOCK_MEMORY_GUARD", "1") != "0"
 
 
+def _platform() -> str:
+    """``sys.platform`` (tests replace it to take the macOS path)."""
+    return sys.platform
+
+
 # --------------------------------------------------------------------------- #
 # readers
 # --------------------------------------------------------------------------- #
@@ -250,9 +287,16 @@ def _read_meminfo(path: str = _MEMINFO) -> Optional[Dict[str, int]]:
     Native Windows has no ``/proc``: the same numbers come from psutil
     (``GlobalMemoryStatusEx``'s available physical memory; the page file as
     swap). There is no PSI or vmstat there, so the level rests on the
-    available floor alone."""
-    if os.name == "nt" and path == _MEMINFO:
-        return _read_meminfo_psutil()
+    available floor alone.
+
+    macOS has no ``/proc`` either: psutil's numbers plus ``mac`` (True) and
+    ``kernel_pressure`` (the kernel's pressure level, 1/2/4, or None when it
+    cannot be read) — :func:`_read_meminfo_mac`."""
+    if path == _MEMINFO:
+        if os.name == "nt":
+            return _read_meminfo_psutil()
+        if _platform() == "darwin":
+            return _read_meminfo_mac()
     want = {
         "MemTotal": "total",
         "MemAvailable": "available",
@@ -290,6 +334,80 @@ def _read_meminfo_psutil() -> Optional[Dict[str, int]]:
         "swap_total": int(sw.total),
         "swap_free": int(sw.free),
     }
+
+
+def _read_meminfo_mac() -> Optional[Dict[str, object]]:
+    """macOS: psutil's numbers, ``mac`` (True), the kernel's pressure level
+    (``kernel_pressure``: 1/2/4, None when unreadable) and
+    ``available_source``.
+
+    ``available`` is the larger of psutil's (free + inactive pages only:
+    understated, macOS keeps file cache and compressed memory out of it)
+    and the kernel's own estimate, ``kern.memorystatus_level`` (the share of
+    RAM it counts as available — what ``memory_pressure`` prints as
+    "System-wide memory free percentage") times total. None (→
+    ``unknown``) only when psutil cannot read memory at all; an unreadable
+    sysctl just leaves psutil's number / a None pressure level."""
+    mem = _read_meminfo_psutil()
+    if mem is None:
+        return None
+    out: Dict[str, object] = dict(mem)
+    out["mac"] = True
+    out["available_source"] = "psutil"
+    try:
+        out["kernel_pressure"] = _mac_pressure_level()
+    except Exception:  # noqa: BLE001 - the floor stands in
+        out["kernel_pressure"] = None
+    try:
+        pct = _mac_available_pct()
+    except Exception:  # noqa: BLE001 - psutil's number stands
+        pct = None
+    if pct is not None:
+        est = int(int(mem["total"]) * pct / 100)
+        if est > int(mem["available"]):
+            out["available"] = est
+            out["available_source"] = "kernel"
+    return out
+
+
+_LIBC: Dict[str, object] = {}
+
+
+def _mac_sysctl_int(name: bytes) -> Optional[int]:
+    """One integer sysctl through ``sysctlbyname`` (one syscall, no
+    process), or None. Tests replace it."""
+    import ctypes
+    import ctypes.util
+
+    lib = _LIBC.get("c")
+    if lib is None:
+        lib_name = ctypes.util.find_library("c")
+        lib = ctypes.CDLL(lib_name, use_errno=True) if lib_name else ctypes.CDLL(None)
+        _LIBC["c"] = lib
+    fn = getattr(lib, "sysctlbyname", None)
+    if fn is None:
+        return None
+    val = ctypes.c_int(0)
+    size = ctypes.c_size_t(ctypes.sizeof(val))
+    rc = fn(name, ctypes.byref(val), ctypes.byref(size), None, ctypes.c_size_t(0))
+    if rc != 0 or size.value != ctypes.sizeof(val):
+        return None
+    return int(val.value)
+
+
+def _mac_pressure_level() -> Optional[int]:
+    """``kern.memorystatus_vm_pressure_level`` (1 normal, 2 warn, 4
+    critical), or None (unreadable, or a value the kernel does not
+    document)."""
+    v = _mac_sysctl_int(_MAC_PRESSURE_SYSCTL)
+    return v if v in MAC_PRESSURE_LEVELS else None
+
+
+def _mac_available_pct() -> Optional[int]:
+    """``kern.memorystatus_level``: the share of RAM (0-100) the kernel
+    counts as available, or None."""
+    v = _mac_sysctl_int(_MAC_AVAILABLE_SYSCTL)
+    return v if v is not None and 0 <= v <= 100 else None
 
 
 def _read_psi(path: str = _PSI) -> Optional[Dict[str, float]]:
@@ -521,8 +639,18 @@ def classify_guest(prev: str, r: dict) -> Tuple[str, List[str]]:
     """The guest's level for readings ``r`` (``{"total", "available",
     "psi", "swapin" (pages/s | None), "oom" (recent kills)}``), given the
     level before them → ``(level, why)``. Pure apart from the settings read;
-    no sustain (:func:`_sustain` adds that)."""
-    th = thresholds()
+    no sustain (:func:`_sustain` adds that).
+
+    macOS readings (``"mac": True``) take the kernel's own pressure level
+    (``"kernel_pressure"``: 1/2/4) when there is one, and the low
+    :func:`mac_fallback_thresholds` floor when there is not."""
+    if r.get("mac"):
+        kp = r.get("kernel_pressure")
+        if kp in MAC_PRESSURE_LEVELS:
+            return _classify_mac_kernel(int(kp), r)
+        th = mac_fallback_thresholds()
+    else:
+        th = thresholds()
     lvl, why = "ok", []
     felt_c = swapin_felt(th["critical"], r)
     felt_l = swapin_felt(th["low"], r)
@@ -556,6 +684,38 @@ def classify_guest(prev: str, r: dict) -> Tuple[str, List[str]]:
         why = [_oom_reason(kills)] + why
         lvl = "critical" if (lvl == "critical" or crit or low) else "low"
     return lvl, why
+
+
+def mac_fallback_thresholds() -> Dict[str, tuple]:
+    """macOS without the kernel's pressure level: :func:`thresholds`'
+    shape, the available floor alone (no share: a Mac's free + inactive is
+    a small share of RAM by design) at :data:`MAC_FALLBACK_LOW_BYTES` /
+    :data:`MAC_FALLBACK_CRITICAL_BYTES`. The PSI and swap-in lines never
+    trip (macOS has neither reading)."""
+    inf = float("inf")
+    return {
+        "low": (0.0, MAC_FALLBACK_LOW_BYTES, inf, inf, inf),
+        "critical": (0.0, MAC_FALLBACK_CRITICAL_BYTES, inf, inf, inf),
+        "recover_low": (0.0, _MAC_FALLBACK_RECOVER_LOW_BYTES, inf, inf, inf),
+        "recover_critical": (0.0, _MAC_FALLBACK_RECOVER_CRITICAL_BYTES, inf, inf, inf),
+    }
+
+
+def _classify_mac_kernel(kp: int, r: dict) -> Tuple[str, List[str]]:
+    """The level macOS's own pressure signal names (it has its own
+    hysteresis; :func:`_sustain` still applies), with the numbers beside
+    the reason."""
+    lvl = MAC_PRESSURE_LEVELS[kp]
+    if lvl == "ok":
+        return "ok", []
+    return lvl, [
+        "macOS reports %s memory pressure (%s of %s available)"
+        % (
+            "critical" if lvl == "critical" else "elevated",
+            _gb(r.get("available")),
+            _gb(r.get("total")),
+        )
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -761,7 +921,9 @@ def snapshot(*, fresh: bool = False) -> dict:
          "pending": the level the readings point at while it is not yet
                     sustained (else None),
          "why": [the signals behind ``level``, in plain words],
-         "at": epoch}
+         "at": epoch,
+         # macOS only:
+         "kernel_pressure": 1|2|4|None, "available_source": "kernel"|"psutil"}
 
     ``level`` is the worse of the guest's and the host's (WSL only; ``host``
     is None elsewhere). ``why`` is the reasons of whichever side(s) set it;
@@ -795,8 +957,10 @@ def snapshot(*, fresh: bool = False) -> dict:
 def _measure(mem: dict, now: float) -> dict:
     """One reading → the snapshot (call under ``_LOCK``)."""
     mono = _clock()
-    psi = _read_psi()
-    vm = _read_vmstat()
+    mac = bool(mem.get("mac"))
+    # macOS has no PSI, no vmstat and no Windows host behind it.
+    psi = None if mac else _read_psi()
+    vm = None if mac else _read_vmstat()
     swapin = _swapin_rate(vm, mono)
     kills = _oom_recent(vm, mono)
     raw, gwhy = classify_guest(
@@ -807,10 +971,12 @@ def _measure(mem: dict, now: float) -> dict:
             "psi": psi,
             "swapin": swapin,
             "oom": kills,
+            "mac": mac,
+            "kernel_pressure": mem.get("kernel_pressure"),
         },
     )
     guest, gpending = _sustain("guest", raw, mono)
-    host = _host(mem, mono)
+    host = None if mac else _host(mem, mono)
     lvl = _worst(guest, host["level"]) if host else guest
     why: List[str] = []
     if lvl != "ok":
@@ -828,7 +994,7 @@ def _measure(mem: dict, now: float) -> dict:
                 pending = side_pending
             if lvl == "ok":
                 why += side_why
-    return {
+    out = {
         "level": lvl,
         "guest_level": guest,
         "host": host,
@@ -844,6 +1010,13 @@ def _measure(mem: dict, now: float) -> dict:
         "why": why,
         "at": now,
     }
+    if mac:
+        # macOS: the kernel's pressure level (1/2/4, None = unreadable,
+        # the level then rests on the fallback floor), and where
+        # ``available`` came from ("kernel" estimate or "psutil").
+        out["kernel_pressure"] = mem.get("kernel_pressure")
+        out["available_source"] = mem.get("available_source")
+    return out
 
 
 def level(*, fresh: bool = False) -> str:

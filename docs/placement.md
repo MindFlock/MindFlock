@@ -97,7 +97,7 @@ dynamic parts for 20 s. It reports:
 | Field | What | From |
 |---|---|---|
 | `cpu`, `ram_mb` | cores, total memory | os |
-| `headroom` | CPU level and free cores, free memory, room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`) |
+| `headroom` | CPU level, use percentage (`util_pct`) and free cores, memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`) |
 | `gpu` | present, **on**, kind, VRAM | `nvidia-smi` (also WSL's `/usr/lib/wsl/lib`), Metal on a Mac. "Driver present but no GPU answering" counts as **switched off** |
 | `power` | battery, on battery, percent | sysfs, pmset, or Win32_Battery from WSL |
 | `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
@@ -554,7 +554,7 @@ the launch gate. Placement owns which device. The agreed contract:
 
 | Direction | Call | Shape |
 |---|---|---|
-| fair-share → placement (data) | `fair_share.headroom()` / `GET /api/scheduler/headroom` | `{cpu:{level, cores, free_cores, psi_some_avg60}, memory:{level, free_mb, reserve_mb, available_mb}, room_for, session_mb, heavy:[…], offload:[…], scheduler:{…}, at}`. Placement embeds it in its report and does not measure again. |
+| fair-share → placement (data) | `fair_share.headroom()` / `GET /api/scheduler/headroom` | `{cpu:{level, cores, free_cores, psi_some_avg60, util_pct}, memory:{level, free_mb, reserve_mb, available_mb}, room_for, session_mb, heavy:[…], offload:[…], scheduler:{…}, at}`. Placement embeds it in its report and does not measure again. |
 | fair-share → placement (admission) | `placement.where(task)` from `launch_gate.gate_auto`, only when an automatic start would queue here, outside the gate's lock, never for a person's start | `None` = queue here. `{device, reason}` = placement took the start and launches it there. |
 | fair-share → placement (offload) | `placement.offer_offload(candidates)`, at most once per 60 s | candidates `{title, cores, weight, since, background, turn_idle, why}` → the proposals and moves made |
 | both → one log | `fair_share.log_decision(source, action, title, reason, **extra)` | placement writes `source="placement"` through `placement_log.record` |
@@ -574,7 +574,11 @@ and to its own log file.
 
 Ships:
 
-- the capability report and its exchange, shown in Settings → Your devices;
+- the capability report and its exchange, shown in Settings → Your devices
+  (each card's line: cores, CPU use or its level's word, memory available of
+  total — "10 cores · CPU 23% · 9.1 of 16 GB free"; an older device's report
+  reads what it has; a missing or stale one reads "not reporting") and in the
+  Mem popover's "Your other devices";
 - scoring with reasons;
 - Auto in the New dialog, on the phone, in `spawn_session(device="auto")`
   and at fair-share's gate;

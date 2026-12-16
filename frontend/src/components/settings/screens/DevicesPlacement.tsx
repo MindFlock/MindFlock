@@ -1,9 +1,11 @@
 /** Settings → Your devices → Placement (docs/placement.md).
  *
  *  - One card per device: what it can do and how loaded it is now — the
- *    capability report each device publishes (cores, RAM, CPU/memory
- *    headroom, GPU and whether it is on, battery, "you sit here", agents
- *    signed in, credential NAMES, repos checked out, link speed).
+ *    capability report each device publishes: cores, CPU use, memory
+ *    available of total ("8 cores · CPU 23% · 9.1 of 16 GB free"; "not
+ *    reporting" for a device whose report is missing or stale), GPU and
+ *    whether it is on, battery, "you sit here", agents signed in,
+ *    credential NAMES, repos checked out, link speed.
  *  - Placement settings for THIS device: Auto for new sessions, moving
  *    running sessions off an overloaded machine (off / ask / on), whether
  *    this is the device you sit at, a label and tags.
@@ -24,6 +26,7 @@ import {
   logLine,
   movableLine,
   moveWithAsk,
+  peerHeadline,
   placementApi,
   powerLine,
   type CapabilityReport,
@@ -48,12 +51,15 @@ function DeviceCard({
   self,
   note,
   warn,
+  headline,
 }: {
   name: string;
   report: CapabilityReport | null;
   self?: boolean;
   note?: string;
   warn?: boolean;
+  /** The line under the name; default the report's own (capsHeadline). */
+  headline?: string;
 }) {
   const r = report;
   const signed = (r?.agents || []).filter((a) => a.signed_in !== false).map((a) => a.name);
@@ -68,7 +74,7 @@ function DeviceCard({
             {r?.label || name}
             {self ? " (this device)" : ""}
           </strong>
-          <span className="devices-note">{capsHeadline(r)}</span>
+          <span className="devices-note devices-load">{headline ?? capsHeadline(r)}</span>
           {note && <span className={"devices-note" + (warn ? " warn" : "")}>{note}</span>}
         </span>
       </div>
@@ -213,6 +219,7 @@ export function DevicesPlacement() {
             key={p.device}
             name={p.host || p.device}
             report={p.report}
+            headline={peerHeadline(p)}
             warn={p.stale || !p.supported}
             note={
               !p.supported
