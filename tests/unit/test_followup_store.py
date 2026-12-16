@@ -237,6 +237,26 @@ def test_worked_with_auto_close_closes(files, events):
     assert files.open_todos() == []
 
 
+def test_auto_close_on_worked_says_so_without_a_push(files, events):
+    a = new(auto_close=True)
+    report(a["id"], "worked", NOW + H, summary="p95 -30%, errors flat")
+    closed = [d for e, d in events if e == "followup.closed_worked"]
+    assert closed == [
+        {
+            "id": a["id"],
+            "title": a["title"],
+            "summary": "p95 -30%, errors flat",
+            "detail": "Worked, so it closed: %s" % a["title"],
+        }
+    ]
+    assert not [e for e, _ in events if e == "followup.needs_you"]
+    # Closed by the person (or a verdict that leaves it open): no such event.
+    b = new(auto_close=False)
+    report(b["id"], "worked", NOW + H)
+    S.close(b["id"], "worked", "", NOW + 2 * H)
+    assert len([e for e, _ in events if e == "followup.closed_worked"]) == 1
+
+
 def test_didnt_work_is_needs_you(files):
     a = new(auto_close=True)
     row = report(a["id"], "didnt_work", NOW)

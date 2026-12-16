@@ -324,6 +324,10 @@ EVENT_NAMES = (
     # a "remind me" check came due (data: {id, title, verdict, detail}). The
     # notify rule followup_needs_you pushes it; a To-do item opens with it.
     "followup.needs_you",
+    # A follow-up's own check said it worked and closed it (auto_close: the
+    # default for agent and command checks; data: {id, title, summary,
+    # detail}). No push: the activity feed and the list show it.
+    "followup.closed_worked",
     # The hub changed: an item was added, changed, removed, restored or
     # expired (core.hub is the one emitter; ``session`` is always "";
     # data: {"count": int}). For UI refetch only; never sent to a guest.

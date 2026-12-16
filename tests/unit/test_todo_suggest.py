@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.web.addons.todo.suggest import overlay, suggest
+from backend.web.addons.todo.suggest import outward_action, overlay, suggest
 
 PR = "https://github.com/acme/widgets/pull/12"
 
@@ -113,3 +113,19 @@ def test_overlay_sets_and_clears():
     overlay(items)
     assert items[0]["suggest"]["on"] == "pr_merged"
     assert "suggest" not in items[1]
+
+
+@pytest.mark.parametrize(
+    "text,verb",
+    [
+        ("Deploy the board to production once its PR merges", "deploy"),
+        ("After it ships to production, forget the dropped rows", "forget"),
+        ("Once it merges, send Morgan the notice", "send"),
+        ("Confirm the deploy is green after it merges", ""),
+        ("Confirm the cron fires", ""),
+    ],
+)
+def test_outward_action_is_the_todos_own_verb(text, verb):
+    # The store gates a wait on it (finding 1b): the event clause's own words
+    # ("after the deploy") never count.
+    assert outward_action(text) == verb

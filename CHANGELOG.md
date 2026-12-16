@@ -24,7 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   suggests a wait for to-dos whose words read like "once its PR merges" or
   "after it ships to production". A check that never started because the
   server restarted at the wrong moment is never started late: the to-do
-  becomes yours with that reason.
+  becomes yours with that reason. Only the person can approve or decline
+  (from the MindFlock window; an agent's call is refused), the approval
+  covers exactly what they read (the action and a hash of the to-do: a
+  change since is a "this changed since you looked"), a to-do whose own
+  words are an outward action is always asked about, and a check nobody
+  approved is told to verify and report only. A PR the server can't read
+  for 30 minutes becomes yours with the reason; a link that is not a GitHub
+  PR is refused up front.
+- **`followup.closed_worked`**: a follow-up its own check closed as worked
+  says so in the activity feed (no push).
 
 ### Changed
 

@@ -125,6 +125,31 @@ def _quiet_todos(items) -> None:
         pass
 
 
+async def _agent_refused(request: Request, what: str) -> Optional[JSONResponse]:
+    """403 ``{"error", "reason": "person_only"}`` unless the request is the
+    person at their browser: the same test that keeps a schedule's precheck
+    the person's (``core.schedules.precheck_caller``: no bearer token, not
+    relayed by another device, a browser's own same-origin fetch, and — on
+    Linux — not a process under one of this server's sessions). An agent's
+    MCP tool, the CLI or a script never approves its own outward action."""
+    try:
+        from backend.web.core import schedules as _sched
+
+        caller = await asyncio.to_thread(_sched.precheck_caller, request.scope)
+    except Exception:  # noqa: BLE001 — can't tell = not the person's browser
+        caller = "a caller MindFlock couldn't identify"
+    if not caller:
+        return None
+    return JSONResponse(
+        {
+            "error": "Only you can %s this, from the MindFlock window: %s can't."
+            % (what, caller),
+            "reason": "person_only",
+        },
+        status_code=403,
+    )
+
+
 def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status)
 
@@ -240,6 +265,9 @@ class TodoAddon(Addon):
             await asyncio.to_thread(_quiet_todos, snap.get("todos"))
             # ``suggest``: a computed "wait for it" hint (suggest.py).
             _suggest.overlay(snap.get("todos"))
+            # ``approval.token``: what /approve must send back as ``seen``.
+            for todo in snap.get("todos") or []:
+                store.with_token(todo)
             return JSONResponse(snap)
 
         @router.post("/items")
@@ -286,7 +314,7 @@ class TodoAddon(Addon):
                 return _error(404, "no such to-do")
             if answer is not None:
                 _emit_answered(item, answer)
-            return JSONResponse({"todo": item})
+            return JSONResponse({"todo": store.with_token(item)})
 
         @router.post("/items/{todo_id}/ask")
         async def ask_item(todo_id: str, request: Request) -> JSONResponse:
@@ -368,14 +396,34 @@ class TodoAddon(Addon):
                 return err
             if item is None:
                 return _error(404, "no such to-do")
-            return JSONResponse({"todo": item})
+            return JSONResponse({"todo": store.with_token(item)})
 
         @router.post("/items/{todo_id}/approve")
         async def approve_item(todo_id: str, request: Request) -> JSONResponse:
+            refused = await _agent_refused(request, "approve")
+            if refused is not None:
+                return refused
             body = await _body(request)
-            early = isinstance(body, dict) and body.get("now") is True
+            body = body if isinstance(body, dict) else {}
+            early = body.get("now") is True
             try:
-                item, err = await _run(store.approve, todo_id, early)
+                item, err = await _run(
+                    store.approve_check,
+                    todo_id,
+                    body.get("what"),
+                    body.get("seen"),
+                    early,
+                )
+            except store.ApprovalChanged as changed:
+                return JSONResponse(
+                    {
+                        "error": str(changed),
+                        "code": "changed",
+                        "what": changed.what,
+                        "token": changed.token,
+                    },
+                    status_code=409,
+                )
             except store.WaitConflict as conflict:
                 return _error(409, str(conflict))
             if err is not None:
@@ -383,34 +431,41 @@ class TodoAddon(Addon):
             if item is None:
                 return _error(404, "no such to-do")
             row = await waits.start_approved(item)
-            after = next(
-                (
-                    i
-                    for i in await asyncio.to_thread(store.list_items)
-                    if i["id"] == todo_id
-                ),
-                item,
+            after = store.with_token(
+                next(
+                    (
+                        i
+                        for i in await asyncio.to_thread(store.list_items)
+                        if i["id"] == todo_id
+                    ),
+                    item,
+                )
             )
-            if not row.get("ok") and row.get("code") != "busy":
+            if not row.get("ok"):
+                # Nothing approved: the person can approve it again.
+                status = 409 if row.get("code") == "busy" else 502
                 return JSONResponse(
                     {
                         "error": "Couldn't start the check: %s" % row.get("error", ""),
                         "code": row.get("code", "start_failed"),
                         "todo": after,
                     },
-                    status_code=502,
+                    status_code=status,
                 )
             return JSONResponse(
                 {
                     "todo": after,
                     "session": row.get("session", ""),
                     "how": row.get("how", ""),
-                    "detail": row.get("detail", row.get("error", "")),
+                    "detail": row.get("detail", ""),
                 }
             )
 
         @router.post("/items/{todo_id}/decline")
-        async def decline_item(todo_id: str) -> JSONResponse:
+        async def decline_item(todo_id: str, request: Request) -> JSONResponse:
+            refused = await _agent_refused(request, "decline")
+            if refused is not None:
+                return refused
             try:
                 item, err = await _run(store.decline, todo_id)
             except store.WaitConflict as conflict:
@@ -419,7 +474,7 @@ class TodoAddon(Addon):
                 return err
             if item is None:
                 return _error(404, "no such to-do")
-            return JSONResponse({"todo": item})
+            return JSONResponse({"todo": store.with_token(item)})
 
         @router.delete("/items/{todo_id}")
         async def delete_item(todo_id: str) -> JSONResponse:

@@ -148,6 +148,7 @@ def test_event_names_vocabulary_is_complete():
         "todo.review",
         "followup.checking",
         "followup.needs_you",
+        "followup.closed_worked",
         "hub.changed",
         "feedback.draft",
         "placement.decision",

@@ -711,6 +711,32 @@ def _transition_effects(tx: _Tx, before: str, row: dict) -> None:
     elif before == "needs_you":
         key = todo_key(row["id"])
         tx.effects.append(lambda: _todo_close(key))
+    if after == "closed" and before != "closed" and closed_by_check(row):
+        # A check said it worked and closed it on its own (auto_close): say
+        # so, or the person never learns it happened. No push.
+        last = row["checks"][-1]
+        data = {
+            "id": row["id"],
+            "title": row["title"],
+            "summary": str(last.get("summary") or ""),
+            "detail": "Worked, so it closed: %s" % row["title"],
+        }
+        session = str(last.get("session") or "")
+        tx.effects.append(
+            lambda: _emit("followup.closed_worked", data, session=session)
+        )
+
+
+def closed_by_check(row: dict) -> bool:
+    """``row`` was closed by its own check's ``worked`` verdict (auto_close),
+    not by the person."""
+    last = row["checks"][-1] if row.get("checks") else {}
+    return (
+        row.get("status") == "closed"
+        and row.get("outcome") == "worked"
+        and last.get("verdict") == "worked"
+        and last.get("at") == row.get("closed_at")
+    )
 
 
 def _todo_upsert(entry: dict) -> None:
