@@ -67,6 +67,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to two lines (a temporary switch). A new push, **A to-do is ready for
   your approval** (`todo_approval_wanted`, on by default).
 
+- **Your other devices' CPU and memory, without focusing one of their
+  sessions.** Each device's card in Settings → Your devices → Placement now
+  reads "10 cores · CPU 23% · 9.1 of 16 GB free", and the top bar's Mem
+  popover ends with a quiet "Your other devices" list with the same line for
+  each. A device whose report is missing or stale says "not reporting"
+  instead of showing old numbers. A device on an older MindFlock shows what
+  it sends, as before.
+
 ### Changed
 
 - **A follow-up check that reports "worked" closes the follow-up.** Agent and
@@ -79,6 +87,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Agents are told not to hand the person "check it after the merge".**
   The `add_todo` guidance sends those to `when=`; `needs_you` is for what a
   person must do themselves (a decision, a login, asking someone).
+
+### Fixed
+
+- **A Mac now measures its memory and its CPU use.** A Mac's server read
+  neither, so the top bar there had no Mem gauge, the laptop showed "Mem —"
+  and "CPU ok" with no percentage for a Mac session, and Placement showed the
+  Mac's cores but no memory. Memory now comes from psutil, and its level
+  from macOS's own memory pressure (normal, warning, critical), not from how
+  little is free: a Mac keeps free memory low on purpose, and a healthy one
+  reads ok. CPU use comes from psutil too. The Mac still lists no long
+  commands; that watch is Linux only.
+
 
 ## [0.21.1] - 2026-12-15
 

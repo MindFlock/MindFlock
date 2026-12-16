@@ -30543,7 +30543,7 @@ var LEAD_ASKS = {
 	lead_gone: "its lead is gone — nothing can merge or ship",
 	stray: "changes no worker owns in the lead's folder — commit or discard them yourself"
 };
-var num$9 = (v) => Number(v) || 0;
+var num$10 = (v) => Number(v) || 0;
 var str$5 = (v) => v == null ? "" : String(v);
 function runNote(event, data, info = {}) {
 	const d = data || {};
@@ -30585,8 +30585,8 @@ function runNote(event, data, info = {}) {
 			};
 		}
 		case "run.finished": {
-			const shipped = num$9(d.shipped);
-			const failed = num$9(d.failed);
+			const shipped = num$10(d.shipped);
+			const failed = num$10(d.failed);
 			const lane = info.lane?.(run) || "";
 			const word = lane === "pr" || lane === "merge" ? shipped === 1 ? " PR" : " PRs" : " " + laneDoneWord(lane);
 			const what = str$5(d.outcome) || shipped + word;
@@ -36963,7 +36963,7 @@ function focusQueueInput(title) {
 var obj$4 = (v) => v && typeof v === "object" ? v : {};
 var str$4 = (v) => typeof v === "string" ? v : "";
 var strs = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-var num$8 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+var num$9 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function normFence(v) {
 	if (!v || typeof v !== "object") return null;
 	const o = obj$4(v);
@@ -36991,8 +36991,8 @@ function normCard(v) {
 		after: strs(o.after),
 		why,
 		fence: normFence(o.fence),
-		released_at: num$8(o.released_at),
-		ended_at: num$8(o.ended_at),
+		released_at: num$9(o.released_at),
+		ended_at: num$9(o.ended_at),
 		planned: o.planned === true
 	};
 }
@@ -37003,15 +37003,15 @@ function normOrder(v) {
 		const so = obj$4(s);
 		const workers = (Array.isArray(so.workers) ? so.workers : []).map(normCard).filter((c) => !!c);
 		return {
-			n: num$8(so.n) ?? i + 1,
+			n: num$9(so.n) ?? i + 1,
 			workers
 		};
 	}).filter((s) => s.workers.length > 0);
 	if (!steps.length) return null;
 	return {
 		mode: str$4(o.mode) || "parallel",
-		max_parallel: num$8(o.max_parallel) ?? 0,
-		cap: num$8(o.cap) ?? 0,
+		max_parallel: num$9(o.max_parallel) ?? 0,
+		cap: num$9(o.cap) ?? 0,
 		steps
 	};
 }
@@ -37128,7 +37128,7 @@ function runStages(run) {
 //#region src/lib/thread.ts
 var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var str$3 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
-var num$7 = (v) => {
+var num$8 = (v) => {
 	const n = Number(v);
 	return Number.isFinite(n) ? n : 0;
 };
@@ -37143,7 +37143,7 @@ function normReport(v) {
 		id: str$3(o.id),
 		status: str$3(o.status),
 		summary: str$3(o.summary),
-		ts: num$7(o.ts)
+		ts: num$8(o.ts)
 	};
 }
 function normDiffStat(v) {
@@ -37159,10 +37159,10 @@ function normMember(v) {
 		role: str$3(o.role, "child"),
 		status: str$3(o.status),
 		activity: str$3(o.activity, "idle"),
-		activity_since: num$7(o.activity_since),
+		activity_since: num$8(o.activity_since),
 		branch: str$3(o.branch),
 		diff_stat: normDiffStat(o.diff_stat),
-		created_at: num$7(o.created_at),
+		created_at: num$8(o.created_at),
 		last_report: normReport(o.last_report),
 		base_sha: strOrNull$1(o.base_sha)
 	};
@@ -37174,8 +37174,8 @@ function normFinished(v) {
 	return {
 		title,
 		branch: str$3(o.branch),
-		created_at: num$7(o.created_at),
-		ended_at: num$7(o.ended_at),
+		created_at: num$8(o.created_at),
+		ended_at: num$8(o.ended_at),
 		how: str$3(o.how, "deleted"),
 		stage: str$3(o.stage),
 		pr_url: str$3(o.pr_url),
@@ -37191,7 +37191,7 @@ function normItem(v) {
 	return {
 		type,
 		id,
-		ts: num$7(o.ts),
+		ts: num$8(o.ts),
 		from: str$3(o.from),
 		to: str$3(o.to),
 		text: str$3(o.text),
@@ -40343,7 +40343,7 @@ var clip$5 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
-var num$6 = (v, d) => {
+var num$7 = (v, d) => {
 	const n = Number(v);
 	return Number.isFinite(n) && v !== "" && v !== null && v !== void 0 ? n : d;
 };
@@ -40373,11 +40373,11 @@ function stopSummary(step) {
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
-			const secs = num$6(c.seconds, 0) > 0 ? num$6(c.seconds, 0) : num$6(c.minutes, 10) * 60;
+			const secs = num$7(c.seconds, 0) > 0 ? num$7(c.seconds, 0) : num$7(c.minutes, 10) * 60;
 			return until ? "until " + until : durationWord$1(secs);
 		}
-		case "reviews": return num$6(c.quiet_minutes, 10) + " min quiet";
-		case "checks": return "up to " + num$6(c.timeout_minutes, 60) + " min";
+		case "reviews": return num$7(c.quiet_minutes, 10) + " min quiet";
+		case "checks": return "up to " + num$7(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
 			return cmd ? clip$5(cmd, 30) : "no command yet";
@@ -40392,13 +40392,13 @@ function stopSummary(step) {
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
-			const n = lines > 1 ? lines : Math.max(1, num$6(c.count, 1));
+			const n = lines > 1 ? lines : Math.max(1, num$7(c.count, 1));
 			return n + (n === 1 ? " worker" : " workers") + " in parallel";
 		}
 		case "loop": {
-			const times = Math.max(0, num$6(c.times, 3));
+			const times = Math.max(0, num$7(c.times, 3));
 			const until = String(c.until ?? "").trim();
-			const every = num$6(c.every_seconds, 0) > 0 ? num$6(c.every_seconds, 0) : Math.max(0, num$6(c.every_minutes, 0)) * 60;
+			const every = num$7(c.every_seconds, 0) > 0 ? num$7(c.every_seconds, 0) : Math.max(0, num$7(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
 			if (until) parts.push("until " + clip$5(until, 22));
 			if (every) parts.push("every " + durationWord$1(every));
@@ -40421,8 +40421,8 @@ function durationWord$1(seconds) {
 	return Math.floor(n / 3600) + " h " + Math.floor(n % 3600 / 60) + " min";
 }
 function loopMark(step, rec) {
-	const times = Math.max(0, Math.floor(num$6(step.config?.times, 3)));
-	const runs = Math.max(0, Math.floor(num$6(rec?.detail?.runs, 0)));
+	const times = Math.max(0, Math.floor(num$7(step.config?.times, 3)));
+	const runs = Math.max(0, Math.floor(num$7(rec?.detail?.runs, 0)));
 	const st = rec?.state;
 	return {
 		runs,
@@ -40581,8 +40581,8 @@ function loopIdlePill(m, via) {
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
-	let secs = Math.floor(num$6(c.every_seconds, 0));
-	if (secs <= 0) secs = Math.floor(num$6(c.every_minutes, 0)) * 60;
+	let secs = Math.floor(num$7(c.every_seconds, 0));
+	if (secs <= 0) secs = Math.floor(num$7(c.every_minutes, 0)) * 60;
 	return secs > 0 ? " · every " + durationWord$1(secs) : "";
 }
 function loopCaption(m, via) {
@@ -40595,15 +40595,15 @@ function loopCaption(m, via) {
 function fixOf(detail) {
 	const f = detail?.fix;
 	if (!f || typeof f !== "object") return void 0;
-	const round = Math.max(1, Math.floor(num$6(f.round, 1)));
-	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$6(f.of, 0))) || null;
+	const round = Math.max(1, Math.floor(num$7(f.round, 1)));
+	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$7(f.of, 0))) || null;
 	return {
 		active: !!f.active,
 		round,
-		rounds: Math.max(round, Math.floor(num$6(f.rounds, round))),
+		rounds: Math.max(round, Math.floor(num$7(f.rounds, round))),
 		of,
 		reason: String(f.reason ?? ""),
-		since: num$6(f.since, 0),
+		since: num$7(f.since, 0),
 		to: String(f.to ?? "") || LOOP_AGENT,
 		...f.kind ? { kind: String(f.kind) } : {},
 		...f.outcome === "fixed" || f.outcome === "halted" ? { outcome: f.outcome } : {}
@@ -43219,20 +43219,20 @@ var BLOCKING_KINDS = COUNTED_KINDS;
 function blockingRows(rows) {
 	return rows.filter((r) => BLOCKING_KINDS.includes(r.kind));
 }
-function num$5(v) {
+function num$6(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : typeof v === "number" ? 0 : null;
 }
 function todoTally(blocked, resp) {
 	const r = resp && typeof resp === "object" ? resp : {};
 	const b = Math.max(0, Math.floor(Number(blocked) || 0));
-	const mine = num$5(r.needs_you) ?? 0;
-	const all = num$5(r.open) ?? num$5(r.count) ?? 0;
-	const handled = Math.min(all, num$5(r.waiting) ?? 0);
+	const mine = num$6(r.needs_you) ?? 0;
+	const all = num$6(r.open) ?? num$6(r.count) ?? 0;
+	const handled = Math.min(all, num$6(r.waiting) ?? 0);
 	return {
 		needYou: b,
 		blocked: b,
 		mine,
-		toCheck: num$5(r.ready) ?? 0,
+		toCheck: num$6(r.ready) ?? 0,
 		open: all - handled,
 		handled
 	};
@@ -47409,7 +47409,7 @@ function openTeamRun(lead, composeTo) {
 //#region src/lib/ask.ts
 var TYPED_RECENTLY_MS = 1e4;
 var EVENT_ASK_GRACE_MS = 8e3;
-var num$4 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0;
+var num$5 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0;
 var strOrNull = (v) => typeof v === "string" && v.trim() ? v.trim() : null;
 function normAsking(v) {
 	if (!v || typeof v !== "object") return null;
@@ -47419,7 +47419,7 @@ function normAsking(v) {
 	return {
 		kind,
 		text: strOrNull(o.text),
-		ts: num$4(o.ts),
+		ts: num$5(o.ts),
 		dialog_id: strOrNull(o.dialog_id),
 		parsed: o.parsed === true,
 		source: strOrNull(o.source)
@@ -47433,7 +47433,7 @@ function askingOf(inst, activity = effectiveActivity(inst)) {
 		return {
 			kind: "dialog",
 			text: null,
-			ts: num$4(inst.activity_since),
+			ts: num$5(inst.activity_since),
 			dialog_id: null,
 			parsed: false,
 			source: null
@@ -47472,7 +47472,7 @@ function askQueue(instances, waiting, events, opts = {}) {
 	};
 	for (const w of waiting || []) {
 		if (w.kind !== "question" || !w.title || out.has(w.title) || movedOn(w.title)) continue;
-		const ts = num$4(w.since);
+		const ts = num$5(w.since);
 		out.set(w.title, {
 			title: w.title,
 			kind: "question",
@@ -66456,7 +66456,7 @@ var select$1 = (key, label, options, get, set) => ({
 	value: get,
 	set
 });
-var num$3 = (key, label, min, max, get, set) => ({
+var num$4 = (key, label, min, max, get, set) => ({
 	key,
 	label,
 	type: "number",
@@ -66487,9 +66487,9 @@ function assistantPrefs() {
 		select$1("theme", "Light or dark", ["dark", "light"], () => isLightNow() ? "light" : "dark", (v) => setTheme(v === "light")),
 		bool("reduce_motion", "Reduce motion", () => ui().reduceMotion, (on) => ui().setReduceMotion(on)),
 		bool("break_reminder", "Take a break (reminders)", () => ui().breakReminder, (on) => ui().setBreakReminder(on)),
-		num$3("break_every", "Minutes between break reminders", 5, 240, () => ui().breakEveryMin, (n) => ui().setBreakEveryMin(n)),
+		num$4("break_every", "Minutes between break reminders", 5, 240, () => ui().breakEveryMin, (n) => ui().setBreakEveryMin(n)),
 		bool("idle_flock", "Idle flock", () => ui().idleFlock, (on) => ui().setIdleFlock(on)),
-		num$3("idle_after", "Minutes idle before the flock appears", 1, 120, () => ui().idleFlockAfterMin, (n) => ui().setIdleFlockAfterMin(n)),
+		num$4("idle_after", "Minutes idle before the flock appears", 1, 120, () => ui().idleFlockAfterMin, (n) => ui().setIdleFlockAfterMin(n)),
 		bool("hints", "Getting-started hints", () => ui().hintsEnabled, (on) => ui().setHintsEnabled(on)),
 		select$1("read_replies", "Read replies aloud (off, mine, all = everything)", [
 			"off",
@@ -69258,16 +69258,41 @@ function proposalToast(d) {
 	const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
 	return "This computer is overloaded. Move " + (d.title || "a session") + " to " + where + "?" + (why ? " " + why : "");
 }
+function lineGb(mb) {
+	const gb = mb / 1024;
+	return gb < 9.95 ? gb.toFixed(1) : String(Math.round(gb));
+}
+function num$3(v) {
+	return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
 function capsHeadline(r) {
 	if (!r) return "no report yet";
 	const bits = [];
 	if (r.cpu?.cores) bits.push(`${r.cpu.cores} cores`);
-	if (r.ram_mb) bits.push(`${Math.round(r.ram_mb / 1024)} GB`);
-	const lvl = r.headroom?.cpu?.level;
-	if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
-	const free = r.headroom?.memory?.free_mb;
-	if (typeof free === "number") bits.push(`${Math.round(free / 1024)} GB free`);
+	const cpu = r.headroom?.cpu;
+	const lvl = cpu?.level;
+	const util = num$3(cpu?.util_pct);
+	const mem = r.headroom?.memory;
+	const avail = num$3(mem?.available_mb);
+	const ram = num$3(r.ram_mb);
+	const full = ram != null && ram > 0 && avail != null;
+	if (ram && !full) bits.push(`${Math.round(ram / 1024)} GB`);
+	if (util != null) {
+		const hot = lvl === "busy" || lvl === "overloaded" ? ` (${lvl})` : "";
+		bits.push(`CPU ${Math.round(Math.max(0, Math.min(100, util)))}%${hot}`);
+	} else if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
+	if (full) {
+		const short = mem?.level === "low" || mem?.level === "critical" ? ` (memory ${mem.level})` : "";
+		bits.push(`${lineGb(Math.min(avail, ram))} of ${lineGb(ram)} GB free${short}`);
+	} else {
+		const free = num$3(mem?.free_mb);
+		if (free != null) bits.push(`${Math.round(free / 1024)} GB free`);
+	}
 	return bits.join(" · ");
+}
+function peerHeadline(p) {
+	if (!p || !p.report || p.stale || !p.ok) return "not reporting";
+	return capsHeadline(p.report) || "reporting, no numbers";
 }
 function gpuLine(g) {
 	if (!g || !g.present) return "none";
@@ -72540,6 +72565,45 @@ function SelfMemorySection({ open }) {
 	] });
 }
 //#endregion
+//#region src/components/usage/OtherDevices.tsx
+function OtherDevicesSection({ open }) {
+	const q = useQuery({
+		queryKey: ["placement-devices", "mem-pop"],
+		queryFn: () => placementApi.devices(),
+		staleTime: 0,
+		refetchOnMount: "always",
+		retry: false,
+		enabled: open
+	});
+	const peers = q.isError ? [] : q.data?.peers || [];
+	if (!peers.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "usage-pop-head mem-pop-sec",
+		children: "Your other devices"
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "mem-pop-list mem-devices-list",
+		id: "mem-other-devices",
+		children: peers.map((p) => {
+			const line = peerHeadline(p);
+			const name = p.report?.label || p.host || p.device;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+				"data-device": p.device,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mem-device-row" + (line === "not reporting" ? " is-quiet" : ""),
+					title: name + ": " + line,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-label",
+						children: name
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-device-line",
+						children: line
+					})]
+				})
+			}, p.device);
+		})
+	})] });
+}
+//#endregion
 //#region src/lib/devices.ts
 function devicePath(device, path) {
 	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
@@ -72773,6 +72837,7 @@ function MemoryPopBody({ model, spark, onPick, where }) {
 			children: "Outside MindFlock"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
 		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true }),
+		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherDevicesSection, { open: true }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
 	] });
 }
@@ -153820,7 +153885,7 @@ function ago(at) {
 	if (s < 3600) return `${Math.round(s / 60)} min ago`;
 	return `${Math.round(s / 3600)} h ago`;
 }
-function DeviceCard({ name, report, self, note, warn }) {
+function DeviceCard({ name, report, self, note, warn, headline }) {
 	const r = report;
 	const signed = (r?.agents || []).filter((a) => a.signed_in !== false).map((a) => a.name);
 	const creds = credChips(r?.creds);
@@ -153835,8 +153900,8 @@ function DeviceCard({ name, report, self, note, warn }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [r?.label || name, self ? " (this device)" : ""] }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "devices-note",
-						children: capsHeadline(r)
+						className: "devices-note devices-load",
+						children: headline ?? capsHeadline(r)
 					}),
 					note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "devices-note" + (warn ? " warn" : ""),
@@ -153968,6 +154033,7 @@ function DevicesPlacement() {
 				}), devs.peers.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceCard, {
 					name: p.host || p.device,
 					report: p.report,
+					headline: peerHeadline(p),
 					warn: p.stale || !p.supported,
 					note: !p.supported ? "runs an older MindFlock — update it to share its report" : p.stale ? `not answering${p.offline_since ? " since " + ago(p.offline_since) : ""}` : `link ${p.rtt_ms ?? "?"} ms · report ${ago(p.fetched_at)}`
 				}, p.device))]

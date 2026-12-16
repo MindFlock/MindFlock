@@ -33,8 +33,8 @@ export function fmtJobs(load1: number): string {
 }
 
 /** The top-bar gauge of a CPU line: "CPU" + a meter + "31%" (or the level's
- * word where there is no use percentage, macOS: "ok", "busy",
- * "overloaded"), the line's tone and tooltip. */
+ * word where there is no use percentage — an older server, or the first
+ * reading off /proc that only primes: "ok", "busy", "overloaded"), the line's tone and tooltip. */
 export function cpuGauge(line: CpuLine): { label: string; share: number | null; value: string; tone: CpuLine["tone"]; title: string } {
   const value =
     line.share != null ? Math.round(line.share * 100) + "%" : line.tone === "crit" ? "overloaded" : line.tone === "warn" ? "busy" : "ok";
@@ -55,7 +55,8 @@ export function cpuLine(cpu: CpuReading | null | undefined, where?: string): Cpu
   const util = typeof cpu.util === "number" && Number.isFinite(cpu.util) ? Math.max(0, Math.min(100, Math.round(cpu.util))) : null;
   // With a use percentage the row reads like Memory's ("CPU 43%", a meter
   // beside it) and names the level only when it is not ok; the job count
-  // moves to the tooltip. Without one (macOS) the load sentence stays.
+  // moves to the tooltip. Without one (an older macOS server) the load
+  // sentence stays.
   const text =
     util != null
       ? lead + "CPU " + util + "%" + (cpu.level === "ok" ? "" : " · " + cpu.level)

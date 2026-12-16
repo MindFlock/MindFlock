@@ -25,6 +25,10 @@ no CPU use at all). So:
   ``os.getloadavg`` is missing too (native Windows) the level is
   ``unknown`` and nothing is shown.
 
+**Use percentage** (``util``): ``/proc/stat`` deltas; without it (macOS,
+native Windows) psutil's CPU times, delta to delta (the first reading only
+primes: no sleep off ``/proc``).
+
 **Hysteresis stepping down**, as for memory: once raised, the level only
 drops when the reading clears a recovery line a margin below the entry one
 (:data:`PSI_BUSY_RECOVER`, :data:`PSI_OVERLOADED_RECOVER`, and the load
@@ -39,7 +43,8 @@ start does not make a runaway command finish sooner — stopping it does).
 ``jobs`` in the words is the one-minute load average, rounded: what
 ``uptime`` calls load, in a word a person reads without the manual.
 
-Stdlib only; never raises. ``MINDFLOCK_CPU_GUARD=0`` turns it off
+Stdlib only at import (psutil is imported lazily, for ``util`` off
+``/proc``); never raises. ``MINDFLOCK_CPU_GUARD=0`` turns it off
 (``unknown``); ``MINDFLOCK_CPU_PROC_ROOT`` reads a fake ``/proc``.
 """
 
@@ -171,13 +176,57 @@ def _read_stat(proc_root: str) -> Optional[Tuple[float, float]]:
     return total - idle, total
 
 
-def read_util(proc_root: str = PROC_ROOT, *, sleep=time.sleep) -> Optional[int]:
-    """Whole-machine CPU use in percent since the last reading (the first
-    reading takes its own short sample). None where there is no
-    ``/proc/stat`` (macOS, native Windows)."""
-    now = _read_stat(proc_root)
+def _psutil_times() -> Optional[Tuple[float, float]]:
+    """(busy, total) CPU seconds since boot from ``psutil.cpu_times()`` —
+    macOS, native Windows — or None. Idle (and iowait where there is one)
+    is not busy, as in :func:`_read_stat`. Tests replace it."""
+    try:
+        import psutil
+
+        t = psutil.cpu_times()
+    except Exception:  # noqa: BLE001 - no reading
+        return None
+    fields = getattr(t, "_fields", ())
+    try:
+        total = sum(float(getattr(t, f)) for f in fields)
+        idle = float(getattr(t, "idle", 0.0)) + float(getattr(t, "iowait", 0.0))
+    except (TypeError, ValueError):
+        return None
+    if total <= 0:
+        return None
+    return total - idle, total
+
+
+def _util_psutil() -> Optional[int]:
+    """:func:`read_util` without ``/proc/stat``: the delta between this
+    reading and the last. The first one only primes (None) — never a sleep
+    here: the snapshot can be read on the event loop."""
+    now = _psutil_times()
     if now is None:
         return None
+    prev = _STAT_PREV.get(_PSUTIL_KEY)
+    _STAT_PREV[_PSUTIL_KEY] = now
+    if prev is None:
+        return None
+    dt = now[1] - prev[1]
+    if dt <= 0:
+        return None
+    return max(0, min(100, int(round(100.0 * (now[0] - prev[0]) / dt))))
+
+
+#: :data:`_STAT_PREV`'s key for the psutil reading.
+_PSUTIL_KEY = ":psutil"
+
+
+def read_util(proc_root: str = PROC_ROOT, *, sleep=time.sleep) -> Optional[int]:
+    """Whole-machine CPU use in percent since the last reading (the first
+    reading takes its own short sample). Where there is no ``/proc/stat``
+    (macOS, native Windows) psutil's CPU times stand in, the first reading
+    priming them (None); a fake ``proc_root`` never reads the real
+    machine."""
+    now = _read_stat(proc_root)
+    if now is None:
+        return _util_psutil() if proc_root == "/proc" else None
     prev = _STAT_PREV.get(proc_root)
     if prev is None or now[1] <= prev[1]:
         sleep(0.15)

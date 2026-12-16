@@ -8,8 +8,10 @@ import {
   credChips,
   gpuLine,
   autoTaskText,
+  peerHeadline,
   placedToast,
   type CapabilityReport,
+  type PeerEntry,
   type GpuInfo,
   type PlacementDecision,
 } from "../lib/placement";
@@ -106,6 +108,57 @@ describe("device cards", () => {
       headroom: { cpu: { level: "busy", free_cores: 1 }, memory: { free_mb: 6 * 1024 } },
     } as unknown as CapabilityReport;
     expect(capsHeadline(r)).toBe("8 cores · 25 GB · CPU busy · 6 GB free");
+  });
+});
+
+describe("a device's one line (Placement card, Mem popover's other devices)", () => {
+  const mac = (cpu: Record<string, unknown>, memory: Record<string, unknown>, ram_mb: number | null = 16 * 1024) =>
+    ({ cpu: { cores: 10 }, ram_mb, headroom: { cpu, memory } }) as unknown as CapabilityReport;
+  const peer = (report: CapabilityReport | null, p: Partial<PeerEntry> = {}): PeerEntry => ({
+    device: "mac-mini",
+    host: "Mac mini",
+    ok: true,
+    stale: false,
+    supported: true,
+    rtt_ms: 12,
+    error: "",
+    report,
+    ...p,
+  });
+
+  it("full numbers: cores, CPU use, available of total", () => {
+    const r = mac({ level: "ok", free_cores: 7, util_pct: 23 }, { free_mb: 7000, available_mb: 9.1 * 1024, level: "ok" });
+    expect(capsHeadline(r)).toBe("10 cores · CPU 23% · 9.1 of 16 GB free");
+    expect(peerHeadline(peer(r))).toBe("10 cores · CPU 23% · 9.1 of 16 GB free");
+  });
+
+  it("names a hot CPU and short memory beside the numbers", () => {
+    const r = mac({ level: "overloaded", util_pct: 97.6 }, { available_mb: 0.8 * 1024, level: "critical" }, 64 * 1024);
+    expect(capsHeadline(r)).toBe("10 cores · CPU 98% (overloaded) · 0.8 of 64 GB free (memory critical)");
+  });
+
+  it("level only: no CPU percentage reads the level's word", () => {
+    expect(capsHeadline(mac({ level: "ok", util_pct: null }, { available_mb: 12 * 1024 }))).toBe("10 cores · CPU calm · 12 of 16 GB free");
+    expect(capsHeadline(mac({ level: "busy" }, { available_mb: 12 * 1024 }))).toBe("10 cores · CPU busy · 12 of 16 GB free");
+  });
+
+  it("no memory: an older Mac without a memory reading says cores and CPU only", () => {
+    const r = mac({ level: "ok", free_cores: 10 }, { free_mb: null, reserve_mb: 0 }, null);
+    expect(capsHeadline(r)).toBe("10 cores · CPU calm");
+  });
+
+  it("an older device without the new fields reads as before", () => {
+    const r = mac({ level: "busy", free_cores: 1 }, { free_mb: 6 * 1024 }, 25 * 1024);
+    expect(capsHeadline(r)).toBe("10 cores · 25 GB · CPU busy · 6 GB free");
+  });
+
+  it("not reporting: no report, a failed pull, or a stale one — never old numbers", () => {
+    const r = mac({ level: "ok", util_pct: 23 }, { available_mb: 9.1 * 1024 });
+    expect(peerHeadline(peer(null))).toBe("not reporting");
+    expect(peerHeadline(peer(r, { stale: true }))).toBe("not reporting");
+    expect(peerHeadline(peer(r, { ok: false }))).toBe("not reporting");
+    expect(peerHeadline(peer(null, { supported: false }))).toBe("not reporting");
+    expect(peerHeadline(undefined)).toBe("not reporting");
   });
 });
 

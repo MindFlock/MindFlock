@@ -650,6 +650,7 @@ def test_headroom_has_the_contract_shape(monkeypatch):
         "cores": 8,
         "free_cores": 2.0,
         "psi_some_avg60": 45.0,
+        "util_pct": 75,
     }
     assert h["memory"] == {
         "level": "ok",

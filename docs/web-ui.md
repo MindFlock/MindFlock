@@ -1187,8 +1187,10 @@ overloaded: 34 jobs on 8 cores** in red and bold once the kernel says
 processes have waited for a CPU 40 % / 70 % of the last minute. "Jobs" is the
 one-minute load average. The tooltip has the wait share and the 1/5/15-minute
 loads. Without PSI (macOS) the load per core sets the colour; where neither
-can be read (native Windows) there is no CPU gauge. A machine whose memory cannot
-be read (macOS) still shows the CPU gauge on its own. While a session on
+can be read (native Windows) there is no CPU gauge. The percentage comes from
+`/proc/stat`, or on macOS from psutil's CPU times (the server's first reading
+there only primes them, so the word shows until the next poll). A machine whose
+memory cannot be read still shows the CPU gauge on its own. While a session on
 another of your devices is focused, the gauge reads that device's CPU and its
 tooltip names it, like Mem's.
 
@@ -1210,7 +1212,8 @@ overloaded, and only for a command worth stopping: its own tree uses a whole
 core or more, and fair share has not already slowed its session to make room.
 A lighter one, or one already slowed, keeps the row's chip and nothing else
 (`worth_a_card`; the poll's rows carry `card`). The default threshold is 10
-minutes.
+minutes. Linux only (the watch reads `/proc`): a Mac or native Windows
+server never lists a long command, so none shows for it.
 
 **Mem gauge** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`,
 `memoryGauge`) — in the top bar beside CPU, the Usage gauge's twin with the same
@@ -1234,6 +1237,21 @@ and when Windows' level equals the overall level and that level is *low* or
 *Windows is short of memory: …* — only when Windows alone is the cause
 (`guest_level`, the VM's own level, reads better), the same rule as the
 backend's `message`.
+On **macOS** the numbers come from psutil and the colour from the kernel's own
+memory pressure (`kern.memorystatus_vm_pressure_level`: normal, warn → *low*,
+critical → *critical*), not from how much is free: a Mac keeps little memory
+free on purpose. Available is the larger of psutil's free + inactive and the
+kernel's own estimate (`kern.memorystatus_level`), so a healthy Mac reads
+something like **Mem 6.1/16 GB**, neutral (`backend/memory_pressure.py`,
+"macOS").
+**Your other devices** closes the popover (`usage/OtherDevices.tsx`), on this
+machine's popover only: one quiet line per linked device, its name over the
+same line as its Placement card (*10 cores · CPU 23% · 9.1 of 16 GB free*), so
+another device's CPU and memory read without focusing one of its sessions. The
+lines come from the capability reports this server already pulls every 30 s
+(`GET /api/placement/devices`), fetched once each time the popover opens; a
+device whose report is missing or stale reads *not reporting*, never its old
+numbers. No other device (or a server without placement): no section.
 An older server without `/api/memory` still gets the row, from
 `GET /api/system/memory`, and its popover shows only the machine line. Customize
 hides it like any bar; the phone page has no usage line, so it has no memory

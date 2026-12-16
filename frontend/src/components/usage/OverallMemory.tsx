@@ -14,7 +14,11 @@
  * While a session on another of your devices is focused, the gauges read THAT
  * device's memory, named for it (lib/deviceGauges) — this machine's polls
  * pause meanwhile; a device that can't answer reads "can't read memory". The
- * notice is about this machine, so it then opens its own popover. */
+ * notice is about this machine, so it then opens its own popover.
+ *
+ * Without focusing anything, the popover's "Your other devices" section
+ * (OtherDevices) has one line per linked device from the placement reports
+ * this server already pulls. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMemory, useMemoryDetail, useMemoryHistory } from "../../state/queries";
@@ -34,6 +38,7 @@ import { fmtMb } from "../../lib/sessionMemory";
 import { cpuGauge, cpuLine } from "./cpuModel";
 import { Gauge } from "./Gauge";
 import { SelfMemorySection } from "./SelfMemory";
+import { OtherDevicesSection } from "./OtherDevices";
 import { gateWhy } from "../../lib/waitWhy";
 import {
   cantReadText,
@@ -186,6 +191,7 @@ function MemoryPopBody({ model, spark, onPick, where }: {
         </>
       )}
       {!where && <SelfMemorySection open />}
+      {!where && <OtherDevicesSection open />}
       <UsagePopNote
         text={
           model.machineOnly
@@ -286,9 +292,10 @@ export function OverallMemory() {
       />
     );
   }
-  // Nothing measured at all (no /proc/meminfo, server down): no Mem gauge.
-  // Another device still being asked keeps its gauge ("Mem —"). macOS (no
-  // memory reading) still has a load average: the CPU gauge alone.
+  // Nothing measured at all (memory unreadable — a kernel without
+  // /proc/meminfo, psutil failing — or the server down): no Mem gauge.
+  // Another device still being asked keeps its gauge ("Mem —"). The CPU
+  // gauge can still stand alone (a load average needs no memory reading).
   if (machine.totalMb == null && !device) return cpu ? <Gauge id="overall-cpu" view={cpuGauge(cpu)} /> : null;
 
   return (
