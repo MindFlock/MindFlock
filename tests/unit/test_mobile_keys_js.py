@@ -194,3 +194,41 @@ def test_the_agent_row_re_reads_only_when_the_row_moved():
         "K.smartSig('s', {activity: 'idle', asking: {kind: 'dialog', dialog_id: 'b'}})"
     )
     assert run("K.rowAsks({asking: {kind: 'question'}})") is False
+
+
+def test_stop_is_not_repeated_over_the_bars_own_esc():
+    """The owner: "get rid of the stop esc thing, it is repetitive". Claude
+    Code's Stop is Esc, which the bar's esc key already sends: no Stop · Esc
+    over it. An agent whose stop is a key the bar lacks keeps its Stop, and
+    a bar that hides esc gets it back."""
+    bar = run("K.barSeqs(K.defaults())")
+    assert "\x1b" in bar and "\r" in bar
+    assert (
+        run(
+            f"K.smartView({json.dumps(STOP_MAP)}, {{activity: 'working'}}, K.barSeqs(K.defaults()))"
+        )
+        == []
+    )
+    ctrl_c = dict(
+        STOP_MAP, keys=[dict(STOP_MAP["keys"][0], hint="Ctrl+C", bytes="\x03")]
+    )
+    assert [
+        k["meaning"]
+        for k in run(
+            f"K.smartView({json.dumps(ctrl_c)}, {{activity: 'working'}}, K.barSeqs(K.defaults()))"
+        )
+    ] == ["Stop"]
+    no_esc = "K.barSeqs(K.setHidden(K.defaults(), 'esc', true))"
+    assert [
+        k["meaning"]
+        for k in run(
+            f"K.smartView({json.dumps(STOP_MAP)}, {{activity: 'working'}}, {no_esc})"
+        )
+    ] == ["Stop"]
+    # A dialog's options are never dropped, even an "Esc" one.
+    assert [
+        k["meaning"]
+        for k in run(
+            f"K.smartView({json.dumps(DIALOG_MAP)}, {{activity: 'clarify'}}, K.barSeqs(K.defaults()))"
+        )
+    ] == ["Yes", "No"]

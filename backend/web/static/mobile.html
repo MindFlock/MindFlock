@@ -71,6 +71,12 @@
            Push → Open PR → Merge); hidden when there is nothing to ship.
            Every step is also under ⋯. -->
       <button type="button" id="ship-btn" class="hidden"></button>
+      <!-- Full screen (mobile.js FULL section): the agent's output and the
+           box get the whole screen — this bar, the tabs and the cards leave
+           until #full-exit (or Esc) brings them back. The browser's own full
+           screen too where it has one for a page (not iPhone Safari); the
+           in-page mode works without it. Kept for this visit. -->
+      <button type="button" id="full-btn" aria-label="Full screen" aria-pressed="false" title="Full screen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button type="button" id="more-btn" aria-label="Session actions">⋯</button>
       <!-- Start work from the phone. Everything else on this bar is about the
            session you are looking at; this is the one control that has to exist
@@ -111,6 +117,9 @@
       <button type="button" class="act" data-act="pr">PR</button>
       <button type="button" class="act" data-act="merge">Merge</button>
     </div>
+
+    <!-- Out of full screen: shown only in it, over the output's top corner. -->
+    <button type="button" id="full-exit" aria-label="Exit full screen" title="Exit full screen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
 
     <div id="term-wrap">
       <div id="term"></div>
@@ -202,7 +211,7 @@
     <div id="hub-chips" class="hidden" aria-label="From Shared files"></div>
     <!-- Flock, Chat: Stop while the agent works (mobile.js chatStopSync):
          one tap interrupts the turn, the session stays. Left, above 📎 —
-         never near Send. The same Stop as ⋯ → Stop and the Agent keys. -->
+         never near Send. The same Stop as ⋯ → Stop. -->
     <div id="chat-stop-row" class="hidden">
       <button type="button" id="chat-stop" aria-label="Stop the agent">Stop</button>
       <span id="chat-stop-hint">Stops what it's doing now. The session stays.</span>
@@ -226,7 +235,9 @@
     </div>
 
     <!-- The agent's own keys, meaning first (mobile-keys.js, GET /keys):
-         "Stop · Esc" while a turn runs, the dialog's options while it asks.
+         the dialog's options while it asks; its Stop while a turn runs only
+         when no key on the bar below sends it already (Esc does for Claude
+         Code, so no "Stop · Esc" over the bar's own esc).
          Shown only while the agent's terminal is on screen and there is one. -->
     <div id="smart-keys" class="hidden" role="toolbar" aria-label="Agent keys"></div>
 

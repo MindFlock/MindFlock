@@ -2,8 +2,9 @@
  *
  * Two rows under the compose box while a terminal is on screen:
  *
- *   #smart-keys  the agent's keys, meaning first: "Stop · Esc" while a turn
- *                runs; the dialog's own options ("Yes · 1", "Always · 2",
+ *   #smart-keys  the agent's keys, meaning first: its Stop while a turn
+ *                runs (unless a bar key already sends it: Esc does for
+ *                Claude Code); the dialog's own options ("Yes · 1", "Always · 2",
  *                "No · Esc") while it asks. The keys come from the server
  *                (GET /api/instances/<t>/keys, core/mobile_keys.py), which
  *                reads them from the provider's data, never from a table of
@@ -260,13 +261,25 @@ var MindFlockKeys = (function () {
   // --- the agent's keys ------------------------------------------------------
   // What #smart-keys shows for a session: `map` is GET /keys's answer (or
   // null), `row` the session's row ({activity, asking}). The dialog's
-  // options while it asks; Stop while a turn runs; nothing otherwise.
-  function smartView(map, row) {
+  // options while it asks; nothing otherwise. Stop while a turn runs only
+  // when no key on the bar below already sends its bytes (`barSeqs`, the
+  // shown keys' sequences): Claude Code's Stop is Esc, and "Stop · Esc"
+  // over the bar's own esc was the same key twice (the owner: "it is
+  // repetitive"). An agent whose stop is a key the bar lacks (Ctrl+C, …)
+  // keeps its Stop; ⋯ → Stop and Chat's Stop stay either way.
+  function smartView(map, row, barSeqs) {
     row = row || {};
     if (!map) return [];
     if (map.dialog && map.keys && map.keys.length) return map.keys.filter(function (k) { return k.send === "answer"; });
-    if (row.activity === "working") return (map.keys || []).filter(function (k) { return k.send === "pty"; });
+    if (row.activity === "working") return (map.keys || []).filter(function (k) {
+      return k.send === "pty" && !(barSeqs && k.bytes && barSeqs.indexOf(k.bytes) >= 0);
+    });
     return [];
+  }
+  // The bytes each key shown on the bar sends (modifiers and empty keys left out).
+  function barSeqs(layout) {
+    if (!layout) return [];
+    return shown(layout).map(function (id) { return seqFor(layout, id); }).filter(function (q) { return !!q; });
   }
   // Whether the row says a dialog may be up (so /keys should read the screen).
   function rowAsks(row) {
@@ -543,7 +556,7 @@ var MindFlockKeys = (function () {
     if (!smart.el) return;
     var title = h.title && h.title();
     var keys = (ui.layout && ui.layout.smart !== false && title === smart.title)
-      ? smartView(smart.map, (h.row && h.row(title)) || {}) : [];
+      ? smartView(smart.map, (h.row && h.row(title)) || {}, barSeqs(ui.layout)) : [];
     if (!keys.length || !(h.onTerminal && h.onTerminal())) { smartHide(); return; }
     var was = !smart.el.classList.contains("hidden");
     smart.el.textContent = "";
@@ -598,7 +611,7 @@ var MindFlockKeys = (function () {
     addCustom: addCustom, removeCustom: removeCustom, keyInfo: keyInfo,
     comboSeq: comboSeq, modSeq: modSeq, modsStart: modsStart, tapMod: tapMod, release: release,
     seqFor: seqFor, typed: typed,
-    smartView: smartView, smartSig: smartSig, rowAsks: rowAsks, smartName: smartName,
+    smartView: smartView, barSeqs: barSeqs, smartSig: smartSig, rowAsks: rowAsks, smartName: smartName,
     // DOM
     mount: mount, render: render, press: press, onTyped: onTyped, resetMods: resetMods,
     ctrlHeld: ctrlHeld, setCtrl: setCtrl, openEditor: openEditor,

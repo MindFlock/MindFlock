@@ -331,9 +331,12 @@ def test_wait_actions_post_the_desktops_routes():
     assert 'planApi(plan, "fix"), { in_session: true }' in fn
     assert 'planApi(plan, "cancel")' in fn
     # The route's own paths (another device's route goes by its session:
-    # routeVerbPath, tests/unit/test_unattended_mobile.py).
-    assert "routeVerbPath(inst, fl, verb)" in fn
-    assert 'routeVerbPath(inst, fl, "resume")' in fn
+    # routeVerbPath, tests/unit/test_unattended_mobile.py; an id gone here
+    # is asked again by the session: routeFetch,
+    # tests/unit/test_mobile_route_done.py).
+    assert "routeAction(inst, fl, verb)" in fn
+    assert 'routeAction(inst, fl, "resume")' in fn
+    assert "routeVerbPath(inst, fl, verb)" in _fn("routeFetch")
     path = _fn("routeVerbPath")
     assert (
         '"/api/flights/" + encodeURIComponent(fl.id) + "/steps/" + encodeURIComponent(fl.step.id) + "/" + verb'
@@ -377,7 +380,7 @@ def test_not_verified_note_is_typed_in_the_ask_sheet():
 def test_refusals_keep_the_servers_sentence():
     fn = _fn("actPost")
     # The fix route's refusal is a plain sentence in `detail`.
-    assert "j.detail || j.error" in fn
+    assert "x.j.detail || x.j.error" in fn
     assert "actError(failWord" in fn
 
 
