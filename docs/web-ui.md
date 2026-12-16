@@ -5795,11 +5795,20 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     there. The card is always drawn from the item the server sends back —
     the server may add an approval itself to a waiting to-do that reads like
     a production change — never from what was sent (`waits.js`
-    `approveBody` / `approveResult`; the phone list carries a copy). A to-do
-    whose wait or check went wrong is here too, with the reason under it —
-    "PR #88 was closed without merging.", "The check couldn't start: …",
-    "The check never reported." — and **Have an agent check again** and
-    **I'll do it** (drops its wait, so it is plainly yours).
+    `approveBody` / `approveResult`; the phone list carries a copy). A 409
+    `code: "changed"` carries the item's `what` and `token` now, and the card
+    redraws from them at once; a 403 `reason: "person_only"` (a phone or
+    window going through another device) says "Approve this on the device
+    the to-do lives on." A to-do whose wait or check went wrong is here too,
+    with the reason under it — "PR #88 was closed without merging.", "The
+    check couldn't start: …", "The check never reported." — and **Have an
+    agent check again** and, while its wait still waits, **I'll do it**
+    (`/decline` when it has an action nobody answered, else `/wait {cancel:
+    true}`: plainly yours; a wait and an approval never change through a
+    PATCH). A wait is the person's only once the server flags it
+    (`wait.flagged_at`, with `wait.error` as the reason); a lookup that is
+    failing but not yet flagged stays under Handled for you, and a check the
+    server is `starting` reads as running ("An agent is checking this now.").
   - **Handled for you N**, under the list and always open, is smaller and
     quieter: the to-dos waiting on an event (a clock mark and one line, "An
     agent checks this when PR #3931 merges. Nothing for you to do." / "…when
