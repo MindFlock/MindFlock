@@ -327,6 +327,14 @@ class TestWhen:
             ({"when": "soon"}, "when must be"),
             ({"when": "2027-01-04"}, "when must be"),
             ({"approve": "publish it"}, "approve= goes with when="),
+            (
+                {"when": "merged", "pr_url": "https://github.com/a/b/issues/7"},
+                "pull request link like https://github.com/<owner>/<repo>/pull/",
+            ),
+            (
+                {"when": "live", "pr_url": "https://gitlab.com/a/b/-/merge_requests/7"},
+                "pull request link",
+            ),
         ],
     )
     def test_refusals_say_what_is_missing(self, args, needle):

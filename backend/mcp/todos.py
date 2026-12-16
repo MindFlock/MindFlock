@@ -72,6 +72,12 @@ DETAILS_PREVIEW = 300
 DEFAULT_LIST_LIMIT = 100
 MAX_LIST_LIMIT = 500
 _DUE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?")
+#: A GitHub pull request link (the same test as the server's
+#: ``todo.store.PR_URL_RE``: an issue or another host is never a merge).
+_PR_URL_RE = re.compile(
+    r"^https?://(?:www\.)?github\.com/[^/\s?#]+/[^/\s?#]+/pulls?/\d+(?:[/?#].*)?$",
+    re.I,
+)
 
 D_ADD = (
     "Put an item on your person's To-do list: the ONE place they collect "
@@ -343,7 +349,13 @@ def _wait(raw: dict, where: str, pr_url: str) -> Dict[str, Any]:
             '%s when="%s" waits on a PR: pass pr_url (the PR\'s GitHub URL)'
             % (where, low)
         )
-    return {"on": on, "pr_url": pr_url}
+    if not _PR_URL_RE.match(pr_url.strip()):
+        raise ToolError(
+            "%s pr_url must be a GitHub pull request link like "
+            "https://github.com/<owner>/<repo>/pull/<number>, got %r"
+            % (where, pr_url[:200])
+        )
+    return {"on": on, "pr_url": pr_url.strip()}
 
 
 def _steps(raw: Any, where: str) -> List[Dict[str, Any]]:
