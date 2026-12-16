@@ -26,6 +26,13 @@ const ROOT = new URL("../../../", import.meta.url).pathname;
 
 type Item = Record<string, unknown> & { id: string; text: string };
 
+/** The phone page's copy of the rules (static/mobile-todo.js, a classic script). */
+function phoneWaits(): { handledKind(t: Item, s: number): string; inTrouble(t: Item): boolean; waitLine(t: Item, d: Date): string } {
+  const win: Record<string, unknown> = {};
+  new Function("window", fs.readFileSync(ROOT + "backend/web/static/mobile-todo.js", "utf8"))(win);
+  return (win.MindFlockHomeTodo as { _waits: ReturnType<typeof phoneWaits> })._waits;
+}
+
 const PR = "https://github.com/example-org/storefront/pull/";
 const NOW = new Date(2026, 11, 16, 14, 30); // Wed Dec 16 2026, 14:30 local
 const NOW_S = NOW.getTime() / 1000;
@@ -54,7 +61,7 @@ const ITEMS: Item[] = [
   },
   { id: "w6", text: "Ask Dana about the notice wording", kind: "needs_you", source: "agent", session: "notices" },
   { id: "w7", text: "Send Mel last week's numbers" },
-  { id: "w8", text: "Confirm the receipts page shows the tax line", kind: "needs_you", wait: { on: "pr_merged", pr_url: PR + "421", state: "waiting", since: NOW_S - 9 * H, error: "closed without merging" } },
+  { id: "w8", text: "Confirm the receipts page shows the tax line", kind: "needs_you", wait: { on: "pr_merged", pr_url: PR + "421", state: "waiting", since: NOW_S - 9 * H, error: "closed without merging", error_since: NOW_S - 3 * H, flagged_at: NOW_S - 3 * H } },
   {
     id: "w9",
     text: "Confirm the weekly digest goes out",
@@ -108,6 +115,29 @@ describe("For you vs Handled for you", () => {
     const declined = { ...byId("w3"), approval: { what: "x", declined_at: 1 }, wait: { ...(byId("w3").wait as object), state: "cancelled" } };
     expect(W.handledKind(declined, NOW_S)).toBe("");
     expect(W.wantsApproval(declined)).toBe(false);
+  });
+  it("a check the server is starting counts as running; a lookup error stays MindFlock's until it is flagged", () => {
+    const met = { on: "pr_merged", pr_url: PR + "5", state: "met", since: NOW_S - H, met_at: NOW_S - 60 };
+    const starting: Item = { id: "s1", text: "Confirm it", wait: met, check: { state: "starting", at: NOW_S - 5 } };
+    expect(W.handledKind(starting, NOW_S)).toBe("checking");
+    expect(W.waitLine(starting, NOW)).toBe("An agent is checking this now.");
+    expect(W.inTrouble(starting)).toBe(false);
+    const erring: Item = { id: "s2", text: "Confirm it", wait: { on: "pr_merged", pr_url: PR + "6", state: "waiting", since: NOW_S - H, error: "can't read the PR", error_since: NOW_S - 600 } };
+    expect(W.handledKind(erring, NOW_S)).toBe("waiting");
+    expect(W.inTrouble(erring)).toBe(false);
+    const flagged: Item = { ...erring, wait: { ...(erring.wait as object), flagged_at: NOW_S - 60 } };
+    expect(W.handledKind(flagged, NOW_S)).toBe("");
+    expect(W.inTrouble(flagged)).toBe(true);
+    expect(W.waitLine(flagged, NOW)).toBe("MindFlock can't read PR #6 right now, so nothing checks this yet.");
+    const stopped: Item = { id: "s3", text: "Confirm it", wait: met, check: { state: "stopped", error: "no folder" } };
+    expect(W.handledKind(stopped, NOW_S)).toBe("");
+    expect(W.inTrouble(stopped)).toBe(true);
+    const pw = phoneWaits();
+    for (const t of [starting, erring, flagged, stopped]) {
+      expect(pw.handledKind(t, NOW_S), t.id).toBe(W.handledKind(t, NOW_S));
+      expect(pw.inTrouble(t), t.id).toBe(W.inTrouble(t));
+      expect(pw.waitLine(t, NOW), t.id).toBe(W.waitLine(t, NOW));
+    }
   });
   it("a checked item leaves Handled after seven days", () => {
     expect(W.handledKind(byId("w12"), NOW_S)).toBe("");
@@ -168,28 +198,51 @@ describe("the approval card", () => {
     expect(W.waitRequest("approve_now", byId("w3"))).toEqual({ method: "POST", path: "/api/todo/items/w3/approve", body: { what: "put the dashboard on the production server", seen: "t3", now: true } });
     expect(W.approveNowLine(byId("w3"), NOW)).toBe("Approve now? An agent will put the dashboard on the production server right away instead of when PR #412 merges.");
     expect(W.waitRequest("stop", byId("w1"))).toEqual({ method: "POST", path: "/api/todo/items/w1/wait", body: { cancel: true } });
-    expect(W.waitRequest("take_back", byId("w8"))).toEqual({ method: "PATCH", path: "/api/todo/items/w8", body: { wait: "", approval: "" } });
+    expect(W.waitRequest("take_back", byId("w8"))).toEqual({ method: "POST", path: "/api/todo/items/w8/wait", body: { cancel: true } });
+    // With an action nobody answered, "I'll do it" declines it (which also cancels the wait).
+    expect(W.waitRequest("take_back", { ...byId("w8"), approval: { what: "ship it", token: "t" } })).toEqual({ method: "POST", path: "/api/todo/items/w8/decline", body: {} });
   });
   it("an answer is read from the item that came back, never from what was sent", () => {
     const approved = { ...t, approval: { what: "run the brand check on production", token: "t5", approved_at: NOW_S } };
     expect(W.approveResult(200, { todo: approved, detail: "started" })).toEqual({ todo: approved, approved: true, stale: false, error: "" });
     expect(W.approveResult(200, { todo: { ...t, check: { state: "working" } } }).approved).toBe(true);
   });
-  it("a 409 says it changed in place and asks for a re-read", () => {
-    expect(W.approveResult(409, { error: "the action changed" })).toEqual({
+  it("a 409 changed redraws from the action and token it sends back", () => {
+    expect(W.approveResult(409, { error: "the action changed", code: "changed", what: "run the brand check on staging", token: "t9" })).toEqual({
       todo: null,
       approved: false,
       stale: true,
-      error: "This changed since you looked. Read it again before you approve (the action changed).",
+      error: "This changed since you looked. Read it again before you approve.",
+      what: "run the brand check on staging",
+      token: "t9",
     });
-    expect(W.approveResult(409, null).error).toBe("This changed since you looked. Read it again before you approve.");
+    const redrawn = W.withApproval(t, "run the brand check on staging", "t9");
+    expect(W.approvalActions(redrawn)[0].body).toEqual({ what: "run the brand check on staging", seen: "t9" });
+    expect(W.approvalWords(redrawn).ask).toContain("run the brand check on staging");
   });
   it("a start that failed or was busy is not approved and keeps Approve", () => {
     const failed = W.approveResult(502, { error: "Couldn't start the check: no repo", code: "start_failed", todo: t });
-    expect(failed).toEqual({ todo: t, approved: false, stale: false, error: "Not approved yet: the agent didn't start (Couldn't start the check: no repo). Try Approve again." });
-    expect(W.approveResult(200, { todo: t, code: "busy" }).error).toBe("Not approved yet: the agent didn't start (an agent is busy with it). Try Approve again.");
+    expect(failed).toEqual({ todo: t, approved: false, stale: false, error: "Not approved yet: the agent didn't start (no repo). Try Approve again." });
+    expect(W.approveResult(409, { error: "Couldn't start the check: ", code: "busy", todo: t }).error).toBe("Not approved yet: the agent didn't start (an agent is busy with it). Try Approve again.");
     expect(W.approveResult(200, { todo: t }).approved).toBe(false);
     expect(W.wantsApproval(failed.todo)).toBe(true);
+  });
+  it("any other refusal approves nothing and says why", () => {
+    expect(W.approveResult(409, { error: "the wait has not happened yet: send now: true" })).toEqual({
+      todo: null,
+      approved: false,
+      stale: false,
+      error: "Not approved: the wait has not happened yet: send now: true.",
+    });
+  });
+  it("a 403 person_only says where to approve it", () => {
+    const body = { error: "Only you can approve this, from the MindFlock window: another device can't.", reason: "person_only" };
+    expect(W.approveResult(403, body).error).toBe("Approve this on the device the to-do lives on.");
+    expect(W.refusalLine(403, body)).toBe(W.PERSON_ONLY_LINE);
+  });
+  it("a 400 on a PR link says what one looks like", () => {
+    expect(W.refusalLine(400, { error: "a wait on a merge or a deploy needs a GitHub pull-request link, not 'x'" })).toBe(W.PR_LINK_LINE);
+    expect(W.refusalLine(400, { error: "wait.at goes with on: time only" })).toBe("wait.at goes with on: time only");
   });
   it("the list sends Approve through approveResult and re-reads on a 409", () => {
     expect(VIEW_JS).toMatch(/approveResult\(err\.status, err\.body\)/);
@@ -295,7 +348,10 @@ describe("the phone list keeps the same rules", () => {
       [200, { todo: { ...t, approval: { what: "x", token: "t", approved_at: 1 } } }],
       [200, { todo: t, code: "busy" }],
       [200, { todo: t }],
-      [409, { error: "the action changed" }],
+      [409, { error: "the action changed", code: "changed", what: "y", token: "t2" }],
+      [409, { error: "Couldn't start the check: ", code: "busy", todo: t }],
+      [409, { error: "already approved" }],
+      [403, { error: "no", reason: "person_only" }],
       [502, { error: "Couldn't start the check: boom", todo: t }],
     ];
     for (const [status, body] of cases) expect(phone._waits.approveResult(status, body), String(status)).toEqual(W.approveResult(status, body));
@@ -307,6 +363,8 @@ describe("the phone list keeps the same rules", () => {
     expect(src).toMatch(/approve\(t\); \}/);
     expect(src).not.toMatch(/act\(t, "\/approve"/);
     expect(src).toMatch(/act\(t, "\/decline"/);
+    expect(src).toMatch(/act\(t, "\/wait", \{ cancel: true \}\)/);
+    expect(src).not.toMatch(/wait: "", approval: ""/);
     expect(src).toContain('"Handled for you"');
   });
 });

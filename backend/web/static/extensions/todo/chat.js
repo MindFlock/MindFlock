@@ -97,10 +97,13 @@ export function checkOf(t) {
   return c;
 }
 
-/** Is an agent on it right now? */
+/** Is an agent on it right now? (running, or `starting`: the server has
+ * claimed the item for a check whose session is not up yet) */
 export function checking(t) {
   const c = checkOf(t);
-  return !!c && c.state === "working";
+  if (c && c.state === "working") return true;
+  const raw = t && t.check && typeof t.check === "object" ? t.check : null;
+  return !!raw && raw.state === "starting";
 }
 
 /** Can the person hand it to an agent? (open, and no agent on it) */

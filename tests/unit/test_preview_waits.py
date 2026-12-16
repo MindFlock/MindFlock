@@ -59,6 +59,7 @@ def test_waits_registers_and_holds_the_mix():
     assert len(person) == 4 and not any(suggest(i) for i in person)
     by_id = {i["id"]: i for i in items}
     assert by_id["wait10"]["wait"]["error"] == "closed without merging"
+    assert by_id["wait10"]["wait"]["flagged_at"]
     assert by_id["wait11"]["check"] == {
         "session": "",
         "state": "stopped",

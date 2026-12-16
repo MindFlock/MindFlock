@@ -110,6 +110,9 @@ import {
   approveNowLine,
   approveResult,
   canApproveNow,
+  PERSON_ONLY_LINE,
+  refusalLine,
+  withApproval,
   formBody,
   formStart,
   handledCounts,
@@ -1328,7 +1331,9 @@ export function renderList(api, host) {
           "div",
           { class: "mfx-todo-wait-btns" },
           el("button", { class: "mfx-todo-btn", type: "button", "data-key": "recheck:" + t.id, disabled: !!(cs.sending || st.sending), onClick: () => void startCheck([t.id], "") }, cs.sending ? "Sending…" : "Have an agent check again"),
-          el("button", { class: "mfx-todo-btn", type: "button", "data-key": "mine:" + t.id, disabled: !!st.sending, onClick: () => void takeItBack(t.id) }, "I'll do it")
+          // "I'll do it" cancels a wait; a check that stopped after its
+          // wait happened is already the person's (tick it, or re-check).
+          (waitOf(t) || {}).state === "waiting" ? el("button", { class: "mfx-todo-btn", type: "button", "data-key": "mine:" + t.id, disabled: !!st.sending, onClick: () => void takeItBack(t.id) }, "I'll do it") : null
         )
       );
     } else if (offersSuggest(t, suggestNo) && !(ui && ui.mode === "form")) {
@@ -1546,7 +1551,12 @@ export function renderList(api, host) {
       waitAct.delete(id);
     } catch (err) {
       api.log.error(what, err);
-      waitAct.set(id, { error: (quiet ? "" : "Couldn't " + what + ": ") + errText(err) });
+      // A 403 person_only is the device line; a 400 on /wait is the
+      // server's reason (a PR link says what one looks like).
+      const st = err && typeof err.status === "number" ? err.status : 0;
+      const b = err && err.body && typeof err.body === "object" ? err.body : {};
+      const line = st === 403 && b.reason === "person_only" ? PERSON_ONLY_LINE : st === 400 && path === "wait" ? refusalLine(400, b, "") : "";
+      waitAct.set(id, { error: line || (quiet ? "" : "Couldn't " + what + ": ") + errText(err) });
       r = null;
     } finally {
       inflight--;
@@ -1587,6 +1597,9 @@ export function renderList(api, host) {
     }
     if (disposed) return;
     if (res.todo) todos = todos.map((x) => (x.id === id ? res.todo : x));
+    // 409 changed: the card shows the action the item has now at once (the
+    // re-read below confirms it), never the one that was sent.
+    else if (res.stale && (res.what || res.token)) todos = todos.map((x) => (x.id === id ? withApproval(x, res.what, res.token) : x));
     if (res.approved) {
       waitAct.delete(id);
       waitUi.delete(id);
@@ -1629,21 +1642,20 @@ export function renderList(api, host) {
     focusKey("row:" + id);
   }
 
-  /** "I'll do it" on an item whose wait or check went wrong: its wait (and
-   * any approval) dropped, so it is plainly the person's. */
+  /** "I'll do it" on an item whose wait went wrong: plainly the person's
+   * now (waits.js waitRequest("take_back"): /decline with an action nobody
+   * answered, else /wait {cancel}). */
   async function takeItBack(id) {
     const item = find(id);
     if (!item) return;
+    const r = waitRequest("take_back", item);
     await mutate(
       "keep it as yours",
       () => {
-        delete item.wait;
-        delete item.approval;
+        if (item.wait && item.wait.state === "waiting") item.wait = Object.assign({}, item.wait, { state: "cancelled" });
+        if (r.path.endsWith("/decline") && item.approval) item.approval = Object.assign({}, item.approval, { declined_at: Date.now() / 1000 });
       },
-      () => {
-        const r = waitRequest("take_back", { id });
-        return call(api, r.path, { method: r.method, json: r.body });
-      }
+      () => call(api, r.path, { method: r.method, json: r.body })
     );
   }
 

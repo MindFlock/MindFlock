@@ -192,6 +192,10 @@ def _items(now: float) -> List[Dict[str, Any]]:
                 "state": "waiting",
                 "since": now - 9 * h,
                 "error": "closed without merging",
+                "error_since": now - 3 * h,
+                # Handed to the person (store.handled: a flagged wait is
+                # theirs, under For you with the error as its reason).
+                "flagged_at": now - 3 * h,
             },
             "thread": [
                 {

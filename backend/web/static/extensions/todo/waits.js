@@ -51,6 +51,12 @@ export function checkStateOf(t) {
   return c && typeof c.state === "string" ? c.state : "";
 }
 
+/** An agent check is on it: claimed (`starting`) or running (`working`). */
+export function checkBusy(t) {
+  const cs = checkStateOf(t);
+  return cs === "working" || cs === "starting";
+}
+
 /** "PR #3931" from a pull request URL ("the PR" when it has no number). */
 export function prName(url) {
   const m = /\/pulls?\/(\d+)/.exec(String(url || ""));
@@ -125,7 +131,7 @@ function cap(s) {
 export function wantsApproval(t) {
   const w = waitOf(t);
   const a = approvalOf(t);
-  return !!t && !t.done && !!w && w.state === "met" && !!a && !a.approved_at && !a.declined_at && checkStateOf(t) !== "working";
+  return !!t && !t.done && !!w && w.state === "met" && !!a && !a.approved_at && !a.declined_at && !checkBusy(t);
 }
 
 /** Can the person approve early (the row menu's "Approve now")? The item
@@ -137,16 +143,16 @@ export function canApproveNow(t) {
 }
 
 /** Something stopped the wait or its check, so the item is the person's
- * again, with the reason (`troubleLine`): a wait with an error (a PR closed
- * unmerged, a PR that can't be read), or a check that couldn't start or
- * never reported. Not while an agent is on it. */
+ * again, with the reason (`troubleLine`): a wait the server handed to the
+ * person (`flagged_at`: a PR closed unmerged, a PR it couldn't read for 30
+ * minutes — `error` says which), or a check that couldn't start or never
+ * reported. Not while an agent is on it; a wait whose lookup is failing but
+ * not yet flagged is still MindFlock's (as the server's `store.handled`). */
 export function inTrouble(t) {
   const w = waitOf(t);
-  if (!t || t.done || !w) return false;
-  const cs = checkStateOf(t);
-  if (cs === "working") return false;
-  if (w.state === "waiting") return !!w.error;
-  return w.state === "met" && cs === "stopped";
+  if (!t || t.done || !w || checkBusy(t)) return false;
+  if (w.state === "waiting") return !!w.flagged_at;
+  return w.state === "met" && checkStateOf(t) === "stopped";
 }
 
 /** Why it is the person's again, in words. */
@@ -154,8 +160,9 @@ export function troubleLine(t) {
   const w = waitOf(t);
   if (!w) return "";
   const pr = prName(w.pr_url);
-  if (w.state === "waiting" && w.error) {
-    const e = String(w.error);
+  if (w.state === "waiting") {
+    const e = String(w.error || "").trim();
+    if (!e) return "The wait stopped, so nothing checks this now.";
     if (/closed without merging/i.test(e)) return pr + " was closed without merging.";
     if (/^can'?t read/i.test(e)) return "MindFlock can't read " + pr + " right now, so nothing checks this yet.";
     return "The wait stopped: " + e.replace(/\.$/, "") + ".";
@@ -181,9 +188,9 @@ export function handledKind(t, nowS) {
     return at && nowS - at <= CHECKED_DAYS * 86400 ? "checked" : "";
   }
   const w = waitOf(t);
-  if (!w || cs === "needs_you") return "";
-  if (w.state === "waiting") return w.error ? "" : "waiting";
-  return w.state === "met" && cs === "working" ? "checking" : "";
+  if (!w || cs === "needs_you" || cs === "stopped") return "";
+  if (w.state === "waiting") return w.flagged_at ? "" : "waiting";
+  return w.state === "met" && checkBusy(t) ? "checking" : "";
 }
 
 /** The agent's report: its newest check message ("" when none). */
@@ -222,7 +229,7 @@ export function waitLine(t, now) {
     return r ? "Checked for you: " + lowerLead(r).replace(/[.!?…]?$/, (x) => x || ".") : "Checked for you.";
   }
   if (!t || t.done) return "";
-  if (cs === "working" && w) return "An agent is checking this now.";
+  if (checkBusy(t) && w) return "An agent is checking this now.";
   if (inTrouble(t)) return troubleLine(t);
   if (cs === "needs_you" && w) {
     const r = firstSentence(reportOf(t));
@@ -271,28 +278,63 @@ export function approveBody(t, now) {
   return body;
 }
 
+/** The line for a 403 `person_only`: approve and decline are the person's
+ * own, from the page on the device the to-do lives on (a phone or window
+ * going through another device gets this). */
+export const PERSON_ONLY_LINE = "Approve this on the device the to-do lives on.";
+
 /** What a sent approval came to, from the answer's status and body:
- *   {todo, approved, stale, error}
- * `stale` (409): the item changed since it was drawn — re-read the list and
- * redraw so the person reads the new action first. A start that failed or
- * was busy leaves the item unapproved: `error` says so, Approve stays. */
+ *   {todo, approved, stale, error, what?, token?}
+ * `stale` (409 `code: "changed"`): the action changed since it was drawn —
+ * `what`/`token` are the item's now; redraw the card from them (and re-read
+ * the list) so the person reads the new action first. A start that failed
+ * (502) or was busy (409 `busy`), or any other refusal, approves nothing:
+ * `error` says so and Approve stays. */
 export function approveResult(status, body) {
   const b = body && typeof body === "object" ? body : {};
   const todo = b.todo && typeof b.todo === "object" && b.todo.id ? b.todo : null;
   const said = String((typeof b.detail === "string" && b.detail) || (typeof b.error === "string" && b.error) || "").trim();
-  if (status === 409) {
-    return { todo: null, approved: false, stale: true, error: "This changed since you looked. Read it again before you approve" + (said ? " (" + said.replace(/[.!?]$/, "") + ")." : ".") };
+  const no = (error) => ({ todo, approved: false, stale: false, error });
+  if (status === 403 && b.reason === "person_only") return no(PERSON_ONLY_LINE);
+  if (status === 409 && b.code === "changed") {
+    const out = { todo: null, approved: false, stale: true, error: "This changed since you looked. Read it again before you approve." };
+    if (typeof b.what === "string" && b.what.trim()) out.what = b.what;
+    if (typeof b.token === "string") out.token = b.token;
+    return out;
   }
   const ok = status >= 200 && status < 300;
   const busy = b.code === "busy";
   const a = approvalOf(todo);
   // Approved: a 2xx that is not "busy" or ok: false, whose item (when it
-  // came back) carries approved_at or a running check.
-  const approved = ok && !busy && b.ok !== false && (!todo || !!(a && a.approved_at) || checkStateOf(todo) === "working");
-  if (approved) return { todo, approved, stale: false, error: "" };
-  const why = said || (busy ? "an agent is busy with it" : "");
-  return { todo, approved: false, stale: false, error: "Not approved yet: the agent didn't start" + (why ? " (" + why.replace(/[.!?]$/, "") + ")" : "") + ". Try Approve again." };
+  // came back) carries approved_at or a check on it.
+  if (ok && !busy && b.ok !== false && (!todo || !!(a && a.approved_at) || checkBusy(todo))) return { todo, approved: true, stale: false, error: "" };
+  if (busy || status === 502 || (ok && !busy)) {
+    const reason = said.replace(/^Couldn't start the check:\s*/i, "");
+    const why = busy && !reason ? "an agent is busy with it" : reason;
+    return no("Not approved yet: the agent didn't start" + (why ? " (" + why.replace(/[.!?]$/, "") + ")" : "") + ". Try Approve again.");
+  }
+  return no("Not approved: " + (said ? said.replace(/[.!?]$/, "") : "MindFlock couldn't do that") + ".");
 }
+
+/** The approval card after a 409 `changed`: the item with the action and
+ * token the server says it has now (the rest unchanged). */
+export function withApproval(t, what, token) {
+  const a = approvalOf(t) || {};
+  return Object.assign({}, t, { approval: Object.assign({}, a, { what: what || a.what || "", token: token || "" }) });
+}
+
+/** A refused request's words for the card: a 403 `person_only` is the
+ * device line; a 400 on a PR link says what one looks like. */
+export function refusalLine(status, body, fallback) {
+  const b = body && typeof body === "object" ? body : {};
+  if (status === 403 && b.reason === "person_only") return PERSON_ONLY_LINE;
+  const said = typeof b.error === "string" ? b.error : "";
+  if (status === 400 && /pr_url|pull[- ]request|github\.com|\bPR\b/i.test(said)) return PR_LINK_LINE;
+  return fallback || said || "MindFlock couldn't do that.";
+}
+
+/** What the form says about a link that is not a pull request's. */
+export const PR_LINK_LINE = "Paste the pull request's link, like https://github.com/org/repo/pull/123.";
 
 /** The approval card's three answers, in order, each with the request it
  * makes: Approve (the agent does exactly that one action), I'll do it
@@ -307,13 +349,19 @@ export function approvalActions(t) {
 }
 
 /** The other wait requests: "Approve now" (before the wait happened),
- * "Stop waiting", and "I'll do it" on an item whose wait or check went
- * wrong (its wait and approval dropped: plainly the person's). */
+ * "Stop waiting", and "I'll do it" on an item whose wait went wrong — it
+ * becomes plainly the person's: /decline when it has an action nobody
+ * answered (that also cancels a waiting wait), else /wait {cancel} (a wait
+ * and an approval change only there, never through a PATCH). */
 export function waitRequest(kind, t) {
   const id = t && t.id;
   if (kind === "approve_now") return { method: "POST", path: itemPath(id, "approve"), body: approveBody(t, true) };
   if (kind === "stop") return { method: "POST", path: itemPath(id, "wait"), body: { cancel: true } };
-  if (kind === "take_back") return { method: "PATCH", path: itemPath(id), body: { wait: "", approval: "" } };
+  if (kind === "take_back") {
+    const a = approvalOf(t);
+    if (a && !a.approved_at && !a.declined_at) return { method: "POST", path: itemPath(id, "decline"), body: {} };
+    return { method: "POST", path: itemPath(id, "wait"), body: { cancel: true } };
+  }
   return null;
 }
 
@@ -358,7 +406,7 @@ export function formBody(f, t) {
     body.at = String(f.at).slice(0, 16);
   } else {
     const pr = String((f && f.pr) || "").trim();
-    if (!isPrUrl(pr)) return { error: "Paste the pull request's link, like https://github.com/org/repo/pull/123." };
+    if (!isPrUrl(pr)) return { error: PR_LINK_LINE };
     body.pr_url = pr;
   }
   if (f && f.approve) body.approval = { what: String((t && t.text) || "").trim() };
