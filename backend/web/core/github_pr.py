@@ -27,9 +27,13 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import json
 import logging
+import re
+import shutil
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Optional
 
 from backend.session.git import RemoteRef, parse_remote
@@ -644,6 +648,87 @@ async def pr_merge_state(wt: str, branch: str) -> Optional[dict]:
         "can_merge": not blockers,
         "blockers": blockers,
     }
+
+
+# --------------------------------------------------------------------------- #
+# A PR by its URL (no workspace needed: the To-do's waits)
+# --------------------------------------------------------------------------- #
+_PR_URL_RE = re.compile(
+    r"^https?://(?:www\.)?github\.com/([^/\s?#]+)/([^/\s?#]+)/pulls?/(\d+)(?:[/?#].*)?$",
+    re.I,
+)
+
+
+def _iso_epoch(value: Any) -> float:
+    """An ISO 8601 stamp (GitHub's ``2026-12-16T14:02:00Z``) → epoch, or 0."""
+    if not value:
+        return 0.0
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _gh_pr_by_url(url: str) -> Optional[dict]:
+    """The ``gh`` rung: ``gh pr view <url> --json state,mergedAt,number``,
+    or None when gh is missing, logged out or fails (REST is next)."""
+    gh = shutil.which("gh")
+    if not gh:
+        return None
+    try:
+        cp = subprocess.run(
+            [gh, "pr", "view", url, "--json", "state,mergedAt,number"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=_HTTP_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if cp.returncode != 0:
+        return None
+    try:
+        data = json.loads(cp.stdout or "")
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not data.get("state"):
+        return None
+    return {
+        "state": str(data.get("state") or "").upper(),
+        "merged_at": _iso_epoch(data.get("mergedAt")),
+        "number": data.get("number"),
+    }
+
+
+async def pr_by_url(url: str) -> dict:
+    """The state of the GitHub PR at ``url`` → ``{"state": "OPEN" | "MERGED"
+    | "CLOSED", "merged_at": epoch or 0, "number"}``, or ``{"error": "…"}``
+    (not a GitHub PR URL, no way to ask, GitHub's own words). Never raises.
+
+    The same ladder as the PR buttons: ``gh`` first (the user's own
+    credentials), then REST with :func:`api_token`."""
+    m = _PR_URL_RE.match(str(url or "").strip())
+    if m is None:
+        return {"error": "not a GitHub pull request URL"}
+    repo = m.group(2)
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
+    slug, number = "%s/%s" % (m.group(1), repo), int(m.group(3))
+    got = await asyncio.to_thread(_gh_pr_by_url, url.strip())
+    if got is not None:
+        return got
+    token = await api_token()
+    if not token:
+        return {"error": "can't read the PR: no GitHub login (gh or a token)"}
+    status, data = await _request(
+        "GET", "/repos/{}/pulls/{}".format(slug, number), token=token
+    )
+    if status != 200 or not isinstance(data, dict):
+        return {"error": "can't read the PR: %s" % _api_message(status, data)[:200]}
+    merged = _iso_epoch(data.get("merged_at"))
+    state = "MERGED" if data.get("merged_at") else str(data.get("state") or "").upper()
+    return {"state": state, "merged_at": merged, "number": data.get("number")}
 
 
 # --------------------------------------------------------------------------- #

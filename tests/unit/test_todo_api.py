@@ -116,7 +116,7 @@ def test_todo_is_a_reserved_extension_id():
 def test_get_empty(client):
     assert client.get("/api/todo").json() == {
         "todos": [],
-        "counts": {"open": 0, "needs_you": 0, "high": 0},
+        "counts": {"open": 0, "needs_you": 0, "high": 0, "waiting": 0},
     }
 
 
@@ -128,7 +128,7 @@ def test_add_one_and_many(client, changed):
     assert r.status_code == 200
     body = r.json()
     assert body["added"][0]["text"] == "Check login" and body["updated"] == []
-    assert body["counts"] == {"open": 1, "needs_you": 1, "high": 0}
+    assert body["counts"] == {"open": 1, "needs_you": 1, "high": 0, "waiting": 0}
     assert changed[-1]["reason"] == "added"
 
     r = client.post(

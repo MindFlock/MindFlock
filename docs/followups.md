@@ -34,7 +34,7 @@ Verdicts (`checks[].verdict`):
 
 | verdict | meaning | next state |
 |---|---|---|
-| `worked` | the success criteria are met | needs_you (or closed when `auto_close`) |
+| `worked` | the success criteria are met | closed (outcome `worked`, the summary as `outcome_note`: you see it under closed with the evidence); needs_you when `auto_close` is false |
 | `didnt_work` | measured, and it did not | needs_you |
 | `inconclusive` | could not tell | watching if a later checkpoint exists, else needs_you |
 | `not_yet` | too early (job still running, not enough data) | watching at `next_at` (or the next checkpoint / `every`); needs_you if none |
@@ -92,7 +92,8 @@ Stored in `$MINDFLOCK_FOLLOWUPS_FILE`, else `<config dir>/followups.json`
   "branch": "", "pr_url": "", "links": [],  // context (≤20 links)
   "tags": [], "priority": "normal", // high | normal | low
   "created_by": "you",              // you | agent | assistant
-  "auto_close": false,              // a `worked` verdict closes it outright
+  "auto_close": true,               // a `worked` verdict closes it outright
+                                    // (default true for agent / command, false for you)
   "timeout_min": 180,               // a check with no report by then → stalled
   "schedule": {
     "next_at": 1796600000.0,        // null while checking / needs_you / closed
@@ -166,6 +167,18 @@ Every change emits `addon.followup.changed` (`{reason, id, status}`).
 | `GET /api/followups/badge` | | `{count, title}` — count = needs_you |
 
 ## Events, push and To-do
+
+A follow-up checks a RESULT at clock times. A to-do that should be checked
+once something HAPPENS (a PR merges, the merge is live, a time comes) is a
+To-do wait instead (`add_todo(when=…)`; docs/web-ui.md "Waits"): the agent
+check starts when the event is seen, not on a schedule.
+
+`auto_close` defaults to **true** for mode `agent` and `command`: a check
+that reports `worked` closes the follow-up without the person (it shows under
+closed with the check's summary and evidence). `didnt_work`, `stalled` and
+running out of checks still go to needs_you. Mode `you` ("Just remind me")
+never reports `worked` and defaults to false. A row saved before this default
+changed keeps the `auto_close: false` it was stored with.
 
 - `addon.followup.changed` on every change (clients refetch).
 - `followup.checking` `{id, title, via, session}` when a check starts.

@@ -114,7 +114,7 @@ Also get_session/check_inbox/wait_for_message/set_parent/verify_session/confirm_
 Devices: list_devices/send_session/send_files; hub.
 Long job: expect_background_job/MINDFLOCK_EXPECT=6h
 Result later? add_followup (baseline now); list_followups/update_followup; report_check.
-Person must act (test/login/decide)? add_todo each, even if said in chat; list_todos/update_todo.
+Person must act? add_todo even if said in chat; after merge/deploy: when=. list_todos/update_todo.
 MindFlock fault/idea? Offer report_issue once; draft on yes."""
 
 _FOOTER = """

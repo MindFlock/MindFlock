@@ -217,7 +217,13 @@ def norm(raw: dict) -> dict:
     out["created_by"] = (
         out.get("created_by") if out.get("created_by") in CREATORS else "you"
     )
-    out["auto_close"] = out.get("auto_close") is True
+    # A ``worked`` verdict closes an agent / command check by default (the
+    # person still sees it under closed, with the evidence); "Just remind
+    # me" (mode you) never gets one. An explicit true / false is kept.
+    if isinstance(out.get("auto_close"), bool):
+        out["auto_close"] = out["auto_close"]
+    else:
+        out["auto_close"] = out["mode"] in ("agent", "command")
     out["timeout_min"] = int(_num(out.get("timeout_min")) or DEFAULT_TIMEOUT_MIN)
     for key in ("links", "tags"):
         val = out.get(key)

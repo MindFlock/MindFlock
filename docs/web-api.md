@@ -5351,18 +5351,43 @@ priority puts the item at the END of that tier.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/todo` | | `{todos: [item…], counts: {open, needs_you, high}}` — every item, open and done, in order; `needs_you` counts open `manual_test` / `needs_you` items |
-| POST | `/api/todo/items` | one item (`text` required; `details, priority, kind, session, source, key, link, due`) or `{items: […]}` (≤ 50, all or nothing) | `{added: [item…], updated: [item…], counts}` — an OPEN item with the same non-empty `key` is updated in place, not duplicated |
+| GET | `/api/todo` | | `{todos: [item…], counts: {open, needs_you, high, waiting}}` — every item, open and done, in order; `needs_you` counts open `manual_test` / `needs_you` items MindFlock is not handling (an item whose `wait` is waiting without an `error`, or met with its check working, is not needs-you); `waiting` counts the open items still waiting on an event. An open item with no `wait` whose words read like "after / once / when … merges / ships / deploys / goes live / in production / runs a few cycles" carries a computed (never stored) `suggest: {on: "pr_merged"\|"live", pr_url?, approval: bool, why}` (`addons/todo/suggest.py`; none for "Ask …", "Decide", "Send <Name>", "Talk to") |
+| POST | `/api/todo/items` | one item (`text` required; `details, priority, kind, session, source, key, link, due, steps, branch, pr_url, wait, approval`) or `{items: […]}` (≤ 50, all or nothing) | `{added: [item…], updated: [item…], counts}` — an OPEN item with the same non-empty `key` is updated in place, not duplicated |
 | PATCH | `/api/todo/items/{id}` | any of `text, details, priority ("high"/"low"/"" or "normal" = clear), done, due ("" clears), kind ("" clears), session, link`; `answer` (≤ 4000) + `from` (the answering session) adds an agent answer to `thread` in the same write | `{todo: item}` — `done` stamps / clears `done_at`; a new `due` resets the reminder; an answer records which of `text` / `details` the same PATCH rewrote (`amended`) and emits `todo.answered` |
 | POST | `/api/todo/items/{id}/ask` | `{text: "the question" (≤ 4000), reopen?: bool}` | `{todo, session, sent: message id, reopened, detail}` — the question is sent to the item's `session` as a MindFlock note (mailbox kind `note`, delivery `auto`: typed in when idle, a sleeper woken) telling it to answer with `update_todo(id, answer=…)`, then stored on `thread`; `detail` says what happens next. Refused, nothing stored: 404 `not_found`; 409 `no_session` (no session added it), `remote` (`<device>::<title>`: read-only from here), `closed` (in Recently closed with its folder; `entry` = its id — send again with `reopen: true` to reopen it first, and the item's `session` follows a new title); 410 `gone` (folder deleted, or nothing to reopen); `reopen_failed` with the reopen's status. Body `{error, code, entry?}` |
 | POST | `/api/todo/items/{id}/check` | `{folder?: "/path"}` | **Have an agent check**: `{todo, session, how: "sent"\|"new", detail}`. The to-do goes to the session that added it as a MindFlock note (mailbox kind `note`, delivery `auto`) when that session is LOCAL, open and its agent not offline; otherwise a new session `check-<slug>` is created (the Run now create, default agent) with a self-contained task, in `folder`, else the folder its session worked in (an offline session's repository, or its Recently closed entry's). Either way the agent is told to do or verify it, not to take irreversible or outward steps (merge, deploy, push, pay, delete …) unless the to-do is exactly that one step, and to report with `update_todo(answer=…, done=true only when verified)`; the item gets `check: {state: "working"}` and the hand-off on its `thread`. Refused, nothing stored: 404 `not_found`; 409 `done` (already checked off), `busy` (an open session already has it), `need_folder` (no folder known: send again with `folder`); 400 for a folder that doesn't exist; 502 `start_failed` with the create's error. Body `{error, code}` |
 | POST | `/api/todo/check` | `{ids: [...] (≤ 50), folder?}` | The same for several: `{results: [{id, ok: true, session, how, detail} \| {id, ok: false, code, error}], todos: [item…]}` in the order asked. To-dos that need a new session share ONE per folder (its task lists each, reported separately). `folder` applies to every one whose folder is unknown |
-| DELETE | `/api/todo/items/{id}` | | `{ok: true}` — moved to history, outcome `removed` |
+| POST | `/api/todo/items/{id}/wait` | `{on: "pr_merged"\|"live"\|"time", pr_url?, at?: "YYYY-MM-DDTHH:MM", delay_min?: int, approval?: {what}}` or `{cancel: true}` | `{todo}` — sets (or replaces) the item's `wait` (`state: "waiting"`, `since` now). `pr_merged` / `live` need `pr_url` (else the item's own `pr_url`), `time` needs `at`, `delay_min` (0–10080) only with `live` (absent: Verify's deploy delay, `deploy_delay_minutes`). A new wait asks a set `approval` afresh; `approval` replaces it. `cancel` → `state: "cancelled"`. 400 for a wait missing what it needs, 404, 409 when the item is done |
+| POST | `/api/todo/items/{id}/approve` | `{now?: true}` | The person approves the item's one action: `approval.approved_at` is stamped and the agent check starts (as **Have an agent check**), its note / task saying the person approved exactly `approval.what` and nothing beyond it → `{todo, session, how, detail}`. 409 when the wait has not happened yet (send `now: true` to approve anyway: the wait is marked met), when there is no approval or it was already approved, or the item is done; 502 `start_failed` (the item says why: `check.state: "stopped"`) |
+| POST | `/api/todo/items/{id}/decline` | | `{todo}` — `approval.declined_at`; a waiting wait is cancelled; the item stays open as the person's. 409 when there is nothing to decline (no approval, or approved) |
+| DELETE | `/api/todo/items/{id}` | | `{ok: true}` — moved to history, outcome `removed` (a waiting wait is cancelled) |
 | POST | `/api/todo/order` | `{ids: [...]}` open ids in the wanted order | `{todos: […]}` — unknown ids ignored, open items not named keep their relative order after the named ones; tiers still win |
 | GET | `/api/todo/history?limit=200&q=text` | | `{history: [entry…]}` newest first: done items still in the list + the history file; `q` matches text, details and session |
 | POST | `/api/todo/history/{id}/restore` | | `{todo: item}` — back in the list, open, at the end of its tier |
 | DELETE | `/api/todo/history/{id}` | | `{ok: true}` — forget one entry (a done item still in the list is removed without going to history) |
-| GET | `/api/todo/badge` | | `{count: open, title: "2 need you · 7 open"}` (`count` 0 = no badge) |
+| GET | `/api/todo/badge` | | `{count: open, needs_you, open, ready, waiting, title: "2 to-dos marked for you · 7 open · 3 waiting"}` (`count` 0 = no badge) |
+
+**Waits** (`addons/todo/waits.py`). An item's `wait: {on, pr_url?, at?,
+delay_min?, state: "waiting"|"met"|"cancelled", since, met_at?, seen?,
+error?}` and `approval: {what, approved_at?, declined_at?}` are also accepted
+by `POST /api/todo/items` and `PATCH` (`wait: ""` / `approval: ""` drop
+them). Every 60 s, when some open item is waiting, the server's watcher
+reads each PR by URL (`gh pr view`, else REST with the app's token; at most
+once per PR per 120 s) and the clock: `pr_merged` is met once the PR merged,
+`live` `delay_min` after the merge, `time` at `at`. Met flips the wait to
+`met` (with `met_at` and `seen`, e.g. "PR #3931 merged 14:02") on disk
+before anything else, so it acts once, across restarts. Then: no
+`approval` → the agent check starts (a failed start: `check: {state:
+"stopped", error}`, a thread line, `kind: needs_you`, no retry); an
+`approval` not given → no session starts, `kind: needs_you`, a thread line
+"Ready: <seen>. Approve to have an agent <what>.", and `todo.approval_wanted`
+(`data: {id, text, what, seen, detail}`). A PR closed without merging keeps
+the wait `waiting` with `error: "closed without merging"` and makes the item
+needs-you, once. Ticking the item done or deleting it cancels its wait.
+Every tick also stops a check still `working` 180 minutes after it started
+(`state: "stopped"`, "The check never reported" on its thread, `kind:
+needs_you`, `todo.checked` with `state: "stopped"`). Off under pytest and
+with `MINDFLOCK_TODO_WAITS=0` (the UI preview).
 
 Done items stay in `todos.json` (the Assistant reads them there) and also show
 in history; after 7 days done they move into `todos-history.json` (on write,
@@ -5372,7 +5397,8 @@ at startup and on the slow pass).
 history, whoever made it (these routes, the MCP tools, the Assistant's routes,
 an auto source): `data: {reason: "added"|"updated"|"done"|"reopened"|"removed"|
 "restored"|"order"|"archived"|"asked"|"answered"|"checking"|"checked"|
-"check_stopped", id, open, needs_you}`.
+"check_stopped"|"wait"|"wait_met"|"wait_error"|"approved"|"declined", id,
+open, needs_you}`.
 Clients refetch on it. An answer also emits `todo.answered` (`session` = the
 answering session; `data: {id, text, session, detail}`), which the
 `todo_answered` notify rule pushes; an agent check's report emits

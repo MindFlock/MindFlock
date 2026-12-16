@@ -343,13 +343,14 @@ def no_review(monkeypatch):
     monkeypatch.delattr(pkg, "review", raising=False)
 
 
-def _badge(count, title, needs_you=0, ready=0):
+def _badge(count, title, needs_you=0, ready=0, waiting=0):
     return {
         "count": count,
         "title": title,
         "needs_you": needs_you,
         "open": count,
         "ready": ready,
+        "waiting": waiting,
     }
 
 
@@ -359,14 +360,24 @@ def test_badge(files, no_review):
     _add(text="b", kind="needs_you")
     _add(text="c", kind="manual_test")
     assert S.badge() == _badge(3, "2 to-dos marked for you · 3 open", needs_you=2)
-    assert S.snapshot()["counts"] == {"open": 3, "needs_you": 2, "high": 0}
+    assert S.snapshot()["counts"] == {
+        "open": 3,
+        "needs_you": 2,
+        "high": 0,
+        "waiting": 0,
+    }
 
 
 def test_a_follow_up_mirror_counts_nowhere(files, no_review):
     """The follow-up's own card is the thing (docs/vision/todo.md "Dedupe")."""
     _add(text="Follow-up: deploy — failed", kind="needs_you", key="followup:ab12cd34")
     assert S.badge() == _badge(0, "Nothing to do")
-    assert S.snapshot()["counts"] == {"open": 0, "needs_you": 0, "high": 0}
+    assert S.snapshot()["counts"] == {
+        "open": 0,
+        "needs_you": 0,
+        "high": 0,
+        "waiting": 0,
+    }
     _add(text="Decide", kind="needs_you")
     assert S.badge() == _badge(1, "1 to-do marked for you · 1 open", needs_you=1)
 

@@ -553,6 +553,9 @@ class Sandbox:
                 "MINDFLOCK_TAILSCALE_STATUS_FILE": str(s / "no-tailnet.json"),
                 "MINDFLOCK_TAILSCALE_BIN": str(self.bin_dir / "tailscale"),
                 "MINDFLOCK_CLOUDFLARED": str(self.bin_dir / "cloudflared"),
+                # The To-do waits watcher reads PRs on GitHub: never from a
+                # preview (its sample PR URLs are invented).
+                "MINDFLOCK_TODO_WAITS": "0",
                 "GIT_CONFIG_GLOBAL": str(s / "gitconfig"),
                 "PYTHONPATH": str(REPO_ROOT),
             }

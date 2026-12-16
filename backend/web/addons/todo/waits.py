@@ -1,0 +1,313 @@
+"""To-dos that wait on an event and check themselves.
+
+An agent files "after PR #3931 merges, confirm the cron fires" with a
+``wait`` (``store.py``: ``{on: pr_merged | live | time, pr_url?, at?,
+delay_min?, state, since, …}``). This module is the watcher: every
+:data:`TICK_SECONDS` (the loop :func:`run_loop`, started by the addon, off
+under pytest) it looks at the open items still ``waiting`` — and does nothing
+else when there are none:
+
+* ``time``: met once the local time ``at`` has come.
+* ``pr_merged``: met once the PR is merged. The PR is read by its URL, with
+  no session needed (``github_pr.pr_by_url``: ``gh``, then REST with the
+  app's token) at most once per :data:`PR_EVERY_S` per PR, shared by every
+  item on it. A PR closed without merging leaves the wait ``waiting`` with
+  ``error`` set and makes the item the person's, once.
+* ``live``: met ``delay_min`` minutes after the merge (absent: Verify's
+  deploy delay, ``test_plans.resolve_deploy_delay``).
+
+Met = ``store.wait_met`` flips the wait to ``met`` on disk FIRST, under the
+store lock, so no later tick, restart or second server on the same file acts
+on it twice. Then exactly one of:
+
+* no ``approval`` on the item: the agent check starts (``check.check``, as
+  if the person clicked "Have an agent check"), told what was seen. A start
+  that fails is written on the item (``check.state`` ``stopped`` + a line)
+  and the item is the person's; no retry.
+* an ``approval`` not yet given: NO session starts. The item becomes
+  needs-you with "Ready: <seen>. Approve to have an agent <what>." and
+  ``todo.approval_wanted`` is emitted. ``POST …/approve`` starts the check
+  (:func:`start_approved`), its text naming exactly that one action.
+
+Every tick also times out agent checks that never reported
+(:data:`CHECK_TIMEOUT_MIN`): ``stopped``, the item the person's,
+``todo.checked``.
+
+The GitHub read, the check start and the clock are module attributes the
+tests replace (:data:`fetch_pr`, :data:`start_check`, :data:`clock`): no
+test talks to GitHub.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as _dt
+import os
+import time
+from typing import Awaitable, Callable, Dict, List, Optional, Tuple
+
+from . import store
+
+TICK_SECONDS = 60
+#: One PR is read at most this often, whatever number of items wait on it.
+PR_EVERY_S = 120
+#: An agent check that has not reported after this long is stopped.
+CHECK_TIMEOUT_MIN = 180
+#: The thread line's lead of a check the watcher started.
+OPENER = "It happened, so an agent checks this"
+
+
+# --------------------------------------------------------------------------- #
+# Seams (tests replace these)
+# --------------------------------------------------------------------------- #
+async def _fetch_pr(url: str) -> dict:
+    from backend.web.core import github_pr
+
+    return await github_pr.pr_by_url(url)
+
+
+async def _start_check(tid: str, extra: str, opener: str) -> dict:
+    """Start the agent check of ``tid`` → its ``check.check`` result row
+    (``{ok, session, how, …}`` or ``{ok: false, code, error}``)."""
+    from . import check as _check
+
+    out = await _check.check([tid], None, {tid: extra}, opener)
+    return out["results"][0]
+
+
+#: ``async (url) -> {"state", "merged_at", "number"} | {"error"}``.
+fetch_pr: Callable[[str], Awaitable[dict]] = _fetch_pr
+#: ``async (id, extra text, thread-line lead) -> result row``.
+start_check: Callable[[str, str, str], Awaitable[dict]] = _start_check
+#: The watcher's clock (epoch seconds).
+clock: Callable[[], float] = time.time
+
+#: ``url key -> (read at, answer)``: one read per PR per :data:`PR_EVERY_S`.
+_PR_CACHE: Dict[str, Tuple[float, dict]] = {}
+#: ``url key -> when first seen merged``: a merge time when GitHub gave none.
+_MERGED_SEEN: Dict[str, float] = {}
+
+
+def reset() -> None:
+    """Forget the PR reads (tests)."""
+    _PR_CACHE.clear()
+    _MERGED_SEEN.clear()
+
+
+def _key(url: str) -> str:
+    return str(url or "").strip().rstrip("/").lower()
+
+
+async def _pr(url: str, now: float) -> dict:
+    key = _key(url)
+    hit = _PR_CACHE.get(key)
+    if hit is not None and now - hit[0] < PR_EVERY_S:
+        return hit[1]
+    try:
+        got = await fetch_pr(url)
+    except Exception as err:  # noqa: BLE001 — a read that failed is an error, not met
+        got = {"error": "can't read the PR: %s" % err}
+    if not isinstance(got, dict):
+        got = {"error": "can't read the PR"}
+    _PR_CACHE[key] = (now, got)
+    return got
+
+
+def _deploy_delay_min() -> float:
+    try:
+        from backend.web.core import test_plans
+
+        return test_plans.resolve_deploy_delay("") / 60.0
+    except Exception:  # noqa: BLE001 — Verify's own default
+        return 5.0
+
+
+def _hhmm(epoch: float) -> str:
+    try:
+        return _dt.datetime.fromtimestamp(float(epoch)).strftime("%H:%M")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return "?"
+
+
+def _pr_name(pr: dict, url: str) -> str:
+    n = pr.get("number")
+    if isinstance(n, int) and not isinstance(n, bool):
+        return "PR #%d" % n
+    return "the PR (%s)" % url
+
+
+# --------------------------------------------------------------------------- #
+# One wait (pure but for the PR read)
+# --------------------------------------------------------------------------- #
+async def evaluate(item: dict, now: float) -> Tuple[str, str, bool]:
+    """Where ``item``'s waiting wait stands → ``(seen, error, needs_you)``:
+    ``seen`` non-empty = met (what was seen, in words); ``error`` = what
+    stops it ("" clears a recorded one); ``needs_you`` = the error is the
+    person's to sort out (a PR closed unmerged)."""
+    wait = item["wait"]
+    on = wait["on"]
+    if on == "time":
+        at = store.due_epoch({"due": wait.get("at", "")})
+        if at and now >= at:
+            return "the time came (%s)" % wait["at"].replace("T", " "), "", False
+        return "", "", False
+    url = wait.get("pr_url", "")
+    pr = await _pr(url, now)
+    if pr.get("error"):
+        return "", str(pr["error"]), False
+    state = str(pr.get("state") or "").upper()
+    if state == "CLOSED":
+        return "", "closed without merging", True
+    if state != "MERGED":
+        return "", "", False
+    merged = float(pr.get("merged_at") or 0.0)
+    if not merged:
+        merged = _MERGED_SEEN.setdefault(_key(url), now)
+    name = _pr_name(pr, url)
+    if on == "pr_merged":
+        return "%s merged %s" % (name, _hhmm(merged)), "", False
+    delay = wait.get("delay_min")
+    minutes = float(delay) if delay is not None else _deploy_delay_min()
+    live_at = merged + minutes * 60.0
+    if now >= live_at:
+        return (
+            "%s merged %s, live from %s" % (name, _hhmm(merged), _hhmm(live_at)),
+            "",
+            False,
+        )
+    return "", "", False
+
+
+# --------------------------------------------------------------------------- #
+# The tick
+# --------------------------------------------------------------------------- #
+def _emit(event: str, item: dict, data: dict) -> None:
+    try:
+        from backend.web.core import events as _events
+
+        _events.BUS.emit(
+            event,
+            session=str((item.get("check") or {}).get("session") or ""),
+            data=dict({"id": item.get("id", ""), "text": item.get("text", "")}, **data),
+        )
+    except Exception:  # noqa: BLE001 — the list shows it on its next fetch
+        pass
+
+
+async def _start(item: dict, extra: str, opener: str) -> dict:
+    """Start the check of ``item``; a failed start is written on it (no
+    retry). An agent already on it (``busy``) is left alone."""
+    tid = item["id"]
+    try:
+        row = await start_check(tid, extra, opener)
+    except Exception as err:  # noqa: BLE001 — written on the item, never raised
+        row = {"id": tid, "ok": False, "code": "start_failed", "error": str(err)}
+    if not row.get("ok") and row.get("code") not in ("busy", "done", "not_found"):
+        await asyncio.to_thread(
+            store.check_failed, tid, str(row.get("error") or "it could not start")
+        )
+    return row
+
+
+async def tick(now: Optional[float] = None) -> Dict[str, List[str]]:
+    """One pass → ``{"met", "started", "asked", "stopped"}`` (to-do ids):
+    stop the checks that never reported, then look at the waiting waits."""
+    now = clock() if now is None else now
+    out: Dict[str, List[str]] = {"met": [], "started": [], "asked": [], "stopped": []}
+    try:
+        stale = await asyncio.to_thread(
+            store.stop_stale_checks, now, CHECK_TIMEOUT_MIN * 60.0
+        )
+    except store.StoreError:
+        return out
+    for item in stale:
+        out["stopped"].append(item["id"])
+        _emit(
+            "todo.checked",
+            item,
+            {
+                "state": "stopped",
+                "detail": "The check of “%s” never reported: it needs you."
+                % item.get("text", ""),
+            },
+        )
+    items = await asyncio.to_thread(store.list_items)
+    for item in [i for i in items if store.waiting(i)]:
+        tid = item["id"]
+        since = store.num(item["wait"].get("since"))
+        seen, error, needs_you = await evaluate(item, now)
+        if not seen:
+            if error != item["wait"].get("error", ""):
+                if error or not needs_you:
+                    await asyncio.to_thread(
+                        store.wait_error, tid, since, error, needs_you
+                    )
+            continue
+        claimed = await asyncio.to_thread(store.wait_met, tid, since, seen, now)
+        if claimed is None:
+            continue  # someone else got there first (or it changed meanwhile)
+        after, nxt = claimed
+        out["met"].append(tid)
+        approval = after.get("approval") or {}
+        if nxt == "ask":
+            out["asked"].append(tid)
+            _emit(
+                "todo.approval_wanted",
+                after,
+                {
+                    "what": approval.get("what", ""),
+                    "seen": seen,
+                    "detail": "Ready: %s. Approve to have an agent %s."
+                    % (seen, approval.get("what", "")),
+                },
+            )
+            continue
+        if nxt != "check":
+            continue
+        from . import check as _check
+
+        extra = _check.seen_text(seen)
+        if approval.get("approved_at"):
+            extra += " " + _check.approved_text(approval.get("what", ""))
+        row = await _start(after, extra, OPENER)
+        if row.get("ok"):
+            out["started"].append(tid)
+    return out
+
+
+async def start_approved(item: dict) -> dict:
+    """``POST …/approve``: the person approved ``item``'s one action
+    (``store.approve`` stamped it) → the check start's result row."""
+    from . import check as _check
+
+    approval = item.get("approval") or {}
+    wait = item.get("wait") or {}
+    extra = _check.approved_text(approval.get("what", ""))
+    seen = str(wait.get("seen") or "")
+    if seen and seen != "approved early":
+        extra = _check.seen_text(seen) + " " + extra
+    return await _start(item, extra, "You approved it, so an agent does it")
+
+
+def enabled() -> bool:
+    """The watcher runs unless ``MINDFLOCK_TODO_WAITS`` is ``0`` (the UI
+    preview sets it: its sample PRs are invented)."""
+    return os.environ.get("MINDFLOCK_TODO_WAITS", "1").strip() not in ("0", "false")
+
+
+async def run_loop() -> None:
+    """Forever: :func:`tick` every :data:`TICK_SECONDS`."""
+    while True:
+        try:
+            await tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:  # noqa: BLE001 — one bad tick never stops it
+            try:
+                from backend import log
+
+                if log.ErrorLog is not None:
+                    log.ErrorLog.Printf("to-do waits tick failed: %v", err)
+            except Exception:  # noqa: BLE001
+                pass
+        await asyncio.sleep(TICK_SECONDS)

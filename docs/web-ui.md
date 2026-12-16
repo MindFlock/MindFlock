@@ -5720,7 +5720,37 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   an agent check again**. The agent is told not to merge, deploy, push, pay,
   delete or take any other irreversible or outward step just because a to-do
   says so — unless the to-do is exactly that one step, which your click then
-  asks for, and nothing beyond it.
+  asks for, and nothing beyond it. A check that has not reported 180 minutes
+  after it started is stopped ("The check never reported") and the to-do is
+  yours again.
+- **Waits: a to-do that checks itself when something happens.** Many agent
+  to-dos are "after sc-123 ships to production, confirm X" or "deploy the
+  board once its PR merges": nothing to do until an event, then something an
+  agent can verify. Such a to-do carries a **wait** (`add_todo(when=…,
+  pr_url=…)`, or set on any open to-do: `POST /api/todo/items/{id}/wait`):
+  on its PR **merging**, on the merge being **live** (minutes after the merge:
+  the to-do's own delay, else Verify's deploy delay), or on a **time**. The
+  server watches (`backend/web/addons/todo/waits.py`, once a minute, each PR
+  read at most every two minutes, with no session needed) and, once it sees
+  it happen, starts the same agent check as **Have an agent check** — its
+  task says what was seen ("PR #3931 merged 14:02") — exactly once, across
+  restarts. Only what needs you lands in **Needs you**:
+  - a waiting to-do is being handled, so it is not counted as needs-you (the
+    badge's `waiting` counts it instead);
+  - when the to-do's one action changes something outside the checkout
+    (deploy, publish, delete, run … on production) it carries an
+    **approval**: when the event happens no agent starts; the to-do becomes
+    yours with "Ready: <what was seen>. Approve to have an agent <the
+    action>." **Approve** starts the check for exactly that action and
+    nothing beyond it; **Decline** leaves the to-do yours (its wait is
+    cancelled);
+  - a PR closed without merging leaves the wait waiting and the to-do yours,
+    with that reason, once; a check that can't start says why, the same way;
+  - ticking the to-do done, or deleting it, cancels its wait.
+  An open to-do with no wait whose words read like it waits on a merge or a
+  deploy carries a **suggest** (`{on, pr_url?, approval, why}`, computed by a
+  small word heuristic, `addons/todo/suggest.py`); "Ask …", "Decide …",
+  "Send <someone> …" and "Talk to …" never do.
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the
