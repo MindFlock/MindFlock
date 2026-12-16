@@ -5830,7 +5830,13 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     — **Approve now…** (asked once in place), **I'll do it myself**
     (`/decline`) and **Not needed** — and never a plain check: nothing but
     Approve starts an agent on it, so the selection bar's **Have an agent
-    check** skips it too (`waits.troubleActions`, `chat.canCheck`); should
+    check** skips it too (`waits.troubleActions`, `chat.canCheck`). A to-do
+    whose action the person declined (**I'll do it myself**) is theirs: it
+    sits under For you with a quiet "You said you'd do this yourself.", no
+    plain check is offered (a declined approval blocks one, as the server's
+    `store.approval_unanswered`), and its ⋯ menu (on the phone, a quiet
+    button) offers **Have an agent do it after all…**, the same in-place
+    Approve now confirm (`/approve {what, seen, now: true}`). Should
     the server still refuse one (`409` / a batch row `code:
     "needs_approval"`), its card says "This one waits for your approval." and
     is scrolled into view. A wait is
@@ -5880,8 +5886,10 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     time*, a pull request link or a date-time box, and *Ask me to approve
     first* — saved with **Check it then**. The approval goes along only when
     the box changed: ticked asks for one of the to-do's action words (its
-    text without a leading "After it merges, …" clause, lower-cased, at most
-    300 characters cut at a word), unticked sends `approval: ""` (the server
+    text without an event clause at the start — "After it merges, …", also
+    after a label — or at the end — "… after it merges" —, lower-cased, at
+    most 300 characters cut at a word; the server cleans them again and the
+    list draws its words, never this guess), unticked sends `approval: ""` (the server
     decides, and may keep one), left alone sends none. The box starts ticked
     when the suggestion asks for an approval or the to-do has one; when the
     server keeps one the person unticked, the form stays open with the box

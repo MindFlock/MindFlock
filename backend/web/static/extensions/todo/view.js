@@ -109,6 +109,7 @@ import {
   approvalWords,
   approveNowLine,
   approveResult,
+  canApproveAfterAll,
   canApproveNow,
   PERSON_ONLY_LINE,
   NEEDS_APPROVAL_LINE,
@@ -1431,6 +1432,9 @@ export function renderList(api, host) {
         el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mlater:" + t.id, onClick: () => openForm(t.id) }, waits ? "Change what it waits for…" : "Have an agent check this later…"),
         waits ? el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mstop:" + t.id, disabled: !!st.sending, onClick: () => void stopWaiting(t.id) }, "Stop waiting") : null,
         canApproveNow(t) ? el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mapprove:" + t.id, onClick: () => (waitUi.set(t.id, { mode: "confirm" }), draw(true), focusKey("approvenow:" + t.id)) }, "Approve now…") : null,
+        // Declined ("I'll do it myself"): the person may still hand it over,
+        // only through Approve (the same in-place confirm, now: true).
+        canApproveAfterAll(t) ? el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mafter:" + t.id, onClick: () => (waitUi.set(t.id, { mode: "confirm" }), draw(true), focusKey("approvenow:" + t.id)) }, "Have an agent do it after all…") : null,
       ];
       return el("div", { class: "mfx-todo-menu", role: "menu", "aria-label": "More for this to-do", onKeydown: panelKey(t.id) }, items);
     }

@@ -82,6 +82,28 @@ export function unansweredApproval(t) {
   return !!a && !a.approved_at && !a.declined_at;
 }
 
+/** The person said they'd do it themselves (I'll do it myself): an
+ * approval declined and not approved since. It is their own to-do; only
+ * an Approve ("Have an agent do it after all…") starts an agent on it. */
+export function declinedApproval(t) {
+  const a = approvalOf(t);
+  return !!a && !!a.declined_at && !a.approved_at;
+}
+
+/** Nothing but /approve may start an agent check (the server's
+ * `store.approval_unanswered`: an approval not approved — asked or
+ * declined). */
+export function approvalBlocksCheck(t) {
+  const a = approvalOf(t);
+  return !!a && !a.approved_at;
+}
+
+/** The ⋯ menu's "Have an agent do it after all…": an open to-do whose
+ * approval the person declined (the in-place Approve now confirm). */
+export function canApproveAfterAll(t) {
+  return !!t && !t.done && declinedApproval(t) && !checkBusy(t);
+}
+
 /** "PR #3931" from a pull request URL ("the PR" when it has no number). */
 export function prName(url) {
   const m = /\/pulls?\/(\d+)/.exec(String(url || ""));
@@ -182,6 +204,9 @@ export function canApproveNow(t) {
 export function inTrouble(t, nowS) {
   const w = waitOf(t);
   if (!t || t.done || !w || checkBusy(t, nowS)) return false;
+  // Declined ("I'll do it myself"): the person's own, said plainly — no
+  // reason line or re-check (the server refuses one without Approve).
+  if (declinedApproval(t)) return false;
   // A claim gone stale is the person's whatever the wait says (as
   // store.handled).
   if (startStale(t, nowS)) return true;
@@ -281,6 +306,7 @@ export function waitLine(t, now) {
   }
   if (!t || t.done) return "";
   if (checkBusy(t, nowS) && w) return "An agent is checking this now.";
+  if (declinedApproval(t)) return "You said you'd do this yourself.";
   if (inTrouble(t, nowS)) return troubleLine(t, nowS);
   if (cs === "needs_you" && w) {
     const r = firstSentence(reportOf(t));
@@ -288,7 +314,7 @@ export function waitLine(t, now) {
   }
   if (!w || w.state !== "waiting") return "";
   const a = approvalOf(t);
-  if (a && a.declined_at) return "";
+
   const ev = eventWords(w, now);
   if (a && !a.approved_at) return cap(ev) + ", you're asked to approve this; then an agent does it.";
   return "An agent checks this " + ev + ". Nothing for you to do.";
@@ -460,8 +486,10 @@ export function waitRequest(kind, t) {
 export function approveNowLine(t, now) {
   // The action is quoted under this line (never spliced in). A flagged
   // wait (a PR closed unmerged) will not happen: no "instead of when …".
+  // Only a wait that still waits for its event has an "instead of": a
+  // flagged one (a PR closed unmerged) or a declined one never happens.
   const w = waitOf(t);
-  if (w && w.flagged_at) return "Approve now? An agent does this right away:";
+  if (!w || w.state !== "waiting" || w.flagged_at || declinedApproval(t)) return "Approve now? An agent does this right away:";
   return "Approve now? An agent does this right away instead of " + eventWords(w, now) + ":";
 }
 
@@ -489,8 +517,14 @@ export const ACTION_MAX = 300;
  * quotes these words as what an agent will do. */
 export function actionWords(text) {
   let s = String(text || "").replace(/\s+/g, " ").trim();
-  const cut = s.replace(/^(after|once|when)\b[^,:]{0,120}[,:]\s*/i, "");
-  if (cut) s = cut;
+  // An event clause is not the action: a leading one ("After it merges,
+  // …", also after a label: "Cron (PR #1): after it merges, …") and a
+  // trailing one ("… after it merges", "…, once it is live"). The server
+  // keeps its own cleaned words on the item; this is only the request.
+  const lead = /(?:^|[:;]\s*)(after|once|when)\b[^,:;]{0,120}[,:]\s*/i.exec(s);
+  if (lead && s.slice(lead.index + lead[0].length).trim()) s = s.slice(lead.index + lead[0].length);
+  const tail = s.replace(/[,;]?\s+(after|once|when)\s+(it|its|the|this|that|pr\b|pull)\b[^,;]*$/i, "");
+  if (tail.trim()) s = tail.replace(/[\s,;:.]+$/, "");
   if (/^[A-Z][a-z]/.test(s)) s = s.charAt(0).toLowerCase() + s.slice(1);
   if (s.length > ACTION_MAX) {
     s = s.slice(0, ACTION_MAX + 1);
@@ -582,7 +616,7 @@ export function splitYourList(items, nowS) {
       approvals.push(t);
       continue;
     }
-    mine.push(!t.done && inTrouble(t, nowS) && t.kind !== "needs_you" && t.kind !== "manual_test" ? Object.assign({}, t, { kind: "needs_you" }) : t);
+    mine.push(!t.done && (inTrouble(t, nowS) || declinedApproval(t)) && t.kind !== "needs_you" && t.kind !== "manual_test" ? Object.assign({}, t, { kind: "needs_you" }) : t);
   }
   const rank = { checking: 0, waiting: 1, checked: 2 };
   const doneAt = (h) => Number(h.item.done_at) || 0;
