@@ -9,6 +9,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **To-dos that wait on an event and check themselves.** An agent can file
+  "after it merges, confirm the cron fires" with `add_todo(when="merged" |
+  "live" | "YYYY-MM-DDTHH:MM", pr_url=…)`, and any open to-do can be given a
+  wait (`POST /api/todo/items/{id}/wait`). The server watches the PR (by its
+  URL, no session needed: `gh`, else the GitHub token) or the clock, and once
+  it happened starts the agent check itself, exactly once, telling it what
+  was seen. A to-do whose one action changes production (`approve="run the
+  rejudge on production"`) starts nothing on its own: it lands in Needs you
+  as "Ready: PR #3931 merged 14:02. Approve to have an agent …", and
+  **Approve** runs exactly that one action. A waiting to-do no longer counts
+  as needs-you (the badge has a `waiting` count); a PR closed unmerged, or a
+  check that can't start, makes it yours with the reason. `GET /api/todo`
+  suggests a wait for to-dos whose words read like "once its PR merges" or
+  "after it ships to production". A check that never started because the
+  server restarted at the wrong moment is never started late: the to-do
+  becomes yours with that reason. Only the person can approve or decline
+  (from the MindFlock window; an agent's call is refused), the approval
+  covers exactly what they read (the action and a hash of the to-do: a
+  change since is a "this changed since you looked"), a to-do whose own
+  words are an outward action is always asked about, and a check nobody
+  approved is told to verify and report only. A PR the server can't read
+  for 30 minutes becomes yours with the reason; a link that is not a GitHub
+  PR is refused up front. Every wait-armed to-do is asked about unless its
+  action only looks (confirm, check, verify, a question …) with nothing
+  outward anywhere in it, an edit that turns a to-do into an outward
+  action asks again, only you can take an approval off, and "Have an
+  agent check" can't skip an approval you haven't given. A check the
+  server starts by itself says so ("Nobody asked you to act"), and one
+  that only started late is picked up instead of left running unowned.
+- **`followup.closed_worked`**: a follow-up its own check closed as worked
+  says so in the activity feed (no push).
+  "after it ships to production".
+  **In Your list**, only what you must act on is under **For you**: an
+  approval wanted comes first as a card that says what happened and exactly
+  what Approve does, with the action quoted on its own line (**Approve** /
+  **I'll do it myself** / **Not needed**), and a to-do whose PR was closed
+  or whose check couldn't start says why, with **Have an agent check
+  again** / **I'll do it** — or, when its action is still unanswered, the
+  card's answers: no plain check starts an agent on that one. A check
+  still "starting" after 5 minutes reads "The check didn't start." The
+  window says plainly when the server refuses a check that waits for your
+  approval, when an approval came to nothing because the to-do changed
+  while the agent started, when a wait can't change while a check runs, and
+  when the server keeps an approval you unticked. A to-do you said you'd
+  do yourself says so and offers **Have an agent do it after all…**
+  instead of a check the server would refuse. Everything else sits
+  in a smaller **Handled for you** group under it, each with one plain line
+  ("An agent checks this when PR #3931 merges. Nothing for you to do."), and
+  a to-do an agent checked and closed this week shows "Checked for you: …"
+  with **See what it found**. Handled to-dos count nowhere (the Your list
+  tab, its For you count, the top bar's tooltip says "· 3 handled for you").
+  A to-do that reads like it waits offers "Let an agent check it then" (No
+  is remembered); every row's ⋯ has **Have an agent check this later…**,
+  **Stop waiting** and **Approve now…**. The phone list shows the same
+  groups and card. `localStorage.mf_todo_handled = "folded"` folds Handled
+  to two lines (a temporary switch). A new push, **A to-do is ready for
+  your approval** (`todo_approval_wanted`, on by default).
+
 - **Your other devices' CPU and memory, without focusing one of their
   sessions.** Each device's card in Settings → Your devices → Placement now
   reads "10 cores · CPU 23% · 9.1 of 16 GB free", and the top bar's Mem
@@ -16,6 +74,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each. A device whose report is missing or stale says "not reporting"
   instead of showing old numbers. A device on an older MindFlock shows what
   it sends, as before.
+
+### Changed
+
+- **A follow-up check that reports "worked" closes the follow-up.** Agent and
+  command follow-ups now default to `auto_close`: the person finds them under
+  closed with the evidence instead of in Needs you. "Didn't work", a check
+  that never reported and running out of checks still need you; "Just remind
+  me" is unchanged. Follow-ups saved before keep their setting.
+- **An agent check that never reports stops after three hours** and the
+  to-do is yours again, instead of showing "Agent checking" for good.
+- **Agents are told not to hand the person "check it after the merge".**
+  The `add_todo` guidance sends those to `when=`; `needs_you` is for what a
+  person must do themselves (a decision, a login, asking someone).
 
 ### Fixed
 
@@ -27,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   little is free: a Mac keeps free memory low on purpose, and a healthy one
   reads ok. CPU use comes from psutil too. The Mac still lists no long
   commands; that watch is Linux only.
+
 
 ## [0.21.1] - 2026-12-15
 

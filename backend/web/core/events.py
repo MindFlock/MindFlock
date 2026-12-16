@@ -304,6 +304,11 @@ EVENT_NAMES = (
     # text, session, state: "done"|"needs_you", detail}. The "An agent
     # checked a to-do" push.
     "todo.checked",
+    # A to-do's wait happened (addons/todo/waits.py) and its one action needs
+    # the person's approval before any agent starts: it is needs-you with
+    # "Ready: <seen>. Approve to have an agent <what>.". data: {id, text,
+    # what, seen, detail}. The "A to-do is ready for your approval" push.
+    "todo.approval_wanted",
     # A "Ready to check" card (addons/todo/review.py; docs/vision/todo.md)
     # was filed, refreshed, answered or closed. ``new``: "ready" when a card
     # (re)opened (the "Work ready to check" push keys on it), else
@@ -319,6 +324,10 @@ EVENT_NAMES = (
     # a "remind me" check came due (data: {id, title, verdict, detail}). The
     # notify rule followup_needs_you pushes it; a To-do item opens with it.
     "followup.needs_you",
+    # A follow-up's own check said it worked and closed it (auto_close: the
+    # default for agent and command checks; data: {id, title, summary,
+    # detail}). No push: the activity feed and the list show it.
+    "followup.closed_worked",
     # The hub changed: an item was added, changed, removed, restored or
     # expired (core.hub is the one emitter; ``session`` is always "";
     # data: {"count": int}). For UI refetch only; never sent to a guest.

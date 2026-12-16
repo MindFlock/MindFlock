@@ -5738,7 +5738,207 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   an agent check again**. The agent is told not to merge, deploy, push, pay,
   delete or take any other irreversible or outward step just because a to-do
   says so — unless the to-do is exactly that one step, which your click then
-  asks for, and nothing beyond it.
+  asks for, and nothing beyond it. A check that has not reported 180 minutes
+  after it started is stopped ("The check never reported") and the to-do is
+  yours again.
+- **Waits: a to-do that checks itself when something happens.** Many agent
+  to-dos are "after sc-123 ships to production, confirm X" or "deploy the
+  board once its PR merges": nothing to do until an event, then something an
+  agent can verify. Such a to-do carries a **wait** (`add_todo(when=…,
+  pr_url=…)`, or set on any open to-do: `POST /api/todo/items/{id}/wait`):
+  on its PR **merging**, on the merge being **live** (minutes after the merge:
+  the to-do's own delay, else Verify's deploy delay), or on a **time**. The
+  server watches (`backend/web/addons/todo/waits.py`, once a minute, each PR
+  read at most every two minutes, with no session needed) and, once it sees
+  it happen, starts the same agent check as **Have an agent check** — its
+  task says what was seen ("PR #3931 merged 14:02") — exactly once, across
+  restarts. Only what needs you lands in **Needs you**:
+  - a waiting to-do is being handled, so it is not counted as needs-you (the
+    badge's `waiting` counts it instead);
+  - unless the to-do's action only looks — confirm, check, verify, see
+    whether, look at, make sure, test, watch, review, compare, measure,
+    count, read, grep, query, run the tests, report, or a question like "do
+    the jobs fire on schedule" — and nothing in it anywhere does something
+    outward ("confirm X; publish it if …", "test the rollback by rolling
+    back production", "count the rows, deleting duplicates", "make sure the
+    old bucket is deleted": ambiguous means ask), it carries an
+    **approval**: when the event happens no agent starts; the to-do becomes
+    yours with "Ready: <what was seen>. Approve to have an agent <the
+    action>." **Approve** starts the check for exactly that action and
+    nothing beyond it; **Decline** leaves the to-do yours (its wait is
+    cancelled). The server adds the approval itself whenever such a to-do is
+    armed without one, whenever the words of a to-do with a wait change
+    into such an action (an edit; a line says so), and before any check of
+    it is claimed (its action, the "after/once/when …" clause taken out, is
+    what you are asked about): whether you are asked is not the filing
+    agent's choice. Only you take an approval off (**Wait for it** without
+    one, from the page), and only while the to-do only looks; the same from
+    an agent keeps it. **Have an agent check** on a to-do whose
+    approval you have not given is refused (409 `needs_approval`, in a
+    batch that to-do is skipped): **Approve** is the one way to an agent
+    for it. Approve and Decline are taken only from calls that come from
+    the page itself — a request with a bearer token, one relayed from
+    another device, or one without the browser's same-origin header gets
+    `403 person_only`, which stops an agent's MCP tool, the CLI and
+    ordinary scripts. It does not stop a determined local process that
+    forges a browser's headers; the real protection is that a check the
+    server starts on its own is told to verify only — and so is a **Have an
+    agent check** of a to-do with a wait that does not come from the page
+    (as advisory as the same test). What you approve
+    is what you read: the click sends the action and a short hash of the
+    to-do, and a change since (its text, details, steps or the action) is
+    said on its thread and makes the click a 409 "this changed since you
+    looked"; one that changes while the approved check is starting is not
+    approved (a line says so). A wait is set or re-armed only by **Wait
+    for it** (`POST …/wait`) — never by an edit, never by an agent adding
+    the same to-do again, and not while an agent check of the to-do is
+    starting or working;
+  - a check the server starts with no approval opens "MindFlock started
+    this check by itself because <what it saw>. Nobody asked you to act."
+    and is told to verify and report only, nothing outside the checkout,
+    and to name the one action that would need your approval;
+  - a PR closed without merging leaves the wait waiting and the to-do yours,
+    with that reason, once, and that PR is not read again; a PR the server
+    can't read for 30 minutes (a 404, a private repo, no token) makes the
+    to-do yours with the reason, once, and is then read every 30 minutes; a
+    link that is not a GitHub PR is refused when the wait is set; a check
+    that can't start says why, the same way;
+  - one to-do, one check: a click on **Have an agent check**, a watcher tick
+    and an approval racing on it start one session (each start claims the
+    to-do first, and gives the claim back whatever goes wrong), and two
+    servers sharing the Assistant folder flip a wait once
+    (`todos.json.lock`). A claim nothing finished in 5 minutes is a failed
+    start: the to-do is yours again, with "the check didn't start", once.
+    If that start does come back (a suspended laptop, a slow create), its
+    session is adopted — the check is running again, "It started late: …"
+    on its thread, an approval stamped as usual — and a session no to-do
+    can take (it was ticked done, or a newer start won) is closed, so
+    nothing runs that no to-do owns;
+  - a met wait always ends in a started check or a visible reason: when the
+    server went down between seeing the event and starting the check, the
+    to-do (met more than 5 minutes ago, no check, no approval still asked)
+    is never started late — that could double a start that did begin — but
+    becomes yours, once, with "the check didn't start (the server
+    restarted)";
+  - ticking the to-do done, or deleting it, cancels its wait.
+  An open to-do with no wait whose words read like it waits on a merge or a
+  deploy carries a **suggest** (`{on, pr_url?, approval, why}`, computed by a
+  small word heuristic, `addons/todo/suggest.py`); "Ask …", "Decide …",
+  "Send <someone> …" and "Talk to …" never do.
+- **How Your list shows them** (the To-do extension, `extensions/todo/
+  waits.js` for the rules and the words, drawn by `view.js`; chosen by three
+  simulated persona studies, `~/MindFlock/ux-lab/orla-ab/WAITS-REPORT.md`):
+  - **For you** holds only what the person must act on. First, a card for
+    each to-do whose approval is wanted: its text, "It's live (PR #88 merged
+    14:02). This changes something outside the code, so it waits for you."
+    (the approval is the fact the card states, never a guess from a word
+    like "live"), "If you approve, an agent does this once and reports what
+    it did. Nothing else:", then the action quoted on its own line — never
+    spliced into a sentence, since its words are whatever the to-do said —
+    and **Approve** (`/approve {what, seen}`: the action the card showed and
+    the item's `approval.token`), **I'll do it myself** (`/decline`: it stays
+    yours) and **Not needed** (checks it off, with the usual Undo). A **409**
+    (the item changed since it was drawn) says "This changed since you
+    looked. Read it again before you approve." in place, re-reads the list
+    and redraws the card, so the new action is read before another Approve;
+    a start that failed or was busy leaves it unapproved ("Not approved yet:
+    the agent didn't start (…). Try Approve again.") with Approve still
+    there — and an Approve now whose start failed leaves the wait waiting,
+    so no card says "It's live". A 200 with `approved: false` (the check
+    started, but the to-do changed meanwhile) says "It changed while the
+    agent was starting, so nothing was approved. Read it again." and
+    redraws. The card is always drawn from the item the server sends back —
+    the server may add an approval itself to a waiting to-do that reads like
+    a production change — never from what was sent (`waits.js`
+    `approveBody` / `approveResult`; the phone list carries a copy). A 409
+    `code: "changed"` carries the item's `what` and `token` now, and the card
+    redraws from them at once; a 403 `reason: "person_only"` (a phone or
+    window going through another device) says "Approve this on the device
+    the to-do lives on." A to-do whose wait or check went wrong is here too,
+    with the reason under it — "PR #88 was closed without merging.", "The
+    check couldn't start: …", "The check didn't start (the server
+    restarted).", "The check never reported." — and **Have an agent check
+    again** and, while its wait still waits, **I'll do it** (`/wait {cancel:
+    true}`: plainly yours; a wait and an approval never change through a
+    PATCH). One whose action nobody answered gets the card's answers instead
+    — **Approve now…** (asked once in place), **I'll do it myself**
+    (`/decline`) and **Not needed** — and never a plain check: nothing but
+    Approve starts an agent on it, so the selection bar's **Have an agent
+    check** skips it too (`waits.troubleActions`, `chat.canCheck`). A to-do
+    whose action the person declined (**I'll do it myself**) is theirs: it
+    sits under For you with a quiet "You said you'd do this yourself.", no
+    plain check is offered (a declined approval blocks one, as the server's
+    `store.approval_unanswered`), and its ⋯ menu (on the phone, a quiet
+    button) offers **Have an agent do it after all…**, the same in-place
+    Approve now confirm (`/approve {what, seen, now: true}`). Should
+    the server still refuse one (`409` / a batch row `code:
+    "needs_approval"`), its card says "This one waits for your approval." and
+    is scrolled into view. A wait is
+    the person's only once the server flags it (`wait.flagged_at`, with
+    `wait.error` as the reason); a lookup that is failing but not yet
+    flagged stays under Handled for you. A check the server is `starting`
+    reads as running ("An agent is checking this now.") for 5 minutes from
+    its `check.at`; an older claim never got its session, so it is the
+    person's again: "The check didn't start." with Have an agent check again
+    and I'll do it (`waits.STARTING_STALE_S`, the server's same rule) —
+    whatever its wait says, as the server's `store.handled(item, now)`. Once
+    the watcher stops it, the reason is the server's: "The check didn't
+    start (nothing reported back within 5 minutes)." The two sides are held
+    together by `tests/unit/test_todo_handled_agreement.py`, which writes
+    `store.handled` for every wait × check × approval × flag combination (and
+    a starting claim fresh, stale and with no `at`) to a table the vitest
+    holds `handledKind` to.
+  - **Handled for you N**, under the list and always open, is smaller and
+    quieter: the to-dos waiting on an event (a clock mark and one line, "An
+    agent checks this when PR #3931 merges. Nothing for you to do." / "…when
+    it is live (about 5 min after PR #88 merges)…" / "…on Tue 3:00 pm…";
+    with an approval, "When PR #412 merges, you're asked to approve this; then
+    an agent does it."), the ones whose check is running ("An agent is checking
+    this now."), and the ones an agent checked and closed in the last 7 days
+    (a tick, "Checked for you: <the report's first sentence>." and **See
+    what it found**, which opens the thread at the report). None of these is
+    counted: not in Your list's count, the For you count, the Your list tab
+    (the badge's `open` less its `waiting`) or the top bar's tooltip, which
+    says them apart ("… · 3 handled for you").
+  - **A temporary switch**: `localStorage.mf_todo_handled = "folded"` (the
+    study's runner-up) draws Handled as two folded lines instead, "▸ Waiting
+    on something 3 — An agent checks each of these when the time comes." and
+    "▸ Checked for you 1"; anything else (the default, `"open"`) draws it
+    open. The phone list reads the same key.
+  - **The suggestion.** An open to-do with a `suggest` gets one quiet line
+    under it: "This reads like something an agent could check when pull
+    request (PR) #3931 merges." (with an approval, "…could do when …, after
+    you approve.") — **Let an agent check it then** sets that wait (`/wait`;
+    with an approval of the to-do's action words when the suggestion says so
+    and it has none yet; with no PR named it opens the form below), **No** is remembered in this browser
+    (`localStorage.mf_todo_suggest_no`) and the line never comes back for
+    that to-do.
+  - **The ⋯ on every open row** opens a small menu in place (never a
+    window: the desktop app has none): **Have an agent check this later…**
+    (**Change what it waits for…** on a waiting one) opens a form under the
+    row — *when a pull request (PR) merges*, *when it is live* or *at a
+    time*, a pull request link or a date-time box, and *Ask me to approve
+    first* — saved with **Check it then**. The approval goes along only when
+    the box changed: ticked asks for one of the to-do's action words (its
+    text without an event clause at the start — "After it merges, …", also
+    after a label — or at the end — "… after it merges" —, lower-cased, at
+    most 300 characters cut at a word; the server cleans them again and the
+    list draws its words, never this guess), unticked sends `approval: ""` (the server
+    decides, and may keep one), left alone sends none. The box starts ticked
+    when the suggestion asks for an approval or the to-do has one; when the
+    server keeps one the person unticked, the form stays open with the box
+    ticked and "This still asks you first, because it changes something
+    outside the code." under it. The words drawn afterwards are the
+    server's `approval.what`, never what was sent. While an agent check is
+    starting or running the server refuses a new wait (409): "An agent is
+    checking this right now. Change it when the check is done." A refusal reads in
+    plain words ("Pick a day and time.", the pull request link's shape),
+    never the field's own message; **Stop waiting** (`/wait {cancel: true}`) on a waiting
+    one; **Approve now…** on a waiting one with an action to approve, which
+    asks once in place ("Approve now? An agent does this right away instead
+    of when PR #412 merges:" over the quoted action) before `/approve {what, seen, now: true}`.
+  - The standalone To-do pane draws the same: approval cards lead its Needs
+    you, and Handled for you follows the list.
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the
@@ -11087,7 +11287,15 @@ session that needs you inside each fold and checks it is still on top.
     /api/todo`), needs-you and high priority first, each with a ✓ that ticks
     it off. The row shows the tick and **Undo** for 5 s; only then is it saved
     (`PATCH /api/todo/items/<id>`). A to-do that needs you has a yellow ring;
-    a high-priority one says *high* in strong text.
+    a high-priority one says *high* in strong text. To-dos that check
+    themselves read as on the desktop (the rules are a copy of the
+    extension's `waits.js`, pinned equal by `todoWaits.test.ts`): an
+    approval card first with **Approve** / **I'll do it myself** / **Not
+    needed**, the reason and **Have an agent check again** / **I'll do it**
+    under one whose wait or check went wrong, and a quieter **Handled for
+    you** group after the list (folded to two lines with the same
+    `mf_todo_handled` switch), never counted in the line at the top. The
+    wait suggestion is desktop-only.
   Drop either script line and its list goes; the line counts what is left.
 - **Needs you.** Every session that needs you, on every device, never folded
   behind **Show N more**. Each card has a question or permission, a route stop
