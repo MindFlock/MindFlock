@@ -37,6 +37,34 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.21.0",
+    date: "2026-12-15",
+    big: true,
+    headline: "You're told when a run nobody was watching fails",
+    features: [
+      {
+        title: "Runs that fail while you're away",
+        body:
+          "A scheduled or automatic run that doesn't succeed, or an agent that turns out to be signed out, now tells you: in the bell, in Needs you and on your phone. An agent that can't start for a reason outside its task tries again by itself, and its row has a Try again button.",
+      },
+      {
+        title: "Routes on your other devices",
+        body:
+          "A route waiting on another of your devices can be moved on from this one: Retry, Skip and the other answers on its card work from here.",
+      },
+      {
+        title: "MindFlock watches its own memory",
+        body:
+          "A shared server that grows past its allowance is restarted when nothing is using it, and you are asked the first time. The Mem popover has a MindFlock itself section, and the switch is in Settings, General.",
+      },
+      {
+        title: "Decisions and the rail",
+        body:
+          "A click on a session in Decisions always does something. A rail row keeps its marks and its close button inside the row at any width and says its state once. Every button in the app now follows one design.",
+      },
+    ],
+  },
+  {
     version: "0.20.0",
     date: "2026-12-15",
     big: true,
