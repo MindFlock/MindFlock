@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.21.0] - 2026-12-15
-
 ### Added
 
 - **Full screen for a session on the phone.** A new button on the session's
@@ -18,6 +16,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   brings them back. Where the browser can go full screen for a page (Android
   Chrome) its own bars go too; on an iPhone the page hides its own parts on
   its own. The choice is kept for the visit, and Home never changes.
+
+### Changed
+
+- **The phone's agent keys no longer show Stop · Esc over the esc key.**
+  While Claude Code worked, a red "Stop · Esc" button sat right above the key
+  bar's own esc, which does the same thing. It is gone; esc stops the agent,
+  as the agent's own screen says ("esc to interrupt"). An agent whose stop is
+  a key the bar doesn't have (Ctrl+C, say) still gets its Stop there, and
+  ⋯ → Stop and Chat's Stop are unchanged.
+- **"Tap to hear …" on the phone is a small chip in the message row.** It
+  was a full-width block above the box, two lines tall for a long session
+  name, with an empty row above it, and it pushed the agent's output up. It
+  is now a 🔊 chip with the session's name beside the mic, and it leaves
+  while you type. Once a reply plays, the one-line Speaking… strip with Stop
+  talking comes as before.
+
+### Fixed
+
+- **Done on the phone no longer says "no such route".** Done (or Skip, Retry,
+  Carry on) on a route stop sent the stop's route id to the server the phone
+  talks to. For a session on another of your devices that id is that
+  device's, so the answer was "no such route" (the last release already
+  moves those on by their session). A route that was replaced or cleared away
+  since the phone last read the list got the same answer. Now the phone asks
+  again by the session, so its route as it is now takes the Done. When the
+  session has no route left, it says so in plain words and the card is read
+  again. A session whose name says it is on another device counts as one,
+  as on the desktop.
+
+## [0.21.0] - 2026-12-15
+
+### Added
 
 - **MindFlock watches its own memory.** A shared MCP server (an AWS proxy)
   grew to 16.6 GB with nothing running and stalled the whole machine; nothing
@@ -103,19 +133,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **The phone's agent keys no longer show Stop · Esc over the esc key.**
-  While Claude Code worked, a red "Stop · Esc" button sat right above the key
-  bar's own esc, which does the same thing. It is gone; esc stops the agent,
-  as the agent's own screen says ("esc to interrupt"). An agent whose stop is
-  a key the bar doesn't have (Ctrl+C, say) still gets its Stop there, and
-  ⋯ → Stop and Chat's Stop are unchanged.
-- **"Tap to hear …" on the phone is a small chip in the message row.** It
-  was a full-width block above the box, two lines tall for a long session
-  name, with an empty row above it, and it pushed the agent's output up. It
-  is now a 🔊 chip with the session's name beside the mic, and it leaves
-  while you type. Once a reply plays, the one-line Speaking… strip with Stop
-  talking comes as before.
-
 - **A click on a session in Decisions always does something.** A session with
   something waiting brings it to the front: its card on top of the deck, its
   row picked in the list, or its item on Couldn't do or Left over. A session
@@ -145,17 +162,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   irreversible ones.
 
 ### Fixed
-
-- **Done on the phone no longer says "no such route".** Done (or Skip, Retry,
-  Carry on) on a route stop sent the stop's route id to the server the phone
-  talks to. For a session on another of your devices that id is that
-  device's, so the answer was "no such route" (fixed today by moving those
-  routes on by their session). A route that was replaced or cleared away
-  since the phone last read the list got the same answer. Now the phone asks
-  again by the session, so its route as it is now takes the Done. When the
-  session has no route left, it says so in plain words and the card is read
-  again. A session whose name says it is on another device counts as one,
-  as on the desktop.
 
 - **A rail row's marks no longer fall out of the row.** Ports, checks, a red
   zone, a long command and the other marks used to wrap onto a line of their
