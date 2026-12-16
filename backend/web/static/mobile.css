@@ -2425,6 +2425,8 @@ min-height: var(--ctl-h-lg); }
 .fl-todo-wline.is-trouble { color: var(--text); }
 .fl-todo-wline.is-trouble::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--tone-attention); }
 .fl-todo-wline.fl-todo-ask { color: var(--text); }
+/* The action an approval is for, quoted on its own line (never spliced into a sentence). */
+.fl-todo-wline.fl-todo-what { color: var(--text); font-weight: 600; padding-left: 10px; border-left: 2px solid var(--border); }
 .fl-todo-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #app .fl-todo-btn {
   min-height: 40px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border);

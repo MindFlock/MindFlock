@@ -5782,8 +5782,11 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   simulated persona studies, `~/MindFlock/ux-lab/orla-ab/WAITS-REPORT.md`):
   - **For you** holds only what the person must act on. First, a card for
     each to-do whose approval is wanted: its text, "It's live (PR #88 merged
-    14:02). This changes production, so it waits for you.", "If you approve,
-    an agent will <the action> once and report what it did. Nothing else.",
+    14:02). This changes something outside the code, so it waits for you."
+    (the approval is the fact the card states, never a guess from a word
+    like "live"), "If you approve, an agent does this once and reports what
+    it did. Nothing else:", then the action quoted on its own line — never
+    spliced into a sentence, since its words are whatever the to-do said —
     and **Approve** (`/approve {what, seen}`: the action the card showed and
     the item's `approval.token`), **I'll do it myself** (`/decline`: it stays
     yours) and **Not needed** (checks it off, with the usual Undo). A **409**
@@ -5801,20 +5804,28 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     window going through another device) says "Approve this on the device
     the to-do lives on." A to-do whose wait or check went wrong is here too,
     with the reason under it — "PR #88 was closed without merging.", "The
-    check couldn't start: …", "The check never reported." — and **Have an
-    agent check again** and, while its wait still waits, **I'll do it**
-    (`/decline` when it has an action nobody answered, else `/wait {cancel:
+    check couldn't start: …", "The check didn't start (the server
+    restarted).", "The check never reported." — and **Have an agent check
+    again** and, while its wait still waits, **I'll do it** (`/wait {cancel:
     true}`: plainly yours; a wait and an approval never change through a
-    PATCH). A wait is the person's only once the server flags it
-    (`wait.flagged_at`, with `wait.error` as the reason); a lookup that is
-    failing but not yet flagged stays under Handled for you, and a check the
-    server is `starting` reads as running ("An agent is checking this now.").
+    PATCH). One whose action nobody answered gets the card's answers instead
+    — **Approve now…** (asked once in place), **I'll do it myself**
+    (`/decline`) and **Not needed** — and never a plain check: nothing but
+    Approve starts an agent on it, so the selection bar's **Have an agent
+    check** skips it too (`waits.troubleActions`, `chat.canCheck`). A wait is
+    the person's only once the server flags it (`wait.flagged_at`, with
+    `wait.error` as the reason); a lookup that is failing but not yet
+    flagged stays under Handled for you. A check the server is `starting`
+    reads as running ("An agent is checking this now.") for 5 minutes from
+    its `check.at`; an older claim never got its session, so it is the
+    person's again: "The check didn't start." with Have an agent check again
+    and I'll do it (`waits.STARTING_STALE_S`, the server's same rule).
   - **Handled for you N**, under the list and always open, is smaller and
     quieter: the to-dos waiting on an event (a clock mark and one line, "An
     agent checks this when PR #3931 merges. Nothing for you to do." / "…when
     it is live (about 5 min after PR #88 merges)…" / "…on Tue 3:00 pm…";
-    with an approval, "When PR #412 merges, you're asked to approve; then an
-    agent will …"), the ones whose check is running ("An agent is checking
+    with an approval, "When PR #412 merges, you're asked to approve this; then
+    an agent does it."), the ones whose check is running ("An agent is checking
     this now."), and the ones an agent checked and closed in the last 7 days
     (a tick, "Checked for you: <the report's first sentence>." and **See
     what it found**, which opens the thread at the report). None of these is
@@ -5827,22 +5838,28 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     "▸ Checked for you 1"; anything else (the default, `"open"`) draws it
     open. The phone list reads the same key.
   - **The suggestion.** An open to-do with a `suggest` gets one quiet line
-    under it: "This reads like something an agent could check when PR #3931
-    merges." (with an approval, "…could do when …, after you approve.") —
-    **Let an agent check it then** sets that wait (`/wait`; an approval of
-    the to-do's own words when the suggestion says so; with no PR named it
-    opens the form below), **No** is remembered in this browser
+    under it: "This reads like something an agent could check when pull
+    request (PR) #3931 merges." (with an approval, "…could do when …, after
+    you approve.") — **Let an agent check it then** sets that wait (`/wait`;
+    with an approval of the to-do's action words when the suggestion says so
+    and it has none yet; with no PR named it opens the form below), **No** is remembered in this browser
     (`localStorage.mf_todo_suggest_no`) and the line never comes back for
     that to-do.
   - **The ⋯ on every open row** opens a small menu in place (never a
     window: the desktop app has none): **Have an agent check this later…**
     (**Change what it waits for…** on a waiting one) opens a form under the
-    row — *when a PR merges*, *when it is live* or *at a time*, a pull request
-    link or a date-time box, and *Ask me to approve first* — saved with
-    **Check it then**; **Stop waiting** (`/wait {cancel: true}`) on a waiting
+    row — *when a pull request (PR) merges*, *when it is live* or *at a
+    time*, a pull request link or a date-time box, and *Ask me to approve
+    first* — saved with **Check it then**. The approval goes along only when
+    the box changed: ticked asks for one of the to-do's action words (its
+    text without a leading "After it merges, …" clause, lower-cased, at most
+    300 characters cut at a word), unticked sends `approval: ""` (the server
+    decides, and may keep one), left alone sends none. A refusal reads in
+    plain words ("Pick a day and time.", the pull request link's shape),
+    never the field's own message; **Stop waiting** (`/wait {cancel: true}`) on a waiting
     one; **Approve now…** on a waiting one with an action to approve, which
-    asks once in place ("Approve now? An agent will … right away instead of
-    when PR #412 merges.") before `/approve {what, seen, now: true}`.
+    asks once in place ("Approve now? An agent does this right away instead
+    of when PR #412 merges:" over the quoted action) before `/approve {what, seen, now: true}`.
   - The standalone To-do pane draws the same: approval cards lead its Needs
     you, and Handled for you follows the list.
 - **The due reminder** stays: a timed entry still pops up its reminder when its

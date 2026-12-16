@@ -24,7 +24,7 @@ var MindFlockHomeTodo = (function () {
   var REFRESH_MS = 15000;      // the list is people's work: it moves slowly
   var MAX_SHOWN = 6;
   var UNDO_MS = 5000;          // a tick waits this long, with Undo, before it is saved
-  var state = { items: [], at: 0, busy: false, host: null, hooks: null, err: "", more: false, pending: {}, acting: {}, aerr: {}, fold: {}, found: {} };
+  var state = { items: [], at: 0, busy: false, host: null, hooks: null, err: "", more: false, pending: {}, acting: {}, aerr: {}, confirm: {}, fold: {}, found: {} };
 
   // --- the waits rules: a copy of static/extensions/todo/waits.js ------------
   var W = (function () {
@@ -42,7 +42,16 @@ var MindFlockHomeTodo = (function () {
       var c = t && t.check && typeof t.check === "object" ? t.check : null;
       return c && typeof c.state === "string" ? c.state : "";
     }
-    function busyCheck(t) { var c = cs(t); return c === "working" || c === "starting"; }
+    // A "starting" claim older than 5 minutes never got its session
+    // (waits.js STARTING_STALE_S, the server's same rule).
+    function nowOf(nowS) { return typeof nowS === "number" && isFinite(nowS) ? nowS : Date.now() / 1000; }
+    function startStale(t, nowS) {
+      if (cs(t) !== "starting") return false;
+      var at = Number(t.check.at) || 0;
+      return !!at && nowOf(nowS) - at > 300;
+    }
+    function busyCheck(t, nowS) { var c = cs(t); return c === "working" || (c === "starting" && !startStale(t, nowS)); }
+    function unanswered(t) { var a = approvalOf(t); return !!a && !a.approved_at && !a.declined_at; }
     function prName(url) {
       var m = /\/pulls?\/(\d+)/.exec(String(url || ""));
       return m ? "PR #" + m[1] : "the PR";
@@ -85,18 +94,18 @@ var MindFlockHomeTodo = (function () {
       }
       return "when " + pr + " merges";
     }
-    function wantsApproval(t) {
-      var w = waitOf(t), a = approvalOf(t);
-      return !!t && !t.done && !!w && w.state === "met" && !!a && !a.approved_at && !a.declined_at && !busyCheck(t);
+    function wantsApproval(t, nowS) {
+      var w = waitOf(t);
+      return !!t && !t.done && !!w && w.state === "met" && unanswered(t) && !busyCheck(t, nowS);
     }
-    function inTrouble(t) {
+    function inTrouble(t, nowS) {
       var w = waitOf(t);
       if (!t || t.done || !w) return false;
-      if (busyCheck(t)) return false;
+      if (busyCheck(t, nowS)) return false;
       if (w.state === "waiting") return !!w.flagged_at;
-      return w.state === "met" && cs(t) === "stopped";
+      return w.state === "met" && (cs(t) === "stopped" || startStale(t, nowS));
     }
-    function troubleLine(t) {
+    function troubleLine(t, nowS) {
       var w = waitOf(t);
       if (!w) return "";
       var pr = prName(w.pr_url);
@@ -108,7 +117,12 @@ var MindFlockHomeTodo = (function () {
         return "The wait stopped: " + e.replace(/\.$/, "") + ".";
       }
       var c = t.check && typeof t.check === "object" ? t.check : {};
-      if (c.error && !c.session) return "The check couldn't start: " + String(c.error).replace(/\.$/, "") + ".";
+      if (startStale(t, nowS)) return "The check didn't start.";
+      if (c.error && !c.session) {
+        var ce = String(c.error).trim().replace(/\.$/, "");
+        if (/^the check (didn'?t|did not|couldn'?t|could not) start\b/i.test(ce)) return cap(ce) + ".";
+        return "The check couldn't start: " + ce + ".";
+      }
       return "The check never reported.";
     }
     function handledKind(t, nowS) {
@@ -122,7 +136,7 @@ var MindFlockHomeTodo = (function () {
       var w = waitOf(t);
       if (!w || c === "needs_you" || c === "stopped") return "";
       if (w.state === "waiting") return w.flagged_at ? "" : "waiting";
-      return w.state === "met" && busyCheck(t) ? "checking" : "";
+      return w.state === "met" && busyCheck(t, nowS) ? "checking" : "";
     }
     function reportOf(t) {
       var th = t && Array.isArray(t.thread) ? t.thread : [];
@@ -143,14 +157,15 @@ var MindFlockHomeTodo = (function () {
     }
     function waitLine(t, now) {
       var w = waitOf(t), c = cs(t);
-      var kind = handledKind(t, (now instanceof Date ? now : new Date(now)).getTime() / 1000);
+      var nowS = (now instanceof Date ? now : new Date(now)).getTime() / 1000;
+      var kind = handledKind(t, nowS);
       if (kind === "checked") {
         var r = firstSentence(reportOf(t));
         return r ? "Checked for you: " + lowerLead(r).replace(/[.!?…]?$/, function (x) { return x || "."; }) : "Checked for you.";
       }
       if (!t || t.done) return "";
-      if (busyCheck(t) && w) return "An agent is checking this now.";
-      if (inTrouble(t)) return troubleLine(t);
+      if (busyCheck(t, nowS) && w) return "An agent is checking this now.";
+      if (inTrouble(t, nowS)) return troubleLine(t, nowS);
       if (c === "needs_you" && w) {
         var r2 = firstSentence(reportOf(t));
         return "An agent checked and says this needs you" + (r2 ? ": " + lowerLead(r2) : ".");
@@ -159,7 +174,7 @@ var MindFlockHomeTodo = (function () {
       var a = approvalOf(t);
       if (a && a.declined_at) return "";
       var ev = eventWords(w, now);
-      if (a && !a.approved_at) return cap(ev) + ", you're asked to approve; then an agent will " + a.what + ".";
+      if (a && !a.approved_at) return cap(ev) + ", you're asked to approve this; then an agent does it.";
       return "An agent checks this " + ev + ". Nothing for you to do.";
     }
     function approvalWords(t) {
@@ -168,10 +183,10 @@ var MindFlockHomeTodo = (function () {
       if (w.on === "live") lead = "It's live (" + (seen || pr + " merged") + ").";
       else if (w.on === "time") lead = "It's time" + (seen ? " (" + seen.replace(/^the time came\s*\(?|\)$/g, "") + ")" : "") + ".";
       else lead = cap(seen || pr + " merged") + ".";
-      var prod = /\bprod(uction)?\b|\blive\b/i.test(a.what + " " + (t && t.text));
       return {
-        seen: lead + " " + (prod ? "This changes production, so it waits for you." : "This reaches outside your code, so it waits for you."),
-        ask: "If you approve, an agent will " + a.what + " once and report what it did. Nothing else.",
+        seen: lead + " This changes something outside the code, so it waits for you.",
+        ask: "If you approve, an agent does this once and reports what it did. Nothing else:",
+        action: a.what,
       };
     }
     // POST /approve's body: the action as drawn and its token (a 409 when
@@ -203,7 +218,7 @@ var MindFlockHomeTodo = (function () {
       }
       return no("Not approved: " + (said ? said.replace(/[.!?]$/, "") : "MindFlock couldn't do that") + ".");
     }
-    return { handledKind: handledKind, wantsApproval: wantsApproval, inTrouble: inTrouble, waitLine: waitLine, approvalWords: approvalWords, approveBody: approveBody, approveResult: approveResult, personOnly: PERSON_ONLY };
+    return { handledKind: handledKind, wantsApproval: wantsApproval, inTrouble: inTrouble, waitLine: waitLine, approvalWords: approvalWords, approveBody: approveBody, approveResult: approveResult, personOnly: PERSON_ONLY, unanswered: unanswered, eventWords: eventWords };
   })();
 
   function nowS() { return Date.now() / 1000; }
@@ -320,8 +335,9 @@ var MindFlockHomeTodo = (function () {
   // failed or was busy is said on the card (Approve stays); the list is
   // re-read either way, so the card redraws from the item, not from what
   // was sent.
-  function approve(t) {
+  function approve(t, early) {
     if (state.acting[t.id]) return;
+    delete state.confirm[t.id];
     state.acting[t.id] = true;
     delete state.aerr[t.id];
     render();
@@ -329,7 +345,7 @@ var MindFlockHomeTodo = (function () {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(W.approveBody(t)),
+      body: JSON.stringify(W.approveBody(t, !!early)),
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return W.approveResult(r.status, j); });
     }, function () {
@@ -398,6 +414,7 @@ var MindFlockHomeTodo = (function () {
       var aw = W.approvalWords(t);
       body.appendChild(line(aw.seen, "fl-todo-seen"));
       body.appendChild(line(aw.ask, "fl-todo-ask"));
+      body.appendChild(line("“" + aw.action + "”", "fl-todo-what"));
       var ab = document.createElement("div");
       ab.className = "fl-todo-btns";
       ab.appendChild(button(busy ? "Starting…" : "Approve", "is-primary", function () { approve(t); }, busy));
@@ -415,13 +432,31 @@ var MindFlockHomeTodo = (function () {
       if (W.inTrouble(t)) {
         var tb = document.createElement("div");
         tb.className = "fl-todo-btns";
-        tb.appendChild(button("Have an agent check again", "", function () { act(t, "/check", {}); }, busy));
-        // "I'll do it" cancels the wait (a wait changes only through /wait);
-        // a check that stopped after its wait happened is already yours.
-        // (/decline when it has an action nobody answered.)
-        var ta = t.approval && typeof t.approval === "object" ? t.approval : null;
-        var undecided = !!(ta && ta.what && !ta.approved_at && !ta.declined_at);
-        if ((t.wait || {}).state === "waiting") tb.appendChild(button("I'll do it", "", function () { if (undecided) act(t, "/decline", {}); else act(t, "/wait", { cancel: true }); }, busy));
+        if (W.unanswered(t)) {
+          // An action nobody answered: only Approve starts an agent on it
+          // (no plain check); Approve now asks once in place first.
+          if (state.confirm[t.id]) {
+            body.appendChild(line("Approve now? An agent does this right away instead of " + W.eventWords(t.wait, new Date()) + ":", "fl-todo-ask"));
+            body.appendChild(line("“" + t.approval.what + "”", "fl-todo-what"));
+            tb.appendChild(button(busy ? "Starting…" : "Approve now", "is-primary", function () { approve(t, true); }, busy));
+            tb.appendChild(button("Cancel", "is-quiet", function () { delete state.confirm[t.id]; render(); }, busy));
+          } else {
+            tb.appendChild(button("Approve now…", "is-primary", function () { state.confirm[t.id] = true; render(); }, busy));
+            tb.appendChild(button("I'll do it myself", "", function () { act(t, "/decline", {}); }, busy));
+            tb.appendChild(button("Not needed", "is-quiet", function () { tick(t); }, busy || ticked));
+          }
+        } else {
+          tb.appendChild(button("Have an agent check again", "", function () { act(t, "/check", {}); }, busy));
+          // "I'll do it" cancels a wait that still waits (a wait changes
+          // only through /wait); a check that stopped after its wait
+          // happened is already yours.
+          if ((t.wait || {}).state === "waiting") tb.appendChild(button("I'll do it", "", function () { act(t, "/wait", { cancel: true }); }, busy));
+        }
+        if (state.aerr[t.id]) {
+          var te = line(state.aerr[t.id], "is-trouble");
+          te.setAttribute("role", "alert");
+          body.appendChild(te);
+        }
         body.appendChild(tb);
       }
     }

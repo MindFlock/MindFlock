@@ -17,6 +17,8 @@ import * as W from "../../../backend/web/static/extensions/todo/waits.js";
 // @ts-ignore -- untyped ES module outside src/
 import * as view from "../../../backend/web/static/extensions/todo/view.js";
 import VIEW_JS from "../../../backend/web/static/extensions/todo/view.js?raw";
+// @ts-ignore -- untyped ES module outside src/
+import * as chat from "../../../backend/web/static/extensions/todo/chat.js";
 import { todoTally, todoTallyLine } from "../lib/todoHub";
 
 // This project installs no node types: the file read goes through a dynamic
@@ -156,7 +158,7 @@ describe("each item's one plain line", () => {
     expect(line({ id: "t", text: "x", wait: { on: "time", at: at(NOW), state: "waiting" } })).toBe("An agent checks this today at 3:00 pm. Nothing for you to do.");
   });
   it("with an approval: when it happens you're asked, then an agent does the one thing", () => {
-    expect(line(byId("w3"))).toBe("When PR #412 merges, you're asked to approve; then an agent will put the dashboard on the production server.");
+    expect(line(byId("w3"))).toBe("When PR #412 merges, you're asked to approve this; then an agent does it.");
   });
   it("while the check runs, and after it closed the to-do", () => {
     expect(line(byId("w10"))).toBe("An agent is checking this now.");
@@ -181,8 +183,9 @@ describe("the approval card", () => {
   it("says what happened, why it waits, and exactly what Approve does", () => {
     expect(W.wantsApproval(t)).toBe(true);
     expect(W.approvalWords(t)).toEqual({
-      seen: "It's live (PR #88 merged 14:02, live from 14:07). This changes production, so it waits for you.",
-      ask: "If you approve, an agent will run the brand check on production once and report what it did. Nothing else.",
+      seen: "It's live (PR #88 merged 14:02, live from 14:07). This changes something outside the code, so it waits for you.",
+      ask: "If you approve, an agent does this once and reports what it did. Nothing else:",
+      action: "run the brand check on production",
     });
   });
   it("offers three answers, each with its request", () => {
@@ -196,7 +199,7 @@ describe("the approval card", () => {
     expect(W.canApproveNow(byId("w3"))).toBe(true);
     expect(W.canApproveNow(t)).toBe(false);
     expect(W.waitRequest("approve_now", byId("w3"))).toEqual({ method: "POST", path: "/api/todo/items/w3/approve", body: { what: "put the dashboard on the production server", seen: "t3", now: true } });
-    expect(W.approveNowLine(byId("w3"), NOW)).toBe("Approve now? An agent will put the dashboard on the production server right away instead of when PR #412 merges.");
+    expect(W.approveNowLine(byId("w3"), NOW)).toBe("Approve now? An agent does this right away instead of when PR #412 merges:");
     expect(W.waitRequest("stop", byId("w1"))).toEqual({ method: "POST", path: "/api/todo/items/w1/wait", body: { cancel: true } });
     expect(W.waitRequest("take_back", byId("w8"))).toEqual({ method: "POST", path: "/api/todo/items/w8/wait", body: { cancel: true } });
     // With an action nobody answered, "I'll do it" declines it (which also cancels the wait).
@@ -218,7 +221,7 @@ describe("the approval card", () => {
     });
     const redrawn = W.withApproval(t, "run the brand check on staging", "t9");
     expect(W.approvalActions(redrawn)[0].body).toEqual({ what: "run the brand check on staging", seen: "t9" });
-    expect(W.approvalWords(redrawn).ask).toContain("run the brand check on staging");
+    expect(W.approvalWords(redrawn).action).toBe("run the brand check on staging");
   });
   it("a start that failed or was busy is not approved and keeps Approve", () => {
     const failed = W.approveResult(502, { error: "Couldn't start the check: no repo", code: "start_failed", todo: t });
@@ -242,7 +245,7 @@ describe("the approval card", () => {
   });
   it("a 400 on a PR link says what one looks like", () => {
     expect(W.refusalLine(400, { error: "a wait on a merge or a deploy needs a GitHub pull-request link, not 'x'" })).toBe(W.PR_LINK_LINE);
-    expect(W.refusalLine(400, { error: "wait.at goes with on: time only" })).toBe("wait.at goes with on: time only");
+    expect(W.refusalLine(400, { error: "wait.at goes with on: time only" })).toBe("Pick a day and time.");
   });
   it("the list sends Approve through approveResult and re-reads on a 409", () => {
     expect(VIEW_JS).toMatch(/approveResult\(err\.status, err\.body\)/);
@@ -259,11 +262,11 @@ describe("the wait suggestion", () => {
   const t = byId("w11");
   it("is offered once in plain words, and Let an agent check it then sends the suggested wait", () => {
     expect(W.offersSuggest(t, new Set())).toBe(true);
-    expect(W.suggestLine(t)).toBe("This reads like something an agent could check when PR #433 merges.");
+    expect(W.suggestLine(t)).toBe("This reads like something an agent could check when pull request (PR) #433 merges.");
     expect(W.suggestBody(t)).toEqual({ on: "pr_merged", pr_url: PR + "433" });
     const outward = { ...t, text: "Publish the rules once it is live", suggest: { on: "live", pr_url: PR + "9", approval: true } };
-    expect(W.suggestLine(outward)).toBe("This reads like something an agent could do when it is live, after PR #9 merges, after you approve.");
-    expect(W.suggestBody(outward)).toEqual({ on: "live", pr_url: PR + "9", approval: { what: "Publish the rules once it is live" } });
+    expect(W.suggestLine(outward)).toBe("This reads like something an agent could do when it is live, after pull request (PR) #9 merges, after you approve.");
+    expect(W.suggestBody(outward)).toEqual({ on: "live", pr_url: PR + "9", approval: { what: "publish the rules once it is live" } });
   });
   it("No is remembered: never offered again for that item", () => {
     expect(W.offersSuggest(t, new Set(["w11"]))).toBe(false);
@@ -280,13 +283,13 @@ describe("the wait suggestion", () => {
   it("with no PR named, the in-place form asks for a link or a time", () => {
     const noPr = { id: "n", text: "Check it after it merges", suggest: { on: "pr_merged", approval: false } };
     expect(W.suggestBody(noPr)).toBeNull();
-    expect(W.suggestLine(noPr)).toBe("This reads like something an agent could check once its PR merges.");
+    expect(W.suggestLine(noPr)).toBe("This reads like something an agent could check once its pull request (PR) merges.");
     const f = W.formStart(noPr);
     expect(f).toMatchObject({ on: "pr_merged", pr: "", approve: false });
     expect(W.formBody(f, noPr)).toEqual({ error: "Paste the pull request's link, like https://github.com/org/repo/pull/123." });
     expect(W.formBody({ ...f, pr: PR + "7" }, noPr)).toEqual({ on: "pr_merged", pr_url: PR + "7" });
     expect(W.formBody({ ...f, on: "time", at: "" }, noPr)).toEqual({ error: "Pick a day and time." });
-    expect(W.formBody({ ...f, on: "time", at: "2026-12-22T15:00", approve: true }, noPr)).toEqual({ on: "time", at: "2026-12-22T15:00", approval: { what: "Check it after it merges" } });
+    expect(W.formBody({ ...f, on: "time", at: "2026-12-22T15:00", approve: true }, noPr)).toEqual({ on: "time", at: "2026-12-22T15:00", approval: { what: "check it after it merges" } });
   });
 });
 
@@ -366,5 +369,103 @@ describe("the phone list keeps the same rules", () => {
     expect(src).toMatch(/act\(t, "\/wait", \{ cancel: true \}\)/);
     expect(src).not.toMatch(/wait: "", approval: ""/);
     expect(src).toContain('"Handled for you"');
+  });
+});
+
+describe("second review", () => {
+  const met = { on: "pr_merged", pr_url: PR + "405", state: "met", since: NOW_S - 9 * H, met_at: NOW_S - 600, seen: "PR #405 merged 14:20" };
+  const waitingFlagged = { on: "pr_merged", pr_url: PR + "421", state: "waiting", since: NOW_S - 9 * H, error: "closed without merging", flagged_at: NOW_S - H };
+  const unanswered = { what: "deploy build 9 to production", token: "t1" };
+  const pw = () => {
+    const win: Record<string, unknown> = {};
+    new Function("window", fs.readFileSync(ROOT + "backend/web/static/mobile-todo.js", "utf8"))(win);
+    return (win.MindFlockHomeTodo as { _waits: Record<string, (...a: unknown[]) => unknown> })._waits;
+  };
+
+  it("1. no agent check starts on an item whose approval nobody answered", () => {
+    const asked: Item = { id: "a1", text: "Deploy build 9", wait: waitingFlagged, approval: unanswered };
+    expect(chat.canCheck(asked)).toBe(false);
+    expect(chat.canCheck({ ...asked, approval: { ...unanswered, approved_at: NOW_S } })).toBe(true);
+    expect(chat.canCheck({ ...asked, approval: { ...unanswered, declined_at: NOW_S } })).toBe(true);
+    expect(chat.canCheck({ id: "p", text: "plain" })).toBe(true);
+    // A wait gone wrong with an unanswered approval offers the card's answers, not a check.
+    expect(W.inTrouble(asked, NOW_S)).toBe(true);
+    expect(W.troubleActions(asked, NOW_S)).toEqual(["approve_now", "decline", "notneeded"]);
+    expect(W.troubleActions(byId("w8"), NOW_S)).toEqual(["recheck", "take_back"]);
+    expect(VIEW_JS).toMatch(/troubleActions\(t, /);
+  });
+
+  it("2. a check still \"starting\" after five minutes did not start", () => {
+    const fresh: Item = { id: "s1", text: "Confirm it", wait: met, check: { session: "", state: "starting", at: NOW_S - 60 } };
+    const stale: Item = { ...fresh, id: "s2", check: { session: "", state: "starting", at: NOW_S - 6 * 60 } };
+    expect(W.STARTING_STALE_S).toBe(300);
+    expect(W.checkBusy(fresh, NOW_S)).toBe(true);
+    expect(W.checkBusy(stale, NOW_S)).toBe(false);
+    expect(W.handledKind(fresh, NOW_S)).toBe("checking");
+    expect(W.handledKind(stale, NOW_S)).toBe("");
+    expect(W.inTrouble(stale, NOW_S)).toBe(true);
+    expect(W.waitLine(stale, NOW)).toBe("The check didn't start.");
+    expect(W.troubleActions(stale, NOW_S)).toEqual(["recheck", "take_back"]);
+    expect(chat.checking(fresh, NOW_S)).toBe(true);
+    expect(chat.checking(stale, NOW_S)).toBe(false);
+    const split = W.splitYourList([fresh, stale], NOW_S);
+    expect(split.handled.map((h: { item: Item }) => h.item.id)).toEqual(["s1"]);
+    expect(split.mine.map((t: Item) => [t.id, t.kind])).toEqual([["s2", "needs_you"]]);
+    const phone = pw();
+    for (const t of [fresh, stale]) {
+      expect(phone.handledKind(t, NOW_S), t.id).toBe(W.handledKind(t, NOW_S));
+      expect(phone.waitLine(t, NOW), t.id).toBe(W.waitLine(t, NOW));
+    }
+  });
+
+  it("3. the approval's words are the action, not the whole to-do, and only sent when the person changed them", () => {
+    expect(W.actionWords("After it merges, restart the worker fleet")).toBe("restart the worker fleet");
+    expect(W.actionWords("Once PR #9 merges, Kick off the backfill job")).toBe("kick off the backfill job");
+    expect(W.actionWords("When it is live, the dashboard goes to production")).toBe("the dashboard goes to production");
+    expect(W.actionWords("Rotate the production keys")).toBe("rotate the production keys");
+    const long = W.actionWords("Do " + "something rather long ".repeat(30));
+    expect(long.length).toBeLessThanOrEqual(300);
+    expect(long.endsWith(" ")).toBe(false);
+    expect("Do " + "something rather long ".repeat(30)).toContain(long.slice(3));
+    // Creating one from the form: the action words.
+    const plain: Item = { id: "f1", text: "After it merges, restart the worker fleet" };
+    const f = { ...W.formStart(plain), pr: PR + "77", approve: true };
+    expect(W.formBody(f, plain)).toEqual({ on: "pr_merged", pr_url: PR + "77", approval: { what: "restart the worker fleet" } });
+    // Editing a wait that has one: left out unless the box changed; unticked sends "".
+    const has: Item = { ...plain, wait: { on: "pr_merged", pr_url: PR + "77", state: "waiting", since: NOW_S }, approval: { what: "restart the worker fleet", token: "t" } };
+    const g = W.formFor(has);
+    expect(g.approve).toBe(true);
+    expect(W.formBody(g, has)).toEqual({ on: "pr_merged", pr_url: PR + "77" });
+    expect(W.formBody({ ...g, approve: false }, has)).toEqual({ on: "pr_merged", pr_url: PR + "77", approval: "" });
+    // The suggestion: the action words too.
+    const sug: Item = { id: "s", text: "Once PR #9 merges, Restart the workers", suggest: { on: "pr_merged", pr_url: PR + "9", approval: true, why: "" } };
+    expect(W.suggestBody(sug)).toEqual({ on: "pr_merged", pr_url: PR + "9", approval: { what: "restart the workers" } });
+    // A 400 reads in plain words, never the field's message.
+    for (const err of ["wait.at goes with on: time only", "approval.what must say the one action, in plain words", "wait.delay_min must be whole minutes"]) {
+      const line = W.refusalLine(400, { error: err });
+      expect(line, err).not.toMatch(/wait\.|approval\.|_min|_url/);
+    }
+    expect(VIEW_JS).not.toMatch(/f\.approve = !!approvalOf\(t\)/);
+  });
+
+  it("4. the card quotes the action on its own line, and the lines read right for any action", () => {
+    const t: Item = { id: "c", text: "Deploy build 9", wait: met, approval: { what: "Deploy build 9 to production after it merges", token: "t" } };
+    expect(W.approvalWords(t)).toEqual({
+      seen: "PR #405 merged 14:20. This changes something outside the code, so it waits for you.",
+      ask: "If you approve, an agent does this once and reports what it did. Nothing else:",
+      action: "Deploy build 9 to production after it merges",
+    });
+    const waitingAsk: Item = { id: "w", text: "x", wait: { on: "pr_merged", pr_url: PR + "405", state: "waiting", since: NOW_S - H }, approval: { what: "Deploy build 9", token: "t" } };
+    expect(W.waitLine(waitingAsk, NOW)).toBe("When PR #405 merges, you're asked to approve this; then an agent does it.");
+    expect(W.approveNowLine(waitingAsk, NOW)).toBe("Approve now? An agent does this right away instead of when PR #405 merges:");
+    const orphan: Item = { id: "o", text: "x", wait: met, check: { session: "", state: "stopped", error: "the check didn't start (the server restarted)" } };
+    expect(W.waitLine(orphan, NOW)).toBe("The check didn't start (the server restarted).");
+    expect(W.suggestLine({ id: "s", text: "x", suggest: { on: "pr_merged", pr_url: PR + "433" } })).toBe("This reads like something an agent could check when pull request (PR) #433 merges.");
+    expect(VIEW_JS).toContain('"when a pull request (PR) merges"');
+    expect(VIEW_JS).toMatch(/mfx-todo-approval-what/);
+    const phone = pw();
+    expect(phone.approvalWords(t)).toEqual(W.approvalWords(t));
+    expect(phone.waitLine(waitingAsk, NOW)).toBe(W.waitLine(waitingAsk, NOW));
+    expect(phone.waitLine(orphan, NOW)).toBe(W.waitLine(orphan, NOW));
   });
 });
