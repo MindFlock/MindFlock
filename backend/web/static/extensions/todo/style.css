@@ -2239,6 +2239,13 @@
 
 /* The action an approval is for, quoted on its own line: its words are the
    to-do's, so no sentence is built around them. */
+/* Under the form's box: the server kept an approval the person unticked. */
+.mfx-todo .mfx-todo-wf-note {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+
 .mfx-todo .mfx-todo-approval-what {
   flex: 1 1 100%;
   margin: 2px 0 0;

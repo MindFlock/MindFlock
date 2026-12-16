@@ -143,11 +143,13 @@ export function checkWords(t, known) {
 /** A bulk check's results ({id, ok, code?, error?, session?}) → what to
  * tell the person: {started: n, needFolder: [ids], errors: [lines]}. */
 export function checkOutcome(results) {
-  const out = { started: 0, needFolder: [], errors: [] };
+  const out = { started: 0, needFolder: [], needsApproval: [], errors: [] };
   for (const r of Array.isArray(results) ? results : []) {
     if (!r || typeof r !== "object") continue;
     if (r.ok) out.started++;
     else if (r.code === "need_folder") out.needFolder.push(String(r.id));
+    // Waits for the person's approval: said on its card, not as an error.
+    else if (r.code === "needs_approval") out.needsApproval.push(String(r.id));
     else if (r.error) out.errors.push(String(r.error));
   }
   return out;

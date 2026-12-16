@@ -72,8 +72,8 @@ describe("checkOutcome", () => {
       { id: "c", ok: false, code: "busy", error: "w2 is already checking this one." },
       null,
     ]);
-    expect(out).toEqual({ started: 1, needFolder: ["b"], errors: ["w2 is already checking this one."] });
-    expect(chat.checkOutcome(undefined)).toEqual({ started: 0, needFolder: [], errors: [] });
+    expect(out).toEqual({ started: 1, needFolder: ["b"], needsApproval: [], errors: ["w2 is already checking this one."] });
+    expect(chat.checkOutcome(undefined)).toEqual({ started: 0, needFolder: [], needsApproval: [], errors: [] });
   });
 });
 

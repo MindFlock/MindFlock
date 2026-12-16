@@ -47,8 +47,7 @@ var MindFlockHomeTodo = (function () {
     function nowOf(nowS) { return typeof nowS === "number" && isFinite(nowS) ? nowS : Date.now() / 1000; }
     function startStale(t, nowS) {
       if (cs(t) !== "starting") return false;
-      var at = Number(t.check.at) || 0;
-      return !!at && nowOf(nowS) - at > 300;
+      return nowOf(nowS) - (Number(t.check.at) || 0) > 300;
     }
     function busyCheck(t, nowS) { var c = cs(t); return c === "working" || (c === "starting" && !startStale(t, nowS)); }
     function unanswered(t) { var a = approvalOf(t); return !!a && !a.approved_at && !a.declined_at; }
@@ -102,6 +101,7 @@ var MindFlockHomeTodo = (function () {
       var w = waitOf(t);
       if (!t || t.done || !w) return false;
       if (busyCheck(t, nowS)) return false;
+      if (startStale(t, nowS)) return true;
       if (w.state === "waiting") return !!w.flagged_at;
       return w.state === "met" && (cs(t) === "stopped" || startStale(t, nowS));
     }
@@ -109,6 +109,7 @@ var MindFlockHomeTodo = (function () {
       var w = waitOf(t);
       if (!w) return "";
       var pr = prName(w.pr_url);
+      if (startStale(t, nowS)) return "The check didn't start.";
       if (w.state === "waiting") {
         var e = String(w.error || "").trim();
         if (!e) return "The wait stopped, so nothing checks this now.";
@@ -117,7 +118,6 @@ var MindFlockHomeTodo = (function () {
         return "The wait stopped: " + e.replace(/\.$/, "") + ".";
       }
       var c = t.check && typeof t.check === "object" ? t.check : {};
-      if (startStale(t, nowS)) return "The check didn't start.";
       if (c.error && !c.session) {
         var ce = String(c.error).trim().replace(/\.$/, "");
         if (/^the check (didn'?t|did not|couldn'?t|could not) start\b/i.test(ce)) return cap(ce) + ".";
@@ -134,7 +134,7 @@ var MindFlockHomeTodo = (function () {
         return at && nowS - at <= 7 * 86400 ? "checked" : "";
       }
       var w = waitOf(t);
-      if (!w || c === "needs_you" || c === "stopped") return "";
+      if (!w || c === "needs_you" || c === "stopped" || startStale(t, nowS)) return "";
       if (w.state === "waiting") return w.flagged_at ? "" : "waiting";
       return w.state === "met" && busyCheck(t, nowS) ? "checking" : "";
     }
@@ -180,7 +180,8 @@ var MindFlockHomeTodo = (function () {
     function approvalWords(t) {
       var w = waitOf(t) || {}, a = approvalOf(t) || { what: "" };
       var seen = String(w.seen || "").trim(), pr = prName(w.pr_url), lead;
-      if (w.on === "live") lead = "It's live (" + (seen || pr + " merged") + ").";
+      if (w.state !== "met") lead = "It hasn't happened yet: you're asked " + eventWords(w, new Date()) + ".";
+      else if (w.on === "live") lead = "It's live (" + (seen || pr + " merged") + ").";
       else if (w.on === "time") lead = "It's time" + (seen ? " (" + seen.replace(/^the time came\s*\(?|\)$/g, "") + ")" : "") + ".";
       else lead = cap(seen || pr + " merged") + ".";
       return {
@@ -197,6 +198,11 @@ var MindFlockHomeTodo = (function () {
       return { what: a.what, seen: typeof a.token === "string" ? a.token : "" };
     }
     var PERSON_ONLY = "Approve this on the device the to-do lives on.";
+    var NEEDS_APPROVAL = "This one waits for your approval.";
+    // A refused check's words (waits.js NEEDS_APPROVAL_LINE), or "".
+    function checkRefusal(status, body) {
+      return status === 409 && body && body.code === "needs_approval" ? NEEDS_APPROVAL : "";
+    }
     function approveResult(status, body) {
       var b = body && typeof body === "object" ? body : {};
       var todo = b.todo && typeof b.todo === "object" && b.todo.id ? b.todo : null;
@@ -210,6 +216,9 @@ var MindFlockHomeTodo = (function () {
         return out;
       }
       var ok = status >= 200 && status < 300, busy = b.code === "busy", a = approvalOf(todo);
+      if ((ok && b.approved === false) || (status === 409 && b.code === "needs_approval")) {
+        return { todo: todo, approved: false, stale: true, error: "It changed while the agent was starting, so nothing was approved. Read it again." };
+      }
       if (ok && !busy && b.ok !== false && (!todo || !!(a && a.approved_at) || busyCheck(todo))) return { todo: todo, approved: true, stale: false, error: "" };
       if (busy || status === 502 || (ok && !busy)) {
         var reason = said.replace(/^Couldn't start the check:\s*/i, "");
@@ -218,7 +227,7 @@ var MindFlockHomeTodo = (function () {
       }
       return no("Not approved: " + (said ? said.replace(/[.!?]$/, "") : "MindFlock couldn't do that") + ".");
     }
-    return { handledKind: handledKind, wantsApproval: wantsApproval, inTrouble: inTrouble, waitLine: waitLine, approvalWords: approvalWords, approveBody: approveBody, approveResult: approveResult, personOnly: PERSON_ONLY, unanswered: unanswered, eventWords: eventWords };
+    return { handledKind: handledKind, wantsApproval: wantsApproval, inTrouble: inTrouble, waitLine: waitLine, approvalWords: approvalWords, approveBody: approveBody, approveResult: approveResult, personOnly: PERSON_ONLY, checkRefusal: checkRefusal, unanswered: unanswered, eventWords: eventWords };
   })();
 
   function nowS() { return Date.now() / 1000; }
@@ -318,6 +327,7 @@ var MindFlockHomeTodo = (function () {
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (r.status === 403 && j && j.reason === "person_only") throw new Error(W.personOnly);
+        if (W.checkRefusal(r.status, j)) throw new Error(W.checkRefusal(r.status, j));
         if (!r.ok) throw new Error((j && j.error) || "HTTP " + r.status);
       });
     }).then(function () {
@@ -327,7 +337,7 @@ var MindFlockHomeTodo = (function () {
     }).catch(function (e) {
       delete state.acting[t.id];
       var m = e && e.message ? e.message : "";
-      state.err = m === W.personOnly ? m : "Couldn't do that: " + (m || "try again") + ".";
+      state.err = m === W.personOnly || m === W.checkRefusal(409, { code: "needs_approval" }) ? m : "Couldn't do that: " + (m || "try again") + ".";
       render();
     });
   }
@@ -436,7 +446,7 @@ var MindFlockHomeTodo = (function () {
           // An action nobody answered: only Approve starts an agent on it
           // (no plain check); Approve now asks once in place first.
           if (state.confirm[t.id]) {
-            body.appendChild(line("Approve now? An agent does this right away instead of " + W.eventWords(t.wait, new Date()) + ":", "fl-todo-ask"));
+            body.appendChild(line(t.wait && t.wait.flagged_at ? "Approve now? An agent does this right away:" : "Approve now? An agent does this right away instead of " + W.eventWords(t.wait, new Date()) + ":", "fl-todo-ask"));
             body.appendChild(line("“" + t.approval.what + "”", "fl-todo-what"));
             tb.appendChild(button(busy ? "Starting…" : "Approve now", "is-primary", function () { approve(t, true); }, busy));
             tb.appendChild(button("Cancel", "is-quiet", function () { delete state.confirm[t.id]; render(); }, busy));

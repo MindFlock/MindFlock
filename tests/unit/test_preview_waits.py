@@ -1,9 +1,10 @@
 """The ``waits`` preview scenario (scripts/preview_scenarios/waits.py): it
-registers, and its thirteen to-dos read back through the store as the
+registers, and its fourteen to-dos read back through the store as the
 brief's mix — 2 waiting on a PR, 1 waiting for live, 1 met and awaiting
 approval, 1 checked and closed with evidence, 4 the person's own — plus the
 states the To-do window draws apart: a PR closed unmerged, a check that
-couldn't start, a check running, and one item the server suggests a wait for. Booting it is
+couldn't start, a check running, one item the server suggests a wait for, and
+a closed PR whose action still waits for the person's approval. Booting it is
 ``scripts/preview.py up --scenario waits`` (a real sandbox: not run here)."""
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ def test_waits_registers_and_holds_the_mix():
         scenarios.seed = base_seed
         scenarios.SCENARIOS.pop("waits", None)
     items = [store.norm_item(r, i) for i, r in enumerate(waits._items(1.8e9))]
-    assert len(items) == 13
+    assert len(items) == 14
     on = lambda i: (i.get("wait") or {}).get("on")  # noqa: E731
     state = lambda i: (i.get("wait") or {}).get("state")  # noqa: E731
     waiting_pr = [
@@ -78,4 +79,8 @@ def test_waits_registers_and_holds_the_mix():
     # waiting: every item MindFlock handles (two PR waits, the live one and
     # the running check); needs_you: asking + two asks + the closed PR + the
     # check that couldn't start
-    assert c["waiting"] == 4 and c["needs_you"] == 5
+    # (+ wait14: a flagged wait with an unanswered approval is the person's)
+    assert c["waiting"] == 4 and c["needs_you"] == 6
+    w14 = by_id["wait14"]
+    assert w14["wait"]["flagged_at"] and not store.handled(w14)
+    assert w14["approval"]["what"] and not w14["approval"].get("approved_at")

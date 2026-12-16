@@ -271,6 +271,30 @@ def _items(now: float) -> List[Dict[str, Any]]:
             "pr_url": REPO + "433",
             "created_at": now - 11 * h,
         },
+        {
+            # A PR closed without merging on a to-do whose one action still
+            # waits for the person's approval: under For you with the
+            # reason, answered like the card (Approve now… / I'll do it
+            # myself / Not needed), never a plain agent check.
+            "id": "wait14",
+            "text": "After it merges, turn on the new checkout for all customers",
+            "done": False,
+            "kind": "needs_you",
+            "source": "agent",
+            "session": "checkout-v2",
+            "pr_url": REPO + "436",
+            "created_at": now - 12 * h,
+            "wait": {
+                "on": "pr_merged",
+                "pr_url": REPO + "436",
+                "state": "waiting",
+                "since": now - 12 * h,
+                "error": "closed without merging",
+                "error_since": now - 2 * h,
+                "flagged_at": now - 2 * h,
+            },
+            "approval": {"what": "turn on the new checkout for all customers"},
+        },
     ]
 
 
@@ -280,7 +304,8 @@ def register(scenarios) -> None:
         "PR, one waiting for live, one ready and waiting for your approval, "
         "one an agent checked and closed, four only you can do, a PR closed "
         "unmerged, a check that couldn't start, a check running, one the "
-        "server suggests a wait for.",
+        "server suggests a wait for, and a closed PR whose action still "
+        "waits for your approval.",
         "sessions": [],
         "routes": [],
         "todos": False,
@@ -297,7 +322,7 @@ def register(scenarios) -> None:
             path.write_text(
                 json.dumps(_items(time.time()), indent=2) + "\n", encoding="utf-8"
             )
-            made["todos"] = 13
+            made["todos"] = len(_items(0))
         return made
 
     scenarios.seed = seed

@@ -5809,7 +5809,11 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     and redraws the card, so the new action is read before another Approve;
     a start that failed or was busy leaves it unapproved ("Not approved yet:
     the agent didn't start (…). Try Approve again.") with Approve still
-    there. The card is always drawn from the item the server sends back —
+    there — and an Approve now whose start failed leaves the wait waiting,
+    so no card says "It's live". A 200 with `approved: false` (the check
+    started, but the to-do changed meanwhile) says "It changed while the
+    agent was starting, so nothing was approved. Read it again." and
+    redraws. The card is always drawn from the item the server sends back —
     the server may add an approval itself to a waiting to-do that reads like
     a production change — never from what was sent (`waits.js`
     `approveBody` / `approveResult`; the phone list carries a copy). A 409
@@ -5826,14 +5830,24 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     — **Approve now…** (asked once in place), **I'll do it myself**
     (`/decline`) and **Not needed** — and never a plain check: nothing but
     Approve starts an agent on it, so the selection bar's **Have an agent
-    check** skips it too (`waits.troubleActions`, `chat.canCheck`). A wait is
+    check** skips it too (`waits.troubleActions`, `chat.canCheck`); should
+    the server still refuse one (`409` / a batch row `code:
+    "needs_approval"`), its card says "This one waits for your approval." and
+    is scrolled into view. A wait is
     the person's only once the server flags it (`wait.flagged_at`, with
     `wait.error` as the reason); a lookup that is failing but not yet
     flagged stays under Handled for you. A check the server is `starting`
     reads as running ("An agent is checking this now.") for 5 minutes from
     its `check.at`; an older claim never got its session, so it is the
     person's again: "The check didn't start." with Have an agent check again
-    and I'll do it (`waits.STARTING_STALE_S`, the server's same rule).
+    and I'll do it (`waits.STARTING_STALE_S`, the server's same rule) —
+    whatever its wait says, as the server's `store.handled(item, now)`. Once
+    the watcher stops it, the reason is the server's: "The check didn't
+    start (nothing reported back within 5 minutes)." The two sides are held
+    together by `tests/unit/test_todo_handled_agreement.py`, which writes
+    `store.handled` for every wait × check × approval × flag combination (and
+    a starting claim fresh, stale and with no `at`) to a table the vitest
+    holds `handledKind` to.
   - **Handled for you N**, under the list and always open, is smaller and
     quieter: the to-dos waiting on an event (a clock mark and one line, "An
     agent checks this when PR #3931 merges. Nothing for you to do." / "…when
@@ -5868,7 +5882,14 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     the box changed: ticked asks for one of the to-do's action words (its
     text without a leading "After it merges, …" clause, lower-cased, at most
     300 characters cut at a word), unticked sends `approval: ""` (the server
-    decides, and may keep one), left alone sends none. A refusal reads in
+    decides, and may keep one), left alone sends none. The box starts ticked
+    when the suggestion asks for an approval or the to-do has one; when the
+    server keeps one the person unticked, the form stays open with the box
+    ticked and "This still asks you first, because it changes something
+    outside the code." under it. The words drawn afterwards are the
+    server's `approval.what`, never what was sent. While an agent check is
+    starting or running the server refuses a new wait (409): "An agent is
+    checking this right now. Change it when the check is done." A refusal reads in
     plain words ("Pick a day and time.", the pull request link's shape),
     never the field's own message; **Stop waiting** (`/wait {cancel: true}`) on a waiting
     one; **Approve now…** on a waiting one with an action to approve, which

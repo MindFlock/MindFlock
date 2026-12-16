@@ -44,7 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or whose check couldn't start says why, with **Have an agent check
   again** / **I'll do it** — or, when its action is still unanswered, the
   card's answers: no plain check starts an agent on that one. A check
-  still "starting" after 5 minutes reads "The check didn't start." Everything else sits
+  still "starting" after 5 minutes reads "The check didn't start." The
+  window says plainly when the server refuses a check that waits for your
+  approval, when an approval came to nothing because the to-do changed
+  while the agent started, when a wait can't change while a check runs, and
+  when the server keeps an approval you unticked. Everything else sits
   in a smaller **Handled for you** group under it, each with one plain line
   ("An agent checks this when PR #3931 merges. Nothing for you to do."), and
   a to-do an agent checked and closed this week shows "Checked for you: …"

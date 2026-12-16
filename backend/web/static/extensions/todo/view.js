@@ -111,6 +111,9 @@ import {
   approveResult,
   canApproveNow,
   PERSON_ONLY_LINE,
+  NEEDS_APPROVAL_LINE,
+  KEPT_APPROVAL_LINE,
+  keptApproval,
   refusalLine,
   withApproval,
   formBody,
@@ -628,14 +631,19 @@ export function renderList(api, host) {
     inflight++;
     draw(true);
     let failed = "";
+    let toCard = "";
     try {
       const r = await call(api, "/api/todo/check", { json: folder ? { ids, folder } : { ids } });
       const fresh = new Map(((r && r.todos) || []).map((x) => [x.id, x]));
       todos = todos.map((x) => fresh.get(x.id) || x);
       for (const row of (r && r.results) || []) {
-        checkState.set(row.id, row.ok ? { detail: row.detail || "" } : row.code === "need_folder" ? {} : { error: row.error || "Couldn't hand it to an agent." });
+        checkState.set(row.id, row.ok ? { detail: row.detail || "" } : row.code === "need_folder" || row.code === "needs_approval" ? {} : { error: row.error || "Couldn't hand it to an agent." });
       }
       const out = checkOutcome(r && r.results);
+      // Waits for the person's approval (the server refuses a plain check
+      // of it): said on its card, and the card brought into view.
+      for (const id of out.needsApproval) waitAct.set(id, { error: NEEDS_APPROVAL_LINE });
+      if (out.needsApproval.length) toCard = out.needsApproval[0];
       if (out.needFolder.length) {
         const one = (r.results || []).find((x) => x.code === "need_folder");
         askFolder(out.needFolder, out.needFolder.length === 1 ? one.error : out.needFolder.length + " to-dos have no folder to be checked in. Pick one for a new session:");
@@ -657,6 +665,10 @@ export function renderList(api, host) {
       paintFolderAsk();
     }
     draw(true);
+    if (toCard) {
+      const n = findAll("[data-id]").find((x) => x.dataset.id === toCard);
+      if (n) n.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function askFolder(ids, line) {
@@ -1342,7 +1354,9 @@ export function renderList(api, host) {
           el("button", { class: "mfx-todo-btn", type: "button", "data-key": "recheck:" + t.id, disabled: !!(cs.sending || st.sending), onClick: () => void startCheck([t.id], "") }, cs.sending ? "Sending…" : "Have an agent check again"),
         take_back: () => el("button", { class: "mfx-todo-btn", type: "button", "data-key": "mine:" + t.id, disabled: !!st.sending, onClick: () => void takeItBack(t.id) }, "I'll do it"),
       };
-      parts.push(el("div", { class: "mfx-todo-wait-btns" }, troubleActions(t, Date.now() / 1000).map((k) => btn[k]())));
+      // While Approve now's confirm is open it holds the answers (no second
+      // Approve now above it).
+      if (!(ui && ui.mode === "confirm")) parts.push(el("div", { class: "mfx-todo-wait-btns" }, troubleActions(t, Date.now() / 1000).map((k) => btn[k]())));
     } else if (offersSuggest(t, suggestNo) && !(ui && ui.mode === "form")) {
       parts.push(
         el(
@@ -1502,11 +1516,12 @@ export function renderList(api, host) {
       el("div", { class: "mfx-todo-wf-choices", role: "group" }, choice("pr_merged", "when a pull request (PR) merges"), choice("live", "when it is live"), choice("time", "at a time")),
       field,
       el("label", { class: "mfx-todo-wf-approve" }, approve, el("span", { text: "Ask me to approve first (it changes something outside the code)" })),
+      f.note ? el("div", { class: "mfx-todo-wf-note", role: "status", text: f.note }) : null,
       el(
         "div",
         { class: "mfx-todo-wait-btns" },
         el("button", { class: "mfx-todo-btn is-primary", type: "button", "data-key": "wfgo:" + t.id, disabled: !!f.sending, onClick: () => void submitForm(t.id) }, f.sending ? "Saving…" : "Check it then"),
-        el("button", { class: "mfx-todo-btn is-quiet", type: "button", "data-key": "wfcancel:" + t.id, onClick: () => closePanel(t.id) }, "Cancel")
+        el("button", { class: "mfx-todo-btn is-quiet", type: "button", "data-key": "wfcancel:" + t.id, onClick: () => closePanel(t.id) }, f.saved ? "Close" : "Cancel")
       ),
       f.error ? el("div", { class: "mfx-todo-wait-err", role: "alert", text: f.error }) : null
     );
@@ -1526,7 +1541,15 @@ export function renderList(api, host) {
     draw(true);
     const r = await waitCall(id, "wait", body, "set the wait", true);
     const now = waitUi.get(id);
-    if (r) {
+    if (r && now && now.form && keptApproval(now.form, r.todo)) {
+      // Saved, but the server kept an approval the person unticked (it
+      // reaches outside the code): the box shows it ticked, and why.
+      now.form.sending = false;
+      now.form.approve = now.form.approveWas = true;
+      now.form.note = KEPT_APPROVAL_LINE;
+      now.form.saved = true;
+      draw(true);
+    } else if (r) {
       waitUi.delete(id);
       draw(true);
       focusKey("row:" + id);
@@ -1558,7 +1581,8 @@ export function renderList(api, host) {
       // server's reason (a PR link says what one looks like).
       const st = err && typeof err.status === "number" ? err.status : 0;
       const b = err && err.body && typeof err.body === "object" ? err.body : {};
-      const line = st === 403 && b.reason === "person_only" ? PERSON_ONLY_LINE : st === 400 && path === "wait" ? refusalLine(400, b, "") : "";
+      // A 409 on /wait: an agent check is starting or running.
+      const line = st === 403 && b.reason === "person_only" ? PERSON_ONLY_LINE : st === 400 && path === "wait" ? refusalLine(400, b, "") : st === 409 && path === "wait" ? refusalLine(409, b, "") : "";
       waitAct.set(id, { error: line || (quiet ? "" : "Couldn't " + what + ": ") + errText(err) });
       r = null;
     } finally {

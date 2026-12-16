@@ -63,8 +63,9 @@ function nowOf(nowS) {
 /** A `starting` check whose claim is older than STARTING_STALE_S. */
 export function startStale(t, nowS) {
   if (checkStateOf(t) !== "starting") return false;
-  const at = Number(t.check.at) || 0;
-  return !!at && nowOf(nowS) - at > STARTING_STALE_S;
+  // The server's own test (store.stale_start): a claim with no `at` is as
+  // old as can be.
+  return nowOf(nowS) - (Number(t.check.at) || 0) > STARTING_STALE_S;
 }
 
 /** An agent check is on it: claimed (`starting`, for up to
@@ -181,6 +182,9 @@ export function canApproveNow(t) {
 export function inTrouble(t, nowS) {
   const w = waitOf(t);
   if (!t || t.done || !w || checkBusy(t, nowS)) return false;
+  // A claim gone stale is the person's whatever the wait says (as
+  // store.handled).
+  if (startStale(t, nowS)) return true;
   if (w.state === "waiting") return !!w.flagged_at;
   return w.state === "met" && (checkStateOf(t) === "stopped" || startStale(t, nowS));
 }
@@ -199,6 +203,7 @@ export function troubleLine(t, nowS) {
   const w = waitOf(t);
   if (!w) return "";
   const pr = prName(w.pr_url);
+  if (startStale(t, nowS)) return "The check didn't start.";
   if (w.state === "waiting") {
     const e = String(w.error || "").trim();
     if (!e) return "The wait stopped, so nothing checks this now.";
@@ -207,7 +212,6 @@ export function troubleLine(t, nowS) {
     return "The wait stopped: " + e.replace(/\.$/, "") + ".";
   }
   const c = t.check && typeof t.check === "object" ? t.check : {};
-  if (startStale(t, nowS)) return "The check didn't start.";
   if (c.error && !c.session) {
     const e = String(c.error).trim().replace(/\.$/, "");
     // A reason that already says it ("the check didn't start (…)") is not
@@ -234,7 +238,7 @@ export function handledKind(t, nowS) {
     return at && nowS - at <= CHECKED_DAYS * 86400 ? "checked" : "";
   }
   const w = waitOf(t);
-  if (!w || cs === "needs_you" || cs === "stopped") return "";
+  if (!w || cs === "needs_you" || cs === "stopped" || startStale(t, nowS)) return "";
   if (w.state === "waiting") return w.flagged_at ? "" : "waiting";
   return w.state === "met" && checkBusy(t, nowS) ? "checking" : "";
 }
@@ -303,7 +307,10 @@ export function approvalWords(t) {
   // `seen` is the watcher's words: "PR #88 merged 14:02, live from 14:07",
   // "PR #412 merged 14:02", "the time came (2026-12-16 15:00)".
   let lead;
-  if (w.on === "live") lead = "It's live (" + (seen || pr + " merged") + ").";
+  // Before it happened (an Approve now whose start failed leaves the wait
+  // waiting): never "It's live".
+  if (w.state !== "met") lead = "It hasn't happened yet: you're asked " + eventWords(w, new Date()) + ".";
+  else if (w.on === "live") lead = "It's live (" + (seen || pr + " merged") + ").";
   else if (w.on === "time") lead = "It's time" + (seen ? " (" + seen.replace(/^the time came\s*\(?|\)$/g, "") + ")" : "") + ".";
   else lead = cap(seen || pr + " merged") + ".";
   return {
@@ -333,6 +340,28 @@ export function approveBody(t, now) {
  * going through another device gets this). */
 export const PERSON_ONLY_LINE = "Approve this on the device the to-do lives on.";
 
+/** A check refused (409 / a batch row `code: "needs_approval"`): the to-do
+ * waits for the person's approval, and only Approve starts an agent on it. */
+export const NEEDS_APPROVAL_LINE = "This one waits for your approval.";
+
+/** An approve that came to nothing because the to-do changed meanwhile (a
+ * 200 with `approved: false`, the check started without it; or a 409
+ * `needs_approval` from the claim). */
+export const CHANGED_WHILE_STARTING_LINE = "It changed while the agent was starting, so nothing was approved. Read it again.";
+
+/** POST /wait refused (409) while an agent check is starting or running. */
+export const CHECK_BUSY_LINE = "An agent is checking this right now. Change it when the check is done.";
+
+/** Under the form's box when the person unticked it and the server kept an
+ * approval anyway (it decides what reaches outside the code). */
+export const KEPT_APPROVAL_LINE = "This still asks you first, because it changes something outside the code.";
+
+/** Did the server keep an approval the form asked to go without? */
+export function keptApproval(f, todo) {
+  const a = approvalOf(todo);
+  return !!f && !f.approve && !!a && !a.declined_at;
+}
+
 /** What a sent approval came to, from the answer's status and body:
  *   {todo, approved, stale, error, what?, token?}
  * `stale` (409 `code: "changed"`): the action changed since it was drawn —
@@ -353,6 +382,9 @@ export function approveResult(status, body) {
     return out;
   }
   const ok = status >= 200 && status < 300;
+  if ((ok && b.approved === false) || (status === 409 && b.code === "needs_approval")) {
+    return { todo, approved: false, stale: true, error: CHANGED_WHILE_STARTING_LINE };
+  }
   const busy = b.code === "busy";
   const a = approvalOf(todo);
   // Approved: a 2xx that is not "busy" or ok: false, whose item (when it
@@ -379,6 +411,8 @@ export function refusalLine(status, body, fallback) {
   const b = body && typeof body === "object" ? body : {};
   if (status === 403 && b.reason === "person_only") return PERSON_ONLY_LINE;
   const said = typeof b.error === "string" ? b.error : "";
+  if (status === 409 && b.code === "needs_approval") return NEEDS_APPROVAL_LINE;
+  if (status === 409 && /check\b.*\b(running|starting|working)|\b(running|starting|working)\b.*check/i.test(said)) return CHECK_BUSY_LINE;
   if (status === 400) {
     // Plain words, never the field's own message ("wait.at goes with …").
     if (/pr_url|pull[- ]request|github\.com|\bPR\b/i.test(said)) return PR_LINK_LINE;
@@ -424,8 +458,11 @@ export function waitRequest(kind, t) {
 
 /** The in-place confirm line before "Approve now". */
 export function approveNowLine(t, now) {
-  // The action is quoted under this line (never spliced in).
-  return "Approve now? An agent does this right away instead of " + eventWords(waitOf(t), now) + ":";
+  // The action is quoted under this line (never spliced in). A flagged
+  // wait (a PR closed unmerged) will not happen: no "instead of when …".
+  const w = waitOf(t);
+  if (w && w.flagged_at) return "Approve now? An agent does this right away:";
+  return "Approve now? An agent does this right away instead of " + eventWords(w, now) + ":";
 }
 
 /** Offer the server's wait suggestion? (open, not handled, not said No to) */

@@ -392,6 +392,8 @@ describe("second review", () => {
     expect(W.inTrouble(asked, NOW_S)).toBe(true);
     expect(W.troubleActions(asked, NOW_S)).toEqual(["approve_now", "decline", "notneeded"]);
     expect(W.troubleActions(byId("w8"), NOW_S)).toEqual(["recheck", "take_back"]);
+    // A PR closed unmerged never merges: Approve now doesn't say "instead of when it merges".
+    expect(W.approveNowLine(asked, NOW)).toBe("Approve now? An agent does this right away:");
     expect(VIEW_JS).toMatch(/troubleActions\(t, /);
   });
 
@@ -467,5 +469,92 @@ describe("second review", () => {
     expect(phone.approvalWords(t)).toEqual(W.approvalWords(t));
     expect(phone.waitLine(waitingAsk, NOW)).toBe(W.waitLine(waitingAsk, NOW));
     expect(phone.waitLine(orphan, NOW)).toBe(W.waitLine(orphan, NOW));
+  });
+});
+
+describe("the backend's second round", () => {
+  const pw = () => {
+    const win: Record<string, unknown> = {};
+    new Function("window", fs.readFileSync(ROOT + "backend/web/static/mobile-todo.js", "utf8"))(win);
+    return (win.MindFlockHomeTodo as { _waits: Record<string, (...a: unknown[]) => unknown> })._waits;
+  };
+
+  it("a check refused for an unanswered approval says so and goes to its card", () => {
+    const out = chat.checkOutcome([{ id: "a", ok: false, code: "needs_approval", error: "this to-do waits for the person's approval" }, { id: "b", ok: true }]);
+    expect(out.needsApproval).toEqual(["a"]);
+    expect(out.errors).toEqual([]);
+    expect(W.NEEDS_APPROVAL_LINE).toBe("This one waits for your approval.");
+    expect(VIEW_JS).toMatch(/needsApproval/);
+    expect(VIEW_JS).toMatch(/NEEDS_APPROVAL_LINE/);
+    expect(pw().checkRefusal(409, { code: "needs_approval" })).toBe("This one waits for your approval.");
+  });
+
+  it("an approve that started a check but approved nothing says it changed and redraws", () => {
+    const todo = { id: "x", text: "t", approval: { what: "deploy", token: "t2" }, check: { state: "working", session: "s" } };
+    const res = W.approveResult(200, { todo, approved: false });
+    expect(res).toMatchObject({ approved: false, stale: true, error: "It changed while the agent was starting, so nothing was approved. Read it again." });
+    expect(W.approveResult(200, { todo, approved: true }).approved).toBe(true);
+    // needs_approval at approve time: it changed between the check and the claim.
+    expect(W.approveResult(409, { code: "needs_approval", error: "Couldn't start the check: …", todo })).toMatchObject({ stale: true, error: "It changed while the agent was starting, so nothing was approved. Read it again." });
+    expect(pw().approveResult(200, { todo, approved: false })).toEqual(W.approveResult(200, { todo, approved: false }));
+  });
+
+  it("a wait change while a check runs says to wait for it", () => {
+    expect(W.refusalLine(409, { error: "an agent check of this to-do is running: set the wait after it reports" })).toBe("An agent is checking this right now. Change it when the check is done.");
+    expect(VIEW_JS).toMatch(/st === 409 && path === "wait"/);
+  });
+
+  it("an Approve now whose start failed leaves the wait waiting: no card, never \"It's live\"", () => {
+    const waitingLive = { id: "e", text: "Publish it", wait: { on: "live", pr_url: PR + "9", state: "waiting", since: NOW_S - H }, approval: { what: "publish it", token: "t" } };
+    const res = W.approveResult(502, { error: "Couldn't start the check: claude isn't installed", code: "start_failed", todo: waitingLive });
+    expect(res.approved).toBe(false);
+    expect(W.wantsApproval(res.todo, NOW_S)).toBe(false);
+    expect(W.approvalWords(waitingLive).seen).not.toMatch(/It's live/);
+    expect(W.approvalWords(waitingLive).seen).toBe("It hasn't happened yet: you're asked when it is live (a few minutes after PR #9 merges). This changes something outside the code, so it waits for you.");
+    expect(pw().approvalWords(waitingLive)).toEqual(W.approvalWords(waitingLive));
+  });
+
+  it("the server's approval words are drawn, and a kept approval is said under the box", () => {
+    const sug = { id: "s", text: "After it merges, deploy it", suggest: { on: "pr_merged", pr_url: PR + "9", approval: true, why: "" } };
+    expect(W.formFor(sug).approve).toBe(true);
+    const has = { id: "h", text: "x", approval: { what: "deploy", token: "t" } };
+    expect(W.formFor(has).approve).toBe(true);
+    const f = { ...W.formFor(sug), approve: false };
+    const back = { ...sug, wait: { on: "pr_merged", pr_url: PR + "9", state: "waiting", since: NOW_S }, approval: { what: "deploy it to production", token: "t" } };
+    expect(W.keptApproval(f, back)).toBe(true);
+    expect(W.keptApproval({ ...f, approve: true }, back)).toBe(false);
+    expect(W.keptApproval(f, { ...back, approval: undefined })).toBe(false);
+    expect(W.KEPT_APPROVAL_LINE).toBe("This still asks you first, because it changes something outside the code.");
+    expect(VIEW_JS).toMatch(/keptApproval\(/);
+  });
+});
+
+describe("Handled for you agrees with the server's store.handled", () => {
+  // tests/unit/test_todo_handled_agreement.py writes this table from
+  // store.handled(item, now) and fails when the server's rule changes.
+  type Row = { case: unknown[]; now: number; item: Item; handled: boolean };
+  const rows = JSON.parse(fs.readFileSync(ROOT + "frontend/src/__tests__/fixtures/todoHandledCases.json", "utf8")) as Row[];
+  const win: Record<string, unknown> = {};
+  new Function("window", fs.readFileSync(ROOT + "backend/web/static/mobile-todo.js", "utf8"))(win);
+  const phone = (win.MindFlockHomeTodo as { _waits: Record<string, (...a: unknown[]) => unknown> })._waits;
+
+  it("all 168 combinations, and a starting check fresh, stale and with no time", () => {
+    expect(rows.length).toBe(224);
+    const bad: string[] = [];
+    for (const r of rows) {
+      const k = W.handledKind(r.item, r.now);
+      const s = W.splitYourList([r.item], r.now);
+      const placed = s.approvals.length + s.mine.length + s.handled.length;
+      if (!!k !== r.handled || placed !== 1 || !!phone.handledKind(r.item, r.now) !== r.handled) bad.push(r.case.join("/"));
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("a stale claim is the person's, with its reason, until the watcher stops it", () => {
+    const stale = rows.find((r) => r.case.join("/") === "met/starting/none/false/stale")!;
+    expect(W.waitLine(stale.item, new Date(stale.now * 1000))).toBe("The check didn't start.");
+    const swept: Item = { ...stale.item, check: { session: "", state: "stopped", error: "the check didn't start (nothing reported back within 5 minutes)" } };
+    expect(W.waitLine(swept, new Date(stale.now * 1000))).toBe("The check didn't start (nothing reported back within 5 minutes).");
+    expect(phone.waitLine(swept, new Date(stale.now * 1000))).toBe(W.waitLine(swept, new Date(stale.now * 1000)));
   });
 });
