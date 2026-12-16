@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -166,8 +167,11 @@ def test_a_pr_merge_starts_exactly_one_check(files, created, prs):  # proof a
     assert item["wait"]["seen"].startswith("PR #3931 merged ")
     assert item["check"]["state"] == "working"
     prompt = created[0]["prompt"]
-    assert "MindFlock started this check itself" in prompt
-    assert "PR #3931 merged" in prompt
+    assert prompt.startswith(
+        "MindFlock started this check by itself because what this to-do "
+        "waited for happened (PR #3931 merged "
+    )
+    assert "Nobody asked you to act." in prompt and "Your person handed" not in prompt
     assert "The person approved" not in prompt
     for n in range(20):
         tick(now + (n + 1) * MIN)
@@ -1339,15 +1343,13 @@ def test_a_stale_starting_claim_is_not_busy_and_not_handled(files, created, prs)
     assert tick(T0 + 9 * MIN)["stopped"] == [] and created == []
 
 
-def test_a_start_finishing_after_its_claim_was_marked_changes_nothing(files):
+def test_a_start_finishing_after_a_newer_claim_never_overwrites_it(files):
     files.write([_item("g", "Confirm the board loads")])
     claims = store.claim_checks(["g"], [], now=T0)
     assert store.mark_orphans(T0 + 6 * MIN, waits.ORPHAN_AFTER_S)
-    store.start_check(["g"], "check-late", "new", "late", claims)
-    assert files.get("g")["check"]["state"] == "stopped"  # not overwritten
-    # A newer claim is not someone else's to stamp either.
+    # A newer claim took over: the old start is not its to stamp.
     fresh = store.claim_checks(["g"], [])
-    store.start_check(["g"], "check-old", "new", "old", claims)
+    assert store.start_check(["g"], "check-old", "new", "old", claims) == []
     assert files.get("g")["check"]["state"] == "starting"
     store.start_check(["g"], "check-new", "new", "new", fresh)
     assert files.get("g")["check"]["session"] == "check-new"
@@ -1412,3 +1414,216 @@ def test_the_clock_is_read_again_after_the_pr_reads(files, created, monkeypatch)
     monkeypatch.setattr(waits, "fetch_pr", read)
     out = asyncio.run(waits.tick())
     assert out["met"] == ["l"]  # judged at the second reading: live by then
+
+
+# --------------------------------------------------------------------------- #
+# Third review (each test failed before its fix)
+# --------------------------------------------------------------------------- #
+def _age_check(files, tid, secs):
+    items = json.loads(files.todos.read_text())
+    for i in items:
+        if i["id"] == tid:
+            i["check"]["at"] -= secs
+    files.write(items)
+
+
+@pytest.fixture()
+def closed(monkeypatch):
+    """check.close_session replaced: the titles it closed."""
+    out = []
+
+    async def fake(title):
+        out.append(title)
+
+    monkeypatch.setattr(check_mod, "close_session", fake)
+    return out
+
+
+def test_an_approved_start_that_outlives_its_claim_is_adopted(
+    files, prs, client, monkeypatch, closed
+):  # review 3, finding 1
+    _asked(files, wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"))
+    calls = []
+
+    async def slow(payload, **kw):
+        calls.append(payload)
+        # The create took 6 minutes (a suspended laptop): the sweep marked
+        # the claim stopped meanwhile.
+        await asyncio.to_thread(_age_check, files, "g", 360)
+        swept = await asyncio.to_thread(store.mark_orphans, time.time(), 300.0)
+        assert [i["id"] for i in swept] == ["g"]
+        return 202, {"title": payload["title"]}
+
+    monkeypatch.setattr(session_create, "create_result", slow)
+    r = approve(client, "g")
+    assert r.status_code == 200 and r.json()["approved"] is True
+    item = files.get("g")
+    assert item["check"]["state"] == "working"
+    assert item["check"]["session"] == calls[0]["title"]
+    assert item["approval"]["approved_at"] > 0
+    lines = [m["text"] for m in item["thread"]]
+    assert any("the check didn't start (nothing reported back" in t for t in lines)
+    assert lines[-1].startswith(
+        "It started late: %s is checking it" % calls[0]["title"]
+    )
+    assert closed == []
+    # One session owns it: a second Approve is refused.
+    assert approve(client, "g").status_code == 409 and len(calls) == 1
+
+
+def test_a_plain_check_that_outlives_its_claim_is_adopted(files, monkeypatch, closed):
+    files.write([_item("c", "Confirm the board loads", kind="manual_test")])
+
+    async def slow(payload, **kw):
+        await asyncio.to_thread(_age_check, files, "c", 360)
+        await asyncio.to_thread(store.mark_orphans, time.time(), 300.0)
+        return 202, {"title": payload["title"]}
+
+    monkeypatch.setattr(session_create, "create_result", slow)
+    out = asyncio.run(check_mod.check(["c"]))
+    assert out["results"][0]["ok"] is True
+    item = files.get("c")
+    assert item["check"]["state"] == "working" and item["kind"] == "manual_test"
+    assert closed == []
+
+
+def test_a_late_start_nothing_can_adopt_is_closed(files, monkeypatch, closed):
+    files.write([_item("c", "Confirm the board loads")])
+
+    async def slow(payload, **kw):
+        await asyncio.to_thread(_age_check, files, "c", 360)
+        await asyncio.to_thread(store.mark_orphans, time.time(), 300.0)
+        # …and meanwhile the person ticked it done.
+        await asyncio.to_thread(
+            store.patch_item, "c", store.clean_patch({"done": True})
+        )
+        return 202, {"title": payload["title"]}
+
+    monkeypatch.setattr(session_create, "create_result", slow)
+    out = asyncio.run(check_mod.check(["c"]))
+    row = out["results"][0]
+    assert row["ok"] is False and row["code"] == "start_failed"
+    assert len(closed) == 1 and closed[0].startswith("check-")
+
+
+# Finding 2: an approval can't be shed.
+def test_new_words_on_a_waiting_todo_are_asked_about(files, created, client):
+    r = client.post(
+        "/api/todo/items",
+        json={
+            "text": "After it merges, confirm the cron fires",
+            "wait": {"on": "pr_merged", "pr_url": PR},
+        },
+    )
+    tid = r.json()["added"][0]["id"]
+    assert "approval" not in r.json()["added"][0]
+    client.patch(
+        "/api/todo/items/" + tid,
+        json={"text": "After it merges, deploy build 9 to production"},
+    )
+    item = files.get(tid)
+    assert item["approval"] == {"what": "deploy build 9 to production"}
+    assert "now needs your approval" in item["thread"][-1]["text"]
+    r = client.post("/api/todo/items/%s/check" % tid, json={})
+    assert r.status_code == 409 and r.json()["code"] == "needs_approval"
+    assert created == []
+
+
+def test_the_claim_gates_an_item_written_without_its_approval(files, created):
+    files.write(
+        [_item("g", "Deploy build 9 to production after it merges", wait=_wait())]
+    )
+    refused = {}
+    assert store.claim_checks(["g"], [], refused=refused) == {}
+    assert refused == {"g": "needs_approval"}
+    assert files.get("g")["approval"] == {"what": "deploy build 9 to production"}
+
+
+def test_only_the_person_takes_an_approval_off(files, created, client):
+    _asked(files)
+    # An agent: PATCH the words to a check, drop the approval, PATCH back.
+    client.patch("/api/todo/items/g", json={"text": "Verify build 9 after it merges"})
+    r = client.post(
+        "/api/todo/items/g/wait",
+        json={"on": "pr_merged", "pr_url": PR, "approval": ""},
+    )
+    assert r.status_code == 200
+    assert files.get("g")["approval"]["what"] == "deploy build 9 to production"
+    # The person may, when the to-do only looks…
+    r = client.post(
+        "/api/todo/items/g/wait",
+        json={"on": "pr_merged", "pr_url": PR, "approval": ""},
+        headers=PERSON,
+    )
+    assert "approval" not in files.get("g")
+    # …and new outward words bring it back at once.
+    client.patch(
+        "/api/todo/items/g",
+        json={"text": "Deploy build 9 to production after it merges"},
+    )
+    assert files.get("g")["approval"]["what"] == "deploy build 9 to production"
+    assert client.post("/api/todo/items/g/check", json={}).status_code == 409
+    assert created == []
+
+
+def test_a_program_checking_a_waiting_todo_gets_the_unasked_rules(
+    files, created, client
+):
+    files.write([_item("c", "After it merges, confirm the cron fires", wait=_wait())])
+    assert client.post("/api/todo/items/c/check", json={}).status_code == 200
+    prompt = created[0]["prompt"]
+    assert prompt.startswith("MindFlock started this check by itself because an agent")
+    assert "Nobody asked for this now" in prompt and "the person's click" not in prompt
+    # The person's own click keeps the click rule.
+    files.write([_item("d", "After it merges, confirm the cron fires", wait=_wait())])
+    client.post("/api/todo/items/d/check", json={}, headers=PERSON)
+    assert "the person's click" in created[1]["prompt"]
+    # A batch from a program, the same.
+    files.write([_item("e", "After it merges, confirm the cron fires", wait=_wait())])
+    client.post("/api/todo/check", json={"ids": ["e"]})
+    assert "Nobody asked for this now" in created[2]["prompt"]
+
+
+# Finding 5: the allowlist reads the whole action (tests/unit/
+# test_todo_suggest.py has the sentence tables); a watcher's check opens
+# with its own head (test_a_pr_merge_starts_exactly_one_check).
+
+
+# Finding 6: a key re-add never arms a wait while a check runs.
+def test_a_key_re_add_waits_for_a_running_check(files, client):
+    files.write(
+        [
+            _item(
+                "g",
+                "Confirm the cron fires",
+                key="k1",
+                check={"session": "s1", "state": "working", "at": T0},
+            )
+        ]
+    )
+    r = client.post(
+        "/api/todo/items",
+        json={
+            "text": "Confirm the cron fires",
+            "key": "k1",
+            "wait": {"on": "pr_merged", "pr_url": PR},
+        },
+    )
+    assert r.status_code == 200 and "wait" not in files.get("g")
+
+
+# Finding 7: the stopped event names the item's own reason.
+def test_a_stale_claim_event_says_why_it_stopped(files, created, bus):
+    files.write(
+        [
+            _item(
+                "g",
+                "Confirm the board loads",
+                check={"session": "", "state": "starting", "at": T0, "claim": "c1"},
+            )
+        ]
+    )
+    tick(T0 + 6 * MIN)
+    (event,) = [e for e in bus if e["event"] == "todo.checked"]
+    assert "server restarted" not in event["data"]["detail"]
+    assert "nothing reported back within 5 minutes" in event["data"]["detail"]

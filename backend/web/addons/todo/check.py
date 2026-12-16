@@ -98,6 +98,26 @@ UNASKED_RULES = (
 )
 
 
+#: Why an unasked check runs when the caller gave no reason: a program,
+#: not the person, asked for it.
+UNASKED_BY_PROGRAM = "an agent or a script (not your person) asked for a check of it"
+
+
+def unasked_reason(seen: str) -> str:
+    """Why the watcher started a check nobody asked for: what was seen."""
+    return "what this to-do waited for happened (%s)" % seen
+
+
+def unasked_head(reason: str) -> str:
+    """How a check nobody asked for opens — never "your person handed this
+    to-do back to you": ``reason`` is :func:`unasked_reason` or
+    :data:`UNASKED_BY_PROGRAM`."""
+    return (
+        "MindFlock started this check by itself because %s. Nobody asked you "
+        "to act." % (reason or UNASKED_BY_PROGRAM)
+    )
+
+
 def seen_text(seen: str) -> str:
     """What a check the watcher started is told about why it runs now."""
     return (
@@ -165,12 +185,21 @@ def note_text(
 
     tid = str(item.get("id") or "")
     text = _mailbox.sanitize(str(item.get("text") or "")).replace('"', "'")
-    out = (
-        '%s%s "%s": your person handed this to-do (you added it to their '
-        "To-do list) back to you from the To-do window — instead of them "
-        "doing it by hand, do it or verify it yourself now."
-        % (_ask.CHECK_HEAD, tid, text[: _ask._TITLE_CHARS])
-    )
+    if rules == UNASKED_RULES:
+        out = '%s%s "%s": %s' % (
+            _ask.CHECK_HEAD,
+            tid,
+            text[: _ask._TITLE_CHARS],
+            _mailbox.sanitize(unasked_head(extra)),
+        )
+        extra = ""  # it is the head
+    else:
+        out = (
+            '%s%s "%s": your person handed this to-do (you added it to their '
+            "To-do list) back to you from the To-do window — instead of them "
+            "doing it by hand, do it or verify it yourself now."
+            % (_ask.CHECK_HEAD, tid, text[: _ask._TITLE_CHARS])
+        )
     details = _mailbox.sanitize(str(item.get("details") or ""))
     if details:
         if len(details) > NOTE_DETAILS:
@@ -206,16 +235,32 @@ def task_text(
     :func:`note_text`."""
     ids = [str(item.get("id") or "") for item, _ in entries]
     many = len(entries) > 1
-    lines = [
-        (
-            "Your person handed %d to-dos from their MindFlock To-do list to "
-            "you: instead of doing them by hand, do or verify each one "
-            "yourself." % len(entries)
-            if many
-            else "Your person handed a to-do from their MindFlock To-do list "
-            "to you: instead of doing it by hand, do or verify it yourself."
-        ),
-    ]
+    if rules == UNASKED_RULES:
+        # Nobody asked: its own head, never "your person handed …".
+        reasons = {i: (extra or {}).get(i, "") for i in ids}
+        if many:
+            lines = [
+                "MindFlock started these checks by itself. Nobody asked you to act."
+            ]
+            extra = {
+                i: "Why now: %s." % (r or UNASKED_BY_PROGRAM)
+                for i, r in reasons.items()
+            }
+        else:
+            lines = [unasked_head(reasons[ids[0]])]
+            extra = {}
+    else:
+        lines = [
+            (
+                "Your person handed %d to-dos from their MindFlock To-do list "
+                "to you: instead of doing them by hand, do or verify each one "
+                "yourself." % len(entries)
+                if many
+                else "Your person handed a to-do from their MindFlock To-do "
+                "list to you: instead of doing it by hand, do or verify it "
+                "yourself."
+            ),
+        ]
     for item, why in entries:
         tid = str(item.get("id") or "")
         lines += ["", "%s%s — %s" % (_ask.CHECK_HEAD, tid, item.get("text") or "")]
@@ -384,6 +429,7 @@ async def check(
     opener: str = "Have an agent check this",
     rules: Optional[str] = None,
     approved: Optional[Dict[str, str]] = None,
+    person: bool = True,
 ) -> dict:
     """Hand each to-do of ``ids`` to an agent → ``{results, todos}``.
 
@@ -392,6 +438,10 @@ async def check(
     guardrails (:data:`GUARDRAILS`): the watcher's :data:`UNASKED_RULES`,
     ``/approve``'s :func:`approved_rules`. ``opener`` leads the thread line
     ("Have an agent check this: sent to …").
+
+    ``person``: the person's own request (the route's ``_is_person`` test).
+    Otherwise a to-do with a wait gets :data:`UNASKED_RULES`, never the
+    click rule — as advisory as that test.
 
     A to-do whose approval is not approved (asked, or declined) is refused
     with ``code: "needs_approval"``: ``approved`` (``{id: approval
@@ -489,7 +539,7 @@ async def check(
                         item,
                         _ask.provider_of(title),
                         (extra or {}).get(tid, ""),
-                        rules or _default_rules([item]),
+                        rules or _default_rules([item], person),
                     ),
                 )
             except Exception as err:  # noqa: BLE001 — a failed note frees the claim
@@ -499,7 +549,7 @@ async def check(
                     tid, "start_failed", "Couldn't send it to %s: %s" % (title, err)
                 )
                 continue
-            await asyncio.to_thread(
+            took = await asyncio.to_thread(
                 store.start_check,
                 [tid],
                 title,
@@ -508,7 +558,12 @@ async def check(
                 {tid: claims[tid]},
             )
             unresolved.pop(tid, None)
-            results[tid] = _ok(tid, title, "sent")
+            if took:
+                results[tid] = _ok(tid, title, "sent")
+            else:  # the to-do changed under the note (done, a newer start)
+                results[tid] = _fail(
+                    tid, "start_failed", "It changed while the note was sent."
+                )
 
         for place, entries in fresh.items():
             tids = [e[0]["id"] for e in entries]
@@ -517,7 +572,7 @@ async def check(
                     place,
                     entries,
                     extra,
-                    rules or _default_rules(e[0] for e in entries),
+                    rules or _default_rules([e[0] for e in entries], person),
                 )
             except Exception as exc:  # noqa: BLE001 — a crashed start frees the claims
                 title, err = "", str(exc)
@@ -533,7 +588,7 @@ async def check(
                         "Couldn't start a session to check it: " + err,
                     )
                 continue
-            await asyncio.to_thread(
+            took = await asyncio.to_thread(
                 store.start_check,
                 tids,
                 title,
@@ -541,9 +596,22 @@ async def check(
                 "%s: started %s." % (opener, title),
                 {t: claims[t] for t in tids},
             )
+            owned = {i["id"] for i in took}
             for tid in tids:
                 unresolved.pop(tid, None)
-                results[tid] = _ok(tid, title, "new")
+                if tid in owned:
+                    results[tid] = _ok(tid, title, "new")
+                else:
+                    results[tid] = _fail(
+                        tid,
+                        "start_failed",
+                        "It changed while %s was starting, so that session "
+                        "was closed." % title,
+                    )
+            if not owned:
+                # Nothing took it (another start won, or the to-do is done
+                # or gone): never leave a session running that no to-do owns.
+                await close_session(title)
     finally:
         # Whatever raised (the route, a note, a create), no claim is left
         # "starting": the to-do is free again.
@@ -564,13 +632,39 @@ async def check(
     }
 
 
-def _default_rules(items) -> str:
+def _default_rules(items, person: bool = True) -> str:
     """The rules when the caller gave none: the person's click
-    (:data:`GUARDRAILS`) — unless a to-do's approval is not approved, then
-    nobody asked for its action (:data:`UNASKED_RULES`)."""
+    (:data:`GUARDRAILS`) — unless a to-do's approval is not approved, or
+    the caller is not the person and a to-do has a wait: then nobody asked
+    for its action (:data:`UNASKED_RULES`)."""
+    items = list(items)
     if any(store.approval_unanswered(i) for i in items):
         return UNASKED_RULES
+    if not person and any(isinstance(i.get("wait"), dict) for i in items):
+        return UNASKED_RULES
     return GUARDRAILS
+
+
+async def _close_session(title: str) -> None:
+    """Close ``title`` (a check session no to-do owns), the way the Close
+    button does (``core.session_end.end_session``, worktree kept). Never
+    raises: a session already gone is fine."""
+    try:
+        from backend.web.core import session_end as _end
+
+        await asyncio.to_thread(_end.end_session, _server().ENGINE, title, wipe=False)
+    except Exception as err:  # noqa: BLE001 — logged, never raised
+        try:
+            from backend import log
+
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf("to-do check: couldn't close %v: %v", title, err)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+#: ``async (title) -> None``: tests replace it.
+close_session = _close_session
 
 
 def _ok(tid: str, title: str, how: str) -> dict:
@@ -587,11 +681,11 @@ def _fail(tid: str, code: str, error: str) -> dict:
     return {"id": tid, "ok": False, "code": code, "error": error}
 
 
-async def check_one(tid: str, folder=None) -> dict:
+async def check_one(tid: str, folder=None, person: bool = True) -> dict:
     """:func:`check` of one to-do → ``{todo, session, how, detail}``; a
     refusal raises :class:`AskError` (404 ``not_found``; 409 ``done`` /
     ``busy``; 502 ``start_failed``)."""
-    out = await check([tid], folder)
+    out = await check([tid], folder, person=person)
     row = out["results"][0]
     if not row["ok"]:
         status = {"not_found": 404, "start_failed": 502}.get(row["code"], 409)
