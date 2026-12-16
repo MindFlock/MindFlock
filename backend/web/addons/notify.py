@@ -639,6 +639,24 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["white_check_mark"],
     },
     {
+        # What a to-do waited on happened (addons/todo/waits.py) and its one
+        # action changes something outside the code, so no agent starts
+        # until you approve. Nothing moves without you, so it rings by
+        # default. Generic words: the to-do and its action stay off the push
+        # server; the card in Your list says exactly what Approve does.
+        "id": "todo_approval_wanted",
+        "label": "A to-do is ready for your approval",
+        "description": "Something a to-do waited for happened, and its one action waits for you to approve it in Your list.",
+        "event": "todo.approval_wanted",
+        "old": None,
+        "new": None,
+        "title": "Approval wanted",
+        "body": "A to-do is ready for your approval",
+        "default_enabled": True,
+        "priority": 4,
+        "tags": ["raised_hand"],
+    },
+    {
         # A top-level session's unshipped work is ready for you to check
         # (addons/todo/review.py: a check card opened or reopened). Off by
         # default: the To-do badge already counts it; turn it on to be told.

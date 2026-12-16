@@ -82,6 +82,7 @@ import {
   formatDue,
   groupHistoryByDay,
   KIND_LABELS,
+  matchesFilter,
   openItems,
   orderAfterDrop,
   orderAfterStep,
@@ -102,6 +103,29 @@ import {
 import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, renderInlineText, sessionTag } from "./ui.js";
 import { amendedLine, askFailure, askTarget, canCheck, checkChip, checking, checkOf, checkOutcome, checkWords, hasChat, lastAt, pruneSeen, threadOf, unseenAnswers, waiting } from "./chat.js";
 import { deleteWords, selectionController, splitKey } from "./select.js";
+import {
+  approvalActions,
+  approvalOf,
+  approvalWords,
+  approveNowLine,
+  approveResult,
+  canApproveNow,
+  formBody,
+  formStart,
+  handledCounts,
+  handledMode,
+  HANDLED_KEY,
+  inTrouble,
+  offersSuggest,
+  splitYourList,
+  suggestBody,
+  suggestLine,
+  SUGGEST_NO_KEY,
+  waitLine,
+  waitOf,
+  waitRequest,
+  wantsApproval,
+} from "./waits.js";
 import { renderList as renderFollowups } from "../followup/view.js";
 
 const REFRESH_MS = 30000;
@@ -178,6 +202,46 @@ export function isFollowupMirror(t) {
   return !!t && typeof t.key === "string" && t.key.startsWith("followup:");
 }
 
+/** A JSON value from localStorage (`fallback` when missing, unreadable or
+ * storage is off). The two waits switches live there, not in api.storage:
+ * docs/web-ui.md names them for people to flip by hand. */
+export function readLocal(key, fallback) {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+    if (raw === null) return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return raw;
+    }
+  } catch (_) {
+    return fallback;
+  }
+}
+
+export function writeLocal(key, value) {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, JSON.stringify(value));
+  } catch (_) {
+    /* storage off: it lasts this page */
+  }
+}
+
+/** Your list, counted the way it is drawn: `open` = the person's open
+ * to-dos (Handled for you left out), `forYou` = those under "For you" (an
+ * approval wanted, a to-do marked for them, one whose wait or check went
+ * wrong), `handled` = the open ones MindFlock is handling (waiting, or its
+ * check running). `nowS`: epoch seconds. */
+export function listCounts(todos, nowS) {
+  const s = splitYourList(openItems(todos), nowS);
+  const mine = s.mine.filter((t) => !t.done);
+  return {
+    open: mine.length + s.approvals.length,
+    forYou: s.approvals.length + mine.filter((t) => t.kind === "manual_test" || t.kind === "needs_you").length,
+    handled: s.handled.length,
+  };
+}
+
 /** The follow-up extension's code, run inside this window: its "add" dialog
  * is this extension's "followup-add" surface. */
 export function followupApi(api) {
@@ -239,6 +303,16 @@ export function renderList(api, host) {
   const checkState = new Map();
   let folderAsk = null;
   let folderSuggested = false;
+  /** Waits (waits.js): each item's in-place panel — the ⋯ menu, the "check
+   * this later" form ({on, pr, at, approve, sending, error}) or the
+   * "Approve now?" line — and its last approve / decline / wait outcome
+   * ({sending} | {error}). The ids whose wait suggestion got a No
+   * (localStorage, so it is never offered again), and which folded
+   * "Handled for you" lines are open. */
+  const waitUi = new Map();
+  const waitAct = new Map();
+  let suggestNo = new Set(readLocal(SUGGEST_NO_KEY, []));
+  const handledOpen = new Set();
   let title = "";
   let disposed = false;
   let inflight = 0;
@@ -697,9 +771,9 @@ export function renderList(api, host) {
   function setTitle() {
     // A follow-up's mirror is counted by its card (as the server's badge
     // does); embedded, an old auto copy is not drawn so not counted either.
-    const open = openItems(embedded ? ownItems(todos) : todos.filter((t) => !isFollowupMirror(t)));
-    const needs = open.filter((t) => t.kind === "manual_test" || t.kind === "needs_you").length;
-    const next = paneTitle(needs);
+    // What MindFlock handles for the person (waits.js) is in neither count.
+    const c = listCounts(embedded ? ownItems(todos) : todos.filter((t) => !isFollowupMirror(t)), Date.now() / 1000);
+    const next = paneTitle(c.forYou);
     // Embedded, the dialog's own header is the title: never set a second one.
     if (!embedded && next !== title) {
       title = next;
@@ -710,7 +784,7 @@ export function renderList(api, host) {
       }
     }
     // replaceChildren would print a null child as the text "null".
-    tabTodo.replaceChildren(...["To do", open.length ? el("span", { class: "mfx-todo-count", text: String(open.length) }) : null].filter(Boolean));
+    tabTodo.replaceChildren(...["To do", c.open ? el("span", { class: "mfx-todo-count", text: String(c.open) }) : null].filter(Boolean));
   }
 
   function find(id) {
@@ -910,22 +984,28 @@ export function renderList(api, host) {
     }
     if (embedded) return drawEmbedded();
     const fuOn = !!(fu && fuState && fuState.loaded);
-    const s = buildSections(fuOn ? todos.filter((t) => !isFollowupMirror(t)) : todos, q, lingering);
+    // Waits (waits.js): an approval wanted leads Needs you; what MindFlock
+    // handles for the person is its own quiet group after the list.
+    const split = splitYourList(fuOn ? todos.filter((t) => !isFollowupMirror(t)) : todos, Date.now() / 1000);
+    const s = buildSections(split.mine, q, lingering);
+    const approvals = split.approvals.filter((t) => matchesFilter(t, q));
+    const handled = split.handled.filter((h) => matchesFilter(h.item, q));
     const fuNeedsN = fuOn ? fuState.needs : 0;
     const known = knownSessions();
     const parts = [];
-    if (!s.open && !s.shown && !fuNeedsN) {
+    if (!s.open && !s.shown && !fuNeedsN && !approvals.length) {
       parts.push(emptyState("Nothing to do", EMPTY_LINE));
-    } else if (!s.shown && !fuNeedsN && s.open) {
+    } else if (!s.shown && !fuNeedsN && s.open && !approvals.length) {
       parts.push(emptyState("Nothing matches", "No open item mentions “" + q.trim() + "”. History has the finished ones."));
     }
-    if (s.needsYou.length || fuNeedsN) {
-      const n = s.needsYou.reduce((acc, g) => acc + g.items.length, 0) + fuNeedsN;
+    if (s.needsYou.length || fuNeedsN || approvals.length) {
+      const n = s.needsYou.reduce((acc, g) => acc + g.items.length, 0) + fuNeedsN + approvals.length;
       parts.push(
         el(
           "section",
           { class: "mfx-todo-section is-needs", "aria-label": "Needs you" },
           el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Needs you" }), el("span", { class: "mfx-todo-count is-needs", text: String(n) })),
+          approvals.length ? el("div", { class: "mfx-todo-rows", role: "list" }, approvals.map((t) => approvalCard(t, known))) : null,
           fuNeedsN ? fuNeeds : null,
           s.needsYou.map((g) =>
             el(
@@ -963,6 +1043,8 @@ export function renderList(api, host) {
         )
       );
     }
+    const hg = handledGroup(handled, known);
+    if (hg) parts.push(el("section", { class: "mfx-todo-section is-handled-section", "aria-label": "Handled for you" }, hg));
     if (fu) {
       const fuSection = followupsSection();
       if (fuSection) parts.push(fuSection);
@@ -981,12 +1063,15 @@ export function renderList(api, host) {
   }
 
   /** The embedded To do tab: "Your list" (its own Needs you part first, then
-   * the rest by tier) and "Watching" (the follow-ups), matching the To-do
-   * dialog's groups. */
+   * the rest by tier, then "Handled for you") and "Watching" (the
+   * follow-ups), matching the To-do dialog's groups. */
   function drawEmbedded() {
-    const s = buildSections(ownItems(todos), q, lingering);
+    const split = splitYourList(ownItems(todos), Date.now() / 1000);
+    const s = buildSections(split.mine, q, lingering);
+    const approvals = split.approvals.filter((t) => matchesFilter(t, q));
+    const handled = split.handled.filter((h) => matchesFilter(h.item, q));
     const known = knownSessions();
-    const nNeeds = s.needsYou.reduce((acc, g) => acc + g.items.length, 0);
+    const nNeeds = approvals.length + s.needsYou.reduce((acc, g) => acc + g.items.length, 0);
     const yours = [];
     if (nNeeds) {
       yours.push(
@@ -994,6 +1079,7 @@ export function renderList(api, host) {
           "div",
           { class: "mfx-todo-sub is-needs", "aria-label": asksLabel(calm) },
           el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: asksLabel(calm) }), el("span", { class: "mfx-todo-count is-needs", text: String(nNeeds) })),
+          approvals.length ? el("div", { class: "mfx-todo-rows", role: "list" }, approvals.map((t) => approvalCard(t, known))) : null,
           s.needsYou.map((g) =>
             el(
               "div",
@@ -1023,13 +1109,15 @@ export function renderList(api, host) {
         )
       );
     }
-    if (!s.open) yours.push(el("p", { class: "mfx-todo-sub-empty", text: EMPTY_LINE }));
-    else if (!s.shown) yours.push(el("p", { class: "mfx-todo-sub-empty", text: "No open item mentions “" + q.trim() + "”." }));
+    const open = s.open + split.approvals.length;
+    if (!open) yours.push(el("p", { class: "mfx-todo-sub-empty", text: split.handled.length ? "Nothing for you to do right now." : EMPTY_LINE }));
+    else if (!s.shown && !approvals.length) yours.push(el("p", { class: "mfx-todo-sub-empty", text: "No open item mentions “" + q.trim() + "”." }));
+    yours.push(handledGroup(handled, known));
     const parts = [
       el(
         "section",
         { class: "mfx-todo-section is-yours", "aria-label": "Your list" },
-        el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Your list" }), s.open ? el("span", { class: "mfx-todo-count", text: String(s.open) }) : null),
+        el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Your list" }), open ? el("span", { class: "mfx-todo-count", text: String(open) }) : null),
         yours
       ),
     ];
@@ -1048,6 +1136,515 @@ export function renderList(api, host) {
       );
     }
     return parts;
+  }
+
+  // --- waits (waits.js) --------------------------------------------------------
+
+  /** "Handled for you": what MindFlock does for the person — drawn under
+   * For you, smaller and quieter. Open by default; localStorage
+   * mf_todo_handled = "folded" draws it as two folded lines instead (a
+   * temporary switch: the waits-place study's runner-up). */
+  function handledGroup(handled, known) {
+    if (!handled.length) return null;
+    const rows = (hs) => el("div", { class: "mfx-todo-rows", role: "list" }, hs.map((h) => handledRow(h.item, h.kind, known)));
+    if (handledMode(readLocal(HANDLED_KEY, "open")) === "folded") {
+      const c = handledCounts(handled);
+      const fold = (key, label, n, sub, hs) => {
+        const on = handledOpen.has(key);
+        return el(
+          "div",
+          { class: "mfx-todo-fold" + (on ? " is-open" : "") },
+          el(
+            "button",
+            {
+              class: "mfx-todo-fold-btn",
+              type: "button",
+              "aria-expanded": on ? "true" : "false",
+              "data-key": "fold:" + key,
+              onClick: () => {
+                if (on) handledOpen.delete(key);
+                else handledOpen.add(key);
+                draw(true);
+              },
+            },
+            icon("chevron"),
+            el("span", { class: "mfx-todo-fold-label", text: label }),
+            el("span", { class: "mfx-todo-tier-n", text: String(n) }),
+            sub ? el("span", { class: "mfx-todo-fold-sub", text: sub }) : null
+          ),
+          on ? rows(hs) : null
+        );
+      };
+      return el(
+        "div",
+        { class: "mfx-todo-sub is-handled is-folded", "aria-label": "Handled for you" },
+        c.waiting ? fold("waiting", "Waiting on something", c.waiting, "An agent checks each of these when the time comes.", handled.filter((h) => h.kind !== "checked")) : null,
+        c.checked ? fold("checked", "Checked for you", c.checked, "", handled.filter((h) => h.kind === "checked")) : null
+      );
+    }
+    return el(
+      "div",
+      { class: "mfx-todo-sub is-handled", "aria-label": "Handled for you" },
+      el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: "Handled for you" }), el("span", { class: "mfx-todo-tier-n", text: String(handled.length) })),
+      rows(handled)
+    );
+  }
+
+  /** A row under Handled for you: a quiet mark (a clock while it waits, a
+   * dot while its check runs, a tick once checked), the text and ONE plain
+   * line; a checked one offers "See what it found" (its thread, at the
+   * report), the others a ⋯ (Stop waiting, Approve now, …). */
+  function handledRow(t, kind, known) {
+    const picked = !!paneHost && expanded.has(t.id);
+    const isOpen = !paneHost && expanded.has(t.id);
+    const mark =
+      kind === "checking"
+        ? el("span", { class: "mfx-todo-mark is-checking", title: "An agent is checking this now" }, el("span", { class: "mfx-todo-chat-dot", "aria-hidden": "true" }))
+        : el("span", { class: "mfx-todo-mark is-" + kind, "aria-hidden": "true" }, icon(kind === "checked" ? "check" : "clock"));
+    const found =
+      kind === "checked"
+        ? el(
+            "button",
+            {
+              class: "mfx-todo-link-btn mfx-todo-found",
+              type: "button",
+              "data-key": "found:" + t.id,
+              onClick: (e) => {
+                e.stopPropagation();
+                openChat(t.id);
+              },
+            },
+            "See what it found"
+          )
+        : null;
+    const node = el(
+      "div",
+      {
+        class: "mfx-todo-row is-handled is-" + kind + (isOpen ? " is-open" : "") + (picked ? " is-picked" : "") + (t.done ? " is-done" : ""),
+        role: "listitem",
+        tabindex: "0",
+        "aria-label": t.text,
+        "data-key": "row:" + t.id,
+        "data-id": t.id,
+        "data-sel": t.done ? null : "todo:" + t.id,
+        "aria-current": picked ? "true" : null,
+        onClick: (e) => {
+          if (e.detail > 1) return;
+          if (e.target.closest("button, a, input, textarea, select, label, .mfx-todo-more")) return;
+          toggleExpand(t.id);
+        },
+      },
+      el(
+        "div",
+        { class: "mfx-todo-line" },
+        mark,
+        el("div", { class: "mfx-todo-main" }, el("span", { class: "mfx-todo-text" }, t.text ? renderInlineText(t.text) : "(no text)"), waitBits(t, found)),
+        kind === "checked" ? null : menuButton(t)
+      ),
+      panelBlock(t),
+      isOpen ? more(t, known) : null
+    );
+    return node;
+  }
+
+  /** The approval card, first under For you: the to-do, what happened,
+   * exactly what an approval does, and the three answers. */
+  function approvalCard(t, known) {
+    const picked = !!paneHost && expanded.has(t.id);
+    const isOpen = !paneHost && expanded.has(t.id);
+    const w = approvalWords(t);
+    const st = waitAct.get(t.id) || {};
+    const chatBtn = hasChat(t, known) ? askButton(t, isOpen || picked) : null;
+    return el(
+      "div",
+      {
+        class: "mfx-todo-row is-approval" + (isOpen ? " is-open" : "") + (picked ? " is-picked" : ""),
+        role: "listitem",
+        tabindex: "0",
+        "aria-label": t.text,
+        "data-key": "row:" + t.id,
+        "data-id": t.id,
+        "data-sel": "todo:" + t.id,
+        "aria-current": picked ? "true" : null,
+        onClick: (e) => {
+          if (e.detail > 1) return;
+          if (e.target.closest("button, a, input, textarea, select, label, .mfx-todo-more")) return;
+          toggleExpand(t.id);
+        },
+      },
+      el(
+        "div",
+        { class: "mfx-todo-line" },
+        el("span", { class: "mfx-todo-mark is-approval", "aria-hidden": "true" }, icon("agent")),
+        el(
+          "div",
+          { class: "mfx-todo-main" },
+          el("span", { class: "mfx-todo-text" }, t.text ? renderInlineText(t.text) : "(no text)"),
+          el("p", { class: "mfx-todo-approval-seen", text: w.seen }),
+          el("p", { class: "mfx-todo-approval-ask", text: w.ask }),
+          el(
+            "div",
+            { class: "mfx-todo-wait-btns", "data-nosel": "" },
+            approvalActions(t).map((a) =>
+              el(
+                "button",
+                {
+                  class: "mfx-todo-btn" + (a.primary ? " is-primary" : a.quiet ? " is-quiet" : ""),
+                  type: "button",
+                  "data-key": a.key + ":" + t.id,
+                  disabled: !!st.sending,
+                  // Not needed is a tick (with the list's own Undo); the
+                  // others are the card's requests.
+                  onClick: () => (a.key === "notneeded" ? setDone(t.id, true) : a.key === "approve" ? void approveItem(t.id, false) : void waitCall(t.id, "decline", a.body, "keep it as yours")),
+                },
+                a.key === "approve" && st.sending ? "Starting…" : a.label
+              )
+            )
+          ),
+          st.error ? el("div", { class: "mfx-todo-wait-err", role: "alert", text: st.error }) : null
+        ),
+        chatBtn
+      ),
+      isOpen ? more(t, known) : null
+    );
+  }
+
+  /** Under an item's text: its one wait line, the reason and two answers
+   * when its wait or check went wrong, the suggestion offer, and the
+   * in-place panel (⋯ menu, "check this later" form, "Approve now?"). */
+  function waitBits(t, extra) {
+    if (t.done && !t.check) return null;
+    const parts = [];
+    const line = waitLine(t, new Date());
+    const trouble = inTrouble(t);
+    const st = waitAct.get(t.id) || {};
+    const ui = waitUi.get(t.id);
+    if (line) parts.push(el("div", { class: "mfx-todo-waitline" + (trouble ? " is-trouble" : "") }, el("span", { text: line })));
+    if (extra) parts.push(extra);
+    if (trouble) {
+      const cs = checkState.get(t.id) || {};
+      parts.push(
+        el(
+          "div",
+          { class: "mfx-todo-wait-btns" },
+          el("button", { class: "mfx-todo-btn", type: "button", "data-key": "recheck:" + t.id, disabled: !!(cs.sending || st.sending), onClick: () => void startCheck([t.id], "") }, cs.sending ? "Sending…" : "Have an agent check again"),
+          el("button", { class: "mfx-todo-btn", type: "button", "data-key": "mine:" + t.id, disabled: !!st.sending, onClick: () => void takeItBack(t.id) }, "I'll do it")
+        )
+      );
+    } else if (offersSuggest(t, suggestNo) && !(ui && ui.mode === "form")) {
+      parts.push(
+        el(
+          "div",
+          { class: "mfx-todo-offer" },
+          el("span", { class: "mfx-todo-offer-text", text: suggestLine(t) }),
+          el("button", { class: "mfx-todo-link-btn", type: "button", "data-key": "offer:" + t.id, disabled: !!st.sending, onClick: () => void acceptSuggest(t.id) }, st.sending ? "Setting it up…" : "Let an agent check it then"),
+          el("button", { class: "mfx-todo-link-btn is-quiet", type: "button", "data-key": "offerno:" + t.id, onClick: () => declineSuggest(t.id) }, "No")
+        )
+      );
+    }
+    if (st.error && !(ui && ui.mode === "form")) parts.push(el("div", { class: "mfx-todo-wait-err", role: "alert", text: st.error }));
+    return parts.length ? el("div", { class: "mfx-todo-waitbits", "data-nosel": "" }, parts) : null;
+  }
+
+  /** The in-place panel, full width under the row's line. */
+  function panelBlock(t) {
+    const panel = waitPanel(t);
+    return panel ? el("div", { class: "mfx-todo-panelwrap", "data-nosel": "" }, panel) : null;
+  }
+
+  /** The ⋯ on an open row: the wait actions, in place (never a window). */
+  function menuButton(t) {
+    if (t.done || String(t.id).startsWith("tmp-")) return null;
+    const on = (waitUi.get(t.id) || {}).mode === "menu";
+    return el(
+      "button",
+      {
+        class: "mfx-todo-icon-btn mfx-todo-menu-btn",
+        type: "button",
+        "aria-haspopup": "true",
+        "aria-expanded": on ? "true" : "false",
+        "aria-label": "More for: " + t.text,
+        title: "More",
+        "data-key": "menu:" + t.id,
+        onClick: (e) => {
+          e.stopPropagation();
+          if (on) waitUi.delete(t.id);
+          else waitUi.set(t.id, { mode: "menu" });
+          draw(true);
+          if (!on) focusKey((waitOf(t) || {}).state === "waiting" ? "mstop:" + t.id : "mlater:" + t.id);
+        },
+      },
+      icon("dots")
+    );
+  }
+
+  function closePanel(id) {
+    waitUi.delete(id);
+    draw(true);
+    focusKey("row:" + id);
+  }
+
+  function panelKey(id) {
+    return (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closePanel(id);
+      }
+    };
+  }
+
+  function waitPanel(t) {
+    const ui = waitUi.get(t.id);
+    if (!ui || t.done) return null;
+    const st = waitAct.get(t.id) || {};
+    const w = waitOf(t);
+    const waits = !!w && w.state === "waiting";
+    if (ui.mode === "menu") {
+      const items = [
+        el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mlater:" + t.id, onClick: () => openForm(t.id) }, waits ? "Change what it waits for…" : "Have an agent check this later…"),
+        waits ? el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mstop:" + t.id, disabled: !!st.sending, onClick: () => void stopWaiting(t.id) }, "Stop waiting") : null,
+        canApproveNow(t) ? el("button", { class: "mfx-todo-menu-item", type: "button", role: "menuitem", "data-key": "mapprove:" + t.id, onClick: () => (waitUi.set(t.id, { mode: "confirm" }), draw(true), focusKey("approvenow:" + t.id)) }, "Approve now…") : null,
+      ];
+      return el("div", { class: "mfx-todo-menu", role: "menu", "aria-label": "More for this to-do", onKeydown: panelKey(t.id) }, items);
+    }
+    if (ui.mode === "confirm") {
+      return el(
+        "div",
+        { class: "mfx-todo-confirm", role: "group", onKeydown: panelKey(t.id) },
+        el("span", { text: approveNowLine(t, new Date()) }),
+        el(
+          "div",
+          { class: "mfx-todo-wait-btns" },
+          el("button", { class: "mfx-todo-btn is-primary", type: "button", "data-key": "approvenow:" + t.id, disabled: !!st.sending, onClick: () => void approveItem(t.id, true) }, st.sending ? "Starting…" : "Approve now"),
+          el("button", { class: "mfx-todo-btn is-quiet", type: "button", "data-key": "approvecancel:" + t.id, onClick: () => closePanel(t.id) }, "Cancel")
+        )
+      );
+    }
+    return waitForm(t, ui);
+  }
+
+  function openForm(id) {
+    const t = find(id);
+    if (!t) return;
+    const f = formStart(t);
+    const w = waitOf(t);
+    if (w && w.state === "waiting") {
+      f.on = w.on;
+      f.pr = w.pr_url || f.pr;
+      f.at = w.at || "";
+      f.approve = !!approvalOf(t);
+    }
+    waitUi.set(id, { mode: "form", form: f });
+    draw(true);
+    focusKey(f.on === "time" ? "wfat:" + id : "wfpr:" + id);
+  }
+
+  /** "Have an agent check this later": when a PR merges, when it is live,
+   * or at a time — a PR link box or a date-time box, and whether the
+   * person approves its one action first. Its values live in waitUi, so a
+   * redraw keeps them. */
+  function waitForm(t, ui) {
+    const f = ui.form;
+    const set = (k, v) => {
+      f[k] = v;
+      f.error = "";
+    };
+    const choice = (on, label) =>
+      el(
+        "button",
+        {
+          class: "mfx-todo-wf-choice" + (f.on === on ? " is-on" : ""),
+          type: "button",
+          "aria-pressed": f.on === on ? "true" : "false",
+          "data-key": "wfon:" + on + ":" + t.id,
+          onClick: () => {
+            set("on", on);
+            draw(true);
+            focusKey((on === "time" ? "wfat:" : "wfpr:") + t.id);
+          },
+        },
+        label
+      );
+    const submit = (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        void submitForm(t.id);
+      }
+    };
+    const field =
+      f.on === "time"
+        ? el("input", { class: "mfx-todo-wf-input", type: "datetime-local", value: f.at || "", "aria-label": "When an agent checks it", "data-key": "wfat:" + t.id, onInput: (e) => set("at", e.target.value), onKeydown: submit })
+        : el("input", {
+            class: "mfx-todo-wf-input",
+            type: "url",
+            value: f.pr || "",
+            placeholder: "Pull request link, https://github.com/…/pull/123",
+            "aria-label": "The pull request's link",
+            spellcheck: false,
+            "data-key": "wfpr:" + t.id,
+            onInput: (e) => set("pr", e.target.value),
+            onKeydown: submit,
+          });
+    const approve = el("input", { type: "checkbox", checked: !!f.approve, "data-key": "wfappr:" + t.id, onChange: (e) => set("approve", e.target.checked) });
+    return el(
+      "div",
+      { class: "mfx-todo-waitform", role: "group", "aria-label": "Have an agent check this later", onKeydown: panelKey(t.id) },
+      el("div", { class: "mfx-todo-wf-head", text: "An agent checks this…" }),
+      el("div", { class: "mfx-todo-wf-choices", role: "group" }, choice("pr_merged", "when a PR merges"), choice("live", "when it is live"), choice("time", "at a time")),
+      field,
+      el("label", { class: "mfx-todo-wf-approve" }, approve, el("span", { text: "Ask me to approve first (it changes something outside the code)" })),
+      el(
+        "div",
+        { class: "mfx-todo-wait-btns" },
+        el("button", { class: "mfx-todo-btn is-primary", type: "button", "data-key": "wfgo:" + t.id, disabled: !!f.sending, onClick: () => void submitForm(t.id) }, f.sending ? "Saving…" : "Check it then"),
+        el("button", { class: "mfx-todo-btn is-quiet", type: "button", "data-key": "wfcancel:" + t.id, onClick: () => closePanel(t.id) }, "Cancel")
+      ),
+      f.error ? el("div", { class: "mfx-todo-wait-err", role: "alert", text: f.error }) : null
+    );
+  }
+
+  async function submitForm(id) {
+    const ui = waitUi.get(id);
+    const t = find(id);
+    if (!ui || !ui.form || !t || ui.form.sending) return;
+    const body = formBody(ui.form, t);
+    if (body.error) {
+      ui.form.error = body.error;
+      draw(true);
+      return;
+    }
+    ui.form.sending = true;
+    draw(true);
+    const r = await waitCall(id, "wait", body, "set the wait", true);
+    const now = waitUi.get(id);
+    if (r) {
+      waitUi.delete(id);
+      draw(true);
+      focusKey("row:" + id);
+    } else if (now && now.form) {
+      now.form.sending = false;
+      now.form.error = (waitAct.get(id) || {}).error || "Couldn't set the wait.";
+      waitAct.delete(id);
+      draw(true);
+    }
+  }
+
+  /** POST /api/todo/items/<id>/<path>: the item comes back in place; a
+   * failure is said under the item (or, `quiet`, left to the caller).
+   * Returns the answer, or null. */
+  async function waitCall(id, path, body, what, quiet) {
+    if ((waitAct.get(id) || {}).sending) return null;
+    waitAct.set(id, { sending: true });
+    mutSeq++;
+    inflight++;
+    draw(true);
+    let r = null;
+    try {
+      r = await call(api, "/api/todo/items/" + encodeURIComponent(id) + "/" + path, { json: body || {} });
+      if (r && r.todo && r.todo.id) todos = todos.map((x) => (x.id === id ? r.todo : x));
+      waitAct.delete(id);
+    } catch (err) {
+      api.log.error(what, err);
+      waitAct.set(id, { error: (quiet ? "" : "Couldn't " + what + ": ") + errText(err) });
+      r = null;
+    } finally {
+      inflight--;
+      if (inflight === 0) scheduleLoad(250);
+    }
+    if (!disposed) {
+      setTitle();
+      draw(true);
+    }
+    return r;
+  }
+
+  /** Approve (or, `early`, Approve now): sends the action as drawn and its
+   * token. A 409 (it changed since it was drawn) says so in place and
+   * re-reads the list, so the card shows the new action before another
+   * Approve; a start that failed or was busy leaves it unapproved, said on
+   * the card with Approve still there. The card always redraws from the
+   * item the server sent back, never from what was sent. */
+  async function approveItem(id, early) {
+    const t = find(id);
+    if (!t || (waitAct.get(id) || {}).sending) return;
+    const req = early ? waitRequest("approve_now", t) : approvalActions(t)[0];
+    waitAct.set(id, { sending: true });
+    mutSeq++;
+    inflight++;
+    draw(true);
+    let res;
+    let detail = "";
+    try {
+      const r = await api.request(req.path, { method: req.method, json: req.body });
+      res = approveResult(200, r);
+      detail = (r && typeof r.detail === "string" && r.detail) || "";
+    } catch (err) {
+      api.log.error("start the agent", err);
+      res = err && typeof err.status === "number" && err.status ? approveResult(err.status, err.body) : { todo: null, approved: false, stale: false, error: "Couldn't start the agent: " + errText(err) };
+    } finally {
+      inflight--;
+    }
+    if (disposed) return;
+    if (res.todo) todos = todos.map((x) => (x.id === id ? res.todo : x));
+    if (res.approved) {
+      waitAct.delete(id);
+      waitUi.delete(id);
+      checkState.set(id, { detail });
+    } else {
+      waitAct.set(id, { error: res.error });
+      if (res.stale) waitUi.delete(id);
+    }
+    setTitle();
+    draw(true);
+    if (res.stale) await load();
+    else if (inflight === 0) scheduleLoad(250);
+  }
+
+  async function stopWaiting(id) {
+    const r = await waitCall(id, "wait", waitRequest("stop", { id }).body, "stop waiting");
+    if (r) closePanel(id);
+  }
+
+  /** The suggestion, taken: the wait it names (an approval of the to-do's
+   * own words when it reaches outside the code); with no PR named, the
+   * form asks for one. */
+  async function acceptSuggest(id) {
+    const t = find(id);
+    if (!t) return;
+    const body = suggestBody(t);
+    if (!body) {
+      openForm(id);
+      return;
+    }
+    await waitCall(id, "wait", body, "set the wait");
+  }
+
+  function declineSuggest(id) {
+    suggestNo.add(id);
+    const ids = new Set(todos.map((x) => x.id));
+    suggestNo = new Set([...suggestNo].filter((x) => ids.has(x)));
+    writeLocal(SUGGEST_NO_KEY, [...suggestNo]);
+    draw(true);
+    focusKey("row:" + id);
+  }
+
+  /** "I'll do it" on an item whose wait or check went wrong: its wait (and
+   * any approval) dropped, so it is plainly the person's. */
+  async function takeItBack(id) {
+    const item = find(id);
+    if (!item) return;
+    await mutate(
+      "keep it as yours",
+      () => {
+        delete item.wait;
+        delete item.approval;
+      },
+      () => {
+        const r = waitRequest("take_back", { id });
+        return call(api, r.path, { method: r.method, json: r.body });
+      }
+    );
   }
 
   /** Embedded "Watching": every open follow-up, the ones that need you
@@ -1255,7 +1852,8 @@ export function renderList(api, host) {
           toggleExpand(t.id);
         },
       },
-      el("div", { class: "mfx-todo-line" }, grip, check, el("div", { class: "mfx-todo-main" }, text, el("span", { class: "mfx-todo-chips" }, chips(t, opts))), checkLineBtn, chatBtn, expandBtn),
+      el("div", { class: "mfx-todo-line" }, grip, check, el("div", { class: "mfx-todo-main" }, text, el("span", { class: "mfx-todo-chips" }, chips(t, opts)), waitBits(t)), checkLineBtn, chatBtn, menuButton(t), expandBtn),
+      panelBlock(t),
       isOpen ? more(t, opts.known) : null
     );
     return node;
@@ -1327,7 +1925,8 @@ export function renderList(api, host) {
 
   /** "Have an agent check" on an open row's line (one click). */
   function checkButton(t) {
-    if (!canCheck(t)) return null;
+    // An approval wanted: its card's Approve is the one way to start it.
+    if (!canCheck(t) || wantsApproval(t)) return null;
     const st = checkState.get(t.id) || {};
     return el(
       "button",
@@ -1376,7 +1975,7 @@ export function renderList(api, host) {
   /** The check part of an open row: the button and where it goes, or who is
    * on it. Inside `data-nosel`. */
   function checkArea(t, known) {
-    if (t.done) return null;
+    if (t.done || wantsApproval(t)) return null;
     const st = checkState.get(t.id) || {};
     if (checking(t)) {
       const c = checkOf(t);

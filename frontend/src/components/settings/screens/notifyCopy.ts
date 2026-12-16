@@ -32,7 +32,7 @@ export const MORE_SUBGROUPS: ReadonlyArray<{ key: string; title: string; ids: re
   {
     key: "routes",
     title: "Routes and to-dos",
-    ids: ["flight_needs_you", "flight_finished", "todo_due", "todo_answered", "todo_checked", "todo_review_ready", "followup_needs_you"],
+    ids: ["flight_needs_you", "flight_finished", "todo_due", "todo_answered", "todo_checked", "todo_approval_wanted", "todo_review_ready", "followup_needs_you"],
   },
   {
     key: "verify",

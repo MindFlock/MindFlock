@@ -5751,6 +5751,65 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   deploy carries a **suggest** (`{on, pr_url?, approval, why}`, computed by a
   small word heuristic, `addons/todo/suggest.py`); "Ask …", "Decide …",
   "Send <someone> …" and "Talk to …" never do.
+- **How Your list shows them** (the To-do extension, `extensions/todo/
+  waits.js` for the rules and the words, drawn by `view.js`; chosen by three
+  simulated persona studies, `~/MindFlock/ux-lab/orla-ab/WAITS-REPORT.md`):
+  - **For you** holds only what the person must act on. First, a card for
+    each to-do whose approval is wanted: its text, "It's live (PR #88 merged
+    14:02). This changes production, so it waits for you.", "If you approve,
+    an agent will <the action> once and report what it did. Nothing else.",
+    and **Approve** (`/approve {what, seen}`: the action the card showed and
+    the item's `approval.token`), **I'll do it myself** (`/decline`: it stays
+    yours) and **Not needed** (checks it off, with the usual Undo). A **409**
+    (the item changed since it was drawn) says "This changed since you
+    looked. Read it again before you approve." in place, re-reads the list
+    and redraws the card, so the new action is read before another Approve;
+    a start that failed or was busy leaves it unapproved ("Not approved yet:
+    the agent didn't start (…). Try Approve again.") with Approve still
+    there. The card is always drawn from the item the server sends back —
+    the server may add an approval itself to a waiting to-do that reads like
+    a production change — never from what was sent (`waits.js`
+    `approveBody` / `approveResult`; the phone list carries a copy). A to-do
+    whose wait or check went wrong is here too, with the reason under it —
+    "PR #88 was closed without merging.", "The check couldn't start: …",
+    "The check never reported." — and **Have an agent check again** and
+    **I'll do it** (drops its wait, so it is plainly yours).
+  - **Handled for you N**, under the list and always open, is smaller and
+    quieter: the to-dos waiting on an event (a clock mark and one line, "An
+    agent checks this when PR #3931 merges. Nothing for you to do." / "…when
+    it is live (about 5 min after PR #88 merges)…" / "…on Tue 3:00 pm…";
+    with an approval, "When PR #412 merges, you're asked to approve; then an
+    agent will …"), the ones whose check is running ("An agent is checking
+    this now."), and the ones an agent checked and closed in the last 7 days
+    (a tick, "Checked for you: <the report's first sentence>." and **See
+    what it found**, which opens the thread at the report). None of these is
+    counted: not in Your list's count, the For you count, the Your list tab
+    (the badge's `open` less its `waiting`) or the top bar's tooltip, which
+    says them apart ("… · 3 handled for you").
+  - **A temporary switch**: `localStorage.mf_todo_handled = "folded"` (the
+    study's runner-up) draws Handled as two folded lines instead, "▸ Waiting
+    on something 3 — An agent checks each of these when the time comes." and
+    "▸ Checked for you 1"; anything else (the default, `"open"`) draws it
+    open. The phone list reads the same key.
+  - **The suggestion.** An open to-do with a `suggest` gets one quiet line
+    under it: "This reads like something an agent could check when PR #3931
+    merges." (with an approval, "…could do when …, after you approve.") —
+    **Let an agent check it then** sets that wait (`/wait`; an approval of
+    the to-do's own words when the suggestion says so; with no PR named it
+    opens the form below), **No** is remembered in this browser
+    (`localStorage.mf_todo_suggest_no`) and the line never comes back for
+    that to-do.
+  - **The ⋯ on every open row** opens a small menu in place (never a
+    window: the desktop app has none): **Have an agent check this later…**
+    (**Change what it waits for…** on a waiting one) opens a form under the
+    row — *when a PR merges*, *when it is live* or *at a time*, a pull request
+    link or a date-time box, and *Ask me to approve first* — saved with
+    **Check it then**; **Stop waiting** (`/wait {cancel: true}`) on a waiting
+    one; **Approve now…** on a waiting one with an action to approve, which
+    asks once in place ("Approve now? An agent will … right away instead of
+    when PR #412 merges.") before `/approve {what, seen, now: true}`.
+  - The standalone To-do pane draws the same: approval cards lead its Needs
+    you, and Handled for you follows the list.
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the
@@ -11099,7 +11158,15 @@ session that needs you inside each fold and checks it is still on top.
     /api/todo`), needs-you and high priority first, each with a ✓ that ticks
     it off. The row shows the tick and **Undo** for 5 s; only then is it saved
     (`PATCH /api/todo/items/<id>`). A to-do that needs you has a yellow ring;
-    a high-priority one says *high* in strong text.
+    a high-priority one says *high* in strong text. To-dos that check
+    themselves read as on the desktop (the rules are a copy of the
+    extension's `waits.js`, pinned equal by `todoWaits.test.ts`): an
+    approval card first with **Approve** / **I'll do it myself** / **Not
+    needed**, the reason and **Have an agent check again** / **I'll do it**
+    under one whose wait or check went wrong, and a quieter **Handled for
+    you** group after the list (folded to two lines with the same
+    `mf_todo_handled` switch), never counted in the line at the top. The
+    wait suggestion is desktop-only.
   Drop either script line and its list goes; the line counts what is left.
 - **Needs you.** Every session that needs you, on every device, never folded
   behind **Show N more**. Each card has a question or permission, a route stop

@@ -5381,7 +5381,8 @@ before anything else, so it acts once, across restarts. Then: no
 "stopped", error}`, a thread line, `kind: needs_you`, no retry); an
 `approval` not given → no session starts, `kind: needs_you`, a thread line
 "Ready: <seen>. Approve to have an agent <what>.", and `todo.approval_wanted`
-(`data: {id, text, what, seen, detail}`). A PR closed without merging keeps
+(`data: {id, text, what, seen, detail}`; the `todo_approval_wanted` push, on
+by default, in generic words: "A to-do is ready for your approval"). A PR closed without merging keeps
 the wait `waiting` with `error: "closed without merging"` and makes the item
 needs-you, once. Ticking the item done or deleting it cancels its wait.
 Every tick also stops a check still `working` 180 minutes after it started
