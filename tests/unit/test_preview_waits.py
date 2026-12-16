@@ -75,5 +75,7 @@ def test_waits_registers_and_holds_the_mix():
     assert hint and hint["on"] == "pr_merged" and hint["pr_url"].endswith("/433")
     assert not hint["approval"]
     c = store.counts(items)
-    # asking + two asks + the closed PR + the check that couldn't start
-    assert c["waiting"] == 3 and c["needs_you"] == 5
+    # waiting: every item MindFlock handles (two PR waits, the live one and
+    # the running check); needs_you: asking + two asks + the closed PR + the
+    # check that couldn't start
+    assert c["waiting"] == 4 and c["needs_you"] == 5

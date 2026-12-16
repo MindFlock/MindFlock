@@ -646,7 +646,7 @@ NOTIFY_RULES: List[dict] = [
         # server; the card in Your list says exactly what Approve does.
         "id": "todo_approval_wanted",
         "label": "A to-do is ready for your approval",
-        "description": "Something a to-do waited for happened, and its one action waits for you to approve it in Your list.",
+        "description": "What a to-do waited for happened; its one action waits for your approval in Your list.",
         "event": "todo.approval_wanted",
         "old": None,
         "new": None,
