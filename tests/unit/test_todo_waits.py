@@ -777,13 +777,14 @@ def test_an_outward_todo_armed_without_an_approval_gets_one(
     )
     assert r.status_code == 200, r.text
     tid = r.json()["added"][0]["id"]
-    assert files.get(tid)["approval"] == {"what": text}
+    # The action without its "once …" clause, as the person will read it.
+    assert files.get(tid)["approval"] == {"what": "deploy the board to production"}
     # Dropping it through POST …/wait does not take it off either.
     r = client.post(
         "/api/todo/items/%s/wait" % tid,
         json={"on": "pr_merged", "pr_url": PR, "approval": ""},
     )
-    assert r.json()["todo"]["approval"]["what"] == text
+    assert r.json()["todo"]["approval"]["what"] == "deploy the board to production"
     prs.set(PR, "MERGED", merged_at=T0)
     out = tick(T0 + MIN)
     assert out["asked"] == [tid] and created == []
@@ -1018,7 +1019,8 @@ def test_a_claim_left_by_a_crash_is_an_orphan(files, created, prs):
     )
     assert tick(T0 + 4 * MIN)["stopped"] == []
     assert tick(T0 + 6 * MIN)["stopped"] == ["o"]
-    assert files.get("o")["check"]["error"] == store.ORPHAN_ERROR and created == []
+    assert files.get("o")["check"]["error"] == store.STALE_START_ERROR
+    assert created == []
 
 
 # Finding 6: only POST …/wait re-arms.
@@ -1137,28 +1139,26 @@ def test_a_stopped_check_on_a_waiting_wait_is_needs_you(files):
     "row,status", [({"code": "busy"}, 409), ({"code": "start_failed"}, 502)]
 )
 def test_a_busy_or_failed_start_leaves_it_approvable(
-    files, prs, client, monkeypatch, row, status
+    files, created, prs, client, monkeypatch, row, status
 ):
     _met_gated(files, prs)
     starts = []
 
-    async def fake(tid, extra, opener, rules):
+    async def fake(tid, extra, opener, rules, approved=""):
         starts.append(tid)
         return dict(row, id=tid, ok=False, error="nope")
 
+    real = waits.start_check
     monkeypatch.setattr(waits, "start_check", fake)
     monkeypatch.setattr(store, "check_failed", lambda tid, reason: None)
     r = approve(client, "g")
     assert r.status_code == status
     assert "approved_at" not in files.get("g")["approval"]
-
-    async def ok(tid, extra, opener, rules):
-        starts.append(tid)
-        return {"id": tid, "ok": True, "session": "s1", "how": "new"}
-
-    monkeypatch.setattr(waits, "start_check", ok)
-    assert approve(client, "g").status_code == 200
-    assert files.get("g")["approval"]["approved_at"] > 0 and starts == ["g", "g"]
+    monkeypatch.setattr(waits, "start_check", real)
+    r = approve(client, "g")
+    assert r.status_code == 200 and r.json()["approved"] is True
+    assert files.get("g")["approval"]["approved_at"] > 0
+    assert starts == ["g"] and len(created) == 1
 
 
 # Lookups per tick are capped, oldest read first; time waits never starve.
@@ -1177,3 +1177,238 @@ def test_lookups_per_tick_are_capped_oldest_first(files, created, prs, monkeypat
     assert len(prs.reads) == 15 and set(prs.reads) == set(urls)
     tick(epoch + 3 * MIN)  # all stale: the 10 read longest ago go first
     assert prs.reads[15:25] == prs.reads[:10]
+
+
+# --------------------------------------------------------------------------- #
+# Second review (each test failed before its fix)
+# --------------------------------------------------------------------------- #
+def _asked(files, **kw):
+    """A to-do whose action waits for the person's approval."""
+    files.write(
+        [
+            _item(
+                "g",
+                "Deploy build 9 to production after it merges",
+                wait=kw.pop("wait", _wait()),
+                approval=kw.pop("approval", {"what": "deploy build 9 to production"}),
+                **kw,
+            )
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "wait,approval",
+    [
+        (_wait(), {"what": "deploy build 9 to production"}),  # still waiting
+        (
+            _wait(state="met", met_at=T0, seen="PR #3931 merged"),
+            {"what": "deploy build 9 to production"},
+        ),  # asked
+        (
+            _wait(error="closed without merging", flagged_at=T0),
+            {"what": "deploy build 9 to production"},
+        ),  # in trouble
+        (
+            _wait(state="cancelled"),
+            {"what": "deploy build 9 to production", "declined_at": T0},
+        ),  # declined
+    ],
+)
+def test_a_manual_check_never_skips_an_unanswered_approval(
+    files, created, client, wait, approval
+):  # review 2, finding 1
+    _asked(files, wait=wait, approval=approval)
+    r = client.post("/api/todo/items/g/check", json={})
+    assert r.status_code == 409 and r.json()["code"] == "needs_approval"
+    r = client.post("/api/todo/check", json={"ids": ["g"]})
+    assert r.status_code == 200
+    (row,) = r.json()["results"]
+    assert row["ok"] is False and row["code"] == "needs_approval"
+    assert created == [] and "check" not in files.get("g")
+    # The store's claim refuses it, whoever calls.
+    refused = {}
+    assert store.claim_checks(["g"], [], refused=refused) == {}
+    assert refused == {"g": "needs_approval"}
+
+
+def test_approve_is_the_one_way_to_a_session(files, created, client):
+    _asked(files, wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"))
+    assert approve(client, "g").status_code == 200
+    assert len(created) == 1
+    assert "The person approved exactly" in created[0]["prompt"]
+
+
+def test_without_rules_an_unapproved_approval_gets_the_unasked_rules():
+    pending = _item("g", approval={"what": "deploy it"})
+    plain = _item("p")
+    approved = _item("a", approval={"what": "deploy it", "approved_at": T0})
+    assert check_mod._default_rules([plain]) == check_mod.GUARDRAILS
+    assert check_mod._default_rules([approved]) == check_mod.GUARDRAILS
+    assert check_mod._default_rules([plain, pending]) == check_mod.UNASKED_RULES
+
+
+def test_an_approval_changed_during_the_start_is_not_stamped(
+    files, prs, client, monkeypatch
+):  # review 2, finding 2
+    files.write(
+        [
+            _item(
+                "g",
+                "Tidy the staging bucket after it merges",
+                wait=_wait(state="met", met_at=T0, seen="PR #3931 merged"),
+                approval={"what": "remove tmp files from the staging bucket"},
+            )
+        ]
+    )
+    calls = []
+
+    async def slow(payload, **kw):
+        calls.append(payload)
+        # While the approved start is in flight: the to-do's words change…
+        await asyncio.to_thread(
+            store.patch_item, "g", store.clean_patch({"details": "and drop the db"})
+        )
+        # …and a new wait / action is refused outright.
+        with pytest.raises(store.WaitConflict):
+            store.set_wait(
+                "g",
+                store.clean_wait({"on": "pr_merged", "pr_url": PR}),
+                store.clean_approval({"what": "drop the production database"}),
+            )
+        return 202, {"title": payload["title"]}
+
+    monkeypatch.setattr(session_create, "create_result", slow)
+    r = approve(client, "g")
+    assert r.status_code == 200 and r.json()["approved"] is False
+    item = files.get("g")
+    assert "approved_at" not in item["approval"]
+    assert item["approval"]["what"] == "remove tmp files from the staging bucket"
+    assert item["thread"][-1]["text"].startswith("The approval didn't apply")
+    assert len(calls) == 1
+
+
+def test_a_new_wait_is_refused_while_a_check_runs(files, client):
+    files.write([_item("w", check={"session": "s1", "state": "working", "at": T0})])
+    r = client.post("/api/todo/items/w/wait", json={"on": "pr_merged", "pr_url": PR})
+    assert r.status_code == 409 and "wait" not in files.get("w")
+    # Cancelling one is still fine.
+    files.write(
+        [
+            _item(
+                "w", wait=_wait(), check={"session": "s1", "state": "working", "at": T0}
+            )
+        ]
+    )
+    r = client.post("/api/todo/items/w/wait", json={"cancel": True})
+    assert r.status_code == 200 and files.get("w")["wait"]["state"] == "cancelled"
+
+
+def test_a_route_that_raises_gives_the_claim_back(
+    files, created, monkeypatch
+):  # review 2, finding 3
+    files.write([_item("g", "Confirm the board loads")])
+
+    def boom(item):
+        raise RuntimeError("route blew up")
+
+    monkeypatch.setattr(check_mod, "route", boom)
+    with pytest.raises(RuntimeError):
+        asyncio.run(check_mod.check(["g"]))
+    assert "check" not in files.get("g") and created == []
+
+
+def test_a_stale_starting_claim_is_not_busy_and_not_handled(files, created, prs):
+    starting = {"session": "", "state": "starting", "at": T0, "claim": "c1"}
+    item = _item(
+        "g",
+        kind="needs_you",
+        wait=_wait(state="met", met_at=T0, seen="PR #1 merged 10:00"),
+        approval={"what": "deploy"},
+        check=starting,
+    )
+    assert store.handled(item, T0 + 60) is True
+    assert store.handled(item, T0 + 6 * MIN) is False
+    files.write([item])
+    # The watcher's sweep marks it once: stopped, the person's.
+    out = tick(T0 + 6 * MIN)
+    assert out["stopped"] == ["g"]
+    after = files.get("g")
+    assert after["check"]["state"] == "stopped" and after["kind"] == "needs_you"
+    assert store.counts([after])["needs_you"] == 1
+    assert tick(T0 + 9 * MIN)["stopped"] == [] and created == []
+
+
+def test_a_start_finishing_after_its_claim_was_marked_changes_nothing(files):
+    files.write([_item("g", "Confirm the board loads")])
+    claims = store.claim_checks(["g"], [], now=T0)
+    assert store.mark_orphans(T0 + 6 * MIN, waits.ORPHAN_AFTER_S)
+    store.start_check(["g"], "check-late", "new", "late", claims)
+    assert files.get("g")["check"]["state"] == "stopped"  # not overwritten
+    # A newer claim is not someone else's to stamp either.
+    fresh = store.claim_checks(["g"], [])
+    store.start_check(["g"], "check-old", "new", "old", claims)
+    assert files.get("g")["check"]["state"] == "starting"
+    store.start_check(["g"], "check-new", "new", "new", fresh)
+    assert files.get("g")["check"]["session"] == "check-new"
+
+
+def test_approve_now_that_fails_leaves_the_wait_untouched(
+    files, prs, client, monkeypatch
+):  # review 2, finding 4
+    _asked(files, wait=_wait("live"))
+
+    async def bad(payload, **kw):
+        return 500, {"error": "claude isn't installed"}
+
+    monkeypatch.setattr(session_create, "create_result", bad)
+    r = approve(client, "g", now=True)
+    assert r.status_code == 502
+    item = files.get("g")
+    assert item["wait"]["state"] == "waiting" and "approved_at" not in item["approval"]
+    # It succeeds later: then (and only then) the wait is met "approved early".
+    monkeypatch.setattr(
+        session_create,
+        "create_result",
+        lambda payload, **kw: _ok_create(payload),
+    )
+    r = approve(client, "g", now=True)
+    assert r.status_code == 200, r.text
+    item = files.get("g")
+    assert item["wait"]["state"] == "met" and item["wait"]["seen"] == "approved early"
+    assert item["approval"]["approved_at"] > 0
+
+
+async def _ok_create(payload):
+    return 202, {"title": payload["title"]}
+
+
+def test_time_waits_are_judged_before_the_pr_reads(
+    files, created, monkeypatch
+):  # review 2, finding 6
+    at = "2027-01-04T09:00"
+    epoch = store.due_epoch({"due": at})
+    files.write([_item("t", wait=_wait("time", at=at)), _item("p", wait=_wait())])
+    order = []
+
+    async def slow_read(url):
+        order.append(("read", files.get("t")["wait"]["state"]))
+        return {"state": "OPEN", "number": 1}
+
+    monkeypatch.setattr(waits, "fetch_pr", slow_read)
+    out = tick(epoch)
+    assert order == [("read", "met")] and out["met"] == ["t"]
+
+
+def test_the_clock_is_read_again_after_the_pr_reads(files, created, monkeypatch):
+    merged = T0
+    files.write([_item("l", wait=_wait("live", delay_min=5))])
+    times = iter([merged + 4 * MIN, merged + 6 * MIN])
+    monkeypatch.setattr(waits, "clock", lambda: next(times))
+
+    async def read(url):
+        return {"state": "MERGED", "merged_at": merged, "number": 3931}
+
+    monkeypatch.setattr(waits, "fetch_pr", read)
+    out = asyncio.run(waits.tick())
+    assert out["met"] == ["l"]  # judged at the second reading: live by then

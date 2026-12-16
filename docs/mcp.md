@@ -1856,7 +1856,7 @@ call; both together add the top-level one first.
 | `branch` | — | the branch the to-do is about |
 | `pr_url` | — | the pull request it is about |
 | `when` | — | the item waits, then an agent checks it: `merged` (the PR merged), `live` (merged + Verify's deploy delay) — both need `pr_url`, a GitHub pull request link (`https://github.com/<owner>/<repo>/pull/<number>`; anything else is a ToolError) — or `YYYY-MM-DDTHH:MM` local time. Sent as `wait: {on: "pr_merged"\|"live"\|"time", pr_url?, at?}` |
-| `approve` | — | with `when`: the one outward action the check takes, in plain words ("run ops rejudge on production"). When the event happens no session starts; the person sees "Ready: … Approve to have an agent …" and one click starts the check for exactly that action. Sent as `approval: {what}` |
+| `approve` | — | with `when`: the one outward action the check takes, in plain words ("run ops rejudge on production"). When the event happens no session starts; the person sees "Ready: … Approve to have an agent …" and one click starts the check for exactly that action. Sent as `approval: {what}`. Left out, the server adds one anyway (the to-do's action without its "after …" clause) unless the to-do only checks (confirm, check, verify, look at … or a question) |
 
 Something to verify or run after a merge, a deploy or a time is not the
 person's to chase: `add_todo(when=…, pr_url=…)` and MindFlock starts the

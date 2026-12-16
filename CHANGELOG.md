@@ -31,7 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   words are an outward action is always asked about, and a check nobody
   approved is told to verify and report only. A PR the server can't read
   for 30 minutes becomes yours with the reason; a link that is not a GitHub
-  PR is refused up front.
+  PR is refused up front. Every wait-armed to-do is asked about unless its
+  action only looks (confirm, check, verify, a question …), and "Have an
+  agent check" can't skip an approval you haven't given.
 - **`followup.closed_worked`**: a follow-up its own check closed as worked
   says so in the activity feed (no push).
   "after it ships to production".
