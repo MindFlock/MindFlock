@@ -566,7 +566,8 @@ def counts(items: List[dict]) -> Dict[str, int]:
     follow-up's mirror left out (its follow-up is the thing; see
     :func:`badge`). An item MindFlock is handling (:func:`handled`: waiting
     on an event, or its agent check running) is never ``needs_you``;
-    ``waiting`` counts those whose wait has not happened yet."""
+    ``waiting`` counts every such handled item, so ``open - waiting`` is
+    what is left for the person to look at."""
     open_items = [i for i in items if not i.get("done") and not is_followup_mirror(i)]
     return {
         "open": len(open_items),
@@ -574,7 +575,7 @@ def counts(items: List[dict]) -> Dict[str, int]:
             1 for i in open_items if i.get("kind") in KINDS and not handled(i)
         ),
         "high": sum(1 for i in open_items if i.get("priority") == "high"),
-        "waiting": sum(1 for i in open_items if waiting(i) and handled(i)),
+        "waiting": sum(1 for i in open_items if handled(i)),
     }
 
 
@@ -1224,7 +1225,7 @@ def badge() -> dict:
     if c["open"]:
         parts.append("%d open" % c["open"])
     if c["waiting"]:
-        parts.append("%d waiting" % c["waiting"])
+        parts.append("%d handled for you" % c["waiting"])
     if ready:
         parts.append("%d ready to check" % ready)
     return dict(out, title=" · ".join(parts))

@@ -507,10 +507,10 @@ def test_a_waiting_item_is_not_needs_you(files):
     ]
     files.write(items)
     c = store.counts(store.list_items())
-    assert c == {"open": 5, "needs_you": 3, "high": 0, "waiting": 1}
+    assert c == {"open": 5, "needs_you": 3, "high": 0, "waiting": 2}
     badge = store.badge()
-    assert badge["waiting"] == 1 and badge["needs_you"] == 3
-    assert "1 waiting" in badge["title"]
+    assert badge["waiting"] == 2 and badge["needs_you"] == 3
+    assert "2 handled for you" in badge["title"]
 
 
 # --------------------------------------------------------------------------- #
