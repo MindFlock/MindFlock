@@ -37,6 +37,24 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.23.0",
+    date: "2026-12-17",
+    big: false,
+    headline: "Share a saved route",
+    features: [
+      {
+        title: "Hand a route to someone else",
+        body:
+          "A saved route can be exported to a file and imported on another machine, from the stops catalog: Export to a file on a route's menu, Import beside Saved routes. Import also takes a link, so a team can keep its routes in a repository.",
+      },
+      {
+        title: "An import starts nothing",
+        body:
+          "An imported route is added beside your own and never replaces one. A schedule arrives paused, and the file leaves out what belongs to one machine, like a webhook's secret address and local folders.",
+      },
+    ],
+  },
+  {
     version: "0.22.0",
     date: "2026-12-16",
     big: true,
