@@ -130,7 +130,7 @@ def test_the_kernel_estimate_never_lowers_psutils_number(mac):
     "pressure, want, words",
     [
         (1, "ok", None),
-        (2, "low", "macOS reports elevated memory pressure"),
+        (2, "ok", None),  # warn with plenty available: routine on a Mac
         (4, "critical", "macOS reports critical memory pressure"),
     ],
 )
@@ -141,22 +141,58 @@ def test_the_kernels_pressure_level_is_the_level(mac, pressure, want, words):
     assert s["guest_level"] == want
     if words:
         assert s["why"] and s["why"][0].startswith(words)
-        assert "9.0 GB of 16.0 GB available" in s["why"][0]
         assert mp.describe(s).startswith("memory is %s: macOS reports" % want)
         assert mp.is_low()
     else:
-        assert s["why"] == []
+        assert s["why"] == [] and s["pending"] is None
+        assert not mp.is_low()
+
+
+def test_issue_560_warn_with_41_percent_free_reads_ok(mac):
+    """The report: 24 GB, the kernel at warn, 41% free by its own estimate,
+    swap 86% used. Activity Monitor calls that yellow: memory still
+    available, compression in use. No banner, nothing held."""
+    s = mac(
+        24 * GiB,
+        3 * GiB,
+        pressure=2,
+        level_pct=41,
+        swap_total=7 * GiB,
+        swap_free=1 * GiB,
+    )
+    assert s["level"] == "ok" and s["why"] == [] and s["pending"] is None
+    assert lg.budget(s, COST, reserve=2 * GiB)["penalty_mb"] == 0
+
+
+def test_warn_with_little_available_reads_low_and_holds_until_recovery(mac):
+    """Warn plus the kernel's own estimate under the guest's low floor
+    (max(8% of RAM, 1.5 GB) = 1.92 GB of 24): low, held until available
+    clears the recovery floor (10% = 2.4 GB)."""
+    s = mac(24 * GiB, 1 * GiB, pressure=2, level_pct=7)
+    assert s["level"] == "low"
+    assert s["why"][0].startswith(
+        "macOS reports memory pressure with only 1.7 GB of 24.0 GB"
+    )
+    s = mac(24 * GiB, 1 * GiB, pressure=2, level_pct=9)  # 2.16 GB: past entry
+    assert s["level"] == "low"
+    assert mac(24 * GiB, 1 * GiB, pressure=2, level_pct=11)["level"] == "ok"
+
+
+def test_warn_without_the_kernels_estimate_uses_the_low_mac_floor(mac):
+    """psutil's free + inactive alone is understated: the 512 MB floor."""
+    assert mac(16 * GiB, int(1.2 * GiB), pressure=2, level_pct=None)["level"] == "ok"
+    assert mac(16 * GiB, 400 * MiB, pressure=2, level_pct=None)["level"] == "low"
 
 
 def test_the_kernels_level_also_waits_for_the_sustain(mac, monkeypatch):
-    """One warn sample moves nothing: the sustain applies as on Linux."""
+    """One critical sample moves nothing: the sustain applies as on Linux."""
     monkeypatch.setattr(mp, "SUSTAIN_SECONDS", 30.0)
     clock = [1000.0]
     monkeypatch.setattr(mp, "_clock", lambda: clock[0])
-    s = mac(16 * GiB, 9 * GiB, pressure=2)
-    assert s["level"] == "ok" and s["pending"] == "low"
+    s = mac(16 * GiB, 9 * GiB, pressure=4)
+    assert s["level"] == "ok" and s["pending"] == "critical"
     clock[0] += 31.0
-    assert mp.snapshot(fresh=True)["level"] == "low"
+    assert mp.snapshot(fresh=True)["level"] == "critical"
 
 
 @pytest.mark.parametrize("unreadable", [None, "raise", 3])

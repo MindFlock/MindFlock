@@ -74158,8 +74158,8 @@ function TopBar() {
 }
 //#endregion
 //#region src/lib/memorySlow.ts
-var SLOW_SESSIONS_LINE = "Sessions may be slow to show what you type and their new output until memory recovers.";
-var FREE_MEMORY_HINT = "Putting idle agents to sleep or closing sessions frees memory fastest.";
+var SLOW_SESSIONS_LINE = "Sessions may lag, and agents that start on their own wait until it recovers.";
+var FREE_MEMORY_HINT = "Sleeping idle agents or closing sessions frees memory fastest.";
 function memoryIsShort(level) {
 	return level === "low" || level === "critical";
 }
@@ -74320,7 +74320,7 @@ function gb(n) {
 function memoryDetail(m) {
 	const bits = [gb(m.available) + " free of " + gb(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
 	const swapTotal = m.swap_total || 0;
-	if (swapTotal > 0) {
+	if (swapTotal > 0 && m.available_source == null) {
 		const used = 1 - (m.swap_free || 0) / swapTotal;
 		if (used >= .25) bits.push("swap " + Math.round(used * 100) + "% used");
 	}
@@ -74342,7 +74342,7 @@ function windowsDetail(m) {
 	const h = m.host || {};
 	const bits = ["Windows: " + gb(h.available) + " free of " + gb(h.total) + " (" + Math.round(h.available_pct || 0) + "%)"];
 	if ((h.guest_reusable || 0) >= .1 * GB) bits.push("WSL can reuse " + gb(h.guest_reusable) + " it already holds");
-	if (m.total) bits.push(gb(m.available) + " of WSL's " + gb(m.total) + " is unused inside WSL, but Windows can't take it back while WSL holds it");
+	if (m.total) bits.push("WSL holds " + gb(m.available) + " it isn't using");
 	return bits.join(" · ");
 }
 function jobName(j) {
@@ -74393,30 +74393,21 @@ function MemoryNotice() {
 				className: "mn-detail mn-why",
 				children: reason
 			}),
-			windows && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mn-detail",
-				children: [
-					"Closing Windows apps frees memory now. Restarting WSL (",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "wsl --shutdown" }),
-					", then reopen) makes it hand back what it isn't using and applies any ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ".wslconfig" }),
-					" change."
-				]
-			}),
 			heavy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "mn-detail mn-slots",
 				children: heavy
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mn-detail mn-slow",
-				children: SLOW_SESSIONS_LINE
-			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mn-detail mn-what",
+				className: "mn-detail mn-slow",
 				children: [
-					"Agents that start by themselves (a worker an agent spawns, a queued prompt, a restart) wait until it recovers, one at a time; a start of yours asks first. ",
-					FREE_MEMORY_HINT,
-					critical ? " The system may start killing agents soon." : ""
+					SLOW_SESSIONS_LINE,
+					" ",
+					windows ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						"Close Windows apps, or run ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "wsl --shutdown" }),
+						" and reopen to make WSL give memory back."
+					] }) : FREE_MEMORY_HINT,
+					critical ? " Agents may be killed soon." : ""
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {

@@ -604,10 +604,11 @@ def _penalties(snap: dict) -> Tuple[int, int]:
         0.0, float(snap.get("swap_total") or 0) - float(snap.get("swap_free") or 0)
     )
     swap_pen = min(swap_used, SWAP_PENALTY_SHARE * total)
-    if snap.get("kernel_pressure") == 1:
-        # macOS with its kernel at normal pressure: it parks idle compressed
-        # memory in swap routinely, and there is no swap-in rate to tell a
-        # Mac paging hard from one that is not; its kernel already says so.
+    if snap.get("kernel_pressure") in (1, 2):
+        # macOS with its kernel at normal or warn pressure: it parks idle
+        # compressed memory in swap routinely, and there is no swap-in rate
+        # to tell a Mac paging hard from one that is not; its kernel says so
+        # (warn is routine on a busy Mac: memory_pressure's module docstring).
         swap_pen = 0.0
     swap_in = snap.get("swap_in_mb_s")
     if swap_in is not None:
