@@ -8013,6 +8013,52 @@ a.conn-docs {
     display: none;
   }
 }
+
+/* --- Sharing: Import / Export all beside the Saved routes label -----------
+   Quiet links at the label's far end; Import opens a row under it. */
+.sky-catalog-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sky-catalog-label-row .sky-catalog-label {
+  flex: 1;
+}
+
+.sky-catalog-share {
+  display: inline-flex;
+  gap: 10px;
+  font-size: var(--fs-sm);
+}
+
+.sky-catalog-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.sky-catalog-import-link {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.sky-catalog-import-lines {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--fl-ink-muted, var(--muted));
+}
+
+.sky-catalog-import-lines .error {
+  color: var(--danger);
+}
 /* The shelf at the Sky's foot (StopShelf.tsx): one row, Stops — Blocks (the
    Session chip, the default kinds), Multi-step (the saved stops), then All
    blocks… (the catalog) — folding to a thin handle. The chips' rules are

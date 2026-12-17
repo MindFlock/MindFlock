@@ -115044,6 +115044,10 @@ function cardMenu(plan, shelved, opts = {}) {
 			key: "shelf",
 			label: (shelved ? "★" : "☆") + " On the shelf"
 		},
+		{
+			key: "export",
+			label: "Export to a file"
+		},
 		plan.builtin ? {
 			key: "reset",
 			label: "Reset to default"
@@ -115054,6 +115058,55 @@ function cardMenu(plan, shelved, opts = {}) {
 		}
 	];
 }
+//#endregion
+//#region src/lib/routeFiles.ts
+var ROUTE_FILE_SUFFIX = ".mindflock-route.json";
+function routeFileName(doc) {
+	const routes = doc.routes || [];
+	if (routes.length !== 1) return "mindflock-routes" + ROUTE_FILE_SUFFIX;
+	return ((routes[0].name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "route") + ROUTE_FILE_SUFFIX;
+}
+function importLines(res) {
+	return [...res.plans.map((p) => ({ text: ["Added “" + p.name + "”.", ...p.notes || []].join(" ") })), ...res.errors.map((e) => ({
+		text: "Skipped “" + e.name + "”: " + e.error,
+		error: true
+	}))];
+}
+var isRouteLink = (text) => /^https:\/\/\S+$/i.test(text.trim());
+async function fetchRouteFile(ids) {
+	return api("/api/flights/plans/export?ids=" + ids.map(encodeURIComponent).join(","));
+}
+async function downloadRoutes(ids) {
+	const doc = await fetchRouteFile(ids);
+	const name = routeFileName(doc);
+	const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" }));
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = name;
+	document.body.appendChild(a);
+	a.click();
+	a.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 1e3);
+	return name;
+}
+async function importBody(body) {
+	const d = await api("/api/flights/plans/import", { json: body });
+	refreshFlights();
+	return {
+		plans: d?.plans || [],
+		errors: d?.errors || []
+	};
+}
+async function importRouteFile(file) {
+	let doc;
+	try {
+		doc = JSON.parse(await file.text());
+	} catch {
+		throw new Error("“" + file.name + "” is not a MindFlock route file");
+	}
+	return importBody({ file: doc });
+}
+var importRouteLink = (url) => importBody({ url: url.trim() });
 //#endregion
 //#region src/lib/folderPicker.ts
 var current = null;
@@ -118676,6 +118729,119 @@ async function resetSavedRoute(plan) {
 		onClick: () => void savePlan(before).then(() => toast("“" + plan.name + "” is back as you had it"), (e) => toast("Undo failed: " + errMsg(e), { error: true }))
 	} });
 }
+async function exportSavedRoutes(ids) {
+	try {
+		toast("Saved " + await downloadRoutes(ids) + " — send it to whoever should have it");
+	} catch (e) {
+		toast("Export failed: " + errMsg(e), { error: true });
+	}
+}
+function RouteShare({ canExport, compact = false }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [link, setLink] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [lines, setLines] = (0, import_react.useState)([]);
+	const fileRef = (0, import_react.useRef)(null);
+	const run = async (go) => {
+		setBusy(true);
+		setLines([]);
+		try {
+			setLines(importLines(await go()));
+			setLink("");
+		} catch (e) {
+			setLines([{
+				text: errMsg(e),
+				error: true
+			}]);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "sky-catalog-label-row",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			className: "sky-catalog-label",
+			children: "Saved routes"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "sky-catalog-share",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				"aria-expanded": open,
+				title: "Add the routes of a route file somebody sent you",
+				onClick: () => setOpen((o) => !o),
+				children: "Import"
+			}), canExport && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				title: "Every saved route of your own, in one file to hand to someone else",
+				onClick: () => void exportSavedRoutes([]),
+				children: "Export all"
+			})]
+		})]
+	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "sky-catalog-import" + (compact ? " compact" : ""),
+		onKeyDown: (e) => e.key === "Escape" || e.stopPropagation(),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				ref: fileRef,
+				type: "file",
+				hidden: true,
+				accept: ROUTE_FILE_SUFFIX + ",.json,application/json",
+				onChange: (e) => {
+					const f = e.target.files?.[0];
+					e.target.value = "";
+					if (f) run(() => importRouteFile(f));
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "test-btn",
+				disabled: busy,
+				onClick: () => fileRef.current?.click(),
+				children: "Choose a file…"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				className: "fl-input sky-catalog-import-link",
+				type: "url",
+				placeholder: "or paste a link to one (https://…)",
+				"aria-label": "A link to a route file",
+				autoComplete: "off",
+				spellCheck: false,
+				value: link,
+				disabled: busy,
+				onChange: (e) => setLink(e.target.value),
+				onKeyDown: (e) => {
+					if (e.key !== "Enter") return;
+					e.preventDefault();
+					if (isRouteLink(link)) run(() => importRouteLink(link));
+					else setLines([{
+						text: "A route link starts with https://",
+						error: true
+					}]);
+				}
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "test-btn",
+				disabled: busy || !link.trim(),
+				onClick: () => isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{
+					text: "A route link starts with https://",
+					error: true
+				}]),
+				children: busy ? "Importing…" : "Import"
+			}),
+			lines.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "sky-catalog-import-lines",
+				role: "status",
+				children: lines.map((l, j) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: l.error ? "error" : "",
+					children: l.text
+				}, j))
+			})
+		]
+	})] });
+}
 var inner = (t) => !!t.closest?.("button, input, summary, .vf-menu, .set-confirm");
 function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfToggle, compact = false, idPrefix = "sky-catalog", listClass = "", head, lead, autoFocus = false, onDrag, escRef, onEditPlan }) {
 	const [query, setQuery] = (0, import_react.useState)("");
@@ -118836,6 +119002,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 									else if (it.key === "edit") onEditPlan?.(plan);
 									else if (it.key === "takeoff") setTakeoff(plan);
 									else if (it.key === "shelf") onShelfToggle?.(c.drop);
+									else if (it.key === "export") exportSavedRoutes([plan.id]);
 									else if (it.key === "reset") reset(plan);
 									else setDeleting(plan.id);
 								}
@@ -118925,14 +119092,14 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 						children: [leadEl, groups[0].items.map((c) => card(c, ++i))]
 					})] })
 				}),
-				cards.multi.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				(cards.multi.length > 0 || !query.trim() && rows.length + leads > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "sky-catalog-section",
 					"data-section": "multi",
 					role: "group",
 					"aria-label": "Saved routes",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-						className: "sky-catalog-label",
-						children: "Saved routes"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteShare, {
+						canExport: plans.some((p) => !p.builtin),
+						compact
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "sky-catalog-grid",
 						children: cards.multi.map((c) => card(c, ++i))
@@ -119127,6 +119294,10 @@ function savedMenuItems(plan, opts = {}) {
 			key: "unshelve",
 			label: "Take off the shelf"
 		},
+		{
+			key: "export",
+			label: "Export to a file"
+		},
 		plan.builtin ? {
 			key: "reset",
 			label: "Reset to default"
@@ -119296,6 +119467,7 @@ function useSavedActions(changeShelf, opts = {}) {
 		else if (key === "edit") opts.onEdit?.(plan);
 		else if (key === "unshelve") changeShelf((p) => toggleShelf(p, { planId: plan.id }));
 		else if (key === "takeoff") setTakeoff(plan);
+		else if (key === "export") await exportSavedRoutes([plan.id]);
 		else if (key === "delete") setDeleting(plan);
 		else if (key === "reset") await resetSavedRoute(plan);
 	};

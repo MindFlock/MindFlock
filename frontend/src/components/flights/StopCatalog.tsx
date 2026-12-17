@@ -12,8 +12,10 @@
  * (`clickOrDouble`), as do its **Add** and Enter on the card the arrows
  * picked → `onAdd({kind} | {planId})` (the host places it on the board). ★ /
  * ☆ puts it on the bottom shelf or takes it off. A saved stop's ⋯: Rename (a
- * field on the card), Takes off…, On the shelf, Reset to default (a
- * built-in) or Delete (yours, confirmed on the card). */
+ * field on the card), Takes off…, On the shelf, Export to a file, Reset to
+ * default (a built-in) or Delete (yours, confirmed on the card). The Saved
+ * routes label carries **Import** (a route file, or a link to one) and
+ * **Export all** (every route of your own in one file): `RouteShare`. */
 
 import { useEffect, useRef, useState, type DragEvent, type JSX, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
@@ -22,6 +24,7 @@ import { checkRename, planDots } from "../../lib/groundedLines";
 import { clickOrDouble, type ClickOrDouble } from "../../lib/clickOrDouble";
 import { cardMenu, catalogCards, familyLabel, gridMove, savedDragData, stopDragData, type CatalogCard, type CatalogDrop } from "../../lib/stopCatalog";
 import { errMsg } from "../../lib/format";
+import { downloadRoutes, importLines, importRouteFile, importRouteLink, isRouteLink, ROUTE_FILE_SUFFIX, type ImportResult } from "../../lib/routeFiles";
 import { toast } from "../../lib/toast";
 import { InlineConfirm } from "../InlineConfirm";
 import { Modal } from "../Modal";
@@ -175,6 +178,106 @@ export async function resetSavedRoute(plan: FlightPlan): Promise<void> {
         ),
     },
   });
+}
+
+/** Export saved routes to a file (a card's ⋯, a shelf chip's menu, Export
+ * all): the browser downloads it; the toast names the file. */
+export async function exportSavedRoutes(ids: readonly string[]): Promise<void> {
+  try {
+    toast("Saved " + (await downloadRoutes(ids)) + " — send it to whoever should have it");
+  } catch (e) {
+    toast("Export failed: " + errMsg(e), { error: true });
+  }
+}
+
+/** The Saved routes label, with **Import** and **Export all** on it. Import opens a
+ * row under the label: pick a route file, or paste an https link to one
+ * (Enter). What it added stays listed there, with what changed on the way in
+ * (a schedule arrives paused) and any route it had to skip. */
+export function RouteShare({ canExport, compact = false }: { canExport: boolean; compact?: boolean }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [lines, setLines] = useState<Array<{ text: string; error?: boolean }>>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const run = async (go: () => Promise<ImportResult>) => {
+    setBusy(true);
+    setLines([]);
+    try {
+      setLines(importLines(await go()));
+      setLink("");
+    } catch (e) {
+      setLines([{ text: errMsg(e), error: true }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="sky-catalog-label-row">
+        <h3 className="sky-catalog-label">Saved routes</h3>
+        <span className="sky-catalog-share">
+        <button type="button" className="linklike" aria-expanded={open} title="Add the routes of a route file somebody sent you" onClick={() => setOpen((o) => !o)}>
+          Import
+        </button>
+        {canExport && (
+          <button type="button" className="linklike" title="Every saved route of your own, in one file to hand to someone else" onClick={() => void exportSavedRoutes([])}>
+            Export all
+          </button>
+        )}
+        </span>
+      </div>
+      {open && (
+        <div className={"sky-catalog-import" + (compact ? " compact" : "")} onKeyDown={(e) => e.key === "Escape" || e.stopPropagation()}>
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            accept={ROUTE_FILE_SUFFIX + ",.json,application/json"}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void run(() => importRouteFile(f));
+            }}
+          />
+          <button type="button" className="test-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+            Choose a file…
+          </button>
+          <input
+            className="fl-input sky-catalog-import-link"
+            type="url"
+            placeholder="or paste a link to one (https://…)"
+            aria-label="A link to a route file"
+            autoComplete="off"
+            spellCheck={false}
+            value={link}
+            disabled={busy}
+            onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              if (isRouteLink(link)) void run(() => importRouteLink(link));
+              else setLines([{ text: "A route link starts with https://", error: true }]);
+            }}
+          />
+          <button type="button" className="test-btn" disabled={busy || !link.trim()} onClick={() => (isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{ text: "A route link starts with https://", error: true }]))}>
+            {busy ? "Importing…" : "Import"}
+          </button>
+          {lines.length > 0 && (
+            <ul className="sky-catalog-import-lines" role="status">
+              {lines.map((l, j) => (
+                <li key={j} className={l.error ? "error" : ""}>
+                  {l.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** A click on a card's own controls (★, ⋯, the rename field, Add, the
@@ -374,6 +477,7 @@ export function StopCatalogBody({
                     else if (it.key === "edit") onEditPlan?.(plan);
                     else if (it.key === "takeoff") setTakeoff(plan);
                     else if (it.key === "shelf") onShelfToggle?.(c.drop);
+                    else if (it.key === "export") void exportSavedRoutes([plan.id]);
                     else if (it.key === "reset") void reset(plan);
                     else setDeleting(plan.id);
                   },
@@ -467,9 +571,9 @@ export function StopCatalogBody({
             )}
           </section>
         )}
-        {cards.multi.length > 0 && (
+        {(cards.multi.length > 0 || (!query.trim() && rows.length + leads > 0)) && (
           <section className="sky-catalog-section" data-section="multi" role="group" aria-label="Saved routes">
-            <h3 className="sky-catalog-label">Saved routes</h3>
+            <RouteShare canExport={plans.some((p) => !p.builtin)} compact={compact} />
             <div className="sky-catalog-grid">{cards.multi.map((c) => card(c, ++i))}</div>
           </section>
         )}

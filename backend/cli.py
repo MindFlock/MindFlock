@@ -32,6 +32,8 @@ Installed via ``[project.scripts]``::
     mindflock flights --all       # …and every finished one
     mindflock flight plans        # the saved routes (scheduled ones say when next)
     mindflock flight start ROUTE [--repo PATH] [--title SESSION]  # run one (id or name)
+    mindflock flight export [ROUTE…] [-o FILE]  # saved routes into a file to hand to someone
+    mindflock flight import FILE|URL  # add the routes of a route file (or a link to one)
     mindflock flight done ROUTE   # tick off the stop it waits on you at (skip / cancel too)
     mindflock flight retry ROUTE  # run a halted stop again (resume = carry on, pause, jump ROUTE STOP)
     mindflock flight again ROUTE [--at STOP]  # run an ended route again, from where it stopped
@@ -702,6 +704,32 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     fl_plans.add_argument(
         "--json", action="store_true", dest="as_json", help="raw JSON for scripting"
+    )
+    fl_export = fl_sub.add_parser(
+        "export",
+        parents=[server_opts_nested],
+        help="write saved routes to a file somebody else can import",
+    )
+    fl_export.add_argument(
+        "plans",
+        nargs="*",
+        metavar="ROUTE",
+        help="saved route id or name (default: every route of your own)",
+    )
+    fl_export.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        metavar="FILE",
+        help="where to write it (default: a .mindflock-route.json here; - for stdout)",
+    )
+    fl_import = fl_sub.add_parser(
+        "import",
+        parents=[server_opts_nested],
+        help="add the routes of a route file (or an https link to one)",
+    )
+    fl_import.add_argument(
+        "source", metavar="FILE|URL", help="a route file, an https link, or - for stdin"
     )
     fl_start = fl_sub.add_parser(
         "start",
@@ -2965,6 +2993,69 @@ def _flight_api(call):
         raise client.ClientError(detail or err.message) from None
 
 
+def _flight_export(base: str, args: argparse.Namespace) -> int:
+    """``mindflock flight export [ROUTE…] [-o FILE]``: GET
+    /api/flights/plans/export into a file."""
+    from urllib.parse import quote
+
+    from backend.web.core import flight_share
+
+    ids: List[str] = []
+    if args.plans:
+        plans = (client.get(base, "/api/flights/plans") or {}).get("plans") or []
+        plans = [p for p in plans if isinstance(p, dict)]
+        ids = [str(_resolve_plan(plans, n)["id"]) for n in args.plans]
+    doc = _flight_api(
+        lambda: client.get(
+            base, "/api/flights/plans/export?ids=" + quote(",".join(ids), safe=",")
+        )
+    )
+    text = json.dumps(doc, indent=2) + "\n"
+    if args.output == "-":
+        sys.stdout.write(text)
+        return 0
+    path = args.output or flight_share.file_name(doc)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    names = [str(r.get("name") or "") for r in doc.get("routes") or []]
+    print("wrote %s: %s" % (path, ", ".join(names)))
+    print("someone else adds it with `mindflock flight import %s`" % path)
+    return 0
+
+
+def _flight_import(base: str, args: argparse.Namespace) -> int:
+    """``mindflock flight import FILE|URL``: read the route file here (a link
+    is fetched by this command, not by the server) and POST it to
+    /api/flights/plans/import."""
+    from backend.web.core import flight_share, flights as _flights
+
+    src = args.source
+    try:
+        if src == "-":
+            doc = json.load(sys.stdin)
+        elif src.lower().startswith(("http://", "https://")):
+            doc = flight_share.fetch_file(src)
+        else:
+            with open(src, encoding="utf-8") as fh:
+                doc = json.load(fh)
+    except _flights.PlanError as err:
+        raise client.ClientError(err.message) from None
+    except OSError as err:
+        raise client.ClientError("can't read %s (%s)" % (src, err.strerror)) from None
+    except ValueError:
+        raise client.ClientError("%s is not a MindFlock route file" % src) from None
+    out = _flight_api(
+        lambda: client.post(base, "/api/flights/plans/import", {"file": doc})
+    )
+    for plan in out.get("plans") or []:
+        print("added %s  %s" % (plan.get("id"), plan.get("name")))
+        for note in plan.get("notes") or []:
+            print("  " + note)
+    for bad in out.get("errors") or []:
+        print("skipped %s: %s" % (bad.get("name"), bad.get("error")))
+    return 0
+
+
 def _cmd_flight(args: argparse.Namespace) -> int:
     """``mindflock flight …`` — thin client over ``/api/flights``."""
     base = client.discover(args.host, args.port)
@@ -3013,6 +3104,10 @@ def _cmd_flight(args: argparse.Namespace) -> int:
         )
         print("* built-in (editable; reset it from the saved routes shelf)")
         return 0
+    if cmd == "export":
+        return _flight_export(base, args)
+    if cmd == "import":
+        return _flight_import(base, args)
     if cmd == "start":
         plans = (client.get(base, "/api/flights/plans") or {}).get("plans") or []
         plan = _resolve_plan([p for p in plans if isinstance(p, dict)], args.plan)

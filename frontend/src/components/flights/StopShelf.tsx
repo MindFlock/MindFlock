@@ -49,7 +49,7 @@ import { useFlightKinds, useFlightPlans } from "../../state/queries";
 import { InlineConfirm } from "../InlineConfirm";
 import { StopIcon } from "./Bird";
 import { kindName } from "./StopParts";
-import { PlanNameField, StopCatalog, resetSavedRoute } from "./StopCatalog";
+import { PlanNameField, StopCatalog, exportSavedRoutes, resetSavedRoute } from "./StopCatalog";
 import { TakeoffDialog } from "./TakeoffDialog";
 import "./StopMenu.css";
 import "./StopShelf.css";
@@ -158,7 +158,7 @@ export function SessionChip({ onSession }: { onSession?(): void }) {
   );
 }
 
-type MenuKey = "rename" | "edit" | "takeoff" | "reset" | "delete" | "unshelve";
+type MenuKey = "rename" | "edit" | "takeoff" | "export" | "reset" | "delete" | "unshelve";
 
 /** A saved stop's menu: what it offers, by whether it is a built-in, and
  * "Edit its stops" when the host can put an editable copy on the Sky. */
@@ -168,6 +168,7 @@ export function savedMenuItems(plan: Pick<FlightPlan, "builtin">, opts: { edit?:
     ...(opts.edit ? [{ key: "edit" as const, label: "Edit its stops" }] : []),
     { key: "takeoff", label: "What starts it…" },
     { key: "unshelve", label: "Take off the shelf" },
+    { key: "export", label: "Export to a file" },
     plan.builtin ? { key: "reset", label: "Reset to default" } : { key: "delete", label: "Delete", danger: true },
   ];
 }
@@ -364,6 +365,7 @@ export function useSavedActions(changeShelf: (next: (p: ShelfPick) => ShelfPick)
     else if (key === "edit") opts.onEdit?.(plan);
     else if (key === "unshelve") changeShelf((p) => toggleShelf(p, { planId: plan.id }));
     else if (key === "takeoff") setTakeoff(plan);
+    else if (key === "export") await exportSavedRoutes([plan.id]);
     else if (key === "delete") setDeleting(plan);
     else if (key === "reset") await resetSavedRoute(plan);
   };

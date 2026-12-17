@@ -126,9 +126,9 @@ describe("the saved stops on the shelf", () => {
 
 describe("a saved stop's menu", () => {
   it("Rename and What starts it… on every one; Reset on a built-in, Delete on yours", () => {
-    expect(savedMenuItems(TICKET).map((i) => i.label)).toEqual(["Rename", "What starts it…", "Take off the shelf", "Reset to default"]);
-    expect(savedMenuItems(MINE).map((i) => i.label)).toEqual(["Rename", "What starts it…", "Take off the shelf", "Delete"]);
-    expect(savedMenuItems(MINE)[3].danger).toBe(true);
+    expect(savedMenuItems(TICKET).map((i) => i.label)).toEqual(["Rename", "What starts it…", "Take off the shelf", "Export to a file", "Reset to default"]);
+    expect(savedMenuItems(MINE).map((i) => i.label)).toEqual(["Rename", "What starts it…", "Take off the shelf", "Export to a file", "Delete"]);
+    expect(savedMenuItems(MINE)[4].danger).toBe(true);
   });
 
   it("is right-click (or the context-menu key); acts through the plan routes; Delete confirms inline, never a native dialog", () => {
