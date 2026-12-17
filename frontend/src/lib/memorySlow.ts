@@ -6,11 +6,10 @@
  * that as the app being broken; these lines name the cause and the fix. */
 
 /** The memory notice's line about responsiveness. */
-export const SLOW_SESSIONS_LINE =
-  "Sessions may be slow to show what you type and their new output until memory recovers.";
+export const SLOW_SESSIONS_LINE = "Sessions may lag, and agents that start on their own wait until it recovers.";
 
 /** What frees memory fastest (both cards say it the same way). */
-export const FREE_MEMORY_HINT = "Putting idle agents to sleep or closing sessions frees memory fastest.";
+export const FREE_MEMORY_HINT = "Sleeping idle agents or closing sessions frees memory fastest.";
 
 /** Whether a memory level (GET /api/system/memory's `level`) reads short. */
 export function memoryIsShort(level: string | undefined | null): boolean {

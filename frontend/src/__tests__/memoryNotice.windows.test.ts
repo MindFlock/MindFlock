@@ -20,7 +20,7 @@ describe("the memory notice names Windows when Windows is the one short", () => 
   });
   it("shows Windows' numbers and what WSL is holding", () => {
     expect(windowsDetail(live)).toBe(
-      "Windows: 0.5 GB free of 31.4 GB (2%) · 5.1 GB of WSL's 19.5 GB is unused inside WSL, but Windows can't take it back while WSL holds it",
+      "Windows: 0.5 GB free of 31.4 GB (2%) · WSL holds 5.1 GB it isn't using",
     );
   });
   it("names what WSL can reuse when the server counts it", () => {

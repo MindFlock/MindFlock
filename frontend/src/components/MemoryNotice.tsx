@@ -29,11 +29,14 @@ function gb(n?: number): string {
 }
 
 /** "2.1 GB free of 23.5 GB (9%) · swap 86% used · stalled 17% of the last
- * minute" — only the parts that say something. Exported for tests. */
+ * minute" — only the parts that say something. Swap in use is left out on
+ * macOS (the snapshot has `available_source` only there): it sizes its swap
+ * files to what it has swapped, so "swap 86% used" is routine, not a sign.
+ * Exported for tests. */
 export function memoryDetail(m: MemoryReading): string {
   const bits = [gb(m.available) + " free of " + gb(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
   const swapTotal = m.swap_total || 0;
-  if (swapTotal > 0) {
+  if (swapTotal > 0 && m.available_source == null) {
     const used = 1 - (m.swap_free || 0) / swapTotal;
     if (used >= 0.25) bits.push("swap " + Math.round(used * 100) + "% used");
   }
@@ -64,8 +67,7 @@ export function windowsIsShort(m: MemoryReading): boolean {
 }
 
 /** "Windows: 0.5 GB free of 31.4 GB (2%) · WSL can reuse 0.3 GB it already
- * holds · 5.1 GB of WSL's 19.5 GB is unused inside WSL, but Windows can't take
- * it back while WSL holds it" — exported for tests. The reuse part is what
+ * holds · WSL holds 5.1 GB it isn't using" — exported for tests. The reuse part is what
  * the server counts as Windows headroom (memory_pressure.host_headroom): WSL's
  * page cache is already Windows' memory spent, so a new agent reusing it costs
  * Windows nothing; it is named so the reader sees why the level is what it is. */
@@ -73,7 +75,7 @@ export function windowsDetail(m: MemoryReading): string {
   const h = m.host || {};
   const bits = ["Windows: " + gb(h.available) + " free of " + gb(h.total) + " (" + Math.round(h.available_pct || 0) + "%)"];
   if ((h.guest_reusable || 0) >= 0.1 * GB) bits.push("WSL can reuse " + gb(h.guest_reusable) + " it already holds");
-  if (m.total) bits.push(gb(m.available) + " of WSL's " + gb(m.total) + " is unused inside WSL, but Windows can't take it back while WSL holds it");
+  if (m.total) bits.push("WSL holds " + gb(m.available) + " it isn't using");
   return bits.join(" · ");
 }
 
@@ -129,18 +131,16 @@ export function MemoryNotice() {
       </div>
       <div className="mn-detail">{windows ? windowsDetail(data) : memoryDetail(data)}</div>
       {reason && <div className="mn-detail mn-why">{reason}</div>}
-      {windows && (
-        <div className="mn-detail">
-          Closing Windows apps frees memory now. Restarting WSL (<code>wsl --shutdown</code>, then reopen) makes it hand back what it
-          isn&apos;t using and applies any <code>.wslconfig</code> change.
-        </div>
-      )}
       {heavy && <div className="mn-detail mn-slots">{heavy}</div>}
-      <div className="mn-detail mn-slow">{SLOW_SESSIONS_LINE}</div>
-      <div className="mn-detail mn-what">
-        Agents that start by themselves (a worker an agent spawns, a queued prompt, a restart) wait
-        until it recovers, one at a time; a start of yours asks first. {FREE_MEMORY_HINT}
-        {critical ? " The system may start killing agents soon." : ""}
+      <div className="mn-detail mn-slow">
+        {SLOW_SESSIONS_LINE} {windows ? (
+          <>
+            Close Windows apps, or run <code>wsl --shutdown</code> and reopen to make WSL give memory back.
+          </>
+        ) : (
+          FREE_MEMORY_HINT
+        )}
+        {critical ? " Agents may be killed soon." : ""}
       </div>
       <div className="mn-foot">
         <button

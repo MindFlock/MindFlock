@@ -8,6 +8,21 @@ import { sweepToast } from "../components/sidebar/OfflineBar";
 const GB = 1024 ** 3;
 
 describe("memoryDetail", () => {
+  it("leaves swap out on macOS, where swap files grow to what is swapped (#560)", () => {
+    expect(
+      memoryDetail({
+        level: "critical",
+        available: 9.8 * GB,
+        total: 24 * GB,
+        available_pct: 41,
+        swap_total: 7 * GB,
+        swap_free: 1 * GB,
+        kernel_pressure: 4,
+        available_source: "kernel",
+      })
+    ).toBe("9.8 GB free of 24.0 GB (41%)");
+  });
+
   it("names free memory, swap in use and the stall share", () => {
     expect(
       memoryDetail({

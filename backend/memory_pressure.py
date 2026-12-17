@@ -103,15 +103,22 @@ signals:
 **macOS.** No ``/proc``, no PSI, no vmstat: the numbers (total, available,
 swap) come from psutil and the LEVEL from the kernel's own pressure signal,
 ``kern.memorystatus_vm_pressure_level`` (read with ``sysctlbyname`` through
-ctypes — no shell; 1 normal → ok, 2 warn → low, 4 critical → critical), the
-same signal the system's memory-pressure notifications rest on.
+ctypes — no shell), the signal behind Activity Monitor's pressure graph:
+1 normal (green) → ok, 4 critical (red: RAM is spent and macOS is paging
+to disk) → critical. 2 warn (yellow) is NOT distress on its own: Apple's
+Activity Monitor guide calls yellow "RAM resources are still available but
+are being tapped by memory-management processes, such as compression", and
+a busy Mac sits there for hours — in December 2026 (issue #560) a 24 GB Mac
+read warn with 41% free and the low-memory banner never went away. Warn reads ``low`` only
+when available memory is also under the guest's low floor
+(:func:`thresholds`; the kernel's estimate below makes that fair).
 ``available`` is the larger of psutil's and the kernel's own estimate
-(``kern.memorystatus_level``, a share of RAM). The available floor is NOT used
-while that signal reads: macOS keeps free memory low on purpose (file cache,
-compressed memory), and psutil's ``available`` there is only free +
-inactive pages, so a healthy, busy Mac can show 1 GB "available" of 16 GB
-with the kernel at normal. Only where the sysctl cannot be read does the
-level fall back to a floor, and a deliberately low one
+(``kern.memorystatus_level``, a share of RAM). Swap IN USE says nothing on
+a Mac: macOS sizes its swap files to what it has swapped, so "swap 86%
+used" is routine. psutil's ``available`` alone is only free + inactive
+pages, so a healthy, busy Mac can show 1 GB "available" of 16 GB with the
+kernel at normal. Only where the sysctl cannot be read does the level fall
+back to a floor, and a deliberately low one
 (:data:`MAC_FALLBACK_LOW_BYTES` / :data:`MAC_FALLBACK_CRITICAL_BYTES`):
 a false ``low`` holds automatic starts and steers placement away.
 
@@ -223,7 +230,8 @@ _RANK = {"ok": 0, "low": 1, "critical": 2}
 
 # macOS (see the module docstring).
 #: ``kern.memorystatus_vm_pressure_level`` → level (the kernel's
-#: NOTE_MEMORYSTATUS_PRESSURE_{NORMAL,WARN,CRITICAL}).
+#: NOTE_MEMORYSTATUS_PRESSURE_{NORMAL,WARN,CRITICAL}). Warn is ``low`` only
+#: with little memory available too (:func:`_classify_mac_kernel`).
 MAC_PRESSURE_LEVELS = {1: "ok", 2: "low", 4: "critical"}
 _MAC_PRESSURE_SYSCTL = b"kern.memorystatus_vm_pressure_level"
 #: The share of RAM (percent) the kernel counts as available.
@@ -647,7 +655,7 @@ def classify_guest(prev: str, r: dict) -> Tuple[str, List[str]]:
     if r.get("mac"):
         kp = r.get("kernel_pressure")
         if kp in MAC_PRESSURE_LEVELS:
-            return _classify_mac_kernel(int(kp), r)
+            return _classify_mac_kernel(int(kp), r, prev)
         th = mac_fallback_thresholds()
     else:
         th = thresholds()
@@ -701,20 +709,28 @@ def mac_fallback_thresholds() -> Dict[str, tuple]:
     }
 
 
-def _classify_mac_kernel(kp: int, r: dict) -> Tuple[str, List[str]]:
+def _classify_mac_kernel(kp: int, r: dict, prev: str = "ok") -> Tuple[str, List[str]]:
     """The level macOS's own pressure signal names (it has its own
-    hysteresis; :func:`_sustain` still applies), with the numbers beside
-    the reason."""
+    hysteresis; :func:`_sustain` still applies), naming the numbers only
+    where they are the reason (the notice shows them anyway). Warn alone
+    is ``ok`` (see the module docstring): it reads ``low`` only while available memory is under the guest's low floor
+    (held until it clears the recovery floor), the fallback floor when
+    ``available`` is psutil's understated free + inactive."""
     lvl = MAC_PRESSURE_LEVELS[kp]
+    if lvl == "critical":
+        return "critical", ["macOS reports critical memory pressure"]
     if lvl == "ok":
         return "ok", []
-    return lvl, [
-        "macOS reports %s memory pressure (%s of %s available)"
-        % (
-            "critical" if lvl == "critical" else "elevated",
-            _gb(r.get("available")),
-            _gb(r.get("total")),
-        )
+    kernel_est = r.get("available_source") == "kernel"
+    th = thresholds() if kernel_est else mac_fallback_thresholds()
+    total = float(r.get("total") or 0)
+    avail = float(r.get("available") or 0)
+    line = th["recover_low"] if prev in ("low", "critical") else th["low"]
+    if avail > max(float(line[0]) * total, float(line[1])):
+        return "ok", []
+    return "low", [
+        "macOS reports memory pressure with only %s of %s available"
+        % (_gb(r.get("available")), _gb(r.get("total")))
     ]
 
 
@@ -973,6 +989,7 @@ def _measure(mem: dict, now: float) -> dict:
             "oom": kills,
             "mac": mac,
             "kernel_pressure": mem.get("kernel_pressure"),
+            "available_source": mem.get("available_source"),
         },
     )
     guest, gpending = _sustain("guest", raw, mono)

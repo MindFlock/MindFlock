@@ -2838,6 +2838,10 @@ export interface MemoryReading {
   swap_total?: number;
   swap_free?: number;
   psi?: { some_avg10?: number; some_avg60?: number; full_avg10?: number; full_avg60?: number } | null;
+  /** macOS only: the kernel's pressure level (1 normal, 2 warn, 4 critical;
+   * null when unreadable) and where `available` came from. Absent elsewhere. */
+  kernel_pressure?: 1 | 2 | 4 | null;
+  available_source?: "kernel" | "psutil";
   at?: number;
   /** One-line reason, the level plus `why` joined ("memory is critical:
    * processes stalled on memory 34% of the last minute"); "" when ok. An

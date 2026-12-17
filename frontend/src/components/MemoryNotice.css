@@ -44,7 +44,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-#memory-notice .mn-what {
+#memory-notice .mn-slow {
   color: var(--muted);
 }
 
