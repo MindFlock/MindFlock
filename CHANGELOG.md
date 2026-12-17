@@ -23,6 +23,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /api/flights/plans/export`, `POST /api/flights/plans/import`
   (docs/flights.md "Sharing a route").
 
+## [0.22.1] - 2026-12-17
+
+### Fixed
+
+- **A Mac no longer reads "Memory is running low" with plenty free** (#560).
+  macOS's "warn" memory pressure (Activity Monitor's yellow) is routine on a
+  busy Mac, and it was treated as low memory: a 24 GB Mac with 41% free
+  showed the banner over and over and held agents that start on their own.
+  Warn now counts as low only when available memory is also under the low
+  floor; critical (red) still reads critical. The launch gate no longer
+  charges a Mac at warn for swap in use, and the notice leaves out "swap N%
+  used" on macOS, where swap files grow to fit what is swapped.
+
+### Changed
+
+- **The memory notice is shorter** on every platform: one line for what is
+  happening and what helps, a shorter WSL line, and no reason line that
+  repeats the numbers above it.
+
 ## [0.22.0] - 2026-12-16
 
 ### Added
@@ -9891,7 +9910,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.22.1
 [0.22.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.22.0
 [0.21.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.21.1
 [0.21.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.21.0
