@@ -992,6 +992,15 @@ feature's internal word, *flight*.)
   under an older name) — the saved routes: id, name (`*` = built-in), trigger,
   number of stops, and for a scheduled saved route its schedule in words and
   next run (or *paused*).
+* `flight export [ROUTE…] [-o FILE]` — write saved routes (ids or names;
+  none = every route of your own) into a route file somebody else can import.
+  Default file: `<route name>.mindflock-route.json` in the current folder;
+  `-o -` prints it. The file leaves out what belongs to this machine (see
+  [flights.md](flights.md#sharing-a-route)).
+* `flight import FILE|URL` — add the routes of a route file (`-` reads stdin;
+  an `https` link is fetched by the command). Each becomes a new saved route;
+  it prints what was added, what changed on the way in (a schedule arrives
+  paused) and anything skipped.
 * `flight start ROUTE [--repo PATH] [--title SESSION]` — run a saved route.
   `ROUTE` is a saved route's id or name (any case; a unique prefix of either is
   enough, an ambiguous one lists the matches). `--title` runs it on an open

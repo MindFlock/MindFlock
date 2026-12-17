@@ -173,7 +173,7 @@ describe("#24 the keyboard opens a tile's menu", () => {
 describe("#25 Edit its stops in the catalog's ⋯", () => {
   const plan = { id: "p_1", builtin: false };
   it("offered when the host can edit, right after Rename", () => {
-    expect(cardMenu(plan, false, { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "☆ On the shelf", "Delete"]);
+    expect(cardMenu(plan, false, { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "☆ On the shelf", "Export to a file", "Delete"]);
     expect(cardMenu(plan, false).map((i) => i.key)).not.toContain("edit");
   });
 

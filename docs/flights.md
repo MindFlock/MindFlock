@@ -525,6 +525,42 @@ Skip" — because it would pass steps nobody checked. A Verify stop whose
 *failure* was handed to you (`on_fail: you`) takes Done: that answers the
 failure, not the check.
 
+### Sharing a route
+
+A saved route can be handed to someone else as a file. Everybody has the same
+stops, so a route made on one machine runs on another.
+
+* **Export.** In the stops catalog (the shelf's **All stops…**), a saved
+  route's ⋯ has **Export to a file**, as does a shelf chip's menu; **Export
+  all** beside the Saved routes label writes every route of your own into one
+  file. The browser downloads `<route name>.mindflock-route.json`.
+* **Import.** **Import** beside the same label takes a route file, or an
+  `https` link to one. Each route in it becomes a new saved route of yours; a
+  name you already have gets "(imported)" after it. Your own routes are never
+  replaced.
+
+The file is plain JSON, so a team can keep its routes wherever it keeps the
+rest of what it shares: in a repository, a gist, or a page on a website. A
+link to a file on GitHub (the page you copy from the browser) works as is.
+
+What a file leaves out, because it belongs to one machine: the route's id, a
+webhook's secret address, the repository a "main was pushed / is red" trigger
+watches, a folder that is a local path (a clone URL stays), and a schedule's
+check-first command.
+
+Importing a route never starts anything. A schedule arrives **paused**; a
+route that watched a repository's default branch arrives as one you start
+yourself, until you pick the repository under **What starts it…**. The
+import says so for each route it changed. The stops themselves arrive exactly
+as written, including any command a Command or Test stop runs, so read a
+route from someone you don't know before you run it. A route that uses a stop
+this version does not have is skipped, with the reason, and the rest are
+added.
+
+From a terminal: `mindflock flight export "Ticket to PR" -o pr.json`, then
+`mindflock flight import pr.json` (or a link) on the other machine. The
+code is `backend/web/core/flight_share.py`.
+
 ### The CLI
 
 ```
@@ -535,6 +571,8 @@ mindflock flight again ROUTE [--at STOP] [--title SESSION]   # an ended route, f
 mindflock flight done ROUTE [--note …]    # the Wait for me stop that needs you; also skip / cancel (Stop the route)
 mindflock flight retry ROUTE              # run the halted stop again; also resume (Carry on) / pause
 mindflock flight jump ROUTE STOP          # Jump here: STOP is a stop's id, number or title
+mindflock flight export [ROUTE…] [-o FILE]  # saved routes into a file to hand to someone
+mindflock flight import FILE|URL          # add the routes of a route file (or an https link to one)
 ```
 
 For `start`, `ROUTE` is a saved route's id or name (a unique prefix is
@@ -714,6 +752,8 @@ No model installed → 409 `no_model`.
 | `POST /api/flights/plans` | Plan (no `id` = create; `id` = replace) | `{"plan": Plan}`; 400 with `{"error", "detail", "field"}` on a bad step (strict: see [Flow polish](#flow-polish-2026-11-10-as-built)) |
 | `DELETE /api/flights/plans/{id}` | | 204; a built-in is reset to its default instead of removed |
 | `POST /api/flights/plans/{id}/reset` | | `{"plan": Plan}` (built-ins only) |
+| `GET /api/flights/plans/export` | `?ids=a,b` (none: every route of your own) | A route file, as a download: `{"mindflock_routes": 1, "exported_by", "routes": [{name, description, trigger: {kind, schedule, quiet_minutes}, session: {repo_path, program, model, in_place}, steps}]}` ([Sharing a route](#sharing-a-route)); 404 unknown id; 400 `nothing_to_export` |
+| `POST /api/flights/plans/import` | `{"file": <route file>}` or `{"url": "https://…"}` | `{"plans": [Plan + "notes": [sentence]], "errors": [{name, error, field}]}`; 400 `{"error", "detail", "field"}` when it is not a route file or none of its routes could be saved; 403 `person_only` for `url` from anything but the person at a browser |
 | `POST /api/flights/describe` | `{text, want}` | `{"steps": [Step]}` |
 | `GET /api/flights` | `?all=1` to include finished (default: unfinished + last 20 finished) | `{"flights": [Flight]}` |
 | `GET /api/flights/{id}` | | `{"flight": Flight}` |

@@ -23,6 +23,7 @@ from backend.web.core import flight_describe as _describe
 from backend.web.core import flight_driver as _driver
 from backend.web.core import flight_intake_default as _intake_default
 from backend.web.core import flight_kinds as _kinds
+from backend.web.core import flight_share as _share
 from backend.web.core import flight_triggers as _triggers
 from backend.web.core import flight_when as _when
 from backend.web.core import flights as _flights
@@ -158,6 +159,71 @@ def _guard_plan_precheck(payload: dict, scope) -> dict:
     except ValueError:
         return payload  # a malformed precheck: save_plan's own 400
     return dict(payload, trigger=dict(trig, schedule=new))
+
+
+@router.get("/api/flights/plans/export")
+def flights_plans_export(ids: str = "") -> Response:
+    """A route file (``core.flight_share``) to hand to someone else: the saved
+    routes named in ``ids`` (comma-separated), or every one of your own.
+    Served as a download; 404 for an unknown id, 400 with nothing to export."""
+    try:
+        doc = _share.export_file([i for i in ids.split(",") if i.strip()] or None)
+    except _flights.FlightError as err:
+        return _err(err)
+    return JSONResponse(
+        doc,
+        headers={
+            "Content-Disposition": 'attachment; filename="%s"' % _share.file_name(doc)
+        },
+    )
+
+
+@router.post("/api/flights/plans/import")
+def flights_plans_import(
+    request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
+    """Save the routes of a route file as new saved routes → ``{"plans":
+    [Plan + "notes"], "errors": [{"name", "error", "field"}]}``. The body is
+    ``{"file": <the file's JSON>}`` or ``{"url": "https://…"}`` (the server
+    reads the link; only for the person at a browser, 403 ``person_only``
+    otherwise). 400 ``{"error", "detail", "field"}`` when it is not a route
+    file, or when none of its routes could be saved."""
+    payload = payload or {}
+    try:
+        if payload.get("url"):
+            if _checks.precheck_caller(request.scope):
+                return JSONResponse(
+                    {
+                        "error": "person_only",
+                        "detail": "only the person at the browser can import "
+                        "from a link; fetch the file and send it as `file`",
+                        "field": "url",
+                    },
+                    status_code=403,
+                )
+            doc = _share.fetch_file(str(payload["url"]))
+        else:
+            doc = payload.get("file", payload)
+        out = _share.import_file(doc)
+    except _flights.PlanError as err:
+        return JSONResponse(
+            {"error": err.code, "detail": err.message, "field": err.field},
+            status_code=400,
+        )
+    except _flights.FlightError as err:
+        return _err(err)
+    if not out["plans"]:
+        first = out["errors"][0]
+        return JSONResponse(
+            {
+                "error": "bad_step",
+                "detail": "“%s”: %s" % (first["name"], first["error"]),
+                "field": first["field"],
+                "errors": out["errors"],
+            },
+            status_code=400,
+        )
+    return JSONResponse(out)
 
 
 @router.delete("/api/flights/plans/{plan_id}")

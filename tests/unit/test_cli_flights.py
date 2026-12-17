@@ -314,3 +314,48 @@ class TestStepOps:
         srv.gets["/api/flights?all=1"] = {"flights": [_flight(state="done", cursor=3)]}
         assert cli.main(["flight", "done", "f_1a2b3c"]) == 1
         assert "no stop left" in capsys.readouterr().err
+
+
+def test_flight_export_writes_a_route_file(monkeypatch, tmp_path, capsys):
+    seen = []
+    doc = {"mindflock_routes": 1, "routes": [{"name": "Nightly tidy", "steps": []}]}
+
+    def get(base, path, *a, **k):
+        seen.append(path)
+        return doc if "export" in path else _PLANS
+
+    monkeypatch.setattr(client, "discover", lambda *a, **k: "http://x")
+    monkeypatch.setattr(client, "get", get)
+    out = tmp_path / "r.json"
+    assert cli.main(["flight", "export", "nightly tidy", "-o", str(out)]) == 0
+    assert seen[-1] == "/api/flights/plans/export?ids=p_7f3a2c"
+    assert json.loads(out.read_text()) == doc
+    assert "Nightly tidy" in capsys.readouterr().out
+
+
+def test_flight_import_posts_the_file_and_says_what_changed(
+    monkeypatch, tmp_path, capsys
+):
+    sent = []
+
+    def post(base, path, payload=None, *a, **k):
+        sent.append((path, payload))
+        return {
+            "plans": [
+                {"id": "p_1", "name": "Nightly", "notes": ["Its schedule is paused."]}
+            ],
+            "errors": [{"name": "Old", "error": "unknown kind"}],
+        }
+
+    monkeypatch.setattr(client, "discover", lambda *a, **k: "http://x")
+    monkeypatch.setattr(client, "post", post)
+    src = tmp_path / "r.json"
+    src.write_text('{"routes": [{"name": "Nightly"}]}')
+    assert cli.main(["flight", "import", str(src)]) == 0
+    assert sent == [
+        ("/api/flights/plans/import", {"file": {"routes": [{"name": "Nightly"}]}})
+    ]
+    text = capsys.readouterr().out
+    assert "added p_1  Nightly" in text and "paused" in text and "skipped Old" in text
+    src.write_text("not json")
+    assert cli.main(["flight", "import", str(src)]) != 0

@@ -221,7 +221,7 @@ describe("5. saving and naming a route", () => {
     expect(G.readRouteEdits("[1]")).toEqual({});
     expect(G.editedPlanOf("f_1", { f_1: "p_mine" }, plans)?.name).toBe("Mine");
     expect(G.editedPlanOf("f_1", { f_1: "p_gone" }, plans)).toBeNull();
-    expect(savedMenuItems(plans[0], { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "Take off the shelf", "Delete"]);
+    expect(savedMenuItems(plans[0], { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "Take off the shelf", "Export to a file", "Delete"]);
     const sky = code("components/flights/SkyView.tsx");
     expect(sky).toContain("onEditPlan={(plan) => void editPlan(plan)}");
     expect(sky).toContain("markRouteEdit(f.id, plan.id);");

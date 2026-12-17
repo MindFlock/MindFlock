@@ -187,14 +187,14 @@ describe("the arrows over the grids (gridMove)", () => {
 
 describe("a saved-stop card's ⋯ (cardMenu)", () => {
   it("Rename, What starts it…, On the shelf (★ / ☆), then Reset to default (built-in) or Delete (yours)", () => {
-    expect(cardMenu(TICKET, false).map((i) => i.label)).toEqual(["Rename", "What starts it…", "☆ On the shelf", "Reset to default"]);
-    expect(cardMenu(MINE, true).map((i) => i.label)).toEqual(["Rename", "What starts it…", "★ On the shelf", "Delete"]);
-    expect(cardMenu(MINE, true)[3].danger).toBe(true);
+    expect(cardMenu(TICKET, false).map((i) => i.label)).toEqual(["Rename", "What starts it…", "☆ On the shelf", "Export to a file", "Reset to default"]);
+    expect(cardMenu(MINE, true).map((i) => i.label)).toEqual(["Rename", "What starts it…", "★ On the shelf", "Export to a file", "Delete"]);
+    expect(cardMenu(MINE, true)[4].danger).toBe(true);
   });
   it("a built-in may be renamed (the server keeps it a built-in); a depth cut is virtual, so it can't", () => {
     expect(renamable(TICKET)).toBe(true);
     expect(renamable({ id: "builtin:ticket@push" })).toBe(false);
-    expect(cardMenu({ id: "builtin:ticket@push", builtin: true }, false).map((i) => i.key)).toEqual(["takeoff", "shelf", "reset"]);
+    expect(cardMenu({ id: "builtin:ticket@push", builtin: true }, false).map((i) => i.key)).toEqual(["takeoff", "shelf", "export", "reset"]);
   });
 });
 
@@ -247,7 +247,10 @@ describe("StopCatalog", () => {
     // The ⋯: the house OverflowMenu (built-in: Reset; yours: Delete).
     expect(multi).toContain('<summary aria-label="“Ticket to merge” — rename, delete, shelf"');
     const ticket = multi.slice(0, multi.indexOf('data-plan="p_mine"'));
-    expect(ticket).toContain('<button type="button" class="vf-menu-item">Rename</button><button type="button" class="vf-menu-item">What starts it…</button><button type="button" class="vf-menu-item">Reset to default</button>');
+    expect(ticket).toContain('<button type="button" class="vf-menu-item">Rename</button><button type="button" class="vf-menu-item">What starts it…</button><button type="button" class="vf-menu-item">Export to a file</button><button type="button" class="vf-menu-item">Reset to default</button>');
+    // Sharing sits beside the label: Import always, Export all with a route of your own.
+    expect(multi).toContain('<span class="sky-catalog-share"><button type="button" class="linklike" aria-expanded="false"');
+    expect(multi).toContain(">Export all</button>");
     expect(multi.slice(multi.indexOf('data-plan="p_mine"'))).toContain('<button type="button" class="vf-menu-item vf-menu-danger">Delete</button>');
   });
 

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Share a saved route as a file.** A saved route's ⋯ (and its shelf chip's
+  menu) has **Export to a file**; **Export all** beside the Saved routes
+  label writes every route of your own into one `.mindflock-route.json`.
+  **Import** beside the same label takes a route file, or an `https` link to
+  one (a file in a repository, a gist, a web page), and adds each route as a
+  new saved route. Nothing of yours is replaced: a name you already have gets
+  "(imported)". The file leaves out what belongs to one machine (a webhook's
+  secret address, local folders, the repository a main-branch trigger
+  watches, a schedule's check-first command), and an import never starts
+  anything: a schedule arrives paused. From a terminal: `mindflock flight
+  export [ROUTE…] [-o FILE]` and `mindflock flight import FILE|URL`. API:
+  `GET /api/flights/plans/export`, `POST /api/flights/plans/import`
+  (docs/flights.md "Sharing a route").
+
 ## [0.22.1] - 2026-12-17
 
 ### Fixed
