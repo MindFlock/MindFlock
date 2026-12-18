@@ -616,7 +616,8 @@ CLI reads at every start: absolute paths, `/…` or a Windows drive path
 (`C:\…`, `\\server\share\…`). A path that is neither is skipped with a
 warning in the log; it never stops the provider from loading. `mindflock
 doctor` stats the ones on a Windows drive (`windows-drive` check, WSL only,
-3 s timeout).
+3 s timeout), and remounts the drive when it answers with an I/O error and
+the repair is installed (`windows-drive-repair`, `mindflock wsl-drive`).
 
 A Python provider overrides `start_failure_patterns()` and `start_paths()`
 instead. `start_failure(screen, live=False)` returns the parsed

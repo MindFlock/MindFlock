@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **WSL: a Windows drive that stops answering is remounted by itself.**
+  After a WSL distro has been up a long time, the `/mnt/c` mount can go bad:
+  every path answers an I/O error, and Claude Code refuses to start with
+  "Unable to read managed policy settings … EIO". It never clears by itself,
+  so MindFlock's retries could not succeed. MindFlock now checks the Windows
+  drives before every agent launch and once a minute, and remounts one that
+  answers with an I/O error, with the options it had; running sessions are
+  not touched. Mounting needs root, so run `mindflock wsl-drive install`
+  once per machine (or `mindflock doctor --fix`): it installs a small
+  root-owned script and one sudoers rule for that script, asking for your
+  password once. Without it, or when the remount fails, a To-do says what
+  to do. `mindflock wsl-drive` shows the state, `repair` remounts now,
+  `remove` uninstalls. Nothing happens on a machine that is not WSL.
+
 ## [0.23.0] - 2026-12-17
 
 ### Added

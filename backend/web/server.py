@@ -1137,6 +1137,14 @@ async def lifespan(app: FastAPI):
 
         _register_task(_model_downshift.run_loop())
     _register_task(_memory_watch_loop())
+    # WSL: a Windows drive mount that has gone bad (every path answers EIO
+    # until it is remounted) is repaired within a minute (core.drive_watch).
+    # Returns at once off WSL. Off under pytest (the drive and the To-do list
+    # are the developer's real ones there).
+    if not _restart._under_pytest():
+        from backend.web.core import drive_watch as _drive_watch
+
+        _register_task(_drive_watch.run_loop())
     # Server-as-a-service round (off under pytest: the config dir, the tmux
     # server and the machine's sleep are the developer's real ones there):
     # the hourly state.json backup ring and a restored-from-backup to-do

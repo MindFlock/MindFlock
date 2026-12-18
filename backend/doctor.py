@@ -1955,6 +1955,26 @@ def check_windows_drive() -> Optional[Check]:
         return None
     answers = sf.probe_paths(paths, DRIVE_PROBE_TIMEOUT_S)
     label = "Windows drive"
+    repaired = ""
+    if any(sf.probe_failing(st, d) for st, d in answers.values()):
+        # A mount that has gone bad never clears by itself: remount it when
+        # the repair is installed (backend.wsl_drvfs), then look again.
+        from backend import wsl_drvfs
+
+        drives = wsl_drvfs.ensure(force=True)
+        if any(d.state == wsl_drvfs.REMOUNTED for d in drives):
+            repaired = "; it had stopped answering and was remounted just now"
+            answers = sf.probe_paths(paths, DRIVE_PROBE_TIMEOUT_S)
+        note = next(
+            (
+                wsl_drvfs.repair_sentence(d)
+                for d in drives
+                if d.state == wsl_drvfs.BROKEN
+            ),
+            "",
+        )
+    else:
+        note = ""
     for path, (state, detail) in answers.items():
         if not sf.probe_failing(state, detail):
             continue
@@ -1974,7 +1994,7 @@ def check_windows_drive() -> Optional[Check]:
             "CLIs that read it before they start (Claude Code reads its "
             "administrator policy there) refuse to start until it does. "
             "MindFlock retries such a start by itself." % (path, what),
-            fix=sf.fix(failure),
+            fix=note or sf.fix(failure),
         )
     errors = [(p, d) for p, (st, d) in answers.items() if st == sf.PROBE_ERROR]
     if errors:
@@ -1989,7 +2009,51 @@ def check_windows_drive() -> Optional[Check]:
         "windows-drive",
         label,
         "ok",
-        "answers (%s)" % ", ".join(paths),
+        "answers (%s)%s" % (", ".join(paths), repaired),
+    )
+
+
+def check_windows_drive_repair() -> Optional[Check]:
+    """WSL only: whether MindFlock can remount a Windows drive that has gone
+    bad (:mod:`backend.wsl_drvfs`: a root-owned helper and one sudoers rule
+    for it). After a long uptime the drive's mount can answer EIO for every
+    path until it is replaced, and Claude Code then refuses to start; with
+    the helper installed MindFlock replaces it by itself. Part of the
+    one-shot install (``doctor --fix``). None off WSL."""
+    if osenv.os_kind() != "wsl":
+        return None
+    from backend import wsl_drvfs
+
+    cid, label = "windows-drive-repair", "Windows drive repair"
+    state = wsl_drvfs.helper_state()
+    if state == "current" and wsl_drvfs.can_repair(fresh=True):
+        return Check(
+            cid,
+            label,
+            "ok",
+            "installed: a Windows drive that stops answering inside WSL is "
+            "remounted by itself",
+            group=GROUP_RUN,
+        )
+    detail = {
+        "missing": "not installed. After WSL has been up a long time a Windows "
+        "drive can stop answering (every path returns EIO), and Claude Code "
+        "refuses to start until the drive is remounted. With this installed "
+        "MindFlock remounts it by itself.",
+        "outdated": "an older version is installed.",
+        "unsafe": "%s is not owned by root or is writable by others, so "
+        "MindFlock will not run it." % wsl_drvfs.HELPER_PATH,
+        "current": "installed, but sudo asks for a password to run it.",
+    }[state]
+    return Check(
+        cid,
+        label,
+        "warn",
+        detail,
+        fix="mindflock wsl-drive install  (asks for your password once)",
+        cmd=wsl_drvfs.install_command(),
+        install=True,
+        group=GROUP_RUN,
     )
 
 
@@ -2012,6 +2076,7 @@ CHECKS_BY_ID: dict[str, Callable[[], "Optional[Check] | List[Check]"]] = {
     "tailscale": check_tailscale,
     "tailnet-mtu": check_tailnet_mtu,
     "windows-drive": check_windows_drive,
+    "windows-drive-repair": check_windows_drive_repair,
     "bwrap": check_bwrap,
     "cloudflared": check_cloudflared,
     "devices-anywhere": check_devices_anywhere,
