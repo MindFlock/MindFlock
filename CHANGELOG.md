@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-18
+
 ### Fixed
 
 - **WSL: a Windows drive that stops answering is remounted by itself.**
@@ -9928,7 +9930,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.23.1...HEAD
+[0.23.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.1
 [0.23.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.23.0
 [0.22.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.22.1
 [0.22.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.22.0
