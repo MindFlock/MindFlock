@@ -304,7 +304,8 @@ def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
     core.start_guard). Only inside tmux (``$TMUX_PANE``), addressed to this
     pane of this server — never a bare ``tmux`` that would pick the focused
     window. Every launch is noted (``start_guard.note_launch``) and its old
-    screen dropped first.
+    screen dropped first; under WSL the Windows drives are checked first and
+    one that has gone bad is remounted (``start_guard.before_launch``).
 
     Native Windows: the shell is Git Bash (docs/windows.md), so the marker is
     spelled ``C:/…`` and a launcher script named by its native path (the
@@ -328,6 +329,9 @@ def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
     try:
         from backend.web.core import start_guard
 
+        # WSL: a Windows drive mount that has gone bad is remounted before
+        # the agent reads it (backend.wsl_drvfs); a no-op elsewhere.
+        start_guard.before_launch()
         start_guard.note_launch(session_name)
     except Exception:  # noqa: BLE001 — bookkeeping never blocks a launch
         pass

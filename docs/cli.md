@@ -29,6 +29,7 @@ mindflock serve --port 9000 # custom port
 mindflock serve --setup     # run the guided first-run setup (= `mindflock init`) before binding the port
 mindflock doctor            # grouped checks + ONE next step; exit 1 if a check fails
 mindflock doctor --all      # …listing the optional checks too (Tailscale, peer links, caches…)
+mindflock wsl-drive install # WSL: let MindFlock remount a Windows drive that stopped answering
 mindflock doctor --fix      # install everything missing in one go (asks once), then offer the sign-ins
 mindflock init              # the three steps: install the tools, sign in to your agent, pick a project folder
 mindflock uninstall         # undo MindFlock's writes to your repos (see below)
@@ -384,6 +385,31 @@ It talks to the running server when there is one (`--host`/`--port`), which
 knows its live sessions and serializes removals; with none, or with
 `--local`, it does the same work in-process from the files a stopped server
 would use (`state.json`, the recently-closed store, routes, runs, queues).
+
+### `mindflock wsl-drive [status | install | repair | remove]`
+
+WSL only; on any other machine every action says so and does nothing. Under
+WSL a Windows drive (`/mnt/c`) can stop answering after the distro has been
+up a long time: every path returns an I/O error, and Claude Code refuses to
+start ("Unable to read managed policy settings … EIO"). Remounting the drive
+fixes it without touching running sessions.
+
+* `status` (the default): whether the repair is installed, and whether each
+  mounted Windows drive answers.
+* `install`: installs a root-owned script,
+  `/usr/local/sbin/mindflock-drvfs-remount`, and one sudoers rule,
+  `/etc/sudoers.d/mindflock-drvfs-remount`, that lets your user run that
+  script without a password. It asks for your password once. From then on
+  MindFlock remounts a broken drive by itself: before each agent launch and
+  once a minute while the server runs. `mindflock doctor --fix` offers the
+  same install (the **Windows drive repair** row). Run it again after an
+  update to refresh the script.
+* `repair`: check now, and remount a drive that answers with an I/O error.
+* `remove`: deletes both files (asks for your password).
+
+The script takes one drive letter, does nothing when that drive answers,
+and otherwise remounts that drive with the options it had. See
+[session-engine.md](session-engine.md#an-agent-that-could-not-start).
 
 ### `mindflock uninstall [--purge] [--keep-worktrees] [--dry-run] [--yes]`
 

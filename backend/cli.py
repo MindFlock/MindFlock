@@ -10,6 +10,7 @@ Installed via ``[project.scripts]``::
     mindflock init --yes          # …taking every default, for scripts
     mindflock doctor              # dependency preflight (exit 1 on failures)
     mindflock doctor --all        # …listing the optional checks too
+    mindflock wsl-drive [install|repair|remove]  # WSL: remount a Windows drive that stopped answering
     mindflock doctor --fix        # …and offer to run each fix command
 
     mindflock new [REPO_PATH] -p "…"   # create a session on a running server
@@ -208,6 +209,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     # What install.sh ends on: the three steps + the next action, read-only.
     init_p.add_argument("--steps", action="store_true", help=argparse.SUPPRESS)
+
+    wsl_p = sub.add_parser(
+        "wsl-drive",
+        help="WSL: check the Windows drive mount, and install the repair that "
+        "remounts it when it stops answering",
+        description=(
+            "Under WSL a Windows drive (/mnt/c) can stop answering after a "
+            "long uptime: every path returns an I/O error and Claude Code "
+            "refuses to start. `install` adds a small root-owned script and "
+            "one sudoers rule for it (asks for your password once); MindFlock "
+            "then remounts the drive by itself. Does nothing off WSL."
+        ),
+    )
+    wsl_p.add_argument(
+        "action",
+        nargs="?",
+        default="status",
+        choices=("status", "install", "repair", "remove"),
+        help="status (default): is it installed, do the drives answer · "
+        "install · repair: remount now if a drive is broken · remove",
+    )
 
     doctor_p = sub.add_parser(
         "doctor",
@@ -1317,7 +1339,16 @@ _HELP_GROUPS = (
     ),
     (
         "This computer",
-        ("update", "restart", "clean", "devices", "join", "token", "uninstall"),
+        (
+            "update",
+            "restart",
+            "clean",
+            "devices",
+            "join",
+            "token",
+            "wsl-drive",
+            "uninstall",
+        ),
     ),
     ("Advanced", ("accounts", "peer", "events", "mcp", "agent", "guide", "slot")),
 )
@@ -5208,6 +5239,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.command == "doctor":
         return _cmd_doctor(fix=args.fix, show_all=args.show_all)
+    if args.command == "wsl-drive":
+        from backend import wsl_drvfs
+
+        return wsl_drvfs.main([args.action])
     if args.command == "init":
         # Like doctor and uninstall, not a session command: init is what you run
         # *before* there is a server, so it must never go through the

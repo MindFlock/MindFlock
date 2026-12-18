@@ -873,6 +873,38 @@ or by its saved screen, so an old failure is never retried at boot. Until a
 match is judged, core.revive does not hold the session as a crash, and the
 emitter rings no bell (`holds_quiet`, which covers a recorded failure only).
 
+**Repaired (WSL).** A Windows drive mount can also go bad for good. After
+the distro has been up a long time (about 22 hours when it was first pinned
+down, 2026-12-18), every path under `/mnt/c` answers `EIO`, including a file
+that was never there, and waiting does not help: the 9p mount has to be
+replaced. `backend/wsl_drvfs.py` does that. It probes each mounted Windows
+drive with a `stat` of a name that does not exist (a good drive says "no
+such file"), and remounts one that answers with an I/O error:
+
+```
+umount -l /mnt/c && mount -t drvfs 'C:\' /mnt/c -o metadata,uid=1000,gid=1000
+```
+
+The options are the ones the mount had, read from `/proc/mounts`. Running
+sessions are not touched. It runs in three places: before every agent launch
+(`start_guard.before_launch`, one `stat` per drive, none when a launch
+checked in the last 5 s), when the guard's probe of a failing path still
+fails, and once a minute (`core/drive_watch.py`). A drive that does not
+answer at all (a stall, not an error) is left alone, since that clears by
+itself.
+
+Mounting needs root. `mindflock wsl-drive install` (also part of `mindflock
+doctor --fix`) installs two root-owned files, asking for the password once:
+`/usr/local/sbin/mindflock-drvfs-remount`, a shell script that takes one
+drive letter, does nothing when the drive answers and otherwise remounts
+that drive only; and `/etc/sudoers.d/mindflock-drvfs-remount`, one rule
+letting your user run that script with a single letter without a password.
+`wsl.exe` can't be used for this: it lives on the broken drive. Without the
+helper, or when the remount fails, one To-do says so (`wsl-drive:<letter>`,
+closed by itself when the drive answers) and a start-failure To-do names the
+command. `mindflock wsl-drive remove` takes both files away. Off WSL all of
+it is a no-op.
+
 **Retried.** A retryable cause is retried after 10, 20, 30 and 45 s
 (`RETRY_DELAYS`, 4 tries, about 2 minutes). Before each try, the failing path
 is stat'ed under a 3 s timeout on a daemon thread. The tick never waits: it

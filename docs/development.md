@@ -797,9 +797,13 @@ Re-verified against the codebase 2026-10-10; useful when touching these areas:
     the start guard (`backend/web/core/start_guard.py`) keeps the task and
     retries once the file answers. It raises one To-do when retries can't
     fix it ([session-engine.md](session-engine.md#an-agent-that-could-not-start)).
-    `mindflock doctor` shows the drive's state (`windows-drive`). If it keeps
-    happening, close heavy programs, or run `wsl --shutdown` from Windows and
-    reopen MindFlock. To reproduce it without touching the real drive, mount a
+    `mindflock doctor` shows the drive's state (`windows-drive`). A mount
+    that has gone bad for good (every path under `/mnt/c` answers `EIO` after
+    a long uptime) is remounted by MindFlock itself once `mindflock wsl-drive
+    install` has been run on the machine (`windows-drive-repair`;
+    [session-engine.md](session-engine.md#an-agent-that-could-not-start)).
+    If it still keeps happening, close heavy programs, or run `wsl
+    --shutdown` from Windows and reopen MindFlock. To reproduce it without touching the real drive, mount a
     FUSE file system that answers `EIO` over `/mnt/c` inside
     `unshare -rm`, with a scratch `HOME`.
 

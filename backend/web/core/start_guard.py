@@ -34,6 +34,14 @@ still fails does not spend a try: the relaunch waits for the next probe,
 until :data:`GIVE_UP_S` after the first failure. A cause a retry cannot fix
 (permission, a missing file, a full disk) is handed to the person at once.
 
+**Repair** (WSL). A Windows drive mount can go bad for good: after a long
+uptime every path under it answers EIO until the mount is replaced, so
+waiting never helps. :func:`before_launch` checks the drives before every
+launch, and a failing probe of a path on one (:func:`probe`) asks
+:mod:`backend.wsl_drvfs` to remount it; ``core.drive_watch`` does the same
+once a minute. When the repair helper is not installed, or the remount
+fails, the To-do says so.
+
 **Never lose the task.** A seeded first prompt (passed to the CLI as its
 argument, or typed by the provisioned launcher from ``.mindflock_prompt.md``)
 is recorded by :func:`note_seed` when the session is created and kept until
@@ -71,7 +79,7 @@ import threading
 import time
 from typing import Dict, Optional, Tuple
 
-from backend import compat, log, providers
+from backend import compat, log, providers, wsl_drvfs
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_json, read_json
@@ -133,6 +141,7 @@ def _reset_for_tests() -> None:
     global _SEED_TITLES, _SEED_MTIME
     _SEED_TITLES = None
     _SEED_MTIME = None
+    wsl_drvfs._reset_for_tests()
     with _LOCK:
         _LAUNCHED.clear()
         _STARTED.clear()
@@ -538,6 +547,9 @@ def probe(path: str, now: Optional[float] = None) -> Optional[dict]:
 
     def run() -> None:
         state, detail = probe_once(path, timeout=60.0)
+        if _probe_failing(state, detail) and _repair_drive(path):
+            # The mount was replaced: the path may answer now.
+            state, detail = probe_once(path, timeout=PROBE_TIMEOUT_S)
         with _LOCK:
             _PROBES[path] = {
                 "at": time.time(),
@@ -549,6 +561,44 @@ def probe(path: str, now: Optional[float] = None) -> Optional[dict]:
 
     threading.Thread(target=run, daemon=True, name="start-probe").start()
     return None
+
+
+def _repair_drive(path: str) -> bool:
+    """WSL: when ``path`` is on a Windows drive that answers with an I/O
+    error, remount it (:mod:`backend.wsl_drvfs`) → whether a drive was
+    remounted. Blocking; False everywhere else. Never raises."""
+    try:
+        if not _sf.windows_drive(path) or not wsl_drvfs.applies():
+            return False
+        drives = wsl_drvfs.ensure(force=True)
+        done = [d for d in drives if d.state == wsl_drvfs.REMOUNTED]
+        for d in done:
+            _info("start guard: %s stopped answering; remounted", d.mount)
+        return bool(done)
+    except Exception as err:  # noqa: BLE001
+        _info("start guard: drive repair failed: %v", err)
+        return False
+
+
+def before_launch() -> None:
+    """Called before every agent launch (``core.terminal._wrap_launch_cmd``).
+    WSL: check that the Windows drives answer and remount one that has gone
+    bad, so the CLI about to start can read what it reads there. Costs one
+    ``stat`` per drive (none when a launch just checked); blocks for the
+    remount only when a drive is broken. A no-op off WSL. Never raises."""
+    try:
+        for d in wsl_drvfs.ensure():
+            if d.state == wsl_drvfs.REMOUNTED:
+                _info("start guard: %s stopped answering; remounted", d.mount)
+            elif not d.ok:
+                _info(
+                    "start guard: %s is not answering before a launch (%s %s)",
+                    d.mount,
+                    d.state,
+                    d.why or d.detail,
+                )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _set_probe_for_tests(
@@ -1043,6 +1093,18 @@ def _agent_name(program: str) -> str:
     }.get(base, base or "The agent")
 
 
+def _drive_sentence(f) -> str:
+    """For a failure on a Windows drive under WSL: what MindFlock did about
+    the mount, or the one command that lets it (``""`` otherwise)."""
+    try:
+        if f.cause != _sf.IO_ERROR or not wsl_drvfs.applies():
+            return ""
+        letter = wsl_drvfs.drive_of(f.path) or _sf.windows_drive(f.path).lower()
+        return wsl_drvfs.repair_sentence(wsl_drvfs.last(letter))
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def todo_item(title: str, rec: dict) -> dict:
     """The needs-you To-do for a session that couldn't start."""
     f = _failure(rec)
@@ -1050,7 +1112,7 @@ def todo_item(title: str, rec: dict) -> dict:
     tries = int(rec.get("tries") or 0)
     parts = [
         "%s couldn't start in %s. %s" % (agent, title, _sf.meaning(f)),
-        _sf.fix(f),
+        _drive_sentence(f) or _sf.fix(f),
     ]
     if f.cause == _sf.IO_ERROR and _memory_short():
         parts.append(MEMORY_SENTENCE)
