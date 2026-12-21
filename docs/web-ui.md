@@ -5673,6 +5673,41 @@ can be fixed today.
   picked in the Model field. Creating the session records the try; when that
   session later reports done, the item says so and you can **Mark done**.
 
+## Ideas
+
+A backlog for ideas you want built some day, not now
+(`components/ideas/IdeasDialog.tsx`; its words and the paste splitting in
+`components/ideas/ideaWords.ts`; the store, picker and routes in
+[web-api.md](web-api.md#ideas)). Dump an idea in and
+MindFlock starts it as its own session when there are free cycles: your
+Claude plan has headroom, the machine has room, and nothing else from the
+backlog is still busy.
+
+- **Where it is.** The top bar's **Ideas** button (it folds into the ⋯ menu
+  on a narrow window) and the palette's **Ideas…**. An agent can add one for
+  you from any session: say "put that in my backlog" (MCP `add_idea`).
+- **Adding.** The big box at the top: type, **Enter** adds it, **Shift+Enter**
+  is a new line. Pasting several lines asks **Add as N ideas?** — one idea a
+  line — or keeps the paste as one.
+- **The status line** under the title says what it is doing right now, in
+  the picker's own words: *Picks up the next idea when the 5-hour window is
+  under 60%, the week under 80%, and there's room*, or the live reason it is
+  waiting (*Waiting: the 5-hour window is 72% used (limit 60%)*, *Waiting:
+  Claude usage can't be read right now*, *Waiting: 1 idea is already running
+  (max 1)*). When usage can't be read, nothing starts.
+- **The list.** Waiting ideas in the order they will be picked: drag a row,
+  or use ↑ / ↓, to change it. Each row has a status chip — **Waiting**,
+  **Running in <session>** (click it to open the session), **Done** — and
+  **Start now** (starts it right away, whatever the usage) and **Delete**. A
+  done idea has **Again** to put it back in line. A start that failed says
+  why under the idea and it stays in line.
+- **Settings** (the row at the bottom): **Pick up ideas by myself** on/off,
+  the two limits (5-hour window and week, in % used) and how many backlog
+  sessions may run at once (default 1).
+- **When an idea is done.** Its session gets the idea with a short note:
+  explore it, build it on its own branch and commit, without pushing or
+  opening a PR. When you close that session the idea is marked done.
+
 ## To-do
 
 One list for everything **you** have to do by hand while the agents work —

@@ -240,6 +240,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_FAVORITES_FILE", str(tmp_path / "mindflock" / "favorites.json")
     )
+    # The idea backlog (``~/.mindflock/ideas.json``, core.idea_backlog).
+    monkeypatch.setenv(
+        "MINDFLOCK_IDEAS_FILE", str(tmp_path / "mindflock" / "ideas.json")
+    )
     # Where sessions another device started came from (``~/.mindflock/
     # remote_origin.json``, core.remote_origin): every row reads it.
     monkeypatch.setenv(

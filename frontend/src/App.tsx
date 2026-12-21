@@ -52,6 +52,7 @@ import { CouldntDoDialog } from "./components/dialogs/CouldntDoDialog";
 import { GuestNameDialog } from "./components/dialogs/GuestNameDialog";
 import { RecentDialog } from "./components/dialogs/RecentDialog";
 import { FavoritesDialog } from "./components/dialogs/FavoritesDialog";
+import { IdeasDialog } from "./components/ideas/IdeasDialog";
 import { SetupDialog, useDoctorAutoShow } from "./components/dialogs/SetupDialog";
 import { ConnectGitHubDialog } from "./components/dialogs/ConnectGitHub";
 import { TodoReminder } from "./components/dialogs/TodoReminder";
@@ -399,6 +400,7 @@ export default function App() {
       <GuestNameDialog />
       <RecentDialog />
       <FavoritesDialog />
+      <IdeasDialog />
       <SetupDialog />
       <ConnectGitHubDialog />
       {/* A timed todo whose time has come: pops up by itself (lib/todoTime). */}

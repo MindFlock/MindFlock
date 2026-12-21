@@ -33,6 +33,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sending" makes every prompt ask. The history survives a reload. New routes:
   `GET/DELETE /api/router`, `POST /api/router/route`, `/send`, `/settings`.
 
+- **Ideas: a backlog MindFlock works through when there are free cycles.**
+  Dump ideas into the new Ideas window (top bar, or the palette's
+  "Ideas…"): type and press Enter, or paste several lines and add them as
+  one idea each. Once a minute MindFlock looks, and when your Claude plan
+  has headroom (the 5-hour window under 60% and the week under 80% by
+  default), the machine has room, no session is at a usage limit and no
+  other backlog idea is still running, it starts the top idea as its own
+  session with your default agent: explore it, build it on its branch,
+  commit, no push. The window says why it is or isn't picking one up right
+  now; reorder by dragging, Start now, Delete, and change the limits or
+  turn it off. When you close an idea's session the idea is marked done.
+  Agents can add to it from any session with the new MCP tool `add_idea`
+  ("put that in my backlog"). API: `/api/ideas*` (docs/web-api.md "Ideas").
+
 ## [0.23.1] - 2026-12-18
 
 ### Fixed

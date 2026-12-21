@@ -209,6 +209,9 @@ export type DialogName =
   | "recent"
   // Favorites (FavoritesDialog): the starred sessions, open or closed.
   | "favorites"
+  // Ideas (components/ideas/IdeasDialog): the idea backlog — the top bar's
+  // Ideas and the palette's "Ideas…".
+  | "ideas"
   // Customize → Prompts: the saved-prompt library.
   | "prompts"
   | "setup"

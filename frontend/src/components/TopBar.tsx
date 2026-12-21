@@ -59,6 +59,9 @@ import { useLeftovers } from "./tidy/useLeftovers";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 import { ROUTER_BLURB, ROUTER_LABEL, toggleRouter, useRouterUi } from "../lib/promptRouter";
 
+/** The Ideas item's tooltip (bar and ⋯ row alike). */
+const IDEAS_TITLE = "Ideas — dump ideas here; MindFlock starts the next one when there's room";
+
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
  * then Schedule — and last the Terminals · Overview toggle) into one ⋯ that sits where they
@@ -254,6 +257,7 @@ export function TopBar() {
       need: false,
       open: () => ui.openDialogFor("schedule"),
     },
+    { key: "ideas", label: "Ideas", title: IDEAS_TITLE, count: 0, failing: false, need: false, open: () => ui.openDialogFor("ideas") },
     { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, need: false, open: () => openSettings() },
   ].filter((f) => !!f);
   const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
@@ -599,6 +603,18 @@ export function TopBar() {
             {/* Only a failure, in the failure red, and nothing at zero — the
                 rule the Incoming work counts keep. */}
             {schedFailing > 0 && <span className="tb-count is-failing">{schedFailing}</span>}
+          </button>
+          {/* Ideas (components/ideas): the backlog MindFlock starts by itself
+              when there are free cycles. No count: nothing here waits on you. */}
+          <button
+            id="ideas-btn"
+            className={"tb-item" + (isFolded("ideas") ? " tb-folded" : "")}
+            data-fold="ideas"
+            type="button"
+            title={IDEAS_TITLE}
+            onClick={() => ui.openDialogFor("ideas")}
+          >
+            Ideas
           </button>
           {/* What is in windows of its own (lib/popout): sessions and views,
               each to show or bring back. Nothing while nothing is out. */}
