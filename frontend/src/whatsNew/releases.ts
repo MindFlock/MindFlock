@@ -37,6 +37,37 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.24.0",
+    date: "2026-12-21",
+    big: true,
+    headline: "Ideas, the Router, and what a schedule costs",
+    features: [
+      {
+        title: "Drop ideas in, MindFlock starts them later",
+        body:
+          "Ideas in the top bar is a backlog: type an idea and press Enter, or paste a list. When there is room, it starts the next one as a session of its own.",
+        action: { label: "Show me", run: "ideas" },
+      },
+      {
+        title: "Only when there are free cycles",
+        body:
+          "An idea starts only while the 5-hour window is under 60% used, the week under 80%, and the machine has memory to spare, one at a time. The window says why it is waiting, and you can change the limits.",
+      },
+      {
+        title: "One box for every session",
+        body:
+          "The Router (Alt+P) takes a prompt and sends it to the session it belongs to. Name one (\"@login-fix run the tests\") or just say what you want; when it isn't sure, it asks which one, and \"Wrong one?\" sends it elsewhere.",
+        action: { label: "Show me", run: "router" },
+      },
+      {
+        title: "What a scheduled job costs",
+        body:
+          "Every scheduled run is measured: how long it took and how much of the 5-hour window and the week it used. Schedule shows the average on each card, and the usage gauge lists what each job eats in a week.",
+        action: { label: "Show me", run: "schedule" },
+      },
+    ],
+  },
+  {
     version: "0.23.0",
     date: "2026-12-17",
     big: false,

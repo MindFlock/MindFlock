@@ -9,6 +9,7 @@ import { openSettings } from "../../lib/openSettings";
 import { useUi } from "../../state/store";
 import { replayTour } from "../onboarding/replayTour";
 import { openSkyGuide } from "../flights/SkyGuide";
+import { openRouter } from "../../lib/promptRouter";
 
 export const WHATS_NEW_ACTIONS: Record<string, () => void> = {
   /** The Sky view. */
@@ -26,6 +27,10 @@ export const WHATS_NEW_ACTIONS: Record<string, () => void> = {
   behaviors: () => openBehaviors({ board: true }),
   intake: () => useUi.getState().openDialogFor("intake"),
   schedule: () => useUi.getState().openDialogFor("schedule"),
+  /** The idea backlog. */
+  ideas: () => useUi.getState().openDialogFor("ideas"),
+  /** The Router window (one box, the right session). */
+  router: () => openRouter(),
   settings: () => openSettings(),
   /** Settings → Coding agents (which agent CLIs a session can run). */
   agents: () => openSettings("coding"),
