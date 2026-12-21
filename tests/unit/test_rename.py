@@ -484,6 +484,7 @@ def test_a_failing_store_never_stops_the_rename(monkeypatch):
 # --------------------------------------------------------------------------- #
 #: Config-dir JSON files that are NOT keyed by session title, and why.
 NOT_SESSION_KEYED = {
+    "heavy_gate.json": "the heavy-job gate's machine-wide config (run dir): no session in it",
     "state.json": "the engine itself — renamed by core.rename directly",
     "instances.json": "engine (legacy name)",
     "config.json": "engine config",
