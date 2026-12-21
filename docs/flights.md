@@ -232,6 +232,15 @@ saved routes themselves sync). The Schedule dialog lists templates and these
 saved routes — with that record (next run, last result, history), **Run now**,
 **Schedule…** (an unscheduled one) and **Edit** (opens it in the Overview).
 
+Each run is also **measured** (`core/job_usage.py`, docs/web-api.md "Job
+usage"): how long it took (until its flight lands, or its session goes quiet),
+the tokens its session spent and how much of Claude's 5-hour window and
+weekly limit it ate — the job's share when other sessions ran at the same
+time. The saved route's card in Schedule and its **When … starts** dialog say
+*Usually 12 min · about 3% of the 5-hour window · 0.6% of the week (last 8
+runs)*; the usage popover's **Scheduled jobs** table says what share of a week
+it eats at its current schedule.
+
 #### Check first, and spread
 
 A schedule (a template's or a saved route's) takes two optional switches,
@@ -1631,7 +1640,7 @@ Every reason's words (`text`, `fix`, `retry`, `step`) go through the house
 secret scrub (`core/feedback.scrub`) when they are made, before they are
 stored, shown or sent to another device — and before a failed command's
 output is cut to its summary line, so a clip can't leave part of a token.
-The scrub takes a URL's userinfo (`https://user:pass@`, `https://oauth2:…@`,
+The scrub takes a URL's userinfo (`https://user:pass@`, `https://oauth2:…@`, <!-- pragma: allowlist secret -->
 a token before the `@`), `Authorization:` headers of any scheme, `Bearer`
 tokens with `+ / =`, `--password X` style flags, `-p X` after `mysql` /
 `sshpass` and the like, and `password=` / `secret:` values of any length.

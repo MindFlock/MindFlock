@@ -12953,6 +12953,11 @@ from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
 from backend.web.routes import unattended as _unattended_routes  # noqa: E402
 
 app.include_router(_couldnt_do_routes.router)
+# --- What scheduled jobs cost (duration, tokens, % of the limits):
+# routes/job_usage.py ---------------------------------------------------------
+from backend.web.routes import job_usage as _job_usage_routes  # noqa: E402
+
+app.include_router(_job_usage_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---

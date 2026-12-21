@@ -2442,3 +2442,12 @@
 .nf-general-door .nf-general-door-says {
   font-size: 12px;
 }
+
+/* A scheduled job's cost line (JobUsageLine): quiet, under the last run. */
+.tpl-usage {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.tpl-usage-note {
+  font-size: 10px;
+}

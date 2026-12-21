@@ -3263,6 +3263,45 @@ Events: `flight.changed`, `flight.needs_you`, `flight.finished` and
 plus `text`, `title`, `phone`, `why`; the bell lists it) (see
 `docs/extensions.md`); notify rules `flight_needs_you` and `flight_finished`.
 
+### Job usage
+
+What each run of a job costs (`core/job_usage.py`, routes in
+`routes/job_usage.py`; store `<config dir>/job_usage.json`,
+`MINDFLOCK_JOB_USAGE_FILE` overrides it). A *job* is a template
+(`template:<name>`, lower case: its schedule and its Run now) or a saved route
+(`route:<plan id>`: its schedule, its triggers and its Run now). Every start
+that `core/template_schedule.py` makes opens a run: the job, its session (a
+route's flight and the flight's session) and a cache-only reading of the
+Claude usage meter (never a fetch). The schedule loop's tick closes a run when
+the route's flight ends (`done` / `cancelled` / `halted`), its sessions are
+gone, or every session is idle after it worked (seen working, or a
+`session.turn_ended` since the start) for 90 s; a run still open after 24 h
+closes as `timed_out`. Open runs are in the store, so a restart loses none.
+On close the meter is read once through the shared cached reading
+(`claude_usage_api.live_usage`).
+
+A run's share of each window (`session` = the 5-hour window, `weekly`): the
+meter's move over the run, × the job's share of every Claude session's work
+over the same time (its sessions' estimated cost ÷ the fleet's, by tokens when
+there is no cost) when that total is known; else the raw move, with `shared:
+true` when other sessions were working meanwhile. A window that reset during
+the run gives the value after the reset (`session_reset` / `weekly_reset`). A
+job on another agent gets duration and tokens; its percents are `null`. The
+last 50 runs per job are kept.
+
+A run: `{id, trigger, started_at, ended_at, duration_s, sessions, flight,
+tokens: {in, out, cache_read, cache_write, total, cost}, cost, agent, how:
+finished|closed|flight_<state>|timed_out, metered, session_pct, weekly_pct,
+session_raw_pct, weekly_raw_pct, share, fleet, shared, others_busy,
+meter_before, meter_after, session_reset?, weekly_reset?}`.
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/job-usage` | `{jobs, open}`: every scheduled template and saved route, then every other job with a measured run. A job: `{id, kind, key, name, scheduled, schedule_text, runs, avg_duration_s, median_duration_s, avg_tokens, avg_cost, avg_session_pct, avg_weekly_pct, metered_runs, shared_runs, runs_per_week, week_share_pct, last, recent, running}` — `runs_per_week` from the schedule (`{at, days}` 7 or 5, a cron's slots over four weeks ÷ 4, 0 paused, `null` a one-off), `week_share_pct` = `runs_per_week × avg_weekly_pct`, `recent` the last 10 runs |
+| GET | `/api/job-usage/{id}` | `{id, kind, key, name, runs, open, summary}`: one job's every kept run and its open ones. **404** for an id that names nothing |
+
+Guests get 403.
+
 ### Unattended runs
 
 A run that started by itself (a schedule, a watched branch, a hook, the

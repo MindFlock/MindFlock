@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **See what a scheduled job costs.** Every run of a template or a saved
+  route — on its schedule, from a trigger or from Run now — is measured: how
+  long it took, the tokens it spent, and how much of Claude's 5-hour window
+  and weekly limit it used. When other sessions were running at the same
+  time, the job gets its own share, worked out from how much of all the work
+  was its. Each scheduled card in Schedule says *Usually 12 min · about 3% of
+  the 5-hour window · 0.6% of the week (last 8 runs)* and opens to the recent
+  runs; the usage popover has a **Scheduled jobs** table with how often each
+  runs and what share of a week it eats at its schedule.
+  `GET /api/job-usage` and `GET /api/job-usage/{id}` give the numbers.
+
 ## [0.23.1] - 2026-12-18
 
 ### Fixed

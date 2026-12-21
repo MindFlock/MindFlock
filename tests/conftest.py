@@ -230,6 +230,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_AUTO_CLOSE_FILE", str(tmp_path / "mindflock" / "auto_close.json")
     )
+    # Measured runs of scheduled jobs (``~/.mindflock/job_usage.json``,
+    # core.job_usage): every template / route start opens one.
+    monkeypatch.setenv(
+        "MINDFLOCK_JOB_USAGE_FILE", str(tmp_path / "mindflock" / "job_usage.json")
+    )
     # Favorite sessions (``~/.mindflock/favorites.json``, core.favorites):
     # every row reads them.
     monkeypatch.setenv(

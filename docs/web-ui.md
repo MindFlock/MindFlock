@@ -4883,6 +4883,16 @@ and *To send text to a session that's already running, use Prompts.*, with
   one run failed. With nothing scheduled the section says *Nothing
   runs by itself yet — Schedule… on a template below starts it every day,
   weekday, once or on any cron.*
+  Under that, a scheduled card (and a scheduled saved route's card, and any
+  template that has been run) says what its runs cost, in one line
+  (`JobUsageLine`, words in `lib/jobUsage.ts`, from `GET /api/job-usage`):
+  *Usually 12 min · about 3% of the 5-hour window · 0.6% of the week (last 8
+  runs)* — the median duration and the average share of each limit per run;
+  a job on another agent says its tokens instead. It opens to the recent runs
+  (*today 09:00 · 12 min · 3% of 5-hour · 0.6% of week · 41k tokens*, with
+  *(window reset)* and *shared* where they apply) and a note when some runs
+  shared the limit with other sessions. Before any run: *No runs measured
+  yet*. A saved route's **When … starts** dialog shows the same line.
 - **Not scheduled (n)** *run now or add a schedule* — the templates without a
   schedule, each with **▶ Run now**, **Schedule…**, **Edit** and **Delete**.
 - **Scheduled flyways (n)** *flyways that take off by themselves* — the
@@ -10722,6 +10732,13 @@ read from the plan's own meter. The note under a plan says the dollars are not a
 bill and what happens at 100%: the agent stops until the limit starts over, or,
 with extra usage on, keeps going and you pay for it. A per-session popup uses the
 same row names.
+
+Under the numbers (this machine's only), a **Scheduled jobs** table
+(`ScheduledJobs.tsx`, `GET /api/job-usage` when the popover opens) lists each
+template or saved route that starts by itself: **Runs** (*7 a week*, *about 1
+a month*, *paused*, *once*), **Per run** (the average share of the weekly
+limit one run uses, or *no runs yet*) and **A week** (runs a week × that
+average: what the job eats of a week at its current schedule).
 
 The Tools fold's extension buttons say what they open in plain words:
 **Database → Browse**, **Usage → Pacing**, **Workflow → Where time goes**
