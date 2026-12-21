@@ -16866,6 +16866,197 @@ details.fl-group-waiting > summary {
   color: var(--red);
   font-size: 12px;
 }
+/* --- Ideas (components/ideas/IdeasDialog.tsx) ------------------------------ */
+/* The Favorites card's shape, a little wider: the add box, the status line,
+   the list, the settings row. */
+
+#ideas-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  width: 680px;
+  max-width: 92vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#ideas-panel .ideas-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#ideas-panel #ideas-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  resize: vertical;
+  min-height: 64px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+#ideas-panel #ideas-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#ideas-panel .ideas-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+#ideas-panel .ideas-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#ideas-panel .ideas-status.is-ready {
+  color: var(--text);
+}
+
+#ideas-panel .ideas-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#ideas-panel .idea-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+#ideas-panel .idea-row[draggable="true"] {
+  cursor: grab;
+}
+
+#ideas-panel .idea-row.is-over {
+  border-color: var(--accent);
+}
+
+#ideas-panel .idea-row.idea-done,
+#ideas-panel .idea-row.idea-dropped {
+  opacity: 0.7;
+}
+
+#ideas-panel .idea-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 22px;
+  flex: 0 0 22px;
+}
+
+#ideas-panel .idea-move {
+  padding: 0 4px;
+  min-height: 0;
+  height: 18px;
+  line-height: 16px;
+}
+
+#ideas-panel .idea-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#ideas-panel .idea-text {
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#ideas-panel .idea-note {
+  font-size: 11px;
+}
+
+#ideas-panel .idea-chip {
+  flex: 0 0 auto;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: transparent;
+}
+
+#ideas-panel button.idea-chip {
+  cursor: pointer;
+}
+
+#ideas-panel .idea-chip.is-running,
+#ideas-panel .idea-chip.is-starting {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+#ideas-panel .idea-chip.is-done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 50%, transparent);
+}
+
+#ideas-panel .idea-acts {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+}
+
+#ideas-panel .ideas-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#ideas-panel .ideas-settings label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#ideas-panel .ideas-num input {
+  width: 52px;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
 /* Connect GitHub's numbered token steps (components/dialogs/ConnectGitHub.tsx):
    1 make a token → 2 paste it → 3 Save & test, the answer under step 3. The
    dialog's card and the rest of its rows are styled in SetupDialog.css. */
@@ -23279,6 +23470,247 @@ p.dc-muted {
   font-size: 12px;
   max-height: 220px;
   overflow-y: auto;
+}
+/* The Router window (RouterWindow.tsx): a floating card on the right, under
+   the top bar. Above the grid, the sidebar and the session chat (850), under
+   the folder picker (900) and every notice/toast. */
+.router-card {
+  position: fixed;
+  top: calc(var(--topbar-h, 40px) + 10px);
+  right: 16px;
+  z-index: 860;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  height: 520px;
+  max-height: calc(100vh - var(--topbar-h, 40px) - 26px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.router-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+.router-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.router-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.router-blurb {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.router-x {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  min-width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.router-x:hover {
+  background: rgba(var(--accent-rgb), 0.2);
+  color: var(--text);
+}
+
+.router-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.router-empty {
+  margin: auto 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* A sent prompt: the bubble on the right, where it went under it. */
+.router-msg {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-width: 92%;
+}
+.router-text {
+  padding: 5px 9px;
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
+}
+.router-msg.is-pending .router-text {
+  background: rgba(var(--accent-rgb), 0.25);
+  color: var(--text);
+}
+.router-msg.is-wrong .router-text,
+.router-msg.is-failed .router-text {
+  opacity: 0.6;
+}
+.router-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 6px;
+  font-size: 12px;
+}
+.router-link,
+.router-wrong {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.router-link {
+  color: var(--accent);
+  font-weight: 600;
+}
+.router-wrong {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.router-link:hover,
+.router-wrong:hover {
+  text-decoration: underline;
+}
+.router-status {
+  color: var(--muted);
+}
+.router-msg.is-failed .router-status {
+  color: var(--red);
+}
+.router-why {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* The Undo pause: a bar that empties over UNDO_MS. */
+.router-countdown {
+  align-self: stretch;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  transform-origin: right;
+  animation: router-countdown linear forwards;
+}
+@keyframes router-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .router-countdown {
+    animation: none;
+  }
+}
+
+/* Not sure: up to three sessions, New session, Cancel (system buttons). */
+.router-ask-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.router-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.router-choices .btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.router-error {
+  margin: 0;
+  padding: 0 10px 4px;
+  font-size: 12px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.router-input {
+  margin: 0 8px 4px;
+  resize: none;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 7px 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.router-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.router-ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* A phone: a full-width sheet under the top bar. */
+@media (max-width: 600px) {
+  .router-card {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+    top: var(--topbar-h, 40px);
+    height: auto;
+    bottom: 0;
+    max-height: none;
+    border-radius: 0;
+  }
 }
 /* A pop-out window (popout/PopoutApp.tsx): a window bar over one pane.
 
@@ -30377,6 +30809,19 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .mem-device-row.is-quiet .mem-device-line {
   font-style: italic;
   opacity: 0.8;
+}
+
+/* The "Scheduled jobs" table (ScheduledJobs.tsx): four columns, the job's
+   name cut short rather than widening the popover. */
+.usage-jobs thead td {
+  font-size: 10px;
+  color: var(--muted);
+}
+.usage-jobs td.usage-jobs-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
 }
 }
 
@@ -42431,6 +42876,15 @@ button.ct-chip:hover {
 
 .nf-general-door .nf-general-door-says {
   font-size: 12px;
+}
+
+/* A scheduled job's cost line (JobUsageLine): quiet, under the last run. */
+.tpl-usage {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.tpl-usage-note {
+  font-size: 10px;
 }
 }
 
