@@ -12953,6 +12953,10 @@ from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
 from backend.web.routes import unattended as _unattended_routes  # noqa: E402
 
 app.include_router(_couldnt_do_routes.router)
+# --- The Router window (one box, the right session): routes/router.py -------
+from backend.web.routes import router as _router_routes  # noqa: E402
+
+app.include_router(_router_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---

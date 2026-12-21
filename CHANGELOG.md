@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Router: one chat box that sends each prompt to the right session.**
+  Open it from the top bar's Router button, the palette or Alt+P, type what
+  you want done, and it goes to the session working on it. Name one
+  ("@login-fix run the tests", "tell docs to add a FAQ") and it goes there at
+  once; otherwise a small model picks from each session's name, repo, branch,
+  task and last reply, and when there is no model, shared words decide. A
+  sure pick is sent after 3 seconds with Undo; a not-sure one shows the top
+  three sessions and New session as buttons and sends nothing until you
+  click. Each bubble says where it went and why, opens that session on a
+  click, and has "Wrong one?" to send it elsewhere. "Always ask before
+  sending" makes every prompt ask. The history survives a reload. New routes:
+  `GET/DELETE /api/router`, `POST /api/router/route`, `/send`, `/settings`.
+
 ## [0.23.1] - 2026-12-18
 
 ### Fixed

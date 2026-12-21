@@ -4098,6 +4098,62 @@ text is shown as text. Holding Enter sends one question; a question asked
 within 1.2 s of the last waits out the gap. Not shown to a guest (no row, no
 palette entry, and the server refuses one).
 
+## Router
+
+One chat box for all your sessions: type what you want done, and it goes to
+the session working on it (`frontend/src/components/router/`,
+`lib/promptRouter.ts`; the server's `core/prompt_router.py`, the
+[Router routes](web-api.md#router)). Open it with the top bar's **Router**
+button (it folds into ⋯ on a narrow bar, like Schedule), **Router…** in the
+palette, or `Alt+P`. Never for a guest.
+
+**Where it sits.** A floating card on the right, under the top bar; a
+full-width sheet on a phone. Not a modal: the app stays live behind it. ✕ or
+Esc closes it (Esc during the Undo pause undoes instead).
+
+**How it picks.** In order, the first that answers:
+
+1. **A name you typed** — `@login-fix run the tests`, `tell sitecheck to
+   rebase`, `ask docs: add a FAQ`, `for the voice session: try again`,
+   `docs: add a page`. Names are matched the way voice matches a spoken name
+   (`core/voice_router.find_sessions`: across hyphens, digits as words, a
+   plural or one wrong letter allowed), and the addressing words are taken
+   off what is sent (`tell docs to add a FAQ` sends "Add a FAQ"). Two
+   sessions with that name: it asks which.
+2. **A small model** reads each session's name, repo, branch, task line and
+   the end of its last reply, and picks one — or says it is new work. It is
+   the agent CLI's one-shot mode on its cheapest model, with a 15-second
+   limit.
+3. **Shared words**, when there is no model or it doesn't answer: the
+   session whose name, repo, branch or task shares the prompt's rarer words.
+   A word most sessions share (their common repo's name) counts for little.
+
+**Sure → sent, with Undo.** A sure pick shows "→ session" with **Undo** and
+a bar that empties over 3 seconds, then sends. Nothing is typed until the
+pause ends, so Undo really takes it back (the text returns to the box).
+
+**Not sure → it asks.** Up to three sessions as buttons, the likeliest first,
+then **New session in <repo>** (where `core/repo_guess` would start it;
+filled when the pick is new work), then Cancel. Nothing is sent until you
+click. A new session is never started without that click: its name comes from
+the task, the prompt is its first message, and while memory is low it asks
+**Start anyway** first, as the New dialog does. **Always ask before sending**
+(under the box, off by default) makes every prompt ask.
+
+**Bubbles.** Each sent prompt stays as a bubble with "→ <session>" (click it
+to open the session), a small line saying how it was picked and why, and what
+happened: "waiting its turn" when the session was showing a question or the
+usage-limit menu (it is queued, never typed over), "new session", or "didn't
+send: <why>". **Wrong one?** asks again with the other likely sessions and
+sends it there; the first bubble is marked "wrong one". The history (the last
+200) lives on the server, so a reload or another browser shows the same
+window; **Clear** empties it.
+
+Sending goes through the same path as typing into a session
+(`POST /api/instances/{title}/send` with `dialog_safe`), so a paused, held or
+over-budget session refuses it the same way, and the reason shows on the
+bubble.
+
 ## Shared files
 
 **One shared place for files and text every session on this computer can
@@ -4520,6 +4576,7 @@ built-in alias.
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
+| `Alt+P` | Router — type a prompt once, it goes to the right session (see [Router](#router)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
 | `Ctrl+1…9` / `Alt+1…9` | Focus the Nth sidebar row — a session or a window, matching the number badges |

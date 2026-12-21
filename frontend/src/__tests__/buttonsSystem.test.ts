@@ -146,6 +146,7 @@ const ALLOWED: Record<string, string> = {
   "chat-launcher": "the chat dock's launcher pill",
   "chat-pill": "a chat window's pill in the dock",
   "chat-btn": "icon ▁ / ×: a chat window's head icons",
+  "router-x": "icon ×: closes the Router window",
   "bh-text-toggle": "a behavior's text, pressed to unclamp it",
   "bh-caret": "a behavior row's fold caret",
   "acct-chip": "the pane head's account chip",

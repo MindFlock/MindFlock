@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useUi } from "../state/store";
-import { useDoctor, useTestPlans } from "../state/queries";
+import { useConfig, useDoctor, useTestPlans } from "../state/queries";
 import { needsYouBadge, needsYouCount, useNeedsYou } from "../lib/needsYou";
 import { needYouWords, NEEDS_YOU_DOOR, openWaiting, placePill, placeTitle, todoTally } from "../lib/todoHub";
 import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
@@ -57,6 +57,7 @@ import { FeatureTips } from "./tips/FeatureTips";
 import { TopGauges } from "./usage/TopGauges";
 import { useLeftovers } from "./tidy/useLeftovers";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
+import { ROUTER_BLURB, ROUTER_LABEL, toggleRouter, useRouterUi } from "../lib/promptRouter";
 
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
@@ -105,6 +106,9 @@ export function TopBar() {
   // In the store, not local state: Settings → Appearance → Mode drives the
   // same value (lib/theme.ts), so the moon and the Mode buttons always agree.
   const light = useUi((s) => s.themeLight);
+  // The Router's button: lit while its window is open; never for a guest.
+  const routerOpen = useRouterUi((s) => s.open);
+  const guestBar = !!useConfig().data?.guest;
   const version = engineVersion(useDoctor().data?.version);
   // How much verification is waiting on you, without opening the dialog. Same
   // query and same helper the dialog itself uses, so the badge and the list can
@@ -231,6 +235,15 @@ export function TopBar() {
       failing: false,
       need: true,
       open: () => toggleView(),
+    },
+    !guestBar && {
+      key: "router",
+      label: ROUTER_LABEL,
+      title: ROUTER_BLURB + keys("router"),
+      count: 0,
+      failing: false,
+      need: false,
+      open: () => toggleRouter(),
     },
     {
       key: "schedule",
@@ -559,6 +572,21 @@ export function TopBar() {
           {/* Schedule: what starts by itself (templates, and saved chains with a
               schedule). Before it had a slot here, the only ways in were the
               palette and New's strip — the owner couldn't find it. */}
+          {/* The Router (lib/promptRouter): one box that sends each prompt
+              to the session it belongs to. Before Schedule, folds like it. */}
+          {!guestBar && (
+            <button
+              id="router-btn"
+              className={"tb-item" + (routerOpen ? " active" : "") + (isFolded("router") ? " tb-folded" : "")}
+              data-fold="router"
+              type="button"
+              title={ROUTER_BLURB + keys("router")}
+              aria-pressed={routerOpen}
+              onClick={() => toggleRouter()}
+            >
+              {ROUTER_LABEL}
+            </button>
+          )}
           <button
             id="schedule-btn"
             className={"tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : "")}

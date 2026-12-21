@@ -296,6 +296,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_COULDNT_DO_FILE", str(tmp_path / "mindflock" / "couldnt_do.json")
     )
+    # The Router window's history (core.prompt_router): never the real one.
+    monkeypatch.setenv(
+        "MINDFLOCK_ROUTER_FILE", str(tmp_path / "mindflock" / "router.json")
+    )
     # Unattended runs that didn't succeed (core.unattended): a test's alert
     # must never land in, or be read from, the owner's real store.
     monkeypatch.setenv(
