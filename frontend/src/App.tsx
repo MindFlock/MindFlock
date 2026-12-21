@@ -72,6 +72,7 @@ import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
 import { AskHelp } from "./components/helpAsk/AskHelp";
+import { RouterWindow } from "./components/router/RouterWindow";
 // Last: its rows reuse the Sky's and the bell's parts, and a module first
 // reached through it would move their sheets in the bundle (CSS order follows
 // the import graph).
@@ -417,6 +418,8 @@ export default function App() {
       <FeedbackDialog />
       {/* Ask how something works (lib/helpAsk): ? Help's question box. */}
       <AskHelp />
+      {/* The Router (lib/promptRouter): one box, the right session. */}
+      <RouterWindow />
       <CommandPalette host={host} />
       <ShortcutsSheet />
       <WelcomeTour />

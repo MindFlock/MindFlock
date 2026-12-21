@@ -991,6 +991,37 @@ and one from another device (`/api/origin-inbox`).
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
+### Router
+
+One chat box that sends each prompt to the session it belongs to
+(`backend/web/core/prompt_router.py`, routes in `backend/web/routes/router.py`;
+the UI is in [web-ui.md](web-ui.md#router)). The pick, in order: a session
+the text names (`@name …`, `tell|ask <name> (to|:) …`, `for|to <name>: …`,
+`<name>: …` — `core/voice_router.find_sessions`, the colon form only for a
+whole name or its start), else a one-shot model call through the provider's
+headless mode on its cheapest model (`commit_message.pick_argv` + `_run`, 15 s
+limit, strict JSON `{pick, confidence, why, others}`), else a word-overlap
+score over each session's title, repo, branch and task headline (rarity
+weighted). Candidates are this device's titled sessions that are not pending,
+`hidden_by` a feature or `quiet`. Under pytest the model is never run.
+
+History lives in `~/.mindflock/router.json` (`$MINDFLOCK_ROUTER_FILE`
+overrides it; atomic writes, the last 200 lines) with the `ask_first` switch.
+A line is `{id, at, text, target, new, how, reason, confidence, status,
+error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
+`picked` (chosen from the buttons) or `corrected` (a "Wrong one?" resend);
+`status` is `sent`, `queued`, `started` or `failed`.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/router` | `{items: [line, …], ask_first}` — oldest first |
+| POST | `/api/router/route` | Body `{text}` → `{target, new, confidence: "high"\|"low", reason, choices: [≤ 3 titles], how: "name"\|"model"\|"words"\|"none", text, repo?}`. Nothing is sent. `text` is what to send (addressing words off: `tell docs to add a FAQ` → `Add a FAQ`). `new: true` is new work no session is on (always `low`). `repo` (`{kind, path, name, why}`, `core/repo_guess`) only on a low or new pick. 400 for an empty text |
+| POST | `/api/router/send` | Body `{text, target? \| new: true, repo_path?, how?, reason?, confidence?, corrects?, start_anyway?}` → `{item, result}`. A `target` gets the text through `POST /api/instances/{title}/send` with `dialog_safe: true` (a dialog or the usage-limit menu on screen: queued); `result` is that route's body. `new` creates a session through `POST /api/instances` (named `title_from_prompt`, the text as its prompt, `repo_path` or `guess_place`). `corrects: <id>` marks that line `wrong: true`. A failed send is recorded (`status: "failed"`, `error`) and answered with the instance route's status; a low-memory **409** `{result: {memory_confirm: true, …}}` records nothing — resend with `start_anyway: true`. 400 without a text, or without exactly one of `target` / `new` |
+| POST | `/api/router/settings` | Body `{ask_first: bool}` → the state. 400 for a non-boolean |
+| DELETE | `/api/router` | The state, history emptied (`ask_first` kept) |
+
+Every route answers **403** `{code: "guest"}` to a guest link.
+
 ### Guided workflow (commit → push → PR → merge)
 
 Commit and push are pure git: they run in the session's own shell against the

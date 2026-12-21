@@ -51,6 +51,7 @@ import { replayPeopleTour } from "../settings/screens/peer/replayPeopleTour";
 import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
+import { openRouter, ROUTER_BLURB } from "../../lib/promptRouter";
 import { openTodo, YOUR_LIST } from "../../lib/todoHub";
 import {
   MIN_QUERY,
@@ -359,6 +360,15 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     });
   acts.push({ label: "Open Settings", top: TOP.settings, run: () => openSettings() });
   acts.push({ label: "Open Doctor", run: () => host.openDoctor() });
+  // The Router (lib/promptRouter): one box, each prompt to the right
+  // session. Never for a guest (the server refuses one too).
+  if (!config?.guest)
+    acts.push({
+      label: "Router…",
+      hint: ROUTER_BLURB,
+      keywords: "router route prompt send chat which session dispatch one box tell ask",
+      run: () => openRouter(),
+    });
   // Ask how something works (lib/helpAsk): the docs' answer and pointers at
   // the real UI. Never for a guest (the server refuses one too).
   if (!config?.guest)
