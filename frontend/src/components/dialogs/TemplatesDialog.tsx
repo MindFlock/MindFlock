@@ -69,6 +69,8 @@ import {
   type TemplateRunsStatus,
 } from "../../lib/templates";
 import { runTemplateNow } from "../../lib/templateRun";
+import { byJobId, fetchJobUsage, jobKey, type JobUsageSummary } from "../../lib/jobUsage";
+import { JobUsageLine } from "./JobUsageLine";
 import { selectSession } from "../../lib/sessionActions";
 import { LANE_LABEL } from "../../lib/autopilot";
 import { api } from "../../api/client";
@@ -466,6 +468,9 @@ interface ViewProps {
   /** The editor's folder chips (GET /api/repos/suggest) and $HOME. */
   folderSuggestions?: RepoSuggestion[];
   homePath?: string;
+  /** What each job's runs cost (GET /api/job-usage), by job id; undefined
+   * until it loads (the cards then say nothing about it). */
+  jobUsage?: Record<string, JobUsageSummary>;
   /** Injectable clock for the "in 2h" words (tests). */
   now?: Date;
   /** This device's agents (GET /api/providers/status), null = unknown. */
@@ -843,6 +848,9 @@ export function TemplatesDialogView(p: ViewProps) {
           scheduled && strip(t, info)
         )}
         {outcome(info)}
+        {p.jobUsage && (scheduled || !!p.jobUsage[jobKey("template", t.name)]?.runs) && (
+          <JobUsageLine summary={p.jobUsage[jobKey("template", t.name)]} now={now} />
+        )}
         {t.prompt && <div className="tpl-prompt">{t.prompt}</div>}
         {runProblem(t) && (
           /* Said on the card, not only in a hover title: a disabled button
@@ -1037,6 +1045,7 @@ export function TemplatesDialogView(p: ViewProps) {
         )}
         {folderRow(f)}
         {outcome(info)}
+        {p.jobUsage && <JobUsageLine summary={p.jobUsage[jobKey("route", f.id)]} now={now} />}
         {noFolder && !folderOpen && (
           <div className="tpl-needs">
             Run now and schedules need a folder.{" "}
@@ -1265,9 +1274,15 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
   // answer for an earlier one is dropped.
   const loadSeq = useRef(0);
   /** Fetch the template list (on open, and from the failed load's Retry). */
+  // What each job's runs cost: asked with the list; a card says nothing
+  // about it until it lands (or when it can't be read).
+  const [jobUsage, setJobUsage] = useState<Record<string, JobUsageSummary> | undefined>(undefined);
   const loadList = () => {
     const seq = ++loadSeq.current;
     setLoadError("");
+    fetchJobUsage()
+      .then((list) => seq === loadSeq.current && setJobUsage(byJobId(list)))
+      .catch(() => {});
     ensureTemplates(true)
       .then((list) => {
         if (seq !== loadSeq.current) return;
@@ -1720,6 +1735,7 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
           )
         }
         runs={runs}
+        jobUsage={jobUsage}
         running={running}
         cronPreview={preview}
         onRun={(name) => void run(name)}

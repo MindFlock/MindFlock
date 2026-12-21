@@ -25264,13 +25264,13 @@ function publishToast() {
 }
 //#endregion
 //#region src/api/guardNotice.ts
-var clip$8 = (s, n = 80) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$9 = (s, n = 80) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 function guardNoticeText(body) {
 	if (!body || typeof body !== "object") return "";
 	const g = body.guard;
 	if (!g || typeof g !== "object") return "";
 	const parts = [];
-	if (g.rewritten) parts.push("Your guard hook rewrote this prompt: sent “" + clip$8(String(g.sent_text ?? "")) + "” instead of “" + clip$8(String(g.original ?? "")) + "”");
+	if (g.rewritten) parts.push("Your guard hook rewrote this prompt: sent “" + clip$9(String(g.sent_text ?? "")) + "” instead of “" + clip$9(String(g.original ?? "")) + "”");
 	for (const w of Array.isArray(g.warnings) ? g.warnings : []) parts.push(String(w));
 	return parts.join(" · ");
 }
@@ -30544,42 +30544,42 @@ var LEAD_ASKS = {
 	stray: "changes no worker owns in the lead's folder — commit or discard them yourself"
 };
 var num$10 = (v) => Number(v) || 0;
-var str$5 = (v) => v == null ? "" : String(v);
+var str$6 = (v) => v == null ? "" : String(v);
 function runNote(event, data, info = {}) {
 	const d = data || {};
-	const run = str$5(d.run);
-	const name = str$5(d.name) || info.name?.(run) || "A team run";
-	const who = str$5(d.ref) || str$5(d.title) || str$5(d.task) || "a line";
+	const run = str$6(d.run);
+	const name = str$6(d.name) || info.name?.(run) || "A team run";
+	const who = str$6(d.ref) || str$6(d.title) || str$6(d.task) || "a line";
 	switch (event) {
 		case "run.needs_you": {
-			const reason = str$5(d.reason);
+			const reason = str$6(d.reason);
 			if (reason === "prompt") return null;
 			if (reason in LEAD_ASKS) {
-				const lead = str$5(d.title) || str$5(d.session);
+				const lead = str$6(d.title) || str$6(d.session);
 				return {
-					text: name + ": " + (str$5(d.text) || LEAD_ASKS[reason]),
+					text: name + ": " + (str$6(d.text) || LEAD_ASKS[reason]),
 					cls: reason === "check_failed" || reason === "lead_gone" || reason === "stray" ? "n-warn" : "n-info",
 					run,
-					dedupe: d.key ? "needs:" + str$5(d.key) : [
+					dedupe: d.key ? "needs:" + str$6(d.key) : [
 						"needs",
 						run,
 						reason,
-						str$5(d.round) || str$5(d.incarnation)
+						str$6(d.round) || str$6(d.incarnation)
 					].join(":"),
 					rule: "run_needs_you",
 					lead: reason === "check_failed" || reason === "lead_gone" ? void 0 : lead || void 0
 				};
 			}
 			return {
-				text: name + ": " + who + " " + (str$5(d.text) || escalationText(reason)),
+				text: name + ": " + who + " " + (str$6(d.text) || escalationText(reason)),
 				cls: "n-warn",
 				run,
-				dedupe: d.key ? "needs:" + str$5(d.key) : [
+				dedupe: d.key ? "needs:" + str$6(d.key) : [
 					"needs",
 					run,
-					str$5(d.task),
+					str$6(d.task),
 					reason,
-					str$5(d.incarnation)
+					str$6(d.incarnation)
 				].join(":"),
 				rule: "run_needs_you"
 			};
@@ -30589,7 +30589,7 @@ function runNote(event, data, info = {}) {
 			const failed = num$10(d.failed);
 			const lane = info.lane?.(run) || "";
 			const word = lane === "pr" || lane === "merge" ? shipped === 1 ? " PR" : " PRs" : " " + laneDoneWord(lane);
-			const what = str$5(d.outcome) || shipped + word;
+			const what = str$6(d.outcome) || shipped + word;
 			return {
 				text: name + " finished — " + what + (failed ? ", " + failed + " failed" : ""),
 				cls: failed ? "n-warn" : "n-done",
@@ -30599,7 +30599,7 @@ function runNote(event, data, info = {}) {
 			};
 		}
 		case "run.task_shipped": {
-			const m = str$5(d.pr_url).match(/\/pull\/(\d+)/);
+			const m = str$6(d.pr_url).match(/\/pull\/(\d+)/);
 			const lane = info.lane?.(run) || "";
 			const did = m ? (lane === "merge" ? "merged" : "opened") + " PR #" + m[1] : laneDoneWord(lane);
 			return {
@@ -30609,7 +30609,7 @@ function runNote(event, data, info = {}) {
 				dedupe: [
 					"shipped",
 					run,
-					str$5(d.task)
+					str$6(d.task)
 				].join(":"),
 				rule: ""
 			};
@@ -31322,7 +31322,7 @@ var ANSWER = {
 function stepsCount(n) {
 	return n + (n === 1 ? " step" : " steps");
 }
-function clip$7(text, max = 70) {
+function clip$8(text, max = 70) {
 	const t = String(text || "").trim().replace(/\s+/g, " ").replace(/[.]$/, "");
 	if (t.length <= max) return t;
 	const cut = t.slice(0, max);
@@ -31410,7 +31410,7 @@ function said(plan) {
 		const open = openHumanSteps(plan).length;
 		return {
 			tone: "bad",
-			sentence: kept + (first ? "Failed: “" + clip$7(first.text) + "”" : "A step failed") + (failed > 1 ? " (+" + (failed - 1) + " more)" : "") + "." + (open ? " " + stepsCount(open) + " still " + (open === 1 ? "needs" : "need") + " you." : ""),
+			sentence: kept + (first ? "Failed: “" + clip$8(first.text) + "”" : "A step failed") + (failed > 1 ? " (+" + (failed - 1) + " more)" : "") + "." + (open ? " " + stepsCount(open) + " still " + (open === 1 ? "needs" : "need") + " you." : ""),
 			action: FAILED
 		};
 	}
@@ -31900,7 +31900,7 @@ function fastTrackStep(inst) {
 		title: tip
 	};
 }
-function nextStep$1(inst) {
+function nextStep$2(inst) {
 	const title = inst.title;
 	const caps = queryClient.getQueryData(["config"])?.caps;
 	if (caps && !caps.git) return null;
@@ -32140,7 +32140,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 //#endregion
 //#region src/lib/hub.ts
-var UNDO_MS$1 = 1e4;
+var UNDO_MS$2 = 1e4;
 function useHub(enabled = true) {
 	(0, import_react.useEffect)(bridgeHubEvents, []);
 	return useQuery({
@@ -32711,7 +32711,7 @@ async function removeItem$1(it) {
 				}).catch((err) => say("Couldn't put it back: " + errMsg(err), { error: true }));
 			}
 		}],
-		ms: UNDO_MS$1
+		ms: UNDO_MS$2
 	});
 }
 async function batch(action, items, session) {
@@ -32774,7 +32774,7 @@ async function removeItems(items) {
 				}).catch((err) => say("Couldn't put them back: " + errMsg(err), { error: true }));
 			}
 		}],
-		ms: UNDO_MS$1
+		ms: UNDO_MS$2
 	});
 	return r;
 }
@@ -32821,7 +32821,7 @@ function startDrag(dt, items) {
 //#region src/lib/claudeCopy.ts
 var BULLET = /^(\s*)(?:[-*•]|\d{1,3}[.)])\s+/;
 var MESSAGE = /^\s*[⏺●❯](?:\s|$)/;
-var MARKER = /^\s*[⏺●❯⎿](?:\s|$)/;
+var MARKER$1 = /^\s*[⏺●❯⎿](?:\s|$)/;
 var CHROME = /^\s*[─-▟⏵]/;
 var QUOTE$1 = /^(\s*)▎(?: |$)/;
 var DIFF_LINE = /^\s*\d+\s+[-+ ]\s/;
@@ -32870,7 +32870,7 @@ function cleanClaudeSelection(text, cols, startCol = 0) {
 		const row = rows[i];
 		if (!cur.trim() || !row.trim()) return false;
 		if (quoted[i] !== quoted[curRow]) return false;
-		if (MARKER.test(raw[i]) || BULLET.test(row) || DIFF_LINE.test(row)) return false;
+		if (MARKER$1.test(raw[i]) || BULLET.test(row) || DIFF_LINE.test(row)) return false;
 		if (CHROME.test(row) || CHROME.test(prev)) return false;
 		if (cur.endsWith("…")) return false;
 		const ind = indentOf(row);
@@ -35284,7 +35284,7 @@ function envTitle(name, envs) {
 		const e = (list || []).find((x) => x.name === name);
 		if (!e) continue;
 		const bits = [
-			e.reach?.trim() ? clip$6(e.reach.trim(), 60) : "",
+			e.reach?.trim() ? clip$7(e.reach.trim(), 60) : "",
 			e.branch ? "deploys from " + e.branch : "",
 			e.deploy_minutes ? e.deploy_minutes + " min to deploy" : ""
 		].filter(Boolean);
@@ -35292,7 +35292,7 @@ function envTitle(name, envs) {
 	}
 	return lines.join("\n");
 }
-var clip$6 = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$7 = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 var ENV_NAME_RE = /^[a-z0-9_-]+$/;
 function envNameError(name, others = []) {
 	const n = name.trim();
@@ -36960,35 +36960,35 @@ function focusQueueInput(title) {
 }
 //#endregion
 //#region src/lib/order.ts
-var obj$4 = (v) => v && typeof v === "object" ? v : {};
-var str$4 = (v) => typeof v === "string" ? v : "";
-var strs = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+var obj$5 = (v) => v && typeof v === "object" ? v : {};
+var str$5 = (v) => typeof v === "string" ? v : "";
+var strs$1 = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 var num$9 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function normFence(v) {
 	if (!v || typeof v !== "object") return null;
-	const o = obj$4(v);
-	const only = strs(o.only);
-	const keep_out = strs(o.keep_out);
+	const o = obj$5(v);
+	const only = strs$1(o.only);
+	const keep_out = strs$1(o.keep_out);
 	if (!only.length && !keep_out.length) return null;
 	return {
 		only,
 		keep_out,
-		reason: str$4(o.reason),
-		by: str$4(o.by)
+		reason: str$5(o.reason),
+		by: str$5(o.by)
 	};
 }
 function normCard(v) {
-	const o = obj$4(v);
-	const title = str$4(o.title);
+	const o = obj$5(v);
+	const title = str$5(o.title);
 	if (!title) return null;
 	const why = {};
-	for (const [k, w] of Object.entries(obj$4(o.why))) if (typeof w === "string") why[k] = w;
+	for (const [k, w] of Object.entries(obj$5(o.why))) if (typeof w === "string") why[k] = w;
 	return {
 		title,
-		state: str$4(o.state) || "held",
-		word: str$4(o.word),
-		detail: str$4(o.detail),
-		after: strs(o.after),
+		state: str$5(o.state) || "held",
+		word: str$5(o.word),
+		detail: str$5(o.detail),
+		after: strs$1(o.after),
 		why,
 		fence: normFence(o.fence),
 		released_at: num$9(o.released_at),
@@ -36998,9 +36998,9 @@ function normCard(v) {
 }
 function normOrder(v) {
 	if (!v || typeof v !== "object") return null;
-	const o = obj$4(v);
+	const o = obj$5(v);
 	const steps = (Array.isArray(o.steps) ? o.steps : []).map((s, i) => {
-		const so = obj$4(s);
+		const so = obj$5(s);
 		const workers = (Array.isArray(so.workers) ? so.workers : []).map(normCard).filter((c) => !!c);
 		return {
 			n: num$9(so.n) ?? i + 1,
@@ -37009,7 +37009,7 @@ function normOrder(v) {
 	}).filter((s) => s.workers.length > 0);
 	if (!steps.length) return null;
 	return {
-		mode: str$4(o.mode) || "parallel",
+		mode: str$5(o.mode) || "parallel",
 		max_parallel: num$9(o.max_parallel) ?? 0,
 		cap: num$9(o.cap) ?? 0,
 		steps
@@ -37126,8 +37126,8 @@ function runStages(run) {
 }
 //#endregion
 //#region src/lib/thread.ts
-var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str$3 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 var num$8 = (v) => {
 	const n = Number(v);
 	return Number.isFinite(n) ? n : 0;
@@ -37137,12 +37137,12 @@ var strOrNull$1 = (v) => {
 	return s ? s : null;
 };
 function normReport(v) {
-	const o = obj$3(v);
+	const o = obj$4(v);
 	if (!Object.keys(o).length) return null;
 	return {
-		id: str$3(o.id),
-		status: str$3(o.status),
-		summary: str$3(o.summary),
+		id: str$4(o.id),
+		status: str$4(o.status),
+		summary: str$4(o.summary),
 		ts: num$8(o.ts)
 	};
 }
@@ -37151,16 +37151,16 @@ function normDiffStat(v) {
 	return v;
 }
 function normMember(v) {
-	const o = obj$3(v);
-	const title = str$3(o.title).trim();
+	const o = obj$4(v);
+	const title = str$4(o.title).trim();
 	if (!title) return null;
 	return {
 		title,
-		role: str$3(o.role, "child"),
-		status: str$3(o.status),
-		activity: str$3(o.activity, "idle"),
+		role: str$4(o.role, "child"),
+		status: str$4(o.status),
+		activity: str$4(o.activity, "idle"),
 		activity_since: num$8(o.activity_since),
-		branch: str$3(o.branch),
+		branch: str$4(o.branch),
 		diff_stat: normDiffStat(o.diff_stat),
 		created_at: num$8(o.created_at),
 		last_report: normReport(o.last_report),
@@ -37168,46 +37168,46 @@ function normMember(v) {
 	};
 }
 function normFinished(v) {
-	const o = obj$3(v);
-	const title = str$3(o.title).trim();
+	const o = obj$4(v);
+	const title = str$4(o.title).trim();
 	if (!title) return null;
 	return {
 		title,
-		branch: str$3(o.branch),
+		branch: str$4(o.branch),
 		created_at: num$8(o.created_at),
 		ended_at: num$8(o.ended_at),
-		how: str$3(o.how, "deleted"),
-		stage: str$3(o.stage),
-		pr_url: str$3(o.pr_url),
+		how: str$4(o.how, "deleted"),
+		stage: str$4(o.stage),
+		pr_url: str$4(o.pr_url),
 		diff_stat: normDiffStat(o.diff_stat),
 		last_report: normReport(o.last_report)
 	};
 }
 function normItem(v) {
-	const o = obj$3(v);
-	const id = str$3(o.id);
-	const type = str$3(o.type);
+	const o = obj$4(v);
+	const id = str$4(o.id);
+	const type = str$4(o.type);
 	if (!id || !type) return null;
 	return {
 		type,
 		id,
 		ts: num$8(o.ts),
-		from: str$3(o.from),
-		to: str$3(o.to),
-		text: str$3(o.text),
+		from: str$4(o.from),
+		to: str$4(o.to),
+		text: str$4(o.text),
 		status: strOrNull$1(o.status),
 		state: strOrNull$1(o.state),
 		base_sha: strOrNull$1(o.base_sha)
 	};
 }
 function normThread(v, title = "") {
-	const o = obj$3(v);
+	const o = obj$4(v);
 	const members = Array.isArray(o.members) ? o.members.map(normMember).filter((m) => !!m) : [];
 	const items = Array.isArray(o.items) ? o.items.map(normItem).filter((i) => !!i) : [];
 	const finished = Array.isArray(o.finished) ? o.finished.map(normFinished).filter((f) => !!f) : [];
 	return {
-		title: str$3(o.title, title) || title,
-		parent: str$3(o.parent),
+		title: str$4(o.title, title) || title,
+		parent: str$4(o.parent),
 		members,
 		finished,
 		items,
@@ -40339,7 +40339,7 @@ function stopSentence(step, fallback = "halt", body = "", kinds) {
 }
 //#endregion
 //#region src/lib/flightDiagram.ts
-var clip$5 = (s, n = 34) => {
+var clip$6 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -40357,7 +40357,7 @@ function stopSummary(step) {
 	switch (step.kind) {
 		case "agent": {
 			const p = String(c.prompt ?? "").trim();
-			return (p ? "“" + clip$5(p, 28) + "”" : "works its turn") + (c.fresh ? " · new session" : "");
+			return (p ? "“" + clip$6(p, 28) + "”" : "works its turn") + (c.fresh ? " · new session" : "");
 		}
 		case "ship": {
 			const lane = normalizeLane(String(c.lane ?? "push")) || "push";
@@ -40369,7 +40369,7 @@ function stopSummary(step) {
 			const items = youItems(step);
 			if (items.length) return items.length + (items.length === 1 ? " item" : " items") + " to tick";
 			const t = String(c.text ?? "").trim();
-			return t ? clip$5(t) : YOU_WAITS;
+			return t ? clip$6(t) : YOU_WAITS;
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
@@ -40380,7 +40380,7 @@ function stopSummary(step) {
 		case "checks": return "up to " + num$7(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
-			return cmd ? clip$5(cmd, 30) : "no command yet";
+			return cmd ? clip$6(cmd, 30) : "no command yet";
 		}
 		case "ticket": {
 			const st = String(c.state ?? "").trim();
@@ -40388,7 +40388,7 @@ function stopSummary(step) {
 		}
 		case "notify": {
 			const t = String(c.text ?? "").trim();
-			return t ? clip$5(t) : "a ping";
+			return t ? clip$6(t) : "a ping";
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
@@ -40400,7 +40400,7 @@ function stopSummary(step) {
 			const until = String(c.until ?? "").trim();
 			const every = num$7(c.every_seconds, 0) > 0 ? num$7(c.every_seconds, 0) : Math.max(0, num$7(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
-			if (until) parts.push("until " + clip$5(until, 22));
+			if (until) parts.push("until " + clip$6(until, 22));
 			if (every) parts.push("every " + durationWord$1(every));
 			if (c.fresh) parts.push("fresh context");
 			return parts.filter(Boolean).join(" · ");
@@ -40442,14 +40442,14 @@ function loopLine(step, rec) {
 	const m = loopMark(step, rec);
 	const run = Math.max(1, m.runs + 1);
 	const until = String(step.config?.until ?? "").trim();
-	const counter = m.times > 0 ? "run " + run + " of " + m.times : "run " + run + (until ? " — until " + clip$5(until, 22) : "");
+	const counter = m.times > 0 ? "run " + run + " of " + m.times : "run " + run + (until ? " — until " + clip$6(until, 22) : "");
 	const note = String(rec?.note ?? "").replace(/\s+/g, " ").trim();
 	if (!note) return counter;
 	if (/usage limit|the limit/i.test(note)) return "waiting on the limit";
 	const next = /^next run in\s+(.+)$/i.exec(note);
 	if (next) return counter + " · next in " + next[1];
-	if (/^run \d/i.test(note)) return clip$5(note, 40);
-	return counter + " · " + clip$5(note, 28);
+	if (/^run \d/i.test(note)) return clip$6(note, 40);
+	return counter + " · " + clip$6(note, 28);
 }
 function loopEdges(line, head) {
 	const stops = line.filter((n) => n.row === "main" && n.kind === "stop" && n.step);
@@ -40577,7 +40577,7 @@ function loopIdlePill(m, via) {
 	const pace = loopPace(via);
 	if (m.times > 0) return "↻ repeat ×" + m.times + pace;
 	const until = String(via?.step?.config?.until ?? "").trim();
-	return (until ? "↻ until " + clip$5(until, 18) : "↻ until stopped") + pace;
+	return (until ? "↻ until " + clip$6(until, 18) : "↻ until stopped") + pace;
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
@@ -40589,7 +40589,7 @@ function loopCaption(m, via) {
 	if (m.state === "pending" && m.runs === 0) return "";
 	const until = String(via?.step?.config?.until ?? "").trim();
 	const pace = loopPace(via);
-	if (until) return "until " + clip$5(until, 18) + pace;
+	if (until) return "until " + clip$6(until, 18) + pace;
 	return pace ? pace.slice(3) : m.times > 0 ? "" : "until stopped";
 }
 function fixOf(detail) {
@@ -40625,7 +40625,7 @@ function fixingWord(m, fix) {
 }
 function returnLabel(m) {
 	const f = m.fix;
-	if (m.shown === "fixing" && f) return (f.reason ? clip$5(f.reason, 40) + " · " : "") + fixingWord(m, f);
+	if (m.shown === "fixing" && f) return (f.reason ? clip$6(f.reason, 40) + " · " : "") + fixingWord(m, f);
 	if (m.shown === "fixed" && f) return "fixed after " + f.rounds + (f.rounds === 1 ? " round" : " rounds");
 	if (m.shown === "halted" && f) return "halted after " + f.rounds + (f.rounds === 1 ? " round" : " rounds");
 	return m.case;
@@ -40844,7 +40844,7 @@ function taskSummary(step, subject) {
 	return "gives the agent " + (k === "ticket" ? "the ticket" : k === "issue" ? "the issue" : k === "pr" ? "the pull request" : "its task") + (c.fresh ? " · new session" : "");
 }
 function liveNote(note) {
-	return clip$5(String(note ?? ""), 60);
+	return clip$6(String(note ?? ""), 60);
 }
 function looksOf(s, kinds) {
 	const out = {};
@@ -40869,7 +40869,7 @@ function leftWord(secs) {
 function receiptOf(detail) {
 	const r = detail?.receipt;
 	if (typeof r !== "string" && typeof r !== "number") return "";
-	return clip$5(String(r).replace(/\s+/g, " ").trim(), 80);
+	return clip$6(String(r).replace(/\s+/g, " ").trim(), 80);
 }
 function flightDiagram(f, kinds) {
 	const { line, loops } = liftLoops(flightStops(f, kinds));
@@ -41086,7 +41086,7 @@ function sessionDiagram(rows, title, opts = {}) {
 				kind: "rung",
 				row: "main",
 				title: LANE_LABEL[r.lane],
-				sub: "goes as far as" + (r.state === "current" && row.autopilot?.note ? " · " + clip$5(row.autopilot.note, 24) : ""),
+				sub: "goes as far as" + (r.state === "current" && row.autopilot?.note ? " · " + clip$6(row.autopilot.note, 24) : ""),
 				state: r.state,
 				icon: "ship",
 				reason: r.state === "halted" ? reason : ""
@@ -41300,7 +41300,7 @@ function groupNode(id, g, run) {
 		kind: "group",
 		row: "main",
 		title: g.name,
-		sub: flying ? flying.title : total + (total === 1 ? " stop: " : " stops: ") + clip$5(titles, 40),
+		sub: flying ? flying.title : total + (total === 1 ? " stop: " : " stops: ") + clip$6(titles, 40),
 		state,
 		icon: "group",
 		perch: flying?.perch,
@@ -41594,7 +41594,7 @@ function branchesOf(title, kids, line, fl, full) {
 			kind: "branch",
 			row: "branch",
 			title: windowName(k.title),
-			sub: inner || (entry?.report ? clip$5(String(entry.report)) : k.last_report?.summary ? clip$5(k.last_report.summary) : ""),
+			sub: inner || (entry?.report ? clip$6(String(entry.report)) : k.last_report?.summary ? clip$6(k.last_report.summary) : ""),
 			state: BRANCH_NODE_STATE[state],
 			icon: "session",
 			session: k.title,
@@ -42554,7 +42554,7 @@ function extError(extId, msg, err) {
 	if (err !== void 0) console.error("[extension " + extId + "] " + msg, err);
 	else console.error("[extension " + extId + "] " + msg);
 }
-function errText$4(err) {
+function errText$5(err) {
 	return String(err?.message || err);
 }
 function getRecord(ext) {
@@ -42622,7 +42622,7 @@ function activateExtension(ext) {
 			bump();
 		} catch (err) {
 			rec.status = "error";
-			rec.error = errText$4(err);
+			rec.error = errText$5(err);
 			extError(ext.id, "activation failed", err);
 			toast("Extension " + (ext.label || ext.id) + " failed: " + rec.error);
 			drainRegistrations(rec);
@@ -43009,7 +43009,7 @@ async function startRuntime(rec, key, runtime) {
 	try {
 		runtime.cleanup = renderer(makeSurfaceHost(liveRec, key, runtime));
 	} catch (err) {
-		runtime.error = errText$4(err);
+		runtime.error = errText$5(err);
 		extError(rec.ext.id, "surface " + runtime.surfaceId + " failed to render", err);
 	}
 	bump();
@@ -43527,6 +43527,29 @@ function openSessionFinder() {
 	if (!open) ui.openDialogFor("palette");
 }
 //#endregion
+//#region src/lib/promptRouter.ts
+var useRouterUi = create((set, get) => ({
+	open: false,
+	n: 0,
+	show: () => set({
+		open: true,
+		n: get().n + 1
+	}),
+	close: () => set({ open: false }),
+	toggle: () => get().open ? set({ open: false }) : set({
+		open: true,
+		n: get().n + 1
+	})
+}));
+function openRouter() {
+	useRouterUi.getState().show();
+}
+function toggleRouter() {
+	useRouterUi.getState().toggle();
+}
+var ROUTER_LABEL = "Router";
+var ROUTER_BLURB = "Type once — it goes to the right session";
+//#endregion
 //#region src/lib/keymap.ts
 var VOICE_TALK_EVENT = "mindflock:voice-talk";
 var VOICE_ASSISTANT_EVENT = "mindflock:voice-assistant";
@@ -43951,6 +43974,18 @@ var KEYMAP = [
 		],
 		when: () => popoutKeyAllowed(),
 		run: () => popOutCurrent()
+	},
+	{
+		key: "p",
+		alt: true,
+		id: "router",
+		help: [
+			"Navigation",
+			"Alt+P",
+			"Router — type a prompt once, it goes to the right session"
+		],
+		when: () => !isEditingTarget(document.activeElement),
+		run: () => toggleRouter()
 	},
 	{
 		key: "h",
@@ -45111,7 +45146,7 @@ function peerEventNote(event, data) {
 		}
 		case "peer.message": {
 			const text = d.stored === false ? name + " sent a message (your shared agent has it too)" : name + " sent you a message";
-			const preview = clip$4(String(d.text_head || d.text || "").replace(/\s+/g, " ").trim(), 200);
+			const preview = clip$5(String(d.text_head || d.text || "").replace(/\s+/g, " ").trim(), 200);
 			return {
 				text: preview ? text + ": " + preview : text,
 				cls: "n-info",
@@ -45131,7 +45166,7 @@ function peerEventNote(event, data) {
 			const text = name + " proposes a joint task — accept in People";
 			const brief = String(d.brief || "").trim();
 			return {
-				text: brief ? text + ": " + clip$4(brief, 80) : text,
+				text: brief ? text + ": " + clip$5(brief, 80) : text,
 				cls: "n-info",
 				toast: text
 			};
@@ -45191,7 +45226,7 @@ function peerEventNote(event, data) {
 		default: return null;
 	}
 }
-function clip$4(s, n) {
+function clip$5(s, n) {
 	return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 }
 function baseName$2(path) {
@@ -47235,17 +47270,17 @@ function runHeadline(by, name, f) {
 }
 //#endregion
 //#region src/lib/flockActions.ts
-var obj$2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str$2 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$3 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 function normOption(v) {
-	const o = obj$2(v);
-	const key = str$2(o.key).trim();
+	const o = obj$3(v);
+	const key = str$3(o.key).trim();
 	if (!/^[1-9]$/.test(key)) return null;
-	const keys = Array.isArray(o.keys) ? o.keys.map((k) => str$2(k).trim()).filter(Boolean) : [];
+	const keys = Array.isArray(o.keys) ? o.keys.map((k) => str$3(k).trim()).filter(Boolean) : [];
 	const opt = {
 		key,
-		label: str$2(o.label).trim() || key,
-		kind: str$2(o.kind, "other")
+		label: str$3(o.label).trim() || key,
+		kind: str$3(o.kind, "other")
 	};
 	if (keys.length) opt.keys = keys;
 	const desc = typeof o.desc === "string" ? o.desc.trim() : "";
@@ -47253,46 +47288,46 @@ function normOption(v) {
 	if (typeof o.checked === "boolean") opt.checked = o.checked;
 	return opt;
 }
-var keyList = (v) => Array.isArray(v) ? v.map((k) => str$2(k).trim()).filter(Boolean) : [];
+var keyList = (v) => Array.isArray(v) ? v.map((k) => str$3(k).trim()).filter(Boolean) : [];
 function normSelect(d, o) {
 	d.multi = o.multi === true;
 	d.steps = (Array.isArray(o.steps) ? o.steps : []).map((v) => {
-		const s = obj$2(v);
+		const s = obj$3(v);
 		return s.submit === true ? {
-			label: str$2(s.label).trim(),
+			label: str$3(s.label).trim(),
 			done: s.done === true,
 			submit: true
 		} : {
-			label: str$2(s.label).trim(),
+			label: str$3(s.label).trim(),
 			done: s.done === true
 		};
 	});
 	const step = Math.trunc(Number(o.step));
 	d.step = Number.isFinite(step) && step >= 0 && step < d.steps.length ? step : 0;
 	if (Array.isArray(o.review)) d.review = o.review.map((v) => ({
-		question: str$2(obj$2(v).question).trim(),
-		answer: str$2(obj$2(v).answer).trim()
+		question: str$3(obj$3(v).question).trim(),
+		answer: str$3(obj$3(v).answer).trim()
 	}));
-	const nav = obj$2(o.nav);
+	const nav = obj$3(o.nav);
 	const or = (keys, dflt) => keys.length ? keys : [dflt];
 	d.nav = {
 		next: or(keyList(nav.next), "Right"),
 		prev: or(keyList(nav.prev), "Left"),
 		submit: or(keyList(nav.submit), "Enter")
 	};
-	const cursor = str$2(o.cursor).trim();
+	const cursor = str$3(o.cursor).trim();
 	d.cursor = /^[1-9]$/.test(cursor) ? cursor : null;
-	d.button = str$2(o.button).trim() || null;
+	d.button = str$3(o.button).trim() || null;
 }
 function normDialog(v) {
-	const o = obj$2(v);
+	const o = obj$3(v);
 	const parsed = o.parsed === true;
-	const command = o.command == null ? null : str$2(o.command).trim() || null;
+	const command = o.command == null ? null : str$3(o.command).trim() || null;
 	const options = parsed && Array.isArray(o.options) ? o.options.map(normOption).filter((x) => !!x) : [];
 	const d = {
-		id: str$2(o.id),
+		id: str$3(o.id),
 		parsed: parsed && options.length > 0,
-		question: str$2(o.question).trim(),
+		question: str$3(o.question).trim(),
 		command,
 		options
 	};
@@ -47302,9 +47337,9 @@ function normDialog(v) {
 		d.options = [];
 	}
 	if (d.kind === "select") normSelect(d, o);
-	const heading = str$2(o.heading).trim();
+	const heading = str$3(o.heading).trim();
 	if (heading) d.heading = heading;
-	const source = str$2(o.source).trim();
+	const source = str$3(o.source).trim();
 	if (source) d.source = source;
 	return d;
 }
@@ -47382,11 +47417,11 @@ function answerDialog(title, key, dialogId, keys) {
 }
 function isDialogAnswered(err) {
 	const e = err;
-	return e?.status === 409 && obj$2(e.body).dialog_answered === true;
+	return e?.status === 409 && obj$3(e.body).dialog_answered === true;
 }
 function isDialogChanged(err) {
 	const e = err;
-	return e?.status === 409 && obj$2(e.body).dialog_changed === true;
+	return e?.status === 409 && obj$3(e.body).dialog_changed === true;
 }
 var wrapping = /* @__PURE__ */ new Set();
 async function pasteWrapup(title) {
@@ -51741,6 +51776,42 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.24.0",
+		date: "2026-12-21",
+		big: true,
+		headline: "Ideas, the Router, and what a schedule costs",
+		features: [
+			{
+				title: "Drop ideas in, MindFlock starts them later",
+				body: "Ideas in the top bar is a backlog: type an idea and press Enter, or paste a list. When there is room, it starts the next one as a session of its own.",
+				action: {
+					label: "Show me",
+					run: "ideas"
+				}
+			},
+			{
+				title: "Only when there are free cycles",
+				body: "An idea starts only while the 5-hour window is under 60% used, the week under 80%, and the machine has memory to spare, one at a time. The window says why it is waiting, and you can change the limits."
+			},
+			{
+				title: "One box for every session",
+				body: "The Router (Alt+P) takes a prompt and sends it to the session it belongs to. Name one (\"@login-fix run the tests\") or just say what you want; when it isn't sure, it asks which one, and \"Wrong one?\" sends it elsewhere.",
+				action: {
+					label: "Show me",
+					run: "router"
+				}
+			},
+			{
+				title: "What a scheduled job costs",
+				body: "Every scheduled run is measured: how long it took and how much of the 5-hour window and the week it used. Schedule shows the average on each card, and the usage gauge lists what each job eats in a week.",
+				action: {
+					label: "Show me",
+					run: "schedule"
+				}
+			}
+		]
+	},
+	{
 		version: "0.23.0",
 		date: "2026-12-17",
 		big: false,
@@ -53714,41 +53785,41 @@ var SERVER_DOS = /* @__PURE__ */ new Set([
 	"status",
 	"help"
 ]);
-var str$1 = (v) => typeof v === "string" ? v : "";
-var obj$1 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+var str$2 = (v) => typeof v === "string" ? v : "";
+var obj$2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
 function parseUiAction(v) {
-	const a = obj$1(v);
-	if (!a || !UI_DOS.has(str$1(a.do))) return null;
+	const a = obj$2(v);
+	if (!a || !UI_DOS.has(str$2(a.do))) return null;
 	switch (a.do) {
-		case "open": return str$1(a.target) ? {
+		case "open": return str$2(a.target) ? {
 			do: "open",
-			target: str$1(a.target)
+			target: str$2(a.target)
 		} : null;
 		case "close": return { do: "close" };
 		case "view": return a.mode === "grid" || a.mode === "sky" ? {
 			do: "view",
 			mode: a.mode
 		} : null;
-		case "focus": return str$1(a.session) ? {
+		case "focus": return str$2(a.session) ? {
 			do: "focus",
-			session: str$1(a.session)
+			session: str$2(a.session)
 		} : null;
-		case "command": return str$1(a.label) ? {
+		case "command": return str$2(a.label) ? {
 			do: "command",
-			label: str$1(a.label)
+			label: str$2(a.label)
 		} : null;
-		case "session_action": return str$1(a.session) && str$1(a.action) ? {
+		case "session_action": return str$2(a.session) && str$2(a.action) ? {
 			do: "session_action",
-			session: str$1(a.session),
-			action: str$1(a.action)
+			session: str$2(a.session),
+			action: str$2(a.action)
 		} : null;
-		case "click": return str$1(a.label) ? {
+		case "click": return str$2(a.label) ? {
 			do: "click",
-			label: str$1(a.label)
+			label: str$2(a.label)
 		} : null;
-		case "pref": return str$1(a.key) ? {
+		case "pref": return str$2(a.key) ? {
 			do: "pref",
-			key: str$1(a.key),
+			key: str$2(a.key),
 			value: a.value
 		} : null;
 		case "type": return typeof a.text === "string" ? {
@@ -53759,7 +53830,7 @@ function parseUiAction(v) {
 	return null;
 }
 function parseEvent(v) {
-	const e = obj$1(v);
+	const e = obj$2(v);
 	if (!e) return null;
 	switch (e.type) {
 		case "act": {
@@ -53770,30 +53841,30 @@ function parseEvent(v) {
 			} : null;
 		}
 		case "did": {
-			const a = obj$1(e.action);
-			if (!a || !SERVER_DOS.has(str$1(a.do))) return null;
+			const a = obj$2(e.action);
+			if (!a || !SERVER_DOS.has(str$2(a.do))) return null;
 			return {
 				type: "did",
 				action: a,
 				ok: e.ok !== false,
-				text: str$1(e.text),
-				detail: obj$1(e.detail) || {}
+				text: str$2(e.text),
+				detail: obj$2(e.detail) || {}
 			};
 		}
 		case "say":
 		case "ask":
 		case "error": return {
 			type: e.type,
-			text: str$1(e.text)
+			text: str$2(e.text)
 		};
 		case "confirm": {
-			const a = obj$1(e.action);
-			if (!str$1(e.id) || !a) return null;
-			const action = UI_DOS.has(str$1(a.do)) ? parseUiAction(a) : SERVER_DOS.has(str$1(a.do)) ? a : null;
+			const a = obj$2(e.action);
+			if (!str$2(e.id) || !a) return null;
+			const action = UI_DOS.has(str$2(a.do)) ? parseUiAction(a) : SERVER_DOS.has(str$2(a.do)) ? a : null;
 			return action ? {
 				type: "confirm",
-				id: str$1(e.id),
-				text: str$1(e.text),
+				id: str$2(e.id),
+				text: str$2(e.text),
 				action
 			} : null;
 		}
@@ -54009,7 +54080,7 @@ function talkLevel$1(v) {
 	return v === "quiet" || v === "chatty" ? v : "brief";
 }
 function talkFromSettings(doc) {
-	return talkLevel$1(obj$1(obj$1(doc)?.voice)?.assistant_talk);
+	return talkLevel$1(obj$2(obj$2(doc)?.voice)?.assistant_talk);
 }
 function speaksKind(kind, level) {
 	if (kind === "ask" || kind === "confirm" || kind === "error") return true;
@@ -57661,6 +57732,8 @@ var WHATS_NEW_ACTIONS = {
 	behaviors: () => openBehaviors({ board: true }),
 	intake: () => useUi.getState().openDialogFor("intake"),
 	schedule: () => useUi.getState().openDialogFor("schedule"),
+	ideas: () => useUi.getState().openDialogFor("ideas"),
+	router: () => openRouter(),
 	settings: () => openSettings(),
 	agents: () => openSettings("coding")
 };
@@ -58127,7 +58200,7 @@ function splitDismissed(items) {
 		ignored: items.filter((i) => i.dismissed)
 	};
 }
-function whyLine(it) {
+function whyLine$1(it) {
 	if (it.safe) {
 		if (isLedgerKind(it)) return cap$2(it.safe_reason || "nothing in it would be lost") + ".";
 		if (it.merged === "pr") return "Its PR merged; nothing uncommitted.";
@@ -58818,6 +58891,11 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => openTodo()
 	});
 	acts.push({
+		label: "Ideas…",
+		keywords: "idea ideas backlog later someday dump free cycles pick up",
+		run: () => ui.openDialogFor("ideas")
+	});
+	acts.push({
 		label: "Incoming work: Tickets",
 		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "tickets")
@@ -58970,6 +59048,12 @@ function buildPaletteActions({ config, host, extensions }) {
 	acts.push({
 		label: "Open Doctor",
 		run: () => host.openDoctor()
+	});
+	if (!config?.guest) acts.push({
+		label: "Router…",
+		hint: ROUTER_BLURB,
+		keywords: "router route prompt send chat which session dispatch one box tell ask",
+		run: () => openRouter()
 	});
 	if (!config?.guest) acts.push({
 		label: "Ask how something works…",
@@ -69471,7 +69555,7 @@ function slotted(title) {
 	const n = slotNumber(title);
 	return (n ? "[" + n + "] " : "") + windowName(title);
 }
-function clip$3(text, max = 200) {
+function clip$4(text, max = 200) {
 	const t = text.replace(/\s+/g, " ").trim();
 	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
@@ -69488,7 +69572,7 @@ function desktopNoteFor(event, data, env) {
 			const word = askWordKey(cachedRow(title));
 			return {
 				title: slotted(title) + (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
-				body: text ? clip$3(text) : "It's waiting on a dialog — answer it in MindFlock",
+				body: text ? clip$4(text) : "It's waiting on a dialog — answer it in MindFlock",
 				target: SESSION_TARGET + title
 			};
 		}
@@ -69498,7 +69582,7 @@ function desktopNoteFor(event, data, env) {
 			const text = String(d.text || "").trim();
 			return {
 				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
-				body: text ? clip$3(text) : "It asked you a question in its reply",
+				body: text ? clip$4(text) : "It asked you a question in its reply",
 				target: SESSION_TARGET + title
 			};
 		}
@@ -69507,7 +69591,7 @@ function desktopNoteFor(event, data, env) {
 			if (!n) return null;
 			return {
 				title: n.title,
-				body: clip$3(n.body, 240),
+				body: clip$4(n.body, 240),
 				target: DECISIONS_TARGET + String(d.session || "")
 			};
 		}
@@ -69522,7 +69606,7 @@ function desktopNoteFor(event, data, env) {
 		}
 		case "device.pair_unfinished": return {
 			title: "Check your devices",
-			body: clip$3(String(d.detail || "A pairing code was used but the join didn't finish")),
+			body: clip$4(String(d.detail || "A pairing code was used but the join didn't finish")),
 			target: "devices"
 		};
 		case "peer.link_added": return {
@@ -70078,73 +70162,73 @@ function useTitleBadge() {
 //#region src/lib/codemapApi.ts
 var arr = (v) => Array.isArray(v) ? v : [];
 var num$2 = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
-var str = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
-var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$1 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var obj$1 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var enc = encodeURIComponent;
 function normSym(v) {
-	const o = obj(v);
+	const o = obj$1(v);
 	return {
-		name: str(o.name),
-		kind: str(o.kind, "function"),
+		name: str$1(o.name),
+		kind: str$1(o.kind, "function"),
 		line: num$2(o.line),
 		end: num$2(o.end),
 		public: o.public !== false,
-		sig: str(o.sig),
-		parent: o.parent == null ? null : str(o.parent),
+		sig: str$1(o.sig),
+		parent: o.parent == null ? null : str$1(o.parent),
 		children: arr(o.children).map(normSym)
 	};
 }
 function normEntry(v) {
-	const o = obj(v);
+	const o = obj$1(v);
 	return {
-		kind: str(o.kind, "http"),
-		method: str(o.method, "ANY"),
-		route: str(o.route),
+		kind: str$1(o.kind, "http"),
+		method: str$1(o.method, "ANY"),
+		route: str$1(o.route),
 		line: num$2(o.line),
-		handler: str(o.handler),
-		path: o.path == null ? void 0 : str(o.path),
+		handler: str$1(o.handler),
+		path: o.path == null ? void 0 : str$1(o.path),
 		changed: o.changed === true ? true : void 0
 	};
 }
 var normDep = (v) => ({
-	path: str(obj(v).path),
-	names: arr(obj(v).names).map((x) => str(x))
+	path: str$1(obj$1(v).path),
+	names: arr(obj$1(v).names).map((x) => str$1(x))
 });
 function normFileView(v) {
-	const o = obj(v);
-	const imp = obj(o.imports);
-	const z = obj(o.zones);
+	const o = obj$1(v);
+	const imp = obj$1(o.imports);
+	const z = obj$1(o.zones);
 	return {
-		path: str(o.path),
-		lang: str(o.lang),
+		path: str$1(o.path),
+		lang: str$1(o.lang),
 		loc: num$2(o.loc),
 		symbols: arr(o.symbols).map(normSym),
 		imports: {
 			internal: arr(imp.internal).map(normDep).filter((d) => d.path),
-			external: arr(imp.external).map((x) => str(x))
+			external: arr(imp.external).map((x) => str$1(x))
 		},
 		entry: arr(o.entry).map(normEntry),
 		used_by: arr(o.used_by).map(normDep).filter((d) => d.path),
 		changed_lines: arr(o.changed_lines).filter((h) => Array.isArray(h) && h.length >= 2).map((h) => [num$2(h[0]), num$2(h[1])]),
-		changed_symbols: arr(o.changed_symbols).map((x) => str(x)),
+		changed_symbols: arr(o.changed_symbols).map((x) => str$1(x)),
 		zones: {
 			red: !!z.red,
 			green: z.green == null ? null : !!z.green
 		},
 		partial: !!o.partial,
-		tested_by: arr(o.tested_by).map((x) => str(x))
+		tested_by: arr(o.tested_by).map((x) => str$1(x))
 	};
 }
 async function fetchFileView(title, path) {
 	return normFileView(await instApi(title, "/code-map/file?path=" + enc(path)));
 }
 async function searchCode(title, q) {
-	return arr(obj(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
-		const o = obj(v);
+	return arr(obj$1(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
+		const o = obj$1(v);
 		return {
-			path: str(o.path),
-			name: str(o.name),
-			kind: str(o.kind, "file"),
+			path: str$1(o.path),
+			name: str$1(o.name),
+			kind: str$1(o.kind, "file"),
 			line: num$2(o.line),
 			score: num$2(o.score)
 		};
@@ -70190,10 +70274,10 @@ function setExempt(title, paths, exempt) {
 	} });
 }
 function normCompanions(v) {
-	const d = obj(v);
+	const d = obj$1(v);
 	return {
-		companions: arr(Array.isArray(d.patterns) ? d.patterns : d.companions).map((x) => str(x)),
-		defaults: arr(d.defaults).map((x) => str(x))
+		companions: arr(Array.isArray(d.patterns) ? d.patterns : d.companions).map((x) => str$1(x)),
+		defaults: arr(d.defaults).map((x) => str$1(x))
 	};
 }
 async function fetchCompanions(repoId) {
@@ -73005,6 +73089,140 @@ function useNow(ms) {
 	return Date.now();
 }
 //#endregion
+//#region src/lib/jobUsage.ts
+function jobKey(kind, name) {
+	return kind + ":" + (name || "").trim().toLowerCase();
+}
+function byJobId(list) {
+	const out = {};
+	for (const j of list?.jobs || []) out[j.id] = j;
+	return out;
+}
+function fetchJobUsage() {
+	return api("/api/job-usage");
+}
+function fmtJobDuration(sec) {
+	const s = Math.max(0, Math.round(Number(sec) || 0));
+	if (s < 60) return s + " s";
+	const m = Math.round(s / 60);
+	if (m < 60) return m + " min";
+	const h = Math.floor(m / 60);
+	const rest = m % 60;
+	return rest ? h + " h " + rest + " min" : h + " h";
+}
+function fmtPct$1(p) {
+	if (p === null || p === void 0 || !isFinite(p)) return "";
+	if (p <= 0) return "0%";
+	if (p < .1) return "under 0.1%";
+	if (p < 10) return String(Math.round(p * 10) / 10) + "%";
+	return Math.round(p) + "%";
+}
+function jobUsageLine(s) {
+	if (!s || !s.runs) return "No runs measured yet";
+	const bits = ["Usually " + fmtJobDuration(s.median_duration_s ?? s.avg_duration_s)];
+	if (s.avg_session_pct !== null && s.avg_session_pct !== void 0) bits.push("about " + fmtPct$1(s.avg_session_pct) + " of the 5-hour window");
+	if (s.avg_weekly_pct !== null && s.avg_weekly_pct !== void 0) bits.push(fmtPct$1(s.avg_weekly_pct) + " of the week");
+	if (bits.length === 1 && s.avg_tokens) bits.push("about " + fmtTokens(s.avg_tokens) + " tokens");
+	return bits.join(" · ") + " (" + (s.runs === 1 ? "1 run" : "last " + s.runs + " runs") + ")";
+}
+function sharedNote(s) {
+	const n = s?.shared_runs || 0;
+	if (!n) return "";
+	return (n === 1 ? "1 run" : n + " runs") + " shared the limit with other sessions, so the % may be high.";
+}
+function jobRunLine(r, now = /* @__PURE__ */ new Date()) {
+	const bits = [whenLabel(r.started_at, now), fmtJobDuration(r.duration_s)];
+	if (r.session_pct !== null && r.session_pct !== void 0) bits.push(fmtPct$1(r.session_pct) + " of 5-hour" + (r.session_reset ? " (window reset)" : ""));
+	if (r.weekly_pct !== null && r.weekly_pct !== void 0) bits.push(fmtPct$1(r.weekly_pct) + " of week");
+	const total = r.tokens?.total || 0;
+	if (total) bits.push(fmtTokens(total) + " tokens");
+	if (r.shared) bits.push("shared");
+	return bits.join(" · ");
+}
+function perWeekText(n) {
+	if (n === null || n === void 0) return "";
+	if (n <= 0) return "paused";
+	if (n < .9) return "about " + Math.max(1, Math.round(n * 4.3)) + " a month";
+	return Math.round(n * 10) / 10 + " a week";
+}
+function scheduledJobRows(list) {
+	return (list?.jobs || []).filter((j) => j.scheduled || j.runs > 0).map((j) => {
+		const per = !j.runs ? "no runs yet" : j.avg_weekly_pct !== null && j.avg_weekly_pct !== void 0 ? fmtPct$1(j.avg_weekly_pct) : fmtJobDuration(j.median_duration_s);
+		const week = j.week_share_pct !== null && j.week_share_pct !== void 0 ? fmtPct$1(j.week_share_pct) : "";
+		return [
+			j.name,
+			perWeekText(j.runs_per_week) || (j.scheduled ? "once" : "by hand"),
+			per,
+			week
+		];
+	});
+}
+//#endregion
+//#region src/components/usage/ScheduledJobs.tsx
+function ScheduledJobsTable({ list }) {
+	const rows = scheduledJobRows(list);
+	if (!rows.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head usage-jobs-head",
+			children: "Scheduled jobs"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+			className: "usage-pop-tbl usage-jobs",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: "Job" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: "Runs"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					title: "Average share of the weekly limit one run uses",
+					children: "Per run"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					title: "Runs a week × the average per run",
+					children: "A week"
+				})
+			] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "usage-jobs-name",
+					title: r[0],
+					children: r[0]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r[1]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r[2]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r[3]
+				})
+			] }, i)) })]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-note",
+			children: "Measured on each run. “A week” is how much of your weekly limit the job uses at its current schedule."
+		})
+	] });
+}
+function ScheduledJobs() {
+	const [list, setList] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		fetchJobUsage().then((l) => live && setList(l)).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledJobsTable, { list });
+}
+//#endregion
 //#region src/components/usage/usageModel.ts
 function asUsageWindows(data) {
 	return data ? data : null;
@@ -73496,7 +73714,8 @@ function OverallUsage() {
 				combinedYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: combinedYearNote }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
 				plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })
-			] })
+			] }),
+			!device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledJobs, {})
 		]
 	})] });
 }
@@ -73659,6 +73878,7 @@ function resultLine(r) {
 }
 //#endregion
 //#region src/components/TopBar.tsx
+var IDEAS_TITLE = "Ideas — dump ideas here; MindFlock starts the next one when there's room";
 function fitTopBar({ room, fixed, brand, items, more }) {
 	const fits = (w) => w <= room + .5;
 	const upTo = (n) => items.slice(0, n).reduce((a, b) => a + b, fixed);
@@ -73686,6 +73906,8 @@ function TopBar() {
 		openDialogFor: s.openDialogFor
 	})));
 	const light = useUi((s) => s.themeLight);
+	const routerOpen = useRouterUi((s) => s.open);
+	const guestBar = !!useConfig().data?.guest;
 	const version = engineVersion(useDoctor().data?.version);
 	useTestPlans();
 	const sched = useScheduleStatus();
@@ -73743,6 +73965,15 @@ function TopBar() {
 			need: true,
 			open: () => toggleView()
 		},
+		!guestBar && {
+			key: "router",
+			label: ROUTER_LABEL,
+			title: ROUTER_BLURB + keys("router"),
+			count: 0,
+			failing: false,
+			need: false,
+			open: () => toggleRouter()
+		},
 		{
 			key: "schedule",
 			label: "Schedule",
@@ -73751,6 +73982,15 @@ function TopBar() {
 			failing: true,
 			need: false,
 			open: () => ui.openDialogFor("schedule")
+		},
+		{
+			key: "ideas",
+			label: "Ideas",
+			title: IDEAS_TITLE,
+			count: 0,
+			failing: false,
+			need: false,
+			open: () => ui.openDialogFor("ideas")
 		},
 		{
 			key: "settings",
@@ -74020,6 +74260,16 @@ function TopBar() {
 								children: todoCount.n
 							})]
 						}),
+						!guestBar && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "router-btn",
+							className: "tb-item" + (routerOpen ? " active" : "") + (isFolded("router") ? " tb-folded" : ""),
+							"data-fold": "router",
+							type: "button",
+							title: ROUTER_BLURB + keys("router"),
+							"aria-pressed": routerOpen,
+							onClick: () => toggleRouter(),
+							children: ROUTER_LABEL
+						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "schedule-btn",
 							className: "tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : ""),
@@ -74031,6 +74281,15 @@ function TopBar() {
 								className: "tb-count is-failing",
 								children: schedFailing
 							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "ideas-btn",
+							className: "tb-item" + (isFolded("ideas") ? " tb-folded" : ""),
+							"data-fold": "ideas",
+							type: "button",
+							title: IDEAS_TITLE,
+							onClick: () => ui.openDialogFor("ideas"),
+							children: "Ideas"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PoppedOutMenu, {}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -74454,7 +74713,7 @@ function MemoryNotice() {
 }
 //#endregion
 //#region src/lib/longCommands.ts
-function refresh$1() {
+function refresh$2() {
 	refreshInstances();
 	queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 }
@@ -74469,7 +74728,7 @@ async function stopLongCommand(title, pid) {
 		return false;
 	}
 	toast("Stopped the long command in " + displayName(title) + "; the agent was told why");
-	refresh$1();
+	refresh$2();
 	return true;
 }
 async function leaveLongCommand(title, pid) {
@@ -74479,7 +74738,7 @@ async function leaveLongCommand(title, pid) {
 		toast("Couldn't change that — " + errMsg(e));
 		return false;
 	}
-	refresh$1();
+	refresh$2();
 	return true;
 }
 //#endregion
@@ -74498,7 +74757,7 @@ function slowedTitle(f) {
 function slowedNote(inst) {
 	return isSlowed(inst) ? "Slowed to make room for other work (nothing was stopped)" : "";
 }
-function refresh() {
+function refresh$1() {
 	refreshInstances();
 	queryClient.invalidateQueries({ queryKey: ["fair-share"] });
 }
@@ -74510,7 +74769,7 @@ async function giveFullSpeed(title) {
 		return false;
 	}
 	toast(displayName(title) + " runs at full speed again until its agent restarts");
-	refresh();
+	refresh$1();
 	return true;
 }
 async function pinFairShare(title, pinned) {
@@ -74524,7 +74783,7 @@ async function pinFairShare(title, pinned) {
 		return false;
 	}
 	toast(pinned ? displayName(title) + " will never be slowed down" : displayName(title) + " may be slowed again to make room");
-	refresh();
+	refresh$1();
 	return true;
 }
 //#endregion
@@ -77466,7 +77725,7 @@ function openTab(title, tab) {
 	selectSession(title, { noKeyboard: true });
 	useUi.getState().setLastTab(title, tab);
 }
-function call(name, fn) {
+function call$1(name, fn) {
 	return fn().then((said) => {
 		if (said) toast(said, { duration: 5e3 });
 		refreshInstances();
@@ -77666,7 +77925,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "detach",
 			label: "Move out of " + group.name,
 			title: "The team run stops driving it; the session and how far it goes stay",
-			run: () => call(name, async () => {
+			run: () => call$1(name, async () => {
 				await moveOutOfGroup(group.id, group.task);
 				return `${name} is out of ${group.name} — its session and how far it goes stay as they are`;
 			})
@@ -77774,7 +78033,7 @@ function workersModes(inst, ctx) {
 			letter: "S",
 			note: "It proposes workers, each with its own paths; you approve them on its Team run tab",
 			why: splitWhy,
-			run: () => call(name, () => splitSession(inst, name))
+			run: () => call$1(name, () => splitSession(inst, name))
 		},
 		{
 			key: "ask",
@@ -81098,7 +81357,7 @@ async function turnGateOn(call = api) {
 }
 //#endregion
 //#region src/components/settings/screens/peer/useAct.ts
-function errText$3(e) {
+function errText$4(e) {
 	return e instanceof Error ? e.message : String(e);
 }
 function useAct(reload) {
@@ -81114,7 +81373,7 @@ function useAct(reload) {
 			const text = typeof ok === "function" ? ok(r) : ok;
 			if (text) toast(text);
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		}
 		setBusy("");
 		reload();
@@ -81176,7 +81435,7 @@ function GuestLinks() {
 			setGateOn(!!r.gate_on);
 			setErr("");
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		}
 	}, []);
 	(0, import_react.useEffect)(() => {
@@ -81226,7 +81485,7 @@ function GuestLinks() {
 			else if (row.tunnel?.installed === false) toast("Guest link made — install cloudflared below to get its public address");
 			else toast("Guest link made — its public address appears in a few seconds");
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy(false);
 		}
@@ -81240,7 +81499,7 @@ function GuestLinks() {
 			await load();
 			toast("Guest link revoked");
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy(false);
 		}
@@ -81253,7 +81512,7 @@ function GuestLinks() {
 			await load();
 			toast(killedText(r.revoked || 0));
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy(false);
 		}
@@ -81265,7 +81524,7 @@ function GuestLinks() {
 			setTunnel(await api("/api/guests/tunnel", { json: {} }));
 			await load();
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy(false);
 		}
@@ -81279,7 +81538,7 @@ function GuestLinks() {
 			await refreshConfig();
 			await load();
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy(false);
 		}
@@ -91922,7 +92181,7 @@ function effectiveTests(snap) {
 	for (const i of importedByCode) flagged.delete(i);
 	return flagged;
 }
-function nextStep(o) {
+function nextStep$1(o) {
 	if (o.breaches > 0) return {
 		kind: "breaches",
 		n: o.breaches
@@ -97268,7 +97527,7 @@ function tailPath(p) {
 	const last = segs[segs.length - 1];
 	return last.length <= 6 && segs.length > 1 ? segs[segs.length - 2] + "/" + last : last;
 }
-function clip$2(s, n = 22) {
+function clip$3(s, n = 22) {
 	return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }
 function trunkPath(M, T) {
@@ -98741,13 +99000,13 @@ function renderOverlay(v, now) {
 		}
 		g.globalAlpha = alpha;
 		drawBird(g, sx, sy, birdPx, A.ag.color, pose, now, !v.reducedMotion);
-		const tag0 = W < 700 && !(A.ag.parent && A.done) && A.file ? `${A.ag.glyph} ${pose.fly ? "→ " : pose.blocked ? "✕ " : ""}${A.file.name}` : `${A.ag.glyph} ${clip$2(A.ag.short || A.ag.name)}${A.ag.parent && A.done ? pose.fly ? " → home" : " · done" : doing}`;
+		const tag0 = W < 700 && !(A.ag.parent && A.done) && A.file ? `${A.ag.glyph} ${pose.fly ? "→ " : pose.blocked ? "✕ " : ""}${A.file.name}` : `${A.ag.glyph} ${clip$3(A.ag.short || A.ag.name)}${A.ag.parent && A.done ? pose.fly ? " → home" : " · done" : doing}`;
 		g.font = `600 10.5px ${P.font}`;
 		const th = 16;
 		let tag = tag0, tw = 0, bx = 0, by = 0, far = false, placedTag = false;
 		const zd = terrs.filter((T) => !(A.file && isUnder(A.file.node, T.n)));
 		const offZones = (x0, y0, x1, y1) => zd.every((T) => T.polys.every((poly) => rectPolyDist(x0, y0, x1, y1, poly) > 0));
-		const bare = A.ag.parent ? `${A.ag.glyph} ${clip$2(A.ag.short || A.ag.name, 14)}` : A.ag.glyph;
+		const bare = A.ag.parent ? `${A.ag.glyph} ${clip$3(A.ag.short || A.ag.name, 14)}` : A.ag.glyph;
 		const tries = tag0 === bare ? [
 			[
 				tag0,
@@ -100703,7 +100962,7 @@ function drawColumnRows(v, g, S, want, fits) {
 		g.restore();
 		const x0 = r.R[0] + LEAF_PAD;
 		g.font = `${changer ? 600 : 400} 10.5px ${P.font}`;
-		const txt = r.R[2] - r.R[0] < want[r.i].w ? clip$2(l.file.name, Math.max(6, Math.floor((r.R[2] - r.R[0]) / 6))) : l.file.name;
+		const txt = r.R[2] - r.R[0] < want[r.i].w ? clip$3(l.file.name, Math.max(6, Math.floor((r.R[2] - r.R[0]) / 6))) : l.file.name;
 		labelBack(g, P, x0, r.y - LEAF_H / 2, r.R[2] - r.R[0] - 2 * LEAF_PAD);
 		g.strokeStyle = P.halo;
 		g.lineWidth = 3;
@@ -101693,7 +101952,7 @@ function dispName(M, f) {
 	if ((M.nameCount.get(f.name) || 0) > 1 && f.path.includes("/")) return baseOf(dirOf(f.path)) + "/" + f.name;
 	return f.name;
 }
-var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$2 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 function BirdIcon({ color }) {
 	const ref = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
@@ -102019,7 +102278,7 @@ function ActivityCard(p) {
 						children: [r.A && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "who",
 							style: { color: r.A.ag.color },
-							children: [clip$1(r.A.ag.short || r.A.ag.name, 18), " "]
+							children: [clip$2(r.A.ag.short || r.A.ag.name, 18), " "]
 						}), r.text]
 					})
 				]
@@ -102104,7 +102363,7 @@ function FileCard(p) {
 					children: [
 						A.ag.glyph,
 						" ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -102209,7 +102468,7 @@ function FileCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: p.onFolder,
-					children: ["Folder: ", clip$1(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)]
+					children: ["Folder: ", clip$2(f.node.kind === "crown" ? baseOf(f.node.name) : f.node.label || f.node.name, 18)]
 				}),
 				p.changed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -102279,7 +102538,7 @@ function NodeCard(p) {
 					children: [
 						A.ag.glyph,
 						" ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -102354,7 +102613,7 @@ function NodeCard(p) {
 						children: [
 							A.ag.glyph,
 							" ",
-							clip$1(A.ag.name)
+							clip$2(A.ag.name)
 						]
 					}),
 					" ",
@@ -102500,7 +102759,7 @@ function BlastCard(p) {
 					children: [
 						bd.ag.glyph,
 						" ",
-						clip$1(bd.ag.name)
+						clip$2(bd.ag.name)
 					]
 				}),
 				" ",
@@ -102539,13 +102798,13 @@ function BlastCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: p.onFolder,
-					children: ["Folder: ", clip$1(where || "", 18)]
+					children: ["Folder: ", clip$2(where || "", 18)]
 				}),
 				srcs.length === 1 && srcs[0].leaf && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn",
 					onClick: () => p.onFile(srcs[0]),
-					children: ["Go to ", clip$1(srcs[0].name, 18)]
+					children: ["Go to ", clip$2(srcs[0].name, 18)]
 				})
 			]
 		})
@@ -102579,7 +102838,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 					children: [
 						A.created.has(f.id) ? "created" : "edited",
 						" by ",
-						clip$1(A.ag.name)
+						clip$2(A.ag.name)
 					]
 				}),
 				" ",
@@ -102589,13 +102848,13 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 				style: { color: A.ag.color },
 				children: [
 					"bud: ",
-					clip$1(A.ag.name),
+					clip$2(A.ag.name),
 					" plans to touch it"
 				]
 			}, "p" + A.ag.id));
 			else if (A.reads.has(f.id)) rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				style: { color: A.ag.color },
-				children: ["read by ", clip$1(A.ag.name)]
+				children: ["read by ", clip$2(A.ag.name)]
 			}, "r" + A.ag.id));
 			const dep = depOf(M, A, f.id);
 			if (dep) rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
@@ -102606,7 +102865,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 				" ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 					"(",
-					clip$1(A.ag.name),
+					clip$2(A.ag.name),
 					"'s edit — could break)"
 				] })
 			] }, "g" + A.ag.id));
@@ -102722,7 +102981,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
 				style: { color: A.ag.color },
-				children: [clip$1(A.ag.name), "'s nest"]
+				children: [clip$2(A.ag.name), "'s nest"]
 			}),
 			" ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: A.nest === M.crown ? "trunk" : A.nest ? A.nest.path : "" }),
@@ -102746,7 +103005,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			files,
 			bd.ag ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 				" (",
-				clip$1(bd.ag.name),
+				clip$2(bd.ag.name),
 				"'s edit",
 				bd.files.size > 1 ? "s" : "",
 				")"
@@ -102781,7 +103040,7 @@ var MapGuideContext = (0, import_react.createContext)({
 });
 //#endregion
 //#region src/components/grid/codemap/BirdIndex.tsx
-var clip = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
 var plural$5 = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 var EXPANDED = /* @__PURE__ */ new Map();
 var RISK_DONE = /* @__PURE__ */ new Map();
@@ -103094,7 +103353,7 @@ function RailRow({ A, sub, following, n, onFollow }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "nm",
-				children: clip(A.ag.short || A.ag.name, n)
+				children: clip$1(A.ag.short || A.ag.name, n)
 			}),
 			A.edits.size > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "n",
@@ -103160,7 +103419,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 							children: [
 								A.ag.glyph,
 								" ",
-								clip(A.ag.name, 18)
+								clip$1(A.ag.name, 18)
 							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -103221,7 +103480,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 						" ",
 						"· ",
-						area.slice(0, 2).map(([k, n]) => `${clip(k, 16)} ${n}`).join(", "),
+						area.slice(0, 2).map(([k, n]) => `${clip$1(k, 16)} ${n}`).join(", "),
 						area.length > 2 ? "…" : ""
 					] })
 				]
@@ -103245,7 +103504,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "nm",
-							children: clip(S.ag.short || S.ag.name, 20)
+							children: clip$1(S.ag.short || S.ag.name, 20)
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "st " + S.status,
@@ -103440,7 +103699,7 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 				className: "ct-bix-sum",
 				children: sum.tops.map(([k, n], i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 					i ? " · " : "",
-					clip(k, 18),
+					clip$1(k, 18),
 					" ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: n })
 				] }, k))
@@ -106979,7 +107238,7 @@ function CodeMap({ title, active }) {
 	const sessionsHere = sessionsOnWorktree(instances$2(), title);
 	const zonesEnforced = zones.filter((z) => !z.waived).length;
 	const guard = guardPill(live?.guard, zonesEnforced, provider.split(/\s+/)[0] || "", greenNames, breachList.length);
-	const next = nextStep({
+	const next = nextStep$1({
 		breaches: breachList.length,
 		clarify,
 		planWaiting: plan && mode === "plan" ? plan.items.length : 0,
@@ -108863,7 +109122,7 @@ function checksRefetchMs(doc) {
 }
 //#endregion
 //#region src/components/checks/PaneChecksStrip.tsx
-function errText$2(err) {
+function errText$3(err) {
 	return err instanceof Error ? err.message : String(err || "failed");
 }
 function LogTail({ title, row }) {
@@ -108883,7 +109142,7 @@ function LogTail({ title, row }) {
 	});
 	if (q.error) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "pc-log-note",
-		children: errText$2(q.error)
+		children: errText$3(q.error)
 	});
 	const d = q.data;
 	if (!d?.tail) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -109002,7 +109261,7 @@ function PaneChecksStrip({ inst }) {
 			}
 			refresh();
 		} catch (err) {
-			toast(errText$2(err), { error: true });
+			toast(errText$3(err), { error: true });
 		} finally {
 			setBusy("");
 		}
@@ -113781,7 +114040,7 @@ function PromptBox({ value, onChange, placeholder, label, rows = 3, mono, onSubm
 		}
 	});
 }
-function NumberField({ value, onChange, unit, label, min = 0 }) {
+function NumberField$1({ value, onChange, unit, label, min = 0 }) {
 	const shown = value === void 0 || value === null || value === "" ? "" : String(value);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "fl-num",
@@ -113962,7 +114221,7 @@ function VerifyStopFields({ config, def, readOnly, onChange, renderField }) {
 		minutes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
 			label: label("ready_minutes", "Minutes"),
 			hint: (v.where === WHERE_BRANCH ? "0 = right after it" : READY_MINUTES_HINT) + " · 0 to " + READY_MINUTES_MAX + " min (24 h)",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
 				label: label("ready_minutes", "Minutes"),
 				unit: "min",
 				value: v.ready_minutes,
@@ -114451,7 +114710,7 @@ function StopField({ f, value, onChange, readOnly, choices, kind = "", hint: hin
 	if (f.type === "int") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
 		label,
 		hint: hint || void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
 			label,
 			unit: unitOf(f),
 			value: v,
@@ -115120,6 +115379,32 @@ async function importRouteFile(file) {
 	return importBody({ file: doc });
 }
 var importRouteLink = (url) => importBody({ url: url.trim() });
+//#endregion
+//#region src/components/dialogs/JobUsageLine.tsx
+function JobUsageLine({ summary, now }) {
+	const line = jobUsageLine(summary);
+	const recent = summary?.recent || [];
+	if (!recent.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "tpl-usage muted",
+		title: "How long a run takes and how much of your usage limits it uses, measured on each run",
+		children: line
+	});
+	const note = sharedNote(summary);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "tpl-usage tpl-history",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+				title: "How long a run takes and how much of your usage limits it uses — open for each run",
+				children: line
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: recent.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: jobRunLine(r, now) }, r.id || i)) }),
+			note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "muted tpl-usage-note",
+				children: note
+			})
+		]
+	});
+}
 //#endregion
 //#region src/lib/folderPicker.ts
 var current = null;
@@ -118552,7 +118837,7 @@ function TakeoffFields({ plan, onChange }) {
 							label: "Quiet",
 							id: "fl-quiet-label",
 							hint: "No second start inside this many minutes.",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField$1, {
 								label: "Quiet minutes",
 								unit: "min",
 								value: quiet,
@@ -118579,6 +118864,15 @@ function TakeoffDialog({ plan, onClose }) {
 		...plan,
 		updated: 0
 	});
+	const [usage, setUsage] = (0, import_react.useState)(void 0);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		fetchJobUsage().then((list) => live && setUsage(byJobId(list)[jobKey("route", plan.id)] || null)).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [plan.id]);
+	const showUsage = usage !== void 0 && (plan.trigger.kind === "schedule" || !!usage?.runs);
 	const save = async () => {
 		if (!dirty) return onClose();
 		setBusy(true);
@@ -118604,14 +118898,18 @@ function TakeoffDialog({ plan, onClose }) {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 					className: "fl-takeoff-head",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-						"When “",
-						plan.name,
-						"” starts"
-					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "muted fl-takeoff-lede",
-						children: "What starts it by itself, and the session it runs in."
-					})]
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
+							"When “",
+							plan.name,
+							"” starts"
+						] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "muted fl-takeoff-lede",
+							children: "What starts it by itself, and the session it runs in."
+						}),
+						showUsage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JobUsageLine, { summary: usage })
+					]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "fl-takeoff-body fl-form",
@@ -126448,7 +126746,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const tile = tileState(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst));
 	const chip = tile.chip;
 	const sharedFolder = !!inst.peer_share;
-	const ns = nextStep$1(inst);
+	const ns = nextStep$2(inst);
 	const flying = flightDrives(inst.flight);
 	const ft = flying ? null : fastTrackStep(inst);
 	const flockShown = flockAvailable(inst, config);
@@ -128751,6 +129049,10 @@ function TemplatesDialogView(p) {
 					children: [discardRow, scheduleEditor(t)]
 				}) : scheduled && strip(t, info),
 				outcome(info),
+				p.jobUsage && (scheduled || !!p.jobUsage[jobKey("template", t.name)]?.runs) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JobUsageLine, {
+					summary: p.jobUsage[jobKey("template", t.name)],
+					now
+				}),
 				t.prompt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "tpl-prompt",
 					children: t.prompt
@@ -128955,6 +129257,10 @@ function TemplatesDialogView(p) {
 				}),
 				folderRow(f),
 				outcome(info),
+				p.jobUsage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JobUsageLine, {
+					summary: p.jobUsage[jobKey("route", f.id)],
+					now
+				}),
 				noFolder && !folderOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "tpl-needs",
 					children: [
@@ -129212,9 +129518,11 @@ function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {
 	const [loaded, setLoaded] = (0, import_react.useState)(false);
 	const [loadError, setLoadError] = (0, import_react.useState)("");
 	const loadSeq = (0, import_react.useRef)(0);
+	const [jobUsage, setJobUsage] = (0, import_react.useState)(void 0);
 	const loadList = () => {
 		const seq = ++loadSeq.current;
 		setLoadError("");
+		fetchJobUsage().then((list) => seq === loadSeq.current && setJobUsage(byJobId(list))).catch(() => {});
 		ensureTemplates(true).then((list) => {
 			if (seq !== loadSeq.current) return;
 			setList(list);
@@ -129608,6 +129916,7 @@ function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {
 		onPause: (name, paused) => void flag(name, { paused }, paused ? `Paused “${name}” — it starts nothing until you resume it` : `Resumed “${name}”`),
 		onSkip: (name, until) => void flag(name, { skip_until: until }, until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`),
 		runs,
+		jobUsage,
 		running,
 		cronPreview: preview,
 		onRun: (name) => void run(name),
@@ -145134,7 +145443,7 @@ function InviteSessions(props) {
 			props.afterPair();
 			if (inv.url) toast(await copyText(inv.url) ? "Invite link copied — send it to them" : "Invite made — press Copy link to send it");
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		}
 		op.current = "";
 		setStage("");
@@ -145146,7 +145455,7 @@ function InviteSessions(props) {
 			await api("/api/peer/invites/" + encodeURIComponent(id), { method: "DELETE" });
 			if (invite?.invite_id === id) setInvite(null);
 		} catch (e) {
-			toast(errText$3(e));
+			toast(errText$4(e));
 		}
 		props.reload();
 	};
@@ -145441,7 +145750,7 @@ function usePeerSessions(linkId, tick) {
 			setView(await fetchPeerSessions(linkId));
 			setErr("");
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		}
 	}, [linkId]);
 	(0, import_react.useEffect)(() => {
@@ -145480,7 +145789,7 @@ function ShareSessionsDialog(props) {
 			setTitle("");
 			setUnderstood(false);
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy("");
 		}
@@ -145491,7 +145800,7 @@ function ShareSessionsDialog(props) {
 		try {
 			onChange(await withdrawPeerSession(link.link_id, t));
 		} catch (e) {
-			setErr(errText$3(e));
+			setErr(errText$4(e));
 		} finally {
 			setBusy("");
 		}
@@ -146244,7 +146553,7 @@ function JointSection(props) {
 			if (!live) return;
 			setJoint(r.joint || null);
 			setLoadErr("");
-		}).catch((e) => live && setLoadErr(errText$3(e)));
+		}).catch((e) => live && setLoadErr(errText$4(e)));
 		return () => {
 			live = false;
 		};
@@ -146773,7 +147082,7 @@ function MessageThread(props) {
 			setMsgs(r.messages || []);
 			setErr("");
 			if (r.unread) api(base + "/messages/read", { json: {} }).catch(() => void 0);
-		}).catch((e) => live && setErr(errText$3(e)));
+		}).catch((e) => live && setErr(errText$4(e)));
 		return () => {
 			live = false;
 		};
@@ -146799,7 +147108,7 @@ function MessageThread(props) {
 			if (!r.delivered) toast(`${peerName} isn't taking messages right now — it's in your log`);
 			setBump((b) => b + 1);
 		} catch (e) {
-			setErr("Couldn't send: " + errText$3(e));
+			setErr("Couldn't send: " + errText$4(e));
 		}
 		setSending(false);
 	};
@@ -146910,7 +147219,7 @@ function PeerLinkCard(props) {
 		} catch (e) {
 			setExported({
 				ok: false,
-				text: exportErrorText(errText$3(e))
+				text: exportErrorText(errText$4(e))
 			});
 		}
 		setBusyExport(false);
@@ -146923,7 +147232,7 @@ function PeerLinkCard(props) {
 			await api(base + "/share/reopen", { json: chosen ? { program: chosen } : {} });
 			toast("Reopened — the shared session is starting");
 		} catch (e) {
-			setReopenErr(errText$3(e));
+			setReopenErr(errText$4(e));
 		}
 		setBusyReopen(false);
 		reload();
@@ -147488,7 +147797,7 @@ function PeerLinks(_) {
 			setTick((t) => t + 1);
 			setError("");
 		} catch (e) {
-			setError(errText$3(e));
+			setError(errText$4(e));
 		}
 	}, []);
 	(0, import_react.useEffect)(() => {
@@ -147560,7 +147869,7 @@ function PeerLinks(_) {
 		try {
 			await api(enable ? "/api/peer/enable" : "/api/peer/disable", { json: {} });
 		} catch (e) {
-			setToggleErr(errText$3(e));
+			setToggleErr(errText$4(e));
 		}
 		await s.reload();
 		setToggling(false);
@@ -147574,7 +147883,7 @@ function PeerLinks(_) {
 			afterPair();
 			setDoctorTick((t) => t + 1);
 		} catch (e) {
-			setInviteErr(errText$3(e));
+			setInviteErr(errText$4(e));
 		}
 	};
 	const join = async () => {
@@ -147601,7 +147910,7 @@ function PeerLinks(_) {
 			});
 			setFresh(link.link_id);
 		} catch (e) {
-			setJoinErr(errText$3(e));
+			setJoinErr(errText$4(e));
 		}
 		joinOp.current = "";
 		setJoinStage("");
@@ -147612,7 +147921,7 @@ function PeerLinks(_) {
 		try {
 			await api("/api/peer/links/" + encodeURIComponent(linkId) + "/verified", { json: { verified: true } });
 		} catch (e) {
-			toast(errText$3(e));
+			toast(errText$4(e));
 		}
 		load();
 	};
@@ -151340,7 +151649,7 @@ function CleanupView(p) {
 							children: [
 								it.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: it.branch }) : null,
 								" ",
-								whyLine(it)
+								whyLine$1(it)
 							]
 						}),
 						atRiskLine(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -154688,7 +154997,7 @@ function SyncedAgentInstall({ onDone }) {
 //#region src/components/settings/screens/Devices.tsx
 var POLL_MS$1 = 3e3;
 var JOIN_POLL_MS = 2e3;
-function errText$1(e) {
+function errText$2(e) {
 	return e instanceof Error ? e.message : String(e);
 }
 function Devices(p) {
@@ -154716,7 +155025,7 @@ function Devices(p) {
 			setSt(await api("/api/fleet"));
 			setLoadErr("");
 		} catch (e) {
-			setLoadErr(errText$1(e));
+			setLoadErr(errText$2(e));
 		}
 	}, []);
 	const loadSync = (0, import_react.useCallback)(async () => {
@@ -154837,7 +155146,7 @@ function Devices(p) {
 			await fn();
 			if (ok) toast(ok);
 		} catch (e) {
-			toast(errText$1(e));
+			toast(errText$2(e));
 		} finally {
 			setBusy("");
 			loadAll();
@@ -154944,7 +155253,7 @@ function Devices(p) {
 			setReachAsk(false);
 			settings.reload();
 		} catch (e) {
-			toast(errText$1(e));
+			toast(errText$2(e));
 		}
 	})();
 	const makeLocalOnly = async () => {
@@ -154953,7 +155262,7 @@ function Devices(p) {
 		try {
 			restarting = !!(await api("/api/settings", { json: { general: { serve_mode: "local" } } }))?.restarting;
 		} catch (e) {
-			toast(errText$1(e));
+			toast(errText$2(e));
 		}
 		setModeBusy(false);
 		settings.reload();
@@ -155368,7 +155677,7 @@ function Devices(p) {
 						reason: x.reason
 					})));
 				} catch (e) {
-					toast(errText$1(e));
+					toast(errText$2(e));
 				}
 			})(),
 			onCancel: () => setMatchAsk(false)
@@ -155798,7 +156107,7 @@ function SettingsSyncRows(props) {
 			else await reload();
 			if (ok) toast(ok);
 		} catch (e) {
-			toast("Settings sync: " + errText$1(e));
+			toast("Settings sync: " + errText$2(e));
 		} finally {
 			setBusy("");
 		}
@@ -163436,6 +163745,423 @@ function FavoritesDialog() {
 	});
 }
 //#endregion
+//#region src/components/ideas/ideaWords.ts
+var IDEAS_PATH = "/api/ideas";
+var IDEAS_KEY = ["ideas"];
+var MARKER = /^\s*(?:[-*•]\s+(?:\[[ xX]\]\s+)?|\d{1,3}[.)]\s+|\[[ xX]\]\s+)/;
+function splitPaste(text) {
+	return String(text || "").split(/\r?\n/).map((ln) => ln.replace(MARKER, "").trim()).filter((ln) => ln.length > 0);
+}
+function pasteSplitCount(text) {
+	const n = splitPaste(text).length;
+	return n >= 2 ? n : 0;
+}
+function splitQuestion(n) {
+	return "Add as " + n + " ideas?";
+}
+function statusChip(idea, displayName = (t) => t) {
+	switch (idea.status) {
+		case "started": return idea.session ? {
+			label: "Running in " + displayName(idea.session),
+			kind: "running"
+		} : {
+			label: "Starting…",
+			kind: "starting"
+		};
+		case "done": return {
+			label: "Done",
+			kind: "done"
+		};
+		case "dropped": return {
+			label: "Dropped",
+			kind: "dropped"
+		};
+		default: return {
+			label: "Waiting",
+			kind: "waiting"
+		};
+	}
+}
+function moveId(ids, id, delta) {
+	const from = ids.indexOf(id);
+	if (from < 0) return ids;
+	const to = Math.max(0, Math.min(ids.length - 1, from + delta));
+	if (to === from) return ids;
+	const out = ids.slice();
+	out.splice(from, 1);
+	out.splice(to, 0, id);
+	return out;
+}
+function dropId(ids, id, onto) {
+	const from = ids.indexOf(id);
+	const to = ids.indexOf(onto);
+	if (from < 0 || to < 0 || from === to) return ids;
+	return moveId(ids, id, to - from);
+}
+function headLine(l) {
+	if (!l) return "";
+	const line = String(l.status_line || "");
+	if (l.ready || !line || line.startsWith("Nothing waiting")) return String(l.rule || line);
+	return line;
+}
+function tally(ideas) {
+	const n = (s) => ideas.filter((i) => i.status === s).length;
+	const parts = [];
+	if (n("waiting")) parts.push(n("waiting") + " waiting");
+	if (n("started")) parts.push(n("started") + " running");
+	if (n("done")) parts.push(n("done") + " done");
+	return parts.join(" · ") || "No ideas yet";
+}
+function ideasRefreshOn(eventName) {
+	return eventName === "ideas.changed";
+}
+//#endregion
+//#region src/components/ideas/IdeasDialog.tsx
+var refresh = () => queryClient.invalidateQueries({ queryKey: IDEAS_KEY });
+async function call(path, method, json) {
+	try {
+		return await api(path, {
+			method,
+			...json === void 0 ? {} : { json }
+		});
+	} catch (err) {
+		errorPop("Ideas", errMsg(err));
+		return null;
+	} finally {
+		refresh();
+	}
+}
+function IdeasDialog() {
+	if (!useUi((s) => s.openDialog === "ideas")) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasPanel, {});
+}
+function IdeasPanel() {
+	const close = () => useUi.getState().closeDialog();
+	const { data, error, isLoading } = useQuery({
+		queryKey: IDEAS_KEY,
+		queryFn: () => api(IDEAS_PATH),
+		refetchInterval: 3e4,
+		retry: false
+	});
+	(0, import_react.useEffect)(() => {
+		const ev = window.mindflock?.events;
+		if (!ev) return;
+		return ev.subscribe("*", (env) => {
+			if (ideasRefreshOn(env?.event)) refresh();
+		});
+	}, []);
+	const ideas = data?.ideas ?? [];
+	const waitingIds = ideas.filter((i) => i.status === "waiting").map((i) => i.id);
+	const reorder = (ids) => {
+		if (ids.join() === waitingIds.join()) return;
+		queryClient.setQueryData(IDEAS_KEY, (old) => old ? {
+			...old,
+			ideas: [
+				...old.ideas.filter((i) => i.status === "started"),
+				...ids.map((id) => old.ideas.find((i) => i.id === id)).filter((i) => !!i),
+				...old.ideas.filter((i) => i.status === "done" || i.status === "dropped")
+			]
+		} : old);
+		call(IDEAS_PATH + "/reorder", "POST", { ids });
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+		id: "ideas-dialog",
+		onClose: close,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "ideas-panel",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+					title: "Ideas",
+					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						id: "ideas-total",
+						children: tally(ideas)
+					}),
+					onClose: close,
+					closeId: "ideas-close"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddBox, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					id: "ideas-status",
+					className: "ideas-status" + (data?.ready ? " is-ready" : ""),
+					"aria-live": "polite",
+					children: isLoading ? "Loading…" : headLine(data)
+				}),
+				error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "error",
+					children: error.message
+				}),
+				!isLoading && !error && !ideas.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "muted",
+					id: "ideas-empty",
+					children: "No ideas yet. Type one above — anything you'd like built some day. It starts by itself when there's room."
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					id: "ideas-list",
+					className: "ideas-list",
+					children: ideas.map((idea) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeaRow, {
+						idea,
+						waitingIds,
+						onReorder: reorder
+					}, idea.id))
+				}),
+				data?.settings && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsRow, { settings: data.settings })
+			]
+		})
+	});
+}
+function AddBox() {
+	const [text, setText] = (0, import_react.useState)("");
+	const [split, setSplit] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const ref = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => ref.current?.focus(), []);
+	const add = async (texts) => {
+		const clean = texts.map((t) => t.trim()).filter(Boolean);
+		if (!clean.length || busy) return;
+		setBusy(true);
+		const r = await call(IDEAS_PATH, "POST", clean.length === 1 ? { text: clean[0] } : { texts: clean });
+		setBusy(false);
+		if (r) {
+			setText("");
+			setSplit(null);
+			toast(clean.length === 1 ? "Idea added" : clean.length + " ideas added");
+			ref.current?.focus();
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ideas-add",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+			ref,
+			id: "ideas-input",
+			rows: 3,
+			value: text,
+			placeholder: "An idea for later… (Enter adds it, Shift+Enter for a new line)",
+			"aria-label": "New idea",
+			onChange: (e) => setText(e.target.value),
+			onPaste: (e) => {
+				const pasted = e.clipboardData.getData("text");
+				const n = pasteSplitCount(pasted);
+				if (!n || text.trim()) return;
+				e.preventDefault();
+				setText(pasted);
+				setSplit({
+					text: pasted,
+					n
+				});
+			},
+			onKeyDown: (e) => {
+				if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+					e.preventDefault();
+					if (split && split.text === text) add(splitPaste(text));
+					else add([text]);
+				}
+			}
+		}), split && split.text === text && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ideas-split",
+			role: "group",
+			"aria-label": "Pasted several lines",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: splitQuestion(split.n) }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "btn btn-primary btn-sm",
+					disabled: busy,
+					onClick: () => void add(splitPaste(text)),
+					children: [
+						"Add ",
+						split.n,
+						" ideas"
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-ghost btn-sm",
+					disabled: busy,
+					onClick: () => void add([text]),
+					children: "Keep as one"
+				})
+			]
+		})]
+	});
+}
+function IdeaRow({ idea, waitingIds, onReorder }) {
+	const [over, setOver] = (0, import_react.useState)(false);
+	const chip = statusChip(idea, displayName);
+	const isWaiting = idea.status === "waiting";
+	const pos = waitingIds.indexOf(idea.id);
+	const start = async () => {
+		const r = await call(IDEAS_PATH + "/" + encodeURIComponent(idea.id) + "/start", "POST");
+		if (r?.session) toast("Started " + displayName(r.session));
+	};
+	const openSession = () => {
+		if (!idea.session) return;
+		useUi.getState().closeDialog();
+		selectSession(idea.session);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "idea-row idea-" + idea.status + (over ? " is-over" : ""),
+		"data-id": idea.id,
+		draggable: isWaiting,
+		onDragStart: (e) => {
+			e.dataTransfer.setData("text/x-idea", idea.id);
+			e.dataTransfer.effectAllowed = "move";
+		},
+		onDragOver: (e) => {
+			if (!isWaiting || !e.dataTransfer.types.includes("text/x-idea")) return;
+			e.preventDefault();
+			setOver(true);
+		},
+		onDragLeave: () => setOver(false),
+		onDrop: (e) => {
+			setOver(false);
+			const id = e.dataTransfer.getData("text/x-idea");
+			if (id && isWaiting) onReorder(dropId(waitingIds, id, idea.id));
+		},
+		children: [
+			isWaiting ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "idea-moves",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-ghost btn-sm idea-move",
+					title: "Move up",
+					"aria-label": "Move up",
+					disabled: pos <= 0,
+					onClick: () => onReorder(moveId(waitingIds, idea.id, -1)),
+					children: "↑"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-ghost btn-sm idea-move",
+					title: "Move down",
+					"aria-label": "Move down",
+					disabled: pos < 0 || pos >= waitingIds.length - 1,
+					onClick: () => onReorder(moveId(waitingIds, idea.id, 1)),
+					children: "↓"
+				})]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "idea-moves",
+				"aria-hidden": "true"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "idea-main",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "idea-text",
+					children: idea.text
+				}), idea.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "idea-note muted",
+					children: idea.note
+				})]
+			}),
+			chip.kind === "running" && idea.session_open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn btn-ghost btn-sm idea-chip is-" + chip.kind,
+				title: "Open this session",
+				onClick: openSession,
+				children: chip.label
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "idea-chip is-" + chip.kind,
+				children: chip.label
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "idea-acts",
+				children: [
+					isWaiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-primary btn-sm idea-start",
+						title: "Start it now, whatever the usage",
+						onClick: () => void start(),
+						children: "Start now"
+					}),
+					(idea.status === "done" || idea.status === "dropped") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-ghost btn-sm idea-again",
+						title: "Put it back in line",
+						onClick: () => void call(IDEAS_PATH + "/" + encodeURIComponent(idea.id), "PATCH", { status: "waiting" }),
+						children: "Again"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-ghost btn-sm idea-delete",
+						title: "Delete this idea (its session, if any, is not touched)",
+						onClick: () => void call(IDEAS_PATH + "/" + encodeURIComponent(idea.id), "DELETE"),
+						children: "Delete"
+					})
+				]
+			})
+		]
+	});
+}
+function SettingsRow({ settings }) {
+	const put = (patch) => void call(IDEAS_PATH + "/settings", "PUT", patch);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ideas-settings",
+		id: "ideas-settings",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "ideas-auto",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					checked: settings.auto,
+					onChange: (e) => put({ auto: e.target.checked })
+				}), "Pick up ideas by myself"]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+				label: "5-hour window under",
+				suffix: "%",
+				value: settings.session_limit,
+				min: 1,
+				max: 100,
+				onSave: (v) => put({ session_limit: v })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+				label: "Week under",
+				suffix: "%",
+				value: settings.weekly_limit,
+				min: 1,
+				max: 100,
+				onSave: (v) => put({ weekly_limit: v })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, {
+				label: "At once",
+				value: settings.max_running,
+				min: 1,
+				max: 10,
+				onSave: (v) => put({ max_running: v })
+			})
+		]
+	});
+}
+function NumberField({ label, suffix, value, min, max, onSave }) {
+	const [draft, setDraft] = (0, import_react.useState)(String(value));
+	(0, import_react.useEffect)(() => setDraft(String(value)), [value]);
+	const commit = () => {
+		const v = Math.round(Number(draft));
+		if (!Number.isFinite(v) || v < min || v > max) {
+			setDraft(String(value));
+			return;
+		}
+		if (v !== value) onSave(v);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "ideas-num",
+		children: [
+			label,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "number",
+				min,
+				max,
+				value: draft,
+				onChange: (e) => setDraft(e.target.value),
+				onBlur: commit,
+				onKeyDown: (e) => {
+					if (e.key === "Enter") e.target.blur();
+				}
+			}),
+			suffix
+		]
+	});
+}
+//#endregion
 //#region src/components/dialogs/ConnectGitHub.tsx
 function pushTargetLine(t) {
 	if (!t?.name) return "Checks your project's repo once a session has opened one — no token needed.";
@@ -163463,7 +164189,7 @@ function repoName$1(path) {
 	const p = (path || "").replace(/[\\/]+$/, "");
 	return p.split(/[\\/]/).pop() || p;
 }
-function errText(e) {
+function errText$1(e) {
 	return e instanceof Error ? e.message : String(e);
 }
 var GH_CLI_STEPS = [
@@ -163564,7 +164290,7 @@ function ConnectGitHub({ onChange, onDone }) {
 			setName((v) => v || s.identity?.name || s.identity_suggested?.name || "");
 			setEmail((v) => v || s.identity?.email || s.identity_suggested?.email || "");
 		} catch (e) {
-			setErr(errText(e));
+			setErr(errText$1(e));
 		}
 	}, []);
 	(0, import_react.useEffect)(() => {
@@ -163585,7 +164311,7 @@ function ConnectGitHub({ onChange, onDone }) {
 				setFlow({
 					...flow,
 					state: "error",
-					error: errText(e)
+					error: errText$1(e)
 				});
 			}
 		}, pollDelay(flow) * 1e3);
@@ -163596,7 +164322,7 @@ function ConnectGitHub({ onChange, onDone }) {
 		try {
 			await fn();
 		} catch (e) {
-			toast(errText(e), { duration: 8e3 });
+			toast(errText$1(e), { duration: 8e3 });
 		} finally {
 			setBusy("");
 		}
@@ -163643,7 +164369,7 @@ function ConnectGitHub({ onChange, onDone }) {
 		} catch (e) {
 			setTokenResult({
 				ok: false,
-				msg: errText(e) || "GitHub rejected this token."
+				msg: errText$1(e) || "GitHub rejected this token."
 			});
 			return;
 		}
@@ -179129,7 +179855,7 @@ function AddDoor({ onAdd, id = "todo-add-door" }) {
 }
 //#endregion
 //#region src/components/decisions/DecisionsView.tsx
-var UNDO_MS = 4e3;
+var UNDO_MS$1 = 4e3;
 var DONE_HIDE_MS = 2e4;
 var DIALOG_REREAD_MS = 5e3;
 var EXIT_MS = 220;
@@ -179484,14 +180210,14 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 				key: card.key,
 				family: FAMILY_OF[card.kind]
 			}]);
-			p.timer = window.setTimeout(() => commit(p), UNDO_MS);
+			p.timer = window.setTimeout(() => commit(p), UNDO_MS$1);
 			pending.current = p;
 			undoStack.current.push({
 				kind: "decided",
 				key: card.key
 			});
 			toast(line, {
-				duration: UNDO_MS,
+				duration: UNDO_MS$1,
 				action: {
 					label: "Undo",
 					ariaLabel: "Undo " + word,
@@ -179513,7 +180239,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 				key: card.key
 			});
 			toast("Moved to the back", {
-				duration: UNDO_MS,
+				duration: UNDO_MS$1,
 				action: {
 					label: "Undo",
 					onClick: () => void undo()
@@ -183825,6 +184551,550 @@ function AskHelp() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [typeof document === "undefined" ? box : (0, import_react_dom.createPortal)(box, document.body), coachLayer] });
 }
 //#endregion
+//#region src/components/router/routerModel.ts
+var UNDO_MS = 3e3;
+var TEXT_MAX = 2e4;
+var str = (v) => typeof v === "string" ? v : "";
+var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var strs = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x) : [];
+function toPick(raw, typed) {
+	const r = obj(raw);
+	const repo = obj(r.repo);
+	const how = str(r.how);
+	return {
+		target: str(r.target) || null,
+		new: r.new === true,
+		confidence: r.confidence === "high" ? "high" : "low",
+		reason: str(r.reason),
+		choices: strs(r.choices).slice(0, 3),
+		how: [
+			"name",
+			"model",
+			"words",
+			"none"
+		].includes(how) ? how : "none",
+		text: str(r.text) || typed,
+		repo: str(repo.kind) ? {
+			kind: str(repo.kind),
+			path: str(repo.path),
+			name: str(repo.name),
+			why: str(repo.why)
+		} : null
+	};
+}
+function toItem(raw) {
+	const r = obj(raw);
+	if (!str(r.id)) return null;
+	return {
+		id: str(r.id),
+		text: str(r.text),
+		target: str(r.target),
+		new: r.new === true,
+		how: str(r.how),
+		reason: str(r.reason),
+		confidence: str(r.confidence),
+		status: str(r.status) || "sent",
+		error: str(r.error),
+		corrects: str(r.corrects),
+		wrong: r.wrong === true,
+		at: typeof r.at === "number" ? r.at : 0
+	};
+}
+function toState(raw) {
+	const r = obj(raw);
+	return {
+		items: Array.isArray(r.items) ? r.items.map(toItem).filter((x) => !!x) : [],
+		ask_first: r.ask_first === true
+	};
+}
+function nextStep(pick, askFirst) {
+	if (askFirst || pick.new || !pick.target || pick.confidence !== "high") return "ask";
+	return "countdown";
+}
+function choiceButtons(pick, without = "") {
+	const out = [];
+	for (const t of [...pick.new ? [] : [pick.target || ""], ...pick.choices]) if (t && t !== without && !out.includes(t)) out.push(t);
+	return out.slice(0, 3);
+}
+function whyLine(item) {
+	return [{
+		name: "You named it",
+		model: "Picked by a small model",
+		words: "Matched on its task's words",
+		picked: "You picked it",
+		corrected: "You picked it after a wrong one"
+	}[item.how] || "", item.reason && item.reason !== "You named it." ? item.reason : ""].filter(Boolean).join(" — ");
+}
+function statusWord(item) {
+	if (item.status === "queued") return "waiting its turn";
+	if (item.status === "started") return "new session";
+	if (item.status === "failed") return "didn't send: " + (item.error || "error");
+	return "";
+}
+function newLabel(repo) {
+	if (!repo) return "New session";
+	if (repo.kind === "general" || !repo.name) return "New session (General)";
+	return "New session in " + repo.name;
+}
+async function loadRouter() {
+	return toState(await api("/api/router"));
+}
+async function routePrompt(text, signal) {
+	return toPick(await api("/api/router/route", {
+		method: "POST",
+		json: { text },
+		signal
+	}), text);
+}
+async function sendRouted(body) {
+	return toItem(obj(await api("/api/router/send", {
+		method: "POST",
+		json: body
+	})).item);
+}
+async function setAskFirst(on) {
+	return toState(await api("/api/router/settings", {
+		method: "POST",
+		json: { ask_first: on }
+	}));
+}
+async function clearRouter() {
+	return toState(await api("/api/router", { method: "DELETE" }));
+}
+function memoryConfirmText(body) {
+	const res = obj(obj(body).result);
+	if (res.memory_confirm === true) return str(res.message) || "Memory is low.";
+	return "";
+}
+function failedItem(body) {
+	return toItem(obj(body).item);
+}
+//#endregion
+//#region src/components/router/RouterWindow.tsx
+function errText(err) {
+	return err?.message || "Couldn't reach MindFlock. Try again.";
+}
+function RouterWindow() {
+	const guest = !!useConfig().data?.guest;
+	const open = useRouterUi((s) => s.open);
+	const n = useRouterUi((s) => s.n);
+	const [items, setItems] = (0, import_react.useState)([]);
+	const [askFirst, setAskFirstState] = (0, import_react.useState)(false);
+	const [draft, setDraft] = (0, import_react.useState)("");
+	const [pending, setPending] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)("");
+	const timer = (0, import_react.useRef)(null);
+	const listRef = (0, import_react.useRef)(null);
+	const inputRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!open || guest) return;
+		let live = true;
+		loadRouter().then((s) => {
+			if (!live) return;
+			setItems(s.items);
+			setAskFirstState(s.ask_first);
+		}).catch((err) => live && setError(errText(err)));
+		return () => {
+			live = false;
+		};
+	}, [open, guest]);
+	(0, import_react.useEffect)(() => {
+		if (open) inputRef.current?.focus({ preventScroll: true });
+	}, [open, n]);
+	(0, import_react.useEffect)(() => {
+		const el = listRef.current;
+		if (el) el.scrollTop = el.scrollHeight;
+	}, [items.length, pending?.phase]);
+	(0, import_react.useEffect)(() => {
+		if (open) return;
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = null;
+		setPending((p) => {
+			if (p?.phase !== "countdown") return p;
+			setDraft(p.typed);
+			return null;
+		});
+	}, [open]);
+	(0, import_react.useEffect)(() => () => void (timer.current && clearTimeout(timer.current)), []);
+	if (guest || !open) return null;
+	const close = () => useRouterUi.getState().close();
+	const send = async (body, typed) => {
+		setPending({
+			phase: "sending",
+			typed,
+			to: body.new ? "a new session" : body.target || ""
+		});
+		setError("");
+		try {
+			const item = await sendRouted(body);
+			if (item) setItems((xs) => [...xs.map((x) => x.id === body.corrects ? {
+				...x,
+				wrong: true
+			} : x), item]);
+			setPending(null);
+		} catch (err) {
+			const b = err instanceof ApiError ? err.body : null;
+			const mem = memoryConfirmText(b);
+			if (mem) {
+				setPending({
+					phase: "memory",
+					typed,
+					body,
+					message: mem
+				});
+				return;
+			}
+			const item = failedItem(b);
+			if (item) setItems((xs) => [...xs, item]);
+			else setError(errText(err));
+			setPending(null);
+		}
+	};
+	const sendTo = (pick, typed, target, how, corrects) => send({
+		text: pick.text || typed,
+		...target ? { target } : {
+			new: true,
+			repo_path: pick.repo?.kind === "repo" ? pick.repo.path : ""
+		},
+		how,
+		reason: how === pick.how ? pick.reason : "",
+		confidence: pick.confidence,
+		...corrects ? { corrects: corrects.id } : {}
+	}, typed);
+	const submit = async () => {
+		const typed = draft.trim().slice(0, TEXT_MAX);
+		if (!typed || pending) return;
+		setDraft("");
+		setError("");
+		setPending({
+			phase: "routing",
+			typed
+		});
+		let pick;
+		try {
+			pick = await routePrompt(typed);
+		} catch (err) {
+			setPending(null);
+			setDraft(typed);
+			setError(errText(err));
+			return;
+		}
+		if (nextStep(pick, askFirst) === "ask") {
+			setPending({
+				phase: "ask",
+				typed,
+				pick
+			});
+			return;
+		}
+		setPending({
+			phase: "countdown",
+			typed,
+			pick
+		});
+		timer.current = setTimeout(() => {
+			timer.current = null;
+			sendTo(pick, typed, pick.target, pick.how);
+		}, UNDO_MS);
+	};
+	const undo = () => {
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = null;
+		if (pending) setDraft(pending.typed);
+		setPending(null);
+		inputRef.current?.focus();
+	};
+	const wrongOne = async (item) => {
+		if (pending) return;
+		setError("");
+		setPending({
+			phase: "routing",
+			typed: item.text
+		});
+		try {
+			const pick = await routePrompt(item.text);
+			setPending({
+				phase: "ask",
+				typed: item.text,
+				pick: {
+					...pick,
+					text: item.text,
+					new: false
+				},
+				corrects: item
+			});
+		} catch (err) {
+			setPending(null);
+			setError(errText(err));
+		}
+	};
+	const toggleAsk = async (on) => {
+		setAskFirstState(on);
+		try {
+			setAskFirstState((await setAskFirst(on)).ask_first);
+		} catch (err) {
+			setAskFirstState(!on);
+			setError(errText(err));
+		}
+	};
+	const clear = async () => {
+		try {
+			const s = await clearRouter();
+			setItems(s.items);
+		} catch (err) {
+			setError(errText(err));
+		}
+	};
+	const openSession = (title) => {
+		if (title) selectSession(title, { open: true });
+	};
+	const onKey = (e) => {
+		e.stopPropagation();
+		if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+			e.preventDefault();
+			submit();
+		} else if (e.key === "Escape") {
+			e.preventDefault();
+			if (pending?.phase === "countdown") undo();
+			else close();
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "router-card",
+		"aria-label": ROUTER_LABEL,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "router-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "router-title",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "router-name",
+							children: ROUTER_LABEL
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "router-blurb",
+							children: ROUTER_BLURB
+						})]
+					}),
+					items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("ghost", "sm"),
+						title: "Clear the history",
+						onClick: () => void clear(),
+						children: "Clear"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "router-x",
+						title: "Close (Esc)",
+						"aria-label": "Close",
+						onClick: close,
+						children: "×"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "router-list",
+				ref: listRef,
+				children: [
+					items.length === 0 && !pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "router-empty",
+						children: "Type what you want done. It goes to the session working on it — or name one: “@login-fix run the tests”, “tell docs to add a FAQ”."
+					}),
+					items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bubble, {
+						item: it,
+						onOpen: openSession,
+						onWrong: pending ? void 0 : () => void wrongOne(it)
+					}, it.id)),
+					pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PendingBubble, {
+						p: pending,
+						onUndo: undo,
+						onPick: (target) => {
+							if (pending.phase === "ask") sendTo(pending.pick, pending.typed, target, pending.corrects ? "corrected" : "picked", pending.corrects);
+						},
+						onCancel: () => {
+							if (pending.phase === "ask" && !pending.corrects) setDraft(pending.typed);
+							setPending(null);
+						},
+						onStartAnyway: () => {
+							if (pending.phase === "memory") send({
+								...pending.body,
+								start_anyway: true
+							}, pending.typed);
+						}
+					})
+				]
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "router-error",
+				children: error
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				ref: inputRef,
+				className: "router-input",
+				rows: 2,
+				maxLength: TEXT_MAX,
+				placeholder: pending ? "Pick where the last one goes first…" : "What should happen?  (Enter sends)",
+				value: draft,
+				onChange: (e) => setDraft(e.target.value),
+				onKeyDown: onKey,
+				"aria-label": "Prompt"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "router-ask",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "checkbox",
+					checked: askFirst,
+					onChange: (e) => void toggleAsk(e.target.checked)
+				}), "Always ask before sending"]
+			})
+		]
+	});
+}
+function Bubble({ item, onOpen, onWrong }) {
+	const status = statusWord(item);
+	const why = whyLine(item);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "router-msg" + (item.wrong ? " is-wrong" : "") + (item.status === "failed" ? " is-failed" : ""),
+		"data-router-item": item.id,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "router-text",
+				children: item.text
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "router-to",
+				children: [
+					item.target ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "linklike router-link",
+						title: "Open " + windowName(item.target),
+						onClick: () => onOpen(item.target),
+						children: ["→ ", windowName(item.target)]
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "→ nowhere" }),
+					status && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "router-status",
+						children: ["· ", status]
+					}),
+					item.wrong && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "router-status",
+						children: "· wrong one"
+					}),
+					onWrong && !item.wrong && !item.new && item.status !== "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike router-wrong",
+						onClick: onWrong,
+						title: "Send it to another session instead",
+						children: "Wrong one?"
+					})
+				]
+			}),
+			why && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "router-why",
+				children: why
+			})
+		]
+	});
+}
+function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
+	const corrects = p.phase === "ask" ? p.corrects : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "router-msg is-pending",
+		children: [
+			!corrects && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "router-text",
+				children: p.typed
+			}),
+			p.phase === "routing" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "router-why",
+				children: "Finding the right session…"
+			}),
+			p.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "router-why",
+				children: [
+					"Sending to ",
+					p.to === "a new session" ? p.to : windowName(p.to),
+					"…"
+				]
+			}),
+			p.phase === "countdown" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "router-to",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["→ ", windowName(p.pick.target || "")] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("secondary", "sm"),
+						onClick: onUndo,
+						title: "Don't send it (Esc)",
+						children: "Undo"
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "router-countdown",
+					style: { animationDuration: UNDO_MS + "ms" },
+					"aria-hidden": "true"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "router-why",
+					children: whyLine(p.pick)
+				})
+			] }),
+			p.phase === "ask" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "router-ask-box",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "router-why",
+					children: corrects ? "Send “" + clip(corrects.text) + "” to which session instead?" : p.pick.reason || "Which session is it for?"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "router-choices",
+					children: [
+						choiceButtons(p.pick, corrects?.target).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("secondary", "sm"),
+							onClick: () => onPick(t),
+							children: windowName(t)
+						}, t)),
+						!corrects && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass(p.pick.new ? "primary" : "secondary", "sm"),
+							title: p.pick.repo?.why || "Start a session with this as its task",
+							onClick: () => onPick(null),
+							children: newLabel(p.pick.repo)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("ghost", "sm"),
+							onClick: onCancel,
+							children: "Cancel"
+						})
+					]
+				})]
+			}),
+			p.phase === "memory" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "router-ask-box",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "router-why",
+					children: p.message
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "router-choices",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("primary", "sm"),
+						onClick: onStartAnyway,
+						children: "Start anyway"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("ghost", "sm"),
+						onClick: onCancel,
+						children: "Cancel"
+					})]
+				})]
+			})
+		]
+	});
+}
+function clip(s, n = 60) {
+	return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+//#endregion
 //#region src/App.tsx
 var GUEST_FOCUS_HEARTBEAT_MS = 3e4;
 function App() {
@@ -184006,6 +185276,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestNameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RecentDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FavoritesDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnectGitHubDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoReminder, {}),
@@ -184018,6 +185289,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HubPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeedbackDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskHelp, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouterWindow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommandPalette, { host }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShortcutsSheet, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WelcomeTour, {}),

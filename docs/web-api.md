@@ -991,6 +991,94 @@ and one from another device (`/api/origin-inbox`).
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
+### Router
+
+One chat box that sends each prompt to the session it belongs to
+(`backend/web/core/prompt_router.py`, routes in `backend/web/routes/router.py`;
+the UI is in [web-ui.md](web-ui.md#router)). The pick, in order: a session
+the text names (`@name …`, `tell|ask <name> (to|:) …`, `for|to <name>: …`,
+`<name>: …` — `core/voice_router.find_sessions`, the colon form only for a
+whole name or its start), else a one-shot model call through the provider's
+headless mode on its cheapest model (`commit_message.pick_argv` + `_run`, 15 s
+limit, strict JSON `{pick, confidence, why, others}`), else a word-overlap
+score over each session's title, repo, branch and task headline (rarity
+weighted). Candidates are this device's titled sessions that are not pending,
+`hidden_by` a feature or `quiet`. Under pytest the model is never run.
+
+History lives in `~/.mindflock/router.json` (`$MINDFLOCK_ROUTER_FILE`
+overrides it; atomic writes, the last 200 lines) with the `ask_first` switch.
+A line is `{id, at, text, target, new, how, reason, confidence, status,
+error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
+`picked` (chosen from the buttons) or `corrected` (a "Wrong one?" resend);
+`status` is `sent`, `queued`, `started` or `failed`.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/router` | `{items: [line, …], ask_first}` — oldest first |
+| POST | `/api/router/route` | Body `{text}` → `{target, new, confidence: "high"\|"low", reason, choices: [≤ 3 titles], how: "name"\|"model"\|"words"\|"none", text, repo?}`. Nothing is sent. `text` is what to send (addressing words off: `tell docs to add a FAQ` → `Add a FAQ`). `new: true` is new work no session is on (always `low`). `repo` (`{kind, path, name, why}`, `core/repo_guess`) only on a low or new pick. 400 for an empty text |
+| POST | `/api/router/send` | Body `{text, target? \| new: true, repo_path?, how?, reason?, confidence?, corrects?, start_anyway?}` → `{item, result}`. A `target` gets the text through `POST /api/instances/{title}/send` with `dialog_safe: true` (a dialog or the usage-limit menu on screen: queued); `result` is that route's body. `new` creates a session through `POST /api/instances` (named `title_from_prompt`, the text as its prompt, `repo_path` or `guess_place`). `corrects: <id>` marks that line `wrong: true`. A failed send is recorded (`status: "failed"`, `error`) and answered with the instance route's status; a low-memory **409** `{result: {memory_confirm: true, …}}` records nothing — resend with `start_anyway: true`. 400 without a text, or without exactly one of `target` / `new` |
+| POST | `/api/router/settings` | Body `{ask_first: bool}` → the state. 400 for a non-boolean |
+| DELETE | `/api/router` | The state, history emptied (`ask_first` kept) |
+
+Every route answers **403** `{code: "guest"}` to a guest link.
+
+### Ideas
+
+The idea backlog: ideas the person dumps in, started one at a time by
+themselves when there are free cycles (`backend/web/core/idea_backlog.py`,
+routes in `backend/web/routes/ideas.py`; the UI is in
+[web-ui.md](web-ui.md#ideas); agents add with the MCP `add_idea`). Stored in
+`~/.mindflock/ideas.json` (`$MINDFLOCK_IDEAS_FILE` overrides it; atomic
+writes, at most 500 ideas) as `{ideas: [Idea], settings}`. An Idea is `{id,
+text, repo, created, order, status, session, started_at, ended_at, note,
+source, tried_at}`: `status` is `waiting`, `started`, `done` or `dropped`;
+`repo` is a folder, `""` to guess one from the text when it starts
+(`core.repo_guess`, else General); `order` puts the waiting ones in line
+(lowest first); `session` is the session's title once started; `source` is
+`person` or the session that added it; `tried_at` the last automatic start
+that failed (the picker skips that idea for 30 minutes). `text` is capped at
+4000 characters.
+
+**The picker** (`idea_backlog.run_loop`, started by the server's lifespan,
+off under pytest) looks every 60 s and starts AT MOST ONE idea per pass, the
+top waiting one, when all of these hold: `settings.auto` is on (default);
+this device runs automation (a group's automation device; a lone device
+always); fewer than `settings.max_running` (default 1) backlog sessions are
+still busy (working, asking, at a limit, inside their first 3 minutes, or
+waiting in the launch gate; an idle one does not count); no session is at a
+usage limit; the Claude plan reading is known and its 5-hour window is under
+`settings.session_limit` % (default 60) and its week under
+`settings.weekly_limit` % (default 80); and the launch gate has room (its
+`capacity().room` is not 0) and memory is not critical. The usage reading is
+the machine's cached one, read from the shared cache file and never fetched
+by the picker; no reading means "unknown" and nothing starts. The decision is
+the pure `idea_backlog.plan_tick`, and its reason is the list's
+`status_line`.
+
+A start goes through `core.session_create` with the person's default agent
+(the picker's through the launch gate, like a scheduled start; Start now
+directly), titled from the idea's words, with the prompt *"From your idea
+backlog. Explore it, build it on this branch, commit; don't push or open a
+PR."* followed by the idea. When that session is gone (closed or deleted)
+the idea is marked done on the next pass; this also catches up after a
+restart.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `session_open`: the idea's session is open on this machine |
+| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
+| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
+| DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
+| POST | `/api/ideas/reorder` | Body `{ids: [id]}` → `{ideas}`: those waiting ideas first, in that order; the rest keep theirs after them. 400 for an id that is not waiting |
+| POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
+| POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
+| GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
+| PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |
+
+Every change emits `ideas.changed` on the event bus (`data.what`: `added`,
+`edited`, `deleted`, `reordered`, `started`, `done`, `settings`). Every route
+answers **403** `{code: "guest"}` to a guest link.
+
 ### Guided workflow (commit → push → PR → merge)
 
 Commit and push are pure git: they run in the session's own shell against the
@@ -3262,6 +3350,45 @@ Events: `flight.changed`, `flight.needs_you`, `flight.finished` and
 `flight.notified` (a Notify step's text went out: data as `flight.changed`
 plus `text`, `title`, `phone`, `why`; the bell lists it) (see
 `docs/extensions.md`); notify rules `flight_needs_you` and `flight_finished`.
+
+### Job usage
+
+What each run of a job costs (`core/job_usage.py`, routes in
+`routes/job_usage.py`; store `<config dir>/job_usage.json`,
+`MINDFLOCK_JOB_USAGE_FILE` overrides it). A *job* is a template
+(`template:<name>`, lower case: its schedule and its Run now) or a saved route
+(`route:<plan id>`: its schedule, its triggers and its Run now). Every start
+that `core/template_schedule.py` makes opens a run: the job, its session (a
+route's flight and the flight's session) and a cache-only reading of the
+Claude usage meter (never a fetch). The schedule loop's tick closes a run when
+the route's flight ends (`done` / `cancelled` / `halted`), its sessions are
+gone, or every session is idle after it worked (seen working, or a
+`session.turn_ended` since the start) for 90 s; a run still open after 24 h
+closes as `timed_out`. Open runs are in the store, so a restart loses none.
+On close the meter is read once through the shared cached reading
+(`claude_usage_api.live_usage`).
+
+A run's share of each window (`session` = the 5-hour window, `weekly`): the
+meter's move over the run, × the job's share of every Claude session's work
+over the same time (its sessions' estimated cost ÷ the fleet's, by tokens when
+there is no cost) when that total is known; else the raw move, with `shared:
+true` when other sessions were working meanwhile. A window that reset during
+the run gives the value after the reset (`session_reset` / `weekly_reset`). A
+job on another agent gets duration and tokens; its percents are `null`. The
+last 50 runs per job are kept.
+
+A run: `{id, trigger, started_at, ended_at, duration_s, sessions, flight,
+tokens: {in, out, cache_read, cache_write, total, cost}, cost, agent, how:
+finished|closed|flight_<state>|timed_out, metered, session_pct, weekly_pct,
+session_raw_pct, weekly_raw_pct, share, fleet, shared, others_busy,
+meter_before, meter_after, session_reset?, weekly_reset?}`.
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/job-usage` | `{jobs, open}`: every scheduled template and saved route, then every other job with a measured run. A job: `{id, kind, key, name, scheduled, schedule_text, runs, avg_duration_s, median_duration_s, avg_tokens, avg_cost, avg_session_pct, avg_weekly_pct, metered_runs, shared_runs, runs_per_week, week_share_pct, last, recent, running}` — `runs_per_week` from the schedule (`{at, days}` 7 or 5, a cron's slots over four weeks ÷ 4, 0 paused, `null` a one-off), `week_share_pct` = `runs_per_week × avg_weekly_pct`, `recent` the last 10 runs |
+| GET | `/api/job-usage/{id}` | `{id, kind, key, name, runs, open, summary}`: one job's every kept run and its open ones. **404** for an id that names nothing |
+
+Guests get 403.
 
 ### Unattended runs
 

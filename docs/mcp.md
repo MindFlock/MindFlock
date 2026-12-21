@@ -436,7 +436,7 @@ against every fresh listing.
 
 ## The tools
 
-The 52 tools. Every result is JSON text. Clients that negotiate protocol
+The 53 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -489,6 +489,7 @@ it.
 | `add_todo` | write (the person's To-do list), every scope | **no** |
 | `list_todos` | read | **no** |
 | `update_todo` | write (your own items, your descendants', items with no session, items handed to you to check; any item with `person_asked`), and `answer` the person's question about one or report an agent check | **no** |
+| `add_idea` | write (the person's idea backlog), every scope | **no** |
 | `add_followup` | write (a check-later note for the person's scheduler), every scope | yes |
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
@@ -538,7 +539,8 @@ skip-permissions**:
   two route reads, `describe_flight` and `flight_status`, are not on the
   pre-approved list yet (see [Routes](#routes-from-a-sentence-to-a-running-route)).
 - `add_todo`, `list_todos` and `update_todo` are not on the pre-approved
-  list yet either (see [To-do](#to-do-what-the-person-does-by-hand)).
+  list yet either (see [To-do](#to-do-what-the-person-does-by-hand)), nor
+  is `add_idea` (see [Ideas](#ideas-the-persons-backlog)).
 - Of the follow-up tools, `add_followup`, `list_followups` and
   `report_check` ARE pre-approved: registering a check for later only tells
   the person's scheduler, and a fresh read-only check session parked on a
@@ -1074,8 +1076,7 @@ a pushed or PR'd worker's PR is then yours to carry.
 `kill_session` still works — to close one before its grace window ends, or
 to delete it outright — and `kill_session(mode="tidy")` at the end of your
 work closes every finished worker the sweep keeps for you to decide on. The
-server instructions say so (*Workers auto-close; done:
-kill_session(mode="tidy")*).
+server instructions say so (*Done: kill_session(mode="tidy")*).
 
 ### `set_parent`
 
@@ -1930,6 +1931,32 @@ client: one with no session, or a session it spawned and their descendants),
 in every scope including `readonly`. Anything else is refused with the
 owning session's name. Sends `PATCH /api/todo/items/{id}`; the server's
 `{"error": …}` comes back as the tool error.
+
+## Ideas: the person's backlog
+
+The person keeps a backlog of ideas: things worth building some day, not
+now. MindFlock starts the top one as its own session by itself when there
+are free cycles: Claude plan usage has headroom (the 5-hour window and the
+week under the person's limits), the machine has room, no session is at a
+usage limit, and fewer backlog sessions than the person allows are still
+busy. The person sees, orders and starts them in the Ideas window
+([web-ui.md](web-ui.md#ideas)).
+
+### `add_idea`
+
+`text` (required: the idea in a few plain sentences, what and why, enough
+for a fresh agent to start from), `repo` (optional: the folder it belongs
+in; omitted, MindFlock guesses from the text when it starts it). One idea
+per call, added at the bottom of the line and stamped with your session.
+Returns `{id, status: "waiting", note}` (plus `repo` and `session` when
+set). Use it when the person says "put that in my backlog" or "idea for
+later", or to park a worthwhile side idea you must not chase in your task.
+A step the person must do by hand is a to-do (`add_todo`), not an idea.
+
+Works in **every** scope, `readonly` included, and from an external client:
+adding to the person's backlog talks to the person and steers no session.
+Sends `POST /api/ideas`; the server's `{"error": …}` comes back as the tool
+error.
 
 ## Follow-ups: did it work?
 
@@ -2921,6 +2948,9 @@ session. `update_todo` changes the caller's own items, its descendants' and
 items with no session (any item under `all`, or with `person_asked: true`
 when the person asked for the change). See
 [To-do](#to-do-what-the-person-does-by-hand).
+
+**Ideas.** `add_idea` works in every scope, `readonly` included, like
+`add_todo`. See [Ideas](#ideas-the-persons-backlog).
 
 **Follow-ups.** `add_followup`, `list_followups` and `report_check` work in
 every scope, `readonly` included, and `report_check` needs no parent.

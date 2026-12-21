@@ -35,6 +35,7 @@ import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
 import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
+import { toggleRouter } from "./promptRouter";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;
@@ -720,6 +721,19 @@ export const KEYMAP: KeymapEntry[] = [
     help: ["Navigation", "Alt+O", "Open in new window — the focused session, the Overview or Decisions, in a window of its own"],
     when: () => popoutKeyAllowed(),
     run: () => popOutCurrent(),
+  },
+  {
+    // The Router (lib/promptRouter): one box that sends each prompt to the
+    // session it belongs to. Alt+P ("prompt") on the same terms as Alt+S /
+    // Alt+H: free in Chrome, Electron and the pane find bar, and guarded —
+    // a text field or a terminal keeps the key (readline's M-p is history
+    // search; Option+P types π on macOS).
+    key: "p",
+    alt: true,
+    id: "router",
+    help: ["Navigation", "Alt+P", "Router — type a prompt once, it goes to the right session"],
+    when: () => !isEditingTarget(document.activeElement),
+    run: () => toggleRouter(),
   },
   {
     // Shared files (components/hub): open or close the drawer. Guarded like

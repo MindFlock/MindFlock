@@ -1,0 +1,406 @@
+"""The Router (core.prompt_router, routes/router.py): one box that sends each
+prompt to the session it belongs to. Never a real model: every ``route`` call
+here passes its own ``ask``."""
+
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
+
+from backend.web.core import prompt_router as pr
+
+ROWS = [
+    {
+        "title": "sitecheck-bot7",
+        "repo": "sitecheck",
+        "branch": "emandel/redirects",
+        "task_headline": "Fix login redirect loop",
+        "last_turn": "The redirect now stops after one hop.",
+        "activity_since": 30,
+    },
+    {
+        "title": "login-fix",
+        "repo": "app",
+        "task_headline": "Fix the OAuth login button",
+        "activity_since": 20,
+    },
+    {
+        "title": "voice-pronounce",
+        "repo": "app",
+        "task_headline": "Shape spoken text for TTS",
+        "activity_since": 10,
+    },
+    {"title": "docs", "repo": "app", "task_headline": "Write the docs site"},
+]
+
+
+def no_model(prompt):
+    raise RuntimeError("no model in tests")
+
+
+def model_says(answer):
+    seen = []
+
+    def ask(prompt):
+        seen.append(prompt)
+        return answer
+
+    ask.seen = seen
+    return ask
+
+
+# --------------------------------------------------------------------------- #
+# Step 1: a name
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "text, target, body",
+    [
+        ("@login-fix run the tests", "login-fix", "Run the tests"),
+        ("@login-fix: run the tests", "login-fix", "Run the tests"),
+        ("tell sitecheck to rebase on main", "sitecheck-bot7", "Rebase on main"),
+        ("Please ask docs: add a FAQ", "docs", "Add a FAQ"),
+        ("for the voice session: try again", "voice-pronounce", "Try again"),
+        ("docs: add a page about routes", "docs", "Add a page about routes"),
+        ("tell login fix to push", "login-fix", "Push"),
+    ],
+)
+def test_a_named_session_wins_without_a_model(text, target, body):
+    out = pr.route(text, ROWS, ask=model_says("never asked"))
+    assert out["how"] == "name"
+    assert out["target"] == target
+    assert out["confidence"] == "high"
+    assert out["text"] == body
+    assert out["choices"][0] == target
+    assert len(out["choices"]) <= pr.CHOICES_MAX
+
+
+def test_naming_does_not_call_the_model():
+    ask = model_says('{"pick": "docs", "confidence": "high"}')
+    pr.route("@login-fix go", ROWS, ask=ask)
+    assert ask.seen == []
+
+
+def test_a_colon_needs_the_whole_name_start():
+    # "Note: …" names no session: the colon form is strict, so it falls
+    # through to the model / words.
+    assert pr.addressed("Note: the bug is in login", ROWS) is None
+
+
+def test_a_name_two_sessions_share_is_low_and_lists_both():
+    rows = ROWS + [{"title": "login-fix-2", "repo": "app"}]
+    out = pr.route("@login run it", rows, ask=no_model)
+    assert out["confidence"] == "low"
+    assert {"login-fix", "login-fix-2"} <= set(out["choices"])
+    assert out["text"] == "Run it"
+
+
+def test_remote_pending_hidden_and_quiet_rows_are_not_candidates():
+    rows = [
+        {"title": "a"},
+        {"title": "mac::b", "device": "mac"},
+        {"title": "c", "pending": True},
+        {"title": "d", "hidden_by": "verify"},
+        {"title": "e", "quiet": True},
+    ]
+    assert [r["title"] for r in pr.candidates(rows)] == ["a"]
+
+
+# --------------------------------------------------------------------------- #
+# Step 2: the model
+# --------------------------------------------------------------------------- #
+def test_the_model_pick_is_used_with_its_reason():
+    ask = model_says(
+        'Sure: {"pick": "voice-pronounce", "confidence": "high", '
+        '"why": "it is about speech", "others": ["docs", "nope"]}'
+    )
+    out = pr.route("make the numbers read aloud right", ROWS, ask=ask)
+    assert out["how"] == "model"
+    assert out["target"] == "voice-pronounce"
+    assert out["confidence"] == "high"
+    assert out["reason"] == "it is about speech"
+    assert out["choices"][:2] == ["voice-pronounce", "docs"]
+    assert len(out["choices"]) == 3
+    # The prompt describes each session: title, repo, branch, task, reply tail.
+    p = ask.seen[0]
+    assert '"title": "sitecheck-bot7"' in p and '"repo": "sitecheck"' in p
+    assert "emandel/redirects" in p and "Fix login redirect loop" in p
+    assert "stops after one hop" in p
+    assert "make the numbers read aloud right" in p
+
+
+def test_the_model_may_say_new():
+    out = pr.route(
+        "build a weather app",
+        ROWS,
+        ask=model_says('{"pick": "new", "confidence": "high"}'),
+    )
+    assert out["new"] is True and out["target"] is None
+    # A new session always asks first.
+    assert out["confidence"] == "low"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["not json", '{"pick": "ghost"}', "[1, 2]", '{"pick": ""}', ""],
+)
+def test_an_unusable_answer_falls_back_to_words(raw):
+    out = pr.route("make the TTS pronounce numbers", ROWS, ask=model_says(raw))
+    assert out["how"] == "words"
+    assert out["target"] == "voice-pronounce"
+
+
+def test_a_model_failure_falls_back_to_words():
+    out = pr.route("make the TTS pronounce numbers", ROWS, ask=no_model)
+    assert out["how"] == "words"
+    assert out["target"] == "voice-pronounce"
+    assert out["confidence"] == "high"
+    assert "pronounce" in out["reason"]
+
+
+def test_parse_answer_matches_titles_case_blind():
+    got = pr.parse_answer('{"pick": "DOCS", "confidence": "HIGH"}', ROWS)
+    assert got["target"] == "docs" and got["confidence"] == "high"
+
+
+def test_the_real_model_is_never_run_under_tests():
+    with pytest.raises(RuntimeError):
+        pr.ask_model("hello")
+
+
+# --------------------------------------------------------------------------- #
+# Step 3: words
+# --------------------------------------------------------------------------- #
+def test_a_word_every_session_shares_names_none():
+    # "app" is the repo of three of four sessions: it points at no one.
+    out = pr.route("build a weather app", ROWS, ask=no_model)
+    assert out["new"] is True
+    assert out["target"] is None
+    assert out["confidence"] == "low"
+    assert len(out["choices"]) == 3
+
+
+def test_a_close_call_is_low_confidence():
+    rows = [
+        {"title": "a", "task_headline": "Fix the login page"},
+        {"title": "b", "task_headline": "Fix the login API"},
+        {"title": "c", "task_headline": "Write docs"},
+    ]
+    out = pr.route("the login is broken", rows, ask=no_model)
+    assert out["confidence"] == "low"
+    assert set(out["choices"][:2]) == {"a", "b"}
+
+
+def test_overlap_is_stable_and_best_first():
+    ranked = pr.overlap("redirect loop", ROWS)
+    assert ranked[0][1]["title"] == "sitecheck-bot7"
+    assert [r["title"] for s, r in ranked[1:]] == [
+        "login-fix",
+        "voice-pronounce",
+        "docs",
+    ]
+
+
+def test_no_sessions_and_no_text():
+    assert pr.route("hi", [], ask=no_model)["new"] is True
+    assert pr.route("  ", ROWS, ask=no_model)["target"] is None
+
+
+# --------------------------------------------------------------------------- #
+# History
+# --------------------------------------------------------------------------- #
+def test_the_store_is_redirected_under_pytest():
+    assert "router.json" in pr.store_path()
+    assert not pr.store_path().startswith(os.path.expanduser("~/.mindflock"))
+
+
+def test_record_correct_cap_and_settings(monkeypatch):
+    a = pr.record(
+        {"text": "one", "target": "docs", "how": "words", "status": "sent"}, now=1.0
+    )
+    b = pr.record(
+        {"text": "one", "target": "login-fix", "corrects": a["id"], "status": "sent"}
+    )
+    st = pr.state()
+    assert [i["id"] for i in st["items"]] == [a["id"], b["id"]]
+    assert st["items"][0]["wrong"] is True
+    assert st["items"][1]["corrects"] == a["id"]
+    assert st["ask_first"] is False
+    assert pr.set_ask_first(True)["ask_first"] is True
+    assert pr.state()["ask_first"] is True
+    monkeypatch.setattr(pr, "HISTORY_MAX", 3)
+    for n in range(5):
+        pr.record({"text": str(n)})
+    assert [i["text"] for i in pr.state()["items"]] == ["2", "3", "4"]
+    assert pr.clear()["items"] == []
+    assert pr.state()["ask_first"] is True
+
+
+# --------------------------------------------------------------------------- #
+# Routes
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def client(monkeypatch):
+    from backend.web import server
+    from backend.web.routes import router as rt
+
+    monkeypatch.setattr(rt, "_session_rows", lambda request: ROWS)
+    monkeypatch.setattr(
+        rt, "_route", lambda text, rows: pr.route(text, rows, ask=no_model)
+    )
+    monkeypatch.setattr(
+        rt,
+        "_guess",
+        lambda text: {"kind": "repo", "path": "/r/app", "name": "app", "why": "named"},
+    )
+    sent = []
+
+    async def fake_send(title, payload, request=None):
+        sent.append((title, payload))
+        if title == "busy":
+            return JSONResponse({"sent": False, "queued": True, "submitted": False})
+        if title == "ghost":
+            return JSONResponse({"error": "no such session"}, status_code=404)
+        return JSONResponse({"sent": True, "submitted": True})
+
+    monkeypatch.setattr(server, "instance_send", fake_send)
+    created = []
+
+    async def fake_create(payload, person=""):
+        created.append(payload)
+        if payload.get("title") == "low-memory" and not payload.get("start_anyway"):
+            return JSONResponse(
+                {"memory_confirm": True, "message": "Memory is low"}, status_code=409
+            )
+        return JSONResponse({"title": payload["title"]}, status_code=202)
+
+    monkeypatch.setattr(rt._session_create, "create_requested", fake_create)
+    monkeypatch.setattr(rt._session_create, "free_title", lambda base: base)
+    c = TestClient(server.app)
+    c.sent, c.created = sent, created
+    return c
+
+
+def test_route_previews_and_sends_nothing(client):
+    r = client.post("/api/router/route", json={"text": "@docs add a FAQ"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["target"] == "docs" and body["confidence"] == "high"
+    assert "repo" not in body  # sure picks skip the guess
+    assert client.sent == []
+    low = client.post("/api/router/route", json={"text": "build a weather app"}).json()
+    assert low["new"] is True and low["repo"]["path"] == "/r/app"
+    assert client.post("/api/router/route", json={"text": " "}).status_code == 400
+
+
+def test_send_goes_through_instance_send_dialog_safe(client):
+    r = client.post(
+        "/api/router/send",
+        json={
+            "text": "Add a FAQ",
+            "target": "docs",
+            "how": "name",
+            "reason": "You named it.",
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert client.sent == [("docs", {"text": "Add a FAQ", "dialog_safe": True})]
+    item = r.json()["item"]
+    assert (
+        item["status"] == "sent" and item["target"] == "docs" and item["how"] == "name"
+    )
+    queued = client.post(
+        "/api/router/send", json={"text": "x", "target": "busy"}
+    ).json()
+    assert queued["item"]["status"] == "queued"
+    hist = client.get("/api/router").json()
+    assert [i["target"] for i in hist["items"]] == ["docs", "busy"]
+
+
+def test_a_failed_send_is_recorded_with_its_status(client):
+    r = client.post("/api/router/send", json={"text": "x", "target": "ghost"})
+    assert r.status_code == 404
+    assert r.json()["item"]["status"] == "failed"
+    assert "no such session" in r.json()["item"]["error"]
+
+
+def test_wrong_one_resend_marks_the_first(client):
+    first = client.post(
+        "/api/router/send", json={"text": "x", "target": "docs"}
+    ).json()["item"]
+    client.post(
+        "/api/router/send",
+        json={"text": "x", "target": "login-fix", "corrects": first["id"]},
+    )
+    items = client.get("/api/router").json()["items"]
+    assert items[0]["wrong"] is True and items[1]["corrects"] == first["id"]
+
+
+def test_new_starts_a_session_named_from_the_task(client):
+    r = client.post(
+        "/api/router/send",
+        json={"text": "Build a weather app", "new": True, "repo_path": "/r/app"},
+    )
+    assert r.status_code == 200, r.text
+    assert client.created[-1] == {
+        "title": "build-weather-app",
+        "prompt": "Build a weather app",
+        "repo_path": "/r/app",
+    }
+    assert r.json()["item"]["status"] == "started"
+    assert r.json()["item"]["target"] == "build-weather-app"
+    client.post("/api/router/send", json={"text": "fix it", "new": True})
+    assert client.created[-1]["guess_place"] is True
+
+
+def test_low_memory_asks_first_and_records_nothing(client):
+    r = client.post("/api/router/send", json={"text": "low memory", "new": True})
+    assert r.status_code == 409 and r.json()["result"]["memory_confirm"] is True
+    assert client.get("/api/router").json()["items"] == []
+    r = client.post(
+        "/api/router/send",
+        json={"text": "low memory", "new": True, "start_anyway": True},
+    )
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"text": ""}, {"text": "x"}, {"text": "x", "target": "docs", "new": True}],
+)
+def test_send_needs_text_and_one_destination(client, body):
+    assert client.post("/api/router/send", json=body).status_code == 400
+
+
+def test_settings_and_clear(client):
+    assert (
+        client.post("/api/router/settings", json={"ask_first": "yes"}).status_code
+        == 400
+    )
+    assert (
+        client.post("/api/router/settings", json={"ask_first": True}).json()[
+            "ask_first"
+        ]
+        is True
+    )
+    client.post("/api/router/send", json={"text": "x", "target": "docs"})
+    assert client.delete("/api/router").json()["items"] == []
+    assert client.get("/api/router").json()["ask_first"] is True
+
+
+def test_history_file_is_json_in_the_tmp_store(client):
+    client.post("/api/router/send", json={"text": "x", "target": "docs"})
+    with open(pr.store_path()) as f:
+        assert json.load(f)["items"][0]["target"] == "docs"
+
+
+def test_a_rename_follows_the_history():
+    a = pr.record({"text": "one", "target": "old-name"})
+    pr.record({"text": "two", "target": "someone-else"})
+    assert pr.rename_session("old-name", "new-name") == 1
+    items = {i["id"]: i for i in pr.state()["items"]}
+    assert items[a["id"]]["target"] == "new-name"
+    assert pr.rename_session("old-name", "x") == 0
