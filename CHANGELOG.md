@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **See what a scheduled job costs.** Every run of a template or a saved
+  route — on its schedule, from a trigger or from Run now — is measured: how
+  long it took, the tokens it spent, and how much of Claude's 5-hour window
+  and weekly limit it used. When other sessions were running at the same
+  time, the job gets its own share, worked out from how much of all the work
+  was its. Each scheduled card in Schedule says *Usually 12 min · about 3% of
+  the 5-hour window · 0.6% of the week (last 8 runs)* and opens to the recent
+  runs; the usage popover has a **Scheduled jobs** table with how often each
+  runs and what share of a week it eats at its schedule.
+  `GET /api/job-usage` and `GET /api/job-usage/{id}` give the numbers.
+
+- **Router: one chat box that sends each prompt to the right session.**
+  Open it from the top bar's Router button, the palette or Alt+P, type what
+  you want done, and it goes to the session working on it. Name one
+  ("@login-fix run the tests", "tell docs to add a FAQ") and it goes there at
+  once; otherwise a small model picks from each session's name, repo, branch,
+  task and last reply, and when there is no model, shared words decide. A
+  sure pick is sent after 3 seconds with Undo; a not-sure one shows the top
+  three sessions and New session as buttons and sends nothing until you
+  click. Each bubble says where it went and why, opens that session on a
+  click, and has "Wrong one?" to send it elsewhere. "Always ask before
+  sending" makes every prompt ask. The history survives a reload. New routes:
+  `GET/DELETE /api/router`, `POST /api/router/route`, `/send`, `/settings`.
+
+- **Ideas: a backlog MindFlock works through when there are free cycles.**
+  Dump ideas into the new Ideas window (top bar, or the palette's
+  "Ideas…"): type and press Enter, or paste several lines and add them as
+  one idea each. Once a minute MindFlock looks, and when your Claude plan
+  has headroom (the 5-hour window under 60% and the week under 80% by
+  default), the machine has room, no session is at a usage limit and no
+  other backlog idea is still running, it starts the top idea as its own
+  session with your default agent: explore it, build it on its branch,
+  commit, no push. The window says why it is or isn't picking one up right
+  now; reorder by dragging, Start now, Delete, and change the limits or
+  turn it off. When you close an idea's session the idea is marked done.
+  Agents can add to it from any session with the new MCP tool `add_idea`
+  ("put that in my backlog"). API: `/api/ideas*` (docs/web-api.md "Ideas").
+
 ## [0.23.1] - 2026-12-18
 
 ### Fixed

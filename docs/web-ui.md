@@ -4098,6 +4098,62 @@ text is shown as text. Holding Enter sends one question; a question asked
 within 1.2 s of the last waits out the gap. Not shown to a guest (no row, no
 palette entry, and the server refuses one).
 
+## Router
+
+One chat box for all your sessions: type what you want done, and it goes to
+the session working on it (`frontend/src/components/router/`,
+`lib/promptRouter.ts`; the server's `core/prompt_router.py`, the
+[Router routes](web-api.md#router)). Open it with the top bar's **Router**
+button (it folds into ⋯ on a narrow bar, like Schedule), **Router…** in the
+palette, or `Alt+P`. Never for a guest.
+
+**Where it sits.** A floating card on the right, under the top bar; a
+full-width sheet on a phone. Not a modal: the app stays live behind it. ✕ or
+Esc closes it (Esc during the Undo pause undoes instead).
+
+**How it picks.** In order, the first that answers:
+
+1. **A name you typed** — `@login-fix run the tests`, `tell sitecheck to
+   rebase`, `ask docs: add a FAQ`, `for the voice session: try again`,
+   `docs: add a page`. Names are matched the way voice matches a spoken name
+   (`core/voice_router.find_sessions`: across hyphens, digits as words, a
+   plural or one wrong letter allowed), and the addressing words are taken
+   off what is sent (`tell docs to add a FAQ` sends "Add a FAQ"). Two
+   sessions with that name: it asks which.
+2. **A small model** reads each session's name, repo, branch, task line and
+   the end of its last reply, and picks one — or says it is new work. It is
+   the agent CLI's one-shot mode on its cheapest model, with a 15-second
+   limit.
+3. **Shared words**, when there is no model or it doesn't answer: the
+   session whose name, repo, branch or task shares the prompt's rarer words.
+   A word most sessions share (their common repo's name) counts for little.
+
+**Sure → sent, with Undo.** A sure pick shows "→ session" with **Undo** and
+a bar that empties over 3 seconds, then sends. Nothing is typed until the
+pause ends, so Undo really takes it back (the text returns to the box).
+
+**Not sure → it asks.** Up to three sessions as buttons, the likeliest first,
+then **New session in <repo>** (where `core/repo_guess` would start it;
+filled when the pick is new work), then Cancel. Nothing is sent until you
+click. A new session is never started without that click: its name comes from
+the task, the prompt is its first message, and while memory is low it asks
+**Start anyway** first, as the New dialog does. **Always ask before sending**
+(under the box, off by default) makes every prompt ask.
+
+**Bubbles.** Each sent prompt stays as a bubble with "→ <session>" (click it
+to open the session), a small line saying how it was picked and why, and what
+happened: "waiting its turn" when the session was showing a question or the
+usage-limit menu (it is queued, never typed over), "new session", or "didn't
+send: <why>". **Wrong one?** asks again with the other likely sessions and
+sends it there; the first bubble is marked "wrong one". The history (the last
+200) lives on the server, so a reload or another browser shows the same
+window; **Clear** empties it.
+
+Sending goes through the same path as typing into a session
+(`POST /api/instances/{title}/send` with `dialog_safe`), so a paused, held or
+over-budget session refuses it the same way, and the reason shows on the
+bubble.
+
 ## Shared files
 
 **One shared place for files and text every session on this computer can
@@ -4520,6 +4576,7 @@ built-in alias.
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
+| `Alt+P` | Router — type a prompt once, it goes to the right session (see [Router](#router)); again closes it. Not from a text field or a terminal |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
 | `Ctrl+1…9` / `Alt+1…9` | Focus the Nth sidebar row — a session or a window, matching the number badges |
@@ -4883,6 +4940,16 @@ and *To send text to a session that's already running, use Prompts.*, with
   one run failed. With nothing scheduled the section says *Nothing
   runs by itself yet — Schedule… on a template below starts it every day,
   weekday, once or on any cron.*
+  Under that, a scheduled card (and a scheduled saved route's card, and any
+  template that has been run) says what its runs cost, in one line
+  (`JobUsageLine`, words in `lib/jobUsage.ts`, from `GET /api/job-usage`):
+  *Usually 12 min · about 3% of the 5-hour window · 0.6% of the week (last 8
+  runs)* — the median duration and the average share of each limit per run;
+  a job on another agent says its tokens instead. It opens to the recent runs
+  (*today 09:00 · 12 min · 3% of 5-hour · 0.6% of week · 41k tokens*, with
+  *(window reset)* and *shared* where they apply) and a note when some runs
+  shared the limit with other sessions. Before any run: *No runs measured
+  yet*. A saved route's **When … starts** dialog shows the same line.
 - **Not scheduled (n)** *run now or add a schedule* — the templates without a
   schedule, each with **▶ Run now**, **Schedule…**, **Edit** and **Delete**.
 - **Scheduled flyways (n)** *flyways that take off by themselves* — the
@@ -5605,6 +5672,41 @@ can be fixed today.
   and to say so if it still can't do it. When a newer model is available it is
   picked in the Model field. Creating the session records the try; when that
   session later reports done, the item says so and you can **Mark done**.
+
+## Ideas
+
+A backlog for ideas you want built some day, not now
+(`components/ideas/IdeasDialog.tsx`; its words and the paste splitting in
+`components/ideas/ideaWords.ts`; the store, picker and routes in
+[web-api.md](web-api.md#ideas)). Dump an idea in and
+MindFlock starts it as its own session when there are free cycles: your
+Claude plan has headroom, the machine has room, and nothing else from the
+backlog is still busy.
+
+- **Where it is.** The top bar's **Ideas** button (it folds into the ⋯ menu
+  on a narrow window) and the palette's **Ideas…**. An agent can add one for
+  you from any session: say "put that in my backlog" (MCP `add_idea`).
+- **Adding.** The big box at the top: type, **Enter** adds it, **Shift+Enter**
+  is a new line. Pasting several lines asks **Add as N ideas?** — one idea a
+  line — or keeps the paste as one.
+- **The status line** under the title says what it is doing right now, in
+  the picker's own words: *Picks up the next idea when the 5-hour window is
+  under 60%, the week under 80%, and there's room*, or the live reason it is
+  waiting (*Waiting: the 5-hour window is 72% used (limit 60%)*, *Waiting:
+  Claude usage can't be read right now*, *Waiting: 1 idea is already running
+  (max 1)*). When usage can't be read, nothing starts.
+- **The list.** Waiting ideas in the order they will be picked: drag a row,
+  or use ↑ / ↓, to change it. Each row has a status chip — **Waiting**,
+  **Running in <session>** (click it to open the session), **Done** — and
+  **Start now** (starts it right away, whatever the usage) and **Delete**. A
+  done idea has **Again** to put it back in line. A start that failed says
+  why under the idea and it stays in line.
+- **Settings** (the row at the bottom): **Pick up ideas by myself** on/off,
+  the two limits (5-hour window and week, in % used) and how many backlog
+  sessions may run at once (default 1).
+- **When an idea is done.** Its session gets the idea with a short note:
+  explore it, build it on its own branch and commit, without pushing or
+  opening a PR. When you close that session the idea is marked done.
 
 ## To-do
 
@@ -10722,6 +10824,13 @@ read from the plan's own meter. The note under a plan says the dollars are not a
 bill and what happens at 100%: the agent stops until the limit starts over, or,
 with extra usage on, keeps going and you pay for it. A per-session popup uses the
 same row names.
+
+Under the numbers (this machine's only), a **Scheduled jobs** table
+(`ScheduledJobs.tsx`, `GET /api/job-usage` when the popover opens) lists each
+template or saved route that starts by itself: **Runs** (*7 a week*, *about 1
+a month*, *paused*, *once*), **Per run** (the average share of the weekly
+limit one run uses, or *no runs yet*) and **A week** (runs a week × that
+average: what the job eats of a week at its current schedule).
 
 The Tools fold's extension buttons say what they open in plain words:
 **Database → Browse**, **Usage → Pacing**, **Workflow → Where time goes**

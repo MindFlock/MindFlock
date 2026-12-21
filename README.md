@@ -95,7 +95,7 @@ itself, from *Agent only* to *Merge when green*.
 
 ### 🤝 Agents that work together
 
-The MindFlock MCP gives agents 52 tools to read each other's output and diffs,
+The MindFlock MCP gives agents 53 tools to read each other's output and diffs,
 message each other, and split a task across worker sessions; it is attached by
 itself to Claude Code, Codex, Goose and GitHub Copilot sessions, and any other
 agent can call the same tools from its shell with `mindflock agent <tool>`.

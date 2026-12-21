@@ -13,6 +13,8 @@
 
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { cronOf, cronPreview, onceOf, type CronPreview, type TemplateRunsStatus } from "../../lib/templates";
+import { byJobId, fetchJobUsage, jobKey, type JobUsageSummary } from "../../lib/jobUsage";
+import { JobUsageLine } from "../dialogs/JobUsageLine";
 import {
   EVENT_LABEL,
   EVENT_GROUP_HINT,
@@ -321,6 +323,19 @@ export function TakeoffDialog({ plan, onClose }: { plan: FlightPlan; onClose(): 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = JSON.stringify({ ...draft, updated: 0 }) !== JSON.stringify({ ...plan, updated: 0 });
+  // What its runs cost so far (GET /api/job-usage): said under the title
+  // once it lands, for a scheduled route or one that has run.
+  const [usage, setUsage] = useState<JobUsageSummary | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    fetchJobUsage()
+      .then((list) => live && setUsage(byJobId(list)[jobKey("route", plan.id)] || null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [plan.id]);
+  const showUsage = usage !== undefined && (plan.trigger.kind === "schedule" || !!usage?.runs);
 
   const save = async () => {
     if (!dirty) return onClose();
@@ -348,6 +363,7 @@ export function TakeoffDialog({ plan, onClose }: { plan: FlightPlan; onClose(): 
         <header className="fl-takeoff-head">
           <h2>When “{plan.name}” starts</h2>
           <p className="muted fl-takeoff-lede">What starts it by itself, and the session it runs in.</p>
+          {showUsage && <JobUsageLine summary={usage} />}
         </header>
         <div className="fl-takeoff-body fl-form">
           <TakeoffFields plan={draft} onChange={(p) => setDraft((d) => ({ ...d, ...p }))} />

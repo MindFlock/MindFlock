@@ -676,6 +676,9 @@ async def fire(
             last_trigger=trigger,
             last_error="",
         )
+        await asyncio.to_thread(
+            _measure_start, "template", key, str(tpl.get("name") or ""), trigger, title
+        )
         _emit("template.run_started", tpl, trigger, session=title)
     else:
         err = str(body.get("error") or "couldn't start (%s)" % status)
@@ -684,6 +687,21 @@ async def fire(
         # Off the loop: its file writes and the unattended store's lock.
         await asyncio.to_thread(_note_failure, tpl, trigger, now, err)
     return status or 409, body or {"error": "no free session name"}
+
+
+def _measure_start(
+    kind: str, key: str, name: str, trigger: str, session: str, flight: str = ""
+) -> None:
+    """Start measuring the run that just started (core.job_usage: how long
+    it takes and how much of the usage limits it eats). Never raises."""
+    try:
+        from backend.web.core import job_usage
+
+        job_usage.open_run(
+            kind, key, name, trigger, [session] if session else [], flight=flight
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _note_failure(tpl: dict, trigger: str, now: float, err: str) -> None:
@@ -939,15 +957,23 @@ async def _tick_triggers() -> None:
     await flight_triggers.maybe_tick()
 
 
+async def _tick_usage() -> None:
+    """Close the measured runs whose sessions finished (core.job_usage)."""
+    from backend.web.core import job_usage
+
+    await asyncio.to_thread(job_usage.tick)
+
+
 async def run_loop() -> None:
-    """Forever: :func:`tick`, :func:`tick_flights` and the flight triggers'
-    tick every :data:`TICK_SECONDS` (the addon's startup registers it; off
-    under pytest)."""
+    """Forever: :func:`tick`, :func:`tick_flights`, the flight triggers' tick
+    and the job usage tracker every :data:`TICK_SECONDS` (the addon's startup
+    registers it; off under pytest)."""
     while True:
         for what, step in (
             ("template", tick),
             ("flight", tick_flights),
             ("trigger", _tick_triggers),
+            ("usage", _tick_usage),
         ):
             try:
                 await step()
@@ -1104,6 +1130,15 @@ async def fire_flight(
         last_flight=flight.get("id") or "",
         last_trigger=trigger,
         last_error="",
+    )
+    await asyncio.to_thread(
+        _measure_start,
+        "route",
+        key,
+        str(plan.get("name") or plan.get("id") or ""),
+        trigger,
+        str(flight.get("session") or ""),
+        str(flight.get("id") or ""),
     )
     return 202, {"flight": flight}
 

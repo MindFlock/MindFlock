@@ -18,6 +18,7 @@ import { useUi } from "../../state/store";
 import { fmtUsd } from "../../lib/format";
 import type { Instance } from "../../api/types";
 import { UsagePopNote, UsagePopTable, UsagePopover } from "./UsagePopover";
+import { ScheduledJobs } from "./ScheduledJobs";
 import { Gauge, type GaugeView } from "./Gauge";
 import { cantReadText, rowsOnDevice, useDeviceUsage, useGaugeDevice } from "../../lib/deviceGauges";
 import {
@@ -363,6 +364,8 @@ export function OverallUsage() {
               {plan && <UsagePopNote text={USAGE_NOTE_PLAN} />}
             </>
           )}
+          {/* Jobs run on THIS computer: not shown over another device's numbers. */}
+          {!device && <ScheduledJobs />}
         </UsagePopover>
       )}
     </>

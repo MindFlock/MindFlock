@@ -230,10 +230,19 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_AUTO_CLOSE_FILE", str(tmp_path / "mindflock" / "auto_close.json")
     )
+    # Measured runs of scheduled jobs (``~/.mindflock/job_usage.json``,
+    # core.job_usage): every template / route start opens one.
+    monkeypatch.setenv(
+        "MINDFLOCK_JOB_USAGE_FILE", str(tmp_path / "mindflock" / "job_usage.json")
+    )
     # Favorite sessions (``~/.mindflock/favorites.json``, core.favorites):
     # every row reads them.
     monkeypatch.setenv(
         "MINDFLOCK_FAVORITES_FILE", str(tmp_path / "mindflock" / "favorites.json")
+    )
+    # The idea backlog (``~/.mindflock/ideas.json``, core.idea_backlog).
+    monkeypatch.setenv(
+        "MINDFLOCK_IDEAS_FILE", str(tmp_path / "mindflock" / "ideas.json")
     )
     # Where sessions another device started came from (``~/.mindflock/
     # remote_origin.json``, core.remote_origin): every row reads it.
@@ -295,6 +304,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # test adds an item — never to the owner's real list.
     monkeypatch.setenv(
         "MINDFLOCK_COULDNT_DO_FILE", str(tmp_path / "mindflock" / "couldnt_do.json")
+    )
+    # The Router window's history (core.prompt_router): never the real one.
+    monkeypatch.setenv(
+        "MINDFLOCK_ROUTER_FILE", str(tmp_path / "mindflock" / "router.json")
     )
     # Unattended runs that didn't succeed (core.unattended): a test's alert
     # must never land in, or be read from, the owner's real store.

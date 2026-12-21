@@ -339,6 +339,30 @@ def _couldnt_do(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _ideas(old: str, new: str) -> None:
+    """The idea backlog: a started idea keeps naming its session, so the
+    rename never reads as the session closing (core.idea_backlog)."""
+    from backend.web.core import idea_backlog as m
+
+    m.rename_session(old, new)
+
+
+def _job_usage(old: str, new: str) -> None:
+    """Scheduled job runs: a measured run keeps naming its sessions, so an
+    open run never closes early as "gone" (core.job_usage)."""
+    from backend.web.core import job_usage as m
+
+    m.rename_session(old, new)
+
+
+def _router(old: str, new: str) -> None:
+    """The Router's history: a line that went to the session names its new
+    title (core.prompt_router)."""
+    from backend.web.core import prompt_router as m
+
+    m.rename_session(old, new)
+
+
 def _review_cards(old: str, new: str) -> None:
     """Ready to check: a session's check cards (and a check it runs) follow
     its rename (addons/todo/review)."""
@@ -677,6 +701,9 @@ def install() -> None:
     register("check cards", _review_cards, files=("review.json",))
     register("sent back", _rework, files=("rework.jsonl",))
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
+    register("ideas", _ideas, files=("ideas.json",))
+    register("job usage", _job_usage, files=("job_usage.json",))
+    register("router", _router, files=("router.json",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))

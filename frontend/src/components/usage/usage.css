@@ -415,3 +415,16 @@
   font-style: italic;
   opacity: 0.8;
 }
+
+/* The "Scheduled jobs" table (ScheduledJobs.tsx): four columns, the job's
+   name cut short rather than widening the popover. */
+.usage-jobs thead td {
+  font-size: 10px;
+  color: var(--muted);
+}
+.usage-jobs td.usage-jobs-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
