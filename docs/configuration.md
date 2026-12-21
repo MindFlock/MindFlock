@@ -1110,6 +1110,9 @@ how to turn it off:
 | `MINDFLOCK_SHED_IDLE` | unset | `0` stops the memory shield putting idle agents to sleep when memory stays critical (`general.agent_memory.shed_idle`) |
 | `MINDFLOCK_AGENT_SCOPE` | unset | `0` launches agents without their memory-limited systemd scope (`general.agent_memory`) |
 | `MINDFLOCK_GITNEXUS_GATE` | unset | `0` leaves the `gitnexus` shim off agents' `PATH` (and makes an existing shim pass `analyze` straight through) |
+| `MINDFLOCK_HEAVY_GATE` | unset | `0` turns the [heavy-job gate](session-engine.md#heavy-job-gate) off: in the server's environment no gate file is written; in an agent's, its hook rewrites nothing (also per command: `MINDFLOCK_HEAVY_GATE=0 pytest …`). Off under pytest |
+| `MINDFLOCK_SLOT_KILL_GRACE` | `30` | Seconds `mindflock slot` gives its command after forwarding SIGTERM/SIGHUP before it sends SIGKILL |
+| `MINDFLOCK_DISCOVER_SCAN` | on | `0` stops `mindflock` commands with no `--port` from looking past `127.0.0.1:8765` for a running server ([cli.md](cli.md#session-commands)) |
 | `MINDFLOCK_SERVER_OOM_PROTECT` | unset | `0` stops the server lowering its own `oom_score_adj` at boot |
 | `MINDFLOCK_HEAVY_SLOTS` | — | How many heavy commands `mindflock slot` lets run at once; wins over `general.heavy_slots` (`--max` wins over both) |
 | `MINDFLOCK_SLOT_HELD` | — | **Internal**: set by `mindflock slot` on the command it runs (the pools held, comma-separated), so a nested `mindflock slot` for the same pool runs straight through |
@@ -1728,9 +1731,14 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   `"40%"`), `agent_low` (`"1G"`: the agent CLI's protected memory, in its
   own group apart from the jobs it runs; `"off"` = one group for both, as
   before), `gitnexus_heap_mb` (4096; `0` = no gate), `gitnexus_at_once`
-  (1) and `shed_idle` (`true`; `false` = the memory shield never puts idle
+  (1), `shed_idle` (`true`; `false` = the memory shield never puts idle
   agents to sleep when memory stays critical, see
-  [session-engine.md](session-engine.md#memory-shedding-before-it-bricks)).
+  [session-engine.md](session-engine.md#memory-shedding-before-it-bricks)),
+  `heavy_gate` (`true`; `false` = agents' test runs and builds are not
+  rewritten through `mindflock slot`, see
+  [session-engine.md](session-engine.md#heavy-job-gate)) and `test_workers`
+  (`0` = a quarter of the CPUs, 1 to 4: the `pytest -n` an agent's run is
+  capped at).
   `fleet_high` is the agents' shared ceiling: the share of RAM all agents
   together may use before something is slowed. With the agent/jobs split
   (cgroup v2) the server keeps it by narrowing the jobs groups, and

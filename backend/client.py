@@ -8,7 +8,11 @@ Server discovery order (:func:`discover`):
 
 1. explicit ``--host`` / ``--port`` flags,
 2. ``MINDFLOCK_HOST`` / ``MINDFLOCK_PORT`` environment variables,
-3. probe the default ``127.0.0.1:8765``.
+3. probe the default ``127.0.0.1:8765``,
+4. then every port a MindFlock server process on this machine listens on
+   (:func:`local_server_ports` — found by command line, so a server started
+   with ``--port 9000`` is found without one; ``MINDFLOCK_DISCOVER_SCAN=0``
+   turns this step off).
 
 A candidate only counts as "found" when ``GET /api/config`` answers quickly
 (~1s) with the MindFlock config shape (``default_program`` + ``caps``),
@@ -41,11 +45,13 @@ import http.client
 import json
 import os
 import ipaddress
+import re
+import sys
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Mapping, Optional
+from typing import Any, List, Mapping, Optional, Tuple
 
 __all__ = [
     "DEFAULT_HOST",
@@ -57,6 +63,7 @@ __all__ = [
     "base_url",
     "probe",
     "discover",
+    "local_server_ports",
     "auth_token",
     "reset_auth_token",
     "get",
@@ -392,6 +399,59 @@ def probe(base: str, timeout: float = PROBE_TIMEOUT_S) -> Optional[dict]:
     return None
 
 
+#: A MindFlock server's command line (``python -m backend.web.run …``,
+#: ``mindflock serve …``), as opposed to any other mindflock command.
+SERVER_CMD = re.compile(r"backend[./]web[./]run|mindflock(?:\.exe)?\S*\s+serve\b")
+
+
+def local_server_ports() -> List[Tuple[int, bool]]:
+    """``[(port, runs_this_interpreter)]`` for every MindFlock server process
+    on this machine that listens on TCP — found by command line, so a server
+    on any port counts. ``runs_this_interpreter``: its python is this
+    process's (``sys.executable``, unresolved — venvs share a base binary).
+    Best-effort: ``[]`` without psutil or permission."""
+    try:
+        import psutil
+    except ImportError:
+        return []
+    out: List[Tuple[int, bool]] = []
+    me = os.path.abspath(sys.executable)
+    for proc in psutil.process_iter(["cmdline"]):
+        try:
+            argv = list(proc.info.get("cmdline") or [])
+            if not argv or not SERVER_CMD.search(" ".join(argv)):
+                continue
+            conns = (
+                proc.net_connections(kind="tcp")
+                if hasattr(proc, "net_connections")
+                else proc.connections(kind="tcp")
+            )
+        except (psutil.Error, OSError):
+            continue
+        same = os.path.abspath(argv[0]) == me
+        for conn in conns:
+            if conn.status == psutil.CONN_LISTEN and conn.laddr:
+                out.append((int(conn.laddr.port), same))
+    return out
+
+
+def _scanned_ports(env: Mapping[str, str]) -> List[int]:
+    """The ports :func:`local_server_ports` finds, ours first (a server of
+    this very install before another checkout's), the default left out —
+    it was just probed. ``[]`` when ``MINDFLOCK_DISCOVER_SCAN=0``."""
+    if (env.get("MINDFLOCK_DISCOVER_SCAN") or "1").strip() == "0":
+        return []
+    try:
+        found = local_server_ports()
+    except Exception:  # noqa: BLE001 — a scan must never be why a command fails
+        return []
+    ports: List[int] = []
+    for port, _same in sorted(found, key=lambda pf: (not pf[1], pf[0])):
+        if port != DEFAULT_PORT and port not in ports:
+            ports.append(port)
+    return ports
+
+
 def discover(
     host: Optional[str] = None,
     port: Optional[int] = None,
@@ -400,10 +460,13 @@ def discover(
     """Find a running server; returns its base URL or raises ServerNotFound.
 
     Explicit ``host``/``port`` (CLI flags) win, then ``MINDFLOCK_HOST`` /
-    ``MINDFLOCK_PORT``, then the default ``127.0.0.1:8765``. Whatever address
-    is chosen must pass :func:`probe` — an explicit-but-dead address is still
-    "not found" (with the address named so the mistake is visible). A server
-    that rejects our token raises :class:`AuthRejected` instead.
+    ``MINDFLOCK_PORT``, then the default ``127.0.0.1:8765``, then — nothing
+    named and nothing on 8765 — each port a local MindFlock server process
+    listens on (:func:`_scanned_ports`; the only server is often the one
+    started with ``--port 9000``). Whatever address is chosen must pass
+    :func:`probe` — an explicit-but-dead address is still "not found" (with
+    the address named so the mistake is visible). A server that rejects our
+    token raises :class:`AuthRejected` instead.
     """
     env = os.environ if env is None else env
     explicit = host is not None or port is not None
@@ -420,11 +483,15 @@ def discover(
             explicit = True
         explicit = explicit or bool(env_host)
     base = base_url(host or DEFAULT_HOST, port or DEFAULT_PORT)
-    if probe(base) is None:
-        if explicit:
-            raise ServerNotFound(
-                "no MindFlock server answering at %s — start one with `mindflock serve`"
-                % base
-            )
-        raise ServerNotFound()
-    return base
+    if probe(base) is not None:
+        return base
+    if explicit:
+        raise ServerNotFound(
+            "no MindFlock server answering at %s — start one with `mindflock serve`"
+            % base
+        )
+    for other in _scanned_ports(env):
+        cand = base_url(DEFAULT_HOST, other)
+        if probe(cand) is not None:
+            return cand
+    raise ServerNotFound()

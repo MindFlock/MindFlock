@@ -34,6 +34,13 @@ Two guards, both applied where an agent is launched:
   ``gitnexus analyze``, ``node .gitnexus/run.cjs analyze`` (which looks
   ``gitnexus`` up on ``PATH``) — and an agent typing the command itself.
 
+* **Heavy test runs** (:func:`write_heavy_gate`): every launch writes
+  ``<run dir>/heavy_gate.json`` and a ``mindflock-slot`` shim, which a
+  provider's ``pre-gate`` PreToolUse hook reads to send the agent's
+  ``pytest`` / ``tsc`` / ``npm ci`` … through ``mindflock slot --pool heavy``
+  with ``pytest -n`` capped (:mod:`backend.heavy_gate`). It changes no
+  launch string.
+
 Settings (``general.agent_memory`` in settings.json, per device; every key
 optional, ``""`` = the default)::
 
@@ -44,8 +51,10 @@ optional, ``""`` = the default)::
      "gitnexus_at_once": 1,
      "shed_idle": true,                     # core.memory_shield: sleep idle
                                             # agents when memory stays critical
-     "agent_low": "1G"}                     # the agent CLI's protected memory;
+     "agent_low": "1G",                     # the agent CLI's protected memory;
                                             # "off" = no agent/jobs split
+     "heavy_gate": true,                    # agents' test runs take turns
+     "test_workers": 0}                     # pytest -n cap; 0 = CPUs / 4, 1-4
 
 **The agent and its jobs are separate groups** (2026-12-10: 44 experiment
 processes took a 26 GB box into full swap, and every terminal froze for
@@ -91,6 +100,7 @@ Like :mod:`backend.providers.launch_script`, this depends on nothing outside
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -155,6 +165,11 @@ DEFAULTS: Dict[str, object] = {
     # a long conversation is 0.3-0.7 GB; the protection is min(usage, this),
     # so a small CLI reserves only what it holds.
     "agent_low": "1G",
+    # The heavy-job gate (see "Heavy test runs" above): agents' pytest / tsc /
+    # vitest / npm ci / npm run build go through `mindflock slot --pool
+    # heavy`, and pytest -n is capped at test_workers (0 = by CPU count).
+    "heavy_gate": True,
+    "test_workers": 0,
 }
 
 _SIZE_KEYS = (
@@ -166,7 +181,7 @@ _SIZE_KEYS = (
     "fleet_swap",
     "agent_low",
 )
-_INT_KEYS = ("gitnexus_heap_mb", "gitnexus_at_once")
+_INT_KEYS = ("gitnexus_heap_mb", "gitnexus_at_once", "test_workers")
 
 #: First line after the shebang of a shim this module wrote: never resolved as
 #: "the real gitnexus" and safe to overwrite.
@@ -175,10 +190,26 @@ SHIM_MARKER = "# mindflock gitnexus shim"
 #: ``oom_score_adj`` an indexer gives itself (agents run at 500).
 GITNEXUS_OOM_SCORE_ADJ = 800
 
-#: Longest an analyze waits for its turn before running anyway, seconds. A
-#: queue of agents committing one after another is minutes; a hung holder is
-#: the only thing this ever trips on.
+#: Longest an analyze waits for its turn, seconds — then it is SKIPPED
+#: (``mindflock slot``'s default for the gitnexus pool; the next commit's
+#: re-index catches up). A queue of agents committing one after another is
+#: minutes; a hung holder is the only thing this ever trips on.
 GITNEXUS_WAIT_SECONDS = 1800
+
+#: The heavy-job gate's file, ``<run dir>/heavy_gate.json``: what the agent
+#: hook (``_tool_hook_src._mf_heavy_gate`` → :mod:`backend.heavy_gate`) reads
+#: at fire time — ``{"v": 1, "slot": <shim path>, "workers": N, "timeout":
+#: SECS, "python": <interpreter>, "root": <package dir>}``. Absent = off.
+HEAVY_GATE_FILE = "heavy_gate.json"
+
+#: ``mindflock slot`` as a file in :func:`shim_dir` (an agent's ``PATH`` may
+#: not hold the ``mindflock`` CLI, and the hook names it by absolute path).
+HEAVY_SLOT_SHIM = "mindflock-slot"
+HEAVY_SHIM_MARKER = "# mindflock slot shim"
+
+#: Longest a gated test run waits for the heavy slot before it is refused
+#: (exit 75 and one line saying so — the agent can retry or ask).
+HEAVY_WAIT_SECONDS = 1800
 
 _SIZE_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?\s*$", re.I)
 _PCT_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*%\s*$")
@@ -206,7 +237,7 @@ def clean_config(raw) -> Dict[str, object]:
     out: Dict[str, object] = {}
     if not isinstance(raw, dict):
         return out
-    for key in ("enabled", "shed_idle"):
+    for key in ("enabled", "shed_idle", "heavy_gate"):
         if isinstance(raw.get(key), bool):
             out[key] = raw[key]
     for key in _SIZE_KEYS:
@@ -650,6 +681,25 @@ def _real_gitnexus_on_path(path: Optional[str] = None) -> Optional[str]:
     return None
 
 
+def _write_if_changed(path: str, text: str, mode: int) -> None:
+    """Atomically put ``text`` at ``path`` unless it already holds it.
+    Raises OSError."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            current = fh.read()
+    except OSError:
+        current = None
+    if current == text:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    # newline="": a CRLF shim would not run under Git Bash.
+    with open(tmp, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
 def gitnexus_shim_dir(cfg: Optional[Dict[str, object]] = None) -> Optional[str]:
     """Write (or refresh) the ``gitnexus`` shim and return its directory, for
     the front of an agent's ``PATH`` — or None when the gate is off, GitNexus
@@ -666,24 +716,89 @@ def gitnexus_shim_dir(cfg: Optional[Dict[str, object]] = None) -> Optional[str]:
         sys.executable, heap, int(cfg.get("gitnexus_at_once") or 1)
     )
     directory = shim_dir()
-    path = os.path.join(directory, "gitnexus")
     try:
-        try:
-            with open(path, encoding="utf-8") as fh:
-                current = fh.read()
-        except OSError:
-            current = None
-        if current != text:
-            os.makedirs(directory, exist_ok=True)
-            tmp = "%s.%d.tmp" % (path, os.getpid())
-            # newline="": a CRLF shim would not run under Git Bash.
-            with open(tmp, "w", encoding="utf-8", newline="") as fh:
-                fh.write(text)
-            os.chmod(tmp, 0o755)
-            os.replace(tmp, path)
+        _write_if_changed(os.path.join(directory, "gitnexus"), text, 0o755)
     except OSError:
         return None
     return directory
+
+
+# --- the heavy-job gate ---------------------------------------------------------
+
+
+def default_test_workers(cpus: Optional[int] = None) -> int:
+    """pytest workers an agent's run is capped at: a quarter of the CPUs,
+    1 to 4 (8 cores → 2). Measured 2026-12-21: six suites at -n 8/-n 6/-n 4
+    across worktrees held 9.1 GB on a 25 GB box and took it into reclaim."""
+    n = os.cpu_count() if cpus is None else cpus
+    return max(1, min(4, int(n or 1) // 4))
+
+
+def heavy_slot_shim_text(python: str, package_root: Optional[str] = None) -> str:
+    """The POSIX sh ``mindflock-slot`` shim: ``mindflock slot "$@"`` with
+    this server's interpreter and package, whatever the agent's ``PATH``.
+
+    The package goes on ``sys.path`` inside the interpreter, never through
+    ``PYTHONPATH`` — the slot's child (the test run) inherits the
+    environment, and a ``PYTHONPATH`` naming MindFlock's ``backend`` would
+    shadow a repo's own ``backend`` package. ``-P`` keeps the cwd off
+    ``sys.path`` for the same reason. If the interpreter is gone (an
+    uninstall), the command after ``--`` runs ungated."""
+    py = shlex.quote(python)
+    root = shlex.quote(package_root or _package_root())
+    code = shlex.quote(
+        "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+        "from backend.slot import main; sys.exit(main(sys.argv[1:]))"
+    )
+    return (
+        "#!/bin/sh\n"
+        f"{HEAVY_SHIM_MARKER} (backend/providers/agent_limits.py) — regenerated at\n"
+        "# every agent launch. `mindflock slot` for the heavy-job gate's commands.\n"
+        f"if [ -x {py} ]; then\n"
+        f'  exec {py} -P -c {code} {root} "$@"\n'
+        "fi\n"
+        'while [ $# -gt 0 ]; do [ "$1" = -- ] && { shift; exec "$@"; }; shift; done\n'
+        "exit 127\n"
+    )
+
+
+def heavy_gate_path() -> str:
+    return os.path.join(_run_dir(), HEAVY_GATE_FILE)
+
+
+def write_heavy_gate(cfg: Optional[Dict[str, object]] = None) -> Optional[str]:
+    """Write the ``mindflock-slot`` shim and :data:`HEAVY_GATE_FILE` for the
+    agent hook (the path), or remove the file when the gate is off (None).
+    Machine-wide, like the slot itself: refreshed at every agent launch, so a
+    setting change reaches running agents at the next launch. Native Windows:
+    off (the hook's rewrite targets a POSIX shell). ``MINDFLOCK_HEAVY_GATE=0``
+    in the server's environment writes nothing (the test suite sets it)."""
+    if compat.IS_WINDOWS or _env_off("MINDFLOCK_HEAVY_GATE"):
+        return None
+    cfg = config() if cfg is None else cfg
+    path = heavy_gate_path()
+    if not cfg.get("enabled", True) or not cfg.get("heavy_gate", True):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return None
+    shim = os.path.join(shim_dir(), HEAVY_SLOT_SHIM)
+    doc = {
+        "v": 1,
+        "slot": shim,
+        "workers": int(cfg.get("test_workers") or 0) or default_test_workers(),
+        "timeout": HEAVY_WAIT_SECONDS,
+        # What the hook runs backend.heavy_gate with (this server's).
+        "python": sys.executable,
+        "root": _package_root(),
+    }
+    try:
+        _write_if_changed(shim, heavy_slot_shim_text(sys.executable), 0o755)
+        _write_if_changed(path, json.dumps(doc, sort_keys=True) + "\n", 0o644)
+    except OSError:
+        return None
+    return path
 
 
 # --- native Windows ------------------------------------------------------------
@@ -774,6 +889,7 @@ def wrap_launch(cmd: str, session_name: str) -> str:
         return _wrap_launch_windows(cmd)
     try:
         cfg = config()
+        write_heavy_gate(cfg)  # the file the agent hook reads; not the launch
         if not cfg.get("enabled", True):
             return cmd
         out = cmd

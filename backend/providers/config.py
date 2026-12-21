@@ -338,6 +338,10 @@ class ProviderConfig:
     #: red-zone guard + tool feed, and in which phase (``pre``/``post``/``fail``).
     #: These events must also appear in :attr:`activity_hook_events`. Set from
     #: ``[activity] tool_hook_events = {PreToolUse = "pre", PostToolUse = "post"}``.
+    #: ``pre-gate`` is ``pre`` plus the heavy-job gate (agents' test runs and
+    #: builds rewritten to go through ``mindflock slot``): only for a CLI
+    #: whose PreToolUse hook takes a rewritten Bash command
+    #: (``hookSpecificOutput.updatedInput``) — Claude Code does.
     tool_hook_events: Tuple[Tuple[str, str], ...] = ()
     # --- connection: install + login detection (Settings → Providers) ------ #
     #: Candidate credential file paths whose existence is evidence the CLI is
@@ -2656,7 +2660,7 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         tool_hook_events=tuple(
             (str(k), str(v))
             for k, v in (activity.get("tool_hook_events", {}) or {}).items()
-            if str(v) in ("pre", "post", "fail")
+            if str(v) in ("pre", "pre-gate", "post", "fail")
         ),
         # [connect] install + login-detection hints (all optional).
         auth_files=tuple(str(x) for x in (connect.get("auth_files", ()) or ())),

@@ -452,7 +452,7 @@ def hook_command(
             "        pass",
         ]
     tag = _HOOK_TAG
-    if tool_hook in ("pre", "post", "fail"):
+    if tool_hook in ("pre", "pre-gate", "post", "fail"):
         # Run the red-zone guard FIRST — before the `if not s` exit and before
         # any marker/thread write — in its own try, so an unwritable marker dir
         # or an unresolved session name can never skip enforcement. The guard is

@@ -3,8 +3,10 @@
 Pins the semaphore (N holders, a waiter proceeding when a holder exits, a
 SIGKILLed holder releasing by construction), the exit-status passthrough
 (codes and signal deaths), signal forwarding, the bypass and nested-holder
-paths, the capped memory hold, the slot count's precedence, the argv split
-that keeps a wrapped command's own flags intact, and the status route.
+paths, the capped memory hold and the fail-closed timeout policy, the
+coalescing of duplicate jobs, SIGTERM escalating to SIGKILL, the slot count's
+precedence, the argv split that keeps a wrapped command's own flags intact,
+and the status route.
 
 Every lock lives under ``$MINDFLOCK_RUN_DIR`` (tests/conftest.py points it at
 a per-test tmp dir), and the memory guard is off unless a test feeds it.
@@ -312,51 +314,346 @@ def test_no_command_is_a_usage_error(run_dir):
 # --------------------------------------------------------------------------- #
 # Memory
 # --------------------------------------------------------------------------- #
-def test_the_memory_hold_is_capped_then_runs_anyway(monkeypatch):
-    from backend import memory_pressure
+def _readings(*levels):
+    """A memory reader answering ``levels`` in turn, then the last forever."""
+    it = iter(levels)
+    last = [levels[-1]]
 
-    monkeypatch.setattr(memory_pressure, "is_low", lambda **kw: True)
-    monkeypatch.setattr(
-        memory_pressure, "describe", lambda *a: "memory is low: 1.0 GB free"
-    )
+    def read():
+        last[0] = next(it, last[0])
+        return last[0]
+
+    return read
+
+
+def _fake_clock(monkeypatch):
     clock = [0.0]
     monkeypatch.setattr(slot.time, "monotonic", lambda: clock[0])
 
     def sleep(s):
         clock[0] += s
 
+    return clock, sleep
+
+
+def test_the_memory_hold_is_capped_and_reports_the_level_left(monkeypatch):
+    clock, sleep = _fake_clock(monkeypatch)
     err = io.StringIO()
-    assert slot.wait_for_memory(cap=600, poll=5, err=err, sleep=sleep) is False
-    assert clock[0] >= 600
-    text = err.getvalue()
+    lvl = slot.wait_for_memory(
+        cap=600,
+        poll=5,
+        err=err,
+        sleep=sleep,
+        read=_readings("low"),
+        describe=lambda: "memory is low: 1.0 GB free",
+    )
+    assert lvl == "low" and clock[0] >= 600
     assert (
         "memory is low: 1.0 GB free — holding until it recovers (at most 10 min)"
-        in text
+        in err.getvalue()
     )
-    assert "running anyway after 10 min held for memory" in text
 
 
-def test_the_memory_hold_ends_when_memory_recovers(monkeypatch):
-    from backend import memory_pressure
-
-    readings = iter([True, True, False])
-    monkeypatch.setattr(memory_pressure, "is_low", lambda **kw: next(readings, False))
-    monkeypatch.setattr(memory_pressure, "describe", lambda *a: "memory is low")
+def test_the_memory_hold_ends_when_memory_recovers():
     slept = []
     assert (
-        slot.wait_for_memory(cap=600, poll=5, err=io.StringIO(), sleep=slept.append)
-        is True
+        slot.wait_for_memory(
+            cap=600,
+            poll=5,
+            err=io.StringIO(),
+            sleep=slept.append,
+            read=_readings("low", "ok"),
+            describe=lambda: "memory is low",
+        )
+        == "ok"
     )
     assert slept == [5]
 
 
-def test_ok_memory_never_waits_or_prints(monkeypatch):
-    from backend import memory_pressure
-
-    monkeypatch.setattr(memory_pressure, "is_low", lambda **kw: False)
+def test_ok_memory_never_waits_or_prints():
     err = io.StringIO()
-    assert slot.wait_for_memory(err=err, sleep=lambda s: pytest.fail("slept")) is True
+    for lvl in ("ok", "unknown"):
+        assert (
+            slot.wait_for_memory(
+                err=err, sleep=lambda s: pytest.fail("slept"), read=lambda: lvl
+            )
+            == "ok"
+        )
     assert err.getvalue() == ""
+
+
+def _no_run(monkeypatch):
+    ran = []
+
+    def fake(cmd, env, s, err):
+        if s is not None:
+            s.release()  # as the real one does when CMD exits
+        ran.append(cmd)
+        return 0
+
+    monkeypatch.setattr(slot, "_run_child", fake)
+    return ran
+
+
+@pytest.mark.parametrize(
+    "policy, rc, word", [("skip", 0, "skipped"), ("fail", 75, "did not run")]
+)
+def test_memory_that_stays_low_fails_closed(run_dir, monkeypatch, policy, rc, word):
+    ran = _no_run(monkeypatch)
+    monkeypatch.setattr(slot, "wait_for_memory", lambda **kw: "low")
+    err = io.StringIO()
+    got = slot.run(["make", "all"], n=1, on_timeout=policy, err=err)
+    assert got == rc and ran == []
+    line = err.getvalue().strip()
+    assert word in line and "memory still low after 10 min" in line
+    assert len(line.splitlines()) == 1
+    # The slot went back.
+    s = slot.try_acquire("heavy", 1)
+    assert s is not None
+    s.release()
+
+
+def test_run_policy_runs_on_low_memory_but_never_under_critical(run_dir, monkeypatch):
+    ran = _no_run(monkeypatch)
+    calls = []
+
+    def fake_wait(**kw):
+        calls.append(kw.get("hold_on", ("low", "critical")))
+        return "critical" if len(calls) == 1 else "ok"
+
+    monkeypatch.setattr(slot, "wait_for_memory", fake_wait)
+    err = io.StringIO()
+    assert slot.run(["make"], n=1, on_timeout="run", err=err) == 0
+    # A second, uncapped hold for critical only, then it ran.
+    assert calls == [("low", "critical"), ("critical",)] and ran == [["make"]]
+    assert "not starting anything while memory is critical" in err.getvalue()
+    calls.clear()
+    ran.clear()
+    monkeypatch.setattr(slot, "wait_for_memory", lambda **kw: "low")
+    assert slot.run(["make"], n=1, on_timeout="run", err=io.StringIO()) == 0
+    assert ran == [["make"]]
+
+
+def test_the_default_policy_skips_a_reindex_and_fails_anything_else():
+    assert slot.default_on_timeout("gitnexus") == "skip"
+    assert slot.default_on_timeout("heavy") == "fail"
+    assert slot.default_on_timeout("gpu") == "fail"
+
+
+@pytest.mark.parametrize(
+    "pool, rc, word", [("heavy", 75, "did not run"), ("gitnexus", 0, "skipped")]
+)
+def test_a_slot_timeout_does_not_run_the_command(run_dir, monkeypatch, pool, rc, word):
+    ran = _no_run(monkeypatch)
+    held = slot.try_acquire(pool, 1, {"pid": os.getpid(), "cmd": "x"})
+    try:
+        err = io.StringIO()
+        got = slot.run(
+            ["gitnexus", "analyze"],
+            pool=pool,
+            n=1,
+            timeout=0.05,
+            err=err,
+            wait_memory=False,
+        )
+        assert got == rc and ran == []
+        assert (
+            word in err.getvalue() and "no %r slot freed in 0s" % pool in err.getvalue()
+        )
+    finally:
+        held.release()
+    # A bad policy is a usage error.
+    assert slot.run(["x"], on_timeout="maybe", err=io.StringIO()) == 2
+
+
+def test_a_slot_timeout_with_run_still_runs(run_dir, monkeypatch):
+    ran = _no_run(monkeypatch)
+    held = slot.try_acquire("heavy", 1)
+    try:
+        err = io.StringIO()
+        assert (
+            slot.run(
+                ["make"],
+                n=1,
+                timeout=0.05,
+                on_timeout="run",
+                wait_memory=False,
+                err=err,
+            )
+            == 0
+        )
+        assert ran == [["make"]] and "running anyway" in err.getvalue()
+    finally:
+        held.release()
+
+
+def test_a_timed_out_cli_run_exits_75_without_running(run_dir, tmp_path):
+    held = slot.try_acquire("heavy", 1)
+    marker = tmp_path / "ran"
+    try:
+        p = _spawn(
+            [
+                "--timeout",
+                "0.2",
+                "--no-wait-memory",
+                "--",
+                sys.executable,
+                "-c",
+                "open(%r, 'w').write('x')" % str(marker),
+            ]
+        )
+        _, err = p.communicate(timeout=30)
+    finally:
+        held.release()
+    assert p.returncode == slot.EXIT_TIMED_OUT, err
+    assert not marker.exists()
+    assert "did not run" in err
+
+
+# --------------------------------------------------------------------------- #
+# Duplicate jobs
+# --------------------------------------------------------------------------- #
+def test_the_gitnexus_dedupe_key_is_the_index_written(tmp_path):
+    k = slot.default_dedupe_key
+    a = k(
+        "gitnexus",
+        ["/x/gitnexus", "analyze", "--force", "--name", "sitecheck-v2"],
+        "/w1",
+    )
+    b = k("gitnexus", ["gitnexus.cmd", "analyze", "--name=sitecheck-v2"], "/w2")
+    assert a == b == "gitnexus:name:sitecheck-v2"
+    # No --name: the folder analyzed, relative to the cwd.
+    (tmp_path / "repo").mkdir()
+    assert k(
+        "gitnexus", ["gitnexus", "analyze", "--force"], str(tmp_path / "repo")
+    ) == ("gitnexus:path:%s" % os.path.realpath(tmp_path / "repo"))
+    assert k("gitnexus", ["gitnexus", "analyze", "repo"], str(tmp_path)) == (
+        "gitnexus:path:%s" % os.path.realpath(tmp_path / "repo")
+    )
+    # Not an analyze, or another pool: no key, no dedupe.
+    assert k("gitnexus", ["gitnexus", "status"], "/w") == ""
+    assert k("heavy", ["pytest", "-n", "2"], "/w") == ""
+
+
+def test_a_twin_of_a_running_job_exits_0_at_once(run_dir, monkeypatch):
+    ran = _no_run(monkeypatch)
+    rec = slot._record("gitnexus", 1, ["gitnexus", "analyze"], "gitnexus:name:v2")
+    held = slot.try_acquire("gitnexus", 1, rec)
+    try:
+        err = io.StringIO()
+        t0 = time.monotonic()
+        rc = slot.run(
+            ["gitnexus", "analyze", "--name", "v2"],
+            pool="gitnexus",
+            n=1,
+            wait_memory=False,
+            err=err,
+        )
+        assert rc == 0 and ran == [] and time.monotonic() - t0 < 5
+        assert "already running" in err.getvalue()
+        assert "pid %d" % os.getpid() in err.getvalue()
+        # Another index is its own job: it queues (and here times out).
+        rc = slot.run(
+            ["gitnexus", "analyze", "--name", "other"],
+            pool="gitnexus",
+            n=1,
+            timeout=0.05,
+            wait_memory=False,
+            err=io.StringIO(),
+        )
+        assert rc == 0 and ran == []
+    finally:
+        held.release()
+    assert not [
+        n for n in os.listdir(run_dir / "slots" / "gitnexus") if n.startswith("wait-")
+    ]
+
+
+def test_a_twin_of_a_queued_job_exits_0_and_only_the_older_waits(run_dir):
+    pool = run_dir / "slots" / "heavy"
+    held = slot.try_acquire("heavy", 1)
+    try:
+        pool.mkdir(parents=True, exist_ok=True)
+        older = slot._Waiter(str(pool), {"pid": os.getpid(), "key": "k1", "cmd": "a"})
+        try:
+            with pytest.raises(slot.AlreadyQueued) as exc:
+                slot.acquire("heavy", 1, record={"key": "k1"}, timeout=1.0, poll=0.01)
+            assert exc.value.state == "queued"
+            # A different key just waits its turn.
+            assert (
+                slot.acquire("heavy", 1, record={"key": "k2"}, timeout=0.05, poll=0.01)
+                is None
+            )
+            # No key: never coalesced.
+            assert slot.acquire("heavy", 1, record={}, timeout=0.05, poll=0.01) is None
+        finally:
+            older.close()
+    finally:
+        held.release()
+
+
+def test_a_twin_that_took_the_slot_after_we_queued_is_caught(run_dir, monkeypatch):
+    """The twin's record appears while we wait: the poll loop sees it."""
+    held = slot.try_acquire("heavy", 1)
+    polls = []
+
+    def sleep(_s):
+        polls.append(1)
+        if len(polls) == 2:
+            # The old holder leaves and a twin takes the slot.
+            held.release()
+            twin[0] = slot.try_acquire("heavy", 1, {"pid": os.getpid(), "key": "k"})
+
+    twin = [None]
+    try:
+        with pytest.raises(slot.AlreadyQueued) as exc:
+            slot.acquire("heavy", 1, record={"key": "k"}, timeout=5.0, sleep=sleep)
+        assert exc.value.state == "running"
+    finally:
+        held.release()
+        if twin[0] is not None:
+            twin[0].release()
+
+
+def test_status_shows_the_key(run_dir):
+    held = slot.try_acquire(
+        "gitnexus", 1, {"pid": os.getpid(), "key": "gitnexus:name:v2"}
+    )
+    try:
+        st = slot.status(resolve_panes=False)
+        (pool,) = [p for p in st["pools"] if p["name"] == "gitnexus"]
+        assert pool["holders"][0]["key"] == "gitnexus:name:v2"
+    finally:
+        held.release()
+
+
+# --------------------------------------------------------------------------- #
+# SIGTERM, then SIGKILL
+# --------------------------------------------------------------------------- #
+def test_a_command_that_ignores_sigterm_is_killed_after_the_grace(run_dir, tmp_path):
+    marker = tmp_path / "ready"
+    script = textwrap.dedent("""
+        import signal, time
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        open(%r, "w").write("x")
+        time.sleep(60)
+        """ % str(marker))
+    p = _spawn(
+        ["--no-wait-memory", "--", sys.executable, "-c", script],
+        env=_env(MINDFLOCK_SLOT_KILL_GRACE="0.5"),
+    )
+    _wait_for(marker)
+    t0 = time.monotonic()
+    p.send_signal(signal.SIGTERM)
+    _, err = p.communicate(timeout=30)
+    assert time.monotonic() - t0 < 20
+    # The child died of SIGKILL, and that passes through (as 128+9: a wrapper
+    # cannot re-raise SIGKILL on itself, so it exits the way a shell would).
+    assert p.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL), err
+    assert "ignored SIGTERM for 0.5s — killing it" in err
+    s = slot.try_acquire("heavy", 1)
+    assert s is not None
+    s.release()
 
 
 def test_run_waits_for_memory_while_holding_the_slot(run_dir, monkeypatch):
@@ -365,7 +662,7 @@ def test_run_waits_for_memory_while_holding_the_slot(run_dir, monkeypatch):
     def fake_wait(**kw):
         # The slot is already ours while memory is awaited.
         calls.append(slot.try_acquire("heavy", 1))
-        return True
+        return "ok"
 
     monkeypatch.setattr(slot, "wait_for_memory", fake_wait)
     rc = slot.run([sys.executable, "-c", "pass"], n=1, err=io.StringIO())

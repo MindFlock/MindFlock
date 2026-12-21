@@ -1915,7 +1915,10 @@ runs inside `systemd-run --user --scope` (`backend.providers.agent_limits`):
 **`gitnexus analyze` takes turns.** When GitNexus is installed, launches put
 `<run dir>/bin` first on the agent's `PATH`; its `gitnexus` shim runs
 `analyze` through `mindflock slot --pool gitnexus --max 1 --timeout 1800`
-(one at a time machine-wide, first come first served, waits for memory) with
+(one at a time machine-wide, first come first served, waits for memory; an
+analyze of an index already running or queued — same `--name`, else same
+folder — exits 0 at once, and one still waiting after 30 min is skipped, not
+run: the next commit's re-index catches up) with
 `NODE_OPTIONS=--max-old-space-size=4096` (GitNexus honours a user heap instead
 of its 0.75x RAM default; a heap already in `NODE_OPTIONS` is kept) and
 `oom_score_adj` 800. Everything else (`gitnexus mcp`, `augment`, `status`…)
@@ -1928,6 +1931,49 @@ All of it is `general.agent_memory` in settings.json (see
 scopes off and `MINDFLOCK_GITNEXUS_GATE=0` the shim (the test suite sets
 both). It applies to agents launched after the change; running ones keep
 the cgroup they started in.
+
+#### Heavy-job gate
+
+2026-12-21, an 8-core 25 GB box: six agents' pytest suites at `-n 8` / `-n 6`
+/ `-n 4` across worktrees (9.1 GB), five re-indexes (6 GB) and a `tsc` + `npm
+ci` on top of the agents themselves — load 155, 88-92 % of CPU in memory
+reclaim. The commit hooks' jobs queued in `mindflock slot`; what the agents
+typed did not. Now, for a Claude Code agent, a Bash call that runs a test
+suite or a build is rewritten before it runs (`backend/heavy_gate.py`):
+
+- `pytest` (also via `uv run`, `poetry run`, `python -m pytest`), `tsc`,
+  `vitest`, `npm ci`, `npm test`, `npm run build` / `test` / `typecheck`
+  (and `pnpm`/`yarn`/`bun`, `npx`) get `mindflock-slot --pool heavy --timeout
+  1800 --on-timeout fail --` in front — the `heavy` pool the commit hooks
+  use, so an agent's ad-hoc run and a commit's suite take turns, waiting for
+  memory too; a run that gets no slot in 30 min exits 75 with one line;
+- `pytest -n N` above this machine's cap (`auto`/`logical` included) is
+  lowered to it: `general.agent_memory.test_workers`, `0` = a quarter of the
+  CPUs, 1 to 4 (8 cores → 2);
+- a `timeout N` in front gets `-k 30` when it has no kill-after (one run
+  under `timeout 900` lived 37 min that day), and the slot goes before it so
+  the wait does not eat the limit;
+- `NAME=value` assignments stay in front (they reach the run); only offsets
+  are edited, so quoting survives. Left alone: anything already gated,
+  `MINDFLOCK_SLOT=0`/`MINDFLOCK_HEAVY_GATE=0 cmd`, command substitution,
+  backticks, heredocs, `sudo`/`xargs` in front.
+
+How: Claude's PreToolUse hook runs in the `pre-gate` phase (a provider opts
+in with `[activity] tool_hook_events = {PreToolUse = "pre-gate"}` — only for
+a CLI whose PreToolUse takes a rewritten command); for a Bash call that
+mentions one of those programs it runs `backend.heavy_gate` with the server's
+interpreter, which answers `hookSpecificOutput.updatedInput` (the whole input,
+only `command` changed) with **no** permission decision — the person's own
+permission rules still judge the call — and an `additionalContext` line
+telling the agent what changed. Every launch writes the gate file
+`<run dir>/heavy_gate.json` (`{slot, workers, timeout, python, root}`) and the
+`<run dir>/bin/mindflock-slot` shim (`mindflock slot` with this install's
+interpreter and package; the package goes on `sys.path`, never
+`PYTHONPATH`, which the test run would inherit). No file, no rewrite:
+`general.agent_memory.heavy_gate = false` (or `enabled = false`) removes it at
+the next launch; `MINDFLOCK_HEAVY_GATE=0` in the server's environment writes
+none, in an agent's switches its hook off; it is off under pytest and on
+native Windows.
 
 **A SIGKILL is not a failed resume.** A resume chain's fallbacks (`claude
 --continue || { sleep 3; retry } || fresh`, a generic CLI's `resume || fresh`,

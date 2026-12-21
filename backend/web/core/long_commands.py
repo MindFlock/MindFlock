@@ -1224,7 +1224,8 @@ def stopped_note(row: dict) -> str:
         "MindFlock stopped a command of yours: `%s` (pid %d) had run %s using "
         "%d%% CPU, and the owner chose Stop. If you still need its result, run "
         "a narrower version — search one folder instead of ~ or /, skip /mnt "
-        "and other drives, and add a time limit (e.g. `timeout 120`)."
+        "and other drives, and add a time limit that also kills a command that "
+        "ignores the stop signal (e.g. `timeout -k 30 120`)."
         % (
             _short(row.get("command") or "", 120),
             int(row.get("pid") or 0),

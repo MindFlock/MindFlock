@@ -76,7 +76,8 @@ the doctor's own fix commands, and remembers the repo they pick — none of the
 three needs a running server. The session
 commands (J1) are thin clients over a *running* server's HTTP API — discovery
 order is ``--host``/``--port`` → ``MINDFLOCK_HOST``/``MINDFLOCK_PORT`` →
-probe 127.0.0.1:8765 (see :mod:`backend.client`). They never spawn an
+probe 127.0.0.1:8765 → the ports local MindFlock server processes listen on
+(see :mod:`backend.client`). They never spawn an
 engine of their own, so the terminal and the web UI stay one system.
 
 ``mcp`` runs the MindFlock MCP stdio server (:mod:`backend.mcp`) in this
@@ -258,7 +259,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--port",
         type=int,
         default=None,
-        help="server port (default: $MINDFLOCK_PORT or 8765)",
+        help="server port (default: $MINDFLOCK_PORT, else 8765, else the port a "
+        "running MindFlock server listens on)",
     )
 
     # The same two options for a NESTED subcommand (``accounts`` is the only
@@ -1225,10 +1227,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="run a heavy command (tests, builds) once a machine-wide slot is free",
         description=(
             "mindflock slot [--pool NAME] [--max N] [--timeout SECS] "
+            "[--on-timeout run|skip|fail] [--dedupe-key KEY] "
             "[--no-wait-memory] -- CMD [ARGS...]: run CMD once it holds one of N "
             "machine-wide slots (and memory reads ok), so heavy jobs from many "
-            "sessions take turns. No server needed; `mindflock slot --help` "
-            "lists the options. MINDFLOCK_SLOT=0 bypasses it."
+            "sessions take turns; a run-out wait does not run CMD. No server "
+            "needed; `mindflock slot --help` lists the options. MINDFLOCK_SLOT=0 "
+            "bypasses it."
         ),
     )
     # Dispatched before this parser runs (see main): listed here for --help.

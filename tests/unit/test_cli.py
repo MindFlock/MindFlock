@@ -965,6 +965,71 @@ class TestServerDiscovery:
         with pytest.raises(client.ServerNotFound):
             client.discover()
 
+    @pytest.fixture()
+    def only_on(self, monkeypatch):
+        """A server answering only on the ports given; every probe recorded.
+        The process scan is on, over a fake process list."""
+        monkeypatch.delenv("MINDFLOCK_PORT", raising=False)
+        monkeypatch.delenv("MINDFLOCK_HOST", raising=False)
+        monkeypatch.delenv("MINDFLOCK_DISCOVER_SCAN", raising=False)
+        calls = []
+        live = set()
+
+        def _probe(base, timeout=1.0):
+            calls.append(base)
+            port = int(base.rsplit(":", 1)[1])
+            return {"default_program": "claude", "caps": {}} if port in live else None
+
+        monkeypatch.setattr(client, "probe", _probe)
+
+        def setup(ports, scanned):
+            live.update(ports)
+            monkeypatch.setattr(client, "local_server_ports", lambda: list(scanned))
+            return calls
+
+        return setup
+
+    def test_no_port_finds_the_server_running_on_9000(self, only_on):
+        calls = only_on({9000}, [(9000, False)])
+        assert client.discover() == "http://127.0.0.1:9000"
+        assert calls == ["http://127.0.0.1:8765", "http://127.0.0.1:9000"]
+
+    def test_the_default_port_still_comes_first(self, only_on):
+        calls = only_on({8765, 9000}, [(9000, True)])
+        assert client.discover() == "http://127.0.0.1:8765"
+        assert calls == ["http://127.0.0.1:8765"]
+
+    def test_this_installs_server_is_asked_before_another(self, only_on):
+        calls = only_on({9000, 9100}, [(9100, False), (9000, True), (8765, False)])
+        assert client.discover() == "http://127.0.0.1:9000"
+        assert calls == ["http://127.0.0.1:8765", "http://127.0.0.1:9000"]
+
+    def test_an_explicit_port_wins_and_never_scans(self, only_on, monkeypatch):
+        only_on({9000}, [(9000, False)])
+        monkeypatch.setattr(
+            client, "local_server_ports", lambda: pytest.fail("scanned")
+        )
+        with pytest.raises(client.ServerNotFound) as exc:
+            client.discover(None, 9100)
+        assert "http://127.0.0.1:9100" in str(exc.value)
+        monkeypatch.setenv("MINDFLOCK_PORT", "9100")
+        with pytest.raises(client.ServerNotFound):
+            client.discover()
+
+    def test_the_scan_can_be_turned_off_and_never_raises(self, only_on, monkeypatch):
+        only_on({9000}, [(9000, False)])
+        monkeypatch.setenv("MINDFLOCK_DISCOVER_SCAN", "0")
+        with pytest.raises(client.ServerNotFound):
+            client.discover()
+        monkeypatch.delenv("MINDFLOCK_DISCOVER_SCAN")
+
+        def boom():
+            raise RuntimeError("no /proc")
+
+        monkeypatch.setattr(client, "local_server_ports", boom)
+        with pytest.raises(client.ServerNotFound):
+            client.discover()
+
 
 class _FakeApi:
     """Canned client.get/post with call recording, for the command tests."""

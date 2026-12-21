@@ -15,6 +15,15 @@ os.environ.setdefault("MINDFLOCK_VOICE_WARM", "0")
 # backend.providers.agent_limits turn them back on with fakes.
 os.environ.setdefault("MINDFLOCK_AGENT_SCOPE", "0")
 os.environ.setdefault("MINDFLOCK_GITNEXUS_GATE", "0")
+# No heavy-job gate config written by a launch, and no hook rewriting a
+# command (backend.providers.agent_limits / _tool_hook_src): the tests of the
+# gate turn it back on with a tmp run dir.
+os.environ.setdefault("MINDFLOCK_HEAVY_GATE", "0")
+# `mindflock` commands with no --port look for a server on 8765 and then on
+# the ports MindFlock server processes listen on (backend.client.discover):
+# under the suite that scan would find the owner's REAL server. The tests of
+# the scan turn it back on with a fake process list.
+os.environ.setdefault("MINDFLOCK_DISCOVER_SCAN", "0")
 # run.main() lowers the SERVER's oom_score_adj; under pytest that process is
 # the test runner, which must stay killable.
 os.environ.setdefault("MINDFLOCK_SERVER_OOM_PROTECT", "0")

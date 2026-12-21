@@ -606,9 +606,10 @@ def test_install_hooks_writes_all_events(tmp_path, marker_dir):
     assert data.get("disableAllHooks") is False
     # Pin the PHASE each event runs: PreToolUse mapped to "post" would leave
     # the guard detect-only (only ev == "pre" denies) with hooks_armed still
-    # True, so every other test would stay green.
+    # True, so every other test would stay green. "pre-gate" is "pre" plus
+    # the heavy-job gate (Claude Code takes a rewritten Bash command).
     for event, phase in (
-        ("PreToolUse", "pre"),
+        ("PreToolUse", "pre-gate"),
         ("PostToolUse", "post"),
         ("PostToolUseFailure", "fail"),
     ):
@@ -617,7 +618,7 @@ def test_install_hooks_writes_all_events(tmp_path, marker_dir):
     from backend.providers import claude as _claude
 
     assert _claude._TOOL_HOOK_EVENTS == (
-        ("PreToolUse", "pre"),
+        ("PreToolUse", "pre-gate"),
         ("PostToolUse", "post"),
         ("PostToolUseFailure", "fail"),
     )

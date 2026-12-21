@@ -774,6 +774,11 @@ the very next tool call.
   project-level `true` cannot silently disarm the guard).
 - `tool_hook_events` (table, `Event = "phase"`): which activity events also
   carry the guard. These events must also appear in `[[activity.events]]`.
+  `pre-gate` is `pre` plus the
+  [heavy-job gate](session-engine.md#heavy-job-gate): a Bash test run or
+  build is answered with a rewritten command (`updatedInput`) that goes
+  through `mindflock slot --pool heavy`. Map PreToolUse to it only for a CLI
+  whose PreToolUse hook takes a rewritten command (Claude does).
 
 **Green zones ("only here").** The same hook enforces the inverse: while the
 worktree has a green zone, an edit to anything outside every green zone (and
