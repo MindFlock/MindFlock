@@ -25109,7 +25109,9 @@ body #mf-winctl {
 #topbar #intake-btn,
 #topbar #todo-btn,
 #topbar #verify-btn,
+#topbar #router-btn,
 #topbar #schedule-btn,
+#topbar #ideas-btn,
 #topbar #settings-btn {
   font-size: 13px;
   height: 28px;
