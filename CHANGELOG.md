@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`mindflock slot` no longer runs a job when its wait runs out.** Before,
+  a job that waited past `--timeout`, or past 10 minutes of low memory, ran
+  anyway. On 2026-12-21 four post-commit code-graph re-indexes that had
+  queued together each gave up at the same 30-minute mark, and all four
+  started at once on a machine that was already out of memory. Now
+  `--on-timeout` decides what happens. `skip` prints one line and exits 0;
+  it is the default for the `gitnexus` pool, so a skipped re-index never
+  fails a commit. `fail` prints one line and exits 75; it is the default
+  everywhere else. `run` keeps the old behaviour. Whatever the setting, a
+  job never starts while memory reads critical.
+- **Duplicate re-indexes run once.** A `mindflock slot` job whose
+  `--dedupe-key` matches one that is already running or queued exits 0 at
+  once instead of queueing a second copy. For the `gitnexus` pool the key
+  defaults to the index being written: its `--name`, else the folder. Three
+  worktrees re-indexing the same `--name sitecheck-v2` now produce one job.
+- **`mindflock slot` kills a command that ignores SIGTERM.** If the command
+  is still alive 30 s after a forwarded SIGTERM or SIGHUP, it gets SIGKILL
+  (`MINDFLOCK_SLOT_KILL_GRACE` changes the 30). A process stuck waiting for
+  memory can ignore SIGTERM. When MindFlock tells an agent to add a time
+  limit, it now suggests `timeout -k 30 …` for the same reason.
+- **`mindflock` commands find a server on a port other than 8765.** Before,
+  a command run without `--port` said "no MindFlock server found" when the
+  only server was on :9000. Now, when nothing answers on 8765, the CLI tries
+  each port a local MindFlock server process listens on, starting with the
+  server from this install. `--port` and `MINDFLOCK_PORT` still win, and
+  `MINDFLOCK_DISCOVER_SCAN=0` turns the search off.
+
+### Added
+
+- **Heavy-job gate for agents' test runs and builds.** When a Claude Code
+  agent runs `pytest`, `tsc`, `vitest`, `npm ci`, `npm test` or
+  `npm run build`, the command now waits its turn in `mindflock slot --pool
+  heavy`, the same queue the commit hooks use. It also waits until memory
+  reads OK. An agent's `pytest -n` is capped at a quarter of the CPUs, from
+  1 to 4 (`general.agent_memory.test_workers` changes this). A `timeout`
+  without a kill-after gets `-k 30`. The agent is told what changed, and
+  your own permission rules still apply to the rewritten command. Turn it
+  off with `general.agent_memory.heavy_gate = false` or
+  `MINDFLOCK_HEAVY_GATE=0`. Another CLI can opt in with
+  `tool_hook_events = {PreToolUse = "pre-gate"}` if its PreToolUse hook
+  accepts a rewritten command. See docs/session-engine.md, "Heavy-job gate".
+
 ## [0.24.0] - 2026-12-21
 
 ### Added

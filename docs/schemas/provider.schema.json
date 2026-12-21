@@ -45,12 +45,13 @@
             "type": "string",
             "enum": [
               "pre",
+              "pre-gate",
               "post",
               "fail"
             ]
           },
           "default": {},
-          "description": "`(event, tool_hook_phase)` pairs — which activity events also carry the red-zone guard + tool feed, and in which phase (`pre`/`post`/`fail`). These events must also appear in `activity_hook_events`. Set from `[activity] tool_hook_events = {PreToolUse = \"pre\", PostToolUse = \"post\"}`. Fills `ProviderConfig.tool_hook_events`."
+          "description": "`(event, tool_hook_phase)` pairs — which activity events also carry the red-zone guard + tool feed, and in which phase (`pre`/`post`/`fail`). These events must also appear in `activity_hook_events`. Set from `[activity] tool_hook_events = {PreToolUse = \"pre\", PostToolUse = \"post\"}`. `pre-gate` is `pre` plus the heavy-job gate (agents' test runs and builds rewritten to go through `mindflock slot`): only for a CLI whose PreToolUse hook takes a rewritten Bash command (`hookSpecificOutput.updatedInput`) — Claude Code does. Fills `ProviderConfig.tool_hook_events`."
         }
       }
     },

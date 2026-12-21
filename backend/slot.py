@@ -9,6 +9,7 @@ once, the OOM killer takes the flock down mid-turn. The memory guard
 commands themselves::
 
     mindflock slot [--pool NAME] [--max N] [--timeout SECS]
+                   [--on-timeout run|skip|fail] [--dedupe-key KEY]
                    [--wait-memory/--no-wait-memory] -- CMD [ARGS...]
 
 runs CMD once it holds one of N machine-wide slots for the pool (default pool
@@ -32,12 +33,33 @@ the child's exit status is passed through exactly (a signal death is re-raised
 on ourselves), and stdin/stdout/stderr are the child's own. The child does not
 inherit the lock fd — a daemon CMD leaves behind must not keep the slot.
 
-Never a deadlock: crashed holders release by construction; the memory wait is
-capped (:data:`MEMORY_MAX_WAIT_SECONDS`, then CMD runs with a warning, as the
-ticket pipeline's own memory hold does); ``--timeout`` caps the slot wait the
-same way; a nested ``mindflock slot`` for a pool its parent already holds runs
-straight through (``$MINDFLOCK_SLOT_HELD``). ``MINDFLOCK_SLOT=0`` bypasses
-the gate entirely (exec, nothing else).
+It fails CLOSED (2026-12-21: four post-commit re-indexes each gave up
+waiting at the same 30 min mark and all four ran at once, into a machine
+already deep in reclaim). When ``--timeout`` runs out, CMD does not run:
+``--on-timeout skip`` prints one line and exits 0 (the default for the
+``gitnexus`` pool — a skipped re-index is harmless and must not fail the
+commit it hangs off), ``fail`` prints one line and exits
+:data:`EXIT_TIMED_OUT` (75, EX_TEMPFAIL; the default elsewhere), ``run`` is
+the old run-anyway. The memory hold works the same way: after
+:data:`MEMORY_MAX_WAIT_SECONDS` of low memory the same policy applies, and
+CMD never starts while memory reads ``critical`` — under ``run`` it keeps
+holding until it does not.
+
+Duplicate jobs coalesce: a request whose ``--dedupe-key`` (by default, for
+the ``gitnexus`` pool, the index the command writes: its ``--name``, else the
+folder it analyzes) matches a live holder's or an older live waiter's exits 0
+at once ("already running/queued") instead of queueing a second copy. The
+key sits in the holder/waiter records.
+
+Never a deadlock: crashed holders release by construction; the slot wait and
+the memory hold are capped as above; a nested ``mindflock slot`` for a pool
+its parent already holds runs straight through (``$MINDFLOCK_SLOT_HELD``).
+``MINDFLOCK_SLOT=0`` bypasses the gate entirely (exec, nothing else).
+
+A forwarded SIGTERM/SIGHUP that the command ignores for
+:data:`KILL_GRACE_SECONDS` (``$MINDFLOCK_SLOT_KILL_GRACE``) is followed by
+SIGKILL: a child stalled in memory reclaim must not outlive its wrapper's
+``timeout``.
 
 N: ``--max``, else ``$MINDFLOCK_HEAVY_SLOTS``, else ``general.heavy_slots`` in
 settings.json, else :func:`default_slots` (1 below ~32 GB of RAM, else 2).
@@ -63,10 +85,16 @@ from backend import compat, osflags
 
 __all__ = [
     "DEFAULT_POOL",
+    "EXIT_TIMED_OUT",
+    "KILL_GRACE_SECONDS",
     "MEMORY_MAX_WAIT_SECONDS",
+    "ON_TIMEOUT",
+    "AlreadyQueued",
     "Slot",
     "acquire",
     "configured_slots",
+    "default_dedupe_key",
+    "default_on_timeout",
     "default_slots",
     "main",
     "pool_dir",
@@ -83,9 +111,27 @@ HELD_ENV = "MINDFLOCK_SLOT_HELD"
 #: How often a waiter re-tries (seconds); jittered a little per process.
 POLL_SECONDS = 0.5
 
-#: How long a held slot waits for memory to read ok before running anyway.
+#: How long a held slot waits for memory to read ok before the
+#: ``--on-timeout`` policy applies (``critical`` never runs, whatever it is).
 MEMORY_MAX_WAIT_SECONDS = 600.0
 MEMORY_POLL_SECONDS = 5.0
+
+#: What happens when the slot wait (``--timeout``) or the memory hold runs
+#: out: ``skip`` = CMD does not run, exit 0; ``fail`` = CMD does not run,
+#: exit :data:`EXIT_TIMED_OUT`; ``run`` = run anyway (never under critical).
+ON_TIMEOUT = ("run", "skip", "fail")
+
+#: The exit status of a CMD that did not run because the wait ran out
+#: (``EX_TEMPFAIL``: try again later). Distinct from any status of CMD's own
+#: a caller is likely to see.
+EXIT_TIMED_OUT = 75
+
+#: Pools whose job is safe to drop when it cannot get a turn: a skipped
+#: re-index is caught up by the next commit's.
+_SKIPPABLE_POOLS = ("gitnexus",)
+
+#: Seconds a forwarded SIGTERM/SIGHUP gets before SIGKILL follows.
+KILL_GRACE_SECONDS = 30.0
 
 #: Below this much RAM a machine gets one heavy slot by default (a nominal
 #: 32 GB box reports ~31 GiB, hence the margin).
@@ -205,11 +251,59 @@ def configured_slots() -> Dict[str, object]:
     return {"slots": default_slots(), "source": "default"}
 
 
+def default_on_timeout(pool: str) -> str:
+    """``skip`` for pools whose job can be dropped (a re-index), else
+    ``fail``."""
+    return "skip" if pool in _SKIPPABLE_POOLS else "fail"
+
+
+def _gitnexus_target(cmd: Sequence[str], cwd: str) -> str:
+    """What a ``gitnexus analyze`` writes: ``name:<--name>`` (one index,
+    whichever worktree builds it), else ``path:<folder analyzed>``. ``""``
+    when CMD is not an analyze. CMD may be the real binary, ``gitnexus.cmd``
+    or ``sh <script>`` (native Windows): the words after ``analyze`` are
+    what count."""
+    words = [str(w) for w in cmd]
+    if "analyze" not in words:
+        return ""
+    rest = words[words.index("analyze") + 1 :]
+    path = ""
+    i = 0
+    while i < len(rest):
+        w = rest[i]
+        if w == "--name" and i + 1 < len(rest):
+            return "name:" + rest[i + 1]
+        if w.startswith("--name="):
+            return "name:" + w[len("--name=") :]
+        if not w.startswith("-") and not path:
+            path = w
+        i += 1
+    base = os.path.join(cwd, path) if path else cwd
+    return "path:" + os.path.realpath(base)
+
+
+def default_dedupe_key(pool: str, cmd: Sequence[str], cwd: str = "") -> str:
+    """The dedupe key a request gets without ``--dedupe-key``: for the
+    ``gitnexus`` pool, the index CMD writes (:func:`_gitnexus_target`, so the
+    third ``analyze --name sitecheck-v2`` from three worktrees queues once);
+    ``""`` (no dedupe) everywhere else — two test runs are two jobs."""
+    if pool != "gitnexus":
+        return ""
+    if not cwd:
+        try:
+            cwd = os.getcwd()
+        except OSError:
+            cwd = ""
+    target = _gitnexus_target(cmd, cwd)
+    return "gitnexus:" + target if target else ""
+
+
 # --------------------------------------------------------------------------- #
 # Records
 # --------------------------------------------------------------------------- #
-def _record(pool: str, n: int, cmd: Sequence[str]) -> dict:
-    """Who is asking: shown to waiters and by ``/api/system/slots``."""
+def _record(pool: str, n: int, cmd: Sequence[str], key: str = "") -> dict:
+    """Who is asking: shown to waiters and by ``/api/system/slots``. ``key``:
+    the dedupe key (``""`` = none)."""
     text = shlex.join([str(c) for c in cmd])
     if len(text) > _CMD_MAX:
         text = text[: _CMD_MAX - 1] + "…"
@@ -225,6 +319,7 @@ def _record(pool: str, n: int, cmd: Sequence[str]) -> dict:
         "cmd": text,
         "cwd": cwd,
         "since": time.time(),
+        "key": key or "",
         "session": (os.environ.get("MINDFLOCK_SESSION_TITLE") or "").strip(),
         "tmux_pane": (os.environ.get("TMUX_PANE") or "").strip() if tmux else "",
         "tmux_socket": tmux.split(",", 1)[0] if tmux else "",
@@ -292,6 +387,16 @@ def _probe_locked(path: str) -> Optional[bool]:
 # --------------------------------------------------------------------------- #
 # The semaphore
 # --------------------------------------------------------------------------- #
+class AlreadyQueued(Exception):
+    """A request with the same dedupe key is already running or queued.
+    ``rec``: its holder/waiter record, ``state``: "running" or "queued"."""
+
+    def __init__(self, rec: dict, state: str) -> None:
+        super().__init__(state)
+        self.rec = rec
+        self.state = state
+
+
 class Slot:
     """A held slot. :meth:`release` (or process death) frees it."""
 
@@ -450,6 +555,25 @@ def holders(pool: str, n: Optional[int] = None) -> List[dict]:
     return out
 
 
+def _same_key(
+    pool: str, directory: str, key: str, before: Optional[str] = None
+) -> Optional[AlreadyQueued]:
+    """A live holder of ``pool`` with dedupe ``key``, else a live waiter
+    with it queued ahead of ``before`` (a waiter file name; None = any)."""
+    if not key:
+        return None
+    for rec in holders(pool):
+        if rec.get("key") == key:
+            return AlreadyQueued(rec, "running")
+    for name in _live_waiters(directory, reap=False):
+        if before is not None and name >= before:
+            break
+        rec = _read_json(os.path.join(directory, name)) or {}
+        if rec.get("key") == key:
+            return AlreadyQueued(rec, "queued")
+    return None
+
+
 def acquire(
     pool: str,
     n: int,
@@ -462,10 +586,17 @@ def acquire(
 ) -> Optional[Slot]:
     """Block until one of ``n`` slots is ours; None after ``timeout`` seconds
     (``0`` = no limit). ``on_wait(holders, ahead)`` is called once, when we
-    first have to wait."""
+    first have to wait. Raises :class:`AlreadyQueued` when ``record["key"]``
+    is set and a live holder, or a waiter ahead of us, has the same key —
+    checked on every poll, so a twin that took its slot an instant before
+    our first look is still caught."""
     n = max(1, int(n))
     directory = pool_dir(pool)
     _ensure_dir(directory)
+    key = str((record or {}).get("key") or "")
+    dup = _same_key(pool, directory, key)
+    if dup is not None:
+        raise dup
     if not _live_waiters(directory):
         slot = try_acquire(pool, n, record)
         if slot is not None:
@@ -477,6 +608,9 @@ def acquire(
     step = poll * (1.0 + (os.getpid() % 7) / 20.0)
     try:
         while True:
+            dup = _same_key(pool, directory, key, before=waiter.name)
+            if dup is not None:
+                raise dup
             queue = _live_waiters(directory)
             ahead = queue.index(waiter.name) if waiter.name in queue else 0
             if ahead < n:
@@ -580,40 +714,56 @@ def waiting_line(pool: str, held: List[dict], ahead: int) -> str:
 # --------------------------------------------------------------------------- #
 # Memory
 # --------------------------------------------------------------------------- #
+def _memory_level() -> str:
+    from backend import memory_pressure
+
+    return memory_pressure.level(fresh=True)
+
+
+def _memory_describe() -> str:
+    from backend import memory_pressure
+
+    return memory_pressure.describe()
+
+
 def wait_for_memory(
     *,
-    cap: float = MEMORY_MAX_WAIT_SECONDS,
+    cap: Optional[float] = MEMORY_MAX_WAIT_SECONDS,
     poll: float = MEMORY_POLL_SECONDS,
     err=None,
     sleep: Callable[[float], None] = time.sleep,
-) -> bool:
-    """Hold until :mod:`backend.memory_pressure` stops reading low/critical.
-    True when memory was (or became) ok, False when ``cap`` ran out first —
-    the caller then runs anyway: a misreading must never wedge every commit.
-    ``unknown`` (non-Linux, guard off) never waits."""
-    from backend import memory_pressure
-
+    hold_on: Sequence[str] = ("low", "critical"),
+    read: Optional[Callable[[], str]] = None,
+    describe: Optional[Callable[[], str]] = None,
+) -> str:
+    """Hold while :mod:`backend.memory_pressure` reads a level in
+    ``hold_on``. Returns ``"ok"`` when memory was (or became) clear of it,
+    else the level still read when ``cap`` seconds ran out (None = no cap)
+    — the caller then applies its ``--on-timeout`` policy. ``unknown``
+    (non-Linux, guard off) never waits. ``read``/``describe``: the level and
+    its one-line reason (tests inject them)."""
+    read = read or _memory_level
+    describe = describe or _memory_describe
     err = err if err is not None else sys.stderr
-    if not memory_pressure.is_low(fresh=True):
-        return True
+    lvl = read()
+    if lvl not in hold_on:
+        return "ok"
     print(
-        "mindflock slot: %s — holding until it recovers (at most %d min)"
-        % (memory_pressure.describe(), int(cap // 60) or 1),
+        "mindflock slot: %s — holding until it recovers%s"
+        % (
+            describe() or "memory is %s" % lvl,
+            " (at most %d min)" % (int(cap // 60) or 1) if cap is not None else "",
+        ),
         file=err,
         flush=True,
     )
     start = time.monotonic()
-    while memory_pressure.is_low(fresh=True):
-        if time.monotonic() - start >= cap:
-            print(
-                "mindflock slot: running anyway after %d min held for memory (%s)"
-                % (int(cap // 60) or 1, memory_pressure.describe() or "still low"),
-                file=err,
-                flush=True,
-            )
-            return False
+    while lvl in hold_on:
+        if cap is not None and time.monotonic() - start >= cap:
+            return lvl
         sleep(poll)
-    return True
+        lvl = read()
+    return "ok"
 
 
 # --------------------------------------------------------------------------- #
@@ -654,12 +804,23 @@ def _exec(cmd: Sequence[str], err) -> int:
     return 126  # pragma: no cover — execvp never returns on success
 
 
+def _kill_grace() -> float:
+    try:
+        v = float(os.environ.get("MINDFLOCK_SLOT_KILL_GRACE") or KILL_GRACE_SECONDS)
+    except ValueError:
+        v = KILL_GRACE_SECONDS
+    return max(0.0, v)
+
+
 def _run_child(
     cmd: Sequence[str], env: Dict[str, str], slot: Optional[Slot], err
 ) -> int:
     """Run ``cmd`` as our child, forwarding signals; release ``slot`` when it
-    exits; return its exit code (a signal death is re-raised on ourselves)."""
+    exits; return its exit code (a signal death is re-raised on ourselves).
+    A forwarded SIGTERM/SIGHUP the child is still alive :func:`_kill_grace`
+    seconds later is followed by SIGKILL (``timeout``'s ``-k``, built in)."""
     import subprocess
+    import threading
 
     forwarded = tuple(  # no SIGHUP on Windows
         getattr(signal, n)
@@ -668,6 +829,44 @@ def _run_child(
     )
     child: List[Optional[subprocess.Popen]] = [None]
     pending: List[int] = []
+    killer: List[Optional[threading.Timer]] = [None]
+    escalate = tuple(
+        getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)
+    )
+
+    def _kill_if_alive() -> None:
+        proc = child[0]
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            print(
+                "mindflock slot: %s ignored SIGTERM for %gs — killing it"
+                % (_short_cmd(shlex.join([str(c) for c in cmd])), _kill_grace()),
+                file=err,
+                flush=True,
+            )
+        except (OSError, ValueError):
+            pass
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+    def _arm_killer() -> None:
+        if killer[0] is not None:
+            return
+        t = threading.Timer(_kill_grace(), _kill_if_alive)
+        t.daemon = True
+        killer[0] = t
+        t.start()
+
+    def _send(proc, signum) -> None:
+        try:
+            proc.send_signal(signum)
+        except (OSError, ValueError):  # ValueError: not a Windows signal
+            return
+        if signum in escalate:
+            _arm_killer()
 
     def _forward(signum, _frame):
         proc = child[0]
@@ -676,10 +875,7 @@ def _run_child(
             return
         if signum == signal.SIGINT and _tty_delivered_sigint():
             return
-        try:
-            proc.send_signal(signum)
-        except (OSError, ValueError):  # ValueError: not a Windows signal
-            pass
+        _send(proc, signum)
 
     previous = {}
     for s in forwarded:
@@ -701,12 +897,11 @@ def _run_child(
             return 126
         child[0] = proc
         for s in pending:
-            try:
-                proc.send_signal(s)
-            except (OSError, ValueError):
-                pass
+            _send(proc, s)
         rc = proc.wait()
     finally:
+        if killer[0] is not None:
+            killer[0].cancel()
         if slot is not None:
             slot.release()
         for s, h in previous.items():
@@ -727,6 +922,21 @@ def _run_child(
     return rc
 
 
+def _gave_up(policy: str, what: str, cmd: Sequence[str], err) -> int:
+    """The one line, and the exit status, of a CMD that did not run."""
+    short = _short_cmd(shlex.join([str(c) for c in cmd]))
+    if policy == "skip":
+        print("mindflock slot: skipped `%s` — %s" % (short, what), file=err, flush=True)
+        return 0
+    print(
+        "mindflock slot: did not run `%s` — %s (exit %d; --on-timeout run|skip "
+        "changes that)" % (short, what, EXIT_TIMED_OUT),
+        file=err,
+        flush=True,
+    )
+    return EXIT_TIMED_OUT
+
+
 def run(
     cmd: Sequence[str],
     *,
@@ -735,9 +945,16 @@ def run(
     timeout: float = 0.0,
     wait_memory: bool = True,
     memory_cap: float = MEMORY_MAX_WAIT_SECONDS,
+    on_timeout: Optional[str] = None,
+    dedupe_key: Optional[str] = None,
     err=None,
 ) -> int:
-    """The body of ``mindflock slot``: gate, run, pass the exit code on."""
+    """The body of ``mindflock slot``: gate, run, pass the exit code on.
+
+    ``on_timeout`` (None = :func:`default_on_timeout`) decides what a run-out
+    slot wait or memory hold does; ``dedupe_key`` (None =
+    :func:`default_dedupe_key`, ``""`` = never coalesce) makes a twin of a
+    running or queued request exit 0 at once."""
     err = err if err is not None else sys.stderr
     if not cmd:
         print("mindflock slot: no command given (mindflock slot -- CMD ...)", file=err)
@@ -748,22 +965,50 @@ def run(
         # the inner call would wait on its own parent forever).
         err.flush()
         return _exec(cmd, err)
+    policy = on_timeout or default_on_timeout(pool)
+    if policy not in ON_TIMEOUT:
+        print("mindflock slot: --on-timeout must be run, skip or fail", file=err)
+        return 2
     if n is None:
         n = int(configured_slots()["slots"])
+    key = default_dedupe_key(pool, cmd) if dedupe_key is None else dedupe_key
 
     def _told(holding: List[dict], ahead: int) -> None:
         print(waiting_line(pool, holding, ahead), file=err, flush=True)
 
     try:
         slot = acquire(
-            pool, n, record=_record(pool, n, cmd), timeout=timeout, on_wait=_told
+            pool,
+            n,
+            record=_record(pool, n, cmd, key),
+            timeout=timeout,
+            on_wait=_told,
         )
+    except AlreadyQueued as dup:
+        rec = dup.rec
+        print(
+            "mindflock slot: `%s` is already %s (%s, pid %s) — not queueing "
+            "another"
+            % (
+                _short_cmd(shlex.join([str(c) for c in cmd])),
+                dup.state,
+                _label(rec),
+                rec.get("pid"),
+            ),
+            file=err,
+            flush=True,
+        )
+        return 0
     except OSError as e:
-        # A broken slot dir must never be why a commit fails.
+        # A broken slot dir must never be why a commit fails (the memory hold
+        # below still applies).
         print("mindflock slot: gate unavailable (%s); running ungated" % e, file=err)
         slot = None
     else:
         if slot is None:
+            what = "no %r slot freed in %ds" % (pool, int(timeout))
+            if policy != "run":
+                return _gave_up(policy, what, cmd, err)
             print(
                 "mindflock slot: running anyway after waiting %ds for a slot" % timeout,
                 file=err,
@@ -771,7 +1016,32 @@ def run(
             )
     try:
         if wait_memory:
-            wait_for_memory(cap=memory_cap, err=err)
+            lvl = wait_for_memory(cap=memory_cap, err=err)
+            if lvl != "ok":
+                what = "memory still %s after %d min" % (
+                    lvl,
+                    int(memory_cap // 60) or 1,
+                )
+                if policy != "run":
+                    if slot is not None:
+                        slot.release()
+                    return _gave_up(policy, what, cmd, err)
+                if lvl == "critical":
+                    # Never start a heavy job into a machine in reclaim: hold
+                    # (no cap) until it reads low at worst.
+                    print(
+                        "mindflock slot: %s — not starting anything while memory "
+                        "is critical" % what,
+                        file=err,
+                        flush=True,
+                    )
+                    wait_for_memory(cap=None, err=err, hold_on=("critical",))
+                print(
+                    "mindflock slot: running anyway after %d min held for memory"
+                    % (int(memory_cap // 60) or 1),
+                    file=err,
+                    flush=True,
+                )
     except BaseException:
         if slot is not None:
             slot.release()
@@ -846,7 +1116,7 @@ def _session_for(rec: dict, panes: Dict[tuple, str], sessions: Sequence[dict]) -
 
 
 def _public(rec: dict) -> dict:
-    keep = ("pid", "pool", "max", "cmd", "cwd", "since", "slot", "session")
+    keep = ("pid", "pool", "max", "cmd", "cwd", "since", "slot", "session", "key")
     return {k: rec.get(k) for k in keep if k in rec}
 
 
@@ -959,7 +1229,14 @@ def _print_status(out) -> int:
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
-_VALUE_OPTS = ("--pool", "--max", "--timeout", "--memory-timeout")
+_VALUE_OPTS = (
+    "--pool",
+    "--max",
+    "--timeout",
+    "--memory-timeout",
+    "--on-timeout",
+    "--dedupe-key",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -988,7 +1265,25 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.0,
         metavar="SECS",
-        help="stop waiting for a slot after SECS and run anyway (default 0 = wait for one)",
+        help="stop waiting for a slot after SECS (default 0 = wait for one); "
+        "--on-timeout says what then",
+    )
+    p.add_argument(
+        "--on-timeout",
+        choices=ON_TIMEOUT,
+        default=None,
+        help="when the slot wait or the memory hold runs out: skip (CMD does "
+        "not run, exit 0; default for the gitnexus pool), fail (CMD does not "
+        "run, exit 75; default elsewhere) or run (run anyway, never while "
+        "memory is critical)",
+    )
+    p.add_argument(
+        "--dedupe-key",
+        default=None,
+        metavar="KEY",
+        help="exit 0 at once when a job with the same KEY is already running "
+        "or queued in the pool (default: for the gitnexus pool, the index "
+        "the analyze writes; '' = never)",
     )
     p.add_argument(
         "--wait-memory",
@@ -1001,7 +1296,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=MEMORY_MAX_WAIT_SECONDS,
         metavar="SECS",
-        help="longest memory hold before running anyway (default 600)",
+        help="longest memory hold before --on-timeout applies (default 600)",
     )
     p.add_argument(
         "--status",
@@ -1049,6 +1344,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             timeout=max(0.0, args.timeout),
             wait_memory=args.wait_memory,
             memory_cap=max(0.0, args.memory_timeout),
+            on_timeout=args.on_timeout,
+            dedupe_key=args.dedupe_key,
         )
     except KeyboardInterrupt:
         return 130

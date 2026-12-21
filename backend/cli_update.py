@@ -103,11 +103,6 @@ def wait_for_build(
 # --------------------------------------------------------------------------- #
 # Which server is "mine"
 # --------------------------------------------------------------------------- #
-#: A MindFlock server's command line (``python -m backend.web.run …``,
-#: ``mindflock serve …``), as opposed to any other mindflock command.
-_SERVER_CMD = re.compile(r"backend[./]web[./]run|mindflock(?:\.exe)?\S*\s+serve\b")
-
-
 def _explicit(args: argparse.Namespace) -> bool:
     """Whether the person named a server (``--host``/``--port`` or the env)."""
     if (
@@ -122,35 +117,8 @@ def _explicit(args: argparse.Namespace) -> bool:
 
 
 def _local_servers() -> List[Tuple[int, bool]]:
-    """``[(port, runs_this_interpreter)]`` for every MindFlock server process
-    on this machine that listens on TCP — found by command line, so a server
-    on any port counts. ``runs_this_interpreter``: its python is this
-    process's (``sys.executable``, unresolved — venvs share a base binary),
-    the fallback for a server too old to report ``install_id``. Best-effort:
-    ``[]`` without psutil or permission."""
-    try:
-        import psutil
-    except ImportError:
-        return []
-    out: List[Tuple[int, bool]] = []
-    me = os.path.abspath(sys.executable)
-    for proc in psutil.process_iter(["cmdline"]):
-        try:
-            argv = list(proc.info.get("cmdline") or [])
-            if not argv or not _SERVER_CMD.search(" ".join(argv)):
-                continue
-            conns = (
-                proc.net_connections(kind="tcp")
-                if hasattr(proc, "net_connections")
-                else proc.connections(kind="tcp")
-            )
-        except (psutil.Error, OSError):
-            continue
-        same = os.path.abspath(argv[0]) == me
-        for conn in conns:
-            if conn.status == psutil.CONN_LISTEN and conn.laddr:
-                out.append((int(conn.laddr.port), same))
-    return out
+    """:func:`backend.client.local_server_ports` (tests fake this name)."""
+    return client.local_server_ports()
 
 
 def find_own_server() -> Tuple[str, List[str]]:

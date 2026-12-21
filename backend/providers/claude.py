@@ -1001,8 +1001,11 @@ _HOOK_EVENT_STATES = (
 # Which hook events run the red-zone guard + tool feed, and in which phase.
 # PreToolUse denies zoned edits; PostToolUse/PostToolUseFailure run the Bash
 # stat-diff backstop. These are the events that carry the guard code.
+# "pre-gate": Claude Code's PreToolUse takes a rewritten command
+# (`updatedInput`), so it also runs the heavy-job gate (agents' test runs and
+# builds through `mindflock slot`, pytest -n capped — _tool_hook_src).
 _TOOL_HOOK_EVENTS = (
-    ("PreToolUse", "pre"),
+    ("PreToolUse", "pre-gate"),
     ("PostToolUse", "post"),
     ("PostToolUseFailure", "fail"),
 )

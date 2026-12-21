@@ -570,7 +570,8 @@ routes and team runs; `all` (the default) is everything. Needs no server.
 
 ### `mindflock slot [--pool NAME] [--max N] [--timeout SECS] [--no-wait-memory] -- CMD [ARGS...]`
 
-A machine-wide gate for heavy commands (`backend/slot.py`). The OOM that takes
+A machine-wide gate for heavy commands (`backend/slot.py`; also
+`--on-timeout run|skip|fail` and `--dedupe-key KEY`, below). The OOM that takes
 a flock down is rarely agents *starting* — the [memory guard](session-engine.md#memory-guard)
 holds those — but work inside running sessions: a repo whose pre-commit hook
 runs two `pytest -n auto` suites, a documentarian that starts two more agent
@@ -585,10 +586,28 @@ slots for the pool, so those jobs take turns.
   `--pool gpu --max 1` for jobs that contend for something else.
 - **Memory**: after taking the slot it also holds while memory reads `low` or
   `critical` (`backend.memory_pressure`), at most `--memory-timeout` seconds
-  (default 600), then runs anyway with a warning — a misreading never wedges
-  every commit. `--no-wait-memory` skips this.
-- **`--timeout SECS`**: stop waiting for a slot after SECS and run anyway with
-  a warning (default 0: wait for one).
+  (default 600); then `--on-timeout` decides. CMD never starts while memory
+  reads `critical`, whatever the policy. `--no-wait-memory` skips this.
+- **`--timeout SECS`**: stop waiting for a slot after SECS (default 0: wait
+  for one); then `--on-timeout` decides.
+- **It fails closed — `--on-timeout`** says what a run-out slot wait or
+  memory hold does. `skip`: CMD does not run, one line on stderr, exit 0 (the
+  default for the `gitnexus` pool, so a skipped re-index never fails the
+  commit it hangs off). `fail`: CMD does not run, one line, exit **75**
+  (`EX_TEMPFAIL`; the default for every other pool). `run`: the old
+  run-anyway, still never into `critical` memory (it keeps holding until
+  that clears). Until 0.23 every timeout ran CMD anyway; on 2026-12-21 four
+  post-commit re-indexes that had queued together each gave up at the same
+  30-minute mark and all four started at once into a machine already deep in
+  reclaim.
+- **Duplicates coalesce — `--dedupe-key KEY`**: when a job with the same key
+  is running or queued ahead in the pool, this one prints `already
+  running`/`already queued` (naming it) and exits 0 at once instead of
+  queueing a second copy. Default: for the `gitnexus` pool, the index the
+  analyze writes — its `--name`, else the folder it analyzes — so three
+  worktrees re-indexing the same `--name` queue one job; no key (no
+  coalescing) elsewhere. `--dedupe-key ''` turns it off. The key shows in
+  `--status` and `GET /api/system/slots`.
 - **While waiting** it prints ONE line to stderr, naming the holder: `mindflock
   slot: waiting for a heavy-job slot (held by session "fix-auth", pid 4242: env
   TESTMON_DATAFILE=… uv run … since 14:02:11) — it runs when one frees;
@@ -599,7 +618,10 @@ slots for the pool, so those jobs take turns.
   exactly (a signal death is re-raised as the same signal; 127 when CMD isn't
   found). SIGTERM and SIGHUP are forwarded to CMD, and SIGINT too unless the
   terminal already delivered it (Ctrl-C reaches the whole foreground group —
-  forwarding it again would interrupt CMD twice).
+  forwarding it again would interrupt CMD twice). A CMD still alive 30 s after
+  a forwarded SIGTERM/SIGHUP gets SIGKILL (`timeout -k`, built in: a process
+  stalled in memory reclaim ignores SIGTERM; `MINDFLOCK_SLOT_KILL_GRACE`
+  changes the 30). It then exits 137.
 - **No server needed**, and cheap when nobody else holds the slot (~50 ms,
   Python startup included). It is a counting semaphore over flock'd files in
   `~/.mindflock/run/slots/<pool>/` (`$MINDFLOCK_RUN_DIR` overrides the run
@@ -634,9 +656,11 @@ any filenames pre-commit appends — is `"$@"`, passed through verbatim (checked
 against pre-commit 4.7 with spaces in arguments and filenames). The same
 prefix works in a Makefile or a script. MindFlock does not set
 `PYTEST_XDIST_AUTO_NUM_WORKERS` (or any other per-tool knob) in sessions: an
-agent pane's shell sources your own rc files after the session env, and
-changing how a repo's tests run behind its back is the repo's call — `-n auto`
-inside a slot is bounded by the slot count instead.
+agent pane's shell sources your own rc files after the session env. What an
+agent TYPES is gated instead, where the CLI allows it: the
+[heavy-job gate](session-engine.md#heavy-job-gate) runs a Claude Code
+agent's `pytest` / `tsc` / `vitest` / `npm ci` / `npm run build` through
+`mindflock slot --pool heavy` and caps its `pytest -n`.
 
 ## Session commands
 
@@ -644,7 +668,13 @@ All of them find the server the same way:
 
 1. explicit `--host` / `--port` flags,
 2. `MINDFLOCK_HOST` / `MINDFLOCK_PORT` environment variables,
-3. probe the default `127.0.0.1:8765`.
+3. probe the default `127.0.0.1:8765`,
+4. nothing named and nothing on 8765: every port a MindFlock server process on
+   this machine listens on (found by command line — `python -m
+   backend.web.run`, `mindflock serve` — the server of this install first), so
+   the only server running with `--port 9000` is found without `--port`.
+   `MINDFLOCK_DISCOVER_SCAN=0` turns this step off. A named address
+   (steps 1-2) is never second-guessed: dead there means not found.
 
 The candidate must answer `GET /api/config` within ~1s with the MindFlock
 config shape, so another service on the port isn't mistaken for a server. When

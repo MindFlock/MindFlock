@@ -31,7 +31,7 @@ mid-flight takes effect on the very next tool call.
 # a build heals a hook of an OLDER revision and leaves a NEWER one alone, so
 # two MindFlock builds on one worktree (the uv-tool copy + a dev server)
 # converge instead of rewriting settings.local.json every tick.
-_MF_HOOK_REV = 7
+_MF_HOOK_REV = 8
 
 # The firing session's tmux name, set by ``_mf_tool_hook`` for this one fire
 # (the hook process handles exactly one tool call). Per-session fences in a
@@ -2391,6 +2391,76 @@ def _mf_print_block(reason):
     sys.stdout.write("\n")
 
 
+# --------------------------------------------------------------------------- #
+# Heavy-job gate: a Bash test run/build goes through `mindflock slot --pool
+# heavy`, pytest -n capped. backend.heavy_gate rewrites (docs there).
+# --------------------------------------------------------------------------- #
+_MF_HEAVY_WORDS = (
+    r"(?<![\w.-])(pytest|py\.test|tsc|vue-tsc|vitest|npm|npx|pnpm|yarn|bunx?)(?![\w-])"
+)
+
+
+def _mf_heavy_gate(tool, ti):
+    """Print backend.heavy_gate's answer for a Bash call that may hold a
+    heavy run. Never raises."""
+    import json
+    import os
+    import re
+    import subprocess
+    import sys
+
+    try:
+        cmd = ti.get("command") if isinstance(ti, dict) else None
+        if tool != "Bash" or not isinstance(cmd, str) or os.name == "nt":
+            return
+        if not re.search(_MF_HEAVY_WORDS, cmd):
+            return
+        for name in ("MINDFLOCK_HEAVY_GATE", "MINDFLOCK_SLOT"):
+            if (os.environ.get(name) or "").strip().lower() in ("0", "off", "false"):
+                return
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return
+        run = (os.environ.get("MINDFLOCK_RUN_DIR") or "").strip()
+        if not run:
+            home = (os.environ.get("MINDFLOCK_HOME") or "").strip()
+            base = (
+                os.path.expanduser(home)
+                if home
+                else os.path.join(
+                    os.environ.get("HOME") or os.path.expanduser("~"), ".mindflock"
+                )
+            )
+            run = os.path.join(base, "run")
+        path = os.path.join(run, "heavy_gate.json")
+        with open(path, encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        py, root = cfg.get("python"), cfg.get("root")
+        if not (
+            isinstance(py, str) and isinstance(root, str) and os.access(py, os.X_OK)
+        ):
+            return
+        cp = subprocess.run(
+            [
+                py,
+                "-P",
+                "-c",
+                "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+                "from backend.heavy_gate import hook_main; hook_main()",
+                root,
+                path,
+            ],
+            input=json.dumps(ti).encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        out = json.loads(cp.stdout.decode("utf-8") or "null")
+        if cp.returncode == 0 and isinstance(out, dict) and "hookSpecificOutput" in out:
+            sys.stdout.write(json.dumps(out) + "\n")
+    except Exception:
+        return
+
+
 def _mf_fence_hit(hit, guard):
     """Whether ``hit`` is the firing session's FENCE refusing it: outside its
     only-here, or inside its own keep-out (a ``session``-scope rule)."""
@@ -2728,10 +2798,15 @@ def _mf_pre_deny(kind, writes, tool, cwd, proj, extra, cache, s=""):
 
 
 def _mf_tool_hook(p, s, ev):
-    """Entry point. ``ev`` is ``"pre"`` / ``"post"`` / ``"fail"``. Never raises;
-    prints at most one JSON object to stdout."""
+    """Entry point. ``ev`` is ``"pre"`` / ``"post"`` / ``"fail"``, or
+    ``"pre-gate"``: ``"pre"`` for a CLI that also takes a rewritten Bash
+    command (the heavy-job gate). Never raises; prints at most one JSON
+    object to stdout."""
     import os
 
+    gate = ev == "pre-gate"
+    if gate:
+        ev = "pre"
     global _MF_SESSION
     _MF_SESSION = s if isinstance(s, str) else ""
     try:
@@ -2762,6 +2837,8 @@ def _mf_tool_hook(p, s, ev):
                 g = _mf_cmd_guard(cwd, proj, cache)
                 if _mf_enforcing(g):
                     _mf_backstop_pre(g, tuid, cwd)
+                if gate:
+                    _mf_heavy_gate(tool, ti)
         else:
             if kind == "bash":
                 breach = _mf_backstop_post(
