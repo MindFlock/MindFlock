@@ -155,6 +155,7 @@ and re-imports its helpers, so tests that patch ``server._x`` still reach it.
     team_runs        team runs /api/runs* and GET /api/outbox
     flights          Flights /api/flights* (plans, flights, describe, kinds)
     review_notes     the Diff tab's review notes /api/instances/{t}/review-notes*
+    ideas            the idea backlog /api/ideas* (its picker loop starts below)
 
 Convention: extracted modules call back through the server namespace for
 anything monkeypatched in tests (``_server()._foo(...)``), and this module
@@ -971,6 +972,12 @@ async def lifespan(app: FastAPI):
     # like the team-run loop.
     if _team_run_loop_enabled():
         _register_task(_worker_order_driver.run_loop())
+    # The idea backlog's picker: starts the top waiting idea when there are
+    # free cycles (core.idea_backlog). Off under pytest like the team-run loop.
+    if _team_run_loop_enabled():
+        from backend.web.core import idea_backlog as _idea_backlog_loop
+
+        _register_task(_idea_backlog_loop.run_loop())
     # So the autopilot driver, which runs its blocking half in worker threads, can
     # still start an edge watcher (asyncio.create_task needs the loop).
     _live_stage.set_loop(asyncio.get_running_loop())
@@ -12953,6 +12960,10 @@ from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
 from backend.web.routes import unattended as _unattended_routes  # noqa: E402
 
 app.include_router(_couldnt_do_routes.router)
+# --- The idea backlog: routes/ideas.py (core.idea_backlog) -----------------
+from backend.web.routes import ideas as _ideas_routes  # noqa: E402
+
+app.include_router(_ideas_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---

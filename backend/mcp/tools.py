@@ -1,4 +1,4 @@
-"""The 51 MindFlock MCP tools: schemas, descriptions and handlers.
+"""The 53 MindFlock MCP tools: schemas, descriptions and handlers.
 
 The ship and ticket tools (``ship_session``, ``set_autopilot``,
 ``spawn_ticket_session``, ``list_tickets``) live in :mod:`backend.mcp.ship`,
@@ -9,7 +9,8 @@ tools (``describe_flight``, ``start_flight``, ``flight_status``,
 in :mod:`backend.mcp.flights`, and the To-do tools (``add_todo``,
 ``list_todos``, ``update_todo``) in :mod:`backend.mcp.todos`, and the
 Follow-up tools (``add_followup``, ``list_followups``, ``update_followup``,
-``report_check``) in :mod:`backend.mcp.followups`, and the device
+``report_check``) in :mod:`backend.mcp.followups`, and ``add_idea`` (the
+person's idea backlog) in :mod:`backend.mcp.ideas`, and the device
 tools (``list_devices``, ``send_session``, ``send_files``) in
 :mod:`backend.mcp.devices`, and the ``hub`` tool (the user's shared files,
 images and snippets; one tool with an ``action``) in :mod:`backend.mcp.hub`,
@@ -51,6 +52,7 @@ from backend.mcp import devices as _devices
 from backend.mcp.devices import is_device_row
 from backend.mcp import flights as _flights
 from backend.mcp import followups as _followups
+from backend.mcp import ideas as _ideas
 from backend.mcp import prwatch as _prwatch
 from backend.mcp import review_notes as _review_notes
 from backend.mcp import feedback as _feedback
@@ -106,7 +108,7 @@ ORCHESTRATOR:
 3. wait_for_session(titles=[…]) or end turn; don't poll list_sessions.
 4. get_diff: stat then files=[…]
 5. git merge <branch> or ship_session(depth="pr"); set_autopilot ships at turn end. Merge PRs only if asked: confirm_merge.
-6. Workers auto-close; done: kill_session(mode="tidy")
+6. Done: kill_session(mode="tidy")
 needs_input: read_output(view=screen), answer_prompt/ask user.
 TEAM RUN: start_team_run; wait_for_run/get_run/list_runs/control_run. Split lead: propose_run_plan; report_integrated on conflict.
 Routes: describe_flight → start_flight (dry_run first); flight_status, control_flight, edit_flight/save_flight_plan/run_pr_review.
@@ -115,7 +117,7 @@ Devices: list_devices/send_session/send_files; hub.
 Long job: expect_background_job/MINDFLOCK_EXPECT=6h
 Result later? add_followup (baseline now); list_followups/update_followup; report_check.
 Person must act? add_todo even if said in chat; after merge/deploy: when=. list_todos/update_todo.
-MindFlock fault/idea? Offer report_issue once; draft on yes."""
+MindFlock fault? Offer report_issue once; draft on yes. Idea for later? add_idea"""
 
 _FOOTER = """
 
@@ -1266,6 +1268,7 @@ class Toolbox(
     _flights.FlightTools,
     _todos.TodoTools,
     _followups.FollowupTools,
+    _ideas.IdeaTools,
     _prwatch.PrWatchTools,
     _review_notes.ReviewNoteTools,
     _devices.DeviceTools,
@@ -3732,6 +3735,16 @@ def build_tools(box: Toolbox) -> List[Tool]:
             _todos.D_UPDATE,
             _todos.S_UPDATE,
             box.update_todo,
+            _WRITE,
+        ),
+        # The idea backlog: an idea for later is for the person (and the
+        # picker that starts it), not steering a session — every scope.
+        Tool(
+            "add_idea",
+            "Add to the person's idea backlog",
+            _ideas.D_ADD_IDEA,
+            _ideas.S_ADD_IDEA,
+            box.add_idea,
             _WRITE,
         ),
         # Follow-ups: registering a check for later and answering one are

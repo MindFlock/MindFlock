@@ -991,6 +991,63 @@ and one from another device (`/api/origin-inbox`).
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
+### Ideas
+
+The idea backlog: ideas the person dumps in, started one at a time by
+themselves when there are free cycles (`backend/web/core/idea_backlog.py`,
+routes in `backend/web/routes/ideas.py`; the UI is in
+[web-ui.md](web-ui.md#ideas); agents add with the MCP `add_idea`). Stored in
+`~/.mindflock/ideas.json` (`$MINDFLOCK_IDEAS_FILE` overrides it; atomic
+writes, at most 500 ideas) as `{ideas: [Idea], settings}`. An Idea is `{id,
+text, repo, created, order, status, session, started_at, ended_at, note,
+source, tried_at}`: `status` is `waiting`, `started`, `done` or `dropped`;
+`repo` is a folder, `""` to guess one from the text when it starts
+(`core.repo_guess`, else General); `order` puts the waiting ones in line
+(lowest first); `session` is the session's title once started; `source` is
+`person` or the session that added it; `tried_at` the last automatic start
+that failed (the picker skips that idea for 30 minutes). `text` is capped at
+4000 characters.
+
+**The picker** (`idea_backlog.run_loop`, started by the server's lifespan,
+off under pytest) looks every 60 s and starts AT MOST ONE idea per pass, the
+top waiting one, when all of these hold: `settings.auto` is on (default);
+this device runs automation (a group's automation device; a lone device
+always); fewer than `settings.max_running` (default 1) backlog sessions are
+still busy (working, asking, at a limit, inside their first 3 minutes, or
+waiting in the launch gate; an idle one does not count); no session is at a
+usage limit; the Claude plan reading is known and its 5-hour window is under
+`settings.session_limit` % (default 60) and its week under
+`settings.weekly_limit` % (default 80); and the launch gate has room (its
+`capacity().room` is not 0) and memory is not critical. The usage reading is
+the machine's cached one, read from the shared cache file and never fetched
+by the picker; no reading means "unknown" and nothing starts. The decision is
+the pure `idea_backlog.plan_tick`, and its reason is the list's
+`status_line`.
+
+A start goes through `core.session_create` with the person's default agent
+(the picker's through the launch gate, like a scheduled start; Start now
+directly), titled from the idea's words, with the prompt *"From your idea
+backlog. Explore it, build it on this branch, commit; don't push or open a
+PR."* followed by the idea. When that session is gone (closed or deleted)
+the idea is marked done on the next pass; this also catches up after a
+restart.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `session_open`: the idea's session is open on this machine |
+| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
+| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
+| DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
+| POST | `/api/ideas/reorder` | Body `{ids: [id]}` → `{ideas}`: those waiting ideas first, in that order; the rest keep theirs after them. 400 for an id that is not waiting |
+| POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
+| POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
+| GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
+| PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |
+
+Every change emits `ideas.changed` on the event bus (`data.what`: `added`,
+`edited`, `deleted`, `reordered`, `started`, `done`, `settings`). Every route
+answers **403** `{code: "guest"}` to a guest link.
+
 ### Guided workflow (commit → push → PR → merge)
 
 Commit and push are pure git: they run in the session's own shell against the

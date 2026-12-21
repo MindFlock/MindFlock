@@ -1,0 +1,191 @@
+/* --- Ideas (components/ideas/IdeasDialog.tsx) ------------------------------ */
+/* The Favorites card's shape, a little wider: the add box, the status line,
+   the list, the settings row. */
+
+#ideas-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  width: 680px;
+  max-width: 92vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#ideas-panel .ideas-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#ideas-panel #ideas-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  resize: vertical;
+  min-height: 64px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+#ideas-panel #ideas-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#ideas-panel .ideas-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+#ideas-panel .ideas-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#ideas-panel .ideas-status.is-ready {
+  color: var(--text);
+}
+
+#ideas-panel .ideas-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#ideas-panel .idea-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+#ideas-panel .idea-row[draggable="true"] {
+  cursor: grab;
+}
+
+#ideas-panel .idea-row.is-over {
+  border-color: var(--accent);
+}
+
+#ideas-panel .idea-row.idea-done,
+#ideas-panel .idea-row.idea-dropped {
+  opacity: 0.7;
+}
+
+#ideas-panel .idea-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 22px;
+  flex: 0 0 22px;
+}
+
+#ideas-panel .idea-move {
+  padding: 0 4px;
+  min-height: 0;
+  height: 18px;
+  line-height: 16px;
+}
+
+#ideas-panel .idea-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#ideas-panel .idea-text {
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#ideas-panel .idea-note {
+  font-size: 11px;
+}
+
+#ideas-panel .idea-chip {
+  flex: 0 0 auto;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: transparent;
+}
+
+#ideas-panel button.idea-chip {
+  cursor: pointer;
+}
+
+#ideas-panel .idea-chip.is-running,
+#ideas-panel .idea-chip.is-starting {
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+#ideas-panel .idea-chip.is-done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 50%, transparent);
+}
+
+#ideas-panel .idea-acts {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+}
+
+#ideas-panel .ideas-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#ideas-panel .ideas-settings label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#ideas-panel .ideas-num input {
+  width: 52px;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

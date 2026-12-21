@@ -220,6 +220,12 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     keywords: "todo to do to-do list notes note my list your list add remind reminder follow-ups watching",
     run: () => openTodo(),
   });
+  // Ideas (components/ideas): the backlog MindFlock starts by itself.
+  acts.push({
+    label: "Ideas…",
+    keywords: "idea ideas backlog later someday dump free cycles pick up",
+    run: () => ui.openDialogFor("ideas"),
+  });
   acts.push({ label: "Incoming work: Tickets", keywords: "intake", run: () => ui.openDialogFor("intake", "tickets") });
   acts.push({ label: "Incoming work: GitHub PRs", keywords: "intake", run: () => ui.openDialogFor("intake", "prs") });
   acts.push({ label: "Incoming work: GitHub issues", keywords: "intake", run: () => ui.openDialogFor("intake", "issues") });
