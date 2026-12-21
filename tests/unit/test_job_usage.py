@@ -543,3 +543,18 @@ def test_routes_list_and_one(monkeypatch):
     one = client.get("/api/job-usage/template:Nightly")
     assert one.status_code == 200 and len(one.json()["runs"]) == 1
     assert client.get("/api/job-usage/template:nope").status_code == 404
+
+
+def test_a_renamed_session_stays_in_its_open_run():
+    ju.open_run(
+        "template",
+        "nightly",
+        "Nightly",
+        "schedule",
+        ["old-name"],
+        now=0.0,
+        meter=meter(1.0, 1.0),
+    )
+    assert ju.rename_session("old-name", "new-name") == 1
+    assert ju.load()["open"][0]["sessions"] == ["new-name"]
+    assert ju.rename_session("old-name", "other") == 0

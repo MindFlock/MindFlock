@@ -466,6 +466,26 @@ def _writing(path: Optional[str] = None) -> Iterator[dict]:
                 os.close(fd)
 
 
+def rename_session(old: str, new: str, path: Optional[str] = None) -> int:
+    """A renamed session: every run (open or kept) that lists it lists its
+    new title, so an open run never reads it as gone (core.rename_stores).
+    → runs changed."""
+    if not old or not new or old == new:
+        return 0
+    n = 0
+    with _writing(path) as data:
+        runs = list(data["open"])
+        for job in data["jobs"].values():
+            if isinstance(job, dict) and isinstance(job.get("runs"), list):
+                runs.extend(r for r in job["runs"] if isinstance(r, dict))
+        for run in runs:
+            titles = run.get("sessions")
+            if isinstance(titles, list) and old in titles:
+                run["sessions"] = [new if t == old else t for t in titles]
+                n += 1
+    return n
+
+
 def job_id(kind: str, key: str) -> str:
     return "%s:%s" % (kind, str(key or "").strip().lower())
 

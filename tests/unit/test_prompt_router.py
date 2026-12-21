@@ -395,3 +395,12 @@ def test_history_file_is_json_in_the_tmp_store(client):
     client.post("/api/router/send", json={"text": "x", "target": "docs"})
     with open(pr.store_path()) as f:
         assert json.load(f)["items"][0]["target"] == "docs"
+
+
+def test_a_rename_follows_the_history():
+    a = pr.record({"text": "one", "target": "old-name"})
+    pr.record({"text": "two", "target": "someone-else"})
+    assert pr.rename_session("old-name", "new-name") == 1
+    items = {i["id"]: i for i in pr.state()["items"]}
+    assert items[a["id"]]["target"] == "new-name"
+    assert pr.rename_session("old-name", "x") == 0

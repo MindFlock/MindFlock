@@ -576,6 +576,23 @@ def record(entry: dict, now: Optional[float] = None) -> dict:
     return item
 
 
+def rename_session(old: str, new: str) -> int:
+    """A renamed session: the history's lines that went to it name it by its
+    new title (core.rename_stores). → lines changed."""
+    if not old or not new or old == new:
+        return 0
+    with _LOCK:
+        data = _load()
+        n = 0
+        for item in data["items"]:
+            if item.get("target") == old:
+                item["target"] = new
+                n += 1
+        if n:
+            _save(data)
+        return n
+
+
 def clear() -> dict:
     with _LOCK:
         data = _load()
@@ -593,6 +610,7 @@ __all__ = [
     "overlap",
     "parse_answer",
     "record",
+    "rename_session",
     "route",
     "set_ask_first",
     "state",
