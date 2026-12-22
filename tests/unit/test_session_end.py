@@ -285,3 +285,66 @@ def test_single_routes_answer_from_the_commit(api, tmp_path, monkeypatch):
     r = client.post("/api/instances/a/close")
     assert r.json() == {"ok": True, "title": "a", "wiped": False, "children": []}
     assert waits == [False]
+
+
+# --- several at once ----------------------------------------------------------
+
+
+def test_ten_closes_at_once_record_ten_undo_entries(w, tmp_path):
+    """Ten sessions closed in the same moment, each by its own request (what
+    the old bulk bar sent, and what ten windows or agents still can): ten
+    Recently closed entries. Measured on the old code: one or two."""
+    import threading
+
+    eng, calls = w
+    titles = ["s%d" % i for i in range(10)]
+    for t in titles:
+        add(eng, calls, t, tmp_path / ("wt-" + t))
+    rc._save_recently_closed([{"id": "old", "title": "old", "folder": ""}])
+    gate = threading.Barrier(len(titles))
+    errors = []
+
+    def _close(t):
+        try:
+            gate.wait(timeout=10)
+            session_end.end_session(eng, t, wipe=False, wait=False)
+        except Exception as err:  # noqa: BLE001
+            errors.append(err)
+
+    threads = [threading.Thread(target=_close, args=(t,)) for t in titles]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(timeout=30)
+    assert errors == []
+    assert sorted(e["title"] for e in rc._load_recently_closed()) == sorted(titles + ["old"])
+    assert eng.instances == {}
+
+
+def test_the_folder_check_resolves_each_worktree_once_in_a_burst(w, tmp_path, monkeypatch):
+    eng, calls = w
+    for i in range(12):
+        add(eng, calls, "s%d" % i, tmp_path / ("wt%d" % i))
+    session_end._REAL.clear()
+    seen = []
+    real = os.path.realpath
+    monkeypatch.setattr(session_end.os.path, "realpath", lambda p, *a, **k: (seen.append(str(p)), real(p, *a, **k))[1])
+    for i in range(6):
+        assert session_end.folder_in_use(eng, "s%d" % i, str(tmp_path / ("wt%d" % i))) == []
+    monkeypatch.undo()
+    worktrees = [p for p in seen if "/wt" in p]
+    # 6 checks x 11 other sessions used to be 66 resolves plus the 6 asked for.
+    assert len(worktrees) <= 12 + 6, len(worktrees)
+
+
+def test_a_remembered_path_is_forgotten_after_its_time(tmp_path):
+    session_end._REAL.clear()
+    link = tmp_path / "link"
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    link.symlink_to(tmp_path / "a")
+    assert session_end.real_path(str(link), now=100.0) == os.path.realpath(tmp_path / "a")
+    link.unlink()
+    link.symlink_to(tmp_path / "b")
+    assert session_end.real_path(str(link), now=101.0) == os.path.realpath(tmp_path / "a")
+    assert session_end.real_path(str(link), now=100.0 + session_end.REAL_TTL_S + 1) == os.path.realpath(tmp_path / "b")

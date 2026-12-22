@@ -33572,6 +33572,38 @@ var typedAt = /* @__PURE__ */ new Map();
 function lastTypedAt(title) {
 	return typedAt.get(title) || 0;
 }
+var KEEPSAKE_MAX = 6;
+var KEEPSAKE_MS = 3e3;
+var keepsakes = /* @__PURE__ */ new Map();
+var keepsakeKey = (title, wsPath) => title + "\0" + wsPath;
+function keepsakePlan(order, key, max = KEEPSAKE_MAX) {
+	const next = order.filter((k) => k !== key).concat(key);
+	const over = Math.max(0, next.length - Math.max(0, max));
+	return {
+		order: next.slice(over),
+		drop: next.slice(0, over)
+	};
+}
+function keepScreen(title, wsPath, el) {
+	if (!el) return;
+	let snap;
+	try {
+		snap = el.cloneNode(true);
+	} catch {
+		return;
+	}
+	snap.querySelectorAll("textarea").forEach((t) => t.remove());
+	snap.setAttribute("aria-hidden", "true");
+	snap.classList.add("term-keepsake");
+	const key = keepsakeKey(title, wsPath);
+	const { drop } = keepsakePlan([...keepsakes.keys()], key);
+	keepsakes.delete(key);
+	keepsakes.set(key, snap);
+	for (const k of drop) keepsakes.delete(k);
+}
+function forgetScreens(title) {
+	for (const k of [...keepsakes.keys()]) if (k.startsWith(title + "\0")) keepsakes.delete(k);
+}
 function makeTerm(title, wsPath, interactive) {
 	const container = document.createElement("div");
 	container.className = "term-container";
@@ -33587,6 +33619,25 @@ function makeTerm(title, wsPath, interactive) {
 	const fit = new o();
 	term.loadAddon(fit);
 	term.open(container);
+	const keptScreen = keepsakes.get(keepsakeKey(title, wsPath)) || null;
+	let keepsake = null;
+	if (keptScreen) {
+		keepsake = document.createElement("div");
+		keepsake.className = "term-keepsake-box";
+		keepsake.appendChild(keptScreen);
+	}
+	let keepsakeTimer;
+	const dropKeepsake = () => {
+		if (keepsakeTimer) clearTimeout(keepsakeTimer);
+		keepsakeTimer = void 0;
+		keepsake?.remove();
+		keepsake = null;
+	};
+	if (keepsake) {
+		keepsakes.delete(keepsakeKey(title, wsPath));
+		container.insertBefore(keepsake, container.firstChild);
+		keepsakeTimer = setTimeout(dropKeepsake, KEEPSAKE_MS);
+	}
 	attachCopyOnSelect(container, term, {
 		session: title,
 		agent: wsPath === "/terminal",
@@ -33770,6 +33821,12 @@ function makeTerm(title, wsPath, interactive) {
 					markAttached();
 					term.write(new Uint8Array(ev.data));
 				}
+				if (keepsake && attached) {
+					const mine = keepsake;
+					term.write("", () => requestAnimationFrame(() => {
+						if (keepsake === mine) dropKeepsake();
+					}));
+				}
 			};
 			sock.onclose = (ev) => {
 				setTermStall(container, "");
@@ -33778,6 +33835,7 @@ function makeTerm(title, wsPath, interactive) {
 				if (closeAction(code) !== "waiting") handle._setState("disconnected");
 				if (closed) return;
 				if (closeAction(code) === "waiting") {
+					dropKeepsake();
 					waitingFor = memoryHere ? "memory" : "turn";
 					handle._setState("waiting");
 					reconnectTimer = setTimeout(() => {
@@ -33789,6 +33847,7 @@ function makeTerm(title, wsPath, interactive) {
 				if (errorHere) lastError = errorHere;
 				const action = closeAction(ev?.code);
 				if (action !== "retry") {
+					dropKeepsake();
 					closed = true;
 					handle._setState(action);
 					if (!booted) {
@@ -33827,10 +33886,13 @@ function makeTerm(title, wsPath, interactive) {
 			}
 			handle.connect();
 		},
-		dispose() {
+		dispose(keep = false) {
 			disposed = true;
 			closed = true;
 			if (reconnectTimer) clearTimeout(reconnectTimer);
+			const hadKeepsake = !!keepsake;
+			dropKeepsake();
+			if (keep && booted && !hadKeepsake && state === "connected") keepScreen(title, wsPath, term.element);
 			try {
 				ws?.close();
 			} catch {}
@@ -33930,17 +33992,18 @@ function releaseTerm(title, kind) {
 	if (!entry.agent && !entry.shell) registry.delete(title);
 	notifyTermStates();
 }
-function releaseTerms(title) {
+function releaseTerms(title, keepScreens = false) {
 	unpark(title);
 	const h = handoffs.get(title);
 	if (h) {
 		clearTimeout(h);
 		handoffs.delete(title);
 	}
+	if (!keepScreens) forgetScreens(title);
 	const entry = registry.get(title);
 	if (!entry) return;
-	entry.agent?.dispose();
-	entry.shell?.dispose();
+	entry.agent?.dispose(keepScreens);
+	entry.shell?.dispose(keepScreens);
 	registry.delete(title);
 	notifyTermStates();
 }
@@ -34003,7 +34066,7 @@ function parkTerms(title) {
 	if (!registry.has(title)) return;
 	const { order, evict } = parkPlan(parked, title);
 	parked.splice(0, parked.length, ...order);
-	for (const t of evict) releaseTerms(t);
+	for (const t of evict) releaseTerms(t, true);
 }
 function parkedTitles() {
 	return parked.slice();
@@ -36573,7 +36636,7 @@ function useInstances() {
 			const fetched = normalizeFlightRows(splitLockedRows(await api("/api/instances")));
 			window.mindflock?.__setSessions?.(fetched);
 			noteGateRows(fetched);
-			return mergePending(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), queryClient.getQueryData(["instances"]), Date.now());
+			return mergePending(withHeldWorking(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), Date.now()), queryClient.getQueryData(["instances"]), Date.now());
 		},
 		refetchInterval: pollInterval,
 		refetchIntervalInBackground: true,
@@ -37050,7 +37113,10 @@ function bridgeSessionSetEvents() {
 	for (const name of [
 		"session.deleted",
 		"session.renamed",
-		"session.quiet_changed"
+		"session.quiet_changed",
+		"session.sleep_changed",
+		"session.paused",
+		"session.resumed"
 	]) ev.subscribe(name, refreshInstancesSoon);
 	ev.subscribe("session.answered", (env) => {
 		const title = String(env?.session || "");
@@ -37128,6 +37194,42 @@ function holdStatus(title, status, settle = [status], now = Date.now()) {
 }
 function releaseStatus(title) {
 	heldStatus.delete(title);
+}
+var SEND_HOLD_MS = 4e3;
+var heldWorking = /* @__PURE__ */ new Map();
+function withHeldWorking(rows, now, held = heldWorking) {
+	for (const [t, h] of held) if (now > h.until) held.delete(t);
+	if (!held.size) return rows;
+	let changed = false;
+	const out = rows.map((r) => {
+		const h = held.get(r.title);
+		if (!h) return r;
+		if (r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
+			held.delete(r.title);
+			return r;
+		}
+		changed = true;
+		return {
+			...r,
+			activity: "working"
+		};
+	});
+	return changed ? out : rows;
+}
+function holdWorking(title, now = Date.now()) {
+	const row = queryClient.getQueryData(["instances"])?.find((r) => r.title === title);
+	if (!row || row.activity !== "idle" || row.status !== "running") return;
+	heldWorking.set(title, {
+		since: Number(row.activity_since) || 0,
+		until: now + SEND_HOLD_MS
+	});
+	patchInstance(title, { activity: "working" });
+	setTimeout(refreshInstancesSoon, 700);
+	setTimeout(refreshInstancesSoon, 1800);
+}
+function releaseWorking(title) {
+	if (!heldWorking.delete(title)) return;
+	refreshInstancesSoon();
 }
 function patchInstance(title, patch) {
 	queryClient.setQueryData(["instances"], (rows) => rows?.map((r) => r.title === title ? {
@@ -78091,17 +78193,19 @@ function subscribeRailFit(cb) {
 async function sendPrompt(title, text) {
 	const t = text.trim();
 	if (!t) return false;
+	holdWorking(title);
 	try {
-		await api("/api/instances/" + encodeURIComponent(title) + "/send", {
+		if ((await api("/api/instances/" + encodeURIComponent(title) + "/send", {
 			method: "POST",
 			json: {
 				text: t,
 				dialog_safe: true
 			}
-		});
+		}))?.queued) releaseWorking(title);
 		toast("Sent to " + windowName(title));
 		return true;
 	} catch (err) {
+		releaseWorking(title);
 		if (isHeldRefusal(err)) {
 			toast(heldQueuedText(windowName(title), heldWasQueued(err)));
 			return true;
@@ -93754,7 +93858,12 @@ function ThreadTab({ title, active }) {
 			text,
 			dialog_safe: true
 		};
+		plannedNow.forEach((t) => holdWorking(t));
 		const results = await Promise.allSettled([...plannedNow.map((t) => instApi(t, "/send", { json: body })), ...plannedLater.map((t) => instApi(t, "/queue", { json: { text } }))]);
+		plannedNow.forEach((t, i) => {
+			const r = results[i];
+			if (r.status === "rejected" || r.value?.queued) releaseWorking(t);
+		});
 		if (!live.current) return;
 		setSending(false);
 		setTimeout(() => box.current?.focus(), 0);
@@ -179410,10 +179519,27 @@ function holdTop(deck, key) {
 		...deck.slice(at + 1)
 	];
 }
+function sameCard(c) {
+	return c.title ? "\0" + c.title + "\0" + (c.kind || "") : "";
+}
+function seenNow(cards) {
+	const seen = /* @__PURE__ */ new Set();
+	for (const c of cards) {
+		seen.add(c.key);
+		const same = sameCard(c);
+		if (same) seen.add(same);
+	}
+	return seen;
+}
 function newAhead(natural, key, seen) {
 	const at = key ? natural.findIndex((c) => c.key === key) : -1;
 	if (at <= 0) return [];
-	return natural.slice(0, at).filter((c) => !seen.has(c.key));
+	return natural.slice(0, at).filter((c) => !seen.has(c.key) && !(sameCard(c) && seen.has(sameCard(c))));
+}
+var OPEN_SETTLE_MS = 1500;
+function yields(autoAt, openedAt, now = Date.now()) {
+	if (autoAt <= 0) return false;
+	return now - autoAt < TOP_SETTLE_MS || now - openedAt < OPEN_SETTLE_MS;
 }
 function newAheadWords(n) {
 	if (n <= 0) return "";
@@ -181677,13 +181803,16 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 	const cardsRef = (0, import_react.useRef)(cards);
 	cardsRef.current = cards;
 	const hold = (card) => {
-		seenAtHold.current = new Set(cardsRef.current.map((c) => c.key));
+		seenAtHold.current = seenNow(cardsRef.current);
+		heldAuto.current = 0;
 		setHeld({
 			key: card.key,
 			title: card.title,
 			kind: card.kind
 		});
 	};
+	const heldAuto = (0, import_react.useRef)(0);
+	const openedAt = (0, import_react.useRef)(Date.now());
 	const topChange = (0, import_react.useRef)({
 		key: "",
 		at: 0
@@ -181723,7 +181852,8 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		doneSet,
 		startKey
 	]);
-	const holdKey = heldKey(natural, held);
+	const heldNow = heldKey(natural, held);
+	const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
 	const deck = (0, import_react.useMemo)(() => holdTop(natural, holdKey), [natural, holdKey]);
 	const top = deck[0] || null;
 	const topKey = top?.key || "";
@@ -181744,7 +181874,8 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 			});
 			return;
 		}
-		seenAtHold.current = new Set(natural.map((c) => c.key));
+		seenAtHold.current = seenNow(natural);
+		heldAuto.current = Date.now();
 		setHeld({
 			key: top.key,
 			title: top.title,
@@ -182636,6 +182767,25 @@ function DecisionCardView(p) {
 	const [shaking, setShaking] = (0, import_react.useState)(false);
 	const [fold, setFold] = (0, import_react.useState)("");
 	const [menu, setMenu] = (0, import_react.useState)(false);
+	const menuRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!menu) return;
+		const out = (e) => {
+			if (!menuRef.current?.contains(e.target)) setMenu(false);
+		};
+		const esc = (e) => {
+			if (e.key !== "Escape") return;
+			e.stopPropagation();
+			setMenu(false);
+		};
+		document.addEventListener("pointerdown", out, true);
+		document.addEventListener("keydown", esc, true);
+		return () => {
+			document.removeEventListener("pointerdown", out, true);
+			document.removeEventListener("keydown", esc, true);
+		};
+	}, [menu]);
+	(0, import_react.useEffect)(() => setMenu(false), [card.key]);
 	(0, import_react.useEffect)(() => {
 		if (p.shake === shakeAt.current) return;
 		shakeAt.current = p.shake;
@@ -182776,6 +182926,7 @@ function DecisionCardView(p) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
 					face.extras.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "dc-more-wrap",
+						ref: menuRef,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: btnClass("ghost") + " dc-more-btn",

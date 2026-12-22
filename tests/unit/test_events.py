@@ -122,6 +122,7 @@ def test_event_names_vocabulary_is_complete():
         "session.driver_changed",
         "session.renamed",
         "session.quiet_changed",
+        "session.sleep_changed",
         "session.moved",
         "session.move_failed",
         "session.teardown_failed",

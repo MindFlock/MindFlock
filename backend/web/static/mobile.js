@@ -13778,6 +13778,7 @@
     all: [],             // every ask the rows (and events) show, in sheet order
     open: false,
     entry: null,         // the ask shown (a copy: it stays readable when the row lets go of it)
+    why: "",             // the key of the ask just answered No, while its reason is being written
     origin: "",          // what opened it: auto | row | push | link | notification
     gone: false,         // the shown ask is not asking any more
     dialog: null,        // GET /dialog for the shown dialog: null = not read yet, false = nothing (204)
@@ -13993,6 +13994,7 @@
     ask.entry = { title: e.title, kind: e.kind, text: e.text, ts: e.ts, dialogId: e.dialogId,
                   parsed: e.parsed, source: e.source, key: e.key, seq: e.seq, pushed: e.pushed || null };
     ask.gone = false;
+    ask.why = "";
     ask.dialog = null;
     ask.sel = { id: "", checked: {}, input: null, ids: {}, voice: false };
     ask.busy = false;
@@ -14027,6 +14029,8 @@
       askRender();
       return;
     }
+    // Answered No a moment ago and saying why: the sheet stays on it.
+    if (e && ask.why === e.key) { askRender(); return; }
     if (e && at < 0) {
       if (!list.length) { askClose(); return; }
       askSetEntry(list[0]);
@@ -14054,6 +14058,7 @@
   function askClose() {
     askVoiceRelease();
     ask.open = false;
+    ask.why = "";
     ask.entry = null;
     ask.dialog = null;
     ask.busy = false;
@@ -14181,8 +14186,11 @@
       s.textContent = " · from " + src;
       askKindEl.appendChild(s);
     }
+    var why = ask.why === e.key;
     var reading = e.kind === "dialog" && ask.dialog === null;
-    askQuestionEl.textContent = reading && !e.text ? "Reading the prompt…" : askLineText(e);
+    askQuestionEl.textContent = why ? "Answered No. Why not? " + nameOf(e.title) + " reads this and carries on without it."
+      : reading && !e.text ? "Reading the prompt…" : askLineText(e);
+    if (why) { askKindEl.textContent = "Permission"; askNavEl.classList.add("hidden"); }
     askCommandEl.textContent = d && d.command ? String(d.command) : "";
     askCommandEl.classList.toggle("hidden", !(d && d.command));
     // The way to answer.
@@ -14190,7 +14198,8 @@
     var parsed = !!(d && d.parsed && (d.options || []).length);
     var nothing = e.kind === "dialog" && ask.dialog === false;
     var note = ask.note;
-    if (ask.gone) note = "It isn't asking any more — Send still sends this to it.";
+    if (why) note = "";
+    else if (ask.gone) note = "It isn't asking any more — Send still sends this to it.";
     else if (nothing && !note) note = "It isn't waiting on that prompt any more.";
     else if (d && !parsed) note = note || "This prompt needs the terminal — open the session to answer it.";
     var sel = parsed && askIsSelect(d);
@@ -14243,7 +14252,7 @@
           body.appendChild(l);
           body.appendChild(e2);
           b.appendChild(body);
-          b.addEventListener("click", function () { askHandsOn(); askAnswer(x[0]); });
+          b.addEventListener("click", function () { askHandsOn(); askAnswer(x[0], x[1] === "no"); });
           two.appendChild(b);
         });
         askOptionsEl.appendChild(two);
@@ -14263,12 +14272,12 @@
     askNoteEl.textContent = note || "";
     askNoteEl.classList.toggle("hidden", !note);
     var free = sel && ask.sel.input;
-    var prose = e.kind === "question" || !!free;
+    var prose = e.kind === "question" || !!free || why;
     askReplyEl.classList.toggle("hidden", !prose);
-    askTextEl.placeholder = free ? (free.kind === "chat" ? "What to tell it" : "Your answer") : "Your answer";
+    askTextEl.placeholder = why ? "Say why" : free ? (free.kind === "chat" ? "What to tell it" : "Your answer") : "Your answer";
     askSendBtn.disabled = ask.busy;
-    askOpenBtn.classList.toggle("primary", !!(d && !parsed) || nothing);
-    askLaterBtn.textContent = nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
+    askOpenBtn.classList.toggle("primary", !why && (!!(d && !parsed) || nothing));
+    askLaterBtn.textContent = why ? "Skip" : nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
     askMicBtn.classList.toggle("hidden", !(parsed || prose));
     // A push's sheet: the page has not been tapped yet, so it cannot speak —
     // one big button hears it and listens for the answer.
@@ -14622,7 +14631,11 @@
   }
 
   // --- answering ------------------------------------------------------------------
-  function askAnswer(opt) {
+  // `thenWhy`: the pair's No ("Answers No. Then say why"). The prompt is
+  // answered at once; the sheet then stays on the session with a field for
+  // the reason (sent as words to the agent, which is waiting for them) and
+  // Skip. Nothing is sent without words.
+  function askAnswer(opt, thenWhy) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
     ask.busy = true;
@@ -14639,6 +14652,16 @@
         if (r.ok) {
           voiceDialogAnswered(e.title, d.id);   // answered by hand: the next prompt (even an identical one) is new
           askVoiceAnsweredHere(e.title);
+          if (thenWhy) {
+            ask.answered[e.key] = true;
+            if (typeof flock !== "undefined" && flock.on) flockCleared(e.title);
+            ask.why = e.key;
+            ask.dialog = false;
+            askTextEl.value = "";
+            askRender();
+            try { askTextEl.focus(); } catch (x) {}
+            return;
+          }
           askDone(e, "answered " + stripMarkdown(String(opt.label || opt.key)));
           return;
         }
@@ -14677,6 +14700,7 @@
     if (!e || ask.busy) return;
     if (ask.sel.input && askIsSelect(ask.dialog)) { askSelSendText(); return; }
     if (!text) { askTextEl.focus(); return; }
+    if (ask.why === e.key) { askSendWhy(e, text); return; }
     if (voice.state !== "off" && voice.session === e.title && voice.state !== "sending") {
       voice.box = askTextEl;
       voiceSend(text);
@@ -14711,6 +14735,34 @@
       askRender();
     });
   }
+  // The reason after a No: the prompt is already answered, so the sheet
+  // moves on at the tap and the words go to the agent behind it (the server
+  // waits for the CLI to take them). A failure is said on Home, with the
+  // words, so they are not lost. The prompt may still be closing: an
+  // in_dialog refusal is tried again, as the desktop does.
+  function askSendWhy(e, text) {
+    var title = e.title, tries = 0;
+    ask.why = "";
+    askTextEl.value = "";
+    flashStatus(nameOf(title) + ": answered No, with your reason");
+    askAdvance();
+    var post = function () {
+      fetch("/api/instances/" + encodeURIComponent(title) + "/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(askSendBody(text)),
+      }).then(function (r) {
+        if (r.ok) return;
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.status === 409 && j && j.in_dialog && tries++ < 3) { setTimeout(post, 500); return; }
+          flockNote(failLine("Couldn't send your reason to " + nameOf(title), ((j && j.error) || "HTTP " + r.status) + " \u2014 it was: " + text));
+        });
+      }).catch(function (err) {
+        flockNote(failLine("Couldn't send your reason to " + nameOf(title), errText(err, String(err)) + " \u2014 it was: " + text));
+      });
+    };
+    setTimeout(post, 400);   // a beat for the CLI to take the No
+  }
   // /send said a dialog is up (409 in_dialog): the sheet shows THAT, the
   // words kept in the field for after.
   function askInDialog(title) {
@@ -14723,6 +14775,12 @@
   function askLater(close) {
     var e = ask.entry;
     if (!e) { askClose(); return; }
+    if (ask.why === e.key) {   // Skip: No was answered, with no reason
+      ask.why = "";
+      flashStatus(nameOf(e.title) + ": answered No");
+      if (close) askClose(); else askAdvance();
+      return;
+    }
     ask.later[e.key] = true;
     if (e.kind === "question" && !ask.gone && !ask.answered[e.key]) {
       fetch("/api/instances/" + encodeURIComponent(e.title) + "/asking/dismiss", {
@@ -16531,7 +16589,9 @@
       body.appendChild(m);
     }
     main.appendChild(body);
-    var yn = r.needs === "asking" && !compact ? flockYesNo(flockDialogFor(inst)) : null;
+    // A permission prompt has its two buttons on every card, the first and
+    // the ones after it (smaller there, the command still shown).
+    var yn = r.needs === "asking" ? flockYesNo(flockDialogFor(inst)) : null;
     if (yn) {
       // A permission answers itself on Home: what it would run, then Yes in
       // one tap; No… opens the sheet (a reason, "don't ask again").
@@ -16542,21 +16602,36 @@
         body.insertBefore(cmd, body.querySelector(".fl-meta"));
       }
       card.classList.add("fl-has-yn");
+      card.classList.remove("fl-act-top");
       var row = document.createElement("div");
-      row.className = "fl-yn";
+      row.className = "fl-yn" + (compact ? " fl-yn-sm" : "");
       var yes = document.createElement("button");
       yes.type = "button";
-      yes.className = "fl-go fl-yes";
+      yes.className = "fl-go fl-yes" + (compact ? " fl-go-sm" : "");
       // The card's own words (askPairWords), No at the left and Yes at the
       // right, the only filled one: the same card as the desktop's.
       var pw = askPairWords(yn.d);
-      yes.textContent = pw.yes;
+      // Each says what it does, as every other card's two buttons do.
+      var twoLines = function (el, label, does) {
+        var lab = document.createElement("span");
+        lab.className = "fl-go-label";
+        lab.textContent = label;
+        el.appendChild(lab);
+        el.title = does;
+        if (compact) return;
+        var sub = document.createElement("span");
+        sub.className = "fl-go-does";
+        sub.textContent = does;
+        el.appendChild(sub);
+        el.title = does;
+      };
+      twoLines(yes, pw.yes, yn.d.command ? "Runs this one command" : "Lets it go ahead this once");
       yes.setAttribute("aria-label", pw.yes + ": " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
       yes.addEventListener("click", function () { flockAnswerYes(inst.title, yn, yes); });
       var no = document.createElement("button");
       no.type = "button";
-      no.className = "fl-go fl-no";
-      no.textContent = "\u270e " + pw.no;
+      no.className = "fl-go fl-no" + (compact ? " fl-go-sm" : "");
+      twoLines(no, "\u270e " + pw.no, "Say why, or pick another answer");
       no.setAttribute("aria-label", pw.no.replace("\u2026", "") + ", or other answers for " + rowName(inst));
       no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
       row.appendChild(no);
@@ -16689,6 +16764,10 @@
   function flockDialogFor(inst) {
     var a = inst && inst.asking;
     if (!a || a.kind !== "dialog") return null;
+    // The row already carries the prompt it is asking (the same read the
+    // desktop's cards use): the two buttons are there with the card, with
+    // no request of their own.
+    if (a.dialog && a.dialog.parsed && a.dialog.id && String(a.dialog.id) === String(a.dialog_id || "")) return a.dialog;
     var key = [a.ts || 0, a.dialog_id || "", a.text || ""].join("|");
     var c = flockDialogs[inst.title];
     if (c && c.key === key) return c.d;

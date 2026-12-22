@@ -16,7 +16,8 @@ vi.stubGlobal("localStorage", {
 });
 
 const { decisionCards, deckOrder } = await import("../lib/decisions");
-const { heldKey, holdTop, newAhead, newAheadWords, tooSoon, decides, TOP_SETTLE_MS } = await import("../lib/deckHold");
+const { heldKey, holdTop, newAhead, newAheadWords, tooSoon, decides, TOP_SETTLE_MS, seenNow, yields, OPEN_SETTLE_MS } = await import("../lib/deckHold");
+const VIEW_SRC = code("components/decisions/DecisionsView.tsx");
 const { sameDialogShape } = await import("../lib/flockActions");
 
 const NOW = 1_797_000_000;
@@ -144,5 +145,54 @@ describe("two identical prompts in a row are told apart", () => {
     expect(sameDialogShape(dialog("d1", "npm test", 41), dialog("d1", "npm test", 42))).toBe(false);
     // An older server on one side: the shape decides, as before.
     expect(sameDialogShape(dialog("d1", "npm test"), dialog("d1", "npm test", 42))).toBe(true);
+  });
+});
+
+describe("a card whose key changed is not a new arrival", () => {
+  const card = (key: string, title: string, kind = "permission") => ({ key, title, kind });
+
+  it("remembers each card by its key and by its session and kind", () => {
+    const seen = seenNow([card("ask:a@1", "a"), card("run:1", "", "team_run")]);
+    expect(seen.has("ask:a@1")).toBe(true);
+    expect(seen.has("run:1")).toBe(true);
+    expect(seen.size).toBe(3); // a session-less card has only its key
+  });
+
+  it("does not announce the same prompt under its read key", () => {
+    const seen = seenNow([card("ask:a@1", "a"), card("ask:b@1", "b")]);
+    // a's prompt was read: its key changed, and it still sorts before b.
+    const natural = [card("ask:a#7", "a"), card("ask:b@1", "b")];
+    expect(newAhead(natural, "ask:b@1", seen)).toEqual([]);
+  });
+
+  it("still announces another session's card, and another kind from the same session", () => {
+    const seen = seenNow([card("ask:b@1", "b")]);
+    const natural = [card("ask:c@1", "c"), card("limit:b", "b", "usage_limit"), card("ask:b@1", "b")];
+    expect(newAhead(natural, "ask:b@1", seen).map((c) => c.key)).toEqual(["ask:c@1", "limit:b"]);
+  });
+});
+
+describe("the top card gives way only while nobody can have read it", () => {
+  it("never, when the person chose it", () => {
+    expect(yields(0, 1000, 1001)).toBe(false);
+  });
+
+  it("just after the deck put it there", () => {
+    expect(yields(5000, 0, 5000 + TOP_SETTLE_MS - 1)).toBe(true);
+    expect(yields(5000, 0, 5000 + TOP_SETTLE_MS)).toBe(false);
+  });
+
+  it("while the view is still opening, whichever piece of data came first", () => {
+    expect(OPEN_SETTLE_MS).toBe(1500);
+    expect(yields(1000, 1000, 1000 + OPEN_SETTLE_MS - 1)).toBe(true);
+    expect(yields(1000, 1000, 1000 + OPEN_SETTLE_MS)).toBe(false);
+  });
+
+  it("is what the view asks before it holds, and a press in that time is ignored", () => {
+    expect(VIEW_SRC).toContain("natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current)");
+    expect(VIEW_SRC).toContain("heldAuto.current = 0;");
+    expect(VIEW_SRC).toContain("heldAuto.current = Date.now();");
+    // Giving way changes the top card, which starts the ignore window again.
+    expect(VIEW_SRC).toContain("if (topChange.current.key !== topKey) topChange.current = { key: topKey, at: topKey ? Date.now() : 0 };");
   });
 });

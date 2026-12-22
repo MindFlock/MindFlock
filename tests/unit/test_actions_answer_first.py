@@ -196,6 +196,56 @@ def test_sleep_reaps_inline_under_the_test_switch(sleeping, monkeypatch):
     assert order == ["republish", "reap"]
 
 
+def test_sleep_and_wake_tell_open_pages(sleeping, monkeypatch):
+    """A sleeping agent still reads as idle, so no activity event fires:
+    ``session.sleep_changed`` is what makes an open page re-read the row."""
+    from backend.web.core import events
+
+    got = []
+    off = events.BUS.subscribe(got.append)
+    try:
+        monkeypatch.setattr(sleep, "_reap", lambda tree, wait=0: 0)
+        srv = _SleepSrv()
+        assert sleep.put_to_sleep(srv, object(), "a", sleep.REASON_MANUAL) is None
+        monkeypatch.setattr(sleep, "_server", lambda: SimpleNamespace(_QUEUE_STATE={}))
+        sleep.woke("a")
+        sleep.woke("a")  # not asleep any more: says nothing
+    finally:
+        off()
+    mine = [(e["session"], e["old"], e["new"], e["data"]) for e in got if e["event"] == "session.sleep_changed"]
+    assert mine == [
+        ("a", "awake", "asleep", {"sleeping": True, "reason": "manual"}),
+        ("a", "asleep", "awake", {"sleeping": False, "reason": "manual"}),
+    ]
+    # The row was republished before the page was told to read it.
+    assert srv.republished == ["a"]
+
+
+def test_a_woken_session_stops_reading_asleep_on_the_next_listing(sleeping):
+    """The listing serves the tick's snapshot: a wake clears the row's
+    ``sleeping`` there at once, not a tick later."""
+    sleep.mark("a", sleep.REASON_IDLE, 100)
+    rows = [
+        {"title": "a", "sleeping": {"since": 1.0, "reason": "idle"}},
+        {"title": "b", "sleeping": {"since": 1.0, "reason": "idle"}},  # woke
+        {"title": "c", "sleeping": None},
+        {"title": "d", "sleeping": {"since": 1.0}, "device": "other-mac"},  # theirs
+    ]
+    sleep.overlay(rows)
+    assert rows[0]["sleeping"] and rows[1]["sleeping"] is None
+    assert rows[2]["sleeping"] is None and rows[3]["sleeping"]
+    src = (ROOT / "backend" / "web" / "server.py").read_text()
+    assert "_sleep.overlay(cached)" in src
+
+
+def test_the_page_reads_the_rows_again_on_sleep_pause_and_resume():
+    src = (ROOT / "frontend" / "src" / "state" / "queries.ts").read_text()
+    line = next(l for l in src.splitlines() if '"session.sleep_changed"' in l)
+    for name in ("session.sleep_changed", "session.paused", "session.resumed"):
+        assert '"%s"' % name in line
+    assert "ev.subscribe(name, refreshInstancesSoon)" in src
+
+
 def test_a_kill_that_did_not_take_still_refuses(sleeping, monkeypatch):
     srv = _SleepSrv()
     srv._kill_agent_session = lambda title: None
@@ -386,3 +436,140 @@ def test_a_raising_tmux_call_frees_the_reservation(renaming, monkeypatch):
     with pytest.raises(RuntimeError):
         rename.rename_session(renaming, "a", "c")
     assert rename._RENAMING == {}
+
+
+# --------------------------------------------------------------------------- #
+# The row follows the action: start, pause, resume, send                       #
+# --------------------------------------------------------------------------- #
+def test_pause_publishes_the_row_before_it_answers(pausable, monkeypatch):
+    """The list read by every window (and the phone) said "running" for up to
+    a tick after a pause: measured 6.4 s. The row is republished with the
+    save, off the loop."""
+    seen = []
+    monkeypatch.setattr(
+        server, "_republish_session", lambda t: seen.append((t, threading.current_thread()))
+    )
+    resp = asyncio.run(server.instance_pause("w"))
+    assert resp.status_code == 200
+    assert [t for t, _ in seen] == ["w"]
+    assert seen[0][1] is not threading.main_thread()
+
+
+def _source(fn) -> str:
+    import inspect
+
+    return inspect.getsource(fn)
+
+
+def test_resume_publishes_the_row_off_the_loop():
+    src = _source(server.instance_resume)
+    assert "_republish_session(title)" in src
+    assert "await asyncio.to_thread(_persist_resume)" in src
+    # Before the event that tells the pages to read the rows again.
+    assert src.index("_persist_resume)") < src.index('"session.resumed"')
+
+
+def test_a_finished_start_publishes_the_row_at_once():
+    """The page attached the terminal at the next tick (3.4 s p50) because
+    the background start said nothing when the session came up."""
+    from backend.web.core import session_create
+
+    src = Path(session_create.__file__).read_text()
+    start = src.index("async def _bg_start()")
+    body = src[start : src.index("except Exception as err", start)]
+    assert "await asyncio.to_thread(inst.Start, True)" in body
+    assert "await asyncio.to_thread(srv._republish_session, title)" in body
+    assert body.index("inst.Start, True") < body.index("srv._republish_session, title")
+    # And the save no longer runs on the event loop.
+    assert "await asyncio.to_thread(srv.ENGINE.save)" in body
+    assert "\n            srv.ENGINE.save()" not in body
+
+
+def test_republish_emits_the_status_change_a_new_session_is_waited_on_for(monkeypatch):
+    """What `_bg_start` now calls: the row is published BEFORE the event."""
+    order = []
+    inst = SimpleNamespace(Title="n")
+    monkeypatch.setattr(server.ENGINE, "instances", {"n": inst})
+    monkeypatch.setattr(server._prompt_queue, "snapshot", lambda: {})
+    monkeypatch.setattr(
+        server,
+        "_session_snapshot",
+        lambda i, q: {"title": "n", "status": "running", "activity": "idle", "stage": "agent"},
+    )
+    monkeypatch.setattr(
+        server._events, "patch_session_snapshot", lambda t, d: order.append(("publish", t, d["status"]))
+    )
+    monkeypatch.setattr(
+        server, "_emit_state_changes", lambda t, s, a, st: order.append(("emit", t, s))
+    )
+    assert server._republish_session("n")["status"] == "running"
+    assert order == [("publish", "n", "running"), ("emit", "n", "running")]
+
+
+def test_a_send_is_followed_until_the_row_says_working(monkeypatch):
+    rows = iter([{"activity": "idle"}, {"activity": "working"}, {"activity": "working"}])
+    read, slept = [], []
+    monkeypatch.setattr(server, "_republish_dialog", lambda t: (read.append(t), next(rows))[1])
+    assert server._follow_send("w", sleep=slept.append) == 2
+    assert read == ["w", "w"]
+    # The delays are from the send, not from each other.
+    assert [round(s, 3) for s in slept] == [0.2, 0.4]
+
+
+def test_a_send_follow_gives_up_after_its_reads_and_never_raises(monkeypatch):
+    monkeypatch.setattr(server, "_republish_dialog", lambda t: {"activity": "idle"})
+    assert server._follow_send("w", sleep=lambda s: None) == len(server._SEND_FOLLOW_DELAYS)
+    monkeypatch.setattr(server, "_republish_dialog", lambda t: None)  # the session left
+    assert server._follow_send("w", sleep=lambda s: None) == 1
+
+    def _boom(t):
+        raise RuntimeError("tmux went away")
+
+    monkeypatch.setattr(server, "_republish_dialog", _boom)
+    assert server._follow_send("w", sleep=lambda s: None) == 1
+
+
+def test_the_send_follow_is_off_under_pytest_and_starts_a_thread_otherwise(monkeypatch):
+    started = []
+    monkeypatch.setattr(
+        server.threading, "Thread", lambda **k: SimpleNamespace(start=lambda: started.append(k))
+    )
+    server._follow_send_soon("w")
+    assert started == []
+    monkeypatch.setattr(server, "_SEND_FOLLOW_ENABLED", True)
+    server._follow_send_soon("w")
+    assert [(k["target"], k["args"], k["daemon"]) for k in started] == [
+        (server._follow_send, ("w",), True)
+    ]
+
+
+def test_only_a_submitted_prompt_is_followed():
+    src = _source(server.instance_send)
+    at = src.index("_follow_send_soon(title)")
+    # Inside the branch a prompt that went in takes (not a paste, not a queue).
+    assert src.rindex("if enter or (submit and not dictating):", 0, at) > src.rindex('if told == "queued":', 0, at)
+
+
+def test_a_tick_begun_before_the_republish_does_not_put_the_old_row_back(monkeypatch):
+    inst = SimpleNamespace(Title="n")
+    monkeypatch.setattr(server.ENGINE, "instances", {"n": inst})
+    monkeypatch.setattr(server._prompt_queue, "snapshot", lambda: {})
+    monkeypatch.setattr(
+        server,
+        "_session_snapshot",
+        lambda i, q: {"title": "n", "status": "running", "activity": "idle", "stage": "agent"},
+    )
+    monkeypatch.setattr(server, "_emit_state_changes", lambda *a: None)
+    monkeypatch.setattr(server, "_REPLY_REPUBLISHED_AT", {})
+    published = []
+    monkeypatch.setattr(server._events, "patch_session_snapshot", lambda t, d: published.append(d))
+    monkeypatch.setattr(server._events, "sessions_snapshot", lambda: list(published))
+    began = time.monotonic()
+    time.sleep(0.01)
+    server._republish_session("n")
+    assert server._reply_superseded("n", began)
+    stale = [{"title": "n", "status": "paused"}, {"title": "o", "status": "running"}]
+    kept = server._keep_reply_rows(stale, began)
+    assert [r["status"] for r in kept] == ["running", "running"]
+    # A tick that begins after it publishes its own reading.
+    assert not server._reply_superseded("n", time.monotonic() + 0.01)

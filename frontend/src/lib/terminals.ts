@@ -33,7 +33,9 @@ export interface TermHandle {
   container: HTMLDivElement;
   connect(): void;
   doFit(): void;
-  dispose(): void;
+  /** `keep`: its screen is kept as the session's last screen (a terminal
+   * let go only to make room; see keepScreen). */
+  dispose(keep?: boolean): void;
   /** Send raw data straight to the PTY (voice dictation etc.); false when
    * the socket isn't open. */
   send(data: string): boolean;
@@ -547,6 +549,65 @@ export function lastTypedAt(title: string): number {
   return typedAt.get(title) || 0;
 }
 
+// ---------------------------------------------------------------------------
+// The last screen: a terminal attached afresh is not blank while it attaches
+// ---------------------------------------------------------------------------
+//
+// A session further back than the parked ones (PARKED_MAX) gets a new xterm
+// and a new socket when it is shown again, and the server's attach takes a
+// moment (about 170 ms measured): the pane was a spinner on an empty
+// background on every such switch. When a terminal that has drawn something
+// is disposed, a still copy of its screen is kept (the DOM clone freezeTerm
+// uses: it looks the same); the next terminal made for that session shows
+// the copy until its own first bytes are painted. A copy is a few rows of
+// DOM, and only the most recent KEEPSAKE_MAX are kept.
+
+/** How many disposed terminals' last screens are kept. */
+export const KEEPSAKE_MAX = 6;
+/** The longest a last screen stands in for a terminal that has not drawn:
+ * past it the pane's own "Loading session…" cover says what is happening. */
+export const KEEPSAKE_MS = 3000;
+
+const keepsakes = new Map<string, HTMLElement>();
+const keepsakeKey = (title: string, wsPath: string) => title + "\u0000" + wsPath;
+
+/** `order` (oldest first) after `key` is kept: it is the newest, and the
+ * oldest beyond `max` are dropped. Pure, for the node tests. */
+export function keepsakePlan(order: readonly string[], key: string, max: number = KEEPSAKE_MAX): { order: string[]; drop: string[] } {
+  const next = order.filter((k) => k !== key).concat(key);
+  const over = Math.max(0, next.length - Math.max(0, max));
+  return { order: next.slice(over), drop: next.slice(0, over) };
+}
+
+function keepScreen(title: string, wsPath: string, el: HTMLElement | undefined) {
+  if (!el) return;
+  let snap: HTMLElement;
+  try {
+    snap = el.cloneNode(true) as HTMLElement;
+  } catch {
+    return;
+  }
+  snap.querySelectorAll("textarea").forEach((t) => t.remove());
+  snap.setAttribute("aria-hidden", "true");
+  snap.classList.add("term-keepsake");
+  const key = keepsakeKey(title, wsPath);
+  const { drop } = keepsakePlan([...keepsakes.keys()], key);
+  keepsakes.delete(key);
+  keepsakes.set(key, snap);
+  for (const k of drop) keepsakes.delete(k);
+}
+
+/** Forget a session's last screens: it was closed, and a new session under
+ * the same name must not open on the old one's screen. */
+export function forgetScreens(title: string) {
+  for (const k of [...keepsakes.keys()]) if (k.startsWith(title + "\u0000")) keepsakes.delete(k);
+}
+
+/** The titles|kinds with a last screen kept, oldest first (tests). */
+export function keptScreens(): readonly string[] {
+  return [...keepsakes.keys()];
+}
+
 function makeTerm(
   title: string,
   wsPath: string,
@@ -568,6 +629,28 @@ function makeTerm(
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(container);
+  // This session's last screen, until this terminal has drawn its own.
+  // It sits in a box of no height at the top of the container, so it lies
+  // over the terminal without moving it (FitAddon measures the container).
+  const keptScreen = keepsakes.get(keepsakeKey(title, wsPath)) || null;
+  let keepsake: HTMLElement | null = null;
+  if (keptScreen) {
+    keepsake = document.createElement("div");
+    keepsake.className = "term-keepsake-box";
+    keepsake.appendChild(keptScreen);
+  }
+  let keepsakeTimer: ReturnType<typeof setTimeout> | undefined;
+  const dropKeepsake = () => {
+    if (keepsakeTimer) clearTimeout(keepsakeTimer);
+    keepsakeTimer = undefined;
+    keepsake?.remove();
+    keepsake = null;
+  };
+  if (keepsake) {
+    keepsakes.delete(keepsakeKey(title, wsPath));
+    container.insertBefore(keepsake, container.firstChild);
+    keepsakeTimer = setTimeout(dropKeepsake, KEEPSAKE_MS);
+  }
   attachCopyOnSelect(container, term, {
     session: title,
     agent: wsPath === "/terminal",
@@ -798,6 +881,16 @@ function makeTerm(
           markAttached();
           term.write(new Uint8Array(ev.data));
         }
+        // Its own screen is here: once xterm has parsed it and a frame has
+        // painted it, the last screen goes (one change, no blank between).
+        if (keepsake && attached) {
+          const mine = keepsake;
+          term.write("", () =>
+            requestAnimationFrame(() => {
+              if (keepsake === mine) dropKeepsake();
+            })
+          );
+        }
       };
       sock.onclose = (ev) => {
         setTermStall(container, ""); // the next socket says so again if it holds
@@ -808,6 +901,7 @@ function makeTerm(
         if (closeAction(code) !== "waiting") handle._setState("disconnected");
         if (closed) return;
         if (closeAction(code) === "waiting") {
+          dropKeepsake();
           waitingFor = memoryHere ? "memory" : "turn";
           handle._setState("waiting");
           reconnectTimer = setTimeout(() => {
@@ -824,6 +918,7 @@ function makeTerm(
         // agent Pause had just stopped (or a crash had just taken down).
         const action = closeAction(ev?.code);
         if (action !== "retry") {
+          dropKeepsake(); // the pane's own placeholder says what happened
           closed = true;
           handle._setState(action);
           if (!booted) {
@@ -867,10 +962,15 @@ function makeTerm(
       }
       handle.connect();
     },
-    dispose() {
+    dispose(keep = false) {
       disposed = true;
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      // What it showed is kept for the next terminal made for this session.
+      // One that never drew (or still shows an older keepsake) keeps nothing.
+      const hadKeepsake = !!keepsake;
+      dropKeepsake();
+      if (keep && booted && !hadKeepsake && state === "connected") keepScreen(title, wsPath, term.element);
       try {
         ws?.close();
       } catch {
@@ -1045,17 +1145,20 @@ export function releaseTerm(title: string, kind: TermKind) {
 }
 
 /** Dispose a session's terminals (pane closed / session killed). */
-export function releaseTerms(title: string) {
+export function releaseTerms(title: string, keepScreens = false) {
   unpark(title);
   const h = handoffs.get(title);
   if (h) {
     clearTimeout(h);
     handoffs.delete(title);
   }
+  // Closed, hidden, gone: nothing of it is shown again (a new session under
+  // the same name must not open on the old one's screen).
+  if (!keepScreens) forgetScreens(title);
   const entry = registry.get(title);
   if (!entry) return;
-  entry.agent?.dispose();
-  entry.shell?.dispose();
+  entry.agent?.dispose(keepScreens);
+  entry.shell?.dispose(keepScreens);
   registry.delete(title);
   notifyTermStates();
 }
@@ -1210,7 +1313,8 @@ export function parkTerms(title: string) {
   if (!registry.has(title)) return;
   const { order, evict } = parkPlan(parked, title);
   parked.splice(0, parked.length, ...order);
-  for (const t of evict) releaseTerms(t);
+  // Let go only to make room: its screen is kept for when it is shown again.
+  for (const t of evict) releaseTerms(t, true);
 }
 
 /** The parked sessions, oldest first (a gone or popped-out one is released

@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FinishedChild, Instance, ThreadResponse } from "../../api/types";
 import { instApi } from "../../api/client";
-import { useConfig, useInstances } from "../../state/queries";
+import { holdWorking, releaseWorking, useConfig, useInstances } from "../../state/queries";
 import { displayName, useUi } from "../../state/store";
 import { effectiveActivity, stageMeta } from "../../lib/stage";
 import { errMsg, relTime } from "../../lib/format";
@@ -285,10 +285,17 @@ export function ThreadTab({ title, active }: { title: string; active: boolean })
     // on a prompt or at the usage limit. With "Read replies aloud" on
     // Everything, `say` has the agent write the line that is read.
     const body = sayOnSend(false) ? { text, dialog_safe: true, say: true } : { text, dialog_safe: true };
+    // The rows say "Working" at the click (state/queries holdWorking); one
+    // that was refused or queued goes back to what the server says.
+    plannedNow.forEach((t) => holdWorking(t));
     const results = await Promise.allSettled([
       ...plannedNow.map((t) => instApi<{ queued?: boolean }>(t, "/send", { json: body })),
       ...plannedLater.map((t) => instApi(t, "/queue", { json: { text } })),
     ]);
+    plannedNow.forEach((t, i) => {
+      const r = results[i];
+      if (r.status === "rejected" || (r.value as { queued?: boolean } | null)?.queued) releaseWorking(t);
+    });
     if (!live.current) return;
     setSending(false);
     // The Send button was disabled while sending, which dropped the focus

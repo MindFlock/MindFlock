@@ -179,11 +179,27 @@ def _up_detached(a) -> int:
 # --------------------------------------------------------------------------- #
 # down / status
 # --------------------------------------------------------------------------- #
-def _is_supervisor(pid: int) -> bool:
+def _cmdline(pid: int) -> list:
+    """``pid``'s argv as bytes, or [] when it cannot be read. ``/proc`` where
+    there is one (Linux); elsewhere (macOS has none) ``ps``, whose one line
+    is split on spaces — enough to find the two words looked for."""
     try:
-        cmd = Path("/proc/%d/cmdline" % pid).read_bytes().split(b"\0")
+        return Path("/proc/%d/cmdline" % pid).read_bytes().split(b"\0")
     except OSError:
-        return False
+        pass
+    try:
+        out = subprocess.run(
+            ["ps", "-o", "command=", "-p", str(pid)],
+            capture_output=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return out.stdout.split() if out.returncode == 0 else []
+
+
+def _is_supervisor(pid: int) -> bool:
+    cmd = _cmdline(pid)
     return any(part.endswith(b"preview.py") for part in cmd) and b"up" in cmd
 
 

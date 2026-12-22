@@ -309,6 +309,28 @@ def info(title: str) -> Optional[dict]:
         return None
 
 
+def overlay(rows: List[dict]) -> None:
+    """Clear ``sleeping`` on each of this device's rows whose agent has
+    woken, in place: the listing serves the tick's snapshot, and a wake
+    (a terminal opened, a prompt sent, the Wake chip) must show on the next
+    read, not up to a tick later. Falling asleep needs no overlay
+    (:func:`put_to_sleep` republishes the row itself). One dict read; never
+    raises."""
+    try:
+        with _LOCK:
+            asleep = set(_load())
+    except Exception:  # noqa: BLE001
+        return
+    for r in rows:
+        if (
+            isinstance(r, dict)
+            and r.get("sleeping")
+            and not r.get("device")
+            and str(r.get("title") or "") not in asleep
+        ):
+            r["sleeping"] = None
+
+
 def is_sleeping(title: str) -> bool:
     """Whether ``title``'s agent is asleep (not dead). A dict read (plus a
     stat: another server's sleep is seen at once)."""
@@ -383,6 +405,7 @@ def woke(title: str) -> None:
             why,
             _span(now - float(rec.get("since") or now)),
         )
+        _announce(title, False, str(rec.get("reason") or ""))
         try:
             q = _server()._QUEUE_STATE.setdefault(
                 title,
@@ -394,6 +417,23 @@ def woke(title: str) -> None:
         except Exception:  # noqa: BLE001
             pass
     except Exception:  # noqa: BLE001 — a wake must never fail over bookkeeping
+        pass
+
+
+def _announce(title: str, sleeping: bool, reason: str) -> None:
+    """``session.sleep_changed``: open pages re-read the row now instead of
+    at their next poll (its activity did not change). Never raises."""
+    try:
+        from backend.web.core import events as _events
+
+        _events.BUS.emit(
+            "session.sleep_changed",
+            session=title,
+            old="awake" if sleeping else "asleep",
+            new="asleep" if sleeping else "awake",
+            data={"sleeping": bool(sleeping), "reason": reason},
+        )
+    except Exception:  # noqa: BLE001 — an event never costs a sleep or a wake
         pass
 
 
@@ -960,6 +1000,7 @@ def put_to_sleep(
         srv._republish_session(title)
     except Exception:  # noqa: BLE001
         pass
+    _announce(title, True, reason)
 
     def _finish() -> None:
         try:

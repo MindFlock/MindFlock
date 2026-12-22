@@ -4,7 +4,7 @@
 with the scratch paths baked in. Each session finds its ROLE in
 ``<scratch>/roles.json`` by its tmux session name (``mindflock_<title>``)::
 
-    {"<title>": {"screen": "working" | "idle" | "ask" | "crash",
+    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "crash",
                  "lines": ["what the agent said", ...],   # "▎ …": a quote
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
@@ -207,6 +207,21 @@ def screen(mode, title, role, extra, t0, tokens, typed=""):
                   "   3. No, and tell Claude what to do differently (esc)",
                   "", " Esc to cancel · Tab to amend"]
         paint(top, bottom)
+    elif mode == "choose":
+        # A question with choices, as Claude Code draws AskUserQuestion.
+        ch = role.get("choose") or {{}}
+        rule = "─" * width()
+        opts = ch.get("options") or [["React", "what the app uses"], ["Svelte", "smaller"], ["Plain HTML", "no build"]]
+        bottom = [rule, " ☐ " + (ch.get("header") or "Framework"), "",
+                  ch.get("question") or "Which framework should the new page use?", ""]
+        for i, opt in enumerate(opts):
+            bottom.append(("❯ " if i == 0 else "  ") + "%d. %s" % (i + 1, opt[0]))
+            if len(opt) > 1 and opt[1]:
+                bottom.append("     " + opt[1])
+        bottom += ["  %d. Type something." % (len(opts) + 1), rule,
+                   "  %d. Chat about this" % (len(opts) + 2), "",
+                   "Enter to select · ↑/↓ to navigate · Esc to cancel"]
+        paint(top, bottom)
     else:
         paint(top, prompt_box("? for shortcuts", typed))
 
@@ -266,13 +281,13 @@ def main():
                 last_roles = now
                 title, role = load_role()
                 want = role.get("screen") or "idle"
-                if want != mode and want in ("working", "idle", "ask"):
+                if want != mode and want in ("working", "idle", "ask", "choose"):
                     mode, t0 = want, now
             if busy_until and now > busy_until:
                 busy_until = 0.0
                 mode = "idle"
                 extra.append("(preview stub) Done — nothing was really changed.")
-            marker = {{"working": "working", "ask": "clarify"}}.get(mode, "idle")
+            marker = {{"working": "working", "ask": "clarify", "choose": "clarify"}}.get(mode, "idle")
             if marker != shown or (mode == "working" and now - last_marker > 15):
                 write_marker(marker)
                 shown, last_marker = marker, now
@@ -301,6 +316,9 @@ def main():
                     continue
             if mode == "ask":
                 extra.append("Ran " + ((role.get("ask") or {{}}).get("command") or "the command"))
+                mode, t0, busy_until = "working", time.time(), time.time() + 5
+            elif mode == "choose":
+                extra.append("Answered: " + "".join(c for c in keys if c.isprintable())[:40])
                 mode, t0, busy_until = "working", time.time(), time.time() + 5
             elif mode == "idle":
                 for ch in keys:

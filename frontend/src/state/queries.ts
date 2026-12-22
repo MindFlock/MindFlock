@@ -104,7 +104,7 @@ export function useInstances() {
       // of it must not bring it back (`withoutEnding`).
       // …and a session just paused or resumed keeps the status the click
       // gave it until the server's rows agree (`withHeldStatus`).
-      const list = withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now());
+      const list = withHeldWorking(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), Date.now());
       // A session being made is listed only once its snapshot catches up: its
       // optimistic row waits in the cache until then (`mergePending`).
       return mergePending(list, queryClient.getQueryData<Instance[]>(["instances"]), Date.now());
@@ -878,7 +878,11 @@ export function bridgeSessionSetEvents() {
   ev.subscribe("session.teardown_failed", (env) => onSessionTeardownFailed(env, replay(env)));
   // session.quiet_changed: a quiet session was opened as an ordinary one
   // (lib/quietSession) — in another window too.
-  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed"]) ev.subscribe(name, refreshInstancesSoon);
+  // …and sleep_changed / paused / resumed: the row's activity does not
+  // change with them, so nothing else tells this window (another window, an
+  // agent or the server itself did it) before its next poll.
+  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed", "session.sleep_changed", "session.paused", "session.resumed"])
+    ev.subscribe(name, refreshInstancesSoon);
   // Needs you, pushed (lib/askPush): an answer anywhere drops the row's ask
   // at once, and a new ask arrives with its prompt. Replays only refetch.
   ev.subscribe("session.answered", (env) => {
@@ -990,6 +994,60 @@ export function holdStatus(title: string, status: string, settle: string[] = [st
  * what the server has). */
 export function releaseStatus(title: string) {
   heldStatus.delete(title);
+}
+
+/* --------------------------------------------------------------------------
+ * Send: the row says "Working" at the click.
+ *
+ * A prompt sent to an idle agent starts a turn; the server's row says so a
+ * moment later (it follows the send) and the event for it waits out a
+ * settle. The row is patched at the click and held over reads that still
+ * show the reading the click saw, until a read differs (working, asking, or
+ * a turn that already ended: `activity_since` moved), the send fails
+ * (`releaseWorking`), or the short hold lapses.
+ * ------------------------------------------------------------------------ */
+
+/** How long a sent row is held "working" with no read to agree. */
+export const SEND_HOLD_MS = 4_000;
+
+/** title → the `activity_since` its click saw, and until when. */
+const heldWorking = new Map<string, { since: number; until: number }>();
+
+/** `rows` with each held "working" over its still-idle row. */
+export function withHeldWorking(rows: Instance[], now: number, held: Map<string, { since: number; until: number }> = heldWorking): Instance[] {
+  for (const [t, h] of held) if (now > h.until) held.delete(t);
+  if (!held.size) return rows;
+  let changed = false;
+  const out = rows.map((r) => {
+    const h = held.get(r.title);
+    if (!h) return r;
+    if (r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
+      held.delete(r.title);
+      return r;
+    }
+    changed = true;
+    return { ...r, activity: "working" };
+  });
+  return changed ? out : rows;
+}
+
+/** The click on Send: an idle, running row says "working" now. Rows in any
+ * other state are left alone (a busy agent's prompt is queued, a paused one
+ * refuses). The list is read again shortly, when the server has followed
+ * the send. */
+export function holdWorking(title: string, now = Date.now()) {
+  const row = queryClient.getQueryData<Instance[]>(["instances"])?.find((r) => r.title === title);
+  if (!row || row.activity !== "idle" || row.status !== "running") return;
+  heldWorking.set(title, { since: Number(row.activity_since) || 0, until: now + SEND_HOLD_MS });
+  patchInstance(title, { activity: "working" });
+  setTimeout(refreshInstancesSoon, 700);
+  setTimeout(refreshInstancesSoon, 1_800);
+}
+
+/** The send failed, or was queued: stop holding and show the server's row. */
+export function releaseWorking(title: string) {
+  if (!heldWorking.delete(title)) return;
+  refreshInstancesSoon();
 }
 
 /** Merge new fields into ONE cached session row, with no round trip.

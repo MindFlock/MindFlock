@@ -4690,13 +4690,16 @@ usage_restored|turn_ended|question|message|presence_changed|driver_changed|
 pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
 test_plan_settled|test_plan_gave_up|setup_approval|
-red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|quiet_changed|moved|
+red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|quiet_changed|sleep_changed|moved|
 move_failed|teardown_failed`, `guest.focus_changed` (plus addon-originated `addon.*`).
 `session.teardown_failed` (`data: {id, title, step, error, folder, wipe}`): a
 closed or deleted session could not be fully cleaned up behind the answer —
 its tmux session is still running, or its folder could not be removed — after
 three tries. It stays listed (`GET /api/leftovers` → `teardowns`) until `POST
 /api/teardowns/{id}/retry` finishes it.
+`session.sleep_changed` (`old`/`new`: `awake`·`asleep`; `data: {sleeping,
+reason}`) is a session's agent put to sleep or woken: the row's `sleeping`
+changed and its activity did not, so pages re-read `/api/instances` on it.
 `session.quiet_changed` is a quiet session (an agent check, the row's
 `quiet`) opened as an ordinary one (`POST /api/instances/{title}/unquiet`;
 `data: {quiet: false}`): pages re-read `/api/instances`, so its pane and rail

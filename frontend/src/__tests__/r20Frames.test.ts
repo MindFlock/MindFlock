@@ -119,7 +119,7 @@ describe("the agent", () => {
     const src = code("components/flights/useChainMenu.tsx");
     // The send itself lives in lib/sendPrompt (the rail's Carry on uses it too).
     expect(src).toContain("await sendPrompt(title, text)");
-    expect(code("lib/sendPrompt.ts")).toContain('await api("/api/instances/" + encodeURIComponent(title) + "/send", { method: "POST", json: { text: t, dialog_safe: true } });');
+    expect(code("lib/sendPrompt.ts")).toContain('await api<{ queued?: boolean } | null>("/api/instances/" + encodeURIComponent(title) + "/send", { method: "POST", json: { text: t, dialog_safe: true } });');
     expect(src).toContain("onSelect: () => void pauseSession(row.title)");
     expect(src).toContain("onSelect: () => void resumeSession(row.title)");
     // Electron has no window.prompt: the composer is the app's own.

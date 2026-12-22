@@ -40,7 +40,8 @@ the other ``core`` modules do, so the route tests' seams still apply.
 from __future__ import annotations
 
 import os
-from typing import Any, Iterable, List, Optional
+import time
+from typing import Any, Dict, Iterable, List, Optional
 
 from backend import log
 
@@ -70,6 +71,32 @@ class FolderInUse(RuntimeError):
 
     def to_json(self) -> dict:
         return {"error": "folder in use", "sessions": list(self.sessions)}
+
+
+#: How long a resolved path is remembered. Short: it only has to span the
+#: closes of one burst.
+REAL_TTL_S = 5.0
+_REAL: Dict[str, tuple] = {}
+_REAL_MAX = 4096
+
+
+def real_path(path: str, now: "float | None" = None) -> str:
+    """``os.path.realpath(path)``, remembered for :data:`REAL_TTL_S`.
+
+    The folder checks resolve every live session's worktree on every close;
+    ten closes at once resolved the same paths a hundred times, and that is
+    where they spent their time (each resolve is one ``lstat`` per path
+    component). A session's worktree path does not change under it, so the
+    answer is kept for a few seconds. Raises what ``realpath`` raises."""
+    at = time.monotonic() if now is None else now
+    hit = _REAL.get(path)
+    if hit is not None and at - hit[1] < REAL_TTL_S:
+        return hit[0]
+    real = os.path.realpath(path)
+    if len(_REAL) >= _REAL_MAX:
+        _REAL.clear()
+    _REAL[path] = (real, at)
+    return real
 
 
 def _worktree_of(inst: Any) -> str:
@@ -102,7 +129,7 @@ def folder_in_use(engine: Any, title: str, folder: str) -> List[str]:
         if not wp:
             continue
         try:
-            if os.path.realpath(wp) == real:
+            if wp == folder or real_path(wp) == real:
                 others.append(t)
         except OSError:
             continue

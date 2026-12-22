@@ -406,6 +406,14 @@ def _tmux_live(name: str) -> bool:
     return _as.session_probe(name) == _as.PROBE_LIVE
 
 
+def _tmux_gone(name: str) -> bool:
+    """tmux ANSWERED that there is no session ``name`` (a probe with no
+    answer is not "gone")."""
+    from backend.web.core import agent_sessions as _as
+
+    return _as.session_probe(name) == _as.PROBE_GONE
+
+
 def _folder_users(record: Teardown) -> List[str]:
     """Live sessions working in the record's folder now."""
     from backend.web.core import session_end as _session_end
@@ -562,6 +570,11 @@ def _wipe(record: Teardown, srv: Any, namesake: bool) -> None:
 
 def _step_shell(record: Teardown, srv: Any) -> None:
     if _namesake(record):
+        return
+    # Most sessions never opened a shell: when tmux ANSWERS that there is no
+    # such session there is nothing to kill, and the kill (a second tmux
+    # process, a fifth of a plain close) is skipped. No answer is not "gone".
+    if _tmux_gone(record.shell_tmux):
         return
     srv._kill_shell_session(record.title)
     if _tmux_live(record.shell_tmux):

@@ -170,7 +170,8 @@ def test_save_is_atomic_and_leaves_no_temp_file(store, monkeypatch):
     rc._save_recently_closed([{"title": "kept"}, {"title": "new"}])
     assert seen == [["kept"]]
     assert [e["title"] for e in rc._load_recently_closed()] == ["kept", "new"]
-    assert [p.name for p in store.parent.iterdir()] == [store.name]
+    # The store and its last good copy; no temp file left behind.
+    assert sorted(p.name for p in store.parent.iterdir()) == [store.name, store.name + ".bak"]
 
 
 def test_failed_save_keeps_the_old_list(store, monkeypatch):
@@ -183,7 +184,8 @@ def test_failed_save_keeps_the_old_list(store, monkeypatch):
     rc._save_recently_closed([{"title": "lost"}])
     monkeypatch.setattr(rc.os, "replace", os.replace)
     assert [e["title"] for e in rc._load_recently_closed()] == ["kept"]
-    assert [p.name for p in store.parent.iterdir()] == [store.name]
+    # The store and its last good copy; no temp file left behind.
+    assert sorted(p.name for p in store.parent.iterdir()) == [store.name, store.name + ".bak"]
 
 
 def test_remove_keeps_entries_closed_after_the_read(store):
@@ -221,3 +223,63 @@ def test_annotate_goes_through_the_lock(store):
     assert rc.annotate("a", last_reply="done") is True
     assert rc._load_recently_closed()[0]["last_reply"] == "done"
     assert rc.annotate("nope", x=1) is False
+
+
+# --- a damaged store is not an empty one --------------------------------------
+
+
+def test_an_unreadable_store_is_never_taken_for_empty_and_written_over(store):
+    rc._save_recently_closed([{"id": "a", "title": "a", "folder": ""}])
+    rc._save_recently_closed(
+        [{"id": "b", "title": "b", "folder": ""}, {"id": "a", "title": "a", "folder": ""}]
+    )
+    good = store.read_text()
+    # Two writers' bytes interleaved, as measured on the old code.
+    store.write_text(good[: len(good) // 2] + good)
+    # The last good copy stands in: the history is not "empty".
+    assert [e["title"] for e in rc._load_recently_closed()] == ["a"]
+    rc._record_closed(_fake_inst(title="c", folder=""))
+    assert [e["title"] for e in rc._load_recently_closed()] == ["c", "a"]
+    # The damaged file was kept, not written over, and did not become the backup.
+    assert (store.parent / (store.name + ".unreadable")).read_text().startswith(
+        good[: len(good) // 2]
+    )
+    rc._record_closed(_fake_inst(title="d", folder=""))
+    assert [e["title"] for e in rc._load_recently_closed()] == ["d", "c", "a"]
+
+
+def test_an_unreadable_store_with_no_backup_is_kept_aside(store):
+    store.write_text("{not json")
+    assert rc._load_recently_closed() == []
+    rc._record_closed(_fake_inst(title="a", folder=""))
+    assert [e["title"] for e in rc._load_recently_closed()] == ["a"]
+    assert (store.parent / (store.name + ".unreadable")).read_text() == "{not json"
+
+
+def test_a_store_that_holds_something_else_is_unreadable_too(store):
+    store.write_text('{"title": "not a list"}')
+    rc._record_closed(_fake_inst(title="a", folder=""))
+    assert (store.parent / (store.name + ".unreadable")).exists()
+    assert [e["title"] for e in rc._load_recently_closed()] == ["a"]
+
+
+def test_a_missing_store_is_simply_empty(store):
+    assert rc._load_recently_closed() == []
+    rc._record_closed(_fake_inst(title="a", folder=""))
+    assert not (store.parent / (store.name + ".unreadable")).exists()
+    assert not (store.parent / (store.name + ".bak")).exists()
+
+
+def test_a_close_resolves_paths_only_for_its_own_title(store, tmp_path, monkeypatch):
+    """It used to call realpath once per stored entry on every close."""
+    rc._save_recently_closed(
+        [{"id": "e%d" % i, "title": "e%d" % i, "folder": str(tmp_path / ("w%d" % i))} for i in range(200)]
+        + [{"id": "old", "title": "s", "folder": str(tmp_path / "wt")}]
+    )
+    calls = []
+    real = os.path.realpath
+    monkeypatch.setattr(rc.os.path, "realpath", lambda p, *a, **k: (calls.append(p), real(p, *a, **k))[1])
+    rc._record_closed(_fake_inst(title="s", folder=str(tmp_path / "wt")))
+    monkeypatch.undo()
+    mine = [p for p in calls if str(p).startswith(str(tmp_path))]
+    assert len(mine) <= 2, mine

@@ -56,7 +56,7 @@ import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
-import { decides, heldKey, holdTop, newAhead, newAheadWords, tooSoon, type Held } from "../../lib/deckHold";
+import { decides, heldKey, holdTop, newAhead, newAheadWords, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
@@ -284,9 +284,15 @@ function Deck({
   /** Hold `card` on top by choice (a door, a click in the queue, Back):
    * every card there now is "already there", not new. */
   const hold = (card: Pick<DecisionCard, "key" | "title" | "kind">) => {
-    seenAtHold.current = new Set(cardsRef.current.map((c) => c.key));
+    seenAtHold.current = seenNow(cardsRef.current);
+    heldAuto.current = 0; // chosen: it stays whatever arrives
     setHeld({ key: card.key, title: card.title, kind: card.kind });
   };
+  // When the deck itself put the held card on top (0: the person chose it),
+  // and when the view opened: a card nobody can have read yet still gives
+  // way to a more urgent one (lib/deckHold `yields`).
+  const heldAuto = useRef(0);
+  const openedAt = useRef(Date.now());
   // When the top card last changed, for any reason: a decision made right
   // after is ignored (nobody has read the new card yet).
   const topChange = useRef<{ key: string; at: number }>({ key: "", at: 0 });
@@ -323,7 +329,8 @@ function Deck({
     return deckOrder(cards, later, doneSet, at);
   }, [cards, later, doneSet, startKey]);
   // The hold: the card shown stays on top whatever arrives.
-  const holdKey = heldKey(natural, held);
+  const heldNow = heldKey(natural, held);
+  const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
   const deck = useMemo(() => holdTop(natural, holdKey), [natural, holdKey]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
@@ -342,7 +349,8 @@ function Deck({
     }
     // A new card is on top: it is the one held now, and everything in the
     // deck at this moment is "already there".
-    seenAtHold.current = new Set(natural.map((c) => c.key));
+    seenAtHold.current = seenNow(natural);
+    heldAuto.current = Date.now();
     setHeld({ key: top.key, title: top.title, kind: top.kind });
   }, [topKey, holdKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const ahead = useMemo(() => newAhead(natural, topKey, seenAtHold.current), [natural, topKey]);
@@ -1253,6 +1261,27 @@ function DecisionCardView(p: CardProps) {
   const [shaking, setShaking] = useState(false);
   const [fold, setFold] = useState("");
   const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The ⋯ menu closes like any menu: a press outside it, Escape, another
+  // card coming up, or the card going into another mode (the note box).
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation(); // the menu's Escape, not the deck's
+      setMenu(false);
+    };
+    document.addEventListener("pointerdown", out, true);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", out, true);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [menu]);
+  useEffect(() => setMenu(false), [card.key]);
   useEffect(() => {
     if (p.shake === shakeAt.current) return;
     shakeAt.current = p.shake;
@@ -1389,7 +1418,7 @@ function DecisionCardView(p: CardProps) {
         )}
         <span className="dc-sp" />
         {face.extras.length > 0 && (
-          <div className="dc-more-wrap">
+          <div className="dc-more-wrap" ref={menuRef}>
             <button type="button" className={btnClass("ghost") + " dc-more-btn"} aria-label="More answers" aria-haspopup="menu" aria-expanded={menu} title="More answers" onClick={() => setMenu((v) => !v)}>
               ⋯
             </button>

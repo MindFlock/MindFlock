@@ -45,13 +45,47 @@ export function holdTop<T extends { key: string }>(deck: readonly T[], key: stri
   return [deck[at], ...deck.slice(0, at), ...deck.slice(at + 1)];
 }
 
+/** What `seenAtHold` remembers of a card besides its key: its session and
+ * kind. A prompt's key changes once it has been read (an older server), and
+ * the same card under its new key is not a new arrival. */
+export function sameCard(c: { title?: string; kind?: string }): string {
+  return c.title ? "\u0000" + c.title + "\u0000" + (c.kind || "") : "";
+}
+
+/** Everything the deck holds now, for `newAhead`: each card's key and its
+ * session-and-kind. */
+export function seenNow(cards: readonly { key: string; title?: string; kind?: string }[]): Set<string> {
+  const seen = new Set<string>();
+  for (const c of cards) {
+    seen.add(c.key);
+    const same = sameCard(c);
+    if (same) seen.add(same);
+  }
+  return seen;
+}
+
 /** The cards that arrived since the hold began and would sort BEFORE the
- * held card: they wait behind it. `seen` is every key the deck had when
- * the hold began. */
-export function newAhead<T extends { key: string }>(natural: readonly T[], key: string, seen: ReadonlySet<string>): T[] {
+ * held card: they wait behind it. `seen` is what the deck had when the hold
+ * began (`seenNow`): a card whose key changed since is not new. */
+export function newAhead<T extends { key: string; title?: string; kind?: string }>(natural: readonly T[], key: string, seen: ReadonlySet<string>): T[] {
   const at = key ? natural.findIndex((c) => c.key === key) : -1;
   if (at <= 0) return [];
-  return natural.slice(0, at).filter((c) => !seen.has(c.key));
+  return natural.slice(0, at).filter((c) => !seen.has(c.key) && !(sameCard(c) && seen.has(sameCard(c))));
+}
+
+/** How long after the view opened its first card may still give way. */
+export const OPEN_SETTLE_MS = 1500;
+
+/** May the card on top still give way to a more urgent one? Only a card
+ * the deck put there by itself (`autoAt` > 0: when; 0 = the person chose
+ * it), and only while nobody can have read it: within TOP_SETTLE_MS of it
+ * coming up, or within OPEN_SETTLE_MS of the view opening (the page's data
+ * arrives in pieces, and the first piece is not always the most urgent). A
+ * decision made in that time is ignored anyway (`tooSoon`), and giving way
+ * starts that time again, so no press lands on a card that just came up. */
+export function yields(autoAt: number, openedAt: number, now: number = Date.now()): boolean {
+  if (autoAt <= 0) return false;
+  return now - autoAt < TOP_SETTLE_MS || now - openedAt < OPEN_SETTLE_MS;
 }
 
 /** "1 new, more urgent" — the line that announces them without moving

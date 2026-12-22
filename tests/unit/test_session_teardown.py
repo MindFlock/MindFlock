@@ -379,3 +379,22 @@ def test_a_bad_journal_is_not_fatal(w):
         json.dump([{"id": "x"}, "junk", {"id": "y", "title": "t", "agent_tmux": ""}], f)
     assert td.replay(eng, wait=True) == 0
     assert _journal() == []
+
+
+def test_no_kill_for_a_shell_session_that_is_not_there(w, tmp_path):
+    """Most sessions never opened a shell: the second tmux kill is skipped
+    when tmux says there is no such session."""
+    eng, calls = w
+    add(eng, calls, "a", tmp_path)
+    calls.live.discard(server._shell_tmux_name("a"))
+    session_end.end_session(eng, "a", wipe=False)
+    assert ("kill_agent", "a") in calls and ("kill_shell", "a") not in calls
+    assert _failures(calls) == [] and td.failed() == []
+
+
+def test_a_shell_probe_with_no_answer_still_kills(w, tmp_path, monkeypatch):
+    eng, calls = w
+    add(eng, calls, "a", tmp_path)
+    monkeypatch.setattr(td, "_tmux_gone", lambda name: False)
+    session_end.end_session(eng, "a", wipe=False)
+    assert ("kill_shell", "a") in calls and calls.live == set()

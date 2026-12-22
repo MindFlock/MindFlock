@@ -893,7 +893,11 @@ async def _create(
                 # Its agent never ran: nothing revives it, and a person's early
                 # Start begins a fresh conversation (see mark_never_ran).
                 srv._worker_order_driver.mark_never_ran(title, inst)
-            srv.ENGINE.save()
+            # It is up: publish its row and say so now (``session.status_changed``
+            # loading -> running), so the page attaches the terminal when the
+            # start finishes and not at the next tick, up to four seconds on.
+            await asyncio.to_thread(srv._republish_session, title)
+            await asyncio.to_thread(srv.ENGINE.save)
             await asyncio.to_thread(_remember_folder)
         except Exception as err:  # noqa: BLE001
             if srv.log.ErrorLog is not None:

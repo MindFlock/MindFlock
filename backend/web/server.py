@@ -2690,6 +2690,7 @@ def list_instances(request: Request) -> JSONResponse:
             _fresh_lineage(cached)
             _ownership.overlay(cached)
             _quiet_sessions.overlay(cached)
+            _sleep.overlay(cached)
             _aliases.overlay(cached)
             _rename.overlay(cached)
             _flock_overlay(cached)
@@ -2703,6 +2704,7 @@ def list_instances(request: Request) -> JSONResponse:
     _lanes.fill_duplicates(snap)
     _ownership.overlay(snap)
     _quiet_sessions.overlay(snap)
+    _sleep.overlay(snap)
     _aliases.overlay(snap)
     _rename.overlay(snap)
     _flock_overlay(snap)
@@ -2920,6 +2922,10 @@ def _republish_session(title: str):
         d = _session_snapshot(inst, _prompt_queue.snapshot())
         _events.patch_session_snapshot(title, d)
         _emit_state_changes(title, d["status"], d["activity"], d["stage"])
+        # A tick that began before this read the session as it was (still
+        # paused, still loading): it must not publish that row over this one
+        # (measured: one resume in eight read "paused" again for four seconds).
+        _REPLY_REPUBLISHED_AT[title] = time.monotonic()
         return d
     except Exception:  # noqa: BLE001 — a freshness nicety must never 500
         return None
@@ -6281,6 +6287,9 @@ async def instance_pause(title: str) -> JSONResponse:
         _sleep.drop(title)
         _held.drop(title)
         ENGINE.save()
+        # The published row says Paused now, for every window and the phone,
+        # not at the next tick.
+        _republish_session(title)
 
     await asyncio.to_thread(_persist_pause)
     _events.BUS.emit(
@@ -6325,7 +6334,11 @@ async def instance_resume(title: str, request: Request) -> JSONResponse:
         await asyncio.to_thread(inst.Resume)
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
-    await asyncio.to_thread(ENGINE.save)  # off the loop, as Pause's
+    def _persist_resume() -> None:
+        ENGINE.save()
+        _republish_session(title)  # the row leaves Paused now, as Pause's
+
+    await asyncio.to_thread(_persist_resume)  # off the loop, as Pause's
     _events.BUS.emit(
         "session.resumed",
         session=title,
@@ -9798,6 +9811,7 @@ async def instance_send(
         # off after its turn (docs/flights.md "Round 19"). A queued one does
         # when the drain types it.
         await asyncio.to_thread(_flight_driver.on_prompt, title)
+        _follow_send_soon(title)
     if enter:
         return JSONResponse({"sent": True, "submitted": True, "entered": True})
     if dictating:
@@ -9806,6 +9820,49 @@ async def instance_send(
     if guard.rewritten or guard.warnings:
         body["guard"] = guard.sent_body(original, text)
     return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
+
+
+#: After a submitted prompt the row is read again at these delays (seconds
+#: from the send) until it says the agent is working: the tick would
+#: otherwise leave "Awaiting task" on the row for up to its own interval.
+_SEND_FOLLOW_DELAYS = (0.2, 0.6, 1.5)
+#: None = on except under pytest (like the answer follow).
+_SEND_FOLLOW_ENABLED: Optional[bool] = None
+
+
+def _follow_send(title: str, sleep=time.sleep) -> int:
+    """Re-read ``title``'s row after a prompt went in
+    (:data:`_SEND_FOLLOW_DELAYS`) and publish it, so
+    ``session.activity_changed`` and the row follow the send within a moment.
+    Stops at the first read that is no longer ``idle`` (working, or asking).
+    Returns the reads made. Never raises."""
+    reads = 0
+    waited = 0.0
+    for at in _SEND_FOLLOW_DELAYS:
+        try:
+            sleep(max(0.0, at - waited))
+            waited = at
+            reads += 1
+            row = _republish_dialog(title)
+            if not isinstance(row, dict) or row.get("activity") != "idle":
+                break
+        except Exception:  # noqa: BLE001 — a freshness nicety must never raise
+            break
+    return reads
+
+
+def _follow_send_soon(title: str) -> None:
+    """Start :func:`_follow_send` behind the answer. Never raises."""
+    try:
+        on = _SEND_FOLLOW_ENABLED
+        if on is None:
+            on = not _restart._under_pytest()
+        if on:
+            threading.Thread(
+                target=_follow_send, args=(title,), name="send-follow", daemon=True
+            ).start()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _hub_changed() -> None:

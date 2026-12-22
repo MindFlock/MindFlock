@@ -117,6 +117,7 @@ def world(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(server._events, "sessions_snapshot", lambda: [])
     monkeypatch.setattr(td, "_tmux_live", lambda name: name in calls.live)
+    monkeypatch.setattr(td, "_tmux_gone", lambda name: name not in calls.live)
     from backend.web.core import sleep as _sleep
 
     monkeypatch.setattr(_sleep, "_pane_tree", lambda name: [])

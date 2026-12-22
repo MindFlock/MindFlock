@@ -198,6 +198,11 @@ EVENT_NAMES = (
     # check, kept out of the grid and the rail) was opened as an ordinary
     # one — POST /api/instances/{title}/unquiet (data: {"quiet": false}).
     "session.quiet_changed",
+    # A session's agent was put to sleep, or woke (core.sleep): ``new`` is
+    # "asleep" or "awake" (data: {"sleeping": bool, "reason": str}). The
+    # row's activity does not change with it (a sleeping agent reads as
+    # idle), so nothing else tells an open page before its next poll.
+    "session.sleep_changed",
     # A session's workspace moved to a new folder (POST /api/instances/
     # {title}/move, core.move_session): ``old``/``new`` are the folders, data:
     # {"title", "from", "to"}. Or the move failed, data: {"title", "error",

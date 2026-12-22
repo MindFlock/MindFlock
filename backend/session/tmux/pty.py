@@ -103,6 +103,19 @@ class PtyFile:
         :func:`set_size`)."""
         self._proc.setwinsize(rows, cols)
 
+    def _wait_exit(self, limit: float, step: float = 0.005) -> None:
+        """Wait up to ``limit`` seconds for the child to exit."""
+        import time
+
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            try:
+                if not self._proc.isalive():
+                    return
+            except Exception:  # noqa: BLE001 — close() decides what is left
+                return
+            time.sleep(step)
+
     def close(self) -> None:
         """Close the PTY master and tear down the child (mirrors ``Close``)."""
         if self._closed:
@@ -112,7 +125,21 @@ class PtyFile:
             # Closing the ptyprocess closes the master fd and terminates the
             # child if still alive (best-effort, like creack/pty master close).
             if self._proc.isalive():
-                self._proc.close(force=True)
+                # ptyprocess sleeps a fixed ``delayafterclose`` (0.1s) after
+                # closing the master before it looks at the child, and again
+                # after each signal. The child here is a tmux client, which
+                # exits on the hangup the close itself delivers: wait for
+                # that in short steps instead (the same 0.1s at most), then
+                # let ptyprocess escalate exactly as before if it is still
+                # there.
+                proc = self._proc
+                proc.flush()
+                proc.fileobj.close()  # the master fd: the child gets a hangup
+                self._wait_exit(0.1)
+                if proc.isalive() and not proc.terminate(True):
+                    raise RuntimeError("Could not terminate the child.")
+                proc.fd = -1
+                proc.closed = True
             else:
                 self._proc.close()
         except Exception:

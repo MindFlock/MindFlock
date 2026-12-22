@@ -229,6 +229,8 @@ def _worktree_in_use_by_other(path: str, exclude_title: str) -> bool:
     closing the shared Cursor window when only one of them is ended — the window
     stays open as long as any session on that dir is still alive.
     """
+    from backend.web.core import session_end as _session_end
+
     srv = _server()
     if not path:
         return False
@@ -243,7 +245,7 @@ def _worktree_in_use_by_other(path: str, exclude_title: str) -> bool:
             wp = inst.GetWorktreePath()
         except Exception:  # noqa: BLE001
             wp = ""
-        if wp and os.path.realpath(wp) == real:
+        if wp and (wp == path or _session_end.real_path(wp) == real):
             return True
     return False
 

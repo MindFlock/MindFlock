@@ -131,6 +131,28 @@
   background: var(--bg);
 }
 
+/* A session's last screen, standing in for a terminal that is attaching
+   (lib/terminals keepScreen): it fills the terminal's box, takes no input,
+   and the "Loading session…" cover stays out of its way. */
+.term-container > .term-keepsake-box {
+  position: relative;
+  width: 100%;
+  height: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.term-keepsake-box > .term-keepsake {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.pane-term:has(.term-keepsake) > .term-loading {
+  display: none;
+}
+
 .term-loading p {
   margin: 0;
 }

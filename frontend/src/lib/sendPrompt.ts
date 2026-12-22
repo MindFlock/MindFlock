@@ -5,6 +5,7 @@
  * (and its stylesheets) — a component import moves CSS in the bundle. */
 
 import { api } from "../api/client";
+import { holdWorking, releaseWorking } from "../state/queries";
 import { errMsg } from "./format";
 import { heldQueuedText, heldWasQueued, isHeldRefusal } from "./heldOffline";
 import { toast } from "./toast";
@@ -15,11 +16,14 @@ import { windowName } from "./windowName";
 export async function sendPrompt(title: string, text: string): Promise<boolean> {
   const t = text.trim();
   if (!t) return false;
+  holdWorking(title);   // the row says "Working" at the click
   try {
-    await api("/api/instances/" + encodeURIComponent(title) + "/send", { method: "POST", json: { text: t, dialog_safe: true } });
+    const r = await api<{ queued?: boolean } | null>("/api/instances/" + encodeURIComponent(title) + "/send", { method: "POST", json: { text: t, dialog_safe: true } });
+    if (r?.queued) releaseWorking(title);
     toast("Sent to " + windowName(title));
     return true;
   } catch (err) {
+    releaseWorking(title);
     // Held offline after a crash: the server queued it, sent after Start.
     if (isHeldRefusal(err)) {
       toast(heldQueuedText(windowName(title), heldWasQueued(err)));

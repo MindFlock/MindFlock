@@ -21,6 +21,7 @@ from __future__ import annotations
 import datetime as _datetime
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -55,20 +56,92 @@ def _recently_closed_path() -> str:
     return os.path.join(config.GetConfigDir(), "recently_closed.json")
 
 
-def _load_recently_closed() -> list:
+#: ``(path, mtime_ns, size)`` of the store as last read or written whole and
+#: well: a save that finds the file still like that skips reading it again.
+_GOOD_SIG: "tuple | None" = None
+
+
+def _sig(path: str) -> "tuple | None":
     try:
-        with open(_path_fn()()) as f:
+        st = os.stat(path)
+        return (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _read(path: str) -> "tuple[list, bool]":
+    """``(entries, ok)`` for the file at ``path``. A file that is not there
+    is an empty store (``[], True``). One that is there and cannot be read as
+    a JSON list is ``[], False``: damaged, which is NOT the same as empty."""
+    try:
+        with open(path) as f:
             items = json.load(f)
-        return items if isinstance(items, list) else []
+    except FileNotFoundError:
+        return [], True
     except (OSError, ValueError):
-        return []
+        return [], False
+    return (items, True) if isinstance(items, list) else ([], False)
+
+
+def _load_recently_closed() -> list:
+    """The stored entries. A store that cannot be read is not taken for an
+    empty one: the last good copy (``<file>.bak``, kept by every save) is
+    read instead, so the next save carries the history forward."""
+    global _GOOD_SIG
+    path = _path_fn()()
+    items, ok = _read(path)
+    if ok:
+        _GOOD_SIG = _sig(path)
+        return items
+    kept, bak_ok = _read(path + ".bak")
+    if log.ErrorLog is not None:
+        log.ErrorLog.Printf(
+            "recently-closed store %s is unreadable; using %s",
+            path,
+            "its last good copy (%d entries)" % len(kept) if bak_ok else "nothing",
+        )
+    return kept if bak_ok else []
+
+
+def _keep_what_is_there(path: str) -> None:
+    """Before ``path`` is replaced: a readable store becomes ``<file>.bak``
+    (a hard link, so the file itself is never away); an unreadable one is
+    moved to ``<file>.unreadable`` and the ``.bak`` is left as it is — a
+    damaged history is never written over, and never becomes the backup."""
+    sig = _sig(path)
+    if sig is None:
+        return  # nothing there yet
+    good = sig == _GOOD_SIG or _read(path)[1]
+    bak = path + ".bak"
+    if not good:
+        os.replace(path, path + ".unreadable")
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf(
+                "recently-closed store %s was unreadable; kept as %s.unreadable",
+                path,
+                path,
+            )
+        return
+    try:
+        try:
+            os.unlink(bak)
+        except FileNotFoundError:
+            pass
+        os.link(path, bak)
+    except OSError:
+        try:
+            shutil.copyfile(path, bak)  # a filesystem with no hard links
+        except OSError:
+            pass
 
 
 def _save_recently_closed(items: list) -> None:
     """Write the whole list, atomically: a temp file in the same directory,
     then ``os.replace``. A reader never sees a half-written file (it used to
     read a truncated one as "no entries", and the next save then replaced the
-    whole list with one entry)."""
+    whole list with one entry). What was there is kept first
+    (:func:`_keep_what_is_there`)."""
+    global _GOOD_SIG
     tmp = ""
     try:
         path = _path_fn()()
@@ -79,8 +152,10 @@ def _save_recently_closed(items: list) -> None:
         )
         with os.fdopen(fd, "w") as f:
             json.dump(items, f)
+        _keep_what_is_there(path)
         os.replace(tmp, path)
         tmp = ""
+        _GOOD_SIG = _sig(path)
     except OSError as err:  # noqa: BLE001
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("failed to save recently-closed: %v", err)
@@ -219,9 +294,16 @@ def _closed_entry(inst, wiped: bool = False) -> "dict | None":
 def _same_session(e, key, title) -> bool:
     """Whether stored entry ``e`` is an earlier close of the session with
     this ``title`` in the folder whose real path is ``key`` (None: no folder)."""
+    # The title first: it is a string compare, and it rules out all but a
+    # few entries. ``realpath`` then runs for those only — it used to run
+    # once per stored entry on every close, which is what several closes at
+    # once spent their time in.
+    if e.get("title") != title:
+        return False
     ef = e.get("folder") or ""
-    same_folder = (key and ef and os.path.realpath(ef) == key) or (not key and not ef)
-    return bool(same_folder) and e.get("title") == title
+    if not key or not ef:
+        return not key and not ef
+    return ef == key or os.path.realpath(ef) == key
 
 
 def record_entries(entries: list) -> None:
