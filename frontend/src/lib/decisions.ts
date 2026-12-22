@@ -307,6 +307,12 @@ function hasDiffHere(inst: Instance | undefined): boolean {
 /** A session's prompt — permission, choice, or (unparsed) one we can't press. */
 export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: number): DecisionCard {
   const title = inst.title;
+  // The ask's own number (the server counts them per session) keys the
+  // card: the same prompt asked again is a NEW card, never hidden as the
+  // one just decided, and a redraw (another dialog id) is the SAME card.
+  // An older server sends none: the dialog's id, as before.
+  const seq = d?.seq ?? askingOf(inst)?.seq;
+  const askKey = seq !== undefined ? "ask:" + title + "#" + seq : "";
   const base = {
     title,
     device: deviceOfTitle(title),
@@ -318,7 +324,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
     const wait = off("Approve", "Reading the prompt…");
     return {
       ...base,
-      key: "ask:" + title + "@" + since,
+      key: askKey || "ask:" + title + "@" + since,
       kind: "permission",
       chip: chipOfKey("permission"),
       want: "Wants your permission",
@@ -329,7 +335,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       loading: true,
     };
   }
-  const key = "ask:" + title + "@" + (d?.id || since);
+  const key = askKey || "ask:" + title + "@" + (d?.id || since);
   if (d && isSelect(d)) {
     const stage = selectStage(d);
     const words = d.options.find((o) => o.kind === "chat") || d.options.find((o) => o.kind === "text");

@@ -234,6 +234,32 @@ def test_dialog_kind_reads_the_probes_cached_screen():
     assert asking.current("t", inst, "clarify")["text"] is None
 
 
+def test_the_rows_dialog_carries_the_asks_number(monkeypatch):
+    """``asking.seq`` counts the session's asks (agent_io.ask_seq): the same
+    screen keeps its number, the same prompt asked again after its answer
+    landed is the next one. A card keyed on it is then a new card."""
+    from pathlib import Path
+
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    now = [500.0]
+    monkeypatch.setattr(agent_io.time, "monotonic", lambda: now[0])
+    screen = (
+        Path(__file__).parent / "data" / "dialogs" / "claude_bash.screen.txt"
+    ).read_text(encoding="utf-8")
+    inst = _Inst("t")
+    agent_state.note_screen("t", screen)
+    first = asking.current("t", inst, "clarify")
+    assert first["parsed"] and isinstance(first["seq"], int)
+    assert asking.current("t", inst, "clarify")["seq"] == first["seq"]
+    agent_io.note_ask_answered("t")
+    now[0] += agent_io.ANSWERED_HOLD_S + 0.1
+    again = asking.current("t", inst, "clarify")
+    assert again["dialog_id"] == first["dialog_id"]
+    assert again["seq"] == first["seq"] + 1
+
+
 def test_the_screen_fallback_for_a_cli_with_no_transcript():
     inst = _Inst("t", program="aider")
     agent_state.note_screen("t", "⏺ Renamed it.\n  Shall I commit?\n\n> \n")

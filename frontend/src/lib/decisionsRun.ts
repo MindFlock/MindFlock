@@ -56,6 +56,10 @@ export const PROMPT_CHANGED = "The prompt changed before your answer arrived, so
 /** The same, when no prompt is up any more. */
 export const PROMPT_GONE = "That prompt is no longer on screen (it was answered somewhere else, or the agent moved on), so nothing was pressed.";
 
+/** A sequence (No, then your words; a typed answer) that another prompt cut
+ * short: the first key went in, the rest was held back. */
+export const PROMPT_INTERRUPTED = "Only the first key went in: another prompt came up before the rest, so your words were not typed into it. Open the session to see where it stands.";
+
 /** Say a failure: on the card when the caller put it back (`onFail`), else
  * the error pop every other surface uses. */
 function fail(ctx: RunContext, title: string, why: string): false {
@@ -162,15 +166,16 @@ function waitingRow(card: DecisionCard): OutboxWaiting | null {
 
 async function viaSelect(title: string, d: Dialog, posts: SelectPost[], ctx: RunContext = {}): Promise<boolean> {
   const out = await runSelect(d, posts, {
-    answer: (keys, id, text) => answerSelect(title, keys, id, text),
+    answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
     send: (text) => sendAnswer(title, text),
     fetch: () => fetchDialog(title),
     sleep,
   });
   if (out.kind === "done" || out.kind === "already") return true;
   if (out.kind === "changed") {
-    if (ctx.onFail) ctx.onFail(out.dialog ? PROMPT_CHANGED : PROMPT_GONE);
-    else toast("The prompt changed — here's the new one");
+    const why = out.partial ? PROMPT_INTERRUPTED : out.dialog ? PROMPT_CHANGED : PROMPT_GONE;
+    if (ctx.onFail) ctx.onFail(why);
+    else toast(out.partial ? why : "The prompt changed — here's the new one");
     return false;
   }
   return fail(ctx, "Couldn't answer " + windowName(title), errMsg(out.error));

@@ -49,6 +49,9 @@ export interface Asking {
   dialog_id: string | null;
   parsed: boolean;
   source: string | null;
+  /** Which ask this is, counted per session (the same prompt asked again
+   * is the next number). Absent from an older server. */
+  seq?: number;
 }
 
 /** One session asking, as the pop-up steps through them. */
@@ -87,6 +90,7 @@ export function normAsking(v: unknown): Asking | null {
     dialog_id: strOrNull(o.dialog_id),
     parsed: o.parsed === true,
     source: strOrNull(o.source),
+    ...(typeof o.seq === "number" && Number.isFinite(o.seq) ? { seq: o.seq } : {}),
   };
 }
 

@@ -27,7 +27,7 @@ vi.mock("../api/client", async (orig) => ({
 const { ApiError } = await import("../api/client");
 const { normDialog } = await import("../lib/flockActions");
 const sel = await import("../lib/askSelect");
-const { selectPosts, runSelect, selectKey, selectStage, selectFinal, fieldPhrase, SelectFlows, answerSelect, SELECT_GRACE_MS } = sel;
+const { selectPosts, runSelect, sameAsk, selectKey, selectStage, selectFinal, fieldPhrase, SelectFlows, answerSelect, SELECT_GRACE_MS } = sel;
 const { SelectView, SELECT_KEYS, navLabel } = await import("../components/dialogs/AskDialog");
 const { askKindLabel } = await import("../lib/ask");
 const { dialogChoices, dialogRetryLine, HandsFree } = await import("../lib/voiceDesktop");
@@ -238,7 +238,73 @@ describe("runSelect: in order, every post pinned to the id you saw", () => {
     ]);
   });
 
-  it("a later post refused as changed / just answered (an older server) goes once more unpinned; a first one never", async () => {
+  it("no post ever goes out unpinned: a later one whose screen moved is pinned to a fresh read of the SAME question", async () => {
+    const seen: Array<string | null> = [];
+    // The digit opened the text row and the question was redrawn under a new id.
+    const redrawn = { ...single(), id: "q1b" };
+    const { d } = deps({
+      answer: vi.fn(async (_k: string[], id: string | null) => {
+        seen.push(id);
+        if (seen.length === 2) throw new ApiError(409, "the prompt changed", { dialog_changed: true });
+      }),
+      fetch: vi.fn(async () => redrawn),
+    });
+    const out = await runSelect(single(), selectPosts(single(), { type: "text", key: "3", text: "SAML" }), d);
+    expect(out.kind).toBe("done");
+    expect(seen).toEqual(["q1", "q1", "q1b"]);
+    expect(seen).not.toContain(null);
+  });
+
+  it("a later post never lands in another prompt: a permission prompt came up, so the words and Enter are not typed", async () => {
+    const seen: Array<string | null> = [];
+    const permission = normDialog({
+      id: "p9",
+      parsed: true,
+      question: "Do you want to proceed?",
+      command: "rm -rf build",
+      options: [
+        { key: "1", label: "Yes", kind: "yes" },
+        { key: "2", label: "No", kind: "no" },
+      ],
+    });
+    const { d } = deps({
+      answer: vi.fn(async (_k: string[], id: string | null) => {
+        seen.push(id);
+        if (seen.length === 2) throw new ApiError(409, "the prompt changed", { dialog_changed: true });
+      }),
+      fetch: vi.fn(async () => permission),
+    });
+    const out = await runSelect(single(), selectPosts(single(), { type: "text", key: "3", text: "SAML" }), d);
+    // The Enter that would have confirmed the highlighted Yes never goes out.
+    expect(out).toEqual({ kind: "changed", dialog: permission, partial: true });
+    expect(seen).toEqual(["q1", "q1"]);
+  });
+
+  it("nor into the next step, nor into the same question asked again, nor when the screen can't be read", async () => {
+    const run = async (now: Dialog | null | undefined) => {
+      const seen: Array<string | null> = [];
+      const { d } = deps({
+        answer: vi.fn(async (_k: string[], id: string | null) => {
+          seen.push(id);
+          if (seen.length === 2) throw new ApiError(409, "the prompt changed", { dialog_changed: true });
+        }),
+        fetch: vi.fn(async () => {
+          if (now === undefined) throw new Error("offline");
+          return now;
+        }),
+      });
+      const first = { ...single(), seq: 7 };
+      const out = await runSelect(first, selectPosts(first, { type: "text", key: "3", text: "SAML" }), d);
+      return { out, seen };
+    };
+    for (const now of [multi(), { ...single(), id: "q1c", seq: 8 }, null, undefined]) {
+      const { out, seen } = await run(now);
+      expect(out.kind).toBe("changed");
+      expect(seen).toEqual(["q1", "q1"]);
+    }
+  });
+
+  it("a later post refused as just answered is a failure, never an unpinned retry", async () => {
     const seen: Array<string | null> = [];
     const { d } = deps({
       answer: vi.fn(async (_k: string[], id: string | null) => {
@@ -247,8 +313,30 @@ describe("runSelect: in order, every post pinned to the id you saw", () => {
       }),
     });
     const out = await runSelect(single(), selectPosts(single(), { type: "text", key: "3", text: "SAML" }), d);
-    expect(out.kind).toBe("done");
-    expect(seen).toEqual(["q1", "q1", null]);
+    expect(out.kind).toBe("failed");
+    expect(seen).toEqual(["q1", "q1"]);
+  });
+
+  it("the ask's number rides with every post", async () => {
+    const seqs: Array<number | undefined> = [];
+    const first = { ...single(), seq: 41 };
+    const { d } = deps({
+      answer: vi.fn(async (_k: string[], _id: string | null, _t?: string, seq?: number) => {
+        seqs.push(seq);
+      }),
+    });
+    await runSelect(first, selectPosts(first, { type: "text", key: "3", text: "SAML" }), d);
+    expect(seqs).toEqual([41, 41]);
+    await answerSelect("s", ["1"], "q1", undefined, 41);
+    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["1"], by: "user", dialog_id: "q1", seq: 41 }, keepalive: true });
+  });
+
+  it("sameAsk: the same select step redrawn is, anything else is not", () => {
+    expect(sameAsk(single(), { ...single(), id: "other" })).toBe(true);
+    expect(sameAsk(single(), multi())).toBe(false);
+    expect(sameAsk({ ...single(), seq: 1 }, { ...single(), seq: 2 })).toBe(false);
+    expect(sameAsk(single(), null)).toBe(false);
+    expect(sameAsk(single(), undefined)).toBe(false);
   });
 
   it("Chat about this: a /send refused in_dialog (the prompt not gone yet) is tried again", async () => {

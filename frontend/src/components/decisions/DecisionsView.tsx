@@ -54,6 +54,7 @@ import {
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
+import { decides, heldKey, holdTop, newAhead, newAheadWords, tooSoon, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { agentName } from "../../lib/agentNames";
 import { DecisionIcon } from "./DecisionIcons";
@@ -155,7 +156,7 @@ function useDeckSources(gone: ReadonlySet<string>) {
     const byTitle = new Map((instances || []).map((i) => [i.title, i]));
     return toRead.map((t) => {
       const a = askingOf(byTitle.get(t) || {});
-      return [t, String(a?.ts || "") + ":" + String(a?.dialog_id || "")] as const;
+      return [t, String(a?.ts || "") + ":" + String(a?.dialog_id || "") + ":" + String(a?.seq ?? "")] as const;
     });
   }, [toRead, instances]);
   const read = useCallback((title: string, sig: string) => {
@@ -238,6 +239,8 @@ function Deck({
       setLater((l) => (l.includes(hit.key) ? l.filter((k) => k !== hit.key) : l));
       setStartKey(hit.key);
       startCard.current = { key: hit.key, title: hit.title };
+      // A door names the card to show: the hold moves to it.
+      setHeld({ key: hit.key, title: hit.title, kind: hit.kind });
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
@@ -249,6 +252,13 @@ function Deck({
   const [later, setLater] = useState<string[]>([]);
   const [done, setDone] = useState<Map<string, number>>(new Map());
   const [exit, setExit] = useState<{ key: string; dir: Dir } | null>(null);
+  // The card being shown is held on top (lib/deckHold): a more urgent card
+  // that arrives queues behind it and is announced, it never replaces it.
+  const [held, setHeld] = useState<Held | null>(null);
+  const seenAtHold = useRef<ReadonlySet<string>>(new Set());
+  // When the top card last changed, for any reason: a decision made right
+  // after is ignored (nobody has read the new card yet).
+  const topChange = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [steering, setSteering] = useState(false);
   const [steerText, setSteerText] = useState("");
   const [details, setDetails] = useState(false);
@@ -270,15 +280,37 @@ function Deck({
     startCard.current = key ? { key, title: s.title } : null;
     if (key) setStartKey(key);
   }, [cards, doneSet, later, decided]);
-  const deck = useMemo(() => {
+  const natural = useMemo(() => {
     // Followed here too, not only in the effect, so a read prompt never shows
     // the deck's first card for a frame.
     const s = startCard.current;
     const at = s && s.key === startKey ? followStartKey(cards, s, (k) => doneSet.has(k) || later.includes(k)) || startKey : startKey;
     return deckOrder(cards, later, doneSet, at);
   }, [cards, later, doneSet, startKey]);
+  // The hold: the card shown stays on top whatever arrives.
+  const holdKey = heldKey(natural, held);
+  const deck = useMemo(() => holdTop(natural, holdKey), [natural, holdKey]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
+  // Read during render, not in an effect: a key press can arrive between
+  // the paint of a new top card and the effects that follow it.
+  if (topChange.current.key !== topKey) topChange.current = { key: topKey, at: topKey ? Date.now() : 0 };
+  useEffect(() => {
+    if (!top) {
+      if (held) setHeld(null);
+      return;
+    }
+    if (held && holdKey === top.key) {
+      // The same card under another key (its prompt was read): follow it.
+      if (held.key !== top.key) setHeld({ key: top.key, title: top.title, kind: top.kind });
+      return;
+    }
+    // A new card is on top: it is the one held now, and everything in the
+    // deck at this moment is "already there".
+    seenAtHold.current = new Set(natural.map((c) => c.key));
+    setHeld({ key: top.key, title: top.title, kind: top.kind });
+  }, [topKey, holdKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ahead = useMemo(() => newAhead(natural, topKey, seenAtHold.current), [natural, topKey]);
   const liveSig = deck.map((c) => c.title).join("\n");
   useEffect(() => {
     onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
@@ -453,6 +485,7 @@ function Deck({
       toast(line);
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
+        setHeld(null); // decided: the deck's own first card comes up
         setDone((m) => new Map(m).set(card.key, Date.now()));
         setDecided((l) => [...l.filter((x) => x.key !== card.key), { key: card.key, family: FAMILY_OF[card.kind] }]);
       });
@@ -462,6 +495,7 @@ function Deck({
 
   const putLater = useCallback((card: DecisionCard) => {
     flyOff(card, "down", () => {
+      setHeld(null); // put off: the hold lets go of it
       setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
       undoStack.current.push({ kind: "later", key: card.key });
       toast("Moved to the back", { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
@@ -480,6 +514,9 @@ function Deck({
     (c: DeckCommand) => {
       if (c.cmd === "undo") return void undo();
       if (!top || exit) return;
+      // The card on top changed a moment ago: this press was aimed at the
+      // one before it (or is the second half of a double press). Ignored.
+      if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
       switch (c.cmd) {
         case "approve":
         case "reject":
@@ -585,7 +622,16 @@ function Deck({
           />
           </div>
           <RevivingLines items={reviving} />
-          {deck.length > 1 && (
+          {ahead.length > 0 && (
+            <div className="dc-new-ahead" id="dc-new-ahead" role="status" aria-live="polite">
+              <DecisionIcon family={FAMILY_OF[ahead[0].kind]} size={13} />
+              <span>
+                {newAheadWords(ahead.length)} {ahead[0].title ? windowName(ahead[0].title) + ": " : ""}
+                {ahead[0].want}
+              </span>
+            </div>
+          )}
+          {deck.length > 1 && ahead.length === 0 && (
             <div className="dc-next" title="The next card">
               <DecisionIcon family={FAMILY_OF[deck[1].kind]} size={13} />
               <span className="dc-next-text">

@@ -114,8 +114,16 @@ def test_dialog_parsed_claude_bash(env):
     screen = _screen("claude_bash")
     want = dialogs.dialog_id(dialogs.parse_claude(screen), screen)
     assert body["id"] == want
-    assert set(body) == {"id", "kind", "parsed", "question", "command", "options"}
-    assert body["kind"] == "dialog"
+    assert set(body) == {
+        "id",
+        "kind",
+        "parsed",
+        "question",
+        "command",
+        "options",
+        "seq",
+    }
+    assert body["kind"] == "dialog" and isinstance(body["seq"], int)
 
 
 def test_dialog_codex_uses_the_codex_parser(env):
@@ -156,6 +164,7 @@ def test_an_old_dialog_in_the_scrollback_is_never_read_as_the_current_one(env):
 def test_dialog_unparsed_falls_back_to_the_question_line(env):
     env.tm.screen = "Some CLI\nOverwrite config.yaml? [y/N]\n"
     body = _dialog("aid").json()
+    assert isinstance(body.pop("seq"), int)
     assert body == {
         "id": dialogs.dialog_id(None, env.tm.screen),
         "kind": "dialog",
@@ -327,7 +336,9 @@ def test_answer_guard_validation(env, body, msg):
 # POST /answer by                                                              #
 # --------------------------------------------------------------------------- #
 def test_answer_by_user_counts_as_human_presence(env):
-    assert _answer({"keys": ["1"], "by": "user"}).status_code == 200
+    did = _dialog().json()["id"]
+    body = {"keys": ["1"], "dialog_id": did, "by": "user"}
+    assert _answer(body).status_code == 200
     assert env.human == ["w"]
 
 
@@ -343,7 +354,8 @@ def test_refused_user_answer_is_not_presence(env):
     assert _answer({"keys": ["1"], "dialog_id": did, "by": "user"}).status_code == 409
     env.state.activity = "idle"
     env.tm.screen = _WORKING
-    assert _answer({"keys": ["1"], "by": "user"}).status_code == 409
+    assert _answer({"keys": ["1"], "dialog_id": did, "by": "user"}).status_code == 409
+    assert _answer({"keys": ["Down"], "by": "user"}).status_code == 409
     assert env.human == []
 
 
@@ -609,3 +621,148 @@ def test_a_multi_select_tick_does_not_stamp(env, stamps):
     assert body.get("multi") is True, body
     assert _answer({"keys": ["1"], "dialog_id": body["id"]}).status_code == 200
     assert stamps.answered_at("w") == 0.0
+
+
+# --------------------------------------------------------------------------- #
+# A person's answer says which prompt it is for (the pin is required)          #
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("keys", [["1"], ["Enter"], ["Escape"], ["y"], ["Down", "Enter"]])
+def test_a_persons_settling_answer_without_a_pin_is_400(env, keys):
+    r = _answer({"keys": keys, "by": "user"})
+    assert r.status_code == 400, r.text
+    assert r.json()["pin_required"] is True
+    assert env.tm.sends() == [] and env.human == []
+
+
+def test_a_persons_typed_words_without_a_pin_are_400_too(env):
+    r = _answer({"text": "Vue please", "keys": ["Enter"], "by": "user"})
+    assert r.status_code == 400 and r.json()["pin_required"] is True
+    assert env.tm.sends() == []
+
+
+def test_navigation_and_an_agents_answer_need_no_pin(env):
+    assert _answer({"keys": ["Down"], "by": "user"}).status_code == 200
+    assert _answer({"keys": ["1"]}).status_code == 200
+    assert _answer({"keys": ["1"], "by": "agent"}).status_code == 200
+
+
+def test_typed_words_continue_the_step_they_are_pinned_to(env):
+    """A select's "Type something": its digit, then the words + Enter, both
+    pinned to the step (its id holds while the row is typed into). The
+    second post is the same answer going on, not a double click."""
+    env.tm.screen = _screen("claude2_ask_single_w100").partition("\n")[2]
+    did = _dialog().json()["id"]
+    assert _answer({"keys": ["4"], "dialog_id": did, "by": "user"}).status_code == 200
+    env.tm.screen = _screen("claude2_ask_text_w100").partition("\n")[2]
+    r = _answer(
+        {"text": "Vue please", "keys": ["Enter"], "dialog_id": did, "by": "user"}
+    )
+    assert r.status_code == 200, r.text
+    # A second click with no words is still a double click.
+    r = _answer({"keys": ["Enter"], "dialog_id": did, "by": "user"})
+    assert r.status_code == 409 and r.json()["dialog_answered"] is True
+
+
+def test_typed_words_never_land_in_another_prompt(env):
+    """The hole this closes: the digit lands, a permission prompt replaces
+    the question, and the words + Enter used to go in unpinned — Enter
+    confirms the highlighted Yes."""
+    env.tm.screen = _screen("claude2_ask_single_w100").partition("\n")[2]
+    did = _dialog().json()["id"]
+    assert _answer({"keys": ["4"], "dialog_id": did, "by": "user"}).status_code == 200
+    env.tm.screen = _screen("claude_bash")
+    r = _answer(
+        {"text": "Vue please", "keys": ["Enter"], "dialog_id": did, "by": "user"}
+    )
+    assert r.status_code == 409 and r.json()["dialog_changed"] is True
+    assert env.tm.sends() == [["4"]]
+
+
+# --------------------------------------------------------------------------- #
+# Which ask: two identical prompts in a row are told apart (seq)               #
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(agent_io.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    monkeypatch.setattr(agent_io, "_ANSWERED", {})
+    return now
+
+
+def test_the_same_dialog_keeps_its_number_while_it_is_up(env, clock):
+    a = _dialog().json()
+    clock[0] += 60
+    b = _dialog().json()
+    assert a["id"] == b["id"] and a["seq"] == b["seq"]
+
+
+def test_another_prompt_is_the_next_number(env, clock):
+    a = _dialog().json()["seq"]
+    env.tm.screen = _screen("claude_edit_file")
+    b = _dialog().json()["seq"]
+    env.tm.screen = _screen("claude_bash")
+    c = _dialog().json()["seq"]
+    assert (b, c) == (a + 1, a + 2)
+
+
+def test_the_same_prompt_asked_again_is_a_new_number(env, clock):
+    """Same command, same screen, same id: only the number tells the second
+    ask from the first — once the first one's answer has had time to land."""
+    first = _dialog().json()
+    ok = {"keys": ["1"], "dialog_id": first["id"], "seq": first["seq"], "by": "user"}
+    assert _answer(ok).status_code == 200
+    clock[0] += agent_io.ANSWERED_HOLD_S - 0.5
+    assert _dialog().json()["seq"] == first["seq"]  # not redrawn yet
+    clock[0] += 1.0
+    second = _dialog().json()
+    assert second["id"] == first["id"] and second["seq"] == first["seq"] + 1
+
+
+def test_a_click_on_the_first_asks_card_never_answers_the_second(env, clock):
+    first = _dialog().json()
+    stale = {"keys": ["1"], "dialog_id": first["id"], "seq": first["seq"], "by": "user"}
+    assert _answer(dict(stale)).status_code == 200
+    clock[0] += agent_io.ANSWERED_HOLD_S + 1
+    r = _answer(dict(stale))  # another browser, still showing ask N
+    assert r.status_code == 409, r.text
+    assert r.json()["dialog_changed"] is True and r.json()["asked_again"] is True
+    assert env.tm.sends() == [["1"]]
+    fresh = _dialog().json()
+    assert _answer({**stale, "seq": fresh["seq"]}).status_code == 200
+    assert env.tm.sends() == [["1"], ["1"]]
+
+
+def test_a_redraw_at_another_width_keeps_the_number(env, clock):
+    env.tm.screen = _screen("claude2_stop_session_w164")
+    a = _dialog().json()
+    env.tm.screen = _screen("claude2_stop_session_w100")
+    b = _dialog().json()
+    assert a["parsed"] and b["parsed"] and a["seq"] == b["seq"]
+
+
+def test_seq_validation(env):
+    did = _dialog().json()["id"]
+    for bad in ("7", -1, True, 1.5):
+        r = _answer({"keys": ["1"], "dialog_id": did, "seq": bad})
+        assert r.status_code == 400 and "seq" in r.json()["error"]
+    assert env.tm.sends() == []
+
+
+def test_ask_seq_units():
+    asks = {}
+    body = {"id": "a", "parsed": True, "command": "npm test", "options": [{"key": "1", "label": "Yes"}]}
+    orig = agent_io._ASKS
+    agent_io._ASKS = asks
+    try:
+        n = agent_io.ask_seq("t", body)
+        assert agent_io.ask_seq("t", dict(body, id="b")) == n  # same shape, other id
+        assert agent_io.ask_seq("t", dict(body, command="rm -rf x")) == n + 1
+        assert agent_io.ask_seq("t", None) is None
+        assert agent_io.ask_seq("t", {"parsed": False}) is None
+        # Unparsed: only the id tells them apart.
+        u = agent_io.ask_seq("u", {"id": "x", "parsed": False, "options": []})
+        assert agent_io.ask_seq("u", {"id": "x", "parsed": False, "options": []}) == u
+        assert agent_io.ask_seq("u", {"id": "y", "parsed": False, "options": []}) == u + 1
+    finally:
+        agent_io._ASKS = orig

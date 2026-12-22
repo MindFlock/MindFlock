@@ -17068,11 +17068,25 @@ async def instance_answer(
     dialog_id, by, perr = _agent_io.parse_answer_meta(payload)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
+    seq, perr = _agent_io.parse_answer_seq(payload)
+    if perr:
+        return JSONResponse({"error": perr}, status_code=400)
     if dialog_id is not None and dialog_id.startswith("q:"):
         # A question asked in prose (GET /dialog's ``kind: "question"``):
         # nothing on screen to press — the answer is a prompt, via /send.
         return JSONResponse(
             {"error": "not a dialog", "no_dialog": True}, status_code=409
+        )
+    if by == "user" and dialog_id is None and _agent_io.settles(keys):
+        # A person's answer that settles a prompt must say WHICH prompt:
+        # every client reads the dialog before it shows a button, so it has
+        # the id. Without it a click could land in a prompt nobody read.
+        return JSONResponse(
+            {
+                "error": "dialog_id is required: say which prompt this answers",
+                "pin_required": True,
+            },
+            status_code=400,
         )
     busy = _driven_elsewhere(request, title, payload)
     if busy is not None:
@@ -17086,7 +17100,7 @@ async def instance_answer(
             status_code=409,
         )
     body, status = await asyncio.to_thread(
-        _answer_dialog, inst, title, text, keys, dialog_id, by
+        _answer_dialog, inst, title, text, keys, dialog_id, by, seq
     )
     return JSONResponse(body, status_code=status)
 
@@ -17147,12 +17161,17 @@ def _note_pane_input(inst, title: str, data) -> None:
             _agent_io.note_stop_key(title, data, _agent_activity_cached(inst, title))
         if _pane_input_answers(inst, title):
             _voice_actions.note_answered(title)
+            _agent_io.note_ask_answered(title)
     except Exception:  # noqa: BLE001 — a stamp must never cost a keystroke
         pass
 
 
-def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str):
+def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str, seq=None):
     """``/answer``'s check-and-type → ``(body, status)``. Blocking.
+
+    ``seq`` (optional, the ask's number from ``/dialog`` or the row): the
+    prompt on screen must be that very ask, not an identical one asked
+    after it — else 409 ``dialog_changed`` and nothing is typed.
 
     Holds the session's answer lock from the activity probe through the
     keys, so two answers to one prompt can't both pass the dialog check
@@ -17206,7 +17225,19 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str):
                 if derr is None and body is not None:
                     _agent_io.note_dialog_seen(title, body.get("id"))
                 return {"error": "the prompt changed", "dialog_changed": True}, 409
-            if settles and _agent_io.answered_recently(title, dialog_id):
+            if seq is not None and _agent_io.ask_seq(title, body) != seq:
+                # The same-looking prompt, asked again since the card was
+                # drawn: the click was for the one before it.
+                return {
+                    "error": "the prompt changed",
+                    "dialog_changed": True,
+                    "asked_again": True,
+                }, 409
+            # Words typed into the field a key just opened (a select's "Type
+            # something", then the text + Enter, both pinned to the step)
+            # continue that answer: only a second answer WITHOUT words is a
+            # double click.
+            if settles and not text and _agent_io.answered_recently(title, dialog_id):
                 return {
                     "error": "that prompt was just answered",
                     "dialog_answered": True,
@@ -17221,10 +17252,11 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str):
             # The push's Yes/No buttons were for THIS dialog: spent with it.
             _voice_actions.forget(title, dialog_id)
         elif dialog_id is None and _agent_io.settles(keys):
-            # An unpinned settling answer (an ask-select's later steps, a
-            # typed answer) answered the dialog too: the voice router never
-            # counts a phrase begun before it for the next one.
+            # An unpinned settling answer (an agent's, without an id)
+            # answered the dialog too: the voice router never counts a
+            # phrase begun before it for the next one.
             _voice_actions.note_answered(title)
+            _agent_io.note_ask_answered(title)
         return {"ok": True, "activity_before": activity}, 200
 
 
@@ -17311,8 +17343,13 @@ async def instance_dialog(title: str, quiet: Optional[str] = None):
         return JSONResponse({"error": derr}, status_code=500)
     _agent_io.note_dialog_seen(title, body.get("id"))
     # A parser may name its own kind (``select`` for Claude's question prompt);
-    # ``dialog`` is the default for a permission / choice prompt.
-    return JSONResponse({"kind": "dialog", **body})
+    # ``dialog`` is the default for a permission / choice prompt. ``seq``
+    # numbers the ask (agent_io.ask_seq): post it back with the answer.
+    out = {"kind": "dialog", **body}
+    seq = _agent_io.ask_seq(title, out)
+    if seq is not None:
+        out["seq"] = seq
+    return JSONResponse(out)
 
 
 @app.post("/api/instances/{title}/asking/dismiss")

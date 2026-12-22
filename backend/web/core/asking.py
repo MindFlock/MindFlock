@@ -616,6 +616,13 @@ def dialog_asking(title: str, inst) -> dict:
         parsed=bool(body.get("parsed")),
         source=body.get("source"),
     )
+    # Which ask this is (agent_io.ask_seq): the same prompt asked again is
+    # the next number, so a card keyed on it is a new card.
+    from backend.web.core import agent_io as _agent_io
+
+    seq = _agent_io.ask_seq(title, {"kind": "dialog", **body})
+    if seq is not None:
+        out["seq"] = seq
     return out
 
 

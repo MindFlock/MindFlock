@@ -69,6 +69,7 @@ export function normDialog(v: unknown): Dialog {
   const command = o.command == null ? null : str(o.command).trim() || null;
   const options = parsed && Array.isArray(o.options) ? o.options.map(normOption).filter((x): x is DialogOption => !!x) : [];
   const d: Dialog = { id: str(o.id), parsed: parsed && options.length > 0, question: str(o.question).trim(), command, options };
+  if (typeof o.seq === "number" && Number.isFinite(o.seq)) d.seq = o.seq;
   // A prose question (lib/ask.ts) rides the same route: no options, ever.
   if (o.kind === "question" || o.kind === "dialog" || o.kind === "select") d.kind = o.kind;
   if (d.kind === "question") {
@@ -119,6 +120,9 @@ const labelKey = (label: string) => squash(label.split("…")[0]).slice(0, LABEL
  * buttons is a different prompt. */
 export function sameDialogShape(a: Dialog, b: Dialog): boolean {
   if (!a.parsed || !b.parsed || a.options.length !== b.options.length) return false;
+  // Two asks in a row can look the same (the same command again): the
+  // server's count of them tells the one the person read from the next.
+  if (a.seq !== undefined && b.seq !== undefined && a.seq !== b.seq) return false;
   if (squash(a.command) !== squash(b.command)) return false;
   return a.options.every((o, i) => {
     const p = b.options[i];
@@ -173,7 +177,7 @@ export async function answerFresh(
   }
   for (let attempt = 0; ; attempt++) {
     try {
-      await answerDialog(title, key, target.id, target.options.find((o) => o.key === key)?.keys);
+      await answerDialog(title, key, target.id, target.options.find((o) => o.key === key)?.keys, target.seq);
       return { kind: "answered", dialog: target };
     } catch (err) {
       if (isDialogAnswered(err)) return { kind: "already" };
@@ -189,10 +193,13 @@ export async function answerFresh(
  * option's own `keys` when it carries them (an arrow-key picker). The server
  * answers 409 `{dialog_changed: true}` when the prompt on screen is no longer
  * that one — the caller refetches instead of answering a question nobody saw. */
-export function answerDialog(title: string, key: string, dialogId: string, keys?: string[]) {
+export function answerDialog(title: string, key: string, dialogId: string, keys?: string[], seq?: number) {
   // keepalive: the request outlives the page, so an answer clicked as the
-  // tab closes still reaches the agent.
-  return instApi(title, "/answer", { json: { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" }, keepalive: true });
+  // tab closes still reaches the agent. `seq` (when the read carried it)
+  // names the ask itself: an identical prompt asked later is refused.
+  const json: Record<string, unknown> = { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" };
+  if (seq !== undefined) json.seq = seq;
+  return instApi(title, "/answer", { json, keepalive: true });
 }
 
 /** Did an /answer fail because that very prompt was just answered (a second

@@ -813,6 +813,41 @@ p.dc-muted {
   color: var(--accent);
 }
 
+/* A more urgent card arrived while this one is being read: it waits behind
+   it and says so here. It never takes the top card's place. */
+.dc-new-ahead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.dc-new-ahead svg {
+  color: var(--tone-attention-text);
+  flex: none;
+}
+/* A card that just came on top: its buttons take a moment to arm (lib/
+   deckHold TOP_SETTLE_MS), so a press aimed at the card before it, or the
+   second half of a double press, decides nothing. */
+@keyframes dc-arm {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+.dc-card .dc-actions {
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-card .dc-actions {
+    animation: none;
+  }
+}
+
 /* An answer the server refused: the card is back, and this line says why.
    Red is "it failed" (the word only; no tinted row, no coloured edge). */
 .dc-returned {

@@ -32,7 +32,7 @@
 
 import { instApi } from "../api/client";
 import type { Dialog, DialogOption } from "../api/types";
-import { isDialogAnswered, isDialogChanged } from "./flockActions";
+import { isDialogAnswered, isDialogChanged, sameDialogShape } from "./flockActions";
 
 /** Claude's question prompt, parsed (anything else draws the old way). */
 export function isSelect(d: Dialog | null | undefined): boolean {
@@ -123,8 +123,9 @@ export const SELECT_REDRAW_MS = 350;
 const SEND_RETRIES = 3;
 
 export interface SelectDeps {
-  /** POST /answer {keys, by: "user"[, dialog_id][, text]}. */
-  answer(keys: string[], dialogId: string | null, text?: string): Promise<unknown>;
+  /** POST /answer {keys, by: "user", dialog_id[, seq][, text]}. Always
+   * pinned: `dialogId` is the read the post is meant for. */
+  answer(keys: string[], dialogId: string, text?: string, seq?: number): Promise<unknown>;
   /** POST /send {text, dialog_safe: true[, say]}. */
   send(text: string): Promise<unknown>;
   fetch(): Promise<Dialog | null>;
@@ -137,8 +138,9 @@ export interface SelectDeps {
  * gone; undefined: it couldn't be read). */
 export type SelectOutcome =
   | { kind: "done"; dialog: Dialog | null | undefined }
-  /** The first post found another prompt up: nothing was pressed. */
-  | { kind: "changed"; dialog: Dialog | null | undefined }
+  /** Another prompt was up: the post that found it typed nothing. `partial`
+   * when earlier posts of the sequence had already gone in. */
+  | { kind: "changed"; dialog: Dialog | null | undefined; partial?: boolean }
   /** Someone answered that very prompt first. */
   | { kind: "already"; dialog: Dialog | null | undefined }
   | { kind: "failed"; error: unknown };
@@ -148,10 +150,32 @@ const inDialog = (err: unknown) => {
   return e?.status === 409 && !!e.body?.in_dialog;
 };
 
-/** Carry out `posts` on `d` in order, then read the dialog again. */
+const squashAll = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, "");
+
+/** Is `now` still the question `was` asked, one post of this sequence
+ * later? A select's own step redrawn (a row ticked, its text field open):
+ * the same question, the same step, the same ask number. Anything else —
+ * a permission prompt, another question, the next step — is not, and
+ * nothing more of the sequence is typed into it. */
+export function sameAsk(was: Dialog, now: Dialog | null | undefined): boolean {
+  if (!now) return false;
+  if (was.seq !== undefined && now.seq !== undefined && was.seq !== now.seq) return false;
+  if (!isSelect(was)) return sameDialogShape(was, now);
+  return isSelect(now) && squashAll(was.question) === squashAll(now.question) && (was.step ?? 0) === (now.step ?? 0);
+}
+
+/** Carry out `posts` on `d` in order, then read the dialog again.
+ *
+ * EVERY post that types into the terminal is pinned to a dialog the person
+ * was shown: the first to `d`, a later one to `d` too and, when the server
+ * says the screen moved, to a fresh read ONLY if that read is still this
+ * very question (`sameAsk`). There is no unpinned retry: a later step once
+ * went out with no dialog id, so its Enter could confirm a permission
+ * prompt that had come up in between. */
 export async function runSelect(d: Dialog, posts: readonly SelectPost[], deps: SelectDeps): Promise<SelectOutcome> {
   const read = () => deps.fetch().catch(() => undefined);
   let first = true;
+  let pin = d;
   for (const p of posts) {
     if (p.to === "settle") {
       await deps.sleep(SELECT_SETTLE_MS);
@@ -161,10 +185,15 @@ export async function runSelect(d: Dialog, posts: readonly SelectPost[], deps: S
     try {
       if (p.to === "answer")
         try {
-          await deps.answer(p.keys, d.id, p.text);
+          await deps.answer(p.keys, pin.id, p.text, pin.seq);
         } catch (err) {
-          if (first || !(isDialogChanged(err) || isDialogAnswered(err))) throw err;
-          await deps.answer(p.keys, null, p.text);
+          if (first || !isDialogChanged(err)) throw err;
+          // An earlier post redrew the prompt. Read what is up now; go on
+          // only when it is still this question, pinned to that read.
+          const now = await read();
+          if (!sameAsk(d, now)) return { kind: "changed", dialog: now, partial: true };
+          pin = now as Dialog;
+          await deps.answer(p.keys, pin.id, p.text, pin.seq);
         }
       else
         for (let tries = 0; ; tries++) {
@@ -188,10 +217,12 @@ export async function runSelect(d: Dialog, posts: readonly SelectPost[], deps: S
   return { kind: "done", dialog: await read() };
 }
 
-/** POST /answer as the user, pinned to `dialogId` when given. */
-export function answerSelect(title: string, keys: string[], dialogId: string | null, text?: string) {
+/** POST /answer as the user, pinned to `dialogId` (and to the ask's `seq`
+ * when the read carried one). */
+export function answerSelect(title: string, keys: string[], dialogId: string | null, text?: string, seq?: number) {
   const json: Record<string, unknown> = { keys, by: "user" };
   if (dialogId) json.dialog_id = dialogId;
+  if (seq !== undefined) json.seq = seq;
   if (text) json.text = text;
   return instApi(title, "/answer", { json, keepalive: true });
 }

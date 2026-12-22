@@ -2,9 +2,9 @@
  * GET /dialog goes first, a refusal comes back as one line for the card,
  * and Undo exists only where the server can take the decision back. */
 
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dialog, Instance } from "../api/types";
+import { code } from "./sourceText";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -46,7 +46,6 @@ const { decisionCards } = await import("../lib/decisions");
 const { runDecision, PROMPT_CHANGED, PROMPT_GONE } = await import("../lib/decisionsRun");
 const { undoKind, returnedLine, withReturned, withoutReturned, notSentToast, RETURNED_MS, UNDO_MS } = await import("../lib/deckSend");
 
-const code = (rel: string) => readFileSync(new URL("../" + rel, import.meta.url), "utf8");
 const NOW = 1_797_000_000;
 const inst = (title: string, extra: Partial<Instance> = {}) =>
   ({ title, program: "claude", provider: "claude", status: "running", started: true, stage: "agent", activity: "idle", activity_since: NOW, diff_stat: null, workspace_missing: false, last_turn: null, ...extra }) as Instance;
@@ -103,7 +102,7 @@ describe("the answer goes out at the click", () => {
   });
 
   it("an answer outlives a closing tab: every answer route is sent keepalive", () => {
-    expect(code("lib/flockActions.ts")).toMatch(/"\/answer", \{ json: \{ keys: [^}]+\}, keepalive: true \}/);
+    expect(code("lib/flockActions.ts")).toContain('instApi(title, "/answer", { json, keepalive: true })');
     expect(code("lib/askSelect.ts")).toContain('instApi(title, "/answer", { json, keepalive: true })');
     expect(code("lib/ask.ts")).toMatch(/dialog_safe: true \},\s+keepalive: true/);
     expect(code("components/todo/review/data.ts")).toContain('{ method: "POST", json, keepalive: true }');
