@@ -16,6 +16,8 @@ import { answerSelect, runSelect, selectPosts, type SelectPost } from "./askSele
 import { controlFlight, stepDone, stepRetry, stepSkip } from "./flightsApi";
 import { cancelRun } from "./runsApi";
 import { makePrSession } from "./sessionActions";
+import { confirmVerified, dismissVerify, fixInSession } from "./verifyActions";
+import { openBehaviors } from "./behaviorsFocus";
 import { errorPop } from "./errorPop";
 import { errMsg } from "./format";
 import { toast } from "./toast";
@@ -296,6 +298,23 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
       case "make_pr":
         makePrSession(title);
         return true;
+      case "restart":
+        return await reviveSend(card, "", ctx);
+      case "verify":
+        switch (op.act) {
+          case "verified":
+            return await confirmVerified(op.plan, true, "", { session: name });
+          case "not_verified":
+            if (!text) return false;
+            return await confirmVerified(op.plan, false, text, { session: name });
+          case "fix":
+            return await fixInSession(op.plan, title);
+          case "dismiss":
+            return await dismissVerify(op.plan, name);
+          case "open":
+            openBehaviors({ planId: op.plan });
+            return true;
+        }
     }
   } catch (err) {
     if (title && isGoneError(err)) {

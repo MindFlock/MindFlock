@@ -46,11 +46,14 @@ import type { ReviewCard } from "../components/todo/review/types";
 import { attentionRows, deviceOfTitle, waitingStepId, type FlightWaiting, type NeedsYouRow } from "./needsYou";
 import { askingOf } from "./ask";
 import { isSelect, selectStage } from "./askSelect";
+import { isFailing } from "../components/dialogs/verify";
+import { isVerifySession } from "../components/dialogs/verifySession";
 import { shipVerb, statText, waitingActions, type WaitAction } from "../components/outbox/outbox";
 import { STATE_WORDS, type StateTone } from "./stateWords";
 import type { Flight } from "./flights";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
 import { failureLine, rowFailure, runHeadline, type RunFailure } from "./unattended";
+import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
 
 // --- Types ----------------------------------------------------------------------
 
@@ -68,7 +71,22 @@ export type DecisionKind =
   | "ready_for_pr"
   /** A run that started by itself and didn't succeed, with no route stop to
    * Retry (a missed schedule, a refused start, a ticket that failed). */
-  | "unattended";
+  | "unattended"
+  /** The agent's terminal is gone (it exited or crashed): Restart it. */
+  | "agent_stopped"
+  /** It hit its usage limit and waits out the window by itself. */
+  | "usage_limit"
+  /** Its checks (or its pre-commit) failed. */
+  | "checks_failed"
+  /** Its Verify failed, or left steps only a person can try. */
+  | "verify";
+
+/** The kinds that are news about a session rather than a question from its
+ * agent: an agent that stopped, a usage limit, failing checks, a Verify.
+ * They are cards in the deck, after what an agent asks; the "need you"
+ * number (lib/needsYou `COUNTED_KINDS`) does not count them, so the deck's
+ * count stays the rail's, the bell's and the phone's. */
+export const TROUBLE_KINDS: readonly DecisionKind[] = ["agent_stopped", "usage_limit", "checks_failed", "verify"];
 
 /** What an action does — data, so the model is testable; lib/decisionsRun
  * carries it out. */
@@ -105,7 +123,13 @@ export type DecisionOp =
    * seeded with what the old one was doing, its last words and the note. */
   | { op: "fresh" }
   /** A gone session's card leaves the deck (a check card: its Dismiss). */
-  | { op: "dismiss" };
+  | { op: "dismiss" }
+  /** Bring a stopped agent back the way its own button would, no words. */
+  | { op: "restart" }
+  /** A Verify: a person's verdict (the typed words ride with "not
+   * verified"), hand what failed to the session's agent, take a failed one
+   * off the list, or open its checks. */
+  | { op: "verify"; act: "verified" | "not_verified" | "fix" | "dismiss" | "open"; plan: string };
 
 export interface DecisionAction {
   /** The button's word. */
@@ -171,6 +195,8 @@ export interface DecisionCard {
   since: number;
   // What the actions address:
   flight?: { id: string; step_id: string; verify?: boolean };
+  /** A Verify card: its checks, opened from the card's menu. */
+  verifyOpen?: DecisionAction;
   run?: { id: string; task: string; name: string };
   review?: string;
   /** Still reading the prompt (GET /dialog in flight). */
@@ -481,11 +507,144 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
   };
 }
 
+// --- News about a session: stopped, limited, failing, Verify ------------------
+
+const LEAVE: DecisionAction = { label: "Dismiss", op: { op: "dismiss" }, why: "Takes it off this list. Nothing else changes" };
+
+/** The agent's terminal is gone (it exited, crashed, or was killed for
+ * memory): Restart brings it back, resuming its conversation. */
+function agentStoppedCard(inst: Instance, why: string, verb = ""): DecisionCard {
+  return {
+    key: "stopped:" + inst.title + "@" + String(inst.activity_since || 0),
+    kind: "agent_stopped",
+    title: inst.title,
+    device: deviceOfTitle(inst.title) || "",
+    chip: { label: STATE_WORDS.offline?.label || "Agent closed", tone: "failed" },
+    want: "Its agent stopped — nothing runs until it is restarted",
+    reason: why,
+    prep: { diff: diffOf(inst) },
+    approve: { label: verb && verb !== "Restart" ? verb : "Restart it", op: { op: "restart" }, why: "Starts the agent again, resuming its conversation" },
+    reject: { ...LEAVE, why: "Takes it off this list. The agent stays stopped" },
+    steer: { label: "Restart it with a note", op: { op: "revive_send" }, why: "Restarts it; your note goes in when it's ready", placeholder: "What should it do when it's back?" },
+    hasDiff: hasDiffHere(inst),
+    since: inst.activity_since || 0,
+  };
+}
+
+/** It hit its usage limit. Nothing to decide: it carries on by itself when
+ * the window resets, and the card says when. */
+function usageLimitCard(inst: Instance, resumeAt: number | undefined): DecisionCard {
+  return {
+    key: "limit:" + inst.title + "@" + String(resumeAt || inst.activity_since || 0),
+    kind: "usage_limit",
+    title: inst.title,
+    device: deviceOfTitle(inst.title) || "",
+    chip: { label: "Usage limit", tone: "attention" },
+    want: resumeAt ? "Hit its usage limit — it carries on at " + fmtClock(resumeAt) : "Hit its usage limit — it carries on when the limit resets",
+    reason: "Nothing is lost: what it was doing waits in its queue.",
+    prep: {},
+    approve: { label: "OK, let it wait", op: { op: "dismiss" }, why: "Takes it off this list. It carries on by itself" },
+    reject: off("", ""),
+    steer: { label: "Steer", op: null, why: "It can't read a note until the limit resets", placeholder: "" },
+    hasDiff: false,
+    since: inst.activity_since || 0,
+  };
+}
+
+/** Its checks failed (pushing waits on them), or its pre-commit did. */
+function checksFailedCard(inst: Instance, precommit: boolean): DecisionCard {
+  const step = String(inst.failed_step || inst.check?.failed_step || "").trim();
+  const what = precommit ? "pre-commit" : "checks";
+  return {
+    key: "checks:" + inst.title + "@" + String(inst.activity_since || 0) + ":" + step,
+    kind: "checks_failed",
+    title: inst.title,
+    device: deviceOfTitle(inst.title) || "",
+    chip: { label: precommit ? "Pre-commit failed" : "Checks failing", tone: "failed" },
+    want: (precommit ? "Its pre-commit failed" : "Its checks failed") + (step ? " at “" + step + "”" : ""),
+    reason: precommit ? "The commit did not happen." : "Pushing waits until they pass.",
+    prep: { diff: diffOf(inst) },
+    approve: {
+      label: "Please fix it",
+      op: { op: "revive_send", text: "The " + what + " failed" + (step ? " at “" + step + "”" : "") + ". Find out why, fix it, and run " + (precommit ? "the commit" : "the checks") + " again." },
+      why: "Tells the agent to find out why, fix it and run " + (precommit ? "the commit" : "them") + " again",
+    },
+    reject: LEAVE,
+    steer: steerSend(inst.title, { placeholder: "Tell it what to do about it…" }),
+    hasDiff: hasDiffHere(inst),
+    since: inst.activity_since || 0,
+  };
+}
+
+/** The session's own Verify: it failed (or is blocked), or it left steps
+ * only a person can try. */
+function verifyCard(inst: Instance): DecisionCard | null {
+  const v = verifyOf(inst);
+  if (!v || !v.plan || (v.state !== "needs_you" && v.state !== "failed" && v.state !== "blocked")) return null;
+  const base = {
+    key: "verify:" + v.plan + "@" + String(v.at || 0) + ":" + v.state,
+    kind: "verify" as const,
+    title: inst.title,
+    device: deviceOfTitle(inst.title) || "",
+    hasDiff: hasDiffHere(inst),
+    since: v.at || inst.activity_since || 0,
+  };
+  const open: DecisionAction = { label: "Open the checks", op: { op: "verify", act: "open", plan: v.plan }, why: "Shows every step of this Verify", opens: true };
+  if (v.state === "needs_you") {
+    const n = v.human_steps?.length || Number(v.steps?.human) || 0;
+    return {
+      ...base,
+      chip: { label: "Confirm verified", tone: "attention" },
+      want: n ? "Verify left " + n + (n === 1 ? " step" : " steps") + " for you to try" : "Verify waits for you to confirm",
+      reason: v.detail || "",
+      prep: { steps: (v.human_steps || []).map((x) => ({ text: x.text, expect: x.expect || "" })), diff: diffOf(inst) },
+      approve: { label: "Verified", op: { op: "verify", act: "verified", plan: v.plan }, why: "Marks it verified: you tried the steps and they worked" },
+      reject: off("", ""),
+      steer: { label: "Not verified", op: { op: "verify", act: "not_verified", plan: v.plan }, why: "The agent gets what you saw and fixes it", placeholder: "What did you see?" },
+      verifyOpen: open,
+    };
+  }
+  const failed = v.failed_steps?.[0];
+  return {
+    ...base,
+    chip: { label: v.state === "blocked" ? "Verify blocked" : "Verify failed", tone: "failed" },
+    want: v.state === "blocked" ? "Its Verify could not finish" : "Its Verify failed" + (v.failed_steps?.length > 1 ? " on " + v.failed_steps.length + " steps" : ""),
+    reason: failed ? failed.text + (failed.note ? " — " + failed.note : "") : v.detail || "",
+    prep: { diff: diffOf(inst) },
+    approve: { label: "Please fix it", op: { op: "verify", act: "fix", plan: v.plan }, why: "Its agent gets what failed, fixes it, then Verify runs again" },
+    reject: { label: "Dismiss", op: { op: "verify", act: "dismiss", plan: v.plan }, why: "Takes it off the list. You have seen it" },
+    steer: steerSend(inst.title, { placeholder: "Tell it what to do about it…" }),
+    verifyOpen: open,
+  };
+}
+
+/** A Verify with no session row saying so (a check on a branch, or one whose
+ * session is closed): its checks are the place to answer it. */
+function behaviorsCard(p: TestPlan, failing: boolean): DecisionCard {
+  return {
+    key: "verify:" + p.id + "@" + (failing ? "failed" : "you"),
+    kind: "verify",
+    title: "",
+    device: "",
+    chip: { label: failing ? "Verify failed" : "Confirm verified", tone: failing ? "failed" : "attention" },
+    want: (failing ? "Verify failed: " : "Verify waits on you: ") + (p.title || p.branch || p.id),
+    reason: p.branch ? "On " + p.branch : "",
+    prep: {},
+    approve: { label: "Open the checks", op: { op: "verify", act: "open", plan: p.id }, why: failing ? "Shows what failed, and the ways to fix it" : "Shows the steps it left for you to try", opens: true },
+    reject: LEAVE,
+    steer: { label: "Steer", op: null, why: "No session to tell — answer it in its checks", placeholder: "" },
+    hasDiff: false,
+    since: 0,
+    runName: p.title || p.branch || "",
+  };
+}
+
 /** Who a card's toast names ("Run it now — “Docs sweep”"): its session, else
  * the run that never got one, else the team run. */
 export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName">, windowName: (t: string) => string): string {
   if (card.title) return windowName(card.title);
   if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
+  if (card.kind === "verify") return card.runName ? "“" + card.runName + "”" : "this Verify";
   return "the team run";
 }
 
@@ -773,6 +932,9 @@ const needsSession = (op: DecisionOp | null) =>
 export function withPresence(card: DecisionCard, presence: Presence, where: CardWhere): DecisionCard {
   const out: DecisionCard = { ...card, presence, where: { ...where, branch: where.branch || card.where?.branch || "" } };
   if (!card.title || presence === "up" || card.loading) return out;
+  // News about the session itself: its buttons already say what they do to
+  // a session that is down (Restart it, Dismiss), so they stay as they are.
+  if (TROUBLE_KINDS.includes(card.kind) && presence !== "gone") return out;
   const verb = where.revive || "Restart";
   const ing = verb === "Reopen" ? "Reopening" : verb === "Resume" ? "Resuming" : verb === "Start" ? "Starting" : "Restarting";
   if (presence === "down" || presence === "closed") {
@@ -948,10 +1110,18 @@ export const FAMILY_OF: Readonly<Record<DecisionKind, DecisionFamily>> = {
   ready_for_pr: "ship",
   // A failed run: the halted look (red, the failure icon).
   unattended: "halted",
+  agent_stopped: "halted",
+  usage_limit: "route",
+  checks_failed: "halted",
+  verify: "check",
 };
 /** The card's type badge: its family's word, except a run that started by
  * itself, which keeps the failed look under its own name. */
 export function typeWords(card: Pick<DecisionCard, "kind">, family: DecisionFamily): string {
+  if (card.kind === "agent_stopped") return "Agent stopped";
+  if (card.kind === "usage_limit") return "Usage limit";
+  if (card.kind === "checks_failed") return "Checks failing";
+  if (card.kind === "verify") return "Verify";
   return card.kind === "unattended" ? "Automatic run" : FAMILY_WORDS[family];
 }
 
@@ -977,17 +1147,22 @@ export function progressWords(decided: number, left: number): string {
  * show) and how many are finished work to look at ("to check": Ready to
  * check, ready for a PR). One list, so the tab and the stack cannot count
  * different things, and a card decided here leaves both at once. */
-export function stackTally(cards: readonly Pick<DecisionCard, "kind">[]): { needs: number; check: number } {
+export function stackTally(cards: readonly Pick<DecisionCard, "kind">[]): { needs: number; check: number; trouble: number } {
   let check = 0;
-  for (const c of cards) if (c.kind === "ready_to_check" || c.kind === "ready_for_pr") check++;
-  return { needs: cards.length - check, check };
+  let trouble = 0;
+  for (const c of cards) {
+    if (c.kind === "ready_to_check" || c.kind === "ready_for_pr") check++;
+    else if (TROUBLE_KINDS.includes(c.kind)) trouble++;
+  }
+  return { needs: cards.length - check - trouble, check, trouble };
 }
 
 /** "5 need you · 6 to check" — each number named for what it counts, a
  * zero left out; "" for an empty stack. */
-export function tallyWords(t: { needs: number; check: number }): string {
+export function tallyWords(t: { needs: number; check: number; trouble?: number }): string {
   const parts: string[] = [];
   if (t.needs > 0) parts.push(t.needs + (t.needs === 1 ? " needs you" : " need you"));
+  if (t.trouble) parts.push(t.trouble + " stopped or failing");
   if (t.check > 0) parts.push(t.check + " to check");
   return parts.join(" · ");
 }
@@ -1000,9 +1175,11 @@ export function tallyWords(t: { needs: number; check: number }): string {
 export function decisionCards(src: DecisionSources): DecisionCard[] {
   const instances = src.instances || [];
   const byTitle = new Map(instances.map((i) => [i.title, i]));
-  const list = waitingList(attentionRows({ instances, waiting: src.waiting, flights: src.flights, testPlans: src.testPlans }), src.reviews);
+  const all = attentionRows({ instances, waiting: src.waiting, flights: src.flights, testPlans: src.testPlans });
+  const list = waitingList(all, src.reviews);
   const rows = [...list.needs, ...list.ready];
   const out: DecisionCard[] = [];
+  const trouble: DecisionCard[] = [];
   const later: DecisionCard[] = [];
   const seen = new Set<string>();
   let rowKey = "";
@@ -1042,15 +1219,52 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
         if (inst) push(readyForPrCard(inst), later);
         break;
       default:
-        break; // broken, checks, behaviors: on their session's chip, not a decision
+        break;
     }
   }
+  // News about a session, after what an agent asks: an agent that stopped
+  // (its state, bell or not: one held offline after a crash is out of the
+  // bell and still gets its card), failing checks, a Verify (the list's
+  // broken / checks / behaviors rows), then a usage limit (a state too). A broken row of another kind
+  // (a failed setup, an agent not signed in or not installed) stays on its
+  // session's chip.
+  for (const r of all) {
+    rowKey = r.key;
+    if (r.kind === "behaviors" && r.behaviors) {
+      push(behaviorsCard(r.behaviors, isFailing(r.behaviors)), trouble);
+      continue;
+    }
+    if (r.kind !== "broken" && r.kind !== "checks") continue;
+    const inst = byTitle.get(r.title);
+    if (!inst) continue;
+    const ss = deriveSessionState(inst);
+    if (ss.reason === "checks_failing" || ss.reason === "precommit_failed") push(checksFailedCard(inst, ss.reason === "precommit_failed"), trouble);
+    else if (ss.reason === "verify_confirm" || ss.reason === "verify_failed" || ss.reason === "verify_blocked") push(verifyCard(inst), trouble);
+  }
+  rowKey = "";
+  const stopped: DecisionCard[] = [];
+  // A session that already has a card waiting on you says it is offline on
+  // that card (its presence line), and a note there restarts it: one card.
+  const asked = new Set(out.map((c) => c.title));
+  for (const inst of instances) {
+    if (inst.workspace_missing || inst.status === "paused" || inst.device || isVerifySession(inst) || asked.has(inst.title)) continue;
+    const ss = deriveSessionState(inst);
+    // Not one that comes back by itself (killed for memory, a start that is
+    // being tried again): only one that stays down until a person acts.
+    if (ss.state === "offline" && ss.restartable && inst.auto_revive?.state !== "pending") push(agentStoppedCard(inst, ss.hint || "", ss.restartLabel), stopped);
+    else if (ss.state === "limit") push(usageLimitCard(inst, ss.resumeAt), trouble);
+  }
+  trouble.unshift(...stopped);
   for (const c of list.checks) {
     rowKey = checkKey(c.id);
     const rc = reviewCard(c, byTitle.get(c.session));
     push({ ...rc, where: { repo: "", repoPath: "", branch: c.branch || "", provider: "" } });
   }
-  return out.concat(later).map((c) => {
+  // The order: what an agent asks, then the news, then work to check, then
+  // pushed work ready for a PR.
+  const firstCheck = out.findIndex((c) => c.kind === "ready_to_check");
+  const ordered = firstCheck < 0 ? out.concat(trouble) : [...out.slice(0, firstCheck), ...trouble, ...out.slice(firstCheck)];
+  return ordered.concat(later).map((c) => {
     const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
     return withPresence(c, p.presence, p.where);
   });
@@ -1223,6 +1437,10 @@ export const KIND_WORDS: Readonly<Record<DecisionKind, string>> = {
   ready_to_check: "Finished work to check",
   ready_for_pr: "Pushed work, ready for a PR",
   unattended: "A scheduled or automatic run that didn't succeed",
+  agent_stopped: "An agent that exited or crashed",
+  usage_limit: "A session waiting out its usage limit",
+  checks_failed: "Checks or a pre-commit that failed",
+  verify: "A Verify that failed, or waits on you",
 };
 
 /** "3 left" — the counter's words. */

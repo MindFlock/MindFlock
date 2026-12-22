@@ -25,7 +25,7 @@
  *    in its button, and a merge asks once more before it goes.
  *  - The line under a button is plain in every word set. */
 
-import { questionChips, type DecisionCard, type DecisionKind } from "./decisions";
+import { questionChips, TROUBLE_KINDS, type DecisionCard, type DecisionKind } from "./decisions";
 
 // --- The words -------------------------------------------------------------------
 
@@ -107,6 +107,8 @@ export type FaceRun =
   | { do: "open" }
   | { do: "diff" }
   | { do: "popup" }
+  /** A Verify card: open its checks. */
+  | { do: "verify_open" }
   /** End the route at this stop. */
   | { do: "end_route" };
 
@@ -185,6 +187,8 @@ export function asksYesOrNo(text: string): boolean {
   return /^(?:so,?\s+|and\s+|ok,?\s+)?(?:should|shall|can|could|would|will|do|does|did|is|are|was|may|have|has|want me to|ready to|ok to|okay to)\b/i.test(q);
 }
 
+/** The No of a card that only takes itself off the list. */
+const LEAVE_IT = "Leave it";
 const OPEN: FaceButton = { label: "Open the session", effect: "Shows its terminal", key: "O", run: { do: "open" } };
 const DIFF: FaceButton = { label: "Open the diff", effect: "Shows what it changed", key: "D", run: { do: "diff" } };
 const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
@@ -200,6 +204,10 @@ const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
   ready_to_check: "done",
   ready_for_pr: "done",
   unattended: "failed",
+  agent_stopped: "failed",
+  usage_limit: "attention",
+  checks_failed: "failed",
+  verify: "attention",
 };
 
 /** What a ship button says it does. The word names the act. */
@@ -266,7 +274,9 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
     face.extras = [...openIf];
     return face;
   }
-  if (presence !== "up") {
+  // (News about the session itself — it stopped, a limit, failing checks, a
+  // Verify — keeps its own two buttons whether the agent is up or down.)
+  if (presence !== "up" && !(TROUBLE_KINDS.includes(card.kind) && presence !== "gone")) {
     face.yes = own(card, "approve", "Y");
     face.no = noteNo(card, wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do") || own(card, "reject", "N");
     if (face.no && face.no.note && card.reject.op) face.extras.push({ label: card.reject.label, effect: card.reject.why || "", key: "", run: { do: "reject" } });
@@ -425,11 +435,14 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
       // Team rows and the kinds lib/decisions words itself (an agent that
       // stopped, a usage limit, failing checks, Verify): the card's own
       // buttons, which name what they do.
+      if (card.chip.tone === "failed") face.tone = "failed";
+      if (card.kind !== "team" && card.reason) face.lookAt = { text: card.reason, code: false };
       face.yes = own(card, "approve", "Y");
       face.no = card.reject.op
-        ? { label: card.reject.label, effect: card.reject.why || "", key: "N", run: { do: "reject" } }
+        ? { label: card.reject.op.op === "dismiss" || (card.reject.op.op === "verify" && card.reject.op.act === "dismiss") ? LEAVE_IT : card.reject.label, effect: card.reject.why || "", key: "N", run: { do: "reject" } }
         : noteNo(card, card.kind === "team" ? "Not this…" : wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do");
       if (card.reject.op && words) face.extras.push(words);
+      if (card.verifyOpen && card.approve.op !== card.verifyOpen.op) face.extras.push({ label: card.verifyOpen.label, effect: card.verifyOpen.why || "", key: "", run: { do: "verify_open" } });
       face.extras.push(...diffIf, ...openIf);
       return face;
     }

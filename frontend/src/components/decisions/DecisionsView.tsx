@@ -49,6 +49,7 @@ import {
   type DeckCommand,
 } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
+import { openBehaviors } from "../../lib/behaviorsFocus";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { decides, heldKey, holdTop, newAhead, newAheadWords, tooSoon, type Held } from "../../lib/deckHold";
@@ -558,6 +559,8 @@ function Deck({
       case "approve":
         // A plan's Go is on the session's map: open it there.
         if (!card.approve.op && card.approve.opens) return openCard(card);
+        // A Verify with no session: its checks are where it is answered.
+        if (card.approve.op?.op === "verify" && card.approve.op.act === "open") return openBehaviors({ planId: card.approve.op.plan });
         return decide(card, "approve", text, "right", undefined, word);
       case "reject":
         return decide(card, "reject", text, "left", undefined, word);
@@ -571,6 +574,8 @@ function Deck({
         return openDiff(card);
       case "popup":
         return card.title ? openAsk(card.title) : undefined;
+      case "verify_open":
+        return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : undefined;
       case "end_route":
         return decide(card, "reject", text, "left", { op: "flight", verb: "cancel" }, word);
     }
@@ -1410,7 +1415,7 @@ function DecisionCardView(p: CardProps) {
           <b>Not sent.</b> {p.returned}
         </p>
       )}
-      {presence !== "up" && <PresenceBanner card={card} />}
+      {presence !== "up" && card.kind !== "agent_stopped" && <PresenceBanner card={card} />}
 
       <h2 className="dc-want">{face.headline}</h2>
       {question && question !== face.headline && <p className="dc-question">{question}</p>}

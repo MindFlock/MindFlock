@@ -7532,8 +7532,24 @@ item of the [one list](#decisions-what-waits-on-you-in-one-place)
 (`lib/waiting`), in its order — what needs you, most urgent first, then Ready
 to check, then pushed work ready for a PR. It reads a prompt's own options the
 way the AnswerStrip does (`GET /instances/{t}/dialog`).
-Failing checks, offline sessions and failed behaviors are not decisions.
-They stay on their session's chip.
+
+**News about a session** is a card too, after what the agents ask and before
+the work to check (`TROUBLE_KINDS`), from state the server already sends:
+
+| The card | From | Yes | No | ⋯ |
+|---|---|---|---|---|
+| **Its agent stopped** | the row is offline and stays down until a person acts (exited, crashed, held after a crash, couldn't start) — not one that is coming back by itself, not another device's | **Restart it** (`/revive-send`, no words) | **Leave it** (off this list) | Restart it with a note… |
+| **Hit its usage limit** | the row's `limit` state, with when it carries on (`queue.limited_until`) | **OK, let it wait** (off this list) | — | Open the session |
+| **Its checks failed** / **Its pre-commit failed** | the row's `check` (failed, not stale) or stage `interrupt`, with the step | **Please fix it** (fixed words to the agent) | **Leave it** | a note |
+| **Verify left N steps for you to try** | the row's `verify` in `needs_you`, its steps under *How to check* | **Verified** (`/test-plans/{id}/confirm`) | **Not verified…** (your note, same route) | Open the checks |
+| **Its Verify failed** / could not finish | the row's `verify` in `failed` / `blocked`, the first failed step as *Look at* | **Please fix it** (`/test-plans/{id}/fix`, in its session) | **Leave it** (`/dismiss`) | Open the checks |
+| **Verify failed / waits on you** (no session says so) | the list's `behaviors` row | **Open the checks** | **Leave it** | — |
+
+They are counted apart ("4 need you · 1 stopped or failing · 6 to check"):
+the Needs-you number stays the one the rail, the bell and the phone say. A
+session that already has a card waiting on you gets no second one for being
+offline; that card says so and a note there restarts it. A failed setup and
+an agent that is not signed in or not installed stay on the session's chip.
 
 **What each answer sends.** Every answer uses an endpoint its own surface
 already uses (`lib/decisionsRun.ts`). The table is in `lib/decisions.ts`.
