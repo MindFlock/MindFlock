@@ -9,7 +9,7 @@ import {
   homeSummary,
   LIMIT_SWAP_LABELS,
   shortHome,
-} from "../components/accounts/accountHome";
+} from "../components/accounts/accountHomeText";
 import { src } from "./sourceText";
 
 const home: AccountHome = {
