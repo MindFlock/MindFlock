@@ -278,13 +278,13 @@ describe("the word set and its Settings control", () => {
   });
 
   it("the compact card and the pop-up say the set's words; the line under each stays plain", () => {
-    expect(pairWords({ command: "uv add redis" }, "plain")).toEqual({ yes: "Allow once", yesDoes: "Runs this one command", no: "Don't allow…", noDoes: "Answers No. You can then tell it why" });
+    expect(pairWords({ command: "uv add redis" }, "plain")).toEqual({ yes: "Allow once", yesDoes: "Runs this one command", no: "Don't allow…", noDoes: "Answers No and tells it why" });
     expect(pairWords({ command: "uv add redis" }, "friendly")).toMatchObject({ yes: "Sure, just this once", no: "No thanks…" });
     expect(pairWords({ command: "uv add redis" }, "casual")).toMatchObject({ yes: "Sure, once", no: "Nah…" });
     for (const set of WORD_SETS) {
       const w = pairWords({ command: null } as never, set);
       expect(w.yesDoes).toBe("Answers Yes, this once");
-      expect(w.noDoes).toBe("Answers No. You can then tell it why");
+      expect(w.noDoes).toBe("Answers No and tells it why");
     }
   });
 });

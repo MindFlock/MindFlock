@@ -95,6 +95,18 @@ export function fitTopBar({ room, fixed, brand, items, more }: BarWidths): BarFi
   return { brand: false, shown };
 }
 
+/** A bar that is still too wide with everything foldable in ⋯ (a window as
+ * narrow as a phone): it is "tight", and gives up what has another home —
+ * the gauges, the theme switch, the microphone, the logo and the ⋯'s count
+ * (TopBar.css `.tb-tight`) — so New, Incoming work, Needs you with its
+ * count, ⋯ and the finder all stay on screen. `w` holds the widths of the
+ * bar at its full dress, so a tight bar does not measure itself roomy. */
+export function barTight(w: BarWidths, fit: BarFit): boolean {
+  if (fit.brand) return false;
+  const kept = w.items.slice(0, fit.shown).reduce((a, b) => a + b, w.fixed);
+  return kept + (fit.shown < w.items.length ? w.more : 0) > w.room + 0.5;
+}
+
 export function TopBar() {
   // Only the fields the bar reads: a bare useUi() re-rendered it on every
   // store write (a filter keystroke, a tab switch, a Thread "seen" mark).
@@ -262,6 +274,7 @@ export function TopBar() {
     { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, need: false, open: () => openSettings() },
   ].filter((f) => !!f);
   const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
+  const [tight, setTight] = useState(false);
   const folded = foldable.slice(fit.shown);
   // Left over (components/tidy): finished sessions agents started that are
   // still open. No button of its own on this crowded bar, and the ⋯ stays
@@ -305,12 +318,20 @@ export function TopBar() {
     const gap = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0;
     const seen = widths.current;
     const menuGap = gap(menu);
+    // A tight bar (barTight) has hidden part of itself: what those parts
+    // measured before stands in, or the bar would read itself roomy again.
+    const tightNow = bar.classList.contains("tb-tight");
+    const full = (key: string, now: number) => {
+      if (!tightNow && now > 0) seen[key] = now;
+      return tightNow ? seen[key] || now : now;
+    };
     let fixed = 0;
     for (const el of Array.from(menu.children) as HTMLElement[]) {
       const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
       const width = w(el);
       if (!key) fixed += width + menuGap;
-      else if (width > 0) seen[key] = width;
+      // (A tight bar's ⋯ has dropped its count: its full width stands.)
+      else if (width > 0 && !(tightNow && key === "more")) seen[key] = width;
     }
     const brandW = w(brandRef.current);
     if (brandW > 0) seen.brand = brandW;
@@ -325,18 +346,21 @@ export function TopBar() {
     if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
     const room =
       bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW;
-    const next = fitTopBar({
+    const bw: BarWidths = {
       room,
       // the left cluster + the start zone's gap + the kept menu items, then
       // the gap to the drag tail and, on a Mac, the mirrored cluster.
       // The gauges in the drag tail count too: the wordmark folds before
       // the cluster could run into it.
-      fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
+      fixed: full("left", w(start.firstElementChild)) + gap(start) + fixed - menuGap + barGap + full("gauges", w(gaugesRef.current)) + (end ? barGap + w(end) : 0),
       brand: (seen.brand || 0) + barGap,
       items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
       // Never measured yet: the palette icon's box, which ⋯ shares.
       more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap,
-    });
+    };
+    const next = fitTopBar(bw);
+    const nextTight = barTight(bw, next);
+    setTight((prev) => (prev === nextTight ? prev : nextTight));
     setFit((prev) => {
       if (prev.brand === next.brand && prev.shown === next.shown) return prev;
       return next;
@@ -442,6 +466,7 @@ export function TopBar() {
     <div
       id="topbar"
       ref={barRef}
+      className={tight ? "tb-tight" : undefined}
       data-mac={mac ? "" : undefined}
       data-mac-lights={mac && !fullScreen ? "" : undefined}
     >

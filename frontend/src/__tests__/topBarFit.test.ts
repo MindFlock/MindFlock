@@ -23,7 +23,7 @@ if (typeof g.document === "undefined")
     addEventListener: noop,
     removeEventListener: noop,
   };
-const { fitTopBar } = await import("../components/TopBar");
+const { barTight, fitTopBar } = await import("../components/TopBar");
 
 // Roughly the real bar: left cluster + New + Intake + palette + gaps ≈ 270,
 // the wordmark ≈ 140, Verify / Schedule / Settings ≈ 60 / 75 / 70, ⋯ ≈ 30.
@@ -134,5 +134,31 @@ describe("TopBar wiring around the fold", () => {
     expect(TOPBAR).toContain("new ResizeObserver(");
     expect(CSS).not.toMatch(/@media \(max-width: 5[26]0px\)/);
     expect(CSS).toMatch(/#topbar \.tb-menu \.tb-folded,\s*#topbar \.tb-brand\.tb-folded \{\s*display: none;/);
+  });
+});
+
+describe("barTight: a bar too wide even with everything folded", () => {
+  const tight = (room: number) => barTight({ ...BAR, room }, fitTopBar({ ...BAR, room }));
+  it("is not tight while folding is enough", () => {
+    expect(tight(1440)).toBe(false);
+    expect(tight(400)).toBe(false);
+    // Everything foldable in ⋯, and that just fits: 270 + 30.
+    expect(tight(300)).toBe(false);
+  });
+  it("is tight once the kept items and ⋯ run past the window", () => {
+    expect(fitTopBar({ ...BAR, room: 299 })).toEqual({ brand: false, shown: 0 });
+    expect(tight(299)).toBe(true);
+    expect(tight(240)).toBe(true);
+  });
+  it("a tight bar hides what has another home, and never Needs you", () => {
+    const rule = CSS.match(/#topbar\.tb-tight \.tb-gauges,[^{]*\{[^}]*\}/)![0];
+    for (const sel of ["#theme-btn", ".mic-wrap", "#brand-logo-btn", "#more-btn .tb-count"]) expect(rule).toContain("#topbar.tb-tight " + sel);
+    expect(rule).toContain("display: none;");
+    expect(rule).not.toContain("todo-btn");
+    expect(rule).not.toContain("new-btn");
+    expect(TOPBAR).toContain('className={tight ? "tb-tight" : undefined}');
+    // Measured at full dress: a tight bar does not read itself roomy again.
+    expect(TOPBAR).toContain('const tightNow = bar.classList.contains("tb-tight");');
+    expect(TOPBAR).toContain("return tightNow ? seen[key] || now : now;");
   });
 });

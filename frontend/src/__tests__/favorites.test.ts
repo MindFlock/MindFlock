@@ -43,7 +43,8 @@ describe("favorites", () => {
     expect(APP_SRC).toContain("<FavoritesDialog />");
     expect(STORE_SRC).toContain('| "favorites"');
     const dlg = DLG_SRC;
-    expect(dlg).toContain("/api/recently-closed/");
+    // Reopen is the shared one: the row shows at the click.
+    expect(dlg).toContain("reopenFromList({ id: r.entry_id");
     expect(dlg).toContain('"/api/favorites"');
   });
 });

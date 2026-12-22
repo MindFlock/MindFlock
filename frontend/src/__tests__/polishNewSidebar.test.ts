@@ -127,7 +127,8 @@ describe("the bulk bar", () => {
   it("asks before Delete missing", () => {
     expect(has(BULK, 'onClick={() => setAsk("cleanmissing")}')).toBe(true);
     expect(BULK).not.toContain('onClick={() => void run("cleanmissing")}');
-    expect(BULK).toContain("whose folder is gone? This removes the dead sessions.");
+    expect(BULK).toContain("whose folder is gone?");
+    expect(BULK).not.toContain("session(s)");
   });
 
   it("asks Delete with the row's wording: uncommitted work goes, in-place keeps its folder", () => {

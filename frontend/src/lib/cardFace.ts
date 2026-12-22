@@ -35,6 +35,10 @@ export const WORD_SETS: readonly WordSet[] = ["plain", "friendly", "casual"];
 const WORDS_KEY = "mf-card-words";
 
 type Pair = readonly [yes: string, no: string];
+/** The permission No's effect line (SPEC §6.2): one sentence on the card,
+ * the rail's strip, the ask pop-up and the phone (mobile.js askPairWords). */
+export const PERMISSION_NO_DOES = "Answers No and tells it why";
+
 /** kind → [Yes, No] per set. A No ending in "…" opens the note form. */
 export const CARD_WORDS: Readonly<Record<string, Readonly<Record<WordSet, Pair>>>> = {
   review: {
@@ -334,7 +338,7 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
       const yesKey = card.approve.op.op === "answer" ? card.approve.op.key : "";
       const noKey = card.reject.op && card.reject.op.op === "answer" ? card.reject.op.key : "";
       face.yes = { label: w("permission")[0], effect: card.prep.command ? "Runs this one command" : "Answers Yes, this once", key: "Y", run: { do: "approve" } };
-      face.no = noteNo(card, w("permission")[1], "Answers No and tells it why", "Why not? " + name(card) + " reads this and carries on without it.");
+      face.no = noteNo(card, w("permission")[1], PERMISSION_NO_DOES, "Why not? " + name(card) + " reads this and carries on without it.");
       // Every other answer the prompt offers, by its own words.
       for (const o of options) {
         if (o.key === yesKey || o.key === noKey) continue;

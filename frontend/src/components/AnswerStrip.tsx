@@ -39,7 +39,7 @@ import { displayName } from "../state/store";
 import { errMsg } from "../lib/format";
 import { answerFresh, fetchDialog } from "../lib/flockActions";
 import { pushedDialog } from "../lib/askPush";
-import { CARD_WORDS, cardWordSet, type WordSet } from "../lib/cardFace";
+import { CARD_WORDS, PERMISSION_NO_DOES, cardWordSet, type WordSet } from "../lib/cardFace";
 import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
@@ -244,14 +244,15 @@ export function yesNoPair(d: Pick<Dialog, "options" | "kind" | "parsed">): { yes
   return { yes, no, rest: d.options.filter((o) => o !== yes && o !== no) };
 }
 
-/** What the compact card's two buttons say and do, in the chosen word set. */
+/** What the compact card's two buttons say and do, in the chosen word set.
+ * The effect lines are the card's own (lib/cardFace), word for word. */
 export function pairWords(d: Pick<Dialog, "command">, set: WordSet = cardWordSet()): { yes: string; yesDoes: string; no: string; noDoes: string } {
   const [yes, no] = CARD_WORDS.permission[set];
   return {
     yes,
     yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
     no,
-    noDoes: "Answers No. You can then tell it why",
+    noDoes: PERMISSION_NO_DOES,
   };
 }
 

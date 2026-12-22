@@ -14104,7 +14104,7 @@
     var w = ASK_PAIR_WORDS[set] || ASK_PAIR_WORDS.friendly;
     return { yes: w[0], no: w[1],
              yesDoes: d && d.command ? "Runs this one command" : "Answers Yes, this once",
-             noDoes: "Answers No. Then say why" };
+             noDoes: "Answers No and tells it why" };
   }
 
   function askErr(msg) {
@@ -14631,7 +14631,7 @@
   }
 
   // --- answering ------------------------------------------------------------------
-  // `thenWhy`: the pair's No ("Answers No. Then say why"). The prompt is
+  // `thenWhy`: the pair's No ("Answers No and tells it why"). The prompt is
   // answered at once; the sheet then stays on the session with a field for
   // the reason (sent as words to the agent, which is waiting for them) and
   // Skip. Nothing is sent without words.
@@ -16626,15 +16626,17 @@
         el.appendChild(sub);
         el.title = does;
       };
-      twoLines(yes, pw.yes, yn.d.command ? "Runs this one command" : "Lets it go ahead this once");
+      twoLines(yes, pw.yes, pw.yesDoes);
       yes.setAttribute("aria-label", pw.yes + ": " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
       yes.addEventListener("click", function () { flockAnswerYes(inst.title, yn, yes); });
       var no = document.createElement("button");
       no.type = "button";
       no.className = "fl-go fl-no" + (compact ? " fl-go-sm" : "");
-      twoLines(no, "\u270e " + pw.no, "Say why, or pick another answer");
-      no.setAttribute("aria-label", pw.no.replace("\u2026", "") + ", or other answers for " + rowName(inst));
-      no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
+      // The same No as the sheet's, in the same words: it answers No, then
+      // asks why. (A tap on the card opens every other answer.)
+      twoLines(no, "\u270e " + pw.no, pw.noDoes);
+      no.setAttribute("aria-label", pw.no.replace("\u2026", "") + ": " + rowName(inst) + ". " + pw.noDoes);
+      no.addEventListener("click", function () { flockAnswerNo(inst.title, yn); });
       row.appendChild(no);
       row.appendChild(yes);
       card.appendChild(row);
@@ -16792,23 +16794,46 @@
     var no = opts.filter(function (o) { return o.kind === "no"; })[0];
     return yes && no ? { d: d, yes: yes, no: no } : null;
   }
+  // Yes, at the tap: the card checks off and leaves Needs you now; the
+  // answer follows. One that fails brings the card back and says why.
   function flockAnswerYes(title, yn, btn) {
     if (btn.disabled) return;
     btn.disabled = true;
+    var e = ask.all.filter(function (q) { return q.title === title; })[0];
+    if (e) ask.answered[e.key] = true;
+    flockCleared(title, true);
     askPostAnswer(title, { keys: askOptKeys(yn.yes), dialog_id: String(yn.d.id), by: "user" }).then(function (x) {
       if (x.r.ok || (x.r.status === 409 && x.j.dialog_answered)) {
         voiceDialogAnswered(title, yn.d.id);
-        var e = ask.all.filter(function (q) { return q.title === title; })[0];
-        if (e) askDone(e, "answered Yes");
-        else { flockCleared(title); flashStatus(nameOf(title) + ": answered Yes"); }
+        flashStatus(nameOf(title) + ": answered Yes");
+        if (e && ask.open && ask.entry && ask.entry.key === e.key) askAdvance();
         return;
       }
-      btn.disabled = false;
+      // Not answered: the card is back, as it was.
+      flockUncleared(title);
+      if (e) delete ask.answered[e.key];
       delete flockDialogs[title];
       // The prompt moved on, or no answer came back: the sheet shows what is true now.
       if (x.r.status === 409) { askOpenFor(title, "row"); return; }
       flockNote(failLine("Couldn't answer " + nameOf(title), x.j.error || (x.r.status ? "HTTP " + x.r.status : UNREACHABLE)));
     });
+  }
+  // No, from the card: the sheet's own No (askAnswer's thenWhy). It answers
+  // No, then the sheet asks why. A prompt that changed since the card was
+  // drawn is shown as it is now, unanswered.
+  function flockAnswerNo(title, yn) {
+    if (!askOpenFor(title, "row")) { flockNeeds(title, "asking"); return; }
+    var go = function (tries) {
+      if (!ask.open || !ask.entry || ask.entry.title !== title || ask.busy) return;
+      var d = ask.dialog;
+      if (d && typeof d === "object") {
+        var p = String(d.id) === String(yn.d.id) ? askYesNoPair(d) : null;
+        if (p) askAnswer(p.no, true);
+        return;
+      }
+      if (d === null && tries < 40) setTimeout(function () { go(tries + 1); }, 50);   // still being read
+    };
+    go(0);
   }
   // A Needs-you card's pill: answer it from Home where the page already can.
   // Done, Carry on, Retry and Restart do just that, in one tap (no ellipsis,
@@ -17363,18 +17388,41 @@
   // Answered from the phone: the card checks off and leaves, the count ticks
   // down, and the session reads as working until the server says otherwise.
   var FLOCK_CLEARED_MS = 10000;
-  function flockCleared(title) {
+  // `now`: answered on the card itself (no sheet to close first): the card
+  // checks off and folds away from the tap.
+  function flockCleared(title, now) {
     flock.cleared[title] = Date.now();
     var card = flockEls.list && flockEls.list.querySelector('.fl-card[data-title="' + cssEscape(title) + '"]');
     if (!card || flock.state.screen !== "home") { flockHome(true); flockBadge(); return; }
+    var leave = function (ms) {
+      card.style.setProperty("--fl-h", card.offsetHeight + "px");   // fold from its true height
+      card.classList.add("fl-leaving");
+      setTimeout(function () {
+        flockEls.holdUntil = 0;
+        if (flock.cleared[title]) flockHome(true);
+      }, ms);
+    };
+    if (now) {
+      flockEls.holdUntil = Date.now() + FLOCK_LEAVE_NOW_MS + 40;   // no redraw may cut the exit short
+      card.classList.add("fl-leaving-now");
+      leave(FLOCK_LEAVE_NOW_MS);
+      flockBadge();
+      return;
+    }
     // The sheet closes first (askAdvance, right after this), then the card
     // checks off where the person can see it.
     flockEls.holdUntil = Date.now() + 760;   // no redraw may cut the exit short
-    setTimeout(function () {
-      card.style.setProperty("--fl-h", card.offsetHeight + "px");   // fold from its true height
-      card.classList.add("fl-leaving");
-      setTimeout(function () { flockEls.holdUntil = 0; flockHome(true); }, 540);
-    }, 180);
+    setTimeout(function () { leave(540); }, 180);
+  }
+  // How long a card answered at the tap takes to fold away (mobile.css
+  // .fl-leaving-now).
+  var FLOCK_LEAVE_NOW_MS = 240;
+  // The answer did not land: the card is back in Needs you.
+  function flockUncleared(title) {
+    delete flock.cleared[title];
+    flockEls.holdUntil = 0;
+    flockHome(true);
+    flockBadge();
   }
   function cssEscape(v) { return window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, "\\$&"); }
   function flockPop(el) {

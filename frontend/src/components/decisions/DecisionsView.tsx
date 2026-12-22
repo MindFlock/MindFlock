@@ -94,6 +94,16 @@ import "./Decisions.css";
 import { FailureFacts } from "../unattended/FailureFacts";
 
 export { UNDO_MS };
+/** The queue's heading over what was decided in this visit. */
+export const DONE_BAND = "Done";
+
+/** The decided cards the queue lists at its foot: the ones no longer in the
+ * deck, the newest decision first. */
+export function queueDone<T extends { key: string }>(decided: readonly T[], deck: ReadonlyArray<{ key: string }>): T[] {
+  const live = new Set(deck.map((c) => c.key));
+  return decided.filter((x) => !live.has(x.key)).reverse();
+}
+
 /** How long a decided card stays out of the deck while the server catches
  * up; still there after that, it is still waiting and comes back. */
 const DONE_HIDE_MS = 8_000;
@@ -723,6 +733,7 @@ function Deck({
     ],
     [decided, deck]
   );
+  const doneRows = useMemo(() => queueDone(decided, deck), [decided, deck]);
   // A calm head: the title and its help. The numbers head the queue's own
   // groups (a narrow window has no queue, so it keeps them as one line),
   // and the keys are on the buttons and in the ? help.
@@ -735,21 +746,9 @@ function Deck({
       {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
       {top ? (
         <div className="dc-split">
-        {/* The queue: every card, in THE order; the decided ones stay,
-            struck through, until you leave the view. */}
+        {/* The queue: every card, in THE order. */}
         {!narrow && (
           <ol className="dc-queue" id="dc-queue" aria-label="Everything waiting on you">
-            {decided
-              .filter((x) => !deck.some((c) => c.key === x.key))
-              .map((x) => (
-                <li key={x.key} className="dc-q dc-q-done">
-                  <span className="dc-q-mark" aria-hidden="true">
-                    ✓
-                  </span>
-                  <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
-                  <span className="dc-q-words">{x.words || ""}</span>
-                </li>
-              ))}
             {natural.map((c, i) => (
               <Fragment key={c.key}>
               {(i === 0 || bandOf(natural[i - 1]) !== bandOf(c)) && (
@@ -776,6 +775,23 @@ function Deck({
               </li>
               </Fragment>
             ))}
+            {/* What you decided leaves the top at once: it waits at the
+                foot, under its own heading, until you leave the view. */}
+            {doneRows.length > 0 && (
+              <li className="dc-q-band dc-q-band-done" data-band="done">
+                {DONE_BAND}
+                <span className="dc-q-band-n"> · {doneRows.length}</span>
+              </li>
+            )}
+            {doneRows.map((x) => (
+                <li key={x.key} className="dc-q dc-q-done">
+                  <span className="dc-q-mark" aria-hidden="true">
+                    ✓
+                  </span>
+                  <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
+                  <span className="dc-q-words">{x.words || ""}</span>
+                </li>
+              ))}
           </ol>
         )}
         <div className="dc-stage">

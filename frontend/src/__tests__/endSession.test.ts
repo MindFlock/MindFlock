@@ -324,11 +324,12 @@ describe("the row menu ends a session in exactly two ways", () => {
   it("Pause (palette) and Close both stop the agent, and each says where the session goes", () => {
     expect(SESSION_ACTIONS.pause.note).toBe("stops the agent; keeps it in the sidebar to resume");
     expect(SESSION_ACTIONS.pause.note).not.toBe(SESSION_ACTIONS.close.note);
-    // The menus offer no Pause (the palette, the CLI and the API still do),
-    // only Resume — on a paused session, with its note under the verb.
+    // The menus offer Pause on a session that runs and Resume on a paused
+    // one, each with its note under the verb.
     const session = (o = {}) => model(o).groups.find((g) => g.id === "session")!.items.map((i) => i.key);
-    expect(session()).not.toContain("pause");
+    expect(session()).toContain("pause");
     expect(session()).not.toContain("resume");
+    expect(session({ status: "paused" })).not.toContain("pause");
     const resume = model({ status: "paused" }).groups.find((g) => g.id === "session")!.items.find((i) => i.key === "resume")!;
     expect(resume.label).toBe("Resume session");
     expect(resume.note).toBe("starts the agent again in the same worktree");
@@ -381,7 +382,7 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(bar).toMatch(/>\s*Close\s*<\/button>/);
     expect(bar).toMatch(/>\s*Delete…\s*<\/button>/);
     expect(bar).toContain("deleteManyConfirmText(");
-    expect(bar).toContain("Keeps their worktrees");
+    expect(bar).toContain("Their worktrees stay");
     expect(strip(bar)).not.toMatch(/\bconfirm\(/);
     // The rail keeps its rows checkbox-free (frontend/src/__tests__/bulkBar.test.ts).
     expect(bar).not.toContain('className="bulk-cb"');

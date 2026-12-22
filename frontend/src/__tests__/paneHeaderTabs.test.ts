@@ -94,7 +94,7 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
   });
 });
 
-describe("no Pause button; Resume only when paused", () => {
+describe("no Pause button in the header; Pause and Resume in the menus", () => {
   it("the header has no Pause, and ▶ Resume only when Resume applies", () => {
     expect(pane).not.toContain("pane-pause");
     expect(pane).not.toContain('"Pause session"');
@@ -105,9 +105,9 @@ describe("no Pause button; Resume only when paused", () => {
     expect(pane).toContain('<PausedBody key="paused" title={title} hidden={tab !== "agent"} />');
   });
 
-  it("neither ⋯ menu offers Pause; a paused session gets Resume", () => {
-    expect(allKeys(menu())).not.toContain("pause");
-    expect(allKeys(menu({}, { visibleTabs: ["shell", "map"] }))).not.toContain("pause");
+  it("the ⋯ menus offer Pause on a running session; a paused one gets Resume", () => {
+    expect(allKeys(menu())).toContain("pause");
+    expect(allKeys(menu({}, { visibleTabs: ["shell", "map"] }))).toContain("pause");
     expect(allKeys(menu())).not.toContain("resume");
     expect(allKeys(menu({ status: "paused" }))).toContain("resume");
     expect(allKeys(menu({ status: "paused" }))).not.toContain("pause");

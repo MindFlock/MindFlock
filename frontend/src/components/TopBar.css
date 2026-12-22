@@ -551,6 +551,19 @@ body #mf-winctl {
   display: none;
 }
 
+/* A window as narrow as a phone, with everything foldable already in ⋯
+   (TopBar.tsx barTight): what has another home steps aside — the gauges
+   (the sidebar's foot), the theme switch (Settings › Appearance), the
+   microphone, the logo and the ⋯'s own count — so Needs you and its count
+   are never under the window's edge. */
+#topbar.tb-tight .tb-gauges,
+#topbar.tb-tight #theme-btn,
+#topbar.tb-tight .mic-wrap,
+#topbar.tb-tight #brand-logo-btn,
+#topbar.tb-tight #more-btn .tb-count {
+  display: none;
+}
+
 /* ⋯ is the palette icon's twin (.tb-item, a 15px monochrome glyph); the count
    it carries for the items folded into it rides after the glyph the way
    Verify's rides after its word. */

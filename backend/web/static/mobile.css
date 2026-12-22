@@ -2604,6 +2604,8 @@ min-height: var(--ctl-h-lg); }
   100% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
 }
 .fl-card.fl-leaving { animation: fl-leave 520ms var(--fl-ease) forwards; overflow: hidden; pointer-events: none; }
+/* Answered on the card itself: it goes from the tap (mobile.js FLOCK_LEAVE_NOW_MS). */
+.fl-card.fl-leaving.fl-leaving-now { animation-duration: 240ms; }
 .fl-card.fl-leaving .fl-go { background: var(--tone-working); color: #0f1117; font-size: 0; }
 .fl-card.fl-leaving .fl-go::after { content: "✓"; font-size: 18px; font-weight: 700; }
 /* The count ticks down with a small pop. */

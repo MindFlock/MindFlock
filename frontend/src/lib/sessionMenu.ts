@@ -9,9 +9,8 @@
  *            Merge PR, View PR, Fast-track…, Verify checklist…, Run checks now
  *   Session  Rename…, Move to a folder… (this machine's own rows), Move to
  *            new window (or, once it is in one: Back to main window, Show
- *            its window — lib/popout), Resume
- *            (only on a paused session: there is no Pause here — the
- *            palette, `mindflock pause` and the API still pause), Workers…
+ *            its window — lib/popout), Resume (a paused session), Wake (a
+ *            sleeping one), Pause, Sleep, Workers…
  *            (the ONE entry for workers: it opens the picker under the pane's
  *            Workers control — let the agent split this now, ask for workers
  *            once, workers on every prompt; see `workersModes`), Add to
@@ -292,9 +291,6 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
         ]
       : ship;
 
-  // No Pause here (the owner found the button pointless; the palette, the
-  // CLI and the API still pause). A session that IS paused — from those, or
-  // by an older build — must still come back from the menu: Resume.
   // Workers… opens the one workers picker (its three modes are
   // `workersModes`); the note says when every prompt asks for them. Same rows
   // as Resume — this machine's own, settled.
@@ -336,7 +332,13 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
     fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
     fromTable("showWindow", { title: "Brings its own window to the front" }),
+    // Stop and start the agent from the row: Pause (it stays in the sidebar,
+    // stopped, until Resume), Sleep (it gives its memory back and wakes when
+    // it is opened) and their ways back. Each shows on the row at the click.
     fromTable("resume", { note: actionNote("resume", ctx) }),
+    fromTable("wake", { note: actionNote("wake", ctx) }),
+    fromTable("pause", { note: actionNote("pause", ctx) }),
+    fromTable("sleep", { note: actionNote("sleep", ctx) }),
     fromTable("workers", {
       note: inst.flock ? "on every prompt" : undefined,
       title: "Sessions this one starts: let the agent split this now, ask for workers once, or on every prompt",

@@ -6,13 +6,9 @@
  * unstarred. Star or unstar a session from its ⋯ menu. */
 
 import { useQuery } from "@tanstack/react-query";
-import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
-import { refreshInstances, refreshRecentlyClosed } from "../../state/queries";
 import { displayName, useUi } from "../../state/store";
-import { selectSession } from "../../lib/sessionActions";
-import { errorPop } from "../../lib/errorPop";
-import { toast } from "../../lib/toast";
+import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import {
   FAVORITES_KEY,
   favoriteStateText,
@@ -41,21 +37,12 @@ export function FavoritesDialog() {
     selectSession(title);
   };
 
-  const reopen = async (r: FavoriteRow) => {
-    try {
-      const inst = await api<Instance>(`/api/recently-closed/${encodeURIComponent(r.entry_id || "")}/reopen`, {
-        method: "POST",
-      });
-      closeDialog();
-      await refreshInstances();
-      refreshRecentlyClosed();
-      void refreshFavorites();
-      if (inst?.title) selectSession(inst.title);
-      toast("Reopened " + displayName(inst?.title || r.title));
-    } catch (err) {
-      errorPop("Reopen failed", (err as Error).message);
-      void refreshFavorites();
-    }
+  const reopen = (r: FavoriteRow) => {
+    // At the click: the pop-up goes and the row shows (reopenFromList).
+    closeDialog();
+    void reopenFromList({ id: r.entry_id || "", title: r.title }, () => void refreshFavorites()).then((inst) => {
+      if (inst) void refreshFavorites();
+    });
   };
 
   return (
