@@ -153,8 +153,13 @@ def _save_recently_closed(items: list) -> None:
         fd, tmp = tempfile.mkstemp(
             prefix=os.path.basename(path) + ".", suffix=".tmp", dir=folder
         )
+        # One ``dumps`` (the C encoder), then one write: ``json.dump`` to a
+        # file goes through the pure-Python encoder in small pieces, which
+        # was most of what a close paid once the list was long (the store
+        # keeps every closed session, so it only grows).
+        text = json.dumps(items)
         with os.fdopen(fd, "w") as f:
-            json.dump(items, f)
+            f.write(text)
         _keep_what_is_there(path)
         os.replace(tmp, path)
         tmp = ""
