@@ -150,6 +150,11 @@ class SessionPlanError(RuntimeError):
     """No form could be filled in. The sentence is shown to the user."""
 
 
+#: The agent answered, but not with a form that could be read (no answer
+#: block, or one holding neither a folder nor a name). Shown as it is.
+NO_ANSWER = "The agent couldn't work out a folder and a name from that"
+
+
 # --- the sentence ----------------------------------------------------------
 
 
@@ -604,9 +609,9 @@ def parse_answer(raw: str) -> dict:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     blocks = _PLAN_RE.findall(text)
     if not blocks:
-        raise SessionPlanError(
-            "the CLI answered without a <newsession> block — nothing to read"
-        )
+        # Plain words: this sentence is shown in the New dialog and on the
+        # phone, to someone who has never heard of a <newsession> block.
+        raise SessionPlanError(NO_ANSWER)
     # LAST block first, for the reason clean_message takes the last <commit>: a
     # CLI that echoes its instructions writes the empty example FIRST.
     for block in reversed(blocks):
@@ -622,7 +627,7 @@ def parse_answer(raw: str) -> dict:
                 parsed = parsed[0]
             if isinstance(parsed, dict) and ("folder" in parsed or "title" in parsed):
                 return parsed
-    raise SessionPlanError("the CLI's <newsession> block held no usable answer")
+    raise SessionPlanError(NO_ANSWER)
 
 
 def _loads_candidates(body: str) -> List:
