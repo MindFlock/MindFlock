@@ -1414,12 +1414,16 @@ def _launch_verdict(flight: dict, obs: dict, action: dict, now: float) -> dict:
         why = "couldn't start %s: %s" % (what, launch["failed"])
         n = _review.reasks_of(ss["detail"])
         if n < _review.MAX_REASKS:
-            # Automatically: a stale title or a passing hiccup.
-            return {
-                "action": "run",
-                "note": why + " — starting another",
-                "detail": {"respawned": why, "reasks": n + 1},
-            }
+            # Automatically: a stale title or a passing hiccup — through the
+            # one cap on a stop's starts, as every other start is.
+            return _flights.bounded(
+                flight,
+                {
+                    "action": "run",
+                    "note": why + " — starting another",
+                    "detail": {"respawned": why, "reasks": n + 1},
+                },
+            )
         # The stop's own on_fail (skip still skips), with the real reason —
         # no "(after N fix rounds)": the agent's rounds are not why.
         out = dict(_flights.fail_action(flight, why, obs), reason=why)

@@ -8669,6 +8669,16 @@ The backend is docs/flights.md "Round 21".
     in a scrolling box, **Give it another round** (primary: the step's retry)
     and **Carry on** (the step's done). On the stop's box, the Overview tile, the
     pane strip, the stop dialog, the stop menu and the bell's row.
+  - A stop that finished but whose result could not be read (`detail.ask:
+    "unread"`, any kind; docs/flights.md "A stop never repeats silently")
+    shows the server's sentence ("Security review finished but its result
+    could not be read"), what it said (`detail.said`) in the same scrolling
+    box, **Run it again** (primary: the step's retry), **Count it as passed**
+    (the step's done) and **Stop the route**. On the pane strip, the Overview
+    tile, the stop dialog and the bell's row.
+  - A stop that ran more than once lists why under "Why it ran again" in its
+    dialog (`step_states[sid].repeats`, `lib/flights.ts` `repeatLines`): "Run
+    2: after the agent's fix (round 1): the security review has 1 finding".
   - A Wait for me stop that carries owed checks (`detail.ask: "owed"`) lists
     them under each Verify stop's title, with **Done — they all work**, Skip,
     and per group **This one didn't work**, which takes a one-line note and

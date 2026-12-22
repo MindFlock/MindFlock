@@ -29,7 +29,8 @@ its worktree is clean and holds no commits of its own, else closed (Recently
 closed keeps it) — and the outcome is remembered for the rest of this server
 run, so a pass whose verdict was lost still judges from it.
 
-``judge`` is pure: waiting while the worker works; "No findings" → done
+``judge`` is pure: waiting while the worker works; "No findings" (in the
+brief's words or the reviewer's own: :func:`says_clean`) → done
 (after answered rounds its receipt says so: "1 finding, answered · round 2:
 no findings"); each verdict is appended to ``detail.review_log``, which a
 skip's note reads ("skipped by you after round 1: …");
@@ -39,10 +40,17 @@ carries them (``on_fail: agent`` hands them to the agent —
 PR's description) for up to ``rounds`` hand-offs; findings still open after
 the last one either finish the stop (``unresolved: continue``, recorded) or
 park it on the person (``ask``: Done carries on, Retry gives the agent
-another set of rounds). A reviewer that gives no verdict (failed, vanished,
-ended with neither a report nor a readable last reply, could not start) is
-not the agent's to fix: another reviewer is asked, up to
-:data:`MAX_REASKS` times per visit, then the stop halts for the person.
+another set of rounds). A reviewer that gives no verdict (vanished, reported
+that it could not do the review, ended with neither a report nor a last
+reply, could not start) is not the agent's to fix: another reviewer is asked,
+up to :data:`MAX_REASKS` times per visit, then the stop halts for the person.
+
+A reviewer that FINISHED and said something that is neither "No findings"
+nor a numbered list has a result nobody could read (:func:`_unread`). That
+is never "1 finding" handed to the agent and reviewed again, and never a
+pass: the stop parks on the person (``detail.ask`` "unread", ``detail.said``
+its words) — Run it again, Count it as passed, or Stop the route. Findings
+reported with the status "failed" are findings, not a reviewer to replace.
 """
 
 from __future__ import annotations
@@ -101,9 +109,50 @@ REPLY_CHARS = 12000
 #: after its last round (Done carries on, Retry gives more rounds).
 ASK_UNRESOLVED = "unresolved"
 
+#: ``detail.ask`` of a stop parked on the person because its reviewer
+#: finished and what it said is neither "No findings" nor a list
+#: (:data:`flights.ASK_UNREAD`): Done counts it as passed, Retry asks another
+#: reviewer.
+ASK_UNREAD = _flights.ASK_UNREAD
+
 _NO_FINDINGS_RE = re.compile(r"^\W*no findings\b", re.I)
 _ITEM_RE = re.compile(r"^\s*\d+[.)]\s+\S")
 _ITEM_NO_RE = re.compile(r"^\s*(\d+)[.)]")
+#: "No findings" in a reviewer's own words ("No security vulnerabilities
+#: found", "no blocking issues", "0 findings", "nothing to report"). The
+#: brief asks for exactly `No findings`; the report footer then asks for a
+#: summary of what was done, and reviewers write a sentence. Only an
+#: unqualified "no": "no critical issues" is not on the list — it says there
+#: are lesser ones.
+_CLEAN_RE = re.compile(
+    r"\b(?:"
+    r"(?:no|zero|0)\s+"
+    r"(?:(?:new|open|real|actual|further|remaining|blocking|merge[- ]blocking|"
+    r"security|exploitable|correctness|standards?)\s+){0,3}"
+    r"(?:"
+    # The brief's own nouns stand alone …
+    r"(?:findings?|vulnerabilit(?:y|ies))\b(?!\s+(?:with|except|other\s+than)\b)"
+    # … an everyday one only as a whole verdict ("no issues found", "no
+    # blocking issues."), never "no problems running the tests".
+    r"|(?:issues?|bugs?|problems?|concerns?|violations?|breaches)\b"
+    r"(?:\s+(?:(?:were|was|are|have\s+been)\s+)?"
+    r"(?:found|identified|detected|discovered|remain(?:ing)?|to\s+report)\b"
+    r"|\s*(?=[.!;,:)]|$))"
+    r")"
+    r"|nothing\s+(?:to\s+report|blocks?\s+the\s+merge|blocking|"
+    r"(?:that\s+)?should\s+block)\b"
+    r")",
+    re.I,
+)
+#: Words that take a "no findings" sentence back ("no issues, but …").
+_CONTRAST_RE = re.compile(
+    r"\b(?:but|however|except|although|though|apart\s+from|other\s+than|"
+    r"aside\s+from)\b",
+    re.I,
+)
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+#: How far from the end of a last reply a worded "no findings" still counts.
+_REPLY_TAIL_LINES = 5
 
 #: ``(flight, step, since, title) -> obs`` of a reviewer that has finished
 #: (and was closed): the worker is gone after that, its outcome is not.
@@ -202,6 +251,9 @@ def _report_format(what: str) -> str:
         "found nothing; otherwise a numbered list of at most %d, most serious "
         "first, one per line:\n"
         "1. path/to/file.py:123 — %s\n"
+        "The summary holds nothing else: what you read and ran goes in the "
+        'report\'s details. Report with status "done" either way — findings '
+        "are your result, not a failure.\n"
     ) % (MAX_FINDINGS, what)
 
 
@@ -642,31 +694,64 @@ async def _observe(flight: dict, step: dict, ss: dict, sess: dict, now: float):
 # --------------------------------------------------------------------------- #
 # Judging
 # --------------------------------------------------------------------------- #
-def parse_findings(text: str) -> Tuple[int, str]:
-    """``(count, text)`` of a reviewer's report: ``(0, "")`` for "No
-    findings" or nothing at all; else the numbered items (a report that is
-    not a list counts as one finding)."""
+def says_clean(text: str) -> bool:
+    """Whether a sentence of ``text`` (a report's summary, a line of a reply)
+    says there are no findings — the brief's words at its start, or the
+    reviewer's own (:data:`_CLEAN_RE`) — without taking it back in the same
+    sentence ("no issues, but …")."""
+    for sentence in _SENTENCE_RE.split(str(text or "")):
+        if _CONTRAST_RE.search(sentence):
+            continue
+        if _NO_FINDINGS_RE.match(sentence) or _CLEAN_RE.search(sentence):
+            return True
+    return False
+
+
+def parse_findings(text: str) -> Optional[Tuple[int, str]]:
+    """A reviewer's report read as its verdict: ``(0, "")`` for "No findings"
+    (the brief's words, or the reviewer's own: :func:`says_clean`);
+    ``(count, text)`` for a numbered list, in the summary or else in its
+    details; None when it is neither, or both at once — the result could not
+    be read, which is never counted as a finding (:func:`_judge` asks the
+    person)."""
     text = str(text or "").strip()
     head = text.split("\nDetails:", 1)[0].strip()
-    if not head or _NO_FINDINGS_RE.match(head):
-        return 0, ""
+    if not head:
+        return None
     items = [ln for ln in head.splitlines() if _ITEM_RE.match(ln)]
+    if _NO_FINDINGS_RE.match(head):
+        # The brief's own words lead: clean, unless the summary then lists
+        # something or takes it back.
+        first = _SENTENCE_RE.split(head, 1)[0]
+        return None if items or _CONTRAST_RE.search(first) else (0, "")
     if not items:
+        if says_clean(head):
+            return 0, ""
         items = [ln for ln in text.splitlines() if _ITEM_RE.match(ln)]
-    return max(1, len(items)), text
+    if not items:
+        return None
+    return len(items), text
 
 
 def parse_reply(text: str) -> Optional[Tuple[int, str]]:
     """A reviewer's last reply read as its report (it ended without one):
-    ``(0, "")`` when a "No findings" line comes after any numbered list;
+    ``(0, "")`` when a "No findings" line comes after any numbered list (or,
+    in its own words, within the last :data:`_REPLY_TAIL_LINES` lines);
     ``(count, the list)`` for its LAST numbered list; None when it holds
-    neither — that reviewer did not finish."""
-    lines = str(text or "").splitlines()
+    neither, or a "No findings" line FOLLOWED by a list (what it checked, or
+    findings after all: it can't be told) — the result could not be read."""
+    lines = [ln for ln in str(text or "").splitlines() if ln.strip()]
     items = [i for i, ln in enumerate(lines) if _ITEM_RE.match(ln)]
     nones = [i for i, ln in enumerate(lines) if _NO_FINDINGS_RE.match(ln)]
-    if nones and (not items or nones[-1] > items[-1]):
+    tail = max(0, len(lines) - _REPLY_TAIL_LINES)
+    nones += [
+        i
+        for i, ln in enumerate(lines)
+        if i >= tail and not _ITEM_RE.match(ln) and says_clean(ln)
+    ]
+    if nones and (not items or max(nones) > items[-1]):
         return 0, ""
-    if not items:
+    if not items or nones:
         return None
     # The last list: from the last item numbered 1 (an earlier list — the
     # steps it took — is not its findings).
@@ -796,6 +881,32 @@ def _no_verdict(ss: dict, why: str, detail: dict) -> dict:
     }
 
 
+def _first_line(text: str) -> str:
+    """The first line of a report, short enough for a reason."""
+    return _flights.short_reason(text)
+
+
+def _unread(step: dict, ss: dict, who: str, said: str, detail: dict) -> dict:
+    """The reviewer finished and what it said is neither "No findings" nor a
+    list of findings: not a finding (nothing goes to the agent, no round is
+    spent) and not a pass. With ``block`` the stop parks on the person with
+    the reviewer's words (``detail.said``): count it as passed, run it again
+    or stop. Without ``block`` (findings never fail this stop) it finishes,
+    saying the result was not read."""
+    said = str(said or "").strip()
+    if len(said) > FINDINGS_CHARS:
+        said = said[: FINDINGS_CHARS - 1].rstrip() + "…"
+    keep = dict(detail, said=said, findings="", unread_from=who)
+    if not step["config"].get("block", True):
+        receipt = "result not read"
+        return {
+            "action": "done",
+            "note": "%s finished but its result could not be read" % who,
+            "detail": dict(keep, receipt=receipt),
+        }
+    return _flights.unread_ask(step, keep)
+
+
 def _judge(flight, step, ss, obs, now) -> dict:
     cfg = step["config"]
     noun = _NOUNS[_mode(cfg)]
@@ -818,23 +929,43 @@ def _judge(flight, step, ss, obs, now) -> dict:
     if state not in ("done", "failed", "gone"):
         return _flights._wait("%s in progress (%s)" % (noun, who), reviewer=entry)
     closed = {"closed": o["closed"]} if o.get("closed") else {}
-    if state != "done":
+    reported = bool(o.get("report")) and bool(str(o.get("text") or "").strip())
+    read = ""
+    got = None
+    if state == "failed" and reported:
+        # It reported, with the status "failed": a reviewer says that of a
+        # change it found fault with. Its numbered findings are a verdict —
+        # only a report with none is a reviewer that could not do the review.
+        got = parse_findings(o.get("text") or "")
+        if got is None or not got[0]:
+            said = _first_line(o.get("text") or "")
+            return _no_verdict(
+                ss,
+                "the reviewer reported it could not finish"
+                + (": %s" % said if said else ""),
+                dict(closed, reviewer=entry),
+            )
+    elif state != "done":
         return _no_verdict(
             ss, "the reviewer did not finish", dict(closed, reviewer=entry)
         )
-    read = ""
-    if o.get("report") and str(o.get("text") or "").strip():
-        n, text = parse_findings(o.get("text") or "")
-    else:
-        got = parse_reply(o.get("reply") or "")
+    elif reported:
+        got = parse_findings(o.get("text") or "")
         if got is None:
+            return _unread(step, ss, who, o.get("text") or "", closed)
+    else:
+        reply = str(o.get("reply") or "").strip()
+        if not reply:
             return _no_verdict(
                 ss,
                 "the reviewer did not finish: %s ended without a report" % who,
                 closed,
             )
-        n, text = got
+        got = parse_reply(reply)
+        if got is None:
+            return _unread(step, ss, who, reply[-FINDINGS_CHARS:], closed)
         read = " (read from %s's last reply)" % who
+    n, text = got
     d = ss["detail"]
     log = _logged(d, n, who)
     if not n:

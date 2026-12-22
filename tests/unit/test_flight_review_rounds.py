@@ -373,9 +373,9 @@ def test_parse_reply():
     assert R.parse_reply("") is None
     assert R.parse_reply("It all looks reasonable to me.") is None
     assert R.parse_reply("**No findings.**") == (0, "")
-    # A "No findings" before a list is not the verdict.
-    n, text = R.parse_reply("No findings yet\n1. a.py:3 — off by one")
-    assert n == 1 and text == "1. a.py:3 — off by one"
+    # A "No findings" FOLLOWED by a list is neither verdict: what it checked,
+    # or findings after all — it can't be told, so nobody guesses.
+    assert R.parse_reply("No findings yet\n1. a.py:3 — off by one") is None
     # A list, then the verdict: the verdict wins.
     assert R.parse_reply("1. ran the tests\n2. read the diff\nNo findings") == (
         0,
