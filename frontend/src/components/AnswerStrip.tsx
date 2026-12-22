@@ -32,6 +32,7 @@
  * fetching and the answered latch live in `useAnswerStrip`, which the
  * pop-up shares. */
 
+import { logAnswer } from "../lib/answerLog";
 import { useEffect, useImperativeHandle, useReducer, useRef, type ReactNode, type Ref } from "react";
 import type { Dialog, DialogOption } from "../api/types";
 import { useInstances } from "../state/queries";
@@ -484,9 +485,12 @@ export function useAnswerStrip(
     /** After any answer went through (or someone else's did): the key, the
      * option's kind, and the dialog the key went into (when it was this one). */
     onAnswered?: (key: string, kind: string, dialog?: Dialog) => void;
+    /** Where this strip is, for the record of answers: the ask pop-up, or
+     * a row (the default). */
+    from?: "popup" | "row";
   } = {}
 ) {
-  const { activity = "", onRedirect, onAnswered } = opts;
+  const { activity = "", onRedirect, onAnswered, from = "row" } = opts;
   const [state, dispatch] = useReducer(stripReducer, STRIP_INITIAL);
   const live = useRef(state);
   live.current = state;
@@ -579,6 +583,9 @@ export function useAnswerStrip(
     dispatch({ type: "sending", key });
     answerFresh(title, key, d, s.loadedAt).then((out) => {
       if (out.kind === "answered") {
+        // Written down (lib/answerLog): a Yes already sent cannot be taken
+        // back, so History says what was answered, to whom and when.
+        logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from });
         dispatch({ type: "answered", dialog: out.dialog });
         if (opt.kind === "no") redirect.current?.();
         answeredCb.current?.(key, opt.kind, out.dialog);

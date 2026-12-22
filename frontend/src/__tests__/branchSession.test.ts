@@ -22,7 +22,7 @@ vi.mock("../lib/errorPop", () => ({
   errorPop: (...a: unknown[]) => errorPop(...a),
   confirmPop: vi.fn(),
 }));
-vi.mock("../lib/terminals", () => ({ focusTerm: vi.fn(), releaseTerms: vi.fn() }));
+vi.mock("../lib/terminals", () => ({ focusTerm: vi.fn(), focusTermAfterJump: vi.fn(), releaseTerms: vi.fn() }));
 vi.mock("../api/client", async (orig) => ({
   ...((await orig()) as object),
   instApi: (...a: unknown[]) => instApi(...a),

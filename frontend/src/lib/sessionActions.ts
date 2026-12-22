@@ -4,6 +4,7 @@
  * Dialog-opening actions (commit/rename/device) go through the UI store; the
  * dialog components own their submit logic. */
 
+import { openSettings } from "./openSettings";
 import { COMMIT_AND_PUSH, PUSH_COMMITTED_ONLY, prBlock, pushWarning } from "./pushGuard";
 import { isMemoryCancel, withMemoryConfirm } from "./memoryConfirm";
 import { ApiError, api, instApi } from "../api/client";
@@ -1642,7 +1643,7 @@ export async function submitMakePr(title: string, base: string, overrideRedZones
           {
             label: "Open Settings › Connections",
             primary: true,
-            run: () => useUi.getState().openDialogFor("settings", "connections"),
+            run: () => openSettings("connections"),
           },
         ]);
     } else {

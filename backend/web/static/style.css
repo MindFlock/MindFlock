@@ -19758,6 +19758,71 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     height: 40px;
   }
 }
+/* History › What you answered (AnswerHistory.tsx). */
+.ans-history {
+  padding: var(--sp-4) var(--sp-5) 0;
+}
+
+.ans-note {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.ans-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 42vh;
+  overflow-y: auto;
+}
+
+.ans-row {
+  display: grid;
+  grid-template-columns: 84px minmax(90px, 180px) minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+
+.ans-row:nth-child(odd) {
+  background: var(--panel);
+}
+
+.ans-when {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ans-who {
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ans-want {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.ans-said {
+  white-space: nowrap;
+}
+
+.ans-row.is-undone .ans-said {
+  color: var(--muted);
+  text-decoration: line-through;
+}
 /* Why an unattended run didn't succeed (FailureFacts). */
 .mf-failure {
   margin: 0;
@@ -22623,7 +22688,7 @@ p.dc-muted {
   font-size: 10.5px;
   line-height: 1;
   padding: 2px 5px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   border: 1px solid currentColor;
   opacity: 0.75;
   text-transform: uppercase;

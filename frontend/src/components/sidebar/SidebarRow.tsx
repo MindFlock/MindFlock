@@ -1029,7 +1029,7 @@ export const SidebarRow = memo(function SidebarRow({
                       title: "Open " + nameOf(own),
                       "aria-label": p.text + " — open " + nameOf(own),
                       onClick: (e: React.MouseEvent) => act(() => selectSession(own), e),
-                      onKeyDown: (e: React.KeyboardEvent) => {
+                      onKeyDown(e: React.KeyboardEvent) {
                         if (e.key !== "Enter" && e.key !== " ") return;
                         e.preventDefault();
                         e.stopPropagation();

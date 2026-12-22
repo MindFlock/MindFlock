@@ -58,3 +58,17 @@ def test_decisions_from_the_home_menu_waits_for_the_sheet_to_let_go():
     leave = _fn("flockLeaveTo")
     assert "if (sheetBackPending() && tries < 25)" in leave
     assert leave.index("sheetBackPending()") < leave.index("location.href = url;")
+
+
+def test_looks_good_on_the_phone_can_be_undone():
+    """Looks good and Dismiss were instant with no way back. Where the
+    server can reopen the card, a line offers Undo for a while."""
+    rv = (Path(__file__).resolve().parents[2] / "backend" / "web" / "static" / "mobile-review.js").read_text()
+    fn = rv[rv.index("  function undoable(v, reply) {") : rv.index("  var UNDO_MS = 8000;")]
+    if shutil.which("node"):
+        script = fn + "\nprocess.stdout.write(JSON.stringify([undoable('looks_good', {}), undoable('looks_good', {shipping: 'push'}), undoable('dismiss'), undoable('send_back', {})]));"
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        assert json.loads(out.stdout) == [True, False, True, False]
+    assert "if (undoable(v, j)) offerUndo(c, v);" in rv
+    assert 'post(u.c, "/verdict", { verdict: "reopen" })' in rv
+    assert 'host.classList.toggle("hidden", !list.length && !state.undo);' in rv

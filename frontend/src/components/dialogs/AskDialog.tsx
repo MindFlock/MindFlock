@@ -480,6 +480,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
   const { slot, name } = slotName(title);
   const isDialog = item.kind === "dialog";
   const strip = useAnswerStrip(title, isDialog, {
+    from: "popup",
     activity: item.key,
     onAnswered: (_key, kind, answered) => {
       if (kind === "already") toast("Already answered — " + name);

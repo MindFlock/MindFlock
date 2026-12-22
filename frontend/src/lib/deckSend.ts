@@ -21,7 +21,7 @@
 import type { DecisionCard, DecisionOp } from "./decisions";
 
 /** How long the Undo of a reversible decision stays on its toast. */
-export const UNDO_MS = 4000;
+export const UNDO_MS = 8000;
 
 /** Whether `op` on `card` can be taken back after it is sent:
  *  "server"  the server reopens it (asked for when the reply says nothing

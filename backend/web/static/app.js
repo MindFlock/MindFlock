@@ -28401,7 +28401,7 @@ function loadView(v) {
 	return v === "sky" || v === "decisions" ? v : "grid";
 }
 var loadSkyMode = () => {
-	const m = load$1("mf_sky_view", "one", false);
+	const m = load$2("mf_sky_view", "one", false);
 	return m === "all" || m === "mine" || m === "perched" ? m : "one";
 };
 var SIDEBAR_MIN_W = 260;
@@ -28411,7 +28411,7 @@ function clampSidebarWidth(px) {
 	if (!isFinite(px)) return SIDEBAR_DEFAULT_W;
 	return Math.round(Math.min(SIDEBAR_MAX_W, Math.max(SIDEBAR_MIN_W, px)));
 }
-function load$1(key, fallback, parse = true) {
+function load$2(key, fallback, parse = true) {
 	try {
 		const raw = localStorage.getItem(key);
 		if (raw === null) return fallback;
@@ -28421,7 +28421,7 @@ function load$1(key, fallback, parse = true) {
 	}
 }
 function loadToursSeen() {
-	const v = load$1("mf_tours_seen", []);
+	const v = load$2("mf_tours_seen", []);
 	return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 }
 function firstRun(key) {
@@ -28431,7 +28431,7 @@ function firstRun(key) {
 		return false;
 	}
 }
-function save(key, value, stringify = true) {
+function save$1(key, value, stringify = true) {
 	if (!popoutMayWrite(key)) return;
 	try {
 		localStorage.setItem(key, stringify ? JSON.stringify(value) : String(value));
@@ -28459,64 +28459,64 @@ var useUi = create((set, get) => ({
 	focused: null,
 	prevFocused: null,
 	railPulse: null,
-	viewMode: load$1("cs_viewmode", "auto", false),
-	view: popoutView() === "sky" ? "sky" : loadView(load$1("mf_view", "grid", false)),
+	viewMode: load$2("cs_viewmode", "auto", false),
+	view: popoutView() === "sky" ? "sky" : loadView(load$2("mf_view", "grid", false)),
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	deckStart: null,
 	deckReturn: null,
 	setDeckReturn: (r) => set({ deckReturn: r }),
 	deckScope: null,
-	gridRows: load$1("cs_gridrows", []),
-	sidebarHidden: load$1("cs_sidebar", "", false) === "hidden",
-	sidebarWidth: clampSidebarWidth(load$1("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
-	order: load$1("cs_order", []),
-	railSort: normRailSort(load$1("mf_rail_sort", "manual", false)),
+	gridRows: load$2("cs_gridrows", []),
+	sidebarHidden: load$2("cs_sidebar", "", false) === "hidden",
+	sidebarWidth: clampSidebarWidth(load$2("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
+	order: load$2("cs_order", []),
+	railSort: normRailSort(load$2("mf_rail_sort", "manual", false)),
 	railOrder: [],
-	mru: load$1("cs_mru", []),
+	mru: load$2("cs_mru", []),
 	filter: "",
 	ending: {},
-	hidden: new Set(load$1("mf_hidden", [])),
+	hidden: new Set(load$2("mf_hidden", [])),
 	verifyPanes: [],
 	extPanes: [],
 	specialOpen: [],
 	bulkMode: false,
 	bulkSelected: /* @__PURE__ */ new Set(),
 	bulkAnchor: null,
-	aliases: load$1("mf_aliases", {}),
-	collapsedDevices: new Set(load$1("cs_devcollapse", [])),
-	collapsedRuns: new Set(load$1("mf_runcollapse", [])),
+	aliases: load$2("mf_aliases", {}),
+	collapsedDevices: new Set(load$2("cs_devcollapse", [])),
+	collapsedRuns: new Set(load$2("mf_runcollapse", [])),
 	barsExplicit: !firstRun("mf_hiddenbars"),
 	narrow: false,
-	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$1("mf_hiddenbars", [])),
-	barOrder: load$1("mf_barorder", []),
-	paneHeader: asPaneHeaderPref(load$1("mf_paneheader", null)),
-	customizePage: load$1("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
+	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$2("mf_hiddenbars", [])),
+	barOrder: load$2("mf_barorder", []),
+	paneHeader: asPaneHeaderPref(load$2("mf_paneheader", null)),
+	customizePage: load$2("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
 	memoryPopAsk: 0,
-	showFilter: load$1("mf_show_filter", true),
-	reduceMotion: load$1("mf_reduce_motion", false),
-	skyBirds: load$1("mf_sky_flock", false) === true,
-	breakReminder: load$1("mf_break_on", false),
-	breakEveryMin: clampBreakMinutes(load$1("mf_break_every", BREAK_DEFAULT_MINUTES)),
-	idleFlock: load$1("mf_idle_flock", true),
-	idleFlockAfterMin: clampIdleMinutes(load$1("mf_idle_after", IDLE_DEFAULT_MINUTES)),
-	hintsEnabled: load$1("mf_hints", true),
-	dismissedHints: new Set(load$1("mf_hints_seen", [])),
-	tipsEnabled: load$1("mf_feature_tips_on", load$1("mf_hints", true)) !== false,
+	showFilter: load$2("mf_show_filter", true),
+	reduceMotion: load$2("mf_reduce_motion", false),
+	skyBirds: load$2("mf_sky_flock", false) === true,
+	breakReminder: load$2("mf_break_on", false),
+	breakEveryMin: clampBreakMinutes(load$2("mf_break_every", BREAK_DEFAULT_MINUTES)),
+	idleFlock: load$2("mf_idle_flock", true),
+	idleFlockAfterMin: clampIdleMinutes(load$2("mf_idle_after", IDLE_DEFAULT_MINUTES)),
+	hintsEnabled: load$2("mf_hints", true),
+	dismissedHints: new Set(load$2("mf_hints_seen", [])),
+	tipsEnabled: load$2("mf_feature_tips_on", load$2("mf_hints", true)) !== false,
 	tourOpen: false,
-	mapTourSeen: load$1("mf_map_tour", false) === true,
-	welcomeTourSeen: load$1("mf_welcome_tour", false) === true,
+	mapTourSeen: load$2("mf_map_tour", false) === true,
+	welcomeTourSeen: load$2("mf_welcome_tour", false) === true,
 	coachTour: null,
 	toursSeen: loadToursSeen(),
 	themeLight: typeof document !== "undefined" && document.documentElement.classList.contains("light"),
-	lastTab: load$1("cs_lasttab", {}),
+	lastTab: load$2("cs_lasttab", {}),
 	openDialog: null,
 	dialogTarget: null,
-	prBaseByRepo: load$1("mf_prbase", {}),
+	prBaseByRepo: load$2("mf_prbase", {}),
 	threadComposeTarget: null,
 	mapFocus: null,
 	diffFocus: null,
-	threadLastSeen: load$1("mf_thread_seen", {}),
+	threadLastSeen: load$2("mf_thread_seen", {}),
 	fastTrackMenu: null,
 	newPrefill: "",
 	newPrefillBatch: false,
@@ -28536,15 +28536,15 @@ var useUi = create((set, get) => ({
 	} }),
 	touchMru: (title) => {
 		const mru = [title, ...get().mru.filter((t) => t !== title)].slice(0, 50);
-		save("cs_mru", mru);
+		save$1("cs_mru", mru);
 		set({ mru });
 	},
 	setOrderlessMru: (mru) => {
-		save("cs_mru", mru);
+		save$1("cs_mru", mru);
 		set({ mru });
 	},
 	setViewMode: (v) => {
-		save("cs_viewmode", v, false);
+		save$1("cs_viewmode", v, false);
 		set({ viewMode: v });
 	},
 	setView: (v) => {
@@ -28557,7 +28557,7 @@ var useUi = create((set, get) => ({
 			});
 			focusViewPopout("sky");
 			if (get().view === "sky") {
-				save("mf_view", "grid", false);
+				save$1("mf_view", "grid", false);
 				set({ view: "grid" });
 			}
 			return;
@@ -28572,13 +28572,13 @@ var useUi = create((set, get) => ({
 			return;
 		}
 		if (v === get().view) return;
-		save("mf_view", v, false);
+		save$1("mf_view", v, false);
 		set({ view: v });
 		const f = get().focused;
 		if (v === "grid" && f && _selectSession) _selectSession(f, { noKeyboard: true });
 	},
 	setSkyMode: (m) => {
-		save("mf_sky_view", m, false);
+		save$1("mf_sky_view", m, false);
 		set({ skyMode: m });
 	},
 	showSky: (focus = "") => {
@@ -28627,26 +28627,26 @@ var useUi = create((set, get) => ({
 	},
 	setDeckScope: (scope) => set({ deckScope: scope }),
 	setGridRows: (rows) => {
-		save("cs_gridrows", rows);
+		save$1("cs_gridrows", rows);
 		set({ gridRows: rows });
 	},
 	toggleSidebar: () => {
 		const hidden = !get().sidebarHidden;
-		if (!get().narrow) save("cs_sidebar", hidden ? "hidden" : "", false);
+		if (!get().narrow) save$1("cs_sidebar", hidden ? "hidden" : "", false);
 		set({ sidebarHidden: hidden });
 	},
 	setSidebarWidth: (px) => {
 		const w = clampSidebarWidth(px);
 		if (w === get().sidebarWidth) return;
-		save("mf_sidebar_w", w);
+		save$1("mf_sidebar_w", w);
 		set({ sidebarWidth: w });
 	},
 	setOrder: (order) => {
-		save("cs_order", order);
+		save$1("cs_order", order);
 		set({ order });
 	},
 	setRailSort: (mode) => {
-		save("mf_rail_sort", mode, false);
+		save$1("mf_rail_sort", mode, false);
 		set({ railSort: mode });
 	},
 	setRailOrder: (keys) => {
@@ -28658,7 +28658,7 @@ var useUi = create((set, get) => ({
 		const order = get().order.filter((t) => t !== title);
 		const i = before === null ? order.length : order.indexOf(before);
 		order.splice(i < 0 ? order.length : i, 0, title);
-		save("cs_order", order);
+		save$1("cs_order", order);
 		set({ order });
 	},
 	setFilter: (filter) => set({ filter: filter.trim() ? filter : "" }),
@@ -28673,7 +28673,7 @@ var useUi = create((set, get) => ({
 		const next = new Set(get().hidden);
 		if (hidden) next.add(title);
 		else next.delete(title);
-		save("mf_hidden", [...next]);
+		save$1("mf_hidden", [...next]);
 		set({ hidden: next });
 	},
 	openVerifyPane: (title) => {
@@ -28753,7 +28753,7 @@ var useUi = create((set, get) => ({
 		bulkAnchor: null
 	}),
 	setShowFilter: (on) => {
-		save("mf_show_filter", on);
+		save$1("mf_show_filter", on);
 		set({ showFilter: on });
 	},
 	setAlias: (title, alias) => {
@@ -28762,7 +28762,7 @@ var useUi = create((set, get) => ({
 			const aliases = { ...get().aliases };
 			if (value) aliases[title] = value;
 			else delete aliases[title];
-			save("mf_aliases", aliases);
+			save$1("mf_aliases", aliases);
 			set({ aliases });
 		};
 		write(alias);
@@ -28779,21 +28779,21 @@ var useUi = create((set, get) => ({
 		const next = new Set(get().collapsedDevices);
 		if (next.has(device)) next.delete(device);
 		else next.add(device);
-		save("cs_devcollapse", [...next]);
+		save$1("cs_devcollapse", [...next]);
 		set({ collapsedDevices: next });
 	},
 	toggleRunCollapsed: (runId) => {
 		const next = new Set(get().collapsedRuns);
 		if (next.has(runId)) next.delete(runId);
 		else next.add(runId);
-		save("mf_runcollapse", [...next]);
+		save$1("mf_runcollapse", [...next]);
 		set({ collapsedRuns: next });
 	},
 	toggleBarHidden: (key) => {
 		const next = new Set(get().hiddenBars);
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
-		save("mf_hiddenbars", [...next]);
+		save$1("mf_hiddenbars", [...next]);
 		set({
 			hiddenBars: next,
 			barsExplicit: true
@@ -28814,17 +28814,17 @@ var useUi = create((set, get) => ({
 		});
 		else set({
 			narrow: false,
-			sidebarHidden: load$1("cs_sidebar", "", false) === "hidden"
+			sidebarHidden: load$2("cs_sidebar", "", false) === "hidden"
 		});
 	},
 	setBarOrder: (order) => {
-		save("mf_barorder", order);
+		save$1("mf_barorder", order);
 		set({ barOrder: order });
 	},
 	resetSidebarBars: () => {
 		drop("mf_hiddenbars");
 		drop("mf_barorder");
-		save("mf_show_filter", true);
+		save$1("mf_show_filter", true);
 		set({
 			hiddenBars: new Set(defaultHiddenBars()),
 			barsExplicit: false,
@@ -28833,45 +28833,45 @@ var useUi = create((set, get) => ({
 		});
 	},
 	setPaneHeader: (pref) => {
-		if (pref) save("mf_paneheader", pref);
+		if (pref) save$1("mf_paneheader", pref);
 		else drop("mf_paneheader");
 		set({ paneHeader: pref });
 	},
 	setCustomizePage: (page) => {
-		save("mf_customize_page", page);
+		save$1("mf_customize_page", page);
 		set({ customizePage: page });
 	},
 	askMemoryPop: () => set({ memoryPopAsk: get().memoryPopAsk + 1 }),
 	setReduceMotion: (on) => {
-		save("mf_reduce_motion", on);
+		save$1("mf_reduce_motion", on);
 		set({ reduceMotion: on });
 	},
 	setSkyBirds: (on) => {
-		save("mf_sky_flock", on);
+		save$1("mf_sky_flock", on);
 		set({ skyBirds: on });
 	},
 	setBreakReminder: (on) => {
-		save("mf_break_on", on);
+		save$1("mf_break_on", on);
 		set({ breakReminder: on });
 	},
 	setBreakEveryMin: (min) => {
 		const every = clampBreakMinutes(min);
-		save("mf_break_every", every);
+		save$1("mf_break_every", every);
 		set({ breakEveryMin: every });
 	},
 	setIdleFlock: (on) => {
-		save("mf_idle_flock", on);
+		save$1("mf_idle_flock", on);
 		set({ idleFlock: on });
 	},
 	setIdleFlockAfterMin: (min) => {
 		const after = clampIdleMinutes(min);
-		save("mf_idle_after", after);
+		save$1("mf_idle_after", after);
 		set({ idleFlockAfterMin: after });
 	},
 	setHintsEnabled: (on) => {
-		save("mf_hints", on);
+		save$1("mf_hints", on);
 		if (on) {
-			save("mf_hints_seen", []);
+			save$1("mf_hints_seen", []);
 			set({
 				hintsEnabled: true,
 				dismissedHints: /* @__PURE__ */ new Set()
@@ -28879,24 +28879,24 @@ var useUi = create((set, get) => ({
 		} else set({ hintsEnabled: false });
 	},
 	setTipsEnabled: (on) => {
-		save("mf_feature_tips_on", on);
+		save$1("mf_feature_tips_on", on);
 		if (on) saveTipsProgress(rearm(loadTipsProgress()));
 		set({ tipsEnabled: on });
 	},
 	dismissHint: (key) => {
 		const next = new Set(get().dismissedHints);
 		next.add(key);
-		save("mf_hints_seen", [...next]);
+		save$1("mf_hints_seen", [...next]);
 		set({ dismissedHints: next });
 	},
 	markMapTourSeen: () => {
 		if (get().mapTourSeen) return;
-		save("mf_map_tour", true);
+		save$1("mf_map_tour", true);
 		set({ mapTourSeen: true });
 	},
 	markWelcomeTourSeen: () => {
 		if (get().welcomeTourSeen) return;
-		save("mf_welcome_tour", true);
+		save$1("mf_welcome_tour", true);
 		set({ welcomeTourSeen: true });
 	},
 	openCoachTour: (id) => set({ coachTour: {
@@ -28917,7 +28917,7 @@ var useUi = create((set, get) => ({
 		if (seen.includes(t.id)) set({ coachTour: null });
 		else {
 			const next = [...seen, t.id];
-			save("mf_tours_seen", next);
+			save$1("mf_tours_seen", next);
 			set({
 				coachTour: null,
 				toursSeen: next
@@ -28931,7 +28931,7 @@ var useUi = create((set, get) => ({
 			...get().lastTab,
 			[title]: tab
 		};
-		save("cs_lasttab", lastTab);
+		save$1("cs_lasttab", lastTab);
 		set({ lastTab });
 	},
 	openDialogFor: (name, target = null) => {
@@ -28969,7 +28969,7 @@ var useUi = create((set, get) => ({
 		const next = { ...get().prBaseByRepo };
 		if (base) next[repo] = base;
 		else delete next[repo];
-		save("mf_prbase", next);
+		save$1("mf_prbase", next);
 		set({ prBaseByRepo: next });
 	},
 	threadOpen: (title, opts) => {
@@ -29036,7 +29036,7 @@ var useUi = create((set, get) => ({
 			...get().threadLastSeen,
 			[title]: ts ?? Date.now()
 		};
-		save("mf_thread_seen", threadLastSeen);
+		save$1("mf_thread_seen", threadLastSeen);
 		set({ threadLastSeen });
 	},
 	setFastTrackMenu: (menu) => set({ fastTrackMenu: menu }),
@@ -29133,6 +29133,12 @@ function rememberNewSessionChoice(repo, choice, kv = lsKV()) {
 			byRepo: Object.fromEntries(entries)
 		}));
 	} catch {}
+}
+//#endregion
+//#region src/lib/openSettings.ts
+var DEFAULT_SETTINGS_SCREEN = "connections";
+function openSettings(screen) {
+	useUi.getState().openDialogFor("settings", screen ?? null);
 }
 //#endregion
 //#region src/lib/pushGuard.ts
@@ -35407,7 +35413,7 @@ async function submitMakePr(title, base, overrideRedZones = false) {
 			else errorPop("Pull request not opened", displayName(title) + ": " + msg, [{
 				label: "Open Settings › Connections",
 				primary: true,
-				run: () => useUi.getState().openDialogFor("settings", "connections")
+				run: () => openSettings("connections")
 			}]);
 		} else {
 			const said = (r?.note ? "PR already open for " : "Opened PR for ") + displayName(title) + (r?.base_note ? ". " + r.base_note : "");
@@ -45443,7 +45449,7 @@ function storage$2() {
 function cleanList(raw) {
 	return Array.isArray(raw) ? raw.filter((t) => t && typeof t.name === "string" && t.name.trim()).map((t) => ({ ...t })) : [];
 }
-var cache$2 = null;
+var cache$3 = null;
 var loading$1 = null;
 var runsStatus = {
 	runs: {},
@@ -45460,15 +45466,15 @@ function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
 function setTemplates(list, kv = storage$2()) {
-	cache$2 = cleanList(list);
+	cache$3 = cleanList(list);
 	try {
-		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$2));
+		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$3));
 	} catch {}
 	notify$2();
-	return cache$2;
+	return cache$3;
 }
 function templatesNow(kv = storage$2()) {
-	if (cache$2) return cache$2;
+	if (cache$3) return cache$3;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
 	} catch {
@@ -45476,10 +45482,10 @@ function templatesNow(kv = storage$2()) {
 	}
 }
 function templatesLoaded() {
-	return cache$2 !== null;
+	return cache$3 !== null;
 }
 function ensureTemplates(force = false) {
-	if (cache$2 && !force) return Promise.resolve(cache$2);
+	if (cache$3 && !force) return Promise.resolve(cache$3);
 	if (loading$1) return loading$1;
 	loading$1 = (async () => {
 		try {
@@ -46492,12 +46498,6 @@ function syncedText(ok, r, peerName) {
 	return r && r.synced === false ? ok + " — will sync when " + peerName + " reconnects" : ok;
 }
 //#endregion
-//#region src/lib/openSettings.ts
-var DEFAULT_SETTINGS_SCREEN = "connections";
-function openSettings(screen) {
-	useUi.getState().openDialogFor("settings", screen ?? null);
-}
-//#endregion
 //#region src/lib/peerActions.ts
 var PEER_JOIN_EVENT = "mf-peer-join";
 var pending$3 = null;
@@ -46605,28 +46605,28 @@ function installPopoutWindow() {
 //#region src/lib/codemapSeen.ts
 var KEY$3 = "mf_codemap_seen";
 var MAX_TITLES = 200;
-var cache$1 = null;
+var cache$2 = null;
 var listeners$11 = /* @__PURE__ */ new Set();
-function load() {
-	if (cache$1) return cache$1;
+function load$1() {
+	if (cache$2) return cache$2;
 	try {
 		const raw = localStorage.getItem(KEY$3);
 		const v = raw ? JSON.parse(raw) : null;
-		cache$1 = v && typeof v === "object" ? v : {};
+		cache$2 = v && typeof v === "object" ? v : {};
 	} catch {
-		cache$1 = {};
+		cache$2 = {};
 	}
-	return cache$1;
+	return cache$2;
 }
 function codemapSeenAt(title) {
-	return Number(load()[title]) || 0;
+	return Number(load$1()[title]) || 0;
 }
 function serverNow(skew, clientNowS = Date.now() / 1e3) {
 	return clientNowS + (Number.isFinite(skew) ? skew : 0);
 }
 function markCodemapSeen(title, ts) {
 	if (!Number.isFinite(ts) || ts <= 0) return;
-	const cur = load();
+	const cur = load$1();
 	if ((cur[title] || 0) >= ts - 1) return;
 	const next = {
 		...cur,
@@ -46637,19 +46637,19 @@ function markCodemapSeen(title, ts) {
 		keys.sort((a, b) => next[a] - next[b]);
 		for (const k of keys.slice(0, keys.length - MAX_TITLES)) delete next[k];
 	}
-	cache$1 = next;
+	cache$2 = next;
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
 	listeners$11.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
-	const cur = load();
+	const cur = load$1();
 	if (!from || !to || from === to || !(from in cur)) return;
 	const next = { ...cur };
 	next[to] = Math.max(Number(next[from]) || 0, Number(next[to]) || 0);
 	delete next[from];
-	cache$1 = next;
+	cache$2 = next;
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
@@ -48367,18 +48367,18 @@ function isGoToAsk(e) {
 }
 var ARM_HINT = "Click here or press Alt+A to answer with keys";
 var armed = true;
-var subs = /* @__PURE__ */ new Set();
+var subs$1 = /* @__PURE__ */ new Set();
 var askArm = {
 	get: () => armed,
 	set(v) {
 		if (armed === v) return;
 		armed = v;
-		subs.forEach((f) => f());
+		subs$1.forEach((f) => f());
 	},
 	subscribe(f) {
-		subs.add(f);
+		subs$1.add(f);
 		return () => {
-			subs.delete(f);
+			subs$1.delete(f);
 		};
 	}
 };
@@ -48644,6 +48644,91 @@ function openAsk(title) {
 //#region src/components/ui/Button.tsx
 function btnClass(variant = "secondary", size = "md") {
 	return "btn btn-" + variant + (size === "sm" ? " btn-sm" : "");
+}
+//#endregion
+//#region src/lib/answerLog.ts
+var LOG_MAX = 300;
+var LOG_KEEP_MS = 12096e5;
+var DONE_KEEP_MS = 432e5;
+var STORE$1 = "mf-answer-log";
+function withAnswer(list, a, now = a.at) {
+	return [a, ...list.filter((x) => now - x.at < LOG_KEEP_MS)].slice(0, LOG_MAX);
+}
+function withUndone(list, key) {
+	const at = list.findIndex((x) => x.key === key && !x.undone);
+	return at < 0 ? [...list] : list.map((x, i) => i === at ? {
+		...x,
+		undone: true
+	} : x);
+}
+function parseLog(raw) {
+	try {
+		const v = JSON.parse(raw || "[]");
+		if (!Array.isArray(v)) return [];
+		return v.filter((x) => !!x && typeof x === "object" && typeof x.at === "number" && typeof x.answer === "string" && typeof x.key === "string");
+	} catch {
+		return [];
+	}
+}
+function doneFromLog(list, now) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const a of list) {
+		if (a.undone || now - a.at > DONE_KEEP_MS || seen.has(a.key)) continue;
+		seen.add(a.key);
+		out.push(a);
+	}
+	return out.reverse();
+}
+function answeredWhen(at, now) {
+	const d = new Date(at);
+	const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+	if (new Date(now).toDateString() === d.toDateString()) return hm;
+	if (now - at < 5184e5) return [
+		"Sun",
+		"Mon",
+		"Tue",
+		"Wed",
+		"Thu",
+		"Fri",
+		"Sat"
+	][d.getDay()] + " " + hm;
+	return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + hm;
+}
+var cache$1 = null;
+var subs = /* @__PURE__ */ new Set();
+function load() {
+	if (cache$1) return cache$1;
+	try {
+		cache$1 = parseLog(typeof localStorage === "undefined" ? null : localStorage.getItem(STORE$1));
+	} catch {
+		cache$1 = [];
+	}
+	return cache$1;
+}
+function save(next) {
+	cache$1 = next;
+	try {
+		localStorage.setItem(STORE$1, JSON.stringify(next));
+	} catch {}
+	subs.forEach((f) => f());
+}
+function answerLog() {
+	return load();
+}
+function logAnswer(a) {
+	const at = a.at ?? Date.now();
+	save(withAnswer(load(), {
+		...a,
+		at
+	}, at));
+}
+function markUndone(key) {
+	save(withUndone(load(), key));
+}
+function subscribeAnswers(f) {
+	subs.add(f);
+	return () => void subs.delete(f);
 }
 //#endregion
 //#region src/lib/askSelect.ts
@@ -49088,7 +49173,15 @@ function verdictToast(verdict, card, reply) {
 	const name = card.title || card.session;
 	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
 	if (verdict === "dismiss") return "Dismissed “" + name + "”";
-	return "Looks good — “" + name + "” is on its way";
+	return "Marked “" + name + "” as checked. Nothing is committed or pushed";
+}
+function verdictWord(verdict) {
+	return verdict === "send_back" ? "Send back" : verdict === "dismiss" ? "Dismiss" : verdict === "reopen" ? "Reopen" : "Looks good";
+}
+function verdictUndoable(verdict, reply) {
+	if (verdict === "dismiss") return true;
+	if (verdict !== "looks_good") return false;
+	return !(reply && typeof reply === "object" && reply.shipping);
 }
 function sendBackDefault(card) {
 	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
@@ -51834,7 +51927,7 @@ function AskedInWordsView({ question, variant, onReply, onOpen, asking = "questi
 }
 var mounted$1 = /* @__PURE__ */ new Map();
 function useAnswerStrip(title, waiting, opts = {}) {
-	const { activity = "", onRedirect, onAnswered } = opts;
+	const { activity = "", onRedirect, onAnswered, from = "row" } = opts;
 	const [state, dispatch] = (0, import_react.useReducer)(stripReducer, STRIP_INITIAL);
 	const live = (0, import_react.useRef)(state);
 	live.current = state;
@@ -51929,6 +52022,13 @@ function useAnswerStrip(title, waiting, opts = {}) {
 		});
 		answerFresh(title, key, d, s.loadedAt).then((out) => {
 			if (out.kind === "answered") {
+				logAnswer({
+					title,
+					want: d.command || d.question || "A prompt",
+					answer: opt.label || key,
+					key: "ask:" + title + ":" + d.id,
+					from
+				});
 				dispatch({
 					type: "answered",
 					dialog: out.dialog
@@ -83647,7 +83747,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						title: "Open " + nameOf(own),
 						"aria-label": p.text + " — open " + nameOf(own),
 						onClick: (e) => act(() => selectSession(own), e),
-						onKeyDown: (e) => {
+						onKeyDown(e) {
 							if (e.key !== "Enter" && e.key !== " ") return;
 							e.preventDefault();
 							e.stopPropagation();
@@ -164876,6 +164976,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	const { slot, name } = slotName(title);
 	const isDialog = item.kind === "dialog";
 	const strip = useAnswerStrip(title, isDialog, {
+		from: "popup",
 		activity: item.key,
 		onAnswered: (_key, kind, answered) => {
 			if (kind === "already") toast("Already answered — " + name);
@@ -180073,6 +180174,73 @@ function SkyView() {
 	});
 }
 //#endregion
+//#region src/components/decisions/AnswerHistory.tsx
+var ANSWERS_HEAD = "What you answered";
+var ANSWERS_NOTE = "Kept in this browser. An answer already sent cannot be taken back here: open the session to put it right.";
+var ANSWERS_EMPTY = "Nothing answered yet. Each answer you give in Decisions, the ask pop-up or a row is listed here.";
+function AnswerRows({ rows, now, nameOf, onOpen }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "ans-list",
+		children: rows.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "ans-row" + (a.undone ? " is-undone" : ""),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ans-when",
+					children: answeredWhen(a.at, now)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ans-who",
+					children: a.title ? nameOf(a.title) : "Your list"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ans-want",
+					title: a.want,
+					children: a.want || "A card"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "ans-said",
+					children: [a.answer, a.undone ? " (undone)" : ""]
+				}),
+				a.title && onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("ghost", "sm"),
+					onClick: () => onOpen(a.title),
+					title: "Open " + nameOf(a.title),
+					children: "Open"
+				})
+			]
+		}, a.at + ":" + i))
+	});
+}
+function AnswerHistory({ nameOf, onOpen }) {
+	const rows = (0, import_react.useSyncExternalStore)(subscribeAnswers, answerLog, answerLog);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "ans-history",
+		id: "answer-history",
+		"aria-labelledby": "answer-history-h",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+				className: "todo-group-head mf-section-label",
+				id: "answer-history-h",
+				children: [ANSWERS_HEAD, rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "todo-count is-quiet",
+					children: rows.length
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "ans-note",
+				children: rows.length ? ANSWERS_NOTE : ANSWERS_EMPTY
+			}),
+			rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerRows, {
+				rows,
+				now: Date.now(),
+				nameOf,
+				onOpen
+			})
+		]
+	});
+}
+//#endregion
 //#region src/lib/routeRemote.ts
 async function remoteRouteAct(card, verb) {
 	const name = windowName(card.title);
@@ -180373,7 +180541,7 @@ async function runDecision(card, op, ctx = {}) {
 }
 //#endregion
 //#region src/lib/deckSend.ts
-var UNDO_MS$1 = 4e3;
+var UNDO_MS$1 = 8e3;
 var NOT_SENT = "That did not go through, so nothing changed. The card is back.";
 var RETURNED_MS = 9e4;
 function returnedLine(list, card, now = Date.now()) {
@@ -181332,7 +181500,26 @@ function CheckCardView(p) {
 		}
 	};
 	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text), (r) => {
-		toast(verdictToast(v, card, r));
+		const key = "review:" + card.id;
+		logAnswer({
+			title: card.session || "",
+			want: card.title || "Work to check",
+			answer: verdictWord(v),
+			key,
+			from: "list"
+		});
+		const back = verdictUndoable(v, r) ? {
+			duration: UNDO_MS$1,
+			action: {
+				label: "Undo",
+				ariaLabel: "Undo " + verdictWord(v),
+				onClick: () => void postVerdict(card.id, "reopen").then(() => {
+					markUndone(key);
+					toast("Undone. It is back on your list.");
+				}, (e) => toast("Couldn't undo it: " + (e?.message || "try again"), { error: true }))
+			}
+		} : void 0;
+		toast(verdictToast(v, card, r), back);
 		setSending(false);
 		p.onClose?.();
 	});
@@ -182706,7 +182893,12 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		}
 	}, [cards, nonce]);
 	const [dismissed, setDismissed] = (0, import_react.useState)(loadDismissed);
-	const [decided, setDecided] = (0, import_react.useState)([]);
+	const [decided, setDecided] = (0, import_react.useState)(() => doneFromLog(answerLog(), Date.now()).map((a) => ({
+		key: a.key,
+		family: "check",
+		title: a.title,
+		words: a.answer
+	})));
 	const [reviving, setReviving] = (0, import_react.useState)([]);
 	const [now, setNow] = (0, import_react.useState)(() => Date.now());
 	const narrow = useUi((s) => s.narrow);
@@ -182907,6 +183099,13 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 				onDone: (o) => outcome = o
 			}).then((ok) => {
 				if (ok) {
+					logAnswer({
+						title: card.title || "",
+						want: card.want || "",
+						answer: word,
+						key: card.key,
+						from: "deck"
+					});
 					if (sentNote.current?.title === card.title) sentNote.current = null;
 					if (op.op === "dismiss") setDismissed((l) => {
 						const next = [...l.filter((k) => k !== card.key), card.key];
@@ -182970,6 +183169,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 				return next;
 			});
 			setDecided((l) => l.filter((x) => x.key !== last.key));
+			markUndone(last.key);
 			toast("Undone. It is back on your list.");
 		}, (e) => toast("Couldn't undo it: " + errMsg(e), { error: true }));
 		return true;
@@ -183679,12 +183879,15 @@ function DecisionsView({ windowed = false }) {
 			body
 		]
 	});
-	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
+	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [tab === "history" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerHistory, {
+		nameOf: windowName,
+		onOpen: (t) => openSession(t)
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
 		view: tab,
 		leave,
 		target: shownOn?.tab === tab ? shownOn.title : "",
 		nonce
-	}));
+	})] }));
 	if (mode === "list") return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
 		parts: {
 			needs: true,

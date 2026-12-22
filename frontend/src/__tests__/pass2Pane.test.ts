@@ -27,6 +27,7 @@ vi.mock("../lib/toast", () => ({ toast: (...a: unknown[]) => toast(...a), retrac
 vi.mock("../lib/errorPop", () => ({ errorPop: (...a: unknown[]) => errorPop(...a), confirmPop: vi.fn() }));
 vi.mock("../lib/terminals", () => ({
   focusTerm: vi.fn(),
+  focusTermAfterJump: vi.fn(),
   releaseTerms: (...a: unknown[]) => releaseTerms(...a),
   peekTerm: (t: string) => (open.includes(t) ? {} : undefined),
   parkedTitles: () => parked,
@@ -239,7 +240,9 @@ describe("one wording per button, everywhere", () => {
     expect(PERMISSION_NO_DOES).toBe("Answers No and tells it why");
     expect(cardFace(permission as never).no?.effect).toBe(PERMISSION_NO_DOES);
     expect(pairWords({ command: "x" }).noDoes).toBe(PERMISSION_NO_DOES);
-    expect(MOBILE).toContain('noDoes: "' + PERMISSION_NO_DOES + '"');
+    // The phone asks why FIRST and sends nothing until then (a tester's No
+    // went out before the reason was typed), so its line says that.
+    expect(MOBILE).toContain('noDoes: "Asks why first. Nothing is sent yet"');
     // The phone's list uses the sheet's words (askPairWords), not its own.
     expect(MOBILE).toContain("twoLines(no, \"\\u270e \" + pw.no, pw.noDoes);");
     expect(MOBILE).toContain("twoLines(yes, pw.yes, pw.yesDoes);");
@@ -293,11 +296,11 @@ describe("the phone's permission card answers at the tap", () => {
     expect(MOBILE_CSS).toContain(".fl-card.fl-leaving.fl-leaving-now { animation-duration: 240ms; }");
   });
 
-  it("No on the card is the sheet's No: it answers, then asks why", () => {
+  it("No on the card is the sheet's No: it asks why, then answers", () => {
     expect(MOBILE).toContain('no.addEventListener("click", function () { flockAnswerNo(inst.title, yn); });');
     const no = fn("flockAnswerNo");
     expect(no).toContain('if (!askOpenFor(title, "row"))');
-    expect(no).toContain("if (p) askAnswer(p.no, true);");
+    expect(no).toContain("if (p) askWhyStart(p.no);");
     // A prompt that changed is shown, never answered blind.
     expect(no).toContain("String(d.id) === String(yn.d.id) ? askYesNoPair(d) : null");
   });

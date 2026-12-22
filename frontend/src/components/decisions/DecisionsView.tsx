@@ -15,6 +15,8 @@
  * is lib/decisions' table; lib/decisionsRun carries it out through the
  * existing helpers. */
 
+import { AnswerHistory } from "./AnswerHistory";
+import { answerLog, doneFromLog, logAnswer, markUndone } from "../../lib/answerLog";
 import { setCapped } from "../../lib/capMap";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog, Instance } from "../../api/types";
@@ -301,7 +303,12 @@ function Deck({
     }
   }, [cards, nonce]);
   const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
-  const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily; title?: string; words?: string }>>([]);
+  // The Done group starts from the record of what was answered (lib/
+  // answerLog): it used to be this view's own state, gone at a reload or a
+  // change of tab.
+  const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily; title?: string; words?: string }>>(() =>
+    doneFromLog(answerLog(), Date.now()).map((a) => ({ key: a.key, family: "check" as DecisionFamily, title: a.title, words: a.answer }))
+  );
   const [reviving, setReviving] = useState<Reviving[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const narrow = useUi((s) => s.narrow);
@@ -498,6 +505,8 @@ function Deck({
         onDone: (o) => (outcome = o),
       }).then((ok) => {
         if (ok) {
+          // Written down: what was asked, what you said, to whom, when.
+          logAnswer({ title: card.title || "", want: card.want || "", answer: word, key: card.key, from: "deck" });
           if (sentNote.current?.title === card.title) sentNote.current = null;
           if (op.op === "dismiss")
             setDismissed((l) => {
@@ -552,6 +561,7 @@ function Deck({
           return next;
         });
         setDecided((l) => l.filter((x) => x.key !== last.key));
+        markUndone(last.key);
         toast("Undone. It is back on your list.");
       },
       (e) => toast("Couldn't undo it: " + errMsg(e), { error: true })
@@ -1254,7 +1264,16 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       {body}
     </main>
   );
-  if (tab !== WAITING_TAB) return frame(null, null, <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />);
+  if (tab !== WAITING_TAB)
+    return frame(
+      null,
+      null,
+      <>
+        {/* History starts with what you answered (lib/answerLog). */}
+        {tab === "history" && <AnswerHistory nameOf={windowName} onOpen={(t) => openSession(t)} />}
+        <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
+      </>
+    );
   if (mode === "list") {
     // Each number once: the Needs you tab says the count, the Ready to check
     // group its own — no head line repeating them, no second Needs you head.

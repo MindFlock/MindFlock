@@ -1972,7 +1972,7 @@ p.dc-muted {
   font-size: 10.5px;
   line-height: 1;
   padding: 2px 5px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm);
   border: 1px solid currentColor;
   opacity: 0.75;
   text-transform: uppercase;
