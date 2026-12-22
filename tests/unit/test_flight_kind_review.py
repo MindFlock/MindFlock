@@ -219,15 +219,15 @@ def test_a_spawn_that_fails_once_starts_the_next(monkeypatch):
 # judge
 # --------------------------------------------------------------------------- #
 def test_parse_findings():
-    assert R.parse_findings("") == (0, "")
+    # Nothing at all is not a verdict (the judge never asks with no text).
+    assert R.parse_findings("") is None
     assert R.parse_findings("No findings") == (0, "")
     assert R.parse_findings("no findings.\nDetails:\nlooked hard") == (0, "")
     text = "1. a.py:3 — off by one\n2. b.py:9 — None deref"
     assert R.parse_findings(text) == (2, text)
-    assert R.parse_findings("the lock is never released") == (
-        1,
-        "the lock is never released",
-    )
+    # Prose that is neither "No findings" nor a list is not ONE finding: it
+    # could not be read (tests/unit/test_flight_route_verdicts.py).
+    assert R.parse_findings("the lock is never released") is None
     n, _ = R.parse_findings("Found some\nDetails:\n1) x.py:1 — a\n2) y.py:2 — b")
     assert n == 2
 
@@ -317,8 +317,9 @@ def test_a_reviewer_that_did_not_finish_is_asked_again_then_halts():
     )
     # Never handed to the agent: another reviewer is asked.
     assert a["action"] == "run"
-    assert a["note"] == "the reviewer did not finish — asking another reviewer"
-    assert a["detail"] == {"reasks": 1, "respawned": "the reviewer did not finish"}
+    why = "the reviewer reported it could not finish: broke"
+    assert a["note"] == why + " — asking another reviewer"
+    assert a["detail"] == {"reasks": 1, "respawned": why}
     _respawn(f, a, NOW + 10, "review-2")
     gone = {"entry": {"title": "review-2", "state": "gone"}, "text": ""}
     a = F.next_action(f, {"session": sess(), "review": gone}, NOW + 20)
@@ -349,9 +350,11 @@ def test_a_reviewer_without_a_report_or_reply_did_not_finish():
         "the reviewer did not finish: review-1 ended without a report — "
         "asking another reviewer"
     )
+    # It said something, and that is neither verdict: asking another
+    # reviewer would read the same — the person is asked instead.
     o = dict(o, reply="I looked at the diff and it seems mostly fine overall.")
     a = F.next_action(f, {"session": sess(), "review": o}, NOW + 10)
-    assert a["action"] == "run"
+    assert a["action"] == "you" and a["detail"]["ask"] == "unread"
 
 
 def test_a_reviewer_without_a_report_is_judged_by_its_last_reply():

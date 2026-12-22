@@ -26,10 +26,12 @@ import "./Flights.css";
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 
 /** A Review's open findings, as the reviewer wrote them. */
-export function ReviewFindings({ findings }: { findings: string }): JSX.Element | null {
+export function ReviewFindings({ findings, label }: { findings: string; label?: string }): JSX.Element | null {
   if (!findings) return null;
+  // With its own label it is what a stop said in prose (a result that could
+  // not be read): that wraps; a list of findings keeps its lines.
   return (
-    <pre className="fl-findings" aria-label="Findings still open" tabIndex={0}>
+    <pre className={"fl-findings" + (label ? " fl-said" : "")} aria-label={label || "Findings still open"} tabIndex={0}>
       {findings}
     </pre>
   );

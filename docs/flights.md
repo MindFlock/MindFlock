@@ -695,7 +695,7 @@ issue flights the server-built intake prompt is used and the step's own
   "repo_root": "", "branch": "",
   "state": "running" | "waiting_you" | "paused" | "halted" | "done" | "cancelled",   // paused = held by you (Pause) or at a halt point (reason "halt point"); Carry on (resume) goes on. halted = stopped on a failure (retry / skip / resume)
   "cursor": 0,                    // index into steps of the current step
-  "step_states": {"s1": {"state": "pending"|"running"|"waiting_you"|"done"|"skipped"|"failed", "since": 0.0, "note": "", "detail": {}, "rounds": 0}},
+  "step_states": {"s1": {"state": "pending"|"running"|"waiting_you"|"done"|"skipped"|"failed", "since": 0.0, "note": "", "detail": {}, "rounds": 0, "runs": 0, "starts": 0, "repeats": [{"run": 2, "at": 0.0, "why": ""}]}},  // runs / starts / repeats: see "A stop never repeats silently"
   "reason": "",                   // why halted / cancelled (human-readable)
   "history": [{"at": 0.0, "step": "s1", "event": "started"|"done"|"failed"|"skipped"|"you"|"halted"|"paused"|"resumed"|"jumped"|"added"|"edited"|"removed"|"moved"|"halted_at"|"noted", "note": ""}],  // ≤200; noted = a remark that changes nothing (a Verify stop's PR comment)
   "started": 0.0, "updated": 0.0, "finished": 0.0,
@@ -1434,10 +1434,11 @@ work behind it had begun.
   reason, never "(after N fix rounds)".
 - **No report is never a silent pass.** A reviewer that ended without
   `report_result`, or with an empty one, is judged from its last reply
-  (`parse_reply`: "No findings" or the last numbered list). Anything else
+  (`parse_reply`: "No findings" or the last numbered list). No reply at all
   counts as did not finish: another reviewer is asked, then the stop halts
   ("the reviewer did not finish: review-2 ended without a report"), and
-  `on_fail: agent` halts too (`no_fix`).
+  `on_fail: agent` halts too (`no_fix`). A reply that is neither asks the
+  person (see "A stop never repeats silently").
 - **Rounds are the stop's own setting.** `config.rounds` (1..10, default 3:
   how many times findings go back to the agent; other kinds keep
   `MAX_FIX_ROUNDS` = 2) and `config.unresolved`: `"ask"` (default) or
@@ -1582,6 +1583,90 @@ See docs/web-ui.md: a waiting review stop offers **Give it another round**
 and **Carry on**; owed checks show on the route while it flies and are
 settled on one perch; starting a route on a session offers **Start at…**
 and carries on at the resume point; an ended route offers **Run again**.
+
+## A stop never repeats silently (2026-12-22)
+
+The owner's report: "security review or some step in route would complete
+successfully but it would be considered a failure and keep repeating". A
+stop that finished was being read as failed, handed to the agent to "fix",
+and run again. Three rules now hold for every stop.
+
+### A result that can't be read is not a failure
+
+- **A review's verdict has three readings** (`review.parse_findings`,
+  `parse_reply`): *clean*, *findings*, or *could not be read*. Clean is the
+  brief's `No findings`, or the same in the reviewer's own words
+  (`review.says_clean`: "No security vulnerabilities found", "no blocking
+  issues", "0 findings", "nothing to report"), as long as the sentence does
+  not take it back ("no issues, but …") or qualify it ("no critical
+  issues"). Findings are a numbered list. Anything else used to count as
+  "1 finding"; it is now *could not be read*.
+- **Could not be read parks the route on the person** (`flights.unread_ask`,
+  `detail.ask: "unread"`, `detail.said` = what the stop said): "Security
+  review finished but its result could not be read". Nothing is typed to
+  the agent and no fix round is spent. The answers: **Run it again** (the
+  step retry), **Count it as passed** (Done; the stop's note and receipt
+  say "counted as passed by you"), **Stop the route**. A review whose
+  findings do not fail the stop (`block: false`) finishes instead, with the
+  receipt "result not read".
+- **Findings reported with the status "failed" are findings.** A reviewer
+  says "failed" of a change it found fault with. Only a failed report with
+  no list is a reviewer that could not do the review (another is asked, up
+  to `MAX_REASKS`, then the stop halts: "the reviewer reported it could not
+  finish: <its first line>").
+- **A last reply that says "No findings" and then lists what it checked**
+  is not findings: it could not be read. A reply that ends clean in its own
+  words (within its last 5 lines) is clean.
+- **A failure the agent cannot mend never goes to the agent** (`no_fix`,
+  resolved in `flights._resolve_fail`): CI checks or PR comments that can't
+  be read, checks still running at the timeout, a PR out of its own review
+  rounds, a required reviewer that never came, no pull request to watch, a
+  Verify stop with no environment or no check. With `on_fail: agent` these
+  halt with their own sentence (it already says Retry or Skip).
+
+### One cap on repeats
+
+`flights.bounded` is the one place a start is refused. Every start of a stop
+is counted on the stored record (`step_states[sid].runs`, incremented by
+`flights.apply`), so a restart, another server taking the lease over and an
+agent's fix round change nothing. `next_action` returns through `bounded`,
+and so does the driver's own respawn of a worker that never started.
+
+- The limit is `flights.run_limit(step)`: 1 + the stop's fix rounds
+  (`fix_round_limit`: a review's `rounds`, else `MAX_FIX_ROUNDS`) +
+  `RUN_SPARE` (3: a review's two re-asks and one start a restart
+  interrupted). A review with the default 3 rounds may start 7 times; any
+  other stop 6.
+- At the limit the route **halts**, whatever the stop's `on_fail`: "Security
+  review was started 7 times without finishing — the route stopped here so
+  it can't go round again. Last time: <why it last ran again>".
+- A person's own go starts the count over: Retry, Let the agent fix it, a
+  jump. So does a Loop stop's repeat (a Loop is the person's own repeat,
+  bounded by its `times`; "Loop forever" is what it says). A sub-step
+  (`phase`: a Verify nudge, a Reviews round) is not a start; those have
+  their own limits (`max_rounds`, the Verify budget).
+- The fix → review loop keeps its own bound (`rounds`, then the stop asks
+  the person); the cap is the backstop behind it.
+
+### Each repeat says why
+
+`step_states[sid].repeats` holds one entry per start after the first,
+oldest first, at most 20: `{run, at, why}`. `starts` is the number of
+starts this visit (it survives a person's Retry; a jump back starts over).
+
+| What sent it round again | `why` |
+|---|---|
+| the agent's fix round | "after the agent's fix (round 1): the security review has 1 finding:" |
+| a reviewer with no verdict | "the reviewer did not finish — asking another reviewer" |
+| a job record lost to a restart | "running the command again (it was interrupted)" |
+| a person | "you pressed Retry after: …", "you gave it another round", "you ran it again — its result could not be read", "you let the agent fix it: …" |
+
+The route's history says the same on each `started` entry ("run 2: …"), so
+`mindflock flights`, `flight_status` and the Route tab show it; the stop's
+dialog lists them under "Why it ran again".
+
+Tests: `tests/unit/test_flight_route_verdicts.py`,
+`frontend/src/__tests__/stopAsksUnread.test.ts`.
 
 ## Unattended runs: when a run that started by itself doesn't succeed
 

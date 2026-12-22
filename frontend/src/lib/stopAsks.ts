@@ -9,6 +9,11 @@
  *    retry: the agent gets another set of rounds, a follow-up review first);
  *    secondary "Carry on" (Done: the route goes on with the findings kept on
  *    record).
+ *  - `unread` — a stop that finished but whose result could not be read
+ *    (backend flights.py `unread_ask`, `detail.ask` "unread", `detail.said`
+ *    what it said): it is never counted as a failure and run again by
+ *    itself, and never as a pass. Primary "Run it again" (the step retry);
+ *    secondary "Count it as passed" (Done); and Stop the route.
  *  - `owed` — the one perch that asks for every check a Verify stop with
  *    "Carry on, ask me at the end" left for the end (backend flights.py
  *    `_owed_perch`; `detail.ask` "owed", `detail.owed` the groups). One
@@ -43,7 +48,7 @@ export interface OwedEntry extends OwedGroup {
 /** The ask of a stop parked on the person that this module words ("" = a
  * plain perch, or one another surface words — a Verify's blocked / memory /
  * confirm). */
-export type StopAsk = "" | "unresolved" | "owed";
+export type StopAsk = "" | "unresolved" | "unread" | "owed";
 
 /** `detail.ask` of a stop parked on the person: "unresolved" only on a Review
  * stop, "owed" only on a Wait for me stop; anything else is "". */
@@ -53,6 +58,7 @@ export function stopAskOf(step: Pick<FlightStep, "kind"> | null | undefined, rec
   if (d.failed_reason) return "";
   const ask = String(d.ask ?? "");
   if (ask === "unresolved" && step.kind === "review") return "unresolved";
+  if (ask === "unread") return "unread";
   if (ask === "owed" && step.kind === "you") return "owed";
   return "";
 }
@@ -68,6 +74,23 @@ export function flightAsk(flight: Pick<Flight, "steps" | "cursor" | "state" | "s
 /** A Review stop's open findings (`detail.findings`), trimmed; "" for none. */
 export function findingsOf(detail: Record<string, unknown> | null | undefined): string {
   return String(detail?.findings ?? "").trim();
+}
+
+/** What a stop that finished unread said (`detail.said`), trimmed. */
+export function saidOf(detail: Record<string, unknown> | null | undefined): string {
+  return String(detail?.said ?? "").trim();
+}
+
+/** The text a parked stop shows under its sentence: a Review's open
+ * findings, or what a stop whose result could not be read said. */
+export function askTextOf(ask: StopAsk | undefined, detail: Record<string, unknown> | null | undefined): string {
+  return ask === "unresolved" ? findingsOf(detail) : ask === "unread" ? saidOf(detail) : "";
+}
+
+/** Whether the ask's first answer is the step retry (Give it another
+ * round, Run it again). */
+export function askRetries(ask: StopAsk | undefined): boolean {
+  return ask === "unresolved" || ask === "unread";
 }
 
 /** Owed groups, read defensively: an entry needs a stop id; a missing title
@@ -139,6 +162,12 @@ export const UNRESOLVED_RETRY = "Give it another round";
 export const UNRESOLVED_RETRY_TITLE = "The agent gets another set of fix rounds — the reviewer checks these findings first";
 export const UNRESOLVED_DONE = "Carry on";
 export const UNRESOLVED_DONE_TITLE = "The route goes on — the open findings stay on record";
+export const UNREAD_RETRY = "Run it again";
+export const UNREAD_RETRY_TITLE = "The stop runs again from the start";
+export const UNREAD_DONE = "Count it as passed";
+export const UNREAD_DONE_TITLE = "The route goes on — the stop is recorded as counted as passed by you";
+/** What the box under an unread stop's sentence is called. */
+export const UNREAD_SAID = "What it said";
 export const OWED_DONE = "Done — they all work";
 export const OWED_DONE_TITLE = "Confirms every check listed here as working — the route moves on";
 export const OWED_FAILED = "This one didn't work";
@@ -162,6 +191,11 @@ export function askOffers(ask: StopAsk): AskOffer[] | null {
       { key: "retry", label: UNRESOLVED_RETRY, title: UNRESOLVED_RETRY_TITLE, primary: true },
       { key: "done", label: UNRESOLVED_DONE, title: UNRESOLVED_DONE_TITLE, primary: false },
     ];
+  if (ask === "unread")
+    return [
+      { key: "retry", label: UNREAD_RETRY, title: UNREAD_RETRY_TITLE, primary: true },
+      { key: "done", label: UNREAD_DONE, title: UNREAD_DONE_TITLE, primary: false },
+    ];
   if (ask === "owed") return [{ key: "done", label: OWED_DONE, title: OWED_DONE_TITLE, primary: true }];
   return null;
 }
@@ -178,10 +212,21 @@ export function askSentence(rec: Pick<StepRunState, "note"> | null | undefined, 
  * a box: a Review's findings (their box scrolls past 160px), or the owed
  * checks by stop (a heading, the items, "This one didn't work"). */
 export function askRoom(ask: StopAsk | undefined, detail: Record<string, unknown> | null | undefined): number {
-  if (ask === "unresolved") return Math.min(160, findingsOf(detail).split("\n").length * 16 + 12) + 6;
+  if (askRetries(ask)) {
+    const text = askTextOf(ask, detail);
+    if (!text) return 0;
+    // Findings keep their lines (the box scrolls sideways); what a stop
+    // said is prose and wraps, about SAID_COLS characters to a line.
+    const lines = text.split("\n");
+    const rows = ask === "unread" ? lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.length / SAID_COLS)), 0) : lines.length;
+    return Math.min(160, rows * 16 + 12) + 6;
+  }
   if (ask === "owed") return owedGroups(detail?.owed).reduce((h, g) => h + 46 + Math.max(1, g.items.length) * 22, 0);
   return 0;
 }
+
+/** How many characters of wrapped prose fit a line of an ask tile's box. */
+const SAID_COLS = 38;
 
 /** A tile with an ask is this much wider, so findings and items read. */
 export const ASK_TILE_W = 300;

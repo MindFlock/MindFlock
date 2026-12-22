@@ -120,6 +120,9 @@ export interface StopDialogProps {
   /** Drawn under `asks` while the stop is parked: a Review's open findings,
    * the checks owed to you at the end (flights/PerchAsks). */
   askBody?: ReactNode;
+  /** Why the stop was started again, one line per repeat ("Run 2: after
+   * the agent's fix (round 1): …"; lib/flights `repeatLines`). */
+  repeats?: string[];
   /** Carry on: the route is paused (a person's pause or a halt point). */
   onResume?(): void;
   /** The remedy that usually works, drawn first as the primary button:
@@ -406,6 +409,16 @@ function StepDialog(p: StopDialogProps) {
             {state && <strong className={"stop-dialog-chip fl-st-" + n.state}>{state}</strong>}
             {p.note && <span>{p.note}</span>}
           </p>
+        )}
+        {!!p.repeats?.length && (
+          <div className="stop-dialog-repeats">
+            <span className="muted">Why it ran again</span>
+            <ul className="stop-dialog-asks">
+              {p.repeats.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {parked && !!p.asks?.length && (
           <ul className="stop-dialog-asks">

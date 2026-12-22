@@ -20,7 +20,7 @@ import { undoAt } from "../../lib/skySelect";
 import { groundedDiagram, isFreeRun, perchWhy, savedWords } from "../../lib/groundedLines";
 import { atHaltPoint } from "../../lib/flightDiagram";
 import { canFixStep } from "./FlightStrip";
-import { askOffers, flightAsk, type StopAsk } from "../../lib/stopAsks";
+import { askOffers, askRetries, flightAsk, type StopAsk } from "../../lib/stopAsks";
 import type { FlywayCanvasProps } from "./FlywayCanvas";
 import { StopDialog } from "./StopDialog";
 import { StopPalette, type PaletteSaved } from "./StopParts";
@@ -55,7 +55,7 @@ export function freeStopRemedies(
   // A Review out of fix rounds, the perch asking for owed checks
   // (lib/stopAsks): their own words, Retry for more rounds.
   const ask = flightAsk(flight);
-  return { note, done, retry: halted || ask === "unresolved", fix: canFixStep(flight), skip: halted || halt || flight.state === "waiting_you", ...(ask ? { ask } : {}) };
+  return { note, done, retry: halted || askRetries(ask), fix: canFixStep(flight), skip: halted || halt || flight.state === "waiting_you", ...(ask ? { ask } : {}) };
 }
 
 export function useGroundedLine(flight: Flight, src: { kinds: readonly StepKindDef[]; plans: readonly FlightPlan[] }) {

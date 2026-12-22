@@ -151,6 +151,19 @@ IDLE_SETTLE_S = 30.0
 #: before the flight halts instead (a review stop sets its own:
 #: :func:`fix_round_limit`).
 MAX_FIX_ROUNDS = 2
+#: How many times a stop may be started beyond its fix rounds before the route
+#: stops it (:func:`run_limit`): room for a review's re-asks
+#: (``review.MAX_REASKS``) and one start a restart interrupted.
+RUN_SPARE = 3
+#: How many "why it ran again" entries a stop keeps (``repeats``).
+MAX_REPEATS = 20
+#: ``detail.ask`` of a stop parked on the person because it finished and its
+#: result could not be read (:func:`unread_ask`): never counted as a failure,
+#: never as a pass. Done counts it as passed, Retry runs it again.
+ASK_UNREAD = "unread"
+#: ``detail.again``: why the stop's NEXT start is a repeat (set by whatever
+#: sends it round again; :func:`apply` moves it into ``repeats``).
+AGAIN = "again"
 #: What a stop's detail keeps through a hand-off to the agent (a review's
 #: earlier findings, which its next round follows up, the verdict of each
 #: round so far, and its re-asks) …
@@ -2240,7 +2253,45 @@ def _save_flights_locked(flights: Dict[str, dict]) -> None:
 
 
 def _blank_step_state() -> dict:
-    return {"state": "pending", "since": 0.0, "note": "", "detail": {}, "rounds": 0}
+    # ``runs``: how many times the stop was started since a person (or the
+    # route's own jump) last set it going — what :func:`bounded` caps.
+    # ``starts``: every start of this visit; ``repeats``: why each start
+    # after the first happened, oldest first (:func:`note_repeat`).
+    return {
+        "state": "pending",
+        "since": 0.0,
+        "note": "",
+        "detail": {},
+        "rounds": 0,
+        "runs": 0,
+        "starts": 0,
+        "repeats": [],
+    }
+
+
+def _repeats(raw) -> List[dict]:
+    """A stop's stored ``repeats`` log, read defensively."""
+    out = []
+    for e in raw if isinstance(raw, list) else []:
+        if isinstance(e, dict) and str(e.get("why") or "").strip():
+            out.append(
+                {
+                    "run": _int(e.get("run"), 2, 1, 10**6),
+                    "at": _float(e.get("at")),
+                    "why": _text(e.get("why"), 300),
+                }
+            )
+    return out[-MAX_REPEATS:]
+
+
+def note_repeat(ss: dict, now: float, why: str) -> None:
+    """Record on the stop's ``repeats`` why it is being started again (its
+    start number ``run``, when, the reason on one line) — what the route's
+    status shows a person next to "ran 3 times"."""
+    why = re.sub(r"\s+", " ", str(why or "")).strip() or "started again"
+    log = _repeats(ss.get("repeats"))
+    log.append({"run": int(ss.get("starts") or 0), "at": now, "why": why[:300]})
+    ss["repeats"] = log[-MAX_REPEATS:]
 
 
 def _normalize_subject(raw) -> dict:
@@ -2302,6 +2353,9 @@ def _normalize_flight(fid, raw) -> Optional[dict]:
         st["note"] = _text(e.get("note"), 1000)
         st["detail"] = dict(e["detail"]) if isinstance(e.get("detail"), dict) else {}
         st["rounds"] = _int(e.get("rounds"), 0, 0, 1000)
+        st["runs"] = _int(e.get("runs"), 0, 0, 10**6)
+        st["starts"] = _int(e.get("starts"), 0, 0, 10**6)
+        st["repeats"] = _repeats(e.get("repeats"))
         step_states[s["id"]] = st
     state = str(raw.get("state") or "running")
     hist = []
@@ -3833,6 +3887,10 @@ def you_text(flight: dict) -> Tuple[str, List[str]]:
             "Check %d step%s" % (len(items), "" if len(items) == 1 else "s"),
             items,
         )
+    if d.get("ask") == ASK_UNREAD:
+        # "Security review finished but its result could not be read".
+        note = str(flight["step_states"][cur["id"]].get("note") or "")
+        return note or cur["title"], []
     if cur["kind"] == "review" and d.get("ask") == "unresolved":
         # "2 findings still open after 3 rounds": the stop's own sentence.
         note = str(flight["step_states"][cur["id"]].get("note") or "")
@@ -4466,12 +4524,14 @@ def _judge_verify(flight, step, ss, obs, now) -> dict:
             "action": "fail",
             "reason": "no environment named %s in this repo — edit this stop's "
             "Where, or Skip" % v["env_missing"],
+            "no_fix": True,
         }
     if v.get("plan_gone"):
         # Its record was deleted (by hand, a cleanup): nothing to wait on.
         return {
             "action": "fail",
             "reason": "the check's record is gone — Retry starts a new one",
+            "no_fix": True,
         }
     if not v.get("plan") and str(v.get("error") or "").strip():
         # Reading the check failed: say so now, never "getting the check
@@ -4492,6 +4552,7 @@ def _judge_verify(flight, step, ss, obs, now) -> dict:
                 "action": "fail",
                 "reason": "no check could be set up for this branch in %s — "
                 "Retry to try again, or Skip" % duration_word(VERIFY_WRITE_DEADLINE_S),
+                "no_fix": True,
             }
         return _wait("getting the check ready")
     up = {"plan": v["plan"], "branch": v.get("branch") or flight.get("branch") or ""}
@@ -4821,6 +4882,7 @@ def _judge_reviews(flight, step, ss, obs, now) -> dict:
                 "action": "fail",
                 "reason": "there is no pull request to watch — add an Open PR "
                 "stop before this one, or Skip",
+                "no_fix": True,
             }
         return _wait("waiting for the pull request")
     phase = d.get("phase") or "watch"
@@ -4899,6 +4961,9 @@ def _judge_reviews(flight, step, ss, obs, now) -> dict:
                 "action": "fail",
                 "reason": "comments still open after %s — it needs a human review"
                 % plural(cfg["max_rounds"], "round"),
+                # Out of its own rounds: the agent's fix rounds on top would
+                # start the count over and run them all again.
+                "no_fix": True,
             }
         return {
             "action": "run",
@@ -4946,6 +5011,7 @@ def _reviews_unreadable(d: dict, r: dict, now: float) -> dict:
             "action": "fail",
             "reason": "can't read the PR's review comments: %s — fix that and "
             "Retry, or Skip" % why,
+            "no_fix": True,
         }
     return _wait("can't read the review comments yet: %s" % why, unknown_since=since)
 
@@ -5042,6 +5108,7 @@ def _required_reviewer(
             "action": "fail",
             "reason": "could not tell whether %s reviewed this PR — it needs a "
             "human review" % who,
+            "no_fix": True,
         }
     what = (
         "this PR's latest commit (%s)" % short
@@ -5052,6 +5119,7 @@ def _required_reviewer(
         "action": "fail",
         "reason": "%s never reviewed %s%s — it needs a human review"
         % (who, what, instead),
+        "no_fix": True,
     }
 
 
@@ -5120,6 +5188,8 @@ def _judge_checks(flight, step, ss, obs, now) -> dict:
                 "action": "fail",
                 "reason": "can't read the CI checks: %s — fix that and Retry, or Skip"
                 % why,
+                # Not a red check: nothing the agent's fix round could mend.
+                "no_fix": True,
             }
         return _wait("can't read the CI checks yet: %s" % why, unknown_since=since)
     if waited > step["config"]["timeout_minutes"] * 60.0:
@@ -5127,6 +5197,7 @@ def _judge_checks(flight, step, ss, obs, now) -> dict:
             "action": "fail",
             "reason": "checks still not finished after %s — Retry to wait again, "
             "or Skip" % duration_word(step["config"]["timeout_minutes"] * 60),
+            "no_fix": True,
         }
     return _wait("checks are running", unknown_since=None)
 
@@ -5198,6 +5269,65 @@ def fix_round_limit(step: dict) -> int:
 
         return _review.rounds_of(step.get("config") or {})
     return MAX_FIX_ROUNDS
+
+
+def run_limit(step: dict) -> int:
+    """How many times ``step`` may be started before the route stops it
+    (:func:`bounded`): once, once more after each fix round it is allowed
+    (:func:`fix_round_limit`), and :data:`RUN_SPARE` over."""
+    return 1 + fix_round_limit(step) + RUN_SPARE
+
+
+def bounded(flight: dict, action: dict) -> dict:
+    """THE cap on repeats (docs/flights.md "A stop never repeats silently"):
+    ``action`` unless it would start the current stop once more than
+    :func:`run_limit` allows — then a fail that HALTS the route, whatever the
+    stop's ``on_fail``, saying how often it ran and why it last ran again.
+
+    Every start goes through here (:func:`next_action` returns through it;
+    the driver's own respawn of a worker that never started calls it too), and
+    every start is counted in ``runs`` by :func:`apply` on the stored record:
+    a restart, another server taking the lease over and an agent's fix round
+    change nothing. Only a person's own go (Retry, Let the agent fix it, a
+    jump) or a Loop stop's repeat starts the count over. A sub-step
+    (``phase``) is not a start."""
+    if action.get("action") != "run" or action.get("phase"):
+        return action
+    step = _current(flight)
+    if step is None:
+        return action
+    ss = flight["step_states"][step["id"]]
+    runs = _int(ss.get("runs"), 0, 0, 10**6)
+    if runs < run_limit(step):
+        return action
+    why = str(
+        ss["detail"].get(AGAIN) or action.get("note") or ss.get("note") or ""
+    ).strip()
+    reason = (
+        "%s was started %d times without finishing — the route stopped here "
+        "so it can't go round again" % (step["title"], runs)
+    )
+    if why:
+        reason += ". Last time: %s" % short_reason(why)
+    return {
+        "action": "fail",
+        "then": "halt",
+        "no_fix": True,
+        "reason": reason,
+        "detail": {"run_cap": runs},
+    }
+
+
+def unread_ask(step: dict, detail: Optional[dict] = None) -> dict:
+    """The action for a stop that FINISHED but whose result could not be
+    read: park on the person (``detail.ask`` :data:`ASK_UNREAD`) — never a
+    failure handed to the agent, never a pass. Done counts it as passed,
+    Retry runs it again, and the route can be stopped."""
+    return {
+        "action": "you",
+        "note": "%s finished but its result could not be read" % step["title"],
+        "detail": dict(detail or {}, ask=ASK_UNREAD),
+    }
 
 
 def _carry(detail: dict, keys) -> dict:
@@ -5604,6 +5734,12 @@ def _apply_owed(flight: dict, step: dict, action: dict, now: float) -> None:
 
 
 def next_action(flight: dict, obs: dict, now: float) -> dict:
+    """:func:`_next_action`, through the one cap on repeats
+    (:func:`bounded`)."""
+    return bounded(flight, _next_action(flight, obs, now))
+
+
+def _next_action(flight: dict, obs: dict, now: float) -> dict:
     """What the driver should do for ``flight`` now — one of ``wait | run |
     done | fail | you | advance | finish | hold`` plus a ``note`` (the visible wait
     sentence) and per-action keys (``detail`` updates, ``phase`` for a
@@ -5921,6 +6057,15 @@ def apply(flight: dict, action: dict, now: float) -> dict:
             # the driver's intent mark applies this run with an empty one
             # before the kind's run reads it.
             hit.update(_carry(ss["detail"], FIX_CARRY))
+            # Every start is counted here, on the stored record (what
+            # :func:`bounded` caps), and a start after the first says why.
+            again = str(ss["detail"].get(AGAIN) or "")
+            ss["runs"] = _int(ss.get("runs"), 0, 0, 10**6) + 1
+            ss["starts"] = _int(ss.get("starts"), 0, 0, 10**6) + 1
+            said = ""
+            if ss["starts"] > 1:
+                note_repeat(ss, now, again or note)
+                said = "run %d: %s" % (ss["starts"], ss["repeats"][-1]["why"])
             ss["state"] = "running"
             ss["since"] = now
             ss["detail"] = dict(hit, **upd)
@@ -5934,7 +6079,8 @@ def apply(flight: dict, action: dict, now: float) -> dict:
                 now,
                 sid,
                 "started",
-                "retry after the agent's fix" if action.get("retry") else "",
+                # A start after the first says why, in the route's history.
+                said or ("retry after the agent's fix" if action.get("retry") else ""),
             )
         flight["state"] = "running"
     elif kind == "done":
@@ -6018,6 +6164,10 @@ def apply(flight: dict, action: dict, now: float) -> dict:
             ss["note"] = "the agent is fixing: " + reason
             ss["detail"] = dict(
                 _carry(ss["detail"], FIX_CARRY), phase="fix", reason=reason
+            )
+            ss["detail"][AGAIN] = "after the agent's fix (round %d): %s" % (
+                ss["rounds"],
+                short_reason(reason),
             )
             _hist(flight, now, sid, "failed", reason + " — handed to the agent")
             flight["state"] = "running"
@@ -6107,6 +6257,11 @@ def op_done(
         raise FlightError(
             "not_waiting", 409, "%s does not need you now" % flight["steps"][i]["title"]
         )
+    unread = ss["detail"].get("ask") == ASK_UNREAD
+    if unread and not note:
+        # Its result could not be read and the person looked: said as it is.
+        note = "counted as passed by you — its result could not be read"
+        ss["detail"]["receipt"] = "counted as passed by you"
     ss["state"] = "done"
     ss["note"] = str(note or "")[:1000]
     ss["detail"].pop("failed_reason", None)
@@ -6278,6 +6433,8 @@ def op_retry(flight: dict, sid: str, now: Optional[float] = None) -> dict:
             and flight["steps"][i]["kind"] == "review"
             and ss["detail"].get("ask") == "unresolved"
         )
+        # A stop that finished with a result nobody could read: run it again.
+        or (ss["state"] == "waiting_you" and ss["detail"].get("ask") == ASK_UNREAD)
     )
     lo, hi = current_group(flight)
     if not lo <= i < hi or not retryable:
@@ -6285,9 +6442,27 @@ def op_retry(flight: dict, sid: str, now: Optional[float] = None) -> dict:
             "not_failed", 409, "%s has nothing to retry" % flight["steps"][i]["title"]
         )
     keep = _carry(ss["detail"], RETRY_CARRY)
-    flight["step_states"][sid] = dict(_blank_step_state(), since=ts)
+    why = "you pressed Retry"
+    if ss["detail"].get("ask") == ASK_UNREAD:
+        why = "you ran it again — its result could not be read"
+    elif ss["detail"].get("ask") == "unresolved":
+        why = "you gave it another round"
+    elif ss["state"] == "failed" or ss["detail"].get("failed_reason"):
+        why = "you pressed Retry after: %s" % short_reason(
+            ss["detail"].get("failed_reason") or ss["note"] or "it failed"
+        )
+    # A person's go starts the cap's count over (``runs``); what ran before,
+    # and why, stays on the stop.
+    flight["step_states"][sid] = dict(
+        _blank_step_state(),
+        since=ts,
+        starts=_int(ss.get("starts"), 0, 0, 10**6),
+        repeats=_repeats(ss.get("repeats")),
+    )
     # A review's next round follows up its last findings, not a fresh pass.
     flight["step_states"][sid]["detail"].update(keep)
+    if ss.get("starts"):
+        flight["step_states"][sid]["detail"][AGAIN] = why
     _let_through(flight)
     if hi - lo > 1 and flight["steps"][i].get("halt"):
         flight["step_states"][sid]["detail"]["halt_hit"] = True  # a go, as Resume
@@ -6323,6 +6498,8 @@ def op_fix(flight: dict, sid: str, now: Optional[float] = None) -> dict:
     ss["note"] = "the agent is fixing: " + reason
     # A person's hand-off: a follow-up next, with the re-asks starting over.
     ss["detail"] = dict(_carry(ss["detail"], RETRY_CARRY), phase="fix", reason=reason)
+    ss["detail"][AGAIN] = "you let the agent fix it: %s" % short_reason(reason)
+    ss["runs"] = 0  # a person's go: the cap's count starts over
     _hist(flight, ts, sid, "resumed", "handed to the agent: " + reason)
     _halted_or_running(flight, i)
     flight["updated"] = ts

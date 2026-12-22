@@ -887,6 +887,16 @@ a.fl-waiting-ref:hover {
   white-space: pre;
   text-align: left;
 }
+/* What a stop said, in prose (its result could not be read): wrapped. */
+.fl-findings.fl-said {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  max-width: min(100%, 560px);
+}
+.fl-you-tile .fl-findings.fl-said {
+  max-width: 284px;
+}
 .fl-owed {
   display: flex;
   flex-direction: column;
