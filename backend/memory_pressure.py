@@ -192,6 +192,10 @@ OOM_WINDOW_SECONDS = 300.0
 #: Swap-in lines, pages/s (x 4 KiB): ~1 MB/s and ~8 MB/s.
 SWAPIN_LOW = 256
 SWAPIN_CRITICAL = 2048
+#: macOS: the swap-in line also has to be met by BOTH halves of the rate
+#: window, each at this many pages/s (a quarter of the line, ~0.25 MB/s),
+#: before warn reads ``low`` (:func:`_swapin_steady`).
+MAC_SWAPIN_STEADY = SWAPIN_LOW // 4
 #: A swap-in rate counts toward a level only when it is felt
 #: (:func:`swapin_felt`): PSI at this share of that level's PSI entry line...
 SWAPIN_FELT_SHARE = 0.5
@@ -547,6 +551,30 @@ def _swapin_rate(vm: Optional[Dict[str, int]], mono: float) -> Optional[float]:
     return max(0.0, (cur - c0) / span)
 
 
+def _swapin_steady() -> Optional[float]:
+    """Pages/s the machine kept swapping in through BOTH halves of the rate
+    window: the lower of the two halves' rates, from the history
+    :func:`_swapin_rate` keeps (call it first). None until each half has
+    :data:`_RATE_MIN_SPAN` of history.
+
+    The plain rate is an average over a minute, so one burst fills it: on a
+    Mac at warn pressure, switching back to an app that was swapped out reads
+    100 MB back in a few seconds, which averages 1.7 MB/s for the next minute
+    and read ``low`` (holding every automatic start) with nothing wrong. A
+    burst sits in one half of the window and leaves this figure near zero;
+    a machine that is short of memory swaps in both."""
+    hist: List[Tuple[float, int]] = _STATE["vm"]  # type: ignore[assignment]
+    if len(hist) < 3:
+        return None
+    t0, c0 = hist[0]
+    t1, c1 = hist[-1]
+    mid = t0 + (t1 - t0) / 2.0
+    tm, cm = min(hist[1:-1], key=lambda p: abs(p[0] - mid))
+    if tm - t0 < _RATE_MIN_SPAN or t1 - tm < _RATE_MIN_SPAN:
+        return None
+    return max(0.0, min((cm - c0) / (tm - t0), (c1 - cm) / (t1 - tm)))
+
+
 def _oom_recent(vm: Optional[Dict[str, int]], mono: float) -> int:
     """How many OOM kills the kernel made since the counter last rose, when
     that was within :data:`OOM_WINDOW_SECONDS` (0 otherwise). The first
@@ -811,6 +839,13 @@ def _classify_mac_kernel(kp: int, r: dict, prev: str = "ok") -> Tuple[str, List[
     if swapin is not None:
         rate = float(swapin)
         swapping = rate > _RECOVER_FROM_LOW_FIXED[3] if held else rate >= _LOW_FIXED[3]
+        if swapping and not held and "swapin_steady" in r:
+            # Entering on swap-in needs it in both halves of the window
+            # (:func:`_swapin_steady`): one burst is an idle app being used
+            # again, the same thing the rate means at normal pressure. Not
+            # known yet (under 20 s of history) reads as not steady.
+            steady = r.get("swapin_steady")
+            swapping = steady is not None and float(steady) >= MAC_SWAPIN_STEADY
         if swapping:
             return "low", [
                 "macOS reports memory pressure and is swapping %.1f MB/s back "
@@ -1064,20 +1099,21 @@ def _measure(mem: dict, now: float) -> dict:
     psi = None if mac else _read_psi()
     vm = _read_vmstat_mac() if mac else _read_vmstat()
     swapin = _swapin_rate(vm, mono)
+    steady = _swapin_steady() if mac and swapin is not None else None
     kills = _oom_recent(vm, mono)
-    raw, gwhy = classify_guest(
-        str(_STATE["level"]),
-        {
-            "total": mem["total"],
-            "available": mem["available"],
-            "psi": psi,
-            "swapin": swapin,
-            "oom": kills,
-            "mac": mac,
-            "kernel_pressure": mem.get("kernel_pressure"),
-            "available_source": mem.get("available_source"),
-        },
-    )
+    readings = {
+        "total": mem["total"],
+        "available": mem["available"],
+        "psi": psi,
+        "swapin": swapin,
+        "oom": kills,
+        "mac": mac,
+        "kernel_pressure": mem.get("kernel_pressure"),
+        "available_source": mem.get("available_source"),
+    }
+    if mac:
+        readings["swapin_steady"] = steady
+    raw, gwhy = classify_guest(str(_STATE["level"]), readings)
     guest, gpending = _sustain("guest", raw, mono)
     host = None if mac else _host(mem, mono)
     lvl = _worst(guest, host["level"]) if host else guest
@@ -1119,6 +1155,12 @@ def _measure(mem: dict, now: float) -> dict:
         # ``available`` came from ("kernel" estimate or "psutil").
         out["kernel_pressure"] = mem.get("kernel_pressure")
         out["available_source"] = mem.get("available_source")
+        # What both halves of the last minute kept up (None: under 20 s of
+        # history). The level and the launch budget go by this, so one
+        # burst of swap-in never holds a start.
+        out["swap_in_steady_mb_s"] = (
+            None if steady is None else round(steady * _PAGE / 1e6, 2)
+        )
     return out
 
 
@@ -1236,6 +1278,11 @@ def replay(rows, *, guest_reusable_share: float = 0.0) -> List[dict]:
                 kernel_pressure=row.get("kernel_pressure"),
                 available_source=row.get("available_source"),
             )
+            if "swap_in_steady_mb_s" in row:
+                steady = row.get("swap_in_steady_mb_s")
+                readings["swapin_steady"] = (
+                    None if steady is None else float(steady) * 1e6 / _PAGE
+                )
         raw, gwhy = classify_guest(str(st["level"]), readings)
         guest, _p = _sustain("guest", raw, at, st)
         host_lvl, hwhy = None, []

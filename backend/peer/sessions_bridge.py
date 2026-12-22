@@ -70,6 +70,11 @@ MAX_BUFFERED = 1 << 20
 FOCUS_TTL_S = 90.0
 #: Local browser sockets on one opened row (the split view, a second tab).
 MAX_SINKS = 8
+#: How many output chunks one local window may be behind before it is
+#: dropped. The queue had no limit: a browser tab that stopped reading (a
+#: hidden or throttled window, a phone on a slow link) made the server keep
+#: everything the peer's terminal printed, for as long as it printed.
+SINK_MAX_CHUNKS = 512
 
 Push = Callable[[str, str, dict], Awaitable[None]]
 Request = Callable[[str, str, dict], Awaitable[dict]]
@@ -382,6 +387,16 @@ class OpenerTerm:
 
     def output(self, data: bytes) -> None:
         for q in list(self.sinks):
+            if q.qsize() >= SINK_MAX_CHUNKS:
+                # This window stopped reading. Let it go rather than hold
+                # its backlog: empty the queue and end it (``None``), so its
+                # socket closes and the page attaches again when it is back,
+                # to a fresh screen. The other windows are not touched.
+                self.sinks.discard(q)
+                while not q.empty():
+                    q.get_nowait()
+                q.put_nowait(None)
+                continue
             q.put_nowait(data)
 
     def end(self, reason: str) -> None:

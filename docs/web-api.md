@@ -834,8 +834,8 @@ Errors carry one human sentence and leave the form untouched:
   `<newticket>` block is dropped from both boxes by the same code.
 - **502** `{"error": "…"}` — no model to ask or an unreadable answer, e.g.
   `claude is not installed`, `codex did not answer within 30s`, `no installed CLI
-  (aider) has a headless mode MindFlock can ask for a session plan`, `the CLI
-  answered without a <newsession> block — nothing to read`, `the CLI didn't pick
+  (aider) has a headless mode MindFlock can ask for a session plan`, `The agent
+  couldn't work out a folder and a name from that` (an answer that could not be read), `the CLI didn't pick
   one of the folders — name the project you mean`, `the CLI picked folder 7, and
   there is no such folder in the list`, `the CLI echoed the example instead of
   reading what you typed`.

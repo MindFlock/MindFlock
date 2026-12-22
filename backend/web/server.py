@@ -10570,7 +10570,9 @@ async def _post_message(
         )
         if live is None:
             detail = detail or _MSG_NOT_RUNNING
-    msg = _mailbox.get(title, msg["id"]) or msg
+    # Off the loop: the mailbox lock can be held across another session's
+    # whole-store write, and every request and terminal frame shares this loop.
+    msg = await asyncio.to_thread(_mailbox.get, title, msg["id"]) or msg
     event_data = {
         "id": msg["id"],
         "from": sender,

@@ -551,6 +551,23 @@ body #mf-winctl {
   display: none;
 }
 
+/* A phone-narrow window (barIsTight in TopBar.tsx): with every foldable item
+   already in ⋯ the bar was still wider than the window, and ⋯ and the finder
+   sat under its right edge. The theme toggle, the mic and the finder icon
+   step aside (Find a session and the theme are rows of ⋯ there), and the
+   words that stay stand a little closer. */
+#topbar.tb-tight #theme-btn,
+#topbar.tb-tight .mic-wrap,
+#topbar.tb-tight #palette-btn {
+  display: none;
+}
+
+#topbar.tb-tight #new-btn.tb-new,
+#topbar.tb-tight #intake-btn,
+#topbar.tb-tight #todo-btn {
+  padding: 0 5px;
+}
+
 /* ⋯ is the palette icon's twin (.tb-item, a 15px monochrome glyph); the count
    it carries for the items folded into it rides after the glyph the way
    Verify's rides after its word. */

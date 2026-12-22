@@ -1118,3 +1118,27 @@ def test_a_result_carries_a_fresh_diff_stat(env, monkeypatch):
     # A plain message is left alone.
     r = _post(st, "orch", text="hi", **{"from": "w1"}, data={"diff_stat": stale})
     assert r.json()["message"]["data"]["diff_stat"] == stale
+
+
+def test_posting_a_message_never_reads_the_mailbox_on_the_event_loop(env, monkeypatch):
+    """The mailbox lock is held across a whole-store write (up to 20 MB, with
+    an fsync). A read that waits on it must wait in a worker thread, not on
+    the loop every request and terminal frame shares."""
+    _, st = env
+    seen = []
+    real = mb.get
+
+    def get(title, mid):
+        import asyncio
+
+        try:
+            asyncio.get_running_loop()
+            seen.append("loop")
+        except RuntimeError:
+            seen.append("thread")
+        return real(title, mid)
+
+    monkeypatch.setattr(mb, "get", get)
+    r = _post(st, "w1", text="hi", **{"from": "orch"})
+    assert r.status_code == 201
+    assert seen and "loop" not in seen

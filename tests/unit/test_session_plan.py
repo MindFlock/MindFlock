@@ -284,10 +284,16 @@ def test_a_chatty_answer_still_parses(raw):
     }
 
 
-def test_an_answer_without_a_block_says_so():
-    with pytest.raises(sp.SessionPlanError) as err:
-        sp.parse_answer("I'd suggest working in sitecheck-bot6.")
-    assert "<newsession>" in str(err.value)
+def test_an_answer_without_a_block_says_so_in_plain_words():
+    """The sentence is shown in the New dialog and on the phone. It must not
+    name the answer format ("<newsession> block", "the CLI"): the person
+    typed a sentence and has never seen either."""
+    for raw in ("I'd suggest working in sitecheck-bot6.", "<newsession>{}</newsession>"):
+        with pytest.raises(sp.SessionPlanError) as err:
+            sp.parse_answer(raw)
+        said = str(err.value)
+        assert said == sp.NO_ANSWER
+        assert "newsession" not in said and "CLI" not in said and "block" not in said
 
 
 def test_the_last_block_wins_so_an_echoed_example_loses():
@@ -929,7 +935,7 @@ def test_the_route_answers_502_when_the_answer_cannot_be_read(route_home, monkey
     _stub_run(monkeypatch, "I'd suggest sitecheck-bot6, personally.")
     res = client.post("/api/session-plan", json={"text": "fix the auth bug in proj"})
     assert res.status_code == 502
-    assert "<newsession>" in res.json()["error"]
+    assert res.json()["error"] == sp.NO_ANSWER
 
 
 def test_the_route_never_500s_on_an_unexpected_failure(route_home, monkeypatch):

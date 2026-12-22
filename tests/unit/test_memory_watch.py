@@ -548,6 +548,7 @@ def test_system_carries_the_distress_signals(monkeypatch):
         "psi_some_avg60": 25.0,
         "psi_full_avg60": 0.5,
         "swap_in_mb_s": 1.6,
+        "swap_in_steady_mb_s": None,  # macOS only
         "oom_kills": 0,
         # macOS only: null here
         "kernel_pressure": None,

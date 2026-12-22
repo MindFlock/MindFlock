@@ -23,7 +23,7 @@ if (typeof g.document === "undefined")
     addEventListener: noop,
     removeEventListener: noop,
   };
-const { fitTopBar } = await import("../components/TopBar");
+const { fitTopBar, barIsTight } = await import("../components/TopBar");
 
 // Roughly the real bar: left cluster + New + Intake + palette + gaps ≈ 270,
 // the wordmark ≈ 140, Verify / Schedule / Settings ≈ 60 / 75 / 70, ⋯ ≈ 30.
@@ -108,7 +108,7 @@ describe("TopBar wiring around the fold", () => {
     // one fixed width, so the mic beside the bell is counted, never folded.
     const left = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-left">'), TOPBAR.indexOf('<nav className="tb-menu"'));
     expect(left).toContain("<TopBarMic />");
-    expect(TOPBAR).toContain("w(start.firstElementChild)");
+    expect(TOPBAR).toContain('full("left", start.firstElementChild)');
     const mic = TOPBAR.indexOf("<TopBarMic />");
     expect(TOPBAR.slice(mic - 80, mic + 80)).not.toContain("tb-folded");
   });
@@ -129,10 +129,48 @@ describe("TopBar wiring around the fold", () => {
     expect(TOPBAR).toContain("count: perch.count,");
   });
 
+  it("a need-you count under ⋯ wears the attention tone, not the failure red", () => {
+    expect(TOPBAR).toContain("const foldedNeed = !foldedFailing && menuItems.some((f) => f.count > 0 && f.need);");
+    expect(TOPBAR).toContain('(foldedFailing ? " is-failing" : foldedNeed ? " " + NEED_YOU_COUNT_CLASS : "")');
+  });
+
   it("measures before paint and on resize — no breakpoint list", () => {
     expect(TOPBAR).toContain("useLayoutEffect(() => measure.current());");
     expect(TOPBAR).toContain("new ResizeObserver(");
     expect(CSS).not.toMatch(/@media \(max-width: 5[26]0px\)/);
     expect(CSS).toMatch(/#topbar \.tb-menu \.tb-folded,\s*#topbar \.tb-brand\.tb-folded \{\s*display: none;/);
+  });
+
+  // At 390 px the bar with everything folded was still about 480 px wide: the
+  // ⋯ (Router, Schedule, Ideas, Settings) and the finder were under the edge.
+  it("a bar that is too wide with everything folded is tight", () => {
+    // left cluster 165 + New 47 + Incoming 77 + Needs you 104, ⋯ 49.
+    const phone = { fixed: 165 + 47 + 77 + 104 + 31, more: 49 };
+    expect(barIsTight({ ...phone, room: 376 })).toBe(true);
+    expect(barIsTight({ ...phone, room: 472 })).toBe(true);
+    expect(barIsTight({ ...phone, room: 473 })).toBe(false);
+    // Half a px of slack, as fitTopBar has.
+    expect(barIsTight({ fixed: 300, more: 30, room: 329.6 })).toBe(false);
+  });
+
+  it("a tight bar hides the theme toggle, the mic and the finder icon, and ⋯ gets rows for two of them", () => {
+    expect(TOPBAR).toContain('className={tight ? "tb-tight" : undefined}');
+    expect(CSS).toMatch(/#topbar\.tb-tight #theme-btn,\s*#topbar\.tb-tight \.mic-wrap,\s*#topbar\.tb-tight #palette-btn \{\s*display: none;/);
+    const rows = TOPBAR.slice(TOPBAR.indexOf("const tightItems = tight"), TOPBAR.indexOf("const menuItems ="));
+    expect(rows).toContain('label: "Find a session"');
+    expect(rows).toContain("open: () => openSessionFinder()");
+    expect(rows).toContain('label: light ? "Dark mode" : "Light mode"');
+    expect(rows).toContain("open: () => toggleTheme()");
+    expect(TOPBAR).toMatch(/const menuItems = \[\.\.\.folded, [^;]*\.\.\.tightItems\];/);
+  });
+
+  it("what a tight bar hid still counts at its old width, so the bar does not flip back", () => {
+    // Hidden, the three have no width: measured again the bar would "fit",
+    // show them, overflow, hide them… The last width each had stands in.
+    expect(TOPBAR).toContain("else width = seen.palette || 0;");
+    expect(TOPBAR).toContain("return tightNow.current ? seen[name] || width : width;");
+    expect(TOPBAR).toContain("if (!tightNow.current && width > 0) seen[name] = width;");
+    // Only once everything foldable is already in ⋯.
+    expect(TOPBAR).toContain("const nextTight = next.shown <= 0 && barIsTight(");
   });
 });

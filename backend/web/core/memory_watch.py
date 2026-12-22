@@ -703,6 +703,9 @@ def _system() -> dict:
         "psi_some_avg60": psi.get("some_avg60"),
         "psi_full_avg60": psi.get("full_avg60"),
         "swap_in_mb_s": s.get("swap_in_mb_s"),
+        # macOS only: what both halves of that minute kept up (the level
+        # goes by it, so a replay needs it; None elsewhere).
+        "swap_in_steady_mb_s": s.get("swap_in_steady_mb_s"),
         "oom_kills": s.get("oom_kills"),
         # macOS only (None elsewhere): the kernel's pressure level (1/2/4)
         # and where ``available`` came from, for the same replay.

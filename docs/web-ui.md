@@ -263,7 +263,11 @@ itself, before paint and on every resize, and gives things up in a fixed order
 and Verify move, from the right, into one **⋯** (`#more-btn`) that sits where
 they stood, just before the magnifier; last the **Terminals · Overview** toggle (its
 words already dropped to glyphs on a phone) folds into the same ⋯ as *Switch
-to the Overview / Terminals*. **New**, **Incoming work** and the magnifier never fold. The ⋯
+to the Overview / Terminals*. **New** and **Incoming work** never fold. On a
+phone-narrow window that is still too wide (at 390 px the ⋯ itself was under
+the window's edge), the bar goes *tight* (`barIsTight`): the theme toggle, the
+mic and the magnifier leave it, and **Find a session** and **Light / Dark
+mode** become rows of the ⋯. The ⋯
 carries the folded items' counts (Verify's red count rides on it while Verify
 is folded), and its menu lists the folded items with their own counts and
 tooltips (↑/↓ move, Esc closes). A folded item keeps its id (`#verify-btn`
