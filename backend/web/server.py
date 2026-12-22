@@ -10936,6 +10936,75 @@ async def close_instance(title: str) -> JSONResponse:
     return await _end_session_response(title, wipe=False)
 
 
+#: Most titles one ``POST /api/instances/end`` takes.
+END_MANY_MAX = 200
+
+
+@app.post("/api/instances/end")
+async def end_instances(request: Request) -> JSONResponse:
+    """End several sessions at once — the bulk bar's Close and Delete.
+
+    Body ``{"titles": [...], "wipe": false, "scrub": false}``: ``wipe:
+    false`` is Close (worktree kept, reopenable), ``wipe: true, scrub: true``
+    is Delete (``/cleanup``), ``wipe: true`` alone is the DELETE door (what
+    "clean up missing" uses). All of them are committed together
+    (:func:`core.session_end.end_sessions`): ONE Recently closed write and
+    one save, however many titles; the teardowns follow in the background.
+
+    → ``{"ended": [{title, wiped, children}], "in_use": {title: [sessions]},
+    "failed": {title: why}}``. Each title is judged as its single route
+    would judge it: an unknown one, one moving between devices and (for
+    Delete) a shared-folder session are in ``failed``; a wipe refused because
+    another live session works in the folder is in ``in_use``; neither has
+    changed anything. Titles are judged in order, each as if the ones before
+    it had ended. **400** for a bad body. Sessions on other devices
+    (``device::title``) are not taken here: end those one by one.
+    """
+    body = await _body_dict(request)
+    titles = body.get("titles")
+    if (
+        not isinstance(titles, list)
+        or not all(isinstance(t, str) and t for t in titles)
+        or len(titles) > END_MANY_MAX
+    ):
+        return JSONResponse(
+            {"error": "titles must be a list of at most %d names" % END_MANY_MAX},
+            status_code=400,
+        )
+    wipe = body.get("wipe") is True
+    scrub = wipe and body.get("scrub") is True
+    refused: Dict[str, str] = {}
+    go: List[str] = []
+    for title in dict.fromkeys(titles):
+        inst = ENGINE.instances.get(title)
+        if inst is None:
+            refused[title] = SESSION_GONE_DETAIL
+            continue
+        # The refusals of the single routes: /cleanup guards shared-folder
+        # sessions, /close and DELETE wait for a move between devices.
+        resp = (
+            _peer_guard.refusal(inst, "cleanup (unshare the folder instead)")
+            if scrub
+            else _moving_refusal(title)
+        )
+        if resp is not None:
+            try:
+                refused[title] = str(json.loads(bytes(resp.body)).get("error") or "refused")
+            except Exception:  # noqa: BLE001
+                refused[title] = "refused"
+            continue
+        go.append(title)
+    out = {"ended": [], "in_use": {}, "failed": {}}
+    if go:
+        out = await asyncio.to_thread(
+            _session_end.end_sessions, ENGINE, go, wipe=wipe, scrub=scrub, wait=False
+        )
+        for title in out["failed"]:
+            out["failed"][title] = SESSION_GONE_DETAIL
+    out["failed"].update(refused)
+    return JSONResponse({"ok": True, **out})
+
+
 @app.post("/api/instances/{title}/unquiet")
 async def post_unquiet(title: str) -> JSONResponse:
     """ "Open as session" on a quiet session (core.quiet_sessions: an agent

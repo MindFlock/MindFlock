@@ -189,3 +189,99 @@ def test_bulk_with_nothing_to_end_writes_nothing(w):
     out = session_end.end_sessions(eng, ["x", "y"], wipe=False)
     assert out["ended"] == [] and sorted(out["failed"]) == ["x", "y"]
     assert eng.saves == [] and calls.rc_saves == [] and _journal() == []
+
+
+# --- POST /api/instances/end -------------------------------------------------
+
+
+@pytest.fixture
+def api(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    eng, calls = world(monkeypatch, tmp_path)
+    return eng, calls, TestClient(server.app)
+
+
+def test_bulk_route_closes_all_with_one_write_each(api, tmp_path):
+    eng, calls, client = api
+    for i in range(10):
+        add(eng, calls, "s%d" % i, tmp_path / ("wt%d" % i))
+    r = client.post(
+        "/api/instances/end", json={"titles": ["s%d" % i for i in range(10)]}
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True and body["in_use"] == {} and body["failed"] == {}
+    assert [e["title"] for e in body["ended"]] == ["s%d" % i for i in range(10)]
+    assert all(e["wiped"] is False for e in body["ended"])
+    assert calls.rc_saves == [10] and len(eng.saves) == 1
+    assert eng.instances == {} and calls.live == set()
+    assert len(rc._load_recently_closed()) == 10
+
+
+def test_bulk_route_delete_reports_folders_in_use_and_unknown_titles(api, tmp_path):
+    eng, calls, client = api
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    own = tmp_path / "own"
+    own.mkdir()
+    add(eng, calls, "origin", shared)
+    add(eng, calls, "copy", shared, in_place=True)
+    solo = add(eng, calls, "solo", own)
+    r = client.post(
+        "/api/instances/end",
+        json={"titles": ["origin", "solo", "ghost"], "wipe": True, "scrub": True},
+    )
+    body = r.json()
+    assert body["in_use"] == {"origin": ["copy"]}
+    assert body["failed"] == {"ghost": server.SESSION_GONE_DETAIL}
+    assert body["ended"] == [{"title": "solo", "wiped": True, "children": []}]
+    assert solo.kills == 1 and not own.exists()
+    assert sorted(eng.instances) == ["copy", "origin"] and shared.is_dir()
+
+
+def test_bulk_route_applies_the_single_routes_refusals(api, tmp_path, monkeypatch):
+    eng, calls, client = api
+    add(eng, calls, "moving", tmp_path / "m")
+    add(eng, calls, "peer", tmp_path / "p")
+    add(eng, calls, "plain", tmp_path / "x")
+    monkeypatch.setattr(
+        server._input_hold, "reason", lambda t: "moving to laptop" if t == "moving" else ""
+    )
+    monkeypatch.setattr(
+        server._peer_guard, "is_peer_session", lambda inst: inst.Title == "peer"
+    )
+    # Close: a session moving between devices waits, as on /close.
+    body = client.post(
+        "/api/instances/end", json={"titles": ["moving", "plain"]}
+    ).json()
+    assert [e["title"] for e in body["ended"]] == ["plain"]
+    assert "moving to laptop" in body["failed"]["moving"]
+    # Delete: a shared-folder session is refused, as on /cleanup.
+    body = client.post(
+        "/api/instances/end", json={"titles": ["peer"], "wipe": True, "scrub": True}
+    ).json()
+    assert body["ended"] == [] and "shared-folder" in body["failed"]["peer"]
+    assert sorted(eng.instances) == ["moving", "peer"]
+
+
+def test_bulk_route_rejects_a_bad_body(api):
+    _eng, _calls, client = api
+    for bad in ({}, {"titles": "a"}, {"titles": [""]}, {"titles": [1]}):
+        assert client.post("/api/instances/end", json=bad).status_code == 400
+    assert client.post("/api/instances/end", json={"titles": []}).json()["ended"] == []
+
+
+def test_single_routes_answer_from_the_commit(api, tmp_path, monkeypatch):
+    eng, calls, client = api
+    add(eng, calls, "a", tmp_path / "a")
+    waits = []
+    real = session_end.end_session
+    monkeypatch.setattr(
+        session_end,
+        "end_session",
+        lambda *a, **k: (waits.append(k.get("wait")), real(*a, **k))[1],
+    )
+    r = client.post("/api/instances/a/close")
+    assert r.json() == {"ok": True, "title": "a", "wiped": False, "children": []}
+    assert waits == [False]
