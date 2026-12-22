@@ -53,6 +53,29 @@ def _shell_tmux_name(title: str) -> str:
     return tmux.to_mindflock_tmux_name(title) + "_sh"
 
 
+#: Scrollback lines tmux keeps for a shell tab when ``general.
+#: shell_history_lines`` is unset, and the range a setting is held to.
+SHELL_HISTORY_LINES = 20000
+_SHELL_HISTORY_RANGE = (1000, 200000)
+
+
+def shell_history_lines() -> int:
+    """``history-limit`` for a session's shell tab: ``general.
+    shell_history_lines``, else :data:`SHELL_HISTORY_LINES`. It was a fixed
+    100,000; tmux keeps a pane's history in its server process for as long
+    as the session lives. Never raises."""
+    try:
+        from backend.config import settings as _settings
+
+        n = getattr(_settings.load_settings().general, "shell_history_lines", None)
+        if n:
+            lo, hi = _SHELL_HISTORY_RANGE
+            return max(lo, min(hi, int(n)))
+    except Exception:  # noqa: BLE001
+        pass
+    return SHELL_HISTORY_LINES
+
+
 def _live_session_name(name: str):
     """The session name if a tmux session with it exists, else None."""
     if (
@@ -306,7 +329,7 @@ def _ensure_shell_session(title: str, wt: str):
     # the copy-on-select handler copies to the clipboard.
     for opt, val in (
         ("mouse", "on"),
-        ("history-limit", "100000"),
+        ("history-limit", str(shell_history_lines())),
         ("window-size", "latest"),
         ("alternate-screen", "off"),
         # no tmux status bar: the pane head already says what it is

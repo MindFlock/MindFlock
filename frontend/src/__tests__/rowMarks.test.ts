@@ -221,7 +221,7 @@ describe("where the ⋮ ✕ go: their room kept, or drawn over the name's line",
     expect(ROW_ACTIONS_W).toBe(56);
     expect(ROW_SRC).toContain("drops = chipsUnder({ ...fit, line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0) });");
     expect(ROW_SRC).toContain("noteRowFit(inst.title, r.drops);");
-    expect(ROW_SRC).toContain('(actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : "")');
+    expect(ROW_SRC).toContain('(actionsMode(railNarrow, isFocused) === "over" ? " acts-over" : "")');
     // Window rows follow the same rail, so the chips keep one column.
     expect(WINDOWS_SRC).toContain('actionsMode(railNarrow, onScreen) === "over" ? " acts-over" : ""');
   });

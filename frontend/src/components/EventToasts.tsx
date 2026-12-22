@@ -10,6 +10,7 @@ import {
   patchInstance,
   queryClient,
   refreshInstances,
+  refreshInstancesSoon,
   type EventEnvelope,
 } from "../state/queries";
 import { displayName, effectiveViewMode, useUi } from "../state/store";
@@ -251,9 +252,11 @@ function MainWindowToasts() {
 
     unsubs.push(
       ev.subscribe("session.activity_changed", (env) => {
-        // Authoritative push — skip the 2-poll debounce.
+        // Authoritative push — skip the 2-poll debounce. The row's state is
+        // patched here and now; the full list refetch is gathered with the
+        // other events of the burst (queries.refreshInstancesSoon).
         forceActivity(env.session, env.new || "idle");
-        refreshInstances();
+        refreshInstancesSoon();
         updateTitleBadge();
         if (isReplay(env)) return;
         // The session state's word, behind the same Settings → Notifications
@@ -287,7 +290,7 @@ function MainWindowToasts() {
       // Question as a dialog, behind the same switch; the click opens the ask
       // pop-up on it. One per reply (the server says it once).
       ev.subscribe("session.question", (env) => {
-        refreshInstances();
+        refreshInstancesSoon();
         updateTitleBadge();
         if (isReplay(env) || !env.session) return;
         const ss = deriveSessionState({ title: env.session, asking: { kind: "question", text: null, ts: 0, dialog_id: null, parsed: false, source: null } });
@@ -343,7 +346,7 @@ function MainWindowToasts() {
       // Presence (lib/presence): the rail dots and the pane's drive control
       // follow the push, not the next poll — and the person who just LOST the
       // keyboard to someone else is told so.
-      ev.subscribe("session.presence_changed", () => refreshInstances()),
+      ev.subscribe("session.presence_changed", () => refreshInstancesSoon()),
       ev.subscribe("session.driver_changed", (env) => {
         refreshInstances();
         if (isReplay(env)) return;

@@ -1589,6 +1589,13 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   that model resets, every new launch on the same account starts on the next
   one down (`--model opus`; kept in `~/.mindflock/model-spent.json`). Unset
   reads as ON; `false` turns it off. Synced.
+- **Shell tab scrollback** (`general.shell_history_lines`; JSON /
+  `PUT /api/settings`): how many lines of history tmux keeps for a session's
+  shell tab. Unset = 20,000 (it was a fixed 100,000); held within
+  1,000–200,000. tmux keeps a pane's history in its own server process for
+  as long as the session lives, so this is memory per open shell. It applies
+  to shells opened from then on; an agent's own pane keeps 10,000. Per
+  device (not synced).
 - **Long commands** (`general.long_command_minutes`; Settings → General "Tell
   me when an agent's command runs longer than"; JSON / `PUT /api/settings`):
   a command an agent started that is still using CPU or disk after this many
