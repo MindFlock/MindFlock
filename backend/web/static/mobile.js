@@ -14136,7 +14136,7 @@
     var w = ASK_PAIR_WORDS[set] || ASK_PAIR_WORDS.friendly;
     return { yes: w[0], no: w[1],
              yesDoes: d && d.command ? "Runs this one command" : "Answers Yes, this once",
-             noDoes: "Answers No and tells it why" };
+             noDoes: "Asks why first. Nothing is sent yet" };
   }
 
   function askErr(msg) {
@@ -14220,7 +14220,7 @@
     }
     var why = ask.why === e.key;
     var reading = e.kind === "dialog" && ask.dialog === null;
-    askQuestionEl.textContent = why ? "Answered No. Why not? " + nameOf(e.title) + " reads this and carries on without it."
+    askQuestionEl.textContent = why ? "Why not? Nothing is sent yet. Send answers No with your reason: " + nameOf(e.title) + " reads it and carries on without this."
       : reading && !e.text ? "Reading the prompt…" : askLineText(e);
     if (why) { askKindEl.textContent = "Permission"; askNavEl.classList.add("hidden"); }
     askCommandEl.textContent = d && d.command ? String(d.command) : "";
@@ -14234,13 +14234,13 @@
     else if (ask.gone) note = "It isn't asking any more — Send still sends this to it.";
     else if (nothing && !note) note = "It isn't waiting on that prompt any more.";
     else if (d && !parsed) note = note || "This prompt needs the terminal — open the session to answer it.";
-    var sel = parsed && askIsSelect(d);
+    var sel = !why && parsed && askIsSelect(d);
     askStepsEl.classList.toggle("hidden", !sel);
     askReviewEl.classList.toggle("hidden", !sel);
     askSelEl.classList.toggle("hidden", !sel);
     if (sel) {
       askRenderSelect(d);
-    } else if (parsed) {
+    } else if (parsed && !why) {
       var row = function (opt, i) {
         var b = document.createElement("button");
         b.type = "button";
@@ -14284,7 +14284,10 @@
           body.appendChild(l);
           body.appendChild(e2);
           b.appendChild(body);
-          b.addEventListener("click", function () { askHandsOn(); askAnswer(x[0], x[1] === "no"); });
+          b.addEventListener("click", function () {
+            askHandsOn();
+            if (x[1] === "no") askWhyStart(x[0]); else askAnswer(x[0]);
+          });
           two.appendChild(b);
         });
         askOptionsEl.appendChild(two);
@@ -14309,7 +14312,7 @@
     askTextEl.placeholder = why ? "Say why" : free ? (free.kind === "chat" ? "What to tell it" : "Your answer") : "Your answer";
     askSendBtn.disabled = ask.busy;
     askOpenBtn.classList.toggle("primary", !why && (!!(d && !parsed) || nothing));
-    askLaterBtn.textContent = why ? "Skip" : nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
+    askLaterBtn.textContent = why ? "Send No without a reason" : nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
     askMicBtn.classList.toggle("hidden", !(parsed || prose));
     // A push's sheet: the page has not been tapped yet, so it cannot speak —
     // one big button hears it and listens for the answer.
@@ -14663,11 +14666,24 @@
   }
 
   // --- answering ------------------------------------------------------------------
-  // `thenWhy`: the pair's No ("Answers No and tells it why"). The prompt is
-  // answered at once; the sheet then stays on the session with a field for
-  // the reason (sent as words to the agent, which is waiting for them) and
-  // Skip. Nothing is sent without words.
-  function askAnswer(opt, thenWhy) {
+  // The pair's No ("No thanks…") sends NOTHING at the tap: it used to answer
+  // No at once and only then ask why, and the "…" read as "opens something
+  // first". The sheet now asks why first (askWhyStart); No goes out with
+  // the reason (Send) or by the explicit "Send No without a reason".
+  // Closing the sheet sends nothing and the prompt is as it was.
+  function askWhyStart(opt) {
+    var e = ask.entry, d = ask.dialog;
+    if (!e || !d || ask.busy) return;
+    ask.why = e.key;
+    ask.whyOpt = opt;
+    askErr("");
+    askTextEl.value = "";
+    askRender();
+    try { askTextEl.focus(); } catch (x) {}
+  }
+  // `after`: called once the answer is in, instead of the usual "answered"
+  // line and moving on — the No that carries a reason behind it.
+  function askAnswer(opt, after) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
     ask.busy = true;
@@ -14684,19 +14700,18 @@
         if (r.ok) {
           voiceDialogAnswered(e.title, d.id);   // answered by hand: the next prompt (even an identical one) is new
           askVoiceAnsweredHere(e.title);
-          if (thenWhy) {
+          if (after) {
             ask.answered[e.key] = true;
             if (typeof flock !== "undefined" && flock.on) flockCleared(e.title);
-            ask.why = e.key;
-            ask.dialog = false;
-            askTextEl.value = "";
-            askRender();
-            try { askTextEl.focus(); } catch (x) {}
+            after();
             return;
           }
           askDone(e, "answered " + stripMarkdown(String(opt.label || opt.key)));
           return;
         }
+        // Not answered: the why step ends and the sheet shows what is true
+        // now. What was typed stays in the field.
+        if (after && r.status === 409) ask.why = "";
         if (r.status === 409 && j && j.dialog_changed) { askFetchDialog("It changed — this is the prompt it shows now."); return; }
         if (r.status === 409 && j && j.dialog_answered) {
           voiceDialogAnswered(e.title, d.id);
@@ -14767,33 +14782,39 @@
       askRender();
     });
   }
-  // The reason after a No: the prompt is already answered, so the sheet
-  // moves on at the tap and the words go to the agent behind it (the server
-  // waits for the CLI to take them). A failure is said on Home, with the
-  // words, so they are not lost. The prompt may still be closing: an
-  // in_dialog refusal is tried again, as the desktop does.
+  // No with its reason: the prompt is answered No first (nothing was sent
+  // until now); once that is in, the sheet moves on and the words go to the
+  // agent behind it (the server waits for the CLI to take them). A failure
+  // is said on Home, with the words, so they are not lost. The prompt may
+  // still be closing: an in_dialog refusal is tried again, as the desktop
+  // does. `text` empty: "Send No without a reason".
   function askSendWhy(e, text) {
-    var title = e.title, tries = 0;
-    ask.why = "";
-    askTextEl.value = "";
-    flashStatus(nameOf(title) + ": answered No, with your reason");
-    askAdvance();
-    var post = function () {
-      fetch("/api/instances/" + encodeURIComponent(title) + "/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(askSendBody(text)),
-      }).then(function (r) {
-        if (r.ok) return;
-        return r.json().catch(function () { return {}; }).then(function (j) {
-          if (r.status === 409 && j && j.in_dialog && tries++ < 3) { setTimeout(post, 500); return; }
-          flockNote(failLine("Couldn't send your reason to " + nameOf(title), ((j && j.error) || "HTTP " + r.status) + " \u2014 it was: " + text));
+    var title = e.title, tries = 0, opt = ask.whyOpt;
+    if (!opt) { ask.why = ""; askRender(); return; }
+    askAnswer(opt, function () {
+      ask.why = "";
+      ask.whyOpt = null;
+      askTextEl.value = "";
+      flashStatus(nameOf(title) + (text ? ": answered No, with your reason" : ": answered No"));
+      askAdvance();
+      if (!text) return;
+      var post = function () {
+        fetch("/api/instances/" + encodeURIComponent(title) + "/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(askSendBody(text)),
+        }).then(function (r) {
+          if (r.ok) return;
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.status === 409 && j && j.in_dialog && tries++ < 3) { setTimeout(post, 500); return; }
+            flockNote(failLine("Couldn't send your reason to " + nameOf(title), ((j && j.error) || "HTTP " + r.status) + " \u2014 it was: " + text));
+          });
+        }).catch(function (err) {
+          flockNote(failLine("Couldn't send your reason to " + nameOf(title), errText(err, String(err)) + " \u2014 it was: " + text));
         });
-      }).catch(function (err) {
-        flockNote(failLine("Couldn't send your reason to " + nameOf(title), errText(err, String(err)) + " \u2014 it was: " + text));
-      });
-    };
-    setTimeout(post, 400);   // a beat for the CLI to take the No
+      };
+      setTimeout(post, 400);   // a beat for the CLI to take the No
+    });
   }
   // /send said a dialog is up (409 in_dialog): the sheet shows THAT, the
   // words kept in the field for after.
@@ -14807,10 +14828,10 @@
   function askLater(close) {
     var e = ask.entry;
     if (!e) { askClose(); return; }
-    if (ask.why === e.key) {   // Skip: No was answered, with no reason
-      ask.why = "";
-      flashStatus(nameOf(e.title) + ": answered No");
-      if (close) askClose(); else askAdvance();
+    if (ask.why === e.key) {
+      // Closed (backdrop, Esc): nothing was sent, the prompt is as it was.
+      if (close) { ask.why = ""; ask.whyOpt = null; askClose(); return; }
+      askSendWhy(e, "");   // "Send No without a reason": No, said so on the button
       return;
     }
     ask.later[e.key] = true;
@@ -15949,8 +15970,31 @@
     var to = next.screen === "session" ? next.current : "";
     if (from === to) return;
     flockDrafts[from || ""] = composeEl.value;
-    composeEl.value = flockDrafts[to || ""] || "";
+    var toText = flockDrafts[to || ""] || "";
+    // A file attached on Home (⋯ › Shared files › Add to message) has no
+    // session yet: it goes with you into the one you open. Its chip showed
+    // there while its code stayed in Home's draft, so Send sent the words
+    // without the file.
+    if (!from && to) {
+      var moved = flockCarryRefs(flockDrafts[""], toText, Object.keys(hubAttached));
+      flockDrafts[""] = moved.from;
+      toText = moved.to;
+    }
+    composeEl.value = toText;
     if (typeof autosizeCompose === "function") autosizeCompose();
+    hubRenderChips();   // the chips are this draft's, not the last screen's
+  }
+  // The attached files' codes (`refs`) that are in `fromText` leave it and
+  // join `toText` (once each) → {from, to}.
+  function flockCarryRefs(fromText, toText, refs) {
+    var from = String(fromText || ""), to = String(toText || "");
+    (refs || []).forEach(function (ref) {
+      var at = from.toLowerCase().indexOf(String(ref).toLowerCase());
+      if (!ref || at < 0) return;
+      from = (from.slice(0, at) + from.slice(at + ref.length)).replace(/ {2,}/g, " ");
+      if (to.toLowerCase().indexOf(String(ref).toLowerCase()) < 0) to += (to && !/\s$/.test(to) ? " " : "") + ref + " ";
+    });
+    return { from: from.replace(/^\s+$/, ""), to: to };
   }
   function flockApply(next) {
     if (!flock.on || next === flock.state) return;
@@ -16858,8 +16902,8 @@
       flockNote(failLine("Couldn't answer " + nameOf(title), x.j.error || (x.r.status ? "HTTP " + x.r.status : UNREACHABLE)));
     });
   }
-  // No, from the card: the sheet's own No (askAnswer's thenWhy). It answers
-  // No, then the sheet asks why. A prompt that changed since the card was
+  // No, from the card: the sheet's own No (askWhyStart). The sheet asks why
+  // first; No is sent with the reason, or by "Send No without a reason". A prompt that changed since the card was
   // drawn is shown as it is now, unanswered.
   function flockAnswerNo(title, yn) {
     if (!askOpenFor(title, "row")) { flockNeeds(title, "asking"); return; }
@@ -16868,7 +16912,7 @@
       var d = ask.dialog;
       if (d && typeof d === "object") {
         var p = String(d.id) === String(yn.d.id) ? askYesNoPair(d) : null;
-        if (p) askAnswer(p.no, true);
+        if (p) askWhyStart(p.no);
         return;
       }
       if (d === null && tries < 40) setTimeout(function () { go(tries + 1); }, 50);   // still being read
@@ -17601,6 +17645,16 @@
     b.title = n ? n + (n === 1 ? " other session needs" : " other sessions need") + " you" : "";
   }
 
+  // Leave the phone page for `url`, once the sheet that was just closed has
+  // given its history entry back (sheetBackWatch pops it with history.go a
+  // moment after the tap). A navigation started before that pop was
+  // cancelled by it: ⋯ › Decisions closed the sheet and stayed on Home.
+  function flockLeaveTo(url, tries) {
+    tries = tries || 0;
+    if (sheetBackPending() && tries < 25) { setTimeout(function () { flockLeaveTo(url, tries + 1); }, 80); return; }
+    location.href = url;
+  }
+
   // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
   function flockMenu() {
     var sheet = flockEls.menu;
@@ -17621,7 +17675,7 @@
     // Decisions (the web app's deck view): everything waiting on you, one
     // card at a time — swipe right to approve, left to reject, up to steer.
     row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
-      location.href = "/#decisions";
+      flockLeaveTo("/#decisions");
     });
     row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
     if (typeof KEYS !== "undefined" && KEYS) row("Keys", "the key bar on this phone: order, hide, add your own", function () { KEYS.openEditor(); });
