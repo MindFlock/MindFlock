@@ -207,5 +207,10 @@ def test_the_taps_go_where_the_desktops_do():
     assert '"/cancel"' in stop
     # Both card builders pass the ask to the words table.
     assert js.count("unread: routeUnread(fl),") == 2
+    # The Home card says why: the stop's own sentence, not just its name.
+    line = js[js.index("function flockRouteLine") : js.index("function flockLine")]
+    assert "if (routeUnread(fl)) return String(fl.step.note" in line
+    # Count it as passed keeps its own hint in the sheet, not Done's.
+    assert 'var h = routeUnread(fl) ? "" : FLOCK_ACT_HINTS[a.key];' in js
     # "More answers…" opens the sheet; it never runs the one-tap answer.
     assert 'if (b.act === "sheet") { openActSheet(title, true); return; }' in js

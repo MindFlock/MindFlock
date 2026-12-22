@@ -16226,7 +16226,9 @@
     else if (fl.state === "halted") out.head = where + ": " + flockRouteLine(inst, sessionState(inst));
     if (fl.state === "paused" && fl.reason === "halt point") out.detail = "It stopped where the route said to wait for you.";
     out.acts = (m.acts || []).map(function (a) {
-      var h = FLOCK_ACT_HINTS[a.key];
+      // An unread stop's answers keep their own words ("recorded as passed
+      // by you" is not "You did it").
+      var h = routeUnread(fl) ? "" : FLOCK_ACT_HINTS[a.key];
       if (!h) return a;
       var b = {}; for (var j in a) b[j] = a[j];
       b.hint = h;
@@ -16493,6 +16495,8 @@
       return why ? (step ? step + ": " : "") + why : (step ? step + " stopped" : "It stopped");
     }
     if (ss && ss.reason === "flight_paused") return step ? step + " runs when you say so" : "The next stop waits for you";
+    // The card must say why Run it again is its answer.
+    if (routeUnread(fl)) return String(fl.step.note || "").trim() || (step || "The stop") + " finished but its result could not be read";
     return step || "Its next stop waits on you";
   }
   function flockLine(r) {
