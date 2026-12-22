@@ -623,3 +623,29 @@ def test_people_writes_need_the_owner(svc, engine, client, monkeypatch):
     )
     assert r.status_code in (401, 403)
     assert svc.shared_sessions.get(LID) == {}
+
+
+# --------------------------------------------------------------------------- #
+# A window that stopped reading is let go, not buffered for
+# --------------------------------------------------------------------------- #
+def test_a_window_that_stops_reading_is_dropped_and_the_others_keep_going():
+    """Each local window on a peer's terminal had a queue with no limit: a
+    hidden or throttled tab made the server hold everything their terminal
+    printed. Past the cap the stalled window is ended (its socket closes and
+    the page attaches again); a window that keeps reading loses nothing."""
+    from backend.peer import sessions_bridge as sb
+
+    async def go():
+        term = sb.OpenerTerm("L", "s")
+        stalled, reading = asyncio.Queue(), asyncio.Queue()
+        term.sinks.update({stalled, reading})
+        got = []
+        for n in range(sb.SINK_MAX_CHUNKS + 50):
+            term.output(b"x%d" % n)
+            got.append(reading.get_nowait())  # this one keeps up
+        assert len(got) == sb.SINK_MAX_CHUNKS + 50 and None not in got
+        assert term.sinks == {reading}
+        assert stalled.qsize() == 1 and stalled.get_nowait() is None
+        assert term.reason == ""  # the terminal itself did not end
+
+    asyncio.run(go())
