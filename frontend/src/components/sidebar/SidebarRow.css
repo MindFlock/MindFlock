@@ -676,6 +676,13 @@
   white-space: nowrap;
 }
 
+/* ...and the line they are on wraps with them ("3 workers · 1 needs you ·
+   1 failed" ran past the rail's edge). */
+.inst .roll-line {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
 .inst .lineage .ok {
   color: var(--green);
   font-weight: 600;

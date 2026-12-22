@@ -83738,7 +83738,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			title: roll.title,
 			role: "button",
 			tabIndex: 0,
-			"aria-label": rollParts.filter((p) => !p.open || p.open === roll.first).map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first),
+			"aria-label": (rollParts.filter((p) => !p.open || p.open === roll.first).map((p) => p.text).join(" · ") || "Workers") + " — open " + nameOf(roll.first),
 			onClick: (e) => act(() => selectSession(roll.first), e),
 			onDoubleClick: (e) => e.stopPropagation(),
 			onKeyDown: (e) => {
