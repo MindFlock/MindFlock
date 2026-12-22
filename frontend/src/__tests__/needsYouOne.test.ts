@@ -15,7 +15,7 @@ import { code } from "./sourceText";
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { needsYouRows, needsYouCount } = await import("../lib/needsYou");
-const { decisionCards, troubleCards, bandOf, cardSubject } = await import("../lib/decisions");
+const { decisionCards, troubleCards, bandOf, cardSubject, typeWords, cardName } = await import("../lib/decisions");
 const { waitingList } = await import("../lib/waiting");
 const { attentionRows } = await import("../lib/needsYou");
 const { waitingActions, needsAttention } = await import("../components/outbox/outbox");
@@ -54,6 +54,12 @@ describe("a to-do that waits on you needs you", () => {
     expect(cardSubject(c, (t) => t)).toBe("Your list");
     expect(cardFace(c).yes).toMatchObject({ label: "Open Your list", run: { do: "approve" } });
     expect(code("components/decisions/DecisionsView.tsx")).toContain('if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });');
+  });
+  it("is named for what it is, and the bell does not say All caught up over it", () => {
+    const [c] = decisionCards(src);
+    expect(typeWords(c, "team")).toBe("Your list");
+    expect(cardName(c, (t) => t)).toBe("Your list");
+    expect(code("components/NotificationsBell.tsx")).toContain('{attn.length > 0 ? "No other news. " : "All caught up. "}');
   });
   it("its one button, in the bell too", () => {
     expect(waitingActions(todoRow, { row: false, run: false, task: false })).toEqual([{ key: "open_list", label: "Open Your list", primary: true, title: "Its answers are on the to-do, in Your list" }]);

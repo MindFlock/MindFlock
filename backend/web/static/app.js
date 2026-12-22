@@ -50735,6 +50735,7 @@ var BAND_WORDS = {
 };
 function cardName(card, windowName) {
 	if (card.title) return windowName(card.title);
+	if (card.todo) return "Your list";
 	if (card.group) return card.group.titles.length + " agents";
 	return card.kind === "unattended" ? "Automatic run" : "Team run";
 }
@@ -57309,9 +57310,9 @@ function NotificationsBell() {
 					}),
 					newsRows.map(renderRow)
 				]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "notif-empty muted",
-				children: "All caught up. A finished turn, a question or a pull request that changes shows up here."
+				children: [attn.length > 0 ? "No other news. " : "All caught up. ", "A finished turn, a question or a pull request that changes shows up here."]
 			})
 		]
 	}), document.body)] });
@@ -184198,8 +184199,8 @@ function DecisionCardView(p) {
 						className: "dc-session",
 						title: card.title ? "Open " + windowName(card.title) + " (O)" : "",
 						onClick: p.onOpen,
-						disabled: !card.title || presence === "gone",
-						children: card.title ? windowName(card.title) : card.group ? card.group.titles.length + " agents" : card.kind === "unattended" ? "No session" : "Team run"
+						disabled: !card.title && !card.todo || presence === "gone",
+						children: card.todo ? "Your list" : card.title ? windowName(card.title) : card.group ? card.group.titles.length + " agents" : card.kind === "unattended" ? "No session" : "Team run"
 					}),
 					ago && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-ago",

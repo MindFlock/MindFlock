@@ -1590,8 +1590,8 @@ function DecisionCardView(p: CardProps) {
       aria-label={(card.title ? windowName(card.title) + ": " : "") + face.headline}
     >
       <header className="dc-head-row">
-        <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) + " (O)" : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
-          {card.title ? windowName(card.title) : card.group ? card.group.titles.length + " agents" : card.kind === "unattended" ? "No session" : "Team run"}
+        <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) + " (O)" : ""} onClick={p.onOpen} disabled={(!card.title && !card.todo) || presence === "gone"}>
+          {card.todo ? "Your list" : card.title ? windowName(card.title) : card.group ? card.group.titles.length + " agents" : card.kind === "unattended" ? "No session" : "Team run"}
         </button>
         {ago && (
           <span className="dc-ago" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>

@@ -1225,7 +1225,8 @@ export const FAMILY_OF: Readonly<Record<DecisionKind, DecisionFamily>> = {
 };
 /** The card's type badge: its family's word, except a run that started by
  * itself, which keeps the failed look under its own name. */
-export function typeWords(card: Pick<DecisionCard, "kind">, family: DecisionFamily): string {
+export function typeWords(card: Pick<DecisionCard, "kind"> & { todo?: unknown }, family: DecisionFamily): string {
+  if (card.todo) return "Your list";
   if (card.kind === "agent_stopped") return "Agent stopped";
   if (card.kind === "usage_limit") return "Usage limit";
   if (card.kind === "checks_failed") return "Checks failing";
@@ -1277,8 +1278,9 @@ export function bandOf(card: Pick<DecisionCard, "kind">): Band {
 export const BAND_WORDS: Readonly<Record<Band, string>> = { needs: "Needs you", trouble: "Stopped or failing", check: "To check" };
 
 /** The name a card goes by where a session's name would stand. */
-export function cardName(card: Pick<DecisionCard, "title" | "kind" | "group">, windowName: (t: string) => string): string {
+export function cardName(card: Pick<DecisionCard, "title" | "kind" | "group"> & { todo?: unknown }, windowName: (t: string) => string): string {
   if (card.title) return windowName(card.title);
+  if (card.todo) return "Your list";
   if (card.group) return card.group.titles.length + " agents";
   return card.kind === "unattended" ? "Automatic run" : "Team run";
 }
