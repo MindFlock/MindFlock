@@ -65,6 +65,6 @@ describe("noteTyped", () => {
 describe("wiring", () => {
   it("only the agent's terminal reports, and only keys that were sent", () => {
     const src = code("lib/terminals.ts");
-    expect(src).toMatch(/if \(canSend\(\)\) \{\s*ws!\.send\(data\);\s*if \(wsPath === "\/terminal"\) noteTyped\(title, data\);/);
+    expect(src).toMatch(/if \(canSend\(\)\) ws!\.send\(data\);\s*else return;\s*if \(wsPath === "\/terminal"\) noteTyped\(title, data\);/);
   });
 });

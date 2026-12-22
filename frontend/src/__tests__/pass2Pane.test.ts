@@ -45,7 +45,7 @@ const { sessionMenu } = await import("../lib/sessionMenu");
 const { actionCtx, sessionAction } = await import("../lib/sessionActionTable");
 const { cardFace, PERMISSION_NO_DOES } = await import("../lib/cardFace");
 const { pairWords } = await import("../components/AnswerStrip");
-const { queueDone, DONE_BAND } = await import("../components/decisions/DecisionsView");
+const { queueDone, DONE_BAND, queueHead, FRONT_BAND } = await import("../components/decisions/DecisionsView");
 const { bulkDoneText } = await import("../components/dialogs/RecentDialog");
 
 (globalThis as Record<string, unknown>).document ??= {
@@ -313,5 +313,22 @@ describe("a narrow rail: the hover ⋮ ✕ never sit on the state chip", () => {
     // Nothing reflows: no margin, padding or width changes on hover.
     const rule = hover.slice(hover.indexOf(when), hover.indexOf("}", hover.indexOf(when)));
     expect(rule).not.toMatch(/margin|padding|width:/);
+  });
+});
+
+describe("the queue's headings", () => {
+  it("one heading where each group starts", () => {
+    const b = ["ask", "ask", "stop", "check", "check"];
+    expect(b.map((_, i) => queueHead(b, i))).toEqual(["band", null, "band", "band", null]);
+    expect(queueHead([], 0)).toBeNull();
+    expect(queueHead(["check"], 0)).toBe("band");
+  });
+  it("a card brought to the front is headed Open now, not with its group's heading twice", () => {
+    const b = ["check", "ask", "stop", "check", "check"];
+    expect(b.map((_, i) => queueHead(b, i))).toEqual(["front", "band", "band", "band", null]);
+    expect(FRONT_BAND).toBe("Open now");
+  });
+  it("a first card whose group simply continues keeps the group's heading", () => {
+    expect(queueHead(["check", "check", "ask"], 0)).toBe("band");
   });
 });

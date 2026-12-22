@@ -989,10 +989,10 @@ function makeTerm(
   if (interactive) {
     term.onData((data) => {
       typedAt.set(title, Date.now());
-      if (canSend()) {
-        ws!.send(data);
-        if (wsPath === "/terminal") noteTyped(title, data);
-      }
+      if (canSend()) ws!.send(data);
+      else return;
+      // Sent, and to the agent: a typed prompt's Enter marks the row Working.
+      if (wsPath === "/terminal") noteTyped(title, data);
     });
     attachWheelScroll(container, term, () => ws);
   }

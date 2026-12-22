@@ -105,6 +105,27 @@ export function queueDone<T extends { key: string }>(decided: readonly T[], deck
   return decided.filter((x) => !live.has(x.key)).reverse();
 }
 
+/** The heading over the card you came for, when it was brought to the front
+ * of the queue from further down. */
+export const FRONT_BAND = "Open now";
+
+/** What heads row `i` of the queue: its group's heading where a group
+ * starts, nothing inside one. The first card may have been brought to the
+ * front (the session whose row, pane or notification opened Decisions): its
+ * group starts again further down, and repeating that group's heading and
+ * count over one card read as two "To check · 5" lists. It is headed
+ * "Open now" instead. */
+export function queueHead(bands: readonly string[], i: number): "band" | "front" | null {
+  if (i > 0) return bands[i - 1] !== bands[i] ? "band" : null;
+  if (!bands.length) return null;
+  let left = false;
+  for (let k = 1; k < bands.length; k++) {
+    if (bands[k] !== bands[0]) left = true;
+    else if (left) return "front";
+  }
+  return "band";
+}
+
 /** How long a decided card stays out of the deck while the server catches
  * up; still there after that, it is still waiting and comes back. */
 const DONE_HIDE_MS = 8_000;
@@ -735,6 +756,7 @@ function Deck({
     [decided, deck]
   );
   const doneRows = useMemo(() => queueDone(decided, deck), [decided, deck]);
+  const queueBands = useMemo(() => natural.map((c) => bandOf(c)), [natural]);
   // A calm head: the title and its help. The numbers head the queue's own
   // groups (a narrow window has no queue, so it keeps them as one line),
   // and the keys are on the buttons and in the ? help.
@@ -752,7 +774,12 @@ function Deck({
           <ol className="dc-queue" id="dc-queue" aria-label="Everything waiting on you">
             {natural.map((c, i) => (
               <Fragment key={c.key}>
-              {(i === 0 || bandOf(natural[i - 1]) !== bandOf(c)) && (
+              {queueHead(queueBands, i) === "front" && (
+                <li className="dc-q-band dc-q-band-front" data-band="front">
+                  {FRONT_BAND}
+                </li>
+              )}
+              {queueHead(queueBands, i) === "band" && (
                 <li className="dc-q-band" data-band={bandOf(c)}>
                   {BAND_WORDS[bandOf(c)]}
                   <span className="dc-q-band-n"> · {natural.filter((x) => bandOf(x) === bandOf(c)).length}</span>

@@ -1482,7 +1482,10 @@ the API (including the friendly 400 in this case) surface as toasts.
   and **Uncommitted** shows only working-tree changes since the last commit.
   Split/unified view toggle is persisted too; until you press one, a pane
   under 700px reads Unified (Split's four columns crush the code there). The
-  open tab reloads when the session's diff stats move, and on **↻**. Each
+  open tab reloads when the session's diff stats move, and on **↻**. A diff
+  past 2,500 lines draws only the files near the view (each other file holds
+  an empty box of its height), so a 200-file diff opens and scrolls like a
+  small one; a note's jump draws its file first. Each
   file header has a **Map** button (*Show <file> on the map*); the Map's file
   card **Open diff** opens this tab on that file. Switching baseline or file
   shows *Loading diff…* until that diff arrives (never the previous one under
@@ -2483,7 +2486,10 @@ and gives its memory back; opening the session or sending it anything wakes it)
 and, on a sleeping session, **Wake**. Sleep is greyed, saying why, for a session
 that is on screen in this window: the server refuses to sleep one that is open
 in a terminal. Each shows on the row at the click and is taken back if the
-server refuses. A session paused by an
+server refuses. A prompt typed straight into the agent's terminal marks the
+row *Working* at the Enter, as the composer's Send does (not an empty line or
+a `/` command; it lets go after a few seconds if the agent never starts). A
+session paused by an
 older build (checkout removed) still resumes the old way. While paused, the
 pane's **Agent** tab is a calm placeholder — *Paused · The agent is stopped;
 your worktree and conversation are kept.* with a **▶ Resume** button

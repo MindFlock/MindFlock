@@ -296,7 +296,7 @@ describe("queue panel, hidden sessions, keyed sidebar, polling", () => {
       // already answering it" rule, lib/ask.ts.)
       // canSend() reads the CURRENT `ws` (and says "Reconnecting — that wasn't
       // sent" over the pane when it isn't open).
-      has(TERMINALS, "term.onData((data) => { typedAt.set(title, Date.now()); if (canSend()) ws!.send(data); });") &&
+      has(TERMINALS, "term.onData((data) => { typedAt.set(title, Date.now()); if (canSend()) ws!.send(data); else return;") &&
         has(TERMINALS, "const canSend = (): boolean => { if (ws && ws.readyState === WebSocket.OPEN) return true;")
     ).toBe(true);
   });
