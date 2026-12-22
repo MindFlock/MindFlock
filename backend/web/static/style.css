@@ -55086,6 +55086,7 @@ input.path-miss {
 }
 
 .todo-trouble-line {
+  font-size: var(--fs-sm);
   display: flex;
   align-items: center;
   gap: var(--sp-3);

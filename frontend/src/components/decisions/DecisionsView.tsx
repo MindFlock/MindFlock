@@ -44,6 +44,7 @@ import {
   bandOf,
   BAND_WORDS,
   troubleCards,
+  troubleTitles,
   cardName,
   namesLine,
   shellTokens,
@@ -987,7 +988,14 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const deckStart = useUi((s) => s.deckStart);
   const scope = useUi((s) => s.deckScope);
   const trouble = useTroubleCards(scope);
+
   const list = useScopedWaiting(scope);
+  // One row a session in the List too: a session in "Stopped or failing"
+  // is not also under "Ready to check" (the cards' rule, lib/decisions).
+  const listNoDown = useMemo(() => {
+    const down = troubleTitles(trouble);
+    return down.size ? { ...list, checks: list.checks.filter((c) => !c.session || !down.has(c.session)) } : list;
+  }, [list, trouble]);
   const all = useWaiting();
   // The stack's own "need you" number while the stack is up (null = it is
   // not): the tab shows it, so tab and stack are one count.
@@ -1282,7 +1290,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       null,
       <TodoBoard
         parts={{ needs: true, check: true }}
-        list={list}
+        list={listNoDown}
         target={start}
         nonce={nonce}
         leave={leave}

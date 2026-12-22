@@ -97,3 +97,10 @@ describe("the sidebar row's digits", () => {
     expect(strip).toContain("onPick={pick}");
   });
 });
+
+describe("Alt+A goes to an ask whenever one is up", () => {
+  it("falls back to a prompt this page counted as handled in its pane", async () => {
+    const { code } = await import("./sourceText");
+    expect(code("components/dialogs/AskDialog.tsx")).toContain('const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";');
+  });
+});

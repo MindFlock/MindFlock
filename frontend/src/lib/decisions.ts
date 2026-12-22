@@ -1384,8 +1384,12 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
   if (stopped.length >= STOPPED_TOGETHER) trouble.unshift(agentsStoppedCard(stopped));
   else trouble.unshift(...stopped);
   // One card a session: lib/waiting's list already left out the check
-  // card of a session that waits on you or is stopped (`waitingList`).
+  // card of a session that waits on you (`waitingList`); one whose agent
+  // stopped or whose checks fail says THAT here, and its "finished, does it
+  // look right?" card waits until it is settled.
+  const down = troubleTitles(trouble);
   for (const c of list.checks) {
+    if (c.session && down.has(c.session)) continue;
     rowKey = checkKey(c.id);
     const rc = reviewCard(c, byTitle.get(c.session));
     push({ ...rc, where: { repo: "", repoPath: "", branch: c.branch || "", provider: "" } });
@@ -1398,6 +1402,17 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
     const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
     return withPresence(c, p.presence, p.where);
   });
+}
+
+/** The sessions a set of "Stopped or failing" cards is about (a card for
+ * several stopped agents names each). */
+export function troubleTitles(cards: readonly DecisionCard[]): Set<string> {
+  const out = new Set<string>();
+  for (const c of cards) {
+    if (c.title) out.add(c.title);
+    for (const t of c.group?.titles || []) out.add(t);
+  }
+  return out;
 }
 
 /** The "Stopped or failing" cards of `src` (the deck's middle band), for a

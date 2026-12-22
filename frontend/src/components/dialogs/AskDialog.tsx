@@ -362,7 +362,10 @@ export function AskDialog() {
   }, [open]);
   // Alt+A — "go to the ask": arms the pop-up that is up, or opens the oldest
   // ask (armed). Window capture, so it works from a terminal too.
-  const firstAsk = queue[0]?.title || "";
+  // The oldest ask not dealt with; else any prompt still up (one this page
+  // counted as handled because its own pane had the keyboard): the shortcut
+  // is "go to the ask", and it goes to one whenever there is one.
+  const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";
   useEffect(() => {
     if (!firstAsk && !open) return;
     const onKey = (e: KeyboardEvent) => {

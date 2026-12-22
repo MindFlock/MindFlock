@@ -74,7 +74,10 @@ describe("one session, one card", () => {
     const crashed = inst("invoice-cleanup", { activity: "offline", exit: { code: 1 } } as Partial<Instance>);
     const cards = decisionCards({ instances: [crashed], reviews: [review("invoice-cleanup")] });
     const mine = cards.filter((c) => c.title === "invoice-cleanup");
-    expect(mine.length).toBeLessThanOrEqual(1);
+    expect(mine.map((c) => c.kind)).toEqual(["agent_stopped"]);
+    // Up again: its finished card is back.
+    const up = decisionCards({ instances: [inst("invoice-cleanup")], reviews: [review("invoice-cleanup")] });
+    expect(up.map((c) => c.kind)).toEqual(["ready_to_check"]);
   });
 });
 

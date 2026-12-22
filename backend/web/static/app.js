@@ -50822,7 +50822,9 @@ function decisionCards(src) {
 	}
 	if (stopped.length >= STOPPED_TOGETHER) trouble.unshift(agentsStoppedCard(stopped));
 	else trouble.unshift(...stopped);
+	const down = troubleTitles(trouble);
 	for (const c of list.checks) {
+		if (c.session && down.has(c.session)) continue;
 		rowKey = checkKey(c.id);
 		push({
 			...reviewCard(c, byTitle.get(c.session)),
@@ -50843,6 +50845,14 @@ function decisionCards(src) {
 		const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
 		return withPresence(c, p.presence, p.where);
 	});
+}
+function troubleTitles(cards) {
+	const out = /* @__PURE__ */ new Set();
+	for (const c of cards) {
+		if (c.title) out.add(c.title);
+		for (const t of c.group?.titles || []) out.add(t);
+	}
+	return out;
 }
 function troubleCards(src) {
 	return decisionCards(src).filter((c) => bandOf(c) === "trouble");
@@ -164879,7 +164889,7 @@ function AskDialog() {
 	(0, import_react.useEffect)(() => {
 		if (!open) askArm.set(true);
 	}, [open]);
-	const firstAsk = queue[0]?.title || "";
+	const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";
 	(0, import_react.useEffect)(() => {
 		if (!firstAsk && !open) return;
 		const onKey = (e) => {
@@ -183606,6 +183616,13 @@ function DecisionsView({ windowed = false }) {
 	const scope = useUi((s) => s.deckScope);
 	const trouble = useTroubleCards(scope);
 	const list = useScopedWaiting(scope);
+	const listNoDown = (0, import_react.useMemo)(() => {
+		const down = troubleTitles(trouble);
+		return down.size ? {
+			...list,
+			checks: list.checks.filter((c) => !c.session || !down.has(c.session))
+		} : list;
+	}, [list, trouble]);
 	const all = useWaiting$1();
 	const [deckNeeds, setDeckNeeds] = (0, import_react.useState)(null);
 	const couldnt = useCouldntDo().data;
@@ -183893,7 +183910,7 @@ function DecisionsView({ windowed = false }) {
 			needs: true,
 			check: true
 		},
-		list,
+		list: listNoDown,
 		target: start,
 		nonce,
 		leave,
