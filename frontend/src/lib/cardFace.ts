@@ -23,6 +23,11 @@
  *    skips, "Leave it" takes a failed run off the list.
  *  - Anything that commits, pushes, opens a pull request or merges says so
  *    in its button, and a merge asks once more before it goes.
+ *  - No KEY sends work out. A button that commits, pushes, opens a pull
+ *    request, merges, publishes or deletes (`outward`) carries no key: Y on
+ *    its card does nothing but say so, and it takes a click. Before this, Y
+ *    meant "mark checked" on most finished cards and "commit and push" on
+ *    one, and a run of Ys pushed.
  *  - The line under a button is plain in every word set. */
 
 import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionKind } from "./decisions";
@@ -47,11 +52,12 @@ export const CARD_WORDS: Readonly<Record<string, Readonly<Record<WordSet, Pair>>
     friendly: ["Looks great", "Not quite…"],
     casual: ["Nice", "Nah, fix it…"],
   },
-  // A review whose Yes ships by itself says so in the button (SPEC §6.2).
+  // A review whose Yes ships by itself says how far in the button
+  // (`shipsLabel` adds the act: "Looks great, commit and push").
   review_ships: {
-    plain: ["Looks good, ship it", "Send back…"],
-    friendly: ["Looks great, ship it", "Not quite…"],
-    casual: ["Ship it", "Nah, fix it…"],
+    plain: ["Looks good", "Send back…"],
+    friendly: ["Looks great", "Not quite…"],
+    casual: ["Nice", "Nah, fix it…"],
   },
   permission: {
     plain: ["Allow once", "Don't allow…"],
@@ -121,7 +127,7 @@ export const WORD_SET_LABELS: Readonly<Record<WordSet, string>> = {
 /** The keys a card answers to, for the view's ? help: the head of the stack
  * carries no legend, and each button shows its own key. */
 export const DECK_KEYS_HELP =
-  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.";
+  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
 
 // --- The face --------------------------------------------------------------------
 
@@ -172,6 +178,9 @@ export interface FaceButton {
   confirm?: { ask: string; go: string };
   /** Why it can't be pressed ("" / undefined = it can). */
   off?: string;
+  /** It sends work out of this machine or destroys something (commit, push,
+   * pull request, merge, publish, delete): no key presses it, only a click. */
+  outward?: boolean;
 }
 
 /** One answer of a choice card. */
@@ -278,8 +287,63 @@ const name = (card: DecisionCard) => card.title || "the agent";
  * new session with this…"); its plain "Steer" reads "Tell it something…". */
 const wordsLabel = (card: DecisionCard) => (card.steer.label === "Steer" ? "Tell it something" : clean(card.steer.label).replace(/…$/, "")) + "…";
 
+/** What a Looks good that ships by itself does, as the button says it. */
+const SHIPS_ACT: Readonly<Record<string, string>> = {
+  commit: "commit it",
+  push: "commit and push",
+  pr: "push and open a PR",
+  merge: "open a PR and merge",
+};
+/** "Looks great, commit and push" — the review word, then exactly what
+ * the press does. */
+export function shipsLabel(word: string, ships: string): string {
+  const act = SHIPS_ACT[ships];
+  return act ? word + ", " + act : word;
+}
+
+/** Words that name an act which leaves this machine or can't be taken
+ * back. */
+const OUTWARD_WORDS = /\b(commit|commits|push|pushes|merge|merges|publish|publishes|delete|deletes|deploy|deploys|release|releases|ship|ships)\b|\bpull request\b|\bPRs?\b/i;
+/** Route stops that send work out when they run (flights STEP_KINDS with
+ * risk "remote" that act by themselves). */
+const OUTWARD_STOPS: ReadonlySet<string> = new Set(["ship", "join", "ticket"]);
+
+/** Does this button's label name an outward act? */
+export function outwardWords(label: string): boolean {
+  return OUTWARD_WORDS.test(label);
+}
+
+/** Would pressing `b` send work out by itself? A button that only opens
+ * something (the session, a form — its label ends in "…", or it opens a
+ * note box) does not: what it opens is where the act is confirmed. */
+export function isOutward(b: FaceButton): boolean {
+  if (b.outward) return true;
+  if (b.note || /…$/.test(b.label)) return false;
+  if (b.run.do !== "approve" && b.run.do !== "reject" && b.run.do !== "route" && b.run.do !== "end_route") return false;
+  return outwardWords(b.label);
+}
+
+/** The key rule: an outward button carries no key (see the header). */
+function guardOutward(face: CardFace): CardFace {
+  for (const b of [face.yes, face.no, ...face.quiet, ...face.extras]) {
+    if (!b || !isOutward(b)) continue;
+    b.outward = true;
+    b.key = "";
+  }
+  return face;
+}
+
+/** What the deck says when Y is pressed on a card whose Yes is outward. */
+export function outwardKeyLine(b: Pick<FaceButton, "label">): string {
+  return "“" + b.label.replace(/…$/, "") + "” sends work out. Click the button to do it — no key does.";
+}
+
 /** The face of `card` in word set `set`. Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFace {
+  return guardOutward(buildFace(card, set));
+}
+
+function buildFace(card: DecisionCard, set: WordSet): CardFace {
   const w = (k: string): Pair => CARD_WORDS[k][set];
   const face: CardFace = {
     headline: card.want,
@@ -395,7 +459,7 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
       if (failed) face.lookAt = { text: failed.text + " Its own check of that failed.", code: false };
       else if (step) face.lookAt = { text: step.text + (step.expect ? " " + step.expect : ""), code: false };
       const review = card.ships ? "review_ships" : "review";
-      face.yes = { label: w(review)[0], effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" } };
+      face.yes = { label: shipsLabel(w(review)[0], card.ships || ""), effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" }, outward: !!card.ships };
       face.no = noteNo(card, w(review)[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
       face.extras.push(...diffIf, ...openIf);
       return face;
@@ -431,7 +495,18 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
       return face;
     }
     case "route_paused": {
-      face.yes = { label: w("paused")[0], effect: card.approve.why || "The route carries on", key: "Y", run: { do: "approve" }, off: card.approve.op ? undefined : card.approve.why };
+      // The stop it is paused before may push or merge: then Carry on says
+      // so, and is a click (no key).
+      const out = !!card.approve.op && (OUTWARD_STOPS.has(card.flight?.stepKind || "") || outwardWords(card.flight?.stepTitle || ""));
+      const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+      face.yes = {
+        label: out ? w("paused")[0] + ": run " + stop : w("paused")[0],
+        effect: out ? "Runs " + stop + " now. It sends work out of this machine" : card.approve.why || "The route carries on",
+        key: "Y",
+        run: { do: "approve" },
+        off: card.approve.op ? undefined : card.approve.why,
+        outward: out,
+      };
       face.no = noteNo(card, w("paused")[1], "Stays paused. The agent gets your why", "What should " + name(card) + " know? The route stays paused.");
       if (card.reject.op) face.extras.push({ label: "Skip this stop", effect: card.reject.why || "The route goes on without it", key: "", run: { do: "reject" } });
       face.extras.push(...diffIf, ...openIf);
@@ -552,7 +627,7 @@ export function agoWords(since: number, nowMs: number = Date.now()): string {
 export function keyHints(face: CardFace): Array<{ key: string; word: string }> {
   const out: Array<{ key: string; word: string }> = [];
   if (face.rows.length) out.push({ key: "1–" + face.rows.length, word: "answer" });
-  if (face.yes) out.push({ key: "Y", word: face.rows.length ? face.yes.label.toLowerCase() : "yes" });
+  if (face.yes && face.yes.key === "Y") out.push({ key: "Y", word: face.rows.length ? face.yes.label.toLowerCase() : "yes" });
   if (face.no) out.push({ key: "N", word: face.no.note ? "no, say why" : "no" });
   if (face.quiet.some((b) => b.key === "R")) out.push({ key: "R", word: "run it again" });
   out.push({ key: "J", word: "not now" }, { key: "K", word: "back" }, { key: "E", word: "details" }, { key: "O", word: "open" });

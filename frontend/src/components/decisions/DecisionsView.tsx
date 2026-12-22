@@ -62,7 +62,7 @@ import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
-import { agoWords, cardFace, DECK_KEYS_HELP, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { agoWords, cardFace, DECK_KEYS_HELP, outwardKeyLine, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
 import { openAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
@@ -670,7 +670,14 @@ function Deck({
       if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
       switch (c.cmd) {
         case "approve":
-          if (confirming) return press(confirming, true);
+          // "Are you sure?" is never answered by the key that asked it: a
+          // run of Ys would go straight through. It takes a click.
+          if (confirming) return void setShake((n) => n + 1);
+          // No key sends work out (lib/cardFace `outward`).
+          if (face?.yes?.outward && !face.yes.off) {
+            setShake((n) => n + 1);
+            return void toast(outwardKeyLine(face.yes));
+          }
           return face?.yes ? press(face.yes) : undefined;
         case "reject":
           if (confirming) return setConfirming(null);
@@ -1438,7 +1445,7 @@ function DecisionCardView(p: CardProps) {
       <span className="dc-btn-top">
         {!yes && b.note && <NoteIcon />}
         <span className="dc-btn-label">{b.label}</span>
-        {b.key && <kbd>{b.key}</kbd>}
+        {b.key ? <kbd>{b.key}</kbd> : b.outward && yes ? <span className="dc-btn-click">click</span> : null}
       </span>
       <span className="dc-btn-effect">{b.off || b.effect}</span>
     </button>
@@ -1596,7 +1603,7 @@ function DecisionCardView(p: CardProps) {
               Keep it <kbd>N</kbd>
             </button>
             <button type="button" className={btnClass("primary") + " dc-confirm-go"} onClick={() => p.onConfirm(true)}>
-              {p.confirming.confirm?.go} <kbd>Y</kbd>
+              {p.confirming.confirm?.go}
             </button>
           </div>
         </div>

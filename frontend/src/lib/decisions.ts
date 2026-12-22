@@ -199,7 +199,7 @@ export interface DecisionCard {
   // What the actions address:
   /** `unread`: the stop finished but its result could not be read
    * (lib/stopAsks); `said` what it said. */
-  flight?: { id: string; step_id: string; verify?: boolean; unread?: boolean; said?: string };
+  flight?: { id: string; step_id: string; verify?: boolean; unread?: boolean; said?: string; stepKind?: string; stepTitle?: string };
   /** A Verify card: its checks, opened from the card's menu. */
   verifyOpen?: DecisionAction;
   run?: { id: string; task: string; name: string };
@@ -805,7 +805,7 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
     prep: { diff: diffOf(inst) },
     hasDiff: hasDiffHere(inst),
     since: failure?.at || r.waiting?.since || inst?.activity_since || 0,
-    flight: fl ? { id: fl.id, step_id: fl.step_id, verify } : undefined,
+    flight: fl ? { id: fl.id, step_id: fl.step_id, verify, stepKind: fl.step_kind, stepTitle: fl.step_title } : undefined,
     failure,
   };
   const can = (label: string, op: DecisionOp, why?: string): DecisionAction =>

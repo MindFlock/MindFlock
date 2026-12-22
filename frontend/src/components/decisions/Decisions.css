@@ -1965,3 +1965,16 @@ p.dc-muted {
 .dc-card .dc-actions {
   flex-wrap: wrap;
 }
+
+/* A button that sends work out (commit, push, pull request, merge) has no
+   key: it says "click" where the others show theirs (lib/cardFace). */
+.dc-btn-click {
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid currentColor;
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

@@ -664,7 +664,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "j",
     alt: true,
     id: "decisions",
-    help: ["Navigation", "Alt+J", "Decisions — everything waiting on you, starting at the session you are on (cards: → approve, ← reject, ↑ steer, ↓ later)"],
+    help: ["Navigation", "Alt+J", "Decisions — everything waiting on you, starting at the session you are on (cards: Y yes · N no · J not now · K back · Z undo; a button that commits or pushes takes a click)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions"),
   },

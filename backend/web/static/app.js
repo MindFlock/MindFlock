@@ -28366,7 +28366,7 @@ function safeStorage$1() {
 var DECK_MODE_WORDS = {
 	cards: {
 		label: "One at a time",
-		title: "One card at a time: approve, reject, steer or later (→ ← ↑ ↓) — the session you were on first"
+		title: "One card at a time, with its two answers (Y / N) — the session you were on first"
 	},
 	list: {
 		label: "List",
@@ -44819,7 +44819,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+J",
-			"Decisions — everything waiting on you, starting at the session you are on (cards: → approve, ← reject, ↑ steer, ↓ later)"
+			"Decisions — everything waiting on you, starting at the session you are on (cards: Y yes · N no · J not now · K back · Z undo; a button that commits or pushes takes a click)"
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions")
@@ -49879,7 +49879,9 @@ function routeCard(r, inst) {
 		flight: fl ? {
 			id: fl.id,
 			step_id: fl.step_id,
-			verify
+			verify,
+			stepKind: fl.step_kind,
+			stepTitle: fl.step_title
 		} : void 0,
 		failure
 	};
@@ -50662,9 +50664,9 @@ var CARD_WORDS = {
 		casual: ["Nice", "Nah, fix it…"]
 	},
 	review_ships: {
-		plain: ["Looks good, ship it", "Send back…"],
-		friendly: ["Looks great, ship it", "Not quite…"],
-		casual: ["Ship it", "Nah, fix it…"]
+		plain: ["Looks good", "Send back…"],
+		friendly: ["Looks great", "Not quite…"],
+		casual: ["Nice", "Nah, fix it…"]
 	},
 	permission: {
 		plain: ["Allow once", "Don't allow…"],
@@ -50721,7 +50723,7 @@ var WORD_SET_LABELS = {
 	friendly: "Friendly (Looks great / Not quite…)",
 	casual: "Casual (Nice / Nah, fix it…)"
 };
-var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.";
+var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
 var ROWS_MAX = 5;
 var clean = (label) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
 var lastQuestion = (text) => (String(text || "").split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
@@ -50809,7 +50811,51 @@ function noteNo(card, label, effect, ask, note = {}) {
 }
 var name = (card) => card.title || "the agent";
 var wordsLabel = (card) => (card.steer.label === "Steer" ? "Tell it something" : clean(card.steer.label).replace(/…$/, "")) + "…";
+var SHIPS_ACT = {
+	commit: "commit it",
+	push: "commit and push",
+	pr: "push and open a PR",
+	merge: "open a PR and merge"
+};
+function shipsLabel(word, ships) {
+	const act = SHIPS_ACT[ships];
+	return act ? word + ", " + act : word;
+}
+var OUTWARD_WORDS = /\b(commit|commits|push|pushes|merge|merges|publish|publishes|delete|deletes|deploy|deploys|release|releases|ship|ships)\b|\bpull request\b|\bPRs?\b/i;
+var OUTWARD_STOPS = /* @__PURE__ */ new Set([
+	"ship",
+	"join",
+	"ticket"
+]);
+function outwardWords(label) {
+	return OUTWARD_WORDS.test(label);
+}
+function isOutward(b) {
+	if (b.outward) return true;
+	if (b.note || /…$/.test(b.label)) return false;
+	if (b.run.do !== "approve" && b.run.do !== "reject" && b.run.do !== "route" && b.run.do !== "end_route") return false;
+	return outwardWords(b.label);
+}
+function guardOutward(face) {
+	for (const b of [
+		face.yes,
+		face.no,
+		...face.quiet,
+		...face.extras
+	]) {
+		if (!b || !isOutward(b)) continue;
+		b.outward = true;
+		b.key = "";
+	}
+	return face;
+}
+function outwardKeyLine(b) {
+	return "“" + b.label.replace(/…$/, "") + "” sends work out. Click the button to do it — no key does.";
+}
 function cardFace(card, set = "friendly") {
+	return guardOutward(buildFace(card, set));
+}
+function buildFace(card, set) {
 	const w = (k) => CARD_WORDS[k][set];
 	const face = {
 		headline: card.want,
@@ -51052,10 +51098,11 @@ function cardFace(card, set = "friendly") {
 			};
 			const review = card.ships ? "review_ships" : "review";
 			face.yes = {
-				label: w(review)[0],
+				label: shipsLabel(w(review)[0], card.ships || ""),
 				effect: reviewEffect(card.ships || ""),
 				key: "Y",
-				run: { do: "approve" }
+				run: { do: "approve" },
+				outward: !!card.ships
 			};
 			face.no = noteNo(card, w(review)[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
 			face.extras.push(...diffIf, ...openIf);
@@ -51126,13 +51173,16 @@ function cardFace(card, set = "friendly") {
 			face.extras.push(...diffIf, ...openIf);
 			return face;
 		}
-		case "route_paused":
+		case "route_paused": {
+			const out = !!card.approve.op && (OUTWARD_STOPS.has(card.flight?.stepKind || "") || outwardWords(card.flight?.stepTitle || ""));
+			const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
 			face.yes = {
-				label: w("paused")[0],
-				effect: card.approve.why || "The route carries on",
+				label: out ? w("paused")[0] + ": run " + stop : w("paused")[0],
+				effect: out ? "Runs " + stop + " now. It sends work out of this machine" : card.approve.why || "The route carries on",
 				key: "Y",
 				run: { do: "approve" },
-				off: card.approve.op ? void 0 : card.approve.why
+				off: card.approve.op ? void 0 : card.approve.why,
+				outward: out
 			};
 			face.no = noteNo(card, w("paused")[1], "Stays paused. The agent gets your why", "What should " + name(card) + " know? The route stays paused.");
 			if (card.reject.op) face.extras.push({
@@ -51143,6 +51193,7 @@ function cardFace(card, set = "friendly") {
 			});
 			face.extras.push(...diffIf, ...openIf);
 			return face;
+		}
 		case "halted": {
 			const here = !card.device && !!card.flight;
 			face.headline = card.want.replace(/\s+—\s+it needs you to retry or skip$/i, "");
@@ -182743,7 +182794,12 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
 		switch (c.cmd) {
 			case "approve":
-				if (confirming) return press(confirming, true);
+				if (confirming) return void setShake((n) => n + 1);
+				if (face?.yes?.outward && !face.yes.off) {
+					setShake((n) => n + 1);
+					toast(outwardKeyLine(face.yes));
+					return;
+				}
 				return face?.yes ? press(face.yes) : void 0;
 			case "reject":
 				if (confirming) return setConfirming(null);
@@ -183499,7 +183555,10 @@ function DecisionCardView(p) {
 					className: "dc-btn-label",
 					children: b.label
 				}),
-				b.key && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key })
+				b.key ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key }) : b.outward && yes ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-btn-click",
+					children: "click"
+				}) : null
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "dc-btn-effect",
@@ -183720,15 +183779,11 @@ function DecisionCardView(p) {
 							onClick: () => p.onConfirm(false),
 							children: ["Keep it ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "N" })]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: btnClass("primary") + " dc-confirm-go",
 							onClick: () => p.onConfirm(true),
-							children: [
-								p.confirming.confirm?.go,
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Y" })
-							]
+							children: p.confirming.confirm?.go
 						})
 					]
 				})]

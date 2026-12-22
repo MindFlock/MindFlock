@@ -222,7 +222,7 @@ describe("each source becomes a card", () => {
     expect(c.kind).toBe("route_step");
     expect(c.approve).toMatchObject({ label: "Done", op: { op: "flight", verb: "done" } });
     expect(c.reject).toMatchObject({ label: "Skip", op: { op: "flight", verb: "skip" } });
-    expect(c.flight).toEqual({ id: "f_waiting_you", step_id: "s2", verify: false });
+    expect(c.flight).toMatchObject({ id: "f_waiting_you", step_id: "s2", verify: false });
     const [v] = decisionCards({ instances: [inst("r", { flight: flightRow("waiting_you", "verify", "Verify") })] });
     expect(v.want).toBe("Wants you to check its work (Verify)");
     expect(v.steer.label).toBe("Ask agent to fix");
@@ -246,7 +246,7 @@ describe("each source becomes a card", () => {
     const [c] = decisionCards({ instances: [inst("r", { flight: stale })], waiting: [w] });
     expect(c.kind).toBe("route_step");
     expect(c.want).toContain("“Look it over”");
-    expect(c.flight).toEqual({ id: "f1", step_id: "s2", verify: false });
+    expect(c.flight).toMatchObject({ id: "f1", step_id: "s2", verify: false });
     expect(c.key).toBe("step:f1:s2");
   });
 
@@ -269,7 +269,7 @@ describe("each source becomes a card", () => {
     expect(c.device).toBe("mini");
     expect(c.approve.op).toEqual({ op: "flight", verb: "done" });
     expect(c.reject.op).toEqual({ op: "flight", verb: "skip" });
-    expect(c.flight).toEqual({ id: "f_waiting_you", step_id: "s2", verify: false });
+    expect(c.flight).toMatchObject({ id: "f_waiting_you", step_id: "s2", verify: false });
     // Words still reach the session (the send path forwards).
     expect(c.steer.op).toEqual({ op: "send" });
     const [h] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("halted"), device: "mini" })] });

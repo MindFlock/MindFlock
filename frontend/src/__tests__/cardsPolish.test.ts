@@ -137,7 +137,7 @@ describe("the queue's groups", () => {
 
   it("the keys are in the help, as one line", () => {
     expect(DECK_KEYS_HELP).toBe(
-      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo."
+      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it."
     );
   });
 });
@@ -174,11 +174,11 @@ describe("what a Looks good ships", () => {
     expect(c.ships).toBe("pr");
     expect(c.approve.why).toBe("Marks it checked, then pushes it and opens a pull request");
     const f = cardFace(c);
-    expect(f.yes).toMatchObject({ label: "Looks great, ship it", effect: "Marks it checked, then pushes it and opens a pull request" });
+    expect(f.yes).toMatchObject({ label: "Looks great, push and open a PR", key: "", outward: true, effect: "Marks it checked, then pushes it and opens a pull request" });
     expect(f.no?.label).toBe("Not quite…");
-    expect(cardFace(c, "plain").yes?.label).toBe("Looks good, ship it");
+    expect(cardFace(c, "plain").yes?.label).toBe("Looks good, push and open a PR");
     expect(cardFace(c, "plain").no?.label).toBe("Send back…");
-    expect(cardFace(c, "casual").yes?.label).toBe("Ship it");
+    expect(cardFace(c, "casual").yes?.label).toBe("Nice, push and open a PR");
     // No sub-line talks about Fast-track or "a route set to carry on".
     for (const set of WORD_SETS) expect(cardFace(c, set).yes?.effect).not.toMatch(/Fast-track|route|if on/i);
   });
