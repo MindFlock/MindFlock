@@ -103,7 +103,8 @@ describe("in the top bar, not the rail", () => {
   });
 
   it("is counted by the bar's fit, so the wordmark folds before it is reached", () => {
-    expect(bar).toContain('+ full("gauges", w(gaugesRef.current)) +');
+    expect(bar).toContain('const gaugesW = full("gauges", w(gaugesRef.current));');
+    expect(bar).toContain("+ barGap + gaugesW + (end ?");
     expect(bar).toContain("if (gaugesRef.current) ro.observe(gaugesRef.current);");
   });
 
