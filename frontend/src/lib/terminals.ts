@@ -18,6 +18,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { toast } from "./toast";
+import { noteTyped } from "./typedPrompt";
 import { attachFileDrop, copyText, pasteClipboard } from "./clipboard";
 import { agentCopyText, runsClaudeCode } from "./agentCopy";
 import { quoteBarCol } from "./claudeCopy";
@@ -988,7 +989,10 @@ function makeTerm(
   if (interactive) {
     term.onData((data) => {
       typedAt.set(title, Date.now());
-      if (canSend()) ws!.send(data);
+      if (canSend()) {
+        ws!.send(data);
+        if (wsPath === "/terminal") noteTyped(title, data);
+      }
     });
     attachWheelScroll(container, term, () => ws);
   }

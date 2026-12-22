@@ -1026,21 +1026,31 @@ export const SEND_HOLD_MS = 4_000;
 /** title → the `activity_since` its click saw, and until when. */
 const heldWorking = new Map<string, { since: number; until: number }>();
 
-/** `rows` with each held "working" over its still-idle row. */
-export function withHeldWorking(rows: Instance[], now: number, held: Map<string, { since: number; until: number }> = heldWorking): Instance[] {
-  for (const [t, h] of held) if (now > h.until) held.delete(t);
+/** `rows` with each held "working" over its still-idle row. A hold that ends
+ * here (it lapsed, or the row moved on) hands the chip back to the row's own
+ * reading at once: `holdWorking` put "working" on show itself, and a reading
+ * that only changes back would wait for a second read that may never differ. */
+export function withHeldWorking(
+  rows: Instance[],
+  now: number,
+  held: Map<string, { since: number; until: number }> = heldWorking,
+  show: (title: string, activity: string) => void = forceActivity
+): Instance[] {
   if (!held.size) return rows;
   let changed = false;
   const out = rows.map((r) => {
     const h = held.get(r.title);
     if (!h) return r;
-    if (r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
+    if (now > h.until || r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
       held.delete(r.title);
+      show(r.title, r.activity || "idle");
       return r;
     }
     changed = true;
     return { ...r, activity: "working" };
   });
+  // Holds whose row is gone.
+  for (const [t, h] of held) if (now > h.until) held.delete(t);
   return changed ? out : rows;
 }
 
@@ -1052,6 +1062,9 @@ export function holdWorking(title: string, now = Date.now()) {
   const row = queryClient.getQueryData<Instance[]>(["instances"])?.find((r) => r.title === title);
   if (!row || row.activity !== "idle" || row.status !== "running") return;
   heldWorking.set(title, { since: Number(row.activity_since) || 0, until: now + SEND_HOLD_MS });
+  // Shown now: a changed reading otherwise waits for a second read to agree
+  // (sessionState.noteActivity), which put the chip 0.7 s behind the click.
+  forceActivity(title, "working");
   patchInstance(title, { activity: "working" });
   setTimeout(refreshInstancesSoon, 700);
   setTimeout(refreshInstancesSoon, 1_800);
@@ -1060,6 +1073,8 @@ export function holdWorking(title: string, now = Date.now()) {
 /** The send failed, or was queued: stop holding and show the server's row. */
 export function releaseWorking(title: string) {
   if (!heldWorking.delete(title)) return;
+  const row = queryClient.getQueryData<Instance[]>(["instances"])?.find((r) => r.title === title);
+  if (row) forceActivity(title, row.activity || "idle");
   refreshInstancesSoon();
 }
 
