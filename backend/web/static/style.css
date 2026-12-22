@@ -1582,6 +1582,16 @@ a.fl-waiting-ref:hover {
   white-space: pre;
   text-align: left;
 }
+/* What a stop said, in prose (its result could not be read): wrapped. */
+.fl-findings.fl-said {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  max-width: min(100%, 560px);
+}
+.fl-you-tile .fl-findings.fl-said {
+  max-width: 284px;
+}
 .fl-owed {
   display: flex;
   flex-direction: column;
@@ -10137,6 +10147,13 @@ a.conn-docs {
   padding-left: 18px;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.stop-dialog-repeats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
 }
 
 .stop-dialog-remedies {
@@ -25902,6 +25919,28 @@ body #mf-winctl {
   display: none;
 }
 
+/* A phone-narrow window (barTight in TopBar.tsx): with every foldable item
+   already in ⋯ the bar was still wider than the window, and ⋯, the finder
+   and the Needs you count sat under its right edge. What has another home
+   steps aside: the gauges (the sidebar's foot), the logo, the microphone,
+   the theme toggle and the finder icon (Find a session and the theme are
+   rows of ⋯ there) and the ⋯'s own count. The words that stay stand a
+   little closer. Needs you and its count are never hidden. */
+#topbar.tb-tight .tb-gauges,
+#topbar.tb-tight #theme-btn,
+#topbar.tb-tight .mic-wrap,
+#topbar.tb-tight #brand-logo-btn,
+#topbar.tb-tight #palette-btn,
+#topbar.tb-tight #more-btn .tb-count {
+  display: none;
+}
+
+#topbar.tb-tight #new-btn.tb-new,
+#topbar.tb-tight #intake-btn,
+#topbar.tb-tight #todo-btn {
+  padding: 0 5px;
+}
+
 /* ⋯ is the palette icon's twin (.tb-item, a 15px monochrome glyph); the count
    it carries for the items folded into it rides after the glyph the way
    Verify's rides after its word. */
@@ -30229,10 +30268,14 @@ p.set-hint {
      "over"): no room is kept — kept, it put most chips under their names at
      the default 260 px. On hover or keyboard focus the ⋮ ✕ are drawn OVER
      the right end of the name's line, on a backing in the row's hover
-     colour that fades out at its left edge, so the chip they cover is
-     hidden rather than showing through; nothing moves. */
+     colour that fades out at its left edge, so what they cover is hidden
+     rather than showing through; no row changes size. */
   .inst-row.acts-over {
     --row-act-w: 0px;
+  }
+  /* The width the ⋮ ✕ cover (lib/rowMarks ROW_ACTIONS_W). */
+  .inst-row {
+    --row-over-w: 56px;
   }
   .inst-row.acts-over > .row-kebab:not(:hover):not(.open),
   .inst-row.acts-over > .kill:not(.cleanup):not(:hover) {
@@ -30251,6 +30294,17 @@ p.set-hint {
     width: 14px;
     background: linear-gradient(to right, transparent, var(--panel-2));
     pointer-events: none;
+  }
+  /* The state chip on the name's line is never under them: while they
+     show, it steps left by their width (a transform, so nothing reflows and
+     the rows below stay put) and the end of the name fades out where the
+     chip now sits. The state stays readable under the pointer. */
+  .inst-row.acts-over:is(:hover, :has(:focus-visible), :has(> .row-kebab.open)) > .stagechip {
+    transform: translateX(calc(-1 * var(--row-over-w)));
+  }
+  .inst-row.acts-over:is(:hover, :has(:focus-visible), :has(> .row-kebab.open)):has(> .stagechip) > .meta {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--row-over-w) - 14px), transparent calc(100% - var(--row-over-w) + 2px));
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--row-over-w) - 14px), transparent calc(100% - var(--row-over-w) + 2px));
   }
 
   .inst-row:has(> .kill.cleanup) {

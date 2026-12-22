@@ -24588,6 +24588,18 @@ function isParallelSafe(kind, kinds) {
 	if (def && typeof def.parallel_safe === "boolean") return def.parallel_safe;
 	return !PARALLEL_UNSAFE.has(kind);
 }
+function repeatsOf(rec) {
+	const raw = rec?.repeats;
+	if (!Array.isArray(raw)) return [];
+	return raw.filter((r) => r && typeof r === "object" && String(r.why ?? "").trim()).map((r) => ({
+		run: Number(r.run) || 2,
+		at: Number(r.at) || 0,
+		why: String(r.why).trim()
+	}));
+}
+function repeatLines(rec) {
+	return repeatsOf(rec).map((r) => "Run " + r.run + ": " + r.why);
+}
 function isLive(f) {
 	return f.state === "running" || f.state === "waiting_you" || f.state === "paused" || f.state === "halted";
 }
@@ -32779,6 +32791,48 @@ function startDrag(dt, items) {
 	setDragItems(dt, items);
 }
 //#endregion
+//#region src/lib/typedPrompt.ts
+var EMPTY_LINE = {
+	text: false,
+	slash: false
+};
+function typedStep(line, data) {
+	let { text, slash } = line;
+	let sent = false;
+	if (data === "\x1B") return {
+		line: EMPTY_LINE,
+		sent: false
+	};
+	const plain = data.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1bO.|\x1b./g, "");
+	for (const ch of plain) if (ch === "\r" || ch === "\n") {
+		if (plain.length === 1) {
+			if (text && !slash) sent = true;
+			text = false;
+			slash = false;
+		}
+	} else if (ch === "" || ch === "") {
+		text = false;
+		slash = false;
+	} else if (ch >= " " && ch !== "") {
+		if (!text) slash = ch === "/";
+		text = true;
+	}
+	return {
+		line: {
+			text,
+			slash
+		},
+		sent
+	};
+}
+var lines = /* @__PURE__ */ new Map();
+function noteTyped(title, data) {
+	const r = typedStep(lines.get(title) || EMPTY_LINE, data);
+	if (r.line.text) lines.set(title, r.line);
+	else lines.delete(title);
+	if (r.sent) holdWorking(title);
+}
+//#endregion
 //#region src/lib/claudeCopy.ts
 var BULLET = /^(\s*)(?:[-*•]|\d{1,3}[.)])\s+/;
 var MESSAGE = /^\s*[⏺●❯](?:\s|$)/;
@@ -33906,6 +33960,8 @@ function makeTerm(title, wsPath, interactive) {
 		term.onData((data) => {
 			typedAt.set(title, Date.now());
 			if (canSend()) ws.send(data);
+			else return;
+			if (wsPath === "/terminal") noteTyped(title, data);
 		});
 		attachWheelScroll(container, term, () => ws);
 	}
@@ -34283,7 +34339,9 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	redZoneBreaches: () => redZoneBreaches,
 	rememberClosed: () => rememberClosed,
 	reopenClosed: () => reopenClosed$1,
+	reopenFromList: () => reopenFromList,
 	reopenedManyText: () => reopenedManyText,
+	reopenedText: () => reopenedText,
 	requireGit: () => requireGit,
 	rerunSetup: () => rerunSetup,
 	resetStage: () => resetStage,
@@ -34291,6 +34349,7 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	selectRailKey: () => selectRailKey,
 	selectSession: () => selectSession,
 	selectWindow: () => selectWindow,
+	sessionsWord: () => sessionsWord,
 	showSetupLog: () => showSetupLog,
 	startPendingCreate: () => startPendingCreate,
 	submitMakePr: () => submitMakePr,
@@ -34752,6 +34811,9 @@ function newestEntries(list, titles) {
 	}
 	return out;
 }
+function sessionsWord(n) {
+	return n + (n === 1 ? " session" : " sessions");
+}
 function reopenedManyText(reopened, failed) {
 	const head = reopened === 1 ? "Reopened 1 session" : "Reopened " + reopened + " sessions";
 	return failed ? head + " · " + failed + " could not be reopened" : head;
@@ -34766,6 +34828,27 @@ async function reopenEntry(ent) {
 	} catch (err) {
 		failPendingSession(guess);
 		throw err;
+	}
+}
+function reopenedText(title) {
+	return "Reopened " + (title ? displayName(title) : "session");
+}
+async function reopenFromList(ent, onFail) {
+	try {
+		const inst = await reopenEntry({
+			id: ent.id,
+			title: ent.title || ""
+		});
+		refreshRecentlyClosed();
+		refreshInstances();
+		if (inst?.title) selectSession(inst.title);
+		toast(reopenedText(inst?.title || ent.title || ""));
+		return inst;
+	} catch (err) {
+		refreshInstances();
+		errorPop("Reopen failed", errMsg(err));
+		onFail?.();
+		return null;
 	}
 }
 async function reopenClosed$1(titles) {
@@ -34806,7 +34889,7 @@ async function reopenClosed$1(titles) {
 		refreshRecentlyClosed();
 		await refreshInstances();
 		toast(reopenedManyText(ok, failed), failed ? { duration: 5e3 } : void 0);
-		if (errs.length) errorPop("Reopen failed for " + errs.length + " session(s)", errs.join("; "));
+		if (errs.length) errorPop("Reopen failed for " + sessionsWord(errs.length), errs.join("; "));
 	} finally {
 		undoBusy = false;
 	}
@@ -37203,15 +37286,15 @@ function releaseStatus(title) {
 }
 var SEND_HOLD_MS = 4e3;
 var heldWorking = /* @__PURE__ */ new Map();
-function withHeldWorking(rows, now, held = heldWorking) {
-	for (const [t, h] of held) if (now > h.until) held.delete(t);
+function withHeldWorking(rows, now, held = heldWorking, show = forceActivity) {
 	if (!held.size) return rows;
 	let changed = false;
 	const out = rows.map((r) => {
 		const h = held.get(r.title);
 		if (!h) return r;
-		if (r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
+		if (now > h.until || r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
 			held.delete(r.title);
+			show(r.title, r.activity || "idle");
 			return r;
 		}
 		changed = true;
@@ -37220,6 +37303,7 @@ function withHeldWorking(rows, now, held = heldWorking) {
 			activity: "working"
 		};
 	});
+	for (const [t, h] of held) if (now > h.until) held.delete(t);
 	return changed ? out : rows;
 }
 function holdWorking(title, now = Date.now()) {
@@ -37229,12 +37313,15 @@ function holdWorking(title, now = Date.now()) {
 		since: Number(row.activity_since) || 0,
 		until: now + SEND_HOLD_MS
 	});
+	forceActivity(title, "working");
 	patchInstance(title, { activity: "working" });
 	setTimeout(refreshInstancesSoon, 700);
 	setTimeout(refreshInstancesSoon, 1800);
 }
 function releaseWorking(title) {
 	if (!heldWorking.delete(title)) return;
+	const row = queryClient.getQueryData(["instances"])?.find((r) => r.title === title);
+	if (row) forceActivity(title, row.activity || "idle");
 	refreshInstancesSoon();
 }
 function patchInstance(title, patch) {
@@ -38259,6 +38346,76 @@ function IdleFlockRow() {
 	});
 }
 //#endregion
+//#region src/lib/wake.ts
+async function wakeSession(title) {
+	const before = (queryClient.getQueryData(["instances"]) || []).find((r) => r.title === title)?.sleeping ?? null;
+	try {
+		await withMemoryConfirm(displayName(title), (anyway) => {
+			if (before) patchInstance(title, { sleeping: null });
+			return instApi(title, "/wake", anyway ? { json: { start_anyway: true } } : { method: "POST" });
+		}, (a) => toast(sleptLine(a)));
+	} catch (e) {
+		if (before) patchInstance(title, { sleeping: before });
+		if (isMemoryCancel(e)) return false;
+		toast("Couldn't wake " + displayName(title) + " — " + errMsg(e));
+		return false;
+	}
+	forceActivity(title, "idle");
+	toast("Waking " + displayName(title) + "…");
+	refreshInstances();
+	return true;
+}
+function sleepWhy(title) {
+	if (peekTerm(title, "agent") && !parkedTitles().includes(title)) return SLEEP_ON_SCREEN;
+	return "";
+}
+var SLEEP_ON_SCREEN = "It is on screen here. Sleep is for a session you are not looking at";
+function sleepRefusedText(name, veto) {
+	return "Couldn't put " + name + " to sleep: " + ({
+		"open in a terminal": "it is open in a terminal",
+		"not idle": "it is still working",
+		"turn not ended": "it is still working",
+		"dialog on screen": "it is asking something",
+		"prompts queued": "prompts are queued for it",
+		"agent not running": "its agent is not running"
+	}[veto] || veto || "the server refused");
+}
+async function sleepSession(title) {
+	if (!title) return false;
+	const before = (queryClient.getQueryData(["instances"]) || []).find((r) => r.title === title)?.sleeping ?? null;
+	const hadTerm = !!peekTerm(title, "agent");
+	if (hadTerm && parkedTitles().includes(title)) releaseTerms(title, true);
+	patchInstance(title, { sleeping: {
+		since: Math.floor(Date.now() / 1e3),
+		reason: "manual",
+		freed_mb: 0
+	} });
+	const post = () => instApi(title, "/sleep", { method: "POST" });
+	try {
+		let r;
+		try {
+			r = await post();
+		} catch (e) {
+			if (!(hadTerm && vetoOf(e) === "open in a terminal")) throw e;
+			await new Promise((res) => setTimeout(res, SLEEP_RETRY_MS));
+			r = await post();
+		}
+		if (r?.sleeping) patchInstance(title, { sleeping: r.sleeping });
+		refreshInstances();
+		return true;
+	} catch (e) {
+		patchInstance(title, { sleeping: before });
+		toast(sleepRefusedText(displayName(title), vetoOf(e) || errMsg(e)), { duration: 5e3 });
+		refreshInstances();
+		return false;
+	}
+}
+var SLEEP_RETRY_MS = 300;
+function vetoOf(e) {
+	const body = e instanceof ApiError ? e.body : null;
+	return body && typeof body.veto === "string" ? body.veto : "";
+}
+//#endregion
 //#region src/lib/workersRequest.ts
 var DEFAULT_WORKERS_MODEL = "claude-opus-5-5";
 var DEFAULT_WORKERS_TEMPLATE = "Use MindFlock workers for this: spawn as many MindFlock agents as the work needs (model {model}), each fenced to disjoint files with a self-contained brief; wait for them, review and merge their branches, then report. Do the small connecting pieces yourself.";
@@ -38388,6 +38545,7 @@ var general = (c) => !!c.inst?.general;
 var git = (c) => c.caps.git !== false && !general(c);
 var gitHere = (c) => git(c) && !c.shared;
 var settled = (c) => !!c.inst && !c.inst.pending;
+var sleepable = (c) => settled(c) && c.inst.status === "running" && !c.inst.sleeping && !c.shared && !isRemote(c.inst);
 var prNote = (c) => c.prSupport ? "" : "opens GitHub";
 var branchWhy = (c) => {
 	if (!c.inst || c.shared || isRemote(c.inst) || c.inst.general) return "";
@@ -38593,6 +38751,19 @@ var SESSION_ACTIONS = {
 		note: "starts the agent again in the same worktree",
 		enabled: (c) => settled(c) && c.inst.status === "paused" && !c.inst.remote_peer,
 		run: (t) => void resumeSession(t)
+	},
+	sleep: {
+		label: "Sleep",
+		note: "stops the agent to free its memory; it wakes when you open it",
+		enabled: (c) => sleepable(c) && !sleepWhy(c.title),
+		why: (c) => sleepable(c) ? sleepWhy(c.title) : "",
+		run: (t) => void sleepSession(t)
+	},
+	wake: {
+		label: "Wake",
+		note: "starts the agent again, with its conversation",
+		enabled: (c) => settled(c) && !!c.inst.sleeping && !isRemote(c.inst) && c.inst.status !== "paused",
+		run: (t) => void wakeSession(t)
 	},
 	couldntDo: {
 		label: "Couldn’t do this…",
@@ -40274,6 +40445,7 @@ function stopAskOf(step, rec) {
 	if (d.failed_reason) return "";
 	const ask = String(d.ask ?? "");
 	if (ask === "unresolved" && step.kind === "review") return "unresolved";
+	if (ask === "unread") return "unread";
 	if (ask === "owed" && step.kind === "you") return "owed";
 	return "";
 }
@@ -40284,6 +40456,15 @@ function flightAsk(flight) {
 }
 function findingsOf(detail) {
 	return String(detail?.findings ?? "").trim();
+}
+function saidOf(detail) {
+	return String(detail?.said ?? "").trim();
+}
+function askTextOf(ask, detail) {
+	return ask === "unresolved" ? findingsOf(detail) : ask === "unread" ? saidOf(detail) : "";
+}
+function askRetries(ask) {
+	return ask === "unresolved" || ask === "unread";
 }
 function owedGroups(raw) {
 	if (!Array.isArray(raw)) return [];
@@ -40334,6 +40515,11 @@ var UNRESOLVED_RETRY = "Give it another round";
 var UNRESOLVED_RETRY_TITLE = "The agent gets another set of fix rounds — the reviewer checks these findings first";
 var UNRESOLVED_DONE = "Carry on";
 var UNRESOLVED_DONE_TITLE = "The route goes on — the open findings stay on record";
+var UNREAD_RETRY = "Run it again";
+var UNREAD_RETRY_TITLE = "The stop runs again from the start";
+var UNREAD_DONE = "Count it as passed";
+var UNREAD_DONE_TITLE = "The route goes on — the stop is recorded as counted as passed by you";
+var UNREAD_SAID = "What it said";
 var OWED_DONE = "Done — they all work";
 var OWED_DONE_TITLE = "Confirms every check listed here as working — the route moves on";
 var OWED_FAILED = "This one didn't work";
@@ -40352,6 +40538,17 @@ function askOffers(ask) {
 		title: UNRESOLVED_DONE_TITLE,
 		primary: false
 	}];
+	if (ask === "unread") return [{
+		key: "retry",
+		label: UNREAD_RETRY,
+		title: UNREAD_RETRY_TITLE,
+		primary: true
+	}, {
+		key: "done",
+		label: UNREAD_DONE,
+		title: UNREAD_DONE_TITLE,
+		primary: false
+	}];
 	if (ask === "owed") return [{
 		key: "done",
 		label: OWED_DONE,
@@ -40365,10 +40562,17 @@ function askSentence(rec, fallback = "") {
 	return n ? n.charAt(0).toUpperCase() + n.slice(1) : fallback;
 }
 function askRoom(ask, detail) {
-	if (ask === "unresolved") return Math.min(160, findingsOf(detail).split("\n").length * 16 + 12) + 6;
+	if (askRetries(ask)) {
+		const text = askTextOf(ask, detail);
+		if (!text) return 0;
+		const lines = text.split("\n");
+		const rows = ask === "unread" ? lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.length / SAID_COLS)), 0) : lines.length;
+		return Math.min(160, rows * 16 + 12) + 6;
+	}
 	if (ask === "owed") return owedGroups(detail?.owed).reduce((h, g) => h + 46 + Math.max(1, g.items.length) * 22, 0);
 	return 0;
 }
+var SAID_COLS = 38;
 var ASK_TILE_W = 300;
 //#endregion
 //#region src/lib/lineTime.ts
@@ -50379,6 +50583,7 @@ var WORD_SETS = [
 	"casual"
 ];
 var WORDS_KEY = "mf-card-words";
+var PERMISSION_NO_DOES = "Answers No and tells it why";
 var CARD_WORDS = {
 	review: {
 		plain: ["Looks good", "Send back…"],
@@ -50642,7 +50847,7 @@ function cardFace(card, set = "friendly") {
 				key: "Y",
 				run: { do: "approve" }
 			};
-			face.no = noteNo(card, w("permission")[1], "Answers No and tells it why", "Why not? " + name(card) + " reads this and carries on without it.");
+			face.no = noteNo(card, w("permission")[1], PERMISSION_NO_DOES, "Why not? " + name(card) + " reads this and carries on without it.");
 			for (const o of options) {
 				if (o.key === yesKey || o.key === noKey) continue;
 				face.extras.push({
@@ -51090,7 +51295,7 @@ function pairWords(d, set = cardWordSet()) {
 		yes,
 		yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
 		no,
-		noDoes: "Answers No. You can then tell it why"
+		noDoes: PERMISSION_NO_DOES
 	};
 }
 function questionText(d, variant) {
@@ -52673,11 +52878,11 @@ function pickAgainStop(flight, el) {
 //#endregion
 //#region src/components/flights/PerchAsks.tsx
 var stop$1 = (e) => e.stopPropagation();
-function ReviewFindings({ findings }) {
+function ReviewFindings({ findings, label }) {
 	if (!findings) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-		className: "fl-findings",
-		"aria-label": "Findings still open",
+		className: "fl-findings" + (label ? " fl-said" : ""),
+		"aria-label": label || "Findings still open",
 		tabIndex: 0,
 		children: findings
 	});
@@ -53406,13 +53611,13 @@ function useRoute(w, row) {
 async function skipPausedStop(fl, full) {
 	return await stepSkip(fl.id, fl.step.id) && !!full && skipCarriesOn(full) && controlFlight(fl.id, "resume");
 }
-function StopRouteButton({ id, busy, run }) {
+function StopRouteButton({ id, busy, run, title = "Its session is closed — end this route" }) {
 	const [asking, setAsking] = (0, import_react.useState)(false);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: "test-btn",
 		disabled: busy,
-		title: "Its session is closed — end this route",
+		title,
 		onClick: () => setAsking(true),
 		children: "Stop the route"
 	}), asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
@@ -53446,7 +53651,7 @@ function FlightYouRow({ w, row, shown }) {
 	const offers = askOffers(ask);
 	const rec = full && fl ? full.step_states?.[fl.step.id] : void 0;
 	const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
-	const findings = ask === "unresolved" ? findingsOf(rec?.detail) : "";
+	const findings = askTextOf(ask, rec?.detail);
 	const run = async (fn) => {
 		setBusy(true);
 		try {
@@ -53519,6 +53724,12 @@ function FlightYouRow({ w, row, shown }) {
 							busy,
 							run
 						}),
+						fl && !gone && ask === "unread" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopRouteButton, {
+							id: fl.id,
+							busy,
+							run,
+							title: "End this route here — its session stays"
+						}),
 						row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "test-btn",
@@ -53530,7 +53741,10 @@ function FlightYouRow({ w, row, shown }) {
 			}),
 			(findings || owed.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ik-item-drawer",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, { findings }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedChecks, {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, {
+					findings,
+					label: ask === "unread" ? UNREAD_SAID : void 0
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedChecks, {
 					groups: owed,
 					session: w.title || full?.session
 				})]
@@ -61537,20 +61751,12 @@ function PastSessionDialog() {
 	const hit = view.hit;
 	const title = hit?.title || handoff?.source.title || view.title || "Past session";
 	const src = handoff?.source;
-	const reopen = async (closedId) => {
-		setBusy(true);
-		try {
-			const inst = await api(`/api/recently-closed/${encodeURIComponent(closedId)}/reopen`, { method: "POST" });
-			closePastSession();
-			await refreshInstances();
-			refreshRecentlyClosed();
-			if (inst?.title) selectSession(inst.title);
-			toast("Reopened " + (inst?.title || title));
-		} catch (err) {
-			errorPop("Reopen failed", err.message);
-		} finally {
-			setBusy(false);
-		}
+	const reopen = (closedId) => {
+		closePastSession();
+		reopenFromList({
+			id: closedId,
+			title: hit?.title || handoff?.source.title || view.title || ""
+		});
 	};
 	const start = async (anyway = false) => {
 		if (!src) return;
@@ -61815,7 +62021,9 @@ var PALETTE_ACTIONS = [
 	"showWindow",
 	"dock",
 	"resume",
+	"wake",
 	"pause",
+	"sleep",
 	"couldntDo",
 	"close",
 	"delete",
@@ -76819,6 +77027,10 @@ function fitTopBar({ room, fixed, brand, items, more }) {
 		shown
 	};
 }
+function barTight(w, fit) {
+	if (fit.brand) return false;
+	return w.items.slice(0, fit.shown).reduce((a, b) => a + b, w.fixed) + (fit.shown < w.items.length ? w.more : 0) > w.room + .5;
+}
 function TopBar() {
 	const ui = useUi(useShallow((s) => ({
 		narrow: s.narrow,
@@ -76928,6 +77140,7 @@ function TopBar() {
 		brand: true,
 		shown: Infinity
 	});
+	const [tight, setTight] = (0, import_react.useState)(false);
 	const folded = foldable.slice(fit.shown);
 	const leftovers = leftoverCount(useLeftovers().data);
 	const tidyItem = leftovers > 0 ? {
@@ -76940,7 +77153,28 @@ function TopBar() {
 		open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET)
 	} : null;
 	const hasFolded = folded.length > 0;
-	const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
+	const tightItems = tight ? [{
+		key: "find",
+		label: "Find a session",
+		title: "Find a session by name, branch, task or device",
+		count: 0,
+		failing: false,
+		need: false,
+		open: () => openSessionFinder()
+	}, {
+		key: "theme",
+		label: light ? "Dark mode" : "Light mode",
+		title: light ? "Switch to dark mode" : "Switch to light mode",
+		count: 0,
+		failing: false,
+		need: false,
+		open: () => toggleTheme()
+	}] : [];
+	const menuItems = [
+		...folded,
+		...hasFolded && tidyItem ? [tidyItem] : [],
+		...tightItems
+	];
 	const isFolded = (key) => folded.some((f) => f.key === key);
 	const barRef = (0, import_react.useRef)(null);
 	const startRef = (0, import_react.useRef)(null);
@@ -76958,12 +77192,18 @@ function TopBar() {
 		const gap = (el) => parseFloat(getComputedStyle(el).columnGap) || 0;
 		const seen = widths.current;
 		const menuGap = gap(menu);
+		const tightNow = bar.classList.contains("tb-tight");
+		const full = (key, now) => {
+			if (!tightNow && now > 0) seen[key] = now;
+			return tightNow ? seen[key] || now : now;
+		};
 		let fixed = 0;
 		for (const el of Array.from(menu.children)) {
 			const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
-			const width = w(el);
+			let width = w(el);
+			if (el.id === "palette-btn") width = full("palette", width);
 			if (!key) fixed += width + menuGap;
-			else if (width > 0) seen[key] = width;
+			else if (width > 0 && !(tightNow && key === "more")) seen[key] = width;
 		}
 		const brandW = w(brandRef.current);
 		if (brandW > 0) seen.brand = brandW;
@@ -76973,17 +77213,25 @@ function TopBar() {
 		const winctlW = w(document.getElementById("mf-winctl"));
 		const winctlVar = winctlW > 0 ? Math.ceil(winctlW) + "px" : "";
 		if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
-		const next = fitTopBar({
-			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW,
-			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
+		const room = bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW;
+		const gaugesW = full("gauges", w(gaugesRef.current));
+		const bw = {
+			room,
+			fixed: full("left", w(start.firstElementChild)) + gap(start) + fixed - menuGap + barGap + gaugesW + (end ? barGap + full("end", w(end)) : 0),
 			brand: (seen.brand || 0) + barGap,
 			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
-			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
-		});
+			more: (seen.more || seen.palette || 0) + menuGap
+		};
+		const next = fitTopBar(bw);
 		setFit((prev) => {
 			if (prev.brand === next.brand && prev.shown === next.shown) return prev;
 			return next;
 		});
+		const nextTight = barTight({
+			...bw,
+			fixed: bw.fixed - gaugesW
+		}, next);
+		setTight((prev) => prev === nextTight ? prev : nextTight);
 	};
 	(0, import_react.useLayoutEffect)(() => measure.current());
 	(0, import_react.useEffect)(() => {
@@ -77031,6 +77279,7 @@ function TopBar() {
 	}, [moreOpen]);
 	const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
 	const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
+	const foldedNeed = !foldedFailing && menuItems.some((f) => f.count > 0 && f.need);
 	const aboutLine = "MindFlock" + (version ? " v" + version : "") + " — What's new";
 	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
@@ -77074,6 +77323,7 @@ function TopBar() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "topbar",
 		ref: barRef,
+		className: tight ? "tb-tight" : void 0,
 		"data-mac": mac ? "" : void 0,
 		"data-mac-lights": mac && !fullScreen ? "" : void 0,
 		children: [
@@ -77261,7 +77511,7 @@ function TopBar() {
 										})
 									]
 								}), foldedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-count" + (foldedFailing ? " is-failing" : ""),
+									className: "tb-count" + (foldedFailing ? " is-failing" : foldedNeed ? " " + NEED_YOU_COUNT_CLASS : ""),
 									children: foldedCount
 								})]
 							}), moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -80285,21 +80535,6 @@ function Banner({ block, title }) {
 	});
 }
 //#endregion
-//#region src/lib/wake.ts
-async function wakeSession(title) {
-	try {
-		await withMemoryConfirm(displayName(title), (anyway) => instApi(title, "/wake", anyway ? { json: { start_anyway: true } } : { method: "POST" }), (a) => toast(sleptLine(a)));
-	} catch (e) {
-		if (isMemoryCancel(e)) return false;
-		toast("Couldn't wake " + displayName(title) + " — " + errMsg(e));
-		return false;
-	}
-	forceActivity(title, "idle");
-	toast("Waking " + displayName(title) + "…");
-	refreshInstances();
-	return true;
-}
-//#endregion
 //#region src/lib/stopBackgroundJob.ts
 async function stopBackgroundJob(title, pid) {
 	try {
@@ -80783,6 +81018,9 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
 		fromTable("resume", { note: actionNote("resume", ctx) }),
+		fromTable("wake", { note: actionNote("wake", ctx) }),
+		fromTable("pause", { note: actionNote("pause", ctx) }),
+		fromTable("sleep", { note: actionNote("sleep", ctx) }),
 		fromTable("workers", {
 			note: inst.flock ? "on every prompt" : void 0,
 			title: "Sessions this one starts: let the agent split this now, ask for workers once, or on every prompt"
@@ -84996,7 +85234,7 @@ function BulkBar() {
 			action: {
 				label: "Undo",
 				onClick: () => void request.then(() => reopenClosed$1(closed)),
-				ariaLabel: `Undo closing ${closed.length} session(s)`
+				ariaLabel: "Undo closing " + sessionsWord(closed.length)
 			},
 			title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
 			duration: 7e3
@@ -85022,7 +85260,7 @@ function BulkBar() {
 			else toast(text, { duration: keptText ? 5e3 : void 0 });
 		}
 		const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
-		if (failed.length) errorPop(`${kind === "close" ? "Close" : "Delete"} failed for ${failed.length} session(s)`, bulkFailText(failed.map((f) => ({
+		if (failed.length) errorPop((kind === "close" ? "Close" : "Delete") + " failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({
 			name: displayName(f.title),
 			why: f.why
 		}))));
@@ -85036,14 +85274,14 @@ function BulkBar() {
 			if (s.focused === t) s.setFocused(null);
 		}
 		s.clearBulk();
-		toast(`Hid ${hid.length} session(s)`, {
+		toast("Hid " + sessionsWord(hid.length), {
 			action: {
 				label: "Undo",
 				onClick: () => {
 					const st = useUi.getState();
 					for (const t of hid) st.setHidden(t, false);
 				},
-				ariaLabel: `Undo hiding ${hid.length} session(s)`
+				ariaLabel: "Undo hiding " + sessionsWord(hid.length)
 			},
 			duration: 5e3
 		});
@@ -85083,7 +85321,7 @@ function BulkBar() {
 				"aria-label": ask === "close" ? "Close selected?" : "Delete selected?",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "bulk-q",
-					children: ask === "close" ? `Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.` : ask === "cleanmissing" ? `Delete ${missingN} session(s) whose folder is gone? This removes the dead sessions.` : `Delete ${n} session(s)? ` + deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))
+					children: ask === "close" ? `Close ${sessionsWord(n)}? ${n === 1 ? "Its worktree stays" : "Their worktrees stay"}. Reopen from Recently closed.` : ask === "cleanmissing" ? `Delete ${sessionsWord(missingN)} whose folder is gone? ${missingN === 1 ? "It is" : "They are"} removed from the list.` : `Delete ${sessionsWord(n)}? ` + deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "bulk-acts",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -90129,6 +90367,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	const [shown, setShown] = (0, import_react.useState)(null);
 	const reqSeq = (0, import_react.useRef)(0);
 	const [collapsed, setCollapsed] = (0, import_react.useState)(/* @__PURE__ */ new Set());
+	const [pinned, setPinned] = (0, import_react.useState)(null);
 	const [reloading, setReloading] = (0, import_react.useState)(false);
 	const [rootEl, setRootEl] = (0, import_react.useState)(null);
 	(0, import_react.useEffect)(() => {
@@ -90217,6 +90456,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		segments
 	]);
 	const showFile = (0, import_react.useCallback)((f) => {
+		setPinned(f);
 		setFile((cur) => cur && cur !== f ? null : cur);
 		setCollapsed((prev) => {
 			if (!prev.has(f)) return prev;
@@ -90387,6 +90627,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		] }))
 	});
 	const anyOpen = segments.some((s) => !collapsed.has(s.file));
+	const long = diffIsLong(segments);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-diff-inner",
 		ref: setRootEl,
@@ -90463,7 +90704,15 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileSlot, { file: seg.file }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					long ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LazyBody, {
+						lines: seg.lines.length,
+						keep: pinned === seg.file,
+						children: () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OneDiff, {
+							content: seg.lines.join("\n"),
+							mode,
+							file: seg.file
+						})
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "diff-file-body",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OneDiff, {
 							content: seg.lines.join("\n"),
@@ -90474,6 +90723,51 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 				]
 			}, seg.file))
 		] }))
+	});
+}
+var DIFF_LAZY_LINES = 2500;
+var DIFF_LINE_PX = 18;
+var DIFF_LAZY_MARGIN = "1200px 0px";
+function diffIsLong(segments) {
+	let n = 0;
+	for (const s of segments) {
+		n += s.lines.length;
+		if (n > DIFF_LAZY_LINES) return true;
+	}
+	return false;
+}
+function lazyBodyHeight(measured, lines) {
+	return measured > 0 ? measured : Math.max(1, lines) * DIFF_LINE_PX;
+}
+function LazyBody({ lines, keep, children }) {
+	const ref = (0, import_react.useRef)(null);
+	const measured = (0, import_react.useRef)(0);
+	const [near, setNear] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		const el = ref.current;
+		if (!el) return;
+		if (typeof IntersectionObserver === "undefined") {
+			setNear(true);
+			return;
+		}
+		const io = new IntersectionObserver((entries) => {
+			const hit = entries[entries.length - 1].isIntersecting;
+			if (!hit && el.dataset.drawn === "1" && el.offsetHeight > 0) measured.current = el.offsetHeight;
+			setNear(hit);
+		}, {
+			root: el.closest(".pane-diff"),
+			rootMargin: DIFF_LAZY_MARGIN
+		});
+		io.observe(el);
+		return () => io.disconnect();
+	}, []);
+	const drawn = near || keep;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "diff-file-body",
+		ref,
+		"data-drawn": drawn ? "1" : "0",
+		style: drawn ? void 0 : { height: lazyBodyHeight(measured.current, lines) },
+		children: drawn ? children() : null
 	});
 }
 function diffFailure(payload, error) {
@@ -91772,6 +92066,13 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 	});
 }
 //#endregion
+//#region src/lib/capMap.ts
+function setCapped(m, key, value, max) {
+	m.delete(key);
+	m.set(key, value);
+	while (m.size > max) m.delete(m.keys().next().value);
+}
+//#endregion
 //#region src/lib/sendOutcome.ts
 var CHECK_SESSION_LABEL = "Check the session";
 var VIA = {
@@ -92366,6 +92667,7 @@ function HubAttachButton(props) {
 //#endregion
 //#region src/components/grid/QueueTab.tsx
 var queueCache = /* @__PURE__ */ new Map();
+var QUEUE_CACHE_MAX = 48;
 function composerKey(e) {
 	if (e.key !== "Enter" || e.shiftKey) return null;
 	if ((e.ctrlKey || e.metaKey) && !e.altKey) return "send";
@@ -92398,7 +92700,7 @@ function QueueTab$1({ title, active }) {
 		if (draggingRef.current) return;
 		try {
 			const st = await qApi(title, "/queue");
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setState((prev) => JSON.stringify(prev) === JSON.stringify(st) ? prev : st);
 			setLoadFailed(false);
 		} catch {
@@ -92408,7 +92710,7 @@ function QueueTab$1({ title, active }) {
 	const mutate = (0, import_react.useCallback)(async (path, opts) => {
 		try {
 			const st = await qApi(title, path, opts);
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setState(st);
 			return true;
 		} catch (err) {
@@ -92500,7 +92802,7 @@ function QueueTab$1({ title, active }) {
 		if (!text) return;
 		try {
 			const st = await qApi(title, "/queue", { json: { text } });
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setDraft("");
 			setState(st);
 			if (st.hub_note) toast(st.hub_note);
@@ -92553,7 +92855,7 @@ function QueueTab$1({ title, active }) {
 		}
 		try {
 			const st = await qApi(title, "/queue", { json: { texts } });
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setState(st);
 			const added = st.added ?? texts.length;
 			toast("Queued " + added + (added === 1 ? " prompt" : " prompts") + (st.skipped ? " — " + st.skipped + " skipped (queue full)" : ""));
@@ -92579,7 +92881,7 @@ function QueueTab$1({ title, active }) {
 			...state,
 			items: reorderItems(items, from, to)
 		};
-		queueCache.set(title, optimistic);
+		setCapped(queueCache, title, optimistic, QUEUE_CACHE_MAX);
 		setState(optimistic);
 		mutate("/queue/reorder", { json: {
 			id,
@@ -92848,7 +93150,7 @@ function QueueTab$1({ title, active }) {
 										onClick: async () => {
 											try {
 												const st = await qApi(title, "/queue/send_now", { json: { id: it.id } });
-												queueCache.set(title, st);
+												setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 												setState(st);
 												const sentAt = Date.now() / 1e3 - 30;
 												const unc = st?.unconfirmed;
@@ -93684,6 +93986,7 @@ function RunLeadPanel({ title, me, run, rows }) {
 //#region src/components/grid/ThreadTab.tsx
 var THREAD_POLL_MS = 8e3;
 var threadCache = /* @__PURE__ */ new Map();
+var THREAD_CACHE_MAX = 24;
 var drafts = /* @__PURE__ */ new Map();
 var toKeys = /* @__PURE__ */ new Map();
 onSessionRenamed((from, to) => {
@@ -93730,7 +94033,7 @@ function ThreadTab({ title, active }) {
 				items: prev.items.slice(0, idx).concat(body.items),
 				more: prev.more
 			} : body;
-			threadCache.set(title, next);
+			setCapped(threadCache, title, next, THREAD_CACHE_MAX);
 			setData((cur) => JSON.stringify(cur) === JSON.stringify(next) ? cur : next);
 			setLoadErr("");
 		} catch (err) {
@@ -93748,7 +94051,7 @@ function ThreadTab({ title, active }) {
 				items: mergeOlder(body.items, cur.items),
 				more: body.more
 			};
-			threadCache.set(title, next);
+			setCapped(threadCache, title, next, THREAD_CACHE_MAX);
 			setData(next);
 		} catch (err) {
 			toast("Couldn't load older messages: " + errMsg(err));
@@ -109732,8 +110035,7 @@ async function prefetchCodeMap(title) {
 			r = rawFromSnapshot(snap, label);
 			RAW.set(snap, r);
 		}
-		const M = cachedModel(repoKey, r) || await layoutModel(repoKey, r);
-		MODEL_OF.set(title, M);
+		setCapped(MODEL_OF, title, cachedModel(repoKey, r) || await layoutModel(repoKey, r), ENTRY_MAX);
 	} catch {} finally {
 		PREFETCHING.delete(title);
 	}
@@ -109923,7 +110225,7 @@ function CodeMap({ title, active }) {
 		if (!raw || !active) return;
 		const hit = cachedModel(repoKey, raw);
 		if (hit) {
-			MODEL_OF.set(title, hit);
+			setCapped(MODEL_OF, title, hit, ENTRY_MAX);
 			setModel(hit);
 			setGrowing(null);
 			return;
@@ -109933,7 +110235,7 @@ function CodeMap({ title, active }) {
 		setGrowErr("");
 		layoutModel(repoKey, raw, (k) => !dead && setGrowing(k)).then((M) => {
 			if (dead) return;
-			MODEL_OF.set(title, M);
+			setCapped(MODEL_OF, title, M, ENTRY_MAX);
 			setModel(M);
 			setGrowing(null);
 		}).catch((x) => {
@@ -114594,8 +114896,9 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 	const rec = flight.step_states?.[step.id];
 	const offers = askOffers(ask) || [];
 	const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
-	if (ask === "unresolved") {
-		const findings = findingsOf(rec?.detail);
+	if (askRetries(ask)) {
+		const unread = ask === "unread";
+		const findings = askTextOf(ask, rec?.detail);
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "fl-you fl-you-unresolved" + (compact ? " fl-you-compact" : "") + (inTile ? " fl-you-tile" : ""),
 			onClick: stop,
@@ -114603,20 +114906,31 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 			children: [
 				!compact && !inTile && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "fl-you-text",
-					children: askSentence(rec, "Findings are still open after the last round")
+					children: askSentence(rec, unread ? step.title + " finished but its result could not be read" : "Findings are still open after the last round")
 				}),
-				!compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, { findings }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				!compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, {
+					findings,
+					label: unread ? UNREAD_SAID : void 0
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "fl-you-acts",
-					children: offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : "carry"),
 						disabled: busy,
 						title: o.title + (compact && findings ? "\n\n" + findings : ""),
 						onClick: () => void run(() => o.key === "retry" ? stepRetry(flight.id, step.id) : stepDone(flight.id, step.id)),
 						children: o.label
-					}, o.key))
-				})
+					}, o.key)), unread && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-secondary btn-sm fl-btn",
+						disabled: busy,
+						title: "End this route here — its session stays",
+						onClick: cancel.ask,
+						children: "Stop the route"
+					})]
+				}),
+				cancel.node
 			]
 		});
 	}
@@ -125746,6 +126060,16 @@ function StepDialog(p) {
 						children: state
 					}), p.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.note })]
 				}),
+				!!p.repeats?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "stop-dialog-repeats",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "Why it ran again"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "stop-dialog-asks",
+						children: p.repeats.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
+					})]
+				}),
 				parked && !!p.asks?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "stop-dialog-asks",
 					children: p.asks.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
@@ -126123,8 +126447,8 @@ function hereStop(flight, n) {
 	const ask = n.state === "perched" && n.step.kind === "verify" ? String(d.ask || "") : "";
 	const stuck = ask === "blocked" || ask === "memory";
 	out.ask = n.state === "perched" ? stopAskOf(n.step, rec) : "";
-	out.retry = failed || stuck || out.ask === "unresolved";
-	if (out.ask === "unresolved") out.findings = findingsOf(d);
+	out.retry = failed || stuck || askRetries(out.ask);
+	out.findings = askTextOf(out.ask, d);
 	if (out.ask === "owed") out.owed = owedGroups(d.owed);
 	for (const o of askOffers(out.ask) || []) out.words[o.key] = [o.label, o.title];
 	if (n.state === "perched" && !stuck) out.done = n.step.kind === "verify" ? failedReason ? "" : "confirm" : "done";
@@ -126678,6 +127002,7 @@ function useSessionLine(title, src, opts) {
 				here ? "" : open.reason || rec?.note || ""
 			].filter(Boolean).join(" "),
 			asks: h.asks,
+			repeats: repeatLines(rec),
 			askBody: h.findings || h.owed.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, { findings: h.findings }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedChecks, {
 				groups: h.owed,
 				session: flight?.session || title
@@ -166118,8 +166443,9 @@ function reasonText(e) {
 	}
 	return reason.charAt(0).toUpperCase() + reason.slice(1) + ".";
 }
-function reopenedText(title) {
-	return "Reopened " + (title ? displayName(title) : "session");
+function bulkDoneText(verb, done, total) {
+	if (done === total) return verb + " " + total + (total === 1 ? " item" : " items");
+	return verb + " " + done + " of " + total + " items";
 }
 function deletable(e) {
 	return e.exists && !e.in_place && !!e.path && !e.active_session;
@@ -166216,7 +166542,7 @@ function RecentDialog() {
 		setBusy(false);
 		const failed = results.filter(Boolean);
 		if (failed.length) setError(`${failed.length} ${verb} failed: ${failed[0]}`);
-		toast(`${verb} ${results.length - failed.length}/${results.length} item(s)`);
+		toast(bulkDoneText(verb, results.length - failed.length, results.length));
 		sel.clear();
 		await load(failed.length > 0);
 		refreshInstances();
@@ -166566,18 +166892,12 @@ function RecentDialog() {
 										e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											className: "btn btn-primary btn-sm recent-reopen",
 											disabled: gone || busy,
-											onClick: async () => {
-												try {
-													const inst = await api(`/api/recently-closed/${encodeURIComponent(e.id)}/reopen`, { method: "POST" });
-													closeDialog();
-													await refreshInstances();
-													refreshRecentlyClosed();
-													if (inst?.title) selectSession(inst.title);
-													toast(reopenedText(inst?.title || e.title || ""));
-												} catch (err) {
-													errorPop("Reopen failed", err.message);
-													load();
-												}
+											onClick: () => {
+												closeDialog();
+												reopenFromList({
+													id: e.id,
+													title: e.title || ""
+												});
 											},
 											children: "Reopen"
 										}),
@@ -166662,19 +166982,14 @@ function FavoritesDialog() {
 		closeDialog();
 		selectSession(title);
 	};
-	const reopen = async (r) => {
-		try {
-			const inst = await api(`/api/recently-closed/${encodeURIComponent(r.entry_id || "")}/reopen`, { method: "POST" });
-			closeDialog();
-			await refreshInstances();
-			refreshRecentlyClosed();
-			refreshFavorites();
-			if (inst?.title) selectSession(inst.title);
-			toast("Reopened " + displayName(inst?.title || r.title));
-		} catch (err) {
-			errorPop("Reopen failed", err.message);
-			refreshFavorites();
-		}
+	const reopen = (r) => {
+		closeDialog();
+		reopenFromList({
+			id: r.entry_id || "",
+			title: r.title
+		}, () => void refreshFavorites()).then((inst) => {
+			if (inst) refreshFavorites();
+		});
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "favorites-dialog",
@@ -173909,7 +174224,7 @@ function freeStopRemedies(flight, n) {
 	return {
 		note,
 		done,
-		retry: halted || ask === "unresolved",
+		retry: halted || askRetries(ask),
 		fix: canFixStep(flight),
 		skip: halted || halt || flight.state === "waiting_you",
 		...ask ? { ask } : {}
@@ -181638,6 +181953,20 @@ function AddDoor({ onAdd, id = "todo-add-door" }) {
 }
 //#endregion
 //#region src/components/decisions/DecisionsView.tsx
+var DONE_BAND = "Done";
+function queueDone(decided, deck) {
+	const live = new Set(deck.map((c) => c.key));
+	return decided.filter((x) => !live.has(x.key)).reverse();
+}
+var FRONT_BAND = "Open now";
+function queueHead(bands, i) {
+	if (i > 0) return bands[i - 1] !== bands[i] ? "band" : null;
+	if (!bands.length) return null;
+	let left = false;
+	for (let k = 1; k < bands.length; k++) if (bands[k] !== bands[0]) left = true;
+	else if (left) return "front";
+	return "band";
+}
 var DONE_HIDE_MS = 8e3;
 var DIALOG_REREAD_MS = 5e3;
 var EXIT_MS = 140;
@@ -182252,6 +182581,8 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		family: FAMILY_OF[c.kind],
 		done: false
 	}))], [decided, deck]);
+	const doneRows = (0, import_react.useMemo)(() => queueDone(decided, deck), [decided, deck]);
+	const queueBands = (0, import_react.useMemo)(() => natural.map((c) => bandOf(c)), [natural]);
 	return frame(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "dc-count" + (narrow || !left ? "" : " sr-only"),
 		"aria-live": "polite",
@@ -182265,63 +182596,82 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 			className: "dc-queue",
 			id: "dc-queue",
 			"aria-label": "Everything waiting on you",
-			children: [decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-				className: "dc-q dc-q-done",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dc-q-mark",
-						"aria-hidden": "true",
-						children: "✓"
+			children: [
+				natural.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+					queueHead(queueBands, i) === "front" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "dc-q-band dc-q-band-front",
+						"data-band": "front",
+						children: FRONT_BAND
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dc-q-name",
-						children: x.title ? windowName(x.title) : "Done"
+					queueHead(queueBands, i) === "band" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "dc-q-band",
+						"data-band": bandOf(c),
+						children: [BAND_WORDS[bandOf(c)], /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-q-band-n",
+							children: [" · ", natural.filter((x) => bandOf(x) === bandOf(c)).length]
+						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dc-q-words",
-						children: x.words || ""
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "dc-q" + (c.key === top.key ? " dc-q-now" : ""),
+						"data-tone": cardFace(c).tone,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "dc-q-btn",
+							"aria-current": c.key === top.key ? "true" : void 0,
+							title: cardName(c, windowName) + ": " + c.want,
+							onClick: () => hold(c),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-mark",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+										family: FAMILY_OF[c.kind],
+										size: 14
+									})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-name",
+									children: cardName(c, windowName)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-words",
+									children: c.want
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-age",
+									children: queueAge(c.since, now)
+								})
+							]
+						})
 					})
-				]
-			}, x.key)), natural.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [(i === 0 || bandOf(natural[i - 1]) !== bandOf(c)) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-				className: "dc-q-band",
-				"data-band": bandOf(c),
-				children: [BAND_WORDS[bandOf(c)], /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "dc-q-band-n",
-					children: [" · ", natural.filter((x) => bandOf(x) === bandOf(c)).length]
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-				className: "dc-q" + (c.key === top.key ? " dc-q-now" : ""),
-				"data-tone": cardFace(c).tone,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "dc-q-btn",
-					"aria-current": c.key === top.key ? "true" : void 0,
-					title: cardName(c, windowName) + ": " + c.want,
-					onClick: () => hold(c),
+				] }, c.key)),
+				doneRows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "dc-q-band dc-q-band-done",
+					"data-band": "done",
+					children: [DONE_BAND, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-q-band-n",
+						children: [" · ", doneRows.length]
+					})]
+				}),
+				doneRows.map((x) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "dc-q dc-q-done",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-q-mark",
 							"aria-hidden": "true",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
-								family: FAMILY_OF[c.kind],
-								size: 14
-							})
+							children: "✓"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-q-name",
-							children: cardName(c, windowName)
+							children: x.title ? windowName(x.title) : "Done"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-q-words",
-							children: c.want
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dc-q-age",
-							children: queueAge(c.since, now)
+							children: x.words || ""
 						})
 					]
-				})
-			})] }, c.key))]
+				}, x.key))
+			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "dc-stage",
 			children: [
@@ -183331,6 +183681,7 @@ function CheckMark({ result }) {
 	});
 }
 var FILES_CACHE = /* @__PURE__ */ new Map();
+var FILES_CACHE_MAX = 64;
 function useTopFiles(card) {
 	const d = card.prep.diff;
 	const key = card.hasDiff && d && card.presence !== "gone" ? card.title + "@" + d.files + ":" + d.add + ":" + d.del : "";
@@ -183341,7 +183692,7 @@ function useTopFiles(card) {
 		let live = true;
 		api("/api/instances/" + encodeURIComponent(card.title) + "/diff").then((r) => {
 			const f = diffFiles(String(r?.content || ""));
-			FILES_CACHE.set(key, f);
+			setCapped(FILES_CACHE, key, f, FILES_CACHE_MAX);
 			if (live) setFiles(f);
 		}, () => void 0);
 		return () => {
