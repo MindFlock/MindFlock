@@ -115042,7 +115042,7 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 					className: "fl-you-acts",
 					children: [offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : o.key === "fix" ? "fix" : "carry"),
+						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : o.key === "fix" ? "send" : "carry"),
 						disabled: busy,
 						title: o.title + (compact && findings ? "\n\n" + findings : ""),
 						onClick: () => void run(() => o.key === "retry" ? stepRetry(flight.id, step.id) : o.key === "fix" ? stepFix(flight.id, step.id) : stepDone(flight.id, step.id)),

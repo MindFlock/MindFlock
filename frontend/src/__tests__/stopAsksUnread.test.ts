@@ -110,6 +110,10 @@ describe("a stop whose result could not be read", () => {
     expect(html).toContain(SAID);
     expect(html).toContain('aria-label="What it said"');
     expect(buttons(html)).toEqual(["Run it again", "Count it as passed", "Send it to the agent", "Stop the route"]);
+    // Not the halted stop's "fl-fix", which an Overview tile puts on a row
+    // of its own after everything else: Stop the route stays last.
+    expect(html).toContain("fl-btn fl-send");
+    expect(html).not.toContain("fl-fix");
     // Only Run it again is the primary: the ask stays calm.
     expect(html.match(/btn-primary/g)).toHaveLength(1);
   });
