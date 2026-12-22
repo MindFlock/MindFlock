@@ -1089,7 +1089,7 @@ def _provisioned_branch_probe(
 def _tmux_name(title: str) -> str:
     """Mirror of ``tmux.to_mindflock_tmux_name`` (kept local: the MCP server
     must not import the engine)."""
-    return "mindflock_" + re.sub(r"\s+", "", title).replace(".", "_")
+    return "mindflock_" + re.sub(r"\s+", "", title).replace(".", "_").replace(":", "_")
 
 
 def _slug(text: str, keep_dots: bool = False) -> str:

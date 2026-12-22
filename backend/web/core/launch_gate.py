@@ -914,7 +914,7 @@ def _tmux_name(title: str) -> str:
 
         return _tmux.to_mindflock_tmux_name(title)
     except Exception:  # noqa: BLE001 — the pipeline may lack the engine path
-        return _TMUX_PREFIX + "".join(title.split()).replace(".", "_")
+        return _TMUX_PREFIX + "".join(title.split()).replace(".", "_").replace(":", "_")
 
 
 def note_start(title: str, *, auto: bool = False, now: Optional[float] = None) -> None:
