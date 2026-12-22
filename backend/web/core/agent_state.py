@@ -35,6 +35,7 @@ from backend.session import tmux
 from backend.session.storage import Loading
 from backend.web.core import agent_sessions as _agent_sessions
 from backend.web.core import events as _events
+from backend.web.core import pane_table as _pane_table
 from backend.web.core import proc as _proc
 from backend.web.core import stage_reset as _stage_reset
 from backend.web.core.terminal import _exit_marker_path
@@ -1316,6 +1317,79 @@ def last_screen(title: str, max_age: float) -> Optional[str]:
     return hit[1]
 
 
+# ---- One tmux listing for every session's probe (core.pane_table) --------- #
+# The probe below used to ask tmux twice per session before it looked at
+# anything: ``has-session`` (is it there) and ``display-message`` (what runs
+# in it, since when, how big). A caller that probes EVERY session together —
+# the instances tick and the other readers of its 2.5 s memo — passes
+# ``listed=True`` instead: the first of them reads one ``list-panes -a`` and
+# the rest share it for :data:`_LISTED_MAX_AGE_S`. A session that listing
+# does not hold is asked about by itself exactly as before (it may be newer
+# than the listing, and only that path tells *gone* from *unknown*); a caller
+# that just acted on a session (a send, a wake, the queue drain) does not
+# pass ``listed`` and always asks tmux now.
+_LISTED_MAX_AGE_S = 3.0
+#: None = on, except under pytest (the listing would be the developer's real
+#: tmux server there); a test that drives it sets True.
+_PANE_TABLE_ENABLED: Optional[bool] = None
+
+
+def _pane_table_enabled() -> bool:
+    if _PANE_TABLE_ENABLED is not None:
+        return bool(_PANE_TABLE_ENABLED)
+    from backend.web.core import restart as _restart
+
+    return not _restart._under_pytest()
+
+
+def _listed_pane(name: str):
+    """``name``'s row of the shared listing (:class:`pane_table.Pane`), or
+    None: not listed, no answer from tmux, or the listing is off. Never
+    raises."""
+    try:
+        if not _pane_table_enabled():
+            return None
+        table = _pane_table.fresh(_LISTED_MAX_AGE_S)
+        return table.get(name) if table else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def prefetch_screens(insts) -> int:
+    """Capture the visible screen of every listed, running session in ONE
+    tmux client (:func:`capture_visible_many`) and remember each
+    (:func:`note_screen`), so the ``listed`` probes that follow take no
+    capture of their own. Called by the instances tick before it fans the
+    probes out; returns how many screens it holds. A session it could not
+    capture is simply captured by its own probe. Never raises."""
+    try:
+        if not _pane_table_enabled():
+            return 0
+        table = _pane_table.fresh(_LISTED_MAX_AGE_S)
+        if not table:
+            return 0
+        names: Dict[str, str] = {}
+        for inst in insts:
+            try:
+                if not inst.Started() or inst.Status == session.Paused:
+                    continue
+                name = tmux.to_mindflock_tmux_name(inst.Title)
+            except Exception:  # noqa: BLE001
+                continue
+            if name in table:
+                names[name] = inst.Title
+        if len(names) < 2:
+            return 0
+        got = 0
+        for name, text in capture_visible_many(list(names)).items():
+            if isinstance(text, str):
+                note_screen(names[name], text)
+                got += 1
+        return got
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _capture_visible(srv, name: str) -> Optional[str]:
     """The pane's visible screen, or None when the capture fails."""
     try:
@@ -1916,7 +1990,11 @@ def _pane_hash_activity(
 
 
 def _agent_activity(
-    inst, title: str, screen: Optional[str] = None, screen_stable: bool = False
+    inst,
+    title: str,
+    screen: Optional[str] = None,
+    screen_stable: bool = False,
+    listed: bool = False,
 ) -> str:
     """'working' | 'clarify' | 'limit' | 'idle' | 'offline' for the agent's tmux
     session ('limit' = a usage-limit banner/menu is on screen).
@@ -1929,6 +2007,11 @@ def _agent_activity(
     ``screen_stable``: the watch has seen that same dialog hold still across
     two captures — the reading is recorded as ``screen-stable``, which skips
     the announce path's settle (see :data:`_AUTHORITATIVE_SOURCES`).
+    ``listed``: the caller probes every session together and a reading a few
+    seconds old is fine for it: liveness and the pane's facts come from the
+    shared ``list-panes -a`` (:func:`_listed_pane`) and the screen from the
+    tick's one batched capture (:func:`prefetch_screens`) when they are
+    there, instead of three tmux calls of this session's own.
 
     Layered, most-authoritative first:
 
@@ -1983,7 +2066,12 @@ def _agent_activity(
         if not inst.Started() or inst.Status == session.Paused:
             return "offline"
         name = tmux.to_mindflock_tmux_name(title)
-        probe = _agent_sessions.session_probe(name)
+        pane = _listed_pane(name) if listed else None
+        probe = (
+            _agent_sessions.PROBE_LIVE
+            if pane is not None
+            else _agent_sessions.session_probe(name)
+        )
         if probe != _agent_sessions.PROBE_LIVE:
             # NOT a cache pop. The record used to be dropped here on every
             # offline poll, which guaranteed that the moment the session came
@@ -1995,8 +2083,20 @@ def _agent_activity(
             # And NOT an instant "offline" either: see :func:`_missing_reading`.
             return _missing_reading(title, probe)
         _note_probe(title, _agent_sessions.PROBE_LIVE)
-        fg, created, pane_pid, pane_size = srv._pane_meta(name)
+        if pane is not None:
+            fg, created, pane_pid, pane_size = (
+                pane.command,
+                pane.created,
+                pane.pid,
+                pane.size,
+            )
+        else:
+            fg, created, pane_pid, pane_size = srv._pane_meta(name)
         now = time.time()
+        # The tick's batched capture of this pane, when it is still fresh: it
+        # stands in for this probe's own capture-pane (never for a caller's
+        # ``screen``, and never as the early dialog check above layer 1).
+        held = last_screen(title, _LISTED_MAX_AGE_S) if pane is not None else None
         rec = _activity_record(title, created)
         # Layer -1 (F2 safety net, startup only): auto-answer a trust/MCP gate
         # on a freshly-created session BEFORE any hook-marker short-circuit
@@ -2052,9 +2152,12 @@ def _agent_activity(
         # A usage-limit screen is left to those (its menu parses too, and
         # 'limit' outranks 'clarify'). Not authoritative for the announce
         # path (source "screen"): a frame is a frame.
-        if screen is None and reads_dialogs:
-            screen = _capture_visible(srv, name)
-        note_screen(title, screen)
+        if screen is None and reads_dialogs and held is not None:
+            screen = held  # already remembered, at the time it was captured
+        else:
+            if screen is None and reads_dialogs:
+                screen = _capture_visible(srv, name)
+            note_screen(title, screen)
         if (
             screen is not None
             and not is_limit_screen(screen)
@@ -2150,7 +2253,9 @@ def _agent_activity(
                 # 4-6 s idle flicker of E2E defect D. The CLI's own word plus
                 # bottom-of-screen evidence is enough; the pane layer still
                 # decides once the dialog is gone.
-                if screen is None:
+                if screen is None and held is not None:
+                    screen = held
+                elif screen is None:
                     screen = _capture_visible(srv, name)
                     note_screen(title, screen)
                 if (
@@ -2172,7 +2277,14 @@ def _agent_activity(
         # unavailable). Kept in its own helper so the layered dispatch above
         # reads as a sequence of authoritative-first probes.
         pane_state = _pane_hash_activity(
-            srv, inst, title, name, provider, pane_pid, pane_size, text=screen
+            srv,
+            inst,
+            title,
+            name,
+            provider,
+            pane_pid,
+            pane_size,
+            text=screen if screen is not None else held,
         )
         # What the pane looks like is enough to paint the chip. Whether it may
         # also announce that a TURN ENDED depends on what proved it busy:

@@ -1871,8 +1871,12 @@ def _session_stage_for_tick(inst) -> dict:
 
 
 def _agent_activity_cached(inst, title: str) -> str:
-    """``_agent_activity(inst, title)`` memoized per session (working/idle/…)."""
-    return _probe_cached("activity", inst, lambda: _agent_activity(inst, title))
+    """``_agent_activity(inst, title)`` memoized per session (working/idle/…).
+    ``listed``: its readers probe every session together, so liveness and the
+    pane's facts come from one shared tmux listing (core.agent_state)."""
+    return _probe_cached(
+        "activity", inst, lambda: _agent_activity(inst, title, listed=True)
+    )
 
 
 def _background_jobs(inst, title: str) -> Optional[list]:
@@ -2598,6 +2602,9 @@ def _build_instances_snapshot() -> list:
     # background Start tasks mutate ENGINE.instances on the event loop —
     # iterating the live dict races ("changed size during iteration").
     insts = list(ENGINE.instances.values())
+    # One tmux listing and one batched capture for all of them, instead of a
+    # has-session + display-message + capture-pane per session.
+    _agent_state.prefetch_screens(insts)
     if len(insts) <= 1:
         rows = [_session_snapshot(i, queues) for i in insts]
     else:
