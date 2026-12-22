@@ -4703,15 +4703,21 @@ def _cancel_queued(title: str, parent: str) -> bool:
 def _close_abandoned_reviewers(before: dict, after: dict) -> List[str]:
     """Close the reviewer of every ``review`` stop that was waiting on one
     and no longer is — jumped back over, skipped, retried, cancelled or
-    removed (blocking). Left open, it ran on with no stop to read its
-    verdict, and the agent stop the route went back to counted it as one of
-    its own workers. Closed the way the stop closes a finished one (its
-    worktree goes only when clean and with no commits of its own); ``keep``
-    leaves it. → the titles closed."""
+    removed. Left open, it ran on with no stop to read its verdict, and the
+    agent stop the route went back to counted it as one of its own workers.
+    Closed the way the stop closes a finished one (its worktree goes only
+    when clean and with no commits of its own); ``keep`` leaves it.
+
+    Which reviewers go is decided here, and one that never started leaves
+    the launch queue here. The close itself (git reads, then the session's
+    end) runs behind the answer (:func:`_close_reviewers_soon`): Stop the
+    route, Skip, Retry and a jump answer at once instead of waiting on a
+    session closing. → the titles closed or being closed."""
     from backend.web.core.flight_kinds import review as _review
 
     title = str(before.get("session") or "")
     out: List[str] = []
+    doomed: List[str] = []
     if not title:
         return out
     for s in before.get("steps") or []:
@@ -4737,12 +4743,37 @@ def _close_abandoned_reviewers(before: dict, after: dict) -> List[str]:
                 continue
             if not _is_its_reviewer(title, k, float(was.get("since") or 0.0)):
                 continue  # gone, or the title now names someone else's session
+            doomed.append(k)
+    if doomed:
+        _close_reviewers_soon(str(after.get("id") or ""), title, doomed)
+    return out + doomed
+
+
+#: The closes of abandoned reviewers still running (tests wait on them).
+_REVIEWER_CLOSES: List[threading.Thread] = []
+
+
+def _close_reviewers_soon(flight_id: str, session: str, titles: List[str]) -> None:
+    """Close ``session``'s reviewers ``titles`` on a thread of their own, so
+    the route's op that abandoned them has already answered."""
+    from backend.web.core.flight_kinds import review as _review
+
+    def _run() -> None:
+        for k in titles:
             try:
-                if _review._close(title, k):
-                    out.append(k)
+                _review._close(session, k)
             except Exception as err:  # noqa: BLE001 — never fails the op
-                _warn("flight %s: closing reviewer %s: %v", after.get("id"), k, err)
-    return out
+                _warn("flight %s: closing reviewer %s: %v", flight_id, k, err)
+
+    t = threading.Thread(target=_run, name="flight-reviewer-close", daemon=True)
+    _REVIEWER_CLOSES[:] = [x for x in _REVIEWER_CLOSES if x.is_alive()] + [t]
+    t.start()
+
+
+def wait_reviewer_closes(timeout: float = 10.0) -> None:
+    """Block until the reviewer closes started so far have run (tests)."""
+    for t in list(_REVIEWER_CLOSES):
+        t.join(timeout)
 
 
 def _changed(flight_id: str, fn) -> dict:

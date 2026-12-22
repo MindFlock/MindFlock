@@ -626,22 +626,62 @@ def test_jumping_back_over_a_running_review_closes_its_reviewer(srv, monkeypatch
 
     F.mutate(f["id"], lambda x: reviewing(x, "s2", "review-1"))
     D.operate(f["id"], "jump", "s1")
+    D.wait_reviewer_closes()  # the close runs behind the op's answer
     assert closed == [("s", "review-1")]
     # Ops that leave it its reviewer close nothing; keep=true is never closed.
     F.mutate(f["id"], lambda x: reviewing(x, "s3", "review-2"))
     D.operate(f["id"], "pause")
     D.operate(f["id"], "resume")
     D.operate(f["id"], "jump", "s1")
+    D.wait_reviewer_closes()
     assert closed == [("s", "review-1")]
     # Cancelling the route leaves the stop "running" with its reviewer, but
     # nothing will read the verdict any more: it is closed too.
     # A title that now names another session's reviewer is never closed.
     F.mutate(f["id"], lambda x: reviewing(x, "s2", "review-4"))
     D.operate(f["id"], "jump", "s1")
+    D.wait_reviewer_closes()
     assert closed == [("s", "review-1")]
     F.mutate(f["id"], lambda x: reviewing(x, "s2", "review-3"))
     D.operate(f["id"], "cancel")
+    D.wait_reviewer_closes()
     assert closed[-1] == ("s", "review-3")
+
+
+def test_stopping_a_route_answers_before_its_reviewer_has_closed(srv, monkeypatch):
+    """Stop the route waited on the reviewer session closing (git reads, the
+    session's end). The op answers first; the close follows on its own."""
+    import threading
+
+    from backend.web.core.flight_kinds import review as rv
+
+    gate, closed = threading.Event(), []
+
+    def slow_close(parent, t):
+        gate.wait(10)
+        closed.append((parent, t))
+        return "deleted"
+
+    monkeypatch.setattr(rv, "_close", slow_close)
+    srv._created_epoch = lambda inst: getattr(inst, "created", 0.0)
+    inst = FakeInst()
+    inst.Parent, inst.created = "s", NOW
+    srv.ENGINE.instances["review-1"] = inst
+    f = fly({"kind": "agent", "config": {"prompt": "go"}}, {"kind": "review"}, start_at="s2")
+
+    def reviewing(x):
+        ss = x["step_states"]["s2"]
+        ss.update(state="running", since=NOW)
+        ss["detail"] = {"children": ["review-1"], "base": "abc"}
+
+    F.mutate(f["id"], reviewing)
+    try:
+        after = D.operate(f["id"], "cancel")  # returns while the close is held
+        assert after["state"] == "cancelled" and closed == []
+    finally:
+        gate.set()
+    D.wait_reviewer_closes()
+    assert closed == [("s", "review-1")]
 
 
 def test_operate_done_on_a_verify_failure_handed_to_you_still_works(srv):
