@@ -396,6 +396,7 @@ from backend.web.core.plain_repo import (
     _prepare_plain_repo,
     _raise_on_blocked_repo,
 )
+from backend.web.core import recently_closed as _recently_closed
 from backend.web.core.recently_closed import (
     _load_recently_closed,
     _record_closed,
@@ -11600,8 +11601,10 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
     _name, boot_err = await asyncio.to_thread(_ensure_agent_session, inst, title)
     if boot_err is not None and log.ErrorLog is not None:
         log.ErrorLog.Printf("reopen %s: agent boot deferred: %s", title, boot_err)
-    ENGINE.save()
-    _save_recently_closed([e for e in items if e.get("id") != entry_id])
+    await asyncio.to_thread(ENGINE.save)
+    # Drop THIS entry from the list as it is on disk now, not from the list
+    # read at the top: sessions closed while the agent booted keep theirs.
+    await asyncio.to_thread(_recently_closed.remove, entry_id)
     # The chain the close cancelled comes back with it (docs/flights-reopen.md).
     restored = None
     if isinstance(entry.get("flight"), dict):
@@ -11651,9 +11654,7 @@ async def forget_recently_closed(entry_id: str, payload: dict = None) -> JSONRes
     # several rows at once fires these concurrently — writing the stale snapshot
     # back would resurrect the sibling entries whose directories just went, each
     # then offering a Reopen that can only 410.
-    _save_recently_closed(
-        [e for e in _load_recently_closed() if e.get("id") != entry_id]
-    )
+    await asyncio.to_thread(_recently_closed.remove, entry_id)
     return JSONResponse({"ok": True})
 
 

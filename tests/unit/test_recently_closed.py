@@ -9,6 +9,7 @@ instance (no tmux / git / real Instance construction).
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -97,3 +98,126 @@ def test_record_closed_keeps_distinct_titles_on_shared_worktree(store, tmp_path)
     rc._record_closed(_fake_inst(title="copy", folder=str(wt)))
     titles = sorted(e["title"] for e in rc._load_recently_closed())
     assert titles == ["copy", "origin"]
+
+
+# --- concurrent closes, atomic writes, the stale reopen write ---------------
+
+
+def _run_threads(n, fn):
+    import threading
+
+    gate = threading.Barrier(n)
+    errors = []
+
+    def _one(i):
+        try:
+            gate.wait(timeout=10)
+            fn(i)
+        except Exception as err:  # noqa: BLE001
+            errors.append(err)
+
+    threads = [threading.Thread(target=_one, args=(i,)) for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert errors == []
+
+
+def test_twenty_closes_at_once_keep_twenty_entries(store, tmp_path):
+    # A bulk close used to be N unlocked read-modify-writes of one file.
+    rc._save_recently_closed([{"id": "old", "title": "old", "folder": ""}])
+
+    def _close(i):
+        rc._record_closed(
+            _fake_inst(title="s%d" % i, folder=str(tmp_path / ("wt%d" % i)))
+        )
+
+    _run_threads(20, _close)
+    titles = sorted(e["title"] for e in rc._load_recently_closed())
+    assert titles == sorted(["old"] + ["s%d" % i for i in range(20)])
+
+
+def test_record_entries_writes_once_for_many(store, tmp_path, monkeypatch):
+    saves = []
+    real = rc._save_recently_closed
+    monkeypatch.setattr(
+        server, "_save_recently_closed", lambda items: (saves.append(1), real(items))
+    )
+    entries = [
+        rc._closed_entry(_fake_inst(title="b%d" % i, folder=str(tmp_path / str(i))))
+        for i in range(10)
+    ]
+    rc.record_entries(entries)
+    assert len(saves) == 1
+    # Newest (last closed) first, like ten single closes in a row.
+    assert [e["title"] for e in rc._load_recently_closed()] == [
+        "b%d" % i for i in reversed(range(10))
+    ]
+
+
+def test_save_is_atomic_and_leaves_no_temp_file(store, monkeypatch):
+    rc._save_recently_closed([{"title": "kept"}])
+    seen = []
+    real_replace = rc.os.replace
+
+    def _replace(src, dst):
+        # Mid-save the real file still holds the last complete list.
+        seen.append([e["title"] for e in rc._load_recently_closed()])
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(rc.os, "replace", _replace)
+    rc._save_recently_closed([{"title": "kept"}, {"title": "new"}])
+    assert seen == [["kept"]]
+    assert [e["title"] for e in rc._load_recently_closed()] == ["kept", "new"]
+    assert [p.name for p in store.parent.iterdir()] == [store.name]
+
+
+def test_failed_save_keeps_the_old_list(store, monkeypatch):
+    rc._save_recently_closed([{"title": "kept"}])
+
+    def _boom(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(rc.os, "replace", _boom)
+    rc._save_recently_closed([{"title": "lost"}])
+    monkeypatch.setattr(rc.os, "replace", os.replace)
+    assert [e["title"] for e in rc._load_recently_closed()] == ["kept"]
+    assert [p.name for p in store.parent.iterdir()] == [store.name]
+
+
+def test_remove_keeps_entries_closed_after_the_read(store):
+    # What a reopen does: it read the list, booted an agent (slow), and only
+    # then drops its own entry. A close in between must survive.
+    rc._save_recently_closed([{"id": "a", "title": "a"}])
+    stale = rc._load_recently_closed()
+    assert [e["id"] for e in stale] == ["a"]
+    rc._record_closed(_fake_inst(title="later", folder=""))
+    rc.remove("a")
+    assert [e["title"] for e in rc._load_recently_closed()] == ["later"]
+
+
+def test_removes_racing_closes_lose_nothing(store, tmp_path):
+    rc._save_recently_closed(
+        [{"id": "gone%d" % i, "title": "gone%d" % i, "folder": ""} for i in range(10)]
+    )
+
+    def _both(i):
+        if i % 2:
+            rc.remove("gone%d" % (i // 2))
+        else:
+            rc._record_closed(
+                _fake_inst(title="new%d" % i, folder=str(tmp_path / str(i)))
+            )
+
+    _run_threads(20, _both)
+    titles = sorted(e["title"] for e in rc._load_recently_closed())
+    # Odd threads removed gone0..gone9; even ones added ten new entries.
+    assert titles == sorted("new%d" % i for i in range(0, 20, 2))
+
+
+def test_annotate_goes_through_the_lock(store):
+    rc._save_recently_closed([{"id": "a", "title": "a"}])
+    assert rc.annotate("a", last_reply="done") is True
+    assert rc._load_recently_closed()[0]["last_reply"] == "done"
+    assert rc.annotate("nope", x=1) is False

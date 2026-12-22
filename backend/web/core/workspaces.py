@@ -952,10 +952,9 @@ def prune_stale_worktrees(
     if forgot:
         # A removed worktree leaves its closed entry offering a Reopen that can
         # only 410 — the per-row wipe drops the entry for the same reason.
-        gone = set(forgot)
-        srv._save_recently_closed(
-            [e for e in srv._load_recently_closed() if e.get("id") not in gone]
-        )
+        from backend.web.core import recently_closed as _rc
+
+        _rc.remove(forgot)
     taken = set(removed)
     out.update(
         {

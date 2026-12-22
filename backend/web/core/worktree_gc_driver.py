@@ -810,20 +810,15 @@ def _after_remove(srv):
         try:
             from backend.web.core import recently_closed as rc
 
-            load = (
-                getattr(srv, "_load_recently_closed", None) or rc._load_recently_closed
-            )
-            save = (
-                getattr(srv, "_save_recently_closed", None) or rc._save_recently_closed
-            )
-            entries = load()
-            keep = [
-                e
-                for e in entries
-                if gc.norm(str(e.get("folder") or "")) != gc.norm(path)
-            ]
-            if len(keep) != len(entries):
-                save(keep)
+            def _drop(entries: list):
+                keep = [
+                    e
+                    for e in entries
+                    if gc.norm(str(e.get("folder") or "")) != gc.norm(path)
+                ]
+                return keep if len(keep) != len(entries) else None
+
+            rc.update(_drop, srv)
         except Exception:  # noqa: BLE001
             pass
 
