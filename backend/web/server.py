@@ -454,6 +454,7 @@ from backend.web.core.session_stats import (
 )
 from backend.web.core.snapshot import (
     _DIFF_STAT_CACHE,
+    _worktree_fingerprint,
     _folder_label,
     _instance_json,
     _row_verify,
@@ -6199,6 +6200,35 @@ async def instance_diff(title: str, base: str = "fork") -> JSONResponse:
 
     try:
         return JSONResponse(await asyncio.to_thread(_compute))
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=400)
+
+
+@app.get("/api/instances/{title}/diff-stamp")
+async def instance_diff_stamp(title: str) -> JSONResponse:
+    """``{"stamp"}``: a fingerprint of everything the session's diff depends
+    on (HEAD, the fork point, the changed paths with their mtime and size;
+    ``snapshot._worktree_fingerprint`` — two quick git reads, no diff), or
+    ``null`` when it cannot be told (not started, no folder, too many
+    changed paths). An open Diff tab asks every second or so and loads the
+    diff again when it moves (frontend ``lib/diffLive.ts``); nothing asks
+    while no Diff tab is on screen."""
+    if not git_available():
+        return _no_git_response()
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+
+    def _compute() -> Optional[str]:
+        if not inst.Started():
+            return None
+        wt = inst.GetWorktreePath()
+        if not wt or not os.path.isdir(wt):
+            return None
+        return _worktree_fingerprint(wt, _session_fork_point(inst, wt))
+
+    try:
+        return JSONResponse({"stamp": await asyncio.to_thread(_compute)})
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
 

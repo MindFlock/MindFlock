@@ -89315,6 +89315,34 @@ function diffModeFor(picked, width) {
 	return width > 0 && width < SPLIT_MIN_PX ? "unified" : "split";
 }
 //#endregion
+//#region src/lib/diffLive.ts
+var DIFF_LIVE_MS = 1200;
+function watchDiff(w) {
+	const every = w.every ?? DIFF_LIVE_MS;
+	let off = false;
+	let last = "";
+	let timer;
+	const again = () => {
+		if (!off) timer = setTimeout(tick, every);
+	};
+	const tick = () => {
+		if (off) return;
+		if (!w.shown()) return again();
+		w.read().then((stamp) => {
+			if (off) return;
+			if (!stamp) return;
+			if (last && stamp !== last) w.onChange();
+			last = stamp;
+			again();
+		}, () => {});
+	};
+	tick();
+	return () => {
+		off = true;
+		if (timer !== void 0) clearTimeout(timer);
+	};
+}
+//#endregion
 //#region src/components/grid/TabIcon.tsx
 var TAB_ICONS = {
 	agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" }),
@@ -90441,12 +90469,24 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		base,
 		file
 	]);
+	const [live, setLive] = (0, import_react.useState)(0);
+	const rootNow = (0, import_react.useRef)(null);
+	rootNow.current = rootEl;
+	(0, import_react.useEffect)(() => {
+		if (!active) return;
+		return watchDiff({
+			read: async () => (await instApi(title, "/diff-stamp")).stamp || "",
+			shown: () => !document.hidden && !!rootNow.current && rootNow.current.getClientRects().length > 0,
+			onChange: () => setLive((n) => n + 1)
+		});
+	}, [active, title]);
 	(0, import_react.useEffect)(() => {
 		if (active) load();
 	}, [
 		active,
 		load,
-		stamp
+		stamp,
+		live
 	]);
 	const reload = () => {
 		setReloading(true);
@@ -90484,7 +90524,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		title,
 		base,
 		active,
-		stamp,
+		stamp: stamp + " " + live,
 		files: noteFiles,
 		onShowFile: showFile,
 		children: body

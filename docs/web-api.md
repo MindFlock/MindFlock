@@ -915,6 +915,7 @@ still live.
 
 | Method | Path | Returns |
 |---|---|---|
+| GET | `/api/instances/{title}/diff-stamp` | `{stamp}` — a fingerprint of what the session's diff depends on (HEAD, the fork point, the changed paths with their mtime and size; two quick git reads, no diff), `null` when it can't be told. An open Diff tab asks about once a second and loads the diff again when it moves; nothing asks while no Diff tab is on screen |
 | GET | `/api/instances/{title}/diff?base=fork\|head` | `{added, removed, content, base, error}` — `base=fork` (default) diffs vs the session's fork point, `base=head` vs the current HEAD |
 | GET | `/api/instances/{title}/file-diff?path=<rel>&base=fork\|head` | Whole-file unified diff `{content, error}` |
 

@@ -194,7 +194,7 @@ describe("Diff ⇄ Map per file", () => {
   });
 
   it("reloads when the session's diff stats move, and on ↻", () => {
-    expect(diff).toContain("}, [active, load, stamp]);");
+    expect(diff).toContain("}, [active, load, stamp, live]);");
     expect(code("components/grid/Pane.tsx")).toContain("<DiffTab title={title} active={tab === \"diff\"} stamp={diffStamp} />");
     expect(diff).toContain('aria-label="Reload the diff"');
   });
