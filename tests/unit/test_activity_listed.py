@@ -215,6 +215,42 @@ def test_a_reused_screen_keeps_the_time_it_was_captured(flock, monkeypatch):
     assert "capture-pane" in _verbs(flock)
 
 
+def test_a_young_sessions_trust_gate_check_reads_the_ticks_capture(flock, monkeypatch):
+    """For its first five minutes every probe of a session looked for a
+    trust gate on a capture of its own."""
+    seen = []
+    monkeypatch.setattr(
+        agent_state,
+        "_startup_trust_gate_clarify",
+        lambda srv, inst, title, name, created, screen=None: seen.append(screen)
+        and False,
+    )
+    agent_state.prefetch_screens(flock.insts)
+    inst = flock.insts[0]
+    agent_state._agent_activity(inst, inst.Title, listed=True)
+    assert seen == ["screen\n"]
+    agent_state._agent_activity(inst, inst.Title)  # asks tmux itself
+    assert seen[-1] is None
+
+
+def test_the_trust_gate_takes_no_capture_when_it_is_handed_a_screen(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        agent_state.mux, "run", lambda argv, **kw: calls.append(argv) or None
+    )
+    srv = types.SimpleNamespace(
+        _dismiss_trust_prompt=lambda inst, title, name, text: text == "gate"
+    )
+    young = time.time() - 5
+    assert agent_state._startup_trust_gate_clarify(srv, None, "t", "n", young, "gate")
+    assert not agent_state._startup_trust_gate_clarify(
+        srv, None, "t", "n", young, "plain"
+    )
+    assert calls == []
+    old = time.time() - agent_state._TRUST_GATE_STARTUP_WINDOW_S - 5
+    assert not agent_state._startup_trust_gate_clarify(srv, None, "t", "n", old, "gate")
+
+
 def test_off_under_pytest_unless_a_test_turns_it_on(monkeypatch):
     monkeypatch.setattr(agent_state, "_PANE_TABLE_ENABLED", None)
     assert agent_state._pane_table_enabled() is False

@@ -143,14 +143,24 @@ _DIFF_STAT_TTL = 10.0
 #: into the page cache the agents are short of. The row's +/- counts can lag
 #: a minute while the machine is short; nothing gates on them.
 _DIFF_STAT_TTL_LOW = 60.0
+#: The TTL for a session nobody is looking at whose agent has been idle for a
+#: minute, or is asleep (``srv._stage_reuse_ttl``: the rule its stage pill is
+#: reused on). With the stage probe quiet for those, this re-check was the
+#: largest thing left: three git children per session every 10 s.
+_DIFF_STAT_TTL_QUIET = 30.0
 
 
-def _diff_stat_ttl() -> float:
-    """How long a diff-stat entry is trusted: :data:`_DIFF_STAT_TTL`, or
-    :data:`_DIFF_STAT_TTL_LOW` while memory reads low. Never raises."""
+def _diff_stat_ttl(title: str = "") -> float:
+    """How long a diff-stat entry is trusted: :data:`_DIFF_STAT_TTL`;
+    :data:`_DIFF_STAT_TTL_LOW` while memory reads low;
+    :data:`_DIFF_STAT_TTL_QUIET` for a quiet background session. Never
+    raises."""
     try:
-        if _server()._memory_low():
+        srv = _server()
+        if srv._memory_low():
             return _DIFF_STAT_TTL_LOW
+        if title and srv._stage_reuse_ttl(title) > 0:
+            return _DIFF_STAT_TTL_QUIET
     except Exception:  # noqa: BLE001
         pass
     return _DIFF_STAT_TTL
@@ -314,7 +324,7 @@ def _session_diff_stat(inst) -> Optional[dict]:
         cached = _DIFF_STAT_CACHE.get(wt)
         if cached and cached[0] > now:
             return cached[1]
-        ttl = _diff_stat_ttl()
+        ttl = _diff_stat_ttl(getattr(inst, "Title", "") or "")
         base_ref = srv._session_fork_point(inst, wt)
         fp = _worktree_fingerprint(wt, base_ref)
         if cached and fp is not None and len(cached) > 2 and cached[2] == fp:

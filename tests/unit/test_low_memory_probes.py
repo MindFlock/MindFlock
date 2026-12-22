@@ -226,3 +226,23 @@ def test_a_reused_stage_is_donated_to_the_memo(probe, monkeypatch):
     monkeypatch.setattr(server, "_session_stage", no_probe)
     assert server._session_stage_cached(inst) == first  # ...and donated
     assert probe == ["bg"]
+
+
+def test_the_diff_stat_recheck_backs_off_for_a_quiet_session(probe, monkeypatch):
+    """With the stage reused, the +/- re-check (rev-parse + merge-base +
+    status every 10 s) was the largest thing an idle session still cost."""
+    from backend.web.core import snapshot as snap
+
+    monkeypatch.setattr(server, "_memory_low", lambda: False)
+    assert snap._diff_stat_ttl("bg") == snap._DIFF_STAT_TTL  # no reading yet
+    _reads("bg", "working", 600)
+    assert snap._diff_stat_ttl("bg") == snap._DIFF_STAT_TTL
+    _reads("bg", "idle", server._STAGE_QUIET_S + 5)
+    assert snap._diff_stat_ttl("bg") == snap._DIFF_STAT_TTL_QUIET
+    assert snap._DIFF_STAT_TTL < snap._DIFF_STAT_TTL_QUIET < snap._DIFF_STAT_TTL_LOW
+    # Open in a pane: back to 10 s. Low memory: a minute, as before.
+    monkeypatch.setattr(server._ownership, "terminals", lambda t: 1)
+    assert snap._diff_stat_ttl("bg") == snap._DIFF_STAT_TTL
+    monkeypatch.setattr(server, "_memory_low", lambda: True)
+    assert snap._diff_stat_ttl("bg") == snap._DIFF_STAT_TTL_LOW
+    assert snap._diff_stat_ttl() == snap._DIFF_STAT_TTL_LOW

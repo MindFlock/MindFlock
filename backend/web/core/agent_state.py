@@ -1189,7 +1189,9 @@ def _parse_progress_tokens(text: str, provider) -> Optional[int]:
         return None
 
 
-def _startup_trust_gate_clarify(srv, inst, title: str, name: str, created) -> bool:
+def _startup_trust_gate_clarify(
+    srv, inst, title: str, name: str, created, screen: Optional[str] = None
+) -> bool:
     """F2 safety net (startup window only): auto-answer a trust/MCP gate.
 
     A trust/MCP gate on a freshly-created session is auto-answered BEFORE any
@@ -1200,22 +1202,26 @@ def _startup_trust_gate_clarify(srv, inst, title: str, name: str, created) -> bo
     behind it. Bounded to :data:`_TRUST_GATE_STARTUP_WINDOW_S` so steady-state
     sessions never pay the extra capture; the dismiss itself is rate-limited
     per title. Returns True when a gate was seen (the caller reports
-    'clarify'). Never raises.
+    'clarify'). ``screen``: the tick's batched capture of this pane
+    (:func:`prefetch_screens`), read instead of a capture of its own.
+    Never raises.
     """
     try:
         if (
             created is not None
             and (time.time() - float(created)) <= _TRUST_GATE_STARTUP_WINDOW_S
         ):
-            cp0 = mux.run(
-                ["tmux", "capture-pane", "-p", "-t", exact_pane_target(name)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=10,
-            )
-            if cp0.returncode == 0 and srv._dismiss_trust_prompt(
-                inst, title, name, cp0.stdout.decode("utf-8", "replace")
-            ):
+            if screen is None:
+                cp0 = mux.run(
+                    ["tmux", "capture-pane", "-p", "-t", exact_pane_target(name)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                )
+                if cp0.returncode != 0:
+                    return False
+                screen = cp0.stdout.decode("utf-8", "replace")
+            if srv._dismiss_trust_prompt(inst, title, name, screen):
                 return True
     except Exception:  # noqa: BLE001 — safety net must never break the poll
         pass
@@ -2101,7 +2107,7 @@ def _agent_activity(
         # Layer -1 (F2 safety net, startup only): auto-answer a trust/MCP gate
         # on a freshly-created session BEFORE any hook-marker short-circuit
         # below, so a seeded (PR/ticket) prompt can't sit parked behind it.
-        if _startup_trust_gate_clarify(srv, inst, title, name, created):
+        if _startup_trust_gate_clarify(srv, inst, title, name, created, held):
             return _verdict(rec, "clarify", now, source="trust")
         # Layer 0: the agent command ENDED (exit marker written this session):
         # it is not running, so Offline — never Idle, which reads as an agent
