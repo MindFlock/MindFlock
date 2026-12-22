@@ -1022,7 +1022,9 @@ const NOT_SENT_THROTTLE_MS = 1500;
 /** The notice over a terminal when typed or pasted input was dropped because
  * its socket isn't open, by the terminal's state. Pure, for the node tests. */
 export function notSentLine(state: string, waitingFor: string = ""): string {
-  if (state === "waiting") return (waitingFor === "memory" ? "Waiting for memory" : "Waiting its turn") + " — that wasn't sent";
+  // "memory" is the socket's word for any launch-gate wait (memory, the
+  // agent limit, spacing): the notice does not guess which.
+  if (state === "waiting") return (waitingFor === "memory" ? "Waiting to start" : "Waiting its turn") + " — that wasn't sent";
   if (state === "failed" || state === "gone") return "Not connected — that wasn't sent";
   return "Reconnecting — that wasn't sent";
 }
@@ -1394,4 +1396,52 @@ export function freezeTerm(title: string, kind: TermKind): () => void {
 /** Focus the logical terminal for a session (agent pane by default). */
 export function focusTerm(title: string, kind: TermKind = "agent") {
   peekTerm(title, kind)?.term.focus();
+}
+
+/** What a jump to a session does with the keyboard, given where it is now.
+ * "done": the session's terminal has it. "blur": another session's terminal
+ * still has it — typing there would go to the wrong session, so it lets go.
+ * "retry": the terminal is not on screen yet (not attached, or its pane is
+ * still coming into the grid). "stop": the person is typing somewhere else
+ * (a field, a dialog), which is never taken from them. Pure. */
+export function jumpFocusStep(at: { inTarget: boolean; inOtherTerm: boolean; editingElsewhere: boolean; targetShown: boolean }): "done" | "blur" | "retry" | "stop" {
+  if (at.inTarget) return "done";
+  if (at.editingElsewhere) return "stop";
+  if (at.inOtherTerm) return "blur";
+  return at.targetShown ? "done" : "retry";
+}
+
+/** How long a jump keeps trying to hand the keyboard over, in ms. */
+export const JUMP_FOCUS_MS = 2000;
+let jumpSeq = 0;
+
+/** Give the keyboard to `title`'s agent terminal after a jump (Alt+N, the
+ * palette's Focus, Ctrl+K N), and never leave it in another session's.
+ * `focusTerm` alone did nothing when the terminal was not attached or not
+ * on screen yet: the highlight moved and typing stayed in the old session.
+ * The old terminal lets go at once; the new one is focused as soon as it is
+ * on screen (tried for JUMP_FOCUS_MS). A newer jump replaces this one. */
+export function focusTermAfterJump(title: string, kind: TermKind = "agent"): void {
+  if (typeof document === "undefined") return;
+  const seq = ++jumpSeq;
+  const started = Date.now();
+  const step = (first: boolean) => {
+    if (seq !== jumpSeq) return;
+    const el = peekTerm(title, kind)?.term.element || null;
+    const active = document.activeElement as HTMLElement | null;
+    const inTerm = !!active?.closest?.(".xterm");
+    const inTarget = !!(el && active && el.contains(active));
+    const tag = active?.tagName || "";
+    // The jump itself may come from a field (the palette's box): only a
+    // field the person is in on a LATER try is theirs to keep.
+    const editingElsewhere = !first && !inTerm && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!active?.isContentEditable);
+    const targetShown = !!(el && el.isConnected && el.getClientRects().length);
+    const next = jumpFocusStep({ inTarget, inOtherTerm: inTerm && !inTarget, editingElsewhere, targetShown });
+    if (next === "stop") return;
+    if (next === "blur") active?.blur();
+    if (first || targetShown) peekTerm(title, kind)?.term.focus();
+    if (targetShown || inTarget) return;
+    if (Date.now() - started < JUMP_FOCUS_MS) setTimeout(() => step(false), 80);
+  };
+  step(true);
 }

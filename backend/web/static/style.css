@@ -16878,6 +16878,54 @@ details.fl-group-waiting > summary {
 #move-form .move-repo-why {
   color: var(--muted);
 }
+/* Move to device… (MoveDeviceDialog.tsx): the same card as #rename-form
+   (smallDialogs.css). A Modal is only the backdrop — its child is the card.
+   Without this the dialog's text was drawn straight over the page. */
+#move-device-form {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  width: 520px;
+  max-width: 92vw;
+  max-height: 86vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+}
+
+#move-device-form h2 {
+  margin: 0 0 4px;
+  font-size: var(--dlg-title-size, 16px);
+  overflow-wrap: anywhere;
+}
+
+#move-device-form p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+#move-device-form .move-device-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+
+#move-device-form .move-device-list label {
+  display: block;
+  cursor: pointer;
+}
+
+#move-device-form .rename-taken {
+  color: var(--red);
+}
 /* "Couldn't do this…" (CouldntDoDialog): the Move card's shape. */
 #couldnt-do-form {
   background: var(--panel);
@@ -30145,6 +30193,22 @@ p.set-hint {
    apart from the words before them. */
 .inst .lineage .roll-chip {
   margin-left: var(--sp-2);
+}
+
+/* A lead's counts ("1 needs you", "1 failed") wrap to a second line in a
+   narrow rail: clipped, "1 failed" read "1 fai". */
+.inst .lineage.workers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 2px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.inst .lineage.workers > span {
+  flex: none;
+  white-space: nowrap;
 }
 
 .inst .lineage .ok {

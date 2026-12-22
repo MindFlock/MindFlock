@@ -50,7 +50,7 @@ import { displayName, effectiveViewMode, setSessionSelector, useUi, windowKey, t
 import { retractToast, toast } from "./toast";
 import { errMsg } from "./format";
 import { clearLoopReset, clearStep, markLoopReset, markStep } from "./stage";
-import { focusTerm, releaseTerms } from "./terminals";
+import { focusTermAfterJump, releaseTerms } from "./terminals";
 import { confirmPop, errorPop } from "./errorPop";
 import { windowName } from "./windowName";
 
@@ -166,7 +166,10 @@ export function selectSession(
   ui.touchMru(title);
   ui.setFocused(title);
   if (opts?.voice) ui.pulseRail(title);
-  if (!opts?.noKeyboard) focusTerm(title);
+  // The keyboard follows the highlight: the old terminal lets go now and
+  // the new one takes it once it is on screen (focusTerm alone did nothing
+  // for a session not on screen yet — typing stayed in the old one).
+  if (!opts?.noKeyboard) focusTermAfterJump(title);
 }
 // The store's own actions that bring a session forward (threadOpen) go through
 // this function too, so there is one selection rule, not a second copy of it.

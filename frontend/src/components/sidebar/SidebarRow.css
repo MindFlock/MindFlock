@@ -660,6 +660,22 @@
   margin-left: var(--sp-2);
 }
 
+/* A lead's counts ("1 needs you", "1 failed") wrap to a second line in a
+   narrow rail: clipped, "1 failed" read "1 fai". */
+.inst .lineage.workers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 2px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.inst .lineage.workers > span {
+  flex: none;
+  white-space: nowrap;
+}
+
 .inst .lineage .ok {
   color: var(--green);
   font-weight: 600;

@@ -1001,7 +1001,7 @@ export const SidebarRow = memo(function SidebarRow({
           // its own row, where you answer or read it.
           role="button"
           tabIndex={0}
-          aria-label={rollParts.map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first)}
+          aria-label={rollParts.filter((p) => !p.open || p.open === roll.first).map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first)}
           onClick={(e) => act(() => selectSession(roll.first), e)}
           onDoubleClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
@@ -1016,8 +1016,28 @@ export const SidebarRow = memo(function SidebarRow({
             // StateChip in the table's tone (pass-2 M6): the fold says
             // "1 needs you" and "1 halted" the way every chip does.
             const tone = p.cls === "needs" ? "attention" : p.cls === "bad" ? "failed" : null;
+            // Each count opens ITS worker: "1 failed" opened the worker
+            // that was asking (the line's `first`), not the failed one.
+            const own = tone && p.open && p.open !== roll.first ? p.open : "";
             return (
-              <span key={i}>
+              <span
+                key={i}
+                {...(own
+                  ? {
+                      role: "button",
+                      tabIndex: 0,
+                      title: "Open " + nameOf(own),
+                      "aria-label": p.text + " — open " + nameOf(own),
+                      onClick: (e: React.MouseEvent) => act(() => selectSession(own), e),
+                      onKeyDown: (e: React.KeyboardEvent) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        selectSession(own);
+                      },
+                    }
+                  : {})}
+              >
                 {i > 0 && !tone && " · "}
                 {tone ? (
                   <StateChip label={rollChipWords(p.text)} tone={tone} className="roll-chip" />

@@ -23,6 +23,7 @@ import { AdvancedFold } from "../settingsMode";
 import { SetInIntake } from "./SetInIntake";
 import { revealInSettings } from "../../palette/settingsSearch";
 import { AgentCard } from "../../setup/AgentCard";
+import { SESSIONS_AT_ONCE_HINT } from "../../../lib/waitWhy";
 
 /** The flags field's example, per agent: a harmless flag that agent really
  * takes — never a permission-skipping one, which as grey placeholder text
@@ -288,7 +289,7 @@ function SessionsAtOnce({ gotoScreen }: { gotoScreen(name: string): void }) {
       <h3 className="set-section-title" id="coding-sessions-at-once">
         Sessions running at once
       </h3>
-      <p className="set-hint">Sessions you start yourself have no limit. Start as many as you like.</p>
+      <p className="set-hint">{SESSIONS_AT_ONCE_HINT}</p>
       <SetInIntake
         id="coding-ticket-sessions-at-once"
         label="Ticket sessions at once"

@@ -273,6 +273,7 @@ describe("rollup (the orchestrator's sub-line), most urgent first", () => {
     expect(rollup(kids(["clarify"], ["working"]), id, undefined, NOW)!.parts[0]).toEqual({
       text: "1 needs you",
       cls: "needs",
+      open: "w0",
     });
     expect(rollup(kids(["idle", "done"]), id, undefined, NOW)!.parts.at(-1)!.cls).toBe("ok");
     expect(text(kids(["idle", "failed"], ["working"]))).toBe("1 failed · 1 of 2 reported");
@@ -590,5 +591,43 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     expect(r.map((x) => x.title)).toEqual(["web", "api", "w9", "other"]);
     expect(r.map((x) => x.idx)).toEqual(["1", "2", "3", "4"]);
     expect(r[2].cls).toContain("nest-1");
+  });
+});
+
+describe("each count on a lead's row opens its own worker", () => {
+  // "1 failed" opened the worker that was asking permission (the line's
+  // first), not the failed one; and it was clipped to "1 fai".
+  it("the failed count names the failed worker", () => {
+    const k = [
+      row("worker-ui", { activity: "working", activity_since: NOW - 60 }),
+      row("worker-api", { activity: "idle", activity_since: NOW - 60, last_report: report("failed", NOW - 30) }),
+      row("worker-charts", { activity: "clarify", activity_since: NOW - 60 }),
+    ];
+    const r = rollup(k, id, undefined, NOW)!;
+    expect(r.first).toBe("worker-charts");
+    expect(r.parts.find((p) => p.text === "1 needs you")!.open).toBe("worker-charts");
+    expect(r.parts.find((p) => p.text === "1 failed")!.open).toBe("worker-api");
+  });
+  it("the row gives that count its own click, and the counts wrap", async () => {
+    const { code, SOURCES } = await import("./sourceText");
+    const rowSrc = code("components/sidebar/SidebarRow.tsx");
+    expect(rowSrc).toContain('const own = tone && p.open && p.open !== roll.first ? p.open : "";');
+    expect(rowSrc).toContain('"aria-label": p.text + " — open " + nameOf(own),');
+    expect(rowSrc).toContain("onClick: (e: React.MouseEvent) => act(() => selectSession(own), e),");
+    const css = SOURCES["components/sidebar/SidebarRow.css"];
+    const rule = css.slice(css.indexOf("\n.inst .lineage.workers {\n  display: flex;"));
+    expect(rule.slice(0, 200)).toContain("flex-wrap: wrap;");
+    expect(rule.slice(0, 200)).toContain("overflow: visible;");
+  });
+});
+
+describe("Move to device… has a card", () => {
+  it("its form is styled as one (the text was drawn straight over the page)", async () => {
+    const { SOURCES } = await import("./sourceText");
+    const tsx = SOURCES["components/dialogs/MoveDeviceDialog.tsx"];
+    expect(tsx).toContain('id="move-device-form"');
+    expect(tsx).toContain('import "./MoveDeviceDialog.css";');
+    const css = SOURCES["components/dialogs/MoveDeviceDialog.css"];
+    expect(css).toMatch(/#move-device-form \{\s+background: var\(--panel\);/);
   });
 });

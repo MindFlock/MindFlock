@@ -27161,6 +27161,18 @@ function waitHint(w, nowMs) {
 	const reason = String(w.reason || "").trim();
 	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
 }
+function gateCover(w) {
+	if (!w) return {
+		head: "Waiting to start",
+		body: "It starts by itself when its turn comes."
+	};
+	const why = waitWhyOf(w);
+	return {
+		head: waitChip(why, Number(w.position) || 1),
+		body: waitClears(why) + "."
+	};
+}
+var SESSIONS_AT_ONCE_HINT = "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless max_live_agents is set under [general] in config.toml.";
 function holdHead(why) {
 	switch (why) {
 		case "memory": return "Memory low — new agents wait";
@@ -29365,17 +29377,21 @@ function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 	const working = count("working");
 	const waiting = count("waiting");
 	const parts = [];
+	const firstIn = (s) => children[states.indexOf(s)]?.title;
 	if (ask) parts.push({
 		text: ask + " needs you",
-		cls: "needs"
+		cls: "needs",
+		open: firstIn("ask")
 	});
 	if (failed) parts.push({
 		text: failed + " failed",
-		cls: "bad"
+		cls: "bad",
+		open: firstIn("failed")
 	});
 	if (blocked) parts.push({
 		text: blocked + " blocked",
-		cls: "bad"
+		cls: "bad",
+		open: firstIn("blocked")
 	});
 	if (ask) parts.push({
 		text: plural$11(n, "worker"),
@@ -33973,7 +33989,7 @@ var ERROR_RETRY_LIMIT = 5;
 var UNREACHABLE_MS = 1e4;
 var NOT_SENT_THROTTLE_MS = 1500;
 function notSentLine(state, waitingFor = "") {
-	if (state === "waiting") return (waitingFor === "memory" ? "Waiting for memory" : "Waiting its turn") + " — that wasn't sent";
+	if (state === "waiting") return (waitingFor === "memory" ? "Waiting to start" : "Waiting its turn") + " — that wasn't sent";
 	if (state === "failed" || state === "gone") return "Not connected — that wasn't sent";
 	return "Reconnecting — that wasn't sent";
 }
@@ -34166,6 +34182,41 @@ function freezeTerm(title, kind) {
 }
 function focusTerm(title, kind = "agent") {
 	peekTerm(title, kind)?.term.focus();
+}
+function jumpFocusStep(at) {
+	if (at.inTarget) return "done";
+	if (at.editingElsewhere) return "stop";
+	if (at.inOtherTerm) return "blur";
+	return at.targetShown ? "done" : "retry";
+}
+var JUMP_FOCUS_MS = 2e3;
+var jumpSeq = 0;
+function focusTermAfterJump(title, kind = "agent") {
+	if (typeof document === "undefined") return;
+	const seq = ++jumpSeq;
+	const started = Date.now();
+	const step = (first) => {
+		if (seq !== jumpSeq) return;
+		const el = peekTerm(title, kind)?.term.element || null;
+		const active = document.activeElement;
+		const inTerm = !!active?.closest?.(".xterm");
+		const inTarget = !!(el && active && el.contains(active));
+		const tag = active?.tagName || "";
+		const editingElsewhere = !first && !inTerm && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!active?.isContentEditable);
+		const targetShown = !!(el && el.isConnected && el.getClientRects().length);
+		const next = jumpFocusStep({
+			inTarget,
+			inOtherTerm: inTerm && !inTarget,
+			editingElsewhere,
+			targetShown
+		});
+		if (next === "stop") return;
+		if (next === "blur") active?.blur();
+		if (first || targetShown) peekTerm(title, kind)?.term.focus();
+		if (targetShown || inTarget) return;
+		if (Date.now() - started < JUMP_FOCUS_MS) setTimeout(() => step(false), 80);
+	};
+	step(true);
 }
 //#endregion
 //#region src/lib/sessionLabel.ts
@@ -34421,7 +34472,7 @@ function selectSession(title, opts) {
 	ui.touchMru(title);
 	ui.setFocused(title);
 	if (opts?.voice) ui.pulseRail(title);
-	if (!opts?.noKeyboard) focusTerm(title);
+	if (!opts?.noKeyboard) focusTermAfterJump(title);
 }
 setSessionSelector(selectSession);
 function popOutSession(title, at) {
@@ -44770,8 +44821,14 @@ function popoutKeyAllowed() {
 	if (!ui.openDialog && overlayOpen()) return false;
 	return terminalFocused() || !isEditingTarget(document.activeElement);
 }
+function closeTarget(selected, railRow) {
+	return railRow || selected;
+}
+function railRowFocused() {
+	return document.activeElement?.closest?.("li.inst[data-title]")?.getAttribute("data-title") || "";
+}
 function closeFocused() {
-	const f = useUi.getState().focused;
+	const f = closeTarget(useUi.getState().focused, railRowFocused());
 	if (f) sessionAction("close").run(f);
 }
 function backToMainWindow() {
@@ -80481,7 +80538,7 @@ function SessionsAtOnce({ gotoScreen }) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-hint",
-			children: "Sessions you start yourself have no limit. Start as many as you like."
+			children: SESSIONS_AT_ONCE_HINT
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
 			id: "coding-ticket-sessions-at-once",
@@ -83475,7 +83532,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			title: roll.title,
 			role: "button",
 			tabIndex: 0,
-			"aria-label": rollParts.map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first),
+			"aria-label": rollParts.filter((p) => !p.open || p.open === roll.first).map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first),
 			onClick: (e) => act(() => selectSession(roll.first), e),
 			onDoubleClick: (e) => e.stopPropagation(),
 			onKeyDown: (e) => {
@@ -83486,14 +83543,30 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			},
 			children: rollParts.map((p, i) => {
 				const tone = p.cls === "needs" ? "attention" : p.cls === "bad" ? "failed" : null;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [i > 0 && !tone && " · ", tone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-					label: rollChipWords(p.text),
-					tone,
-					className: "roll-chip"
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: p.cls || void 0,
-					children: p.text
-				})] }, i);
+				const own = tone && p.open && p.open !== roll.first ? p.open : "";
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					...own ? {
+						role: "button",
+						tabIndex: 0,
+						title: "Open " + nameOf(own),
+						"aria-label": p.text + " — open " + nameOf(own),
+						onClick: (e) => act(() => selectSession(own), e),
+						onKeyDown: (e) => {
+							if (e.key !== "Enter" && e.key !== " ") return;
+							e.preventDefault();
+							e.stopPropagation();
+							selectSession(own);
+						}
+					} : {},
+					children: [i > 0 && !tone && " · ", tone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						label: rollChipWords(p.text),
+						tone,
+						className: "roll-chip"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: p.cls || void 0,
+						children: p.text
+					})]
+				}, i);
 			})
 		})]
 	}) : null;
@@ -130934,7 +131007,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							title,
 							kind: "agent",
 							state: wsState,
-							booted
+							booted,
+							wait: inst.waiting_for_memory
 						})]
 					}, "agent-term"),
 					shellStarted ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -130944,7 +131018,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							title,
 							kind: "shell",
 							state: shellState,
-							booted: shellBooted
+							booted: shellBooted,
+							wait: inst.waiting_for_memory
 						})
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "pane-term shell-term" + (tab !== "shell" ? " hidden" : "") }),
 					gitHere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -131078,7 +131153,7 @@ function textWidth(text, font) {
 	measureCtx.font = font;
 	return measureCtx.measureText(text).width;
 }
-function TermCover({ title, kind, state, booted }) {
+function TermCover({ title, kind, state, booted, wait }) {
 	const [, redraw] = (0, import_react.useState)(0);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const h = peekTerm(title, kind);
@@ -131115,9 +131190,9 @@ function TermCover({ title, kind, state, booted }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "term-cover-head",
-				children: "Waiting for memory"
+				children: gateCover(wait).head
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "It wakes by itself once there is room — other agents start first, one at a time." }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: gateCover(wait).body }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				className: "btn btn-primary",
 				type: "button",
@@ -166139,6 +166214,7 @@ function MoveDeviceDialog() {
 		id: "move-device-dialog",
 		onClose: closeDialog,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			id: "move-device-form",
 			onSubmit: (e) => {
 				e.preventDefault();
 				submit();
@@ -166157,7 +166233,10 @@ function MoveDeviceDialog() {
 					className: "muted",
 					children: "Asking your devices…"
 				}),
-				decision && others.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "There is no other device to move it to." }),
+				decision && others.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					id: "move-device-none",
+					children: "There is no other device to move it to. Pair one in Settings › Your devices, then try again."
+				}),
 				others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "move-device-list",
 					id: "move-device-list",

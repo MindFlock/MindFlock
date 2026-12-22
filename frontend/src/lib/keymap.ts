@@ -583,9 +583,23 @@ export function popoutKeyAllowed(): boolean {
   return terminalFocused() || !isEditingTarget(document.activeElement);
 }
 
-/** Ctrl+W / Delete: the table's Close, on the focused session. */
+/** Which session Ctrl+W / Delete closes: the rail row that has the keyboard
+ * focus (its focus ring), else the selected session. Delete used to close
+ * the selected one while the ring was on another row. Pure. */
+export function closeTarget(selected: string | null, railRow: string | null): string | null {
+  return railRow || selected;
+}
+
+/** The session of the rail row the keyboard is in ("" outside the rail). */
+function railRowFocused(): string {
+  const el = document.activeElement as HTMLElement | null;
+  return el?.closest?.("li.inst[data-title]")?.getAttribute("data-title") || "";
+}
+
+/** Ctrl+W / Delete: the table's Close, on the rail row with the focus ring,
+ * else on the focused session. */
 function closeFocused() {
-  const f = useUi.getState().focused;
+  const f = closeTarget(useUi.getState().focused, railRowFocused());
   if (f) sessionAction("close").run(f);
 }
 

@@ -298,6 +298,9 @@ export function workerLine(
 export interface RollupPart {
   text: string;
   cls: "needs" | "bad" | "ok" | "";
+  /** The worker this count is about (its first): a click on "1 failed"
+   * opens the failed one, not the one that asks. */
+  open?: string;
 }
 
 const plural = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
@@ -325,9 +328,10 @@ export function rollup(
   const working = count("working");
   const waiting = count("waiting");
   const parts: RollupPart[] = [];
-  if (ask) parts.push({ text: ask + " needs you", cls: "needs" });
-  if (failed) parts.push({ text: failed + " failed", cls: "bad" });
-  if (blocked) parts.push({ text: blocked + " blocked", cls: "bad" });
+  const firstIn = (s: WorkerState) => children[states.indexOf(s)]?.title;
+  if (ask) parts.push({ text: ask + " needs you", cls: "needs", open: firstIn("ask") });
+  if (failed) parts.push({ text: failed + " failed", cls: "bad", open: firstIn("failed") });
+  if (blocked) parts.push({ text: blocked + " blocked", cls: "bad", open: firstIn("blocked") });
   if (ask) parts.push({ text: plural(n, "worker"), cls: "" });
   else if (reported === n) parts.push({ text: n === 1 ? "worker reported" : "all " + n + " reported", cls: "ok" });
   else if (reported) parts.push({ text: reported + " of " + n + " reported", cls: "" });

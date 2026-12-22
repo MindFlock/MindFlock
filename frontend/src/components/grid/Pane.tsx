@@ -7,6 +7,7 @@
  * session. Terminals are adopted from lib/terminals' registry so they never
  * remount with the pane. */
 
+import { gateCover } from "../../lib/waitWhy";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Instance } from "../../api/types";
 import { instApi } from "../../api/client";
@@ -1740,12 +1741,12 @@ function PaneImpl({
               <div className="ghost-row-mask" aria-hidden="true" />
             </div>
           ) : null}
-          <TermCover title={title} kind="agent" state={wsState} booted={booted} />
+          <TermCover title={title} kind="agent" state={wsState} booted={booted} wait={inst.waiting_for_memory} />
         </div>
         )}
         {shellStarted ? (
           <div className={"pane-term shell-term" + (tab !== "shell" ? " hidden" : "")} ref={adopt("shell")}>
-            <TermCover title={title} kind="shell" state={shellState} booted={shellBooted} />
+            <TermCover title={title} kind="shell" state={shellState} booted={shellBooted} wait={inst.waiting_for_memory} />
           </div>
         ) : (
           <div className={"pane-term shell-term" + (tab !== "shell" ? " hidden" : "")} />
@@ -1938,11 +1939,14 @@ export function TermCover({
   kind,
   state,
   booted,
+  wait,
 }: {
   title: string;
   kind: "agent" | "shell";
   state: string;
   booted: boolean;
+  /** Why its start waits in the launch gate (the row's `waiting_for_memory`). */
+  wait?: Instance["waiting_for_memory"];
 }) {
   const [, redraw] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -1978,8 +1982,8 @@ export function TermCover({
   if (cover === "waiting" && h?.waitingFor === "memory")
     return (
       <div className="term-loading term-cover" role="status">
-        <p className="term-cover-head">Waiting for memory</p>
-        <p>It wakes by itself once there is room — other agents start first, one at a time.</p>
+        <p className="term-cover-head">{gateCover(wait).head}</p>
+        <p>{gateCover(wait).body}</p>
         <button
           className="btn btn-primary"
           type="button"

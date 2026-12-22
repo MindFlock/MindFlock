@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
+import "./MoveDeviceDialog.css";
 import { toast } from "../../lib/toast";
 import { instances } from "../../lib/sessionActions";
 import { placementApi, uncheckedAsk, type PlacementDecision } from "../../lib/placement";
@@ -77,6 +78,7 @@ export function MoveDeviceDialog() {
   return (
     <Modal id="move-device-dialog" onClose={closeDialog}>
       <form
+        id="move-device-form"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -89,7 +91,11 @@ export function MoveDeviceDialog() {
           and only then closes it here — if anything fails, it stays here untouched.
         </p>
         {!decision && !err && <p className="muted">Asking your devices…</p>}
-        {decision && others.length === 0 && <p>There is no other device to move it to.</p>}
+        {decision && others.length === 0 && (
+          <p id="move-device-none">
+            There is no other device to move it to. Pair one in Settings › Your devices, then try again.
+          </p>
+        )}
         {others.length > 0 && (
           <ul className="move-device-list" id="move-device-list">
             {others.map((c) => (
