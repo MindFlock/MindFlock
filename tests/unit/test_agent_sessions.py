@@ -111,10 +111,47 @@ def test_ensure_shell_creates_and_sets_options(rec, monkeypatch):
     # Options tuned: set-option is ["tmux","set-option","-t",name,opt,val].
     opts = {(c[-2], c[-1]) for c in rec.argvs("set-option")}
     assert ("mouse", "on") in opts
-    assert ("history-limit", "100000") in opts
+    # 20,000 lines unless general.shell_history_lines says otherwise (it was
+    # a fixed 100,000: tmux holds the history in its server's memory).
+    assert ("history-limit", "20000") in opts
     assert ("window-size", "latest") in opts
     assert ("alternate-screen", "off") in opts
     assert applied == [1]  # scroll speed re-asserted
+
+
+def test_shell_history_lines_follows_the_setting_within_bounds(monkeypatch):
+    from backend.config import settings as _settings
+
+    general = type("G", (), {"shell_history_lines": None})()
+    monkeypatch.setattr(
+        _settings, "load_settings", lambda: type("S", (), {"general": general})()
+    )
+    assert agent_sessions.shell_history_lines() == 20000
+    general.shell_history_lines = 50000
+    assert agent_sessions.shell_history_lines() == 50000
+    general.shell_history_lines = 5
+    assert agent_sessions.shell_history_lines() == 1000
+    general.shell_history_lines = 10**9
+    assert agent_sessions.shell_history_lines() == 200000
+
+    def boom():
+        raise RuntimeError("settings unreadable")
+
+    monkeypatch.setattr(_settings, "load_settings", boom)
+    assert agent_sessions.shell_history_lines() == 20000
+
+
+def test_shell_history_lines_round_trips_through_settings():
+    from backend.config.settings import GeneralSettings
+
+    assert "shell_history_lines" not in GeneralSettings().to_dict()
+    g = GeneralSettings.from_dict({"shell_history_lines": 30000})
+    assert g.shell_history_lines == 30000
+    assert g.to_dict()["shell_history_lines"] == 30000
+    assert (
+        GeneralSettings.from_dict({"shell_history_lines": "x"}).shell_history_lines
+        is None
+    )
 
 
 def test_ensure_shell_create_race_treated_as_success(rec):

@@ -292,6 +292,7 @@ from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
 from backend.web.core import pane_find as _pane_find
 from backend.web.core import pane_scroll_find as _pane_scroll_find
+from backend.web.core import pane_table as _pane_table
 from backend.web.core import session_plan as _session_plan
 from backend.web.core import session_branch as _session_branch
 from backend.web.core import session_create as _session_create
@@ -987,6 +988,8 @@ async def lifespan(app: FastAPI):
     # Ctrl+F ahead of time: keep agent panes' find indexes current, build
     # missing ones where nobody is looking (see _find_index_tick).
     _register_task(_find_index_loop())
+    # No tmux attach client outlives its terminal socket (core.terminal_ws).
+    _register_task(_terminal_ws.run_sweep_loop())
     # A turn's reply goes out the moment the Stop hook files it, not on the
     # next 4s instances tick (see _reply_watch_loop).
     _register_task(_reply_watch_loop())
@@ -1736,6 +1739,18 @@ ENGINE.add_removal_listener(_on_session_removed)
 _SESSION_REMOVED_HOOKS.append(_scrollback.drop_title)
 
 
+def _drop_find_index(title: str) -> None:
+    """A removed session's Ctrl+F index (a copy of its scrollback) goes with
+    it, its shell tab's too (core.pane_scroll_find)."""
+    name = tmux.to_mindflock_tmux_name(title)
+    _pane_scroll_find.drop(name)
+    _pane_scroll_find.drop(name + "_sh")
+    _FIND_INDEX_SEEN.pop(name, None)
+
+
+_SESSION_REMOVED_HOOKS.append(_drop_find_index)
+
+
 def _forget_probes(title: str) -> None:
     """Drop the memoized probe RESULTS for one session, so the next read
     recomputes instead of serving a value from before an action.
@@ -1791,21 +1806,29 @@ def _session_stage_fresh(inst) -> dict:
     return _probe_seed("stage", inst, _session_stage(inst))
 
 
-# ---- The stage probe while memory is low ---------------------------------- #
+# ---- The stage probe for sessions nobody is looking at ------------------- #
 # The instances tick recomputes every session's stage each 4 s: ~10 git
 # children per session (rev-parse, status, rev-list, symbolic-ref, remote),
 # measured at 63 subprocesses and ~600 ms of child CPU per tick for 6 live
-# sessions on the owner's box (2026-11-19). While memory reads low or critical
-# (``_memory_low``), a session nobody has open in a terminal and nobody typed
-# into for :data:`_STAGE_HANDS_ON_S` reuses its stage for up to
-# :data:`_STAGE_LOW_TTL`: the stage pill (committed / pushed / PR) of a session
-# in the background can lag 20 s. The activity probe (tmux, what needs-input
-# rides on) is NOT stretched, nor the tick, and normal memory takes the
-# original path unchanged.
+# sessions on the owner's box (2026-11-19). A session nobody has open in a
+# terminal and nobody typed into for :data:`_STAGE_HANDS_ON_S` reuses its
+# stage for up to :data:`_STAGE_LOW_TTL` when either
+#   - memory reads low or critical (``_memory_low``), or
+#   - its agent has read idle or offline for :data:`_STAGE_QUIET_S` (an agent
+#     that commits is working while it does, so its own commit is always seen
+#     at once; only a change made outside MindFlock can lag).
+# A sleeping session (core.sleep: no agent, no tmux session) reuses its stage
+# for :data:`_STAGE_SLEEP_TTL`, watched or not. So the stage pill (committed /
+# pushed / PR) of a session in the background can lag 20 s, a sleeping one's
+# five minutes. The workflow verbs (commit, push, PR, merge) drop the kept
+# stage through ``_forget_probes``, so what they produce shows on the next
+# tick. The activity probe (tmux, what needs-input rides on) is NOT stretched,
+# nor the tick.
 _STAGE_LOW_TTL = 20.0
 _STAGE_HANDS_ON_S = 60.0
-#: title -> (computed monotonic, weakref(inst), stage dict); written only
-#: while memory reads low.
+_STAGE_QUIET_S = 60.0
+_STAGE_SLEEP_TTL = 300.0
+#: title -> (computed monotonic, weakref(inst), stage dict).
 _STAGE_LOW_MEMO: Dict[str, tuple] = {}
 
 
@@ -1823,16 +1846,35 @@ def _session_watched(title: str) -> bool:
     )
 
 
+def _stage_reuse_ttl(title: str) -> float:
+    """How old a kept stage ``title`` may be served at this tick; 0.0 = compute
+    it now (see the block comment above). Never raises."""
+    try:
+        if _sleep.is_sleeping(title):
+            return _STAGE_SLEEP_TTL
+    except Exception:  # noqa: BLE001
+        pass
+    if _session_watched(title):
+        return 0.0
+    if _memory_low():
+        return _STAGE_LOW_TTL
+    try:
+        if _agent_state.quiet_seconds(title) >= _STAGE_QUIET_S:
+            return _STAGE_LOW_TTL
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
 def _session_stage_for_tick(inst) -> dict:
-    """The publisher's stage: :func:`_session_stage_fresh`, except that while
-    memory reads low an unwatched session reuses one computed in the last
-    :data:`_STAGE_LOW_TTL` (see the block comment above)."""
-    if not _memory_low():
-        return _session_stage_fresh(inst)
+    """The publisher's stage: :func:`_session_stage_fresh`, except that a
+    session nobody is looking at reuses one computed in the last
+    :func:`_stage_reuse_ttl` seconds (see the block comment above)."""
     title = getattr(inst, "Title", "") or ""
-    if not _session_watched(title):
+    ttl = _stage_reuse_ttl(title)
+    if ttl > 0:
         hit = _STAGE_LOW_MEMO.get(title)
-        if hit and time.monotonic() - hit[0] < _STAGE_LOW_TTL and hit[1]() is inst:
+        if hit and time.monotonic() - hit[0] < ttl and hit[1]() is inst:
             # Donate the reused stage to the 2.5 s memo too, so any other
             # reader of the memo serves it instead of recomputing it.
             return _probe_seed("stage", inst, hit[2])
@@ -1845,8 +1887,17 @@ def _session_stage_for_tick(inst) -> dict:
 
 
 def _agent_activity_cached(inst, title: str) -> str:
-    """``_agent_activity(inst, title)`` memoized per session (working/idle/…)."""
-    return _probe_cached("activity", inst, lambda: _agent_activity(inst, title))
+    """``_agent_activity(inst, title)`` memoized per session (working/idle/…).
+    ``listed``: its readers probe every session together, so liveness and the
+    pane's facts come from one shared tmux listing (core.agent_state)."""
+
+    def probe() -> str:
+        if _agent_activity is not _agent_state._agent_activity:
+            # Replaced (a test's two-argument stand-in): called as it always was.
+            return _agent_activity(inst, title)
+        return _agent_activity(inst, title, listed=True)
+
+    return _probe_cached("activity", inst, probe)
 
 
 def _background_jobs(inst, title: str) -> Optional[list]:
@@ -2288,7 +2339,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     d = _instance_json(i)
     # The publisher COMPUTES the stage and donates it to the memo; it must not
     # serve one the other 4s ticker filled up to 2.5s ago (see _probe_seed).
-    # While memory reads low an unwatched session's may be up to 20 s old.
+    # An idle or low-memory unwatched session's may be up to 20 s old.
     d.update(_session_stage_for_tick(i))
     # Mergeability, ONLY at the PR rung: it is two network round trips, and every
     # other stage is indifferent to it. None = "could not find out", which the UI
@@ -2572,6 +2623,9 @@ def _build_instances_snapshot() -> list:
     # background Start tasks mutate ENGINE.instances on the event loop —
     # iterating the live dict races ("changed size during iteration").
     insts = list(ENGINE.instances.values())
+    # One tmux listing and one batched capture for all of them, instead of a
+    # has-session + display-message + capture-pane per session.
+    _agent_state.prefetch_screens(insts)
     if len(insts) <= 1:
         rows = [_session_snapshot(i, queues) for i in insts]
     else:
@@ -3206,6 +3260,12 @@ _FIND_INDEX_LOOP_ENABLED: Optional[bool] = None
 _FIND_INDEX_INTERVAL = 1.5
 _FIND_INDEX_QUIET_S = 20.0  # the pane's screen unchanged this long
 _FIND_INDEX_HANDS_OFF_S = 30.0  # no human input into it this long
+#: How often a pane with no index is looked for (the build itself is rare).
+_FIND_INDEX_SEARCH_INTERVAL = 20.0
+_FIND_INDEX_SEARCH_AT = 0.0  # monotonic of the last search
+#: tmux name -> ((window_activity, history_size, size), epoch looked at): an
+#: indexed pane is captured again only once it printed.
+_FIND_INDEX_SEEN: Dict[str, tuple] = {}
 
 
 def _find_index_loop_enabled() -> bool:
@@ -3214,8 +3274,107 @@ def _find_index_loop_enabled() -> bool:
     return not _restart._under_pytest()
 
 
+def _find_index_wanted() -> bool:
+    """Whether anyone could press Ctrl+F: a browser is connected (an
+    ``/api/events`` socket, or a terminal socket of a page that has none).
+    With neither, the loop does nothing at all — an index that falls behind
+    meanwhile is caught up or rebuilt when someone is back."""
+    if _EVENTS_WS_CLIENTS > 0:
+        return True
+    try:
+        return _terminal_ws.stats(os_count=False)["sockets"] > 0
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _find_index_tick() -> None:
-    """One pass: observe() every scroll-mode agent pane (one capture each —
+    """One pass, ONE tmux call for every pane (core.pane_table) — nothing at
+    all while no browser is connected or memory reads low:
+
+    * a pane that HAS an index and printed since the last look gets one
+      observe() (a capture: folds the new output into the index);
+    * every :data:`_FIND_INDEX_SEARCH_INTERVAL`, at most ONE missing index is
+      built, only where it can't disturb anyone: the app scrolls itself (it
+      grabbed the mouse), the agent idle (never while it waits on a question
+      — paging keys could move a dialog's selection), no input from a person
+      for a while, nothing printed for :data:`_FIND_INDEX_QUIET_S`, and NO
+      screen attached. One attached screen used to be allowed (the browser
+      freezes its view on the notify event), but the freeze reaches only a
+      browser of THIS server: the second server on the same sessions, or a
+      notify held up by a busy loop, left the pane on screen jittering
+      through the tall window and the PageUp/PageDown sweep until a scroll —
+      human input — cancelled it. A pane someone watches builds its index on
+      Ctrl+F (which freezes it from the asking browser);
+    * the kept state of a session tmux no longer has (closed, asleep) is
+      freed.
+
+    A sweep is dozens of tmux round trips per pane, and Ctrl+F still works
+    without an index (it builds one on demand), which is why low memory skips
+    the lot. This used to ask tmux two to four times per session every 1.5 s,
+    with nobody connected and for panes with no index to keep."""
+    global _FIND_INDEX_SEARCH_AT
+    if _memory_low():
+        return
+    if mux.IS_WINDOWS:
+        return _find_index_tick_each()
+    if not _find_index_wanted():
+        return
+    table = _pane_table.fresh(_FIND_INDEX_INTERVAL)
+    if table is None:
+        return
+    _pane_scroll_find.prune(table)
+    for gone in [n for n in _FIND_INDEX_SEEN if n not in table]:
+        _FIND_INDEX_SEEN.pop(gone, None)
+    search = time.monotonic() - _FIND_INDEX_SEARCH_AT >= _FIND_INDEX_SEARCH_INTERVAL
+    activity: Dict[str, str] = {}
+    if search:
+        _FIND_INDEX_SEARCH_AT = time.monotonic()
+        try:
+            for row in _events.sessions_snapshot():
+                if isinstance(row, dict) and row.get("title"):
+                    activity[row["title"]] = str(row.get("activity") or "")
+        except Exception:  # noqa: BLE001
+            pass
+    now = time.time()
+    pick = None
+    for title in list(ENGINE.instances):
+        name = tmux.to_mindflock_tmux_name(title)
+        pane = table.get(name)
+        if pane is None or not pane.mouse:
+            continue
+        if _pane_scroll_find.has_index(name):
+            # window_activity has one-second resolution: output in the second
+            # of the last look (or after it) is looked at again.
+            print_mark = (pane.activity, pane.history, pane.size)
+            seen = _FIND_INDEX_SEEN.get(name)
+            if seen is None or seen[0] != print_mark or pane.activity >= seen[1] - 1:
+                _pane_scroll_find.observe(name)
+                _FIND_INDEX_SEEN[name] = (print_mark, now)
+            continue
+        if (
+            search
+            and pick is None
+            and activity.get(title) == "idle"
+            and now - _HUMAN_INPUT_AT.get(title, 0.0) > _FIND_INDEX_HANDS_OFF_S
+            and pane.activity > 0
+            and now - pane.activity >= _FIND_INDEX_QUIET_S
+            and pane.attached == 0
+        ):
+            pick = (title, name)
+    if pick is not None:
+        title, name = pick
+        _pane_scroll_find.background_index(
+            name,
+            lambda on: _events.BUS.emit(
+                "pane.find_index", session=title, data={"active": bool(on)}
+            ),
+        )
+
+
+def _find_index_tick_each() -> None:
+    """:func:`_find_index_tick` where tmux cannot list every pane in one
+    call (native Windows' session host): asks about each session in turn.
+    One pass: observe() every scroll-mode agent pane (one capture each —
     folds new output into existing indexes), then build at most ONE missing
     index, only where it can't disturb anyone: the agent idle (never while
     it waits on a question — paging keys could move a dialog's selection),
@@ -3586,6 +3745,9 @@ def get_system_memory() -> JSONResponse:
     # The launch gate (core.launch_gate): what waits for memory, and why.
     snap["gate"] = _launch_gate.status()
     snap["capacity"] = _capacity_brief(_launch_gate.capacity())
+    # Open terminal sockets against the tmux clients the server holds
+    # (core.terminal_ws.stats): a difference is a leaked client.
+    snap["terminals"] = _terminal_ws.stats()
     return JSONResponse(snap)
 
 
@@ -16693,7 +16855,9 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
         return mux.attach(name, dimensions=(rows, cols))
 
     try:
-        return await _terminal_ws.attach_off_loop(spawn)
+        # socket=ws: this handler owns the client; it is reaped when the
+        # handler ends without detaching it, however it ends.
+        return await _terminal_ws.attach_off_loop(spawn, socket=ws)
     except _terminal_ws.AttachTimeout as err:
         frame, code = {"type": "error", "message": str(err)}, _terminal_ws.TIMEOUT_CLOSE
     except Exception as err:  # noqa: BLE001
@@ -18069,20 +18233,31 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        stall.close()
-        _ownership.detach(conn)
-        if typist is not None:
-            typist.close()
+        # The tmux client FIRST: nothing below may raise or hang ahead of
+        # it (a server was found holding 20 clients of one session whose
+        # sockets had closed days before). Detach this client only
+        # (terminate the attach process); the tmux session itself keeps
+        # running so the agent isn't interrupted. Off the loop: ptyprocess's
+        # terminate/close sleep (core.terminal_ws).
         try:
             stop_reader()
         except Exception:  # noqa: BLE001
             pass
         out_q.put_nowait(None)
         sender.cancel()
-        # Detach this client only (terminate the attach process); the tmux
-        # session itself keeps running so the agent isn't interrupted. Off
-        # the loop: ptyprocess's terminate/close sleep (core.terminal_ws).
         _terminal_ws.reap(proc, writer)
+        for step in (
+            stall.close,
+            lambda: _ownership.detach(conn),
+            typist.close if typist is not None else None,
+        ):
+            try:
+                if step is not None:
+                    step()
+            except Exception:  # noqa: BLE001 — one failed step never skips the rest
+                _terminal_ws._log.exception(
+                    "terminal: a teardown step failed for %s", title
+                )
 
 
 # --------------------------------------------------------------------------- #

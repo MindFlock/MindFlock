@@ -182,7 +182,7 @@ describe("the answer strip", () => {
 
   it("takes rail keys only while the row is focused", () => {
     expect(
-      has(ROW, "tabIndex={pending ? undefined : answering || focused === title || (idx === 0 && !focused) ? 0 : -1}")
+      has(ROW, "tabIndex={pending ? undefined : answering || isFocused || firstTabStop ? 0 : -1}")
     ).toBe(true);
     expect(
       has(ROW, "if (!answering || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;")

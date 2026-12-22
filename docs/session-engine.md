@@ -1271,8 +1271,12 @@ draining — can start agents faster than the machine holds them: each is a node
 CLI plus whatever it runs, and once RAM runs out the box swaps (on WSL a
 disk-backed swap that stalls everything) and the OOM killer takes agents down
 mid-turn. `backend/memory_pressure.py` (stdlib only; the pipeline process
-imports it too) returns `ok` / `low` / `critical` (`unknown` where there is
-nothing to read — non-Linux — which never gates). The level reads **distress**,
+imports it too) returns `ok` / `low` / `critical` (`unknown` only where
+memory cannot be read at all, which never gates: Linux and WSL read `/proc`,
+macOS its kernel's pressure level plus the swap-in rate, native Windows an
+available floor; on a Mac "warn" alone is `ok`, and reads `low` with
+available under the low floor or 1 MB/s or more coming back from swap —
+`GET /api/system/memory` in [web-api.md](web-api.md)). The level reads **distress**,
 not a share of "available": until 2026-11-10 it was mostly MemAvailable as a
 share of RAM (low at 15 %, critical at 7 %) plus Windows' raw available, and it
 read critical at 9.7 of 24 GB used with PSI at 0.2 % and no swap-in. `low`

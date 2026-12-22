@@ -66,10 +66,11 @@ def test_snapshot_publisher_uses_the_fresh_variant():
     src = inspect.getsource(server._session_snapshot)
     assert "_session_stage_for_tick(i)" in src
     assert "_session_stage_cached(i)" not in src
-    # …which is the fresh variant whenever memory is not low (and, while it
-    # is, for any session a person has open; tests/unit/test_low_memory_probes).
+    # …which is the fresh variant for any session a person has open or whose
+    # agent is not idle (tests/unit/test_low_memory_probes); a kept stage is
+    # served only for the seconds _stage_reuse_ttl allows.
     tick = inspect.getsource(server._session_stage_for_tick)
-    assert "if not _memory_low():\n        return _session_stage_fresh(inst)" in tick
+    assert "value = _session_stage_fresh(inst)" in tick
     assert "_session_stage_cached" not in tick
 
 

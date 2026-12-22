@@ -501,14 +501,48 @@ class FileFollower:
         self.terminate(force)
 
 
+#: Backpressure on a terminal's output queue. A client that reads slower than
+#: its pane prints (a phone on a weak link, a throttled hidden window) used to
+#: let the queue between the PTY and its websocket grow without limit: up to
+#: 64 KB per read, for as long as the agent streamed. Past
+#: :data:`OUT_Q_HIGH` waiting chunks the PTY is simply not read any more
+#: until the socket has drained the queue to :data:`OUT_Q_LOW`: the output
+#: stays in the kernel's PTY buffer, the tmux client blocks on its write and
+#: tmux handles a slow client the way it always does. Nothing is dropped and
+#: nothing is reordered; the server holds at most ``OUT_Q_HIGH`` × 64 KB per
+#: socket (4 MB), a few KB in practice.
+OUT_Q_HIGH = 64
+OUT_Q_LOW = 16
+#: How often a paused reader looks whether the queue has drained.
+OUT_Q_RECHECK_S = 0.05
+
+
 def start_pty_reader(loop, proc, out_q: "asyncio.Queue") -> Callable[[], None]:
     """Feed ``proc``'s output into ``out_q`` (``None`` once it ends) and return
     the function that stops it. A selectable ``proc.fd`` (POSIX) is watched by
     the event loop's ``add_reader``; a :class:`backend.session.mux.Terminal`
     whose ``fd`` is ``None`` (native Windows, whose Proactor loop has no
-    ``add_reader``) is read by a daemon thread calling ``proc.read``."""
+    ``add_reader``) is read by a daemon thread calling ``proc.read``.
+
+    The reader pauses while ``out_q`` holds :data:`OUT_Q_HIGH` items or more
+    and resumes at :data:`OUT_Q_LOW` (see the block comment above): whoever
+    drains the queue needs to do nothing for it."""
     fd = proc.fd
     if fd is not None:
+        state = {"stopped": False, "paused": False, "timer": None}
+
+        def _resume() -> None:
+            state["timer"] = None
+            if state["stopped"] or not state["paused"]:
+                return
+            if out_q.qsize() > OUT_Q_LOW:
+                state["timer"] = loop.call_later(OUT_Q_RECHECK_S, _resume)
+                return
+            state["paused"] = False
+            try:
+                loop.add_reader(fd, _on_readable)
+            except Exception:  # noqa: BLE001 — the fd closed under us
+                out_q.put_nowait(None)
 
         def _on_readable() -> None:
             try:
@@ -520,9 +554,20 @@ def start_pty_reader(loop, proc, out_q: "asyncio.Queue") -> Callable[[], None]:
                 out_q.put_nowait(None)
                 return
             out_q.put_nowait(data)
+            if out_q.qsize() >= OUT_Q_HIGH:
+                loop.remove_reader(fd)
+                state["paused"] = True
+                state["timer"] = loop.call_later(OUT_Q_RECHECK_S, _resume)
+
+        def _stop() -> None:
+            state["stopped"] = True
+            timer = state["timer"]
+            if timer is not None:
+                timer.cancel()
+            loop.remove_reader(fd)
 
         loop.add_reader(fd, _on_readable)
-        return lambda: loop.remove_reader(fd)
+        return _stop
 
     stopped = threading.Event()
 
@@ -535,6 +580,12 @@ def start_pty_reader(loop, proc, out_q: "asyncio.Queue") -> Callable[[], None]:
 
     def _reader() -> None:
         while not stopped.is_set():
+            # A full queue: leave the output in the terminal until the
+            # socket has caught up (same rule as the fd path).
+            if out_q.qsize() >= OUT_Q_HIGH:
+                while not stopped.is_set() and out_q.qsize() > OUT_Q_LOW:
+                    stopped.wait(OUT_Q_RECHECK_S)
+                continue
             try:
                 data = proc.read(65536)
             except Exception:  # noqa: BLE001 — EOFError / OSError: the client is gone
@@ -730,6 +781,7 @@ def _detach(proc, writer) -> None:
     if isinstance(proc, terminal_ws.detaching):
         terminal_ws.reap(proc._proc, writer)
         return
+    terminal_ws._untrack(proc)  # detached here: no longer a socket's client
     try:
         proc.terminate(force=True)
     except Exception:  # noqa: BLE001

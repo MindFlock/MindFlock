@@ -838,13 +838,18 @@ export function teardownFailedText(step: string, error: string, folder: string):
 }
 
 let instancesTimer: ReturnType<typeof setTimeout> | null = null;
-/** One refetch for a burst of session-set events. */
-function refreshInstancesSoon() {
-  if (instancesTimer) clearTimeout(instancesTimer);
+/** How long a burst of session events is gathered into one list refetch. */
+export const INSTANCES_COALESCE_MS = 150;
+/** One refetch for a burst of session events: the first event of a burst
+ * arms it and the rest ride along, so the list is at most this stale and a
+ * steady stream of events (30 sessions changing state, ~100 envelopes
+ * replayed after a reconnect) cannot hold it off or start a fetch each. */
+export function refreshInstancesSoon() {
+  if (instancesTimer) return;
   instancesTimer = setTimeout(() => {
     instancesTimer = null;
     void refreshInstances();
-  }, 150);
+  }, INSTANCES_COALESCE_MS);
 }
 
 let sessionSetBridged = false;

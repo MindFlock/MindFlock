@@ -435,6 +435,20 @@ function metaOf(title: HTMLElement, row: HTMLElement): HTMLElement {
   return m;
 }
 
+/** What a row reads of the focus: whether IT is the focused one. A change of
+ * focus then changes this for two rows (the one left, the one entered), so
+ * two rows re-render, not the whole rail. Exported for the node tests. */
+export const selectRowFocused =
+  (title: string) =>
+  (s: { focused: string | null }): boolean =>
+    s.focused === title;
+
+/** Whether row `idx` is the rail's tab stop because nothing is focused. */
+export const selectFirstTabStop =
+  (idx: number) =>
+  (s: { focused: string | null }): boolean =>
+    idx === 0 && !s.focused;
+
 export const SidebarRow = memo(function SidebarRow({
   inst,
   idx,
@@ -538,7 +552,11 @@ export const SidebarRow = memo(function SidebarRow({
   // this the dismiss would immediately re-arm the rename.
   const editEndedAt = useRef(0);
   const { data: config } = useConfig();
-  const focused = useUi((s) => s.focused);
+  // This row's own answer, not the focused title: selecting the title made
+  // EVERY row re-render on each focus change (30 rows per click or arrow key).
+  const isFocused = useUi(selectRowFocused(inst.title));
+  // Only the first row cares whether nothing is focused (it takes the tab stop).
+  const firstTabStop = useUi(selectFirstTabStop(idx));
   const hidden = useUi((s) => s.hidden.has(inst.title));
   // In a window of its own (lib/popout): on screen — but THERE, not here.
   const popped = usePopouts((s) => s.titles.has(inst.title));
@@ -960,7 +978,7 @@ export const SidebarRow = memo(function SidebarRow({
     "inst" +
     (nested ? " nest-" + nest.depth : "") +
     (nest.stem ? " has-stem" : "") +
-    (focused === title ? " active" : "") +
+    (isFocused ? " active" : "") +
     (hidden ? " is-hidden" : "") +
     (popped ? " is-popped" : "") +
     (missing ? " ws-missing" : "") +
@@ -1204,8 +1222,8 @@ export const SidebarRow = memo(function SidebarRow({
         // else the first) plus any row carrying an answer strip, so Tab reaches
         // a blocked worker and 1–9 answer it. ↑/↓ move between rows, Enter
         // selects, F2 renames (railRowKey).
-        tabIndex={pending ? undefined : answering || focused === title || (idx === 0 && !focused) ? 0 : -1}
-        aria-current={focused === title ? "true" : undefined}
+        tabIndex={pending ? undefined : answering || isFocused || firstTabStop ? 0 : -1}
+        aria-current={isFocused ? "true" : undefined}
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && !editing) {
             const k = railRowKey(e);
@@ -1270,7 +1288,7 @@ export const SidebarRow = memo(function SidebarRow({
           className={
             "inst-row" +
             (wideTask ? " has-wide-task" : "") +
-            (actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : "")
+            (actionsMode(railNarrow, isFocused) === "over" ? " acts-over" : "")
           }
           onMouseDown={(e) => {
             // Shift-click picks a range; don't let it select text on the way.

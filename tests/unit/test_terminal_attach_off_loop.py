@@ -371,7 +371,7 @@ def test_attach_pty_spawns_the_right_client_on_a_worker_thread(monkeypatch, gues
 def test_attach_pty_maps_a_timeout_to_1013_and_any_other_failure_to_4500(
     monkeypatch, guest, err, code
 ):
-    async def failing(spawn, timeout=None):
+    async def failing(spawn, timeout=None, socket=None):
         raise err
 
     monkeypatch.setattr(tw, "attach_off_loop", failing)
@@ -383,7 +383,7 @@ def test_attach_pty_maps_a_timeout_to_1013_and_any_other_failure_to_4500(
 
 
 def test_attach_pty_shrugs_off_a_browser_that_already_left(monkeypatch):
-    async def failing(spawn, timeout=None):
+    async def failing(spawn, timeout=None, socket=None):
         raise tw.AttachTimeout("timed out")
 
     monkeypatch.setattr(tw, "attach_off_loop", failing)

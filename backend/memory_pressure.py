@@ -115,7 +115,14 @@ when available memory is also under the guest's low floor
 ``available`` is the larger of psutil's and the kernel's own estimate
 (``kern.memorystatus_level``, a share of RAM). Swap IN USE says nothing on
 a Mac: macOS sizes its swap files to what it has swapped, so "swap 86%
-used" is routine. psutil's ``available`` alone is only free + inactive
+used" is routine. Pages coming BACK from swap do: that estimate stays well
+above the floor on a Mac that is compressing and swapping hard (it read
+66% of 16 GB with 2.8 of 4 GB of swap in use), so warn also reads ``low``
+while the swap-in rate (``host_statistics64``'s ``swapins`` counter, the
+figure ``vm_stat`` prints; one Mach call, no process) holds at the guest's
+swap-in line, :data:`SWAPIN_LOW` (~1 MB/s over a minute), until it falls
+under a quarter of it. At normal pressure the rate never counts: that is
+an idle app being used again. psutil's ``available`` alone is only free + inactive
 pages, so a healthy, busy Mac can show 1 GB "available" of 16 GB with the
 kernel at normal. Only where the sysctl cannot be read does the level fall
 back to a floor, and a deliberately low one
@@ -401,6 +408,68 @@ def _mac_sysctl_int(name: bytes) -> Optional[int]:
     if rc != 0 or size.value != ctypes.sizeof(val):
         return None
     return int(val.value)
+
+
+#: ``host_statistics64`` flavor ``HOST_VM_INFO64`` and the offset of
+#: ``swapins`` (a 64-bit page count) in ``vm_statistics64`` (<mach/
+#: vm_statistics.h>: stable since 10.9, both architectures), which is 152
+#: bytes = 38 ``integer_t``.
+_MAC_HOST_VM_INFO64 = 4
+_MAC_VM64_INTS = 38
+_MAC_VM64_SWAPINS_AT = 112
+
+
+def _mac_swapins() -> Optional[int]:
+    """Bytes macOS has read back from swap since boot (``swapins`` pages x
+    the page size: 16 KiB on Apple silicon), through ``host_statistics64``
+    — one Mach call, no process — or None (not macOS, or unreadable).
+    Tests replace it."""
+    if sys.platform != "darwin":
+        return None
+    import ctypes
+    import ctypes.util
+
+    lib = _LIBC.get("c")
+    if lib is None:
+        lib_name = ctypes.util.find_library("c")
+        lib = ctypes.CDLL(lib_name, use_errno=True) if lib_name else ctypes.CDLL(None)
+        _LIBC["c"] = lib
+    fn = getattr(lib, "host_statistics64", None)
+    host_self = getattr(lib, "mach_host_self", None)
+    if fn is None or host_self is None:
+        return None
+    host = _LIBC.get("host")
+    if host is None:
+        host_self.restype = ctypes.c_uint32
+        host = host_self()  # one send right, kept for the process's life
+        _LIBC["host"] = host
+    buf = (ctypes.c_uint32 * _MAC_VM64_INTS)()
+    count = ctypes.c_uint32(_MAC_VM64_INTS)
+    fn.argtypes = [
+        ctypes.c_uint32,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
+    fn.restype = ctypes.c_int
+    rc = fn(host, _MAC_HOST_VM_INFO64, ctypes.byref(buf), ctypes.byref(count))
+    if rc != 0 or count.value * 4 < _MAC_VM64_SWAPINS_AT + 8:
+        return None
+    pages = ctypes.c_uint64.from_buffer(buf, _MAC_VM64_SWAPINS_AT).value
+    return int(pages) * int(os.sysconf("SC_PAGE_SIZE"))
+
+
+def _read_vmstat_mac() -> Optional[Dict[str, int]]:
+    """macOS's stand-in for :func:`_read_vmstat`: ``{"pswpin"}`` in 4 KiB
+    units (the unit the swap-in lines are written in), or None. No OOM
+    count: macOS has no such counter. Never raises."""
+    try:
+        got = _mac_swapins()
+    except Exception:  # noqa: BLE001 - no rate, the kernel's level stands
+        return None
+    if got is None:
+        return None
+    return {"pswpin": int(got) // _PAGE}
 
 
 def _mac_pressure_level() -> Optional[int]:
@@ -699,7 +768,8 @@ def mac_fallback_thresholds() -> Dict[str, tuple]:
     shape, the available floor alone (no share: a Mac's free + inactive is
     a small share of RAM by design) at :data:`MAC_FALLBACK_LOW_BYTES` /
     :data:`MAC_FALLBACK_CRITICAL_BYTES`. The PSI and swap-in lines never
-    trip (macOS has neither reading)."""
+    trip here (no PSI on macOS; without the kernel's level a swap-in rate
+    alone is an idle app being used again)."""
     inf = float("inf")
     return {
         "low": (0.0, MAC_FALLBACK_LOW_BYTES, inf, inf, inf),
@@ -715,23 +785,38 @@ def _classify_mac_kernel(kp: int, r: dict, prev: str = "ok") -> Tuple[str, List[
     where they are the reason (the notice shows them anyway). Warn alone
     is ``ok`` (see the module docstring): it reads ``low`` only while available memory is under the guest's low floor
     (held until it clears the recovery floor), the fallback floor when
-    ``available`` is psutil's understated free + inactive."""
+    ``available`` is psutil's understated free + inactive — or while the
+    Mac is reading pages back from swap at the guest's swap-in line
+    (``r["swapin"]``, pages/s; held until it is under the recovery line).
+    The kernel's estimate of available stays far above the floor on a Mac
+    that is swapping hard, so the floor alone let it read ``ok`` until the
+    kernel said critical."""
     lvl = MAC_PRESSURE_LEVELS[kp]
     if lvl == "critical":
         return "critical", ["macOS reports critical memory pressure"]
     if lvl == "ok":
         return "ok", []
+    held = prev in ("low", "critical")
     kernel_est = r.get("available_source") == "kernel"
     th = thresholds() if kernel_est else mac_fallback_thresholds()
     total = float(r.get("total") or 0)
     avail = float(r.get("available") or 0)
-    line = th["recover_low"] if prev in ("low", "critical") else th["low"]
-    if avail > max(float(line[0]) * total, float(line[1])):
-        return "ok", []
-    return "low", [
-        "macOS reports memory pressure with only %s of %s available"
-        % (_gb(r.get("available")), _gb(r.get("total")))
-    ]
+    line = th["recover_low"] if held else th["low"]
+    if avail <= max(float(line[0]) * total, float(line[1])):
+        return "low", [
+            "macOS reports memory pressure with only %s of %s available"
+            % (_gb(r.get("available")), _gb(r.get("total")))
+        ]
+    swapin = r.get("swapin")
+    if swapin is not None:
+        rate = float(swapin)
+        swapping = rate > _RECOVER_FROM_LOW_FIXED[3] if held else rate >= _LOW_FIXED[3]
+        if swapping:
+            return "low", [
+                "macOS reports memory pressure and is swapping %.1f MB/s back "
+                "in from disk" % (rate * _PAGE / 1e6)
+            ]
+    return "ok", []
 
 
 # --------------------------------------------------------------------------- #
@@ -974,9 +1059,10 @@ def _measure(mem: dict, now: float) -> dict:
     """One reading → the snapshot (call under ``_LOCK``)."""
     mono = _clock()
     mac = bool(mem.get("mac"))
-    # macOS has no PSI, no vmstat and no Windows host behind it.
+    # macOS has no PSI and no Windows host behind it; its swap-in counter
+    # comes from Mach (no OOM count).
     psi = None if mac else _read_psi()
-    vm = None if mac else _read_vmstat()
+    vm = _read_vmstat_mac() if mac else _read_vmstat()
     swapin = _swapin_rate(vm, mono)
     kills = _oom_recent(vm, mono)
     raw, gwhy = classify_guest(
@@ -1134,16 +1220,23 @@ def replay(rows, *, guest_reusable_share: float = 0.0) -> List[dict]:
             ),
         }
         swapin = row.get("swap_in_mb_s")
-        raw, gwhy = classify_guest(
-            str(st["level"]),
-            {
-                "total": total,
-                "available": avail,
-                "psi": psi,
-                "swapin": None if swapin is None else float(swapin) * 1e6 / _PAGE,
-                "oom": int(row.get("oom_kills") or 0),
-            },
-        )
+        readings = {
+            "total": total,
+            "available": avail,
+            "psi": psi,
+            "swapin": None if swapin is None else float(swapin) * 1e6 / _PAGE,
+            "oom": int(row.get("oom_kills") or 0),
+        }
+        if row.get("kernel_pressure") is not None or row.get("mac"):
+            # A Mac's row (logged from the release that gave macOS a
+            # swap-in rate): the kernel's level, and no PSI.
+            readings.update(
+                mac=True,
+                psi=None,
+                kernel_pressure=row.get("kernel_pressure"),
+                available_source=row.get("available_source"),
+            )
+        raw, gwhy = classify_guest(str(st["level"]), readings)
         guest, _p = _sustain("guest", raw, at, st)
         host_lvl, hwhy = None, []
         if row.get("host_total_mb") and row.get("host_available_mb") is not None:

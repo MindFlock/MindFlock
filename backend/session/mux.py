@@ -61,6 +61,7 @@ __all__ = [
     "leave_copy_mode",
     "popen",
     "run",
+    "sessions_gen",
     "spawn_pty",
 ]
 
@@ -101,6 +102,45 @@ def backend() -> str:
 def _check(argv: Sequence[str]) -> None:
     if not argv or argv[0] != "tmux":
         raise ValueError("mux.run takes a tmux argv (argv[0] == 'tmux'): %r" % (argv,))
+
+
+#: tmux subcommands after which a listing of sessions read earlier is out of
+#: date: a session appeared, went away, changed its name or got a new pane.
+_SESSION_VERBS = frozenset(
+    (
+        "new-session",
+        "new",
+        "kill-session",
+        "kill-server",
+        "rename-session",
+        "rename",
+        "respawn-pane",
+        "respawnp",
+        "respawn-window",
+        "respawnw",
+    )
+)
+_SESSIONS_GEN = 0
+
+
+def sessions_gen() -> int:
+    """A counter that moves whenever this process ran a tmux command that
+    creates, kills, renames or respawns a session (before it starts and again
+    when it returns). A reader that keeps one listing of every session for a
+    moment (``backend.web.core.pane_table``) drops it when the counter moved,
+    so it never serves a pane's facts from before a relaunch this server
+    made. Another process's changes are not seen: such a reader must keep
+    its listing short-lived."""
+    return _SESSIONS_GEN
+
+
+def _note_sessions(argv: Sequence[str]) -> bool:
+    global _SESSIONS_GEN
+    for a in argv:
+        if a in _SESSION_VERBS:
+            _SESSIONS_GEN += 1  # GIL-atomic enough: any move is a move
+            return True
+    return False
 
 
 #: tmux's own options that take a value (``tmux -L name send-keys …``).
@@ -232,18 +272,24 @@ def run(argv: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess:
     typing ``send-keys`` guarded out of copy-mode first
     (:func:`leave_copy_mode`) in a session :func:`guard_typing` named."""
     _check(argv)
+    changes = _note_sessions(argv)
     argv = _guarded(argv)
-    if not IS_WINDOWS:
-        return subprocess.run(argv, **kwargs)
-    from backend.session.winmux import client  # pragma: no cover - Windows
+    try:
+        if not IS_WINDOWS:
+            return subprocess.run(argv, **kwargs)
+        from backend.session.winmux import client  # pragma: no cover - Windows
 
-    return client.run(argv, **kwargs)  # pragma: no cover
+        return client.run(argv, **kwargs)  # pragma: no cover
+    finally:
+        if changes:
+            _note_sessions(argv)
 
 
 def popen(argv: Sequence[str], **kwargs: Any) -> Any:
     """``subprocess.Popen(argv, **kwargs)`` for a tmux argv, on any OS (the
     result has ``communicate``, ``wait``, ``returncode``, ``stdout``)."""
     _check(argv)
+    _note_sessions(argv)
     argv = _guarded(argv)
     if not IS_WINDOWS:
         return subprocess.Popen(argv, **kwargs)
@@ -524,6 +570,7 @@ def spawn_pty(
     import ptyprocess
 
     argv = list(argv)
+    _note_sessions(argv)
     if not _POSIX_SPAWN_PTY:
         kwargs = {} if cwd is None else {"cwd": cwd}
         return ptyprocess.PtyProcess.spawn(

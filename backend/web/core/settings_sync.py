@@ -283,6 +283,8 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         # How long THIS machine lets an agent's command run busy before it
         # says so (core.long_commands): its cores, its disks.
         "long_command_minutes",
+        # How much shell scrollback THIS machine's tmux server holds in memory.
+        "shell_history_lines",
         # Whether THIS machine weighs its sessions' CPU (core.fair_share).
         "fair_share",
         # THIS machine's own helpers, against budgets sized to its RAM

@@ -1077,9 +1077,13 @@ export function releaseTerms(title: string) {
 // pane re-adopts the very same xterm when the session comes back.
 
 /** How many sessions switched out of the grid keep their terminals attached
- * (the most recently shown ones). Each is up to two xterms and two sockets,
- * so the list is short; the oldest is released when a new one is parked. */
-export const PARKED_MAX = 6;
+ * (the most recently shown ones). Each is up to two xterms and two sockets —
+ * and each socket a tmux client on the server that tmux keeps drawing every
+ * line of output to — so the list is short; the oldest is released when a new
+ * one is parked. Three (it was six) covers going back and forth between a
+ * few sessions; a session further back than that re-attaches like any pane
+ * opened fresh (its tmux window reflows once, the scroll position goes). */
+export const PARKED_MAX = 3;
 
 /** Parked session titles, oldest first. */
 const parked: string[] = [];

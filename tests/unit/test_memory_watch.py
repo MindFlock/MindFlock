@@ -549,6 +549,9 @@ def test_system_carries_the_distress_signals(monkeypatch):
         "psi_full_avg60": 0.5,
         "swap_in_mb_s": 1.6,
         "oom_kills": 0,
+        # macOS only: null here
+        "kernel_pressure": None,
+        "available_source": None,
         "host_headroom_mb": 3584,
         "host_commit_pct": 75.0,
         "host_pages_in_median": 40,
