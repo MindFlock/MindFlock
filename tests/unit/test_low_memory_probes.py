@@ -1,7 +1,8 @@
-"""The instances tick's stage probe while memory is low
-(server._session_stage_for_tick): an unwatched session reuses its stage for
-up to 20 s; the watched one, and every session at normal memory, is
-recomputed each tick exactly as before."""
+"""The instances tick's stage probe (server._session_stage_for_tick): an
+unwatched session reuses its stage for up to 20 s while memory is low or
+once its agent has read idle for a minute, a sleeping one for five minutes;
+the watched one, and every session whose agent is busy, is recomputed each
+tick."""
 
 from __future__ import annotations
 
@@ -29,7 +30,16 @@ def probe(monkeypatch):
     monkeypatch.setattr(server, "_STAGE_LOW_MEMO", {})
     monkeypatch.setattr(server._ownership, "terminals", lambda t: 0)
     monkeypatch.setattr(server, "_HUMAN_INPUT_AT", {})
+    monkeypatch.setattr(server._sleep, "is_sleeping", lambda t: False)
+    monkeypatch.setattr(server._agent_state, "_ACTIVITY_CACHE", {})
     return calls
+
+
+def _reads(title, value, for_seconds):
+    server._agent_state._ACTIVITY_CACHE[title] = {
+        "reported": value,
+        "state_since": time.time() - for_seconds,
+    }
 
 
 def test_normal_memory_recomputes_every_tick(probe, monkeypatch):
@@ -38,7 +48,91 @@ def test_normal_memory_recomputes_every_tick(probe, monkeypatch):
     for _ in range(3):
         server._session_stage_for_tick(inst)
     assert probe == ["bg"] * 3
-    assert server._STAGE_LOW_MEMO == {}  # nothing new kept at normal memory
+
+
+def test_normal_memory_reuses_a_quiet_unwatched_sessions_stage(probe, monkeypatch):
+    monkeypatch.setattr(server, "_memory_low", lambda: False)
+    inst = _Inst("bg")
+    _reads("bg", "idle", server._STAGE_QUIET_S + 5)
+    first = server._session_stage_for_tick(inst)
+    assert server._session_stage_for_tick(inst) == first
+    assert server._session_stage_for_tick(inst) == first
+    assert probe == ["bg"]
+    # Past the TTL it is computed again.
+    t, ref, val = server._STAGE_LOW_MEMO["bg"]
+    server._STAGE_LOW_MEMO["bg"] = (t - server._STAGE_LOW_TTL - 1, ref, val)
+    server._session_stage_for_tick(inst)
+    assert probe == ["bg", "bg"]
+    # A workflow verb (commit / push / PR) shows on the next tick.
+    server._forget_probes("bg")
+    server._session_stage_for_tick(inst)
+    assert probe == ["bg"] * 3
+
+
+@pytest.mark.parametrize(
+    "value,secs",
+    [("working", 600), ("clarify", 600), ("limit", 600), ("idle", 10)],
+)
+def test_normal_memory_keeps_a_busy_or_just_idle_session_fresh(
+    probe, monkeypatch, value, secs
+):
+    monkeypatch.setattr(server, "_memory_low", lambda: False)
+    inst = _Inst("s")
+    _reads("s", value, secs)
+    for _ in range(3):
+        server._session_stage_for_tick(inst)
+    assert probe == ["s"] * 3
+
+
+def test_normal_memory_keeps_a_quiet_but_open_session_fresh(probe, monkeypatch):
+    monkeypatch.setattr(server, "_memory_low", lambda: False)
+    monkeypatch.setattr(server._ownership, "terminals", lambda t: 1)
+    inst = _Inst("open")
+    _reads("open", "idle", 600)
+    for _ in range(3):
+        server._session_stage_for_tick(inst)
+    assert probe == ["open"] * 3
+
+
+def test_a_sleeping_session_is_not_probed(probe, monkeypatch):
+    """Asleep: no agent and no tmux session, so nothing in MindFlock moves
+    its git state. One probe, then the kept stage — open in a pane or not."""
+    monkeypatch.setattr(server, "_memory_low", lambda: False)
+    monkeypatch.setattr(server._sleep, "is_sleeping", lambda t: t == "zzz")
+    monkeypatch.setattr(server._ownership, "terminals", lambda t: 1)
+    inst = _Inst("zzz")
+    first = server._session_stage_for_tick(inst)
+    for _ in range(5):
+        assert server._session_stage_for_tick(inst) == first
+    assert probe == ["zzz"]
+    t, ref, val = server._STAGE_LOW_MEMO["zzz"]
+    server._STAGE_LOW_MEMO["zzz"] = (t - server._STAGE_LOW_TTL - 1, ref, val)
+    server._session_stage_for_tick(inst)
+    assert probe == ["zzz"]  # 20 s is not its TTL
+    server._STAGE_LOW_MEMO["zzz"] = (t - server._STAGE_SLEEP_TTL - 1, ref, val)
+    server._session_stage_for_tick(inst)
+    assert probe == ["zzz", "zzz"]
+    # Awake again: the ordinary rules.
+    monkeypatch.setattr(server._sleep, "is_sleeping", lambda t: False)
+    server._session_stage_for_tick(inst)
+    assert probe == ["zzz"] * 3
+
+
+def test_quiet_seconds():
+    st = server._agent_state
+    now = 1000.0
+    assert st.quiet_seconds("none", now) == 0.0
+    st._ACTIVITY_CACHE["q"] = {"reported": "idle", "state_since": 900.0}
+    try:
+        assert st.quiet_seconds("q", now) == 100.0
+        st._ACTIVITY_CACHE["q"]["reported"] = "offline"
+        assert st.quiet_seconds("q", now) == 100.0
+        st._ACTIVITY_CACHE["q"]["reported"] = "working"
+        assert st.quiet_seconds("q", now) == 0.0
+        st._ACTIVITY_CACHE["q"] = {"reported": "idle"}
+        assert st.quiet_seconds("q", now) == 0.0
+    finally:
+        st._ACTIVITY_CACHE.pop("q", None)
 
 
 def test_low_memory_reuses_an_unwatched_sessions_stage(probe, monkeypatch):

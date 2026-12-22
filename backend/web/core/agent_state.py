@@ -527,6 +527,20 @@ def state_since(title: str) -> float:
     return float(val) if isinstance(val, (int, float)) else 0.0
 
 
+def quiet_seconds(title: str, now: Optional[float] = None) -> float:
+    """How long the session's REPORTED activity has read idle or offline, in
+    seconds; 0.0 while it reads anything else or has no reading yet. What the
+    instances tick asks before it reuses a background session's stage
+    (``server._session_stage_for_tick``)."""
+    rec = _ACTIVITY_CACHE.get(title) or {}
+    if rec.get("reported") not in ("idle", "offline"):
+        return 0.0
+    since = rec.get("state_since")
+    if not isinstance(since, (int, float)) or since <= 0:
+        return 0.0
+    return max(0.0, (time.time() if now is None else now) - float(since))
+
+
 # Last live branch observed per session title, so the stage pill can follow a
 # branch switch inside one workspace (in-place sessions especially): on drift,
 # the branch-scoped flow artifacts (commit-status marker, PR / origin-SHA /

@@ -1777,21 +1777,29 @@ def _session_stage_fresh(inst) -> dict:
     return _probe_seed("stage", inst, _session_stage(inst))
 
 
-# ---- The stage probe while memory is low ---------------------------------- #
+# ---- The stage probe for sessions nobody is looking at ------------------- #
 # The instances tick recomputes every session's stage each 4 s: ~10 git
 # children per session (rev-parse, status, rev-list, symbolic-ref, remote),
 # measured at 63 subprocesses and ~600 ms of child CPU per tick for 6 live
-# sessions on the owner's box (2026-11-19). While memory reads low or critical
-# (``_memory_low``), a session nobody has open in a terminal and nobody typed
-# into for :data:`_STAGE_HANDS_ON_S` reuses its stage for up to
-# :data:`_STAGE_LOW_TTL`: the stage pill (committed / pushed / PR) of a session
-# in the background can lag 20 s. The activity probe (tmux, what needs-input
-# rides on) is NOT stretched, nor the tick, and normal memory takes the
-# original path unchanged.
+# sessions on the owner's box (2026-11-19). A session nobody has open in a
+# terminal and nobody typed into for :data:`_STAGE_HANDS_ON_S` reuses its
+# stage for up to :data:`_STAGE_LOW_TTL` when either
+#   - memory reads low or critical (``_memory_low``), or
+#   - its agent has read idle or offline for :data:`_STAGE_QUIET_S` (an agent
+#     that commits is working while it does, so its own commit is always seen
+#     at once; only a change made outside MindFlock can lag).
+# A sleeping session (core.sleep: no agent, no tmux session) reuses its stage
+# for :data:`_STAGE_SLEEP_TTL`, watched or not. So the stage pill (committed /
+# pushed / PR) of a session in the background can lag 20 s, a sleeping one's
+# five minutes. The workflow verbs (commit, push, PR, merge) drop the kept
+# stage through ``_forget_probes``, so what they produce shows on the next
+# tick. The activity probe (tmux, what needs-input rides on) is NOT stretched,
+# nor the tick.
 _STAGE_LOW_TTL = 20.0
 _STAGE_HANDS_ON_S = 60.0
-#: title -> (computed monotonic, weakref(inst), stage dict); written only
-#: while memory reads low.
+_STAGE_QUIET_S = 60.0
+_STAGE_SLEEP_TTL = 300.0
+#: title -> (computed monotonic, weakref(inst), stage dict).
 _STAGE_LOW_MEMO: Dict[str, tuple] = {}
 
 
@@ -1809,16 +1817,35 @@ def _session_watched(title: str) -> bool:
     )
 
 
+def _stage_reuse_ttl(title: str) -> float:
+    """How old a kept stage ``title`` may be served at this tick; 0.0 = compute
+    it now (see the block comment above). Never raises."""
+    try:
+        if _sleep.is_sleeping(title):
+            return _STAGE_SLEEP_TTL
+    except Exception:  # noqa: BLE001
+        pass
+    if _session_watched(title):
+        return 0.0
+    if _memory_low():
+        return _STAGE_LOW_TTL
+    try:
+        if _agent_state.quiet_seconds(title) >= _STAGE_QUIET_S:
+            return _STAGE_LOW_TTL
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
 def _session_stage_for_tick(inst) -> dict:
-    """The publisher's stage: :func:`_session_stage_fresh`, except that while
-    memory reads low an unwatched session reuses one computed in the last
-    :data:`_STAGE_LOW_TTL` (see the block comment above)."""
-    if not _memory_low():
-        return _session_stage_fresh(inst)
+    """The publisher's stage: :func:`_session_stage_fresh`, except that a
+    session nobody is looking at reuses one computed in the last
+    :func:`_stage_reuse_ttl` seconds (see the block comment above)."""
     title = getattr(inst, "Title", "") or ""
-    if not _session_watched(title):
+    ttl = _stage_reuse_ttl(title)
+    if ttl > 0:
         hit = _STAGE_LOW_MEMO.get(title)
-        if hit and time.monotonic() - hit[0] < _STAGE_LOW_TTL and hit[1]() is inst:
+        if hit and time.monotonic() - hit[0] < ttl and hit[1]() is inst:
             # Donate the reused stage to the 2.5 s memo too, so any other
             # reader of the memo serves it instead of recomputing it.
             return _probe_seed("stage", inst, hit[2])
@@ -2274,7 +2301,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     d = _instance_json(i)
     # The publisher COMPUTES the stage and donates it to the memo; it must not
     # serve one the other 4s ticker filled up to 2.5s ago (see _probe_seed).
-    # While memory reads low an unwatched session's may be up to 20 s old.
+    # An idle or low-memory unwatched session's may be up to 20 s old.
     d.update(_session_stage_for_tick(i))
     # Mergeability, ONLY at the PR rung: it is two network round trips, and every
     # other stage is indifferent to it. None = "could not find out", which the UI
