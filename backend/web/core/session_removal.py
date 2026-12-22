@@ -448,6 +448,10 @@ def _forget_session_state(title: str) -> None:
     _review_notes.drop(title)
     # …nor described by the dead session's last task.
     _task_headlines.drop(title)
+    # …nor read as the dead session's last screen, probe or pull request.
+    from backend.web.core import agent_state as _agent_state
+
+    _agent_state.forget(title)
     # …nor still waiting in the launch gate (a relaunch, wake or revive
     # queued for it would sit there "waiting" until it drained and failed).
     from backend.web.core import launch_gate as _launch_gate
@@ -485,6 +489,9 @@ def _prune_session_state(live_titles) -> None:
     _sleep.prune(live)
     _held.prune(live)
     _task_headlines.prune(live)
+    from backend.web.core import agent_state as _agent_state
+
+    _agent_state.prune(live)
     # The start guard: retry records, launches and kept first prompts of
     # sessions gone without a route (a pending seed must never reach a later
     # session of the same title).

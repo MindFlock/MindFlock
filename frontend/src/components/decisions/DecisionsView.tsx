@@ -15,6 +15,7 @@
  * is lib/decisions' table; lib/decisionsRun carries it out through the
  * existing helpers. */
 
+import { setCapped } from "../../lib/capMap";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog, Instance } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
@@ -1707,6 +1708,8 @@ function CheckMark({ result }: { result: "pass" | "fail" | "none" }) {
 /** The changed files of the top card's session, read once per session and
  * diff size (GET /diff, the Details' own read): the most changed first. */
 const FILES_CACHE = new Map<string, Array<{ path: string; add: number; del: number }>>();
+/** File lists kept for cards on screen and lately seen. */
+export const FILES_CACHE_MAX = 64;
 function useTopFiles(card: DecisionCard) {
   const d = card.prep.diff;
   const key = card.hasDiff && d && card.presence !== "gone" ? card.title + "@" + d.files + ":" + d.add + ":" + d.del : "";
@@ -1718,7 +1721,7 @@ function useTopFiles(card: DecisionCard) {
     api<{ content?: string }>("/api/instances/" + encodeURIComponent(card.title) + "/diff").then(
       (r) => {
         const f = diffFiles(String(r?.content || ""));
-        FILES_CACHE.set(key, f);
+        setCapped(FILES_CACHE, key, f, FILES_CACHE_MAX);
         if (live) setFiles(f);
       },
       () => undefined
