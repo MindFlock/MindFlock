@@ -124,7 +124,11 @@ class PtyFile:
         try:
             # Closing the ptyprocess closes the master fd and terminates the
             # child if still alive (best-effort, like creack/pty master close).
-            if self._proc.isalive():
+            if self._proc.isalive() and not hasattr(self._proc, "fileobj"):
+                # Not a ptyprocess (the Windows session-host client): its own
+                # close is the whole teardown.
+                self._proc.close(force=True)
+            elif self._proc.isalive():
                 # ptyprocess sleeps a fixed ``delayafterclose`` (0.1s) after
                 # closing the master before it looks at the child, and again
                 # after each signal. The child here is a tmux client, which

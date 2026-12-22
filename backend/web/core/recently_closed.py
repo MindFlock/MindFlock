@@ -88,7 +88,10 @@ def _load_recently_closed() -> list:
     empty one: the last good copy (``<file>.bak``, kept by every save) is
     read instead, so the next save carries the history forward."""
     global _GOOD_SIG
-    path = _path_fn()()
+    try:
+        path = _path_fn()()
+    except (OSError, ValueError):  # no store to name: nothing is recorded
+        return []
     items, ok = _read(path)
     if ok:
         _GOOD_SIG = _sig(path)
