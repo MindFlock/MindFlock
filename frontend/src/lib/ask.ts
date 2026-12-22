@@ -36,6 +36,7 @@ import type { Dialog, Instance, OutboxWaiting } from "../api/types";
 import { queryClient } from "../state/queries";
 import { useUi } from "../state/store";
 import { effectiveActivity } from "./sessionState";
+import { askArm } from "./askGuard";
 
 export type AskKind = "dialog" | "question";
 
@@ -466,5 +467,7 @@ export function openAsk(title: string): void {
   if (!title) return;
   askMemory.forget(title);
   askMemory.invite(title);
+  // Opened on purpose: its keys answer (lib/askGuard).
+  askArm.set(true);
   useUi.getState().openDialogFor("ask", title);
 }

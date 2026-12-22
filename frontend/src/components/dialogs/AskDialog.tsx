@@ -14,6 +14,14 @@
  * typed elsewhere is not cut in half. Several asking: ONE pop-up, "1 of N",
  * oldest first (`cardQueue`: the dialogs, and a question you opened).
  *
+ * A pop-up that opened by itself NEVER takes the keyboard (lib/askGuard):
+ * focus stays in the terminal, composer or field the person is in, and no
+ * key answers it — a Space or a "y" in the middle of a sentence used to
+ * approve a command in another session. It says so ("Click here or press
+ * Alt+A to answer with keys"); a click on the card, Tab into it or Alt+A
+ * arms it. Armed or opened by hand, no answer is taken for ANSWER_GUARD_MS
+ * after a card appears or changes, by key or by click.
+ *
  * What it shows, per ask:
  *  - a parsed dialog: its question, its command and its own options — the
  *    AnswerStrip's machinery (`useAnswerStrip`: the fresh-read rule, the 409
@@ -67,6 +75,7 @@ import {
   cardQueue,
   dismissQuestion,
   nextAfter,
+  openAsk,
   sendAnswer,
   stepAsk,
   TYPED_RECENTLY_MS,
@@ -97,6 +106,7 @@ import { lastTypedAt } from "../../lib/terminals";
 import { selectSession } from "../../lib/sessionActions";
 import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
+import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive } from "../../lib/askGuard";
 import { toast } from "../../lib/toast";
 import { popupTurn } from "../../lib/whatsNew";
 import { useWhatsNew, whatsNewStage } from "../whatsNew/seen";
@@ -319,6 +329,9 @@ export function AskDialog() {
       cancelIdle = onIdle(() => {
         const item = pick();
         if (!item || useUi.getState().openDialog) return;
+        // By itself: shown, never armed — it takes no focus and no key
+        // until the person goes to it (lib/askGuard).
+        askArm.set(false);
         useUi.getState().openDialogFor("ask", item.title);
       });
     };
@@ -340,6 +353,33 @@ export function AskDialog() {
       cancelIdle?.();
     };
   }, [open, popupOn, queueKey, focused, bump, wnStage, touring]);
+
+  // --- armed or not (lib/askGuard) ------------------------------------------ //
+  const armed = useSyncExternalStore(askArm.subscribe, askArm.get, () => true);
+  // Closed: the next opener decides (by hand = armed).
+  useEffect(() => {
+    if (!open) askArm.set(true);
+  }, [open]);
+  // Alt+A — "go to the ask": arms the pop-up that is up, or opens the oldest
+  // ask (armed). Window capture, so it works from a terminal too.
+  const firstAsk = queue[0]?.title || "";
+  useEffect(() => {
+    if (!firstAsk && !open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isGoToAsk(e)) return;
+      const ui = useUi.getState();
+      if (ui.openDialog === "ask") {
+        if (askArm.get()) return;
+        askArm.set(true);
+      } else if (!ui.openDialog && firstAsk) {
+        openAsk(firstAsk);
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [firstAsk, open]);
 
   // --- open: follow the queue ---------------------------------------------- //
   const shown = useRef<string[]>([]);
@@ -389,6 +429,9 @@ export function AskDialog() {
       aria-modal="true"
       aria-labelledby="ask-title"
       escapeCapture
+      // Opened by itself: focus stays where the person is typing.
+      keepFocus={!armed}
+      data-armed={armed ? "1" : "0"}
       closeOnBackdrop={false}
       onEscape={() => askMic()?.cancel() === true}
       onClose={() => laterRef.current?.()}
@@ -404,6 +447,7 @@ export function AskDialog() {
         }}
         onDone={done}
         laterRef={laterRef}
+        armed={armed}
       />
     </Modal>
   );
@@ -426,9 +470,12 @@ interface PanelProps {
   onStep(delta: number): void;
   onDone(how: "answered" | "later" | "pane", dialogId?: string | null): void;
   laterRef: { current: (() => void) | null };
+  /** False: it opened by itself and the person has not gone to it — no
+   * focus is taken and no key answers (lib/askGuard). */
+  armed: boolean;
 }
 
-function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) {
+function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: PanelProps) {
   const { title } = item;
   const { slot, name } = slotName(title);
   const isDialog = item.kind === "dialog";
@@ -637,20 +684,38 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readKey, item.kind, dialogReady, title]);
 
-  // Keys: 1–9 and Y / N / A pick an option.
+  // The guard (lib/askGuard): when the card shown last appeared or changed.
+  // No answer is taken for ANSWER_GUARD_MS after that, by key or by click.
+  const shownAt = useRef({ id: "\u0000", at: 0 });
+  const shownId = d ? d.id || "?" : isDialog ? "" : "q";
+  if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
+  const armedRef = useRef(armed);
+  armedRef.current = armed;
+  /** A click on an answer: refused inside the guard, and — from the
+   * keyboard (Enter / Space on a focused button) — while not armed. */
+  const mayAnswer = (e?: { detail?: number }): boolean => {
+    if (guarded(shownAt.current.at)) return false;
+    return armedRef.current || !e || e.detail !== 0;
+  };
+
+  // Keys: 1–9 and Y / N / A pick an option — only once armed, and past the
+  // guard (a key inside it is swallowed, not passed on).
   const pickRef = useRef(strip.pick);
   pickRef.current = strip.pick;
   useEffect(() => {
     if (!d?.parsed) return;
     const onKey = (e: KeyboardEvent) => {
+      if (!armedRef.current) return;
       const el = document.activeElement;
       const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
+      const live = keysLive(true, shownAt.current.at);
       if (isSelect(d)) {
         // Claude's question prompt: a digit presses, ticks, or opens a field.
         const k = selectKey(d, e, typing);
         if (!k) return;
         e.preventDefault();
         e.stopPropagation();
+        if (!live) return;
         byHand();
         if (k.type === "toggle") selectFlows.toggle(title, k.key);
         else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -661,6 +726,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
       if (!key) return;
       e.preventDefault();
       e.stopPropagation();
+      if (!live) return;
       byHand();
       pickRef.current(key);
     };
@@ -670,13 +736,25 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
 
   // The keyboard lands on the highlighted option (never "Always"), or the
   // answer box.
+  // Never while not armed: the keyboard stays where the person is typing.
   const primaryBtn = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
-  }, [d?.id, d?.parsed]);
+    if (armed && d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
+  }, [armed, d?.id, d?.parsed]);
   useEffect(() => {
-    if (!isDialog) setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
-  }, [isDialog]);
+    if (armed && !isDialog) setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
+  }, [armed, isDialog]);
+  // Armed after it came up (Alt+A, a click on the card's own ground): the
+  // keyboard comes to the card even when it has no button to land on.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => {
+      const el = cardRef.current;
+      if (el && !el.closest(".modal")?.contains(document.activeElement)) el.focus({ preventScroll: true });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [armed]);
   // A select option's field opened (a click, its digit, the mic): type there.
   const openField = sel?.field || "";
   useEffect(() => {
@@ -697,11 +775,26 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
 
   return (
     <div
+      ref={cardRef}
+      tabIndex={-1}
       className="ask-card"
       data-ask={item.kind}
       data-title={title}
+      data-armed={armed ? "1" : "0"}
+      // Going to the card on purpose arms it: a click anywhere on it, or
+      // focus moved into it (Tab).
       onPointerDownCapture={(e) => {
+        askArm.set(true);
         if (handTarget(e.target)) byHand();
+      }}
+      onFocusCapture={() => askArm.set(true)}
+      onClickCapture={(e) => {
+        // An answer inside the guard, or Enter / Space before it is armed.
+        const t = e.target as Element | null;
+        if (!t?.closest?.("[data-key], #ask-select-submit, #ask-select-next, #ask-select-cancel, #ask-send, #ask-select-send")) return;
+        if (mayAnswer(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
       }}
       onKeyDownCapture={(e) => {
         if (handKey(e) && !(e.target as Element | null)?.closest?.(".ask-voice")) byHand();
@@ -866,6 +959,11 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
 
       <AskMicRow title={title} />
 
+      {!armed && (
+        <div className="ask-arm" role="note">
+          {ARM_HINT}
+        </div>
+      )}
       <div className="modal-actions">
         <span className="ask-keys">
           {d && isSelect(d)

@@ -48184,6 +48184,36 @@ function runHeadline(by, name, f) {
 	return w.charAt(0).toUpperCase() + w.slice(1) + " run" + (name ? " of “" + name + "”" : "") + (f?.code === "missed" || f?.code === "device_offline" ? " didn't start" : " didn't succeed");
 }
 //#endregion
+//#region src/lib/askGuard.ts
+var ANSWER_GUARD_MS = 500;
+function guarded(shownAt, now = Date.now()) {
+	return !shownAt || now - shownAt < ANSWER_GUARD_MS;
+}
+function keysLive(armed, shownAt, now = Date.now()) {
+	return armed && !guarded(shownAt, now);
+}
+function isGoToAsk(e) {
+	if (!e.altKey || e.ctrlKey || e.metaKey) return false;
+	return e.code === "KeyA" || !e.code && (e.key === "a" || e.key === "A");
+}
+var ARM_HINT = "Click here or press Alt+A to answer with keys";
+var armed = true;
+var subs = /* @__PURE__ */ new Set();
+var askArm = {
+	get: () => armed,
+	set(v) {
+		if (armed === v) return;
+		armed = v;
+		subs.forEach((f) => f());
+	},
+	subscribe(f) {
+		subs.add(f);
+		return () => {
+			subs.delete(f);
+		};
+	}
+};
+//#endregion
 //#region src/lib/ask.ts
 var TYPED_RECENTLY_MS = 1e4;
 var EVENT_ASK_GRACE_MS = 8e3;
@@ -48438,6 +48468,7 @@ function openAsk(title) {
 	if (!title) return;
 	askMemory.forget(title);
 	askMemory.invite(title);
+	askArm.set(true);
 	useUi.getState().openDialogFor("ask", title);
 }
 //#endregion
@@ -51674,9 +51705,19 @@ function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRe
 		activity,
 		onRedirect
 	});
-	(0, import_react.useImperativeHandle)(ref, () => ({ answerKey: pick }));
-	const pickNow = (0, import_react.useRef)(pick);
-	pickNow.current = pick;
+	const shownAt = (0, import_react.useRef)({
+		id: "",
+		at: 0
+	});
+	const shownId = state.dialog?.id ?? "";
+	if (shownAt.current.id !== shownId) shownAt.current = {
+		id: shownId,
+		at: shownId ? Date.now() : 0
+	};
+	const keyPick = (key) => !guarded(shownAt.current.at) && pick(key);
+	(0, import_react.useImperativeHandle)(ref, () => ({ answerKey: keyPick }));
+	const pickNow = (0, import_react.useRef)(keyPick);
+	pickNow.current = keyPick;
 	(0, import_react.useEffect)(() => {
 		const h = { answerKey: (k) => pickNow.current(k) };
 		let set = mounted$1.get(title);
@@ -164392,6 +164433,7 @@ function AskDialog() {
 			cancelIdle = onIdle(() => {
 				const item = pick();
 				if (!item || useUi.getState().openDialog) return;
+				askArm.set(false);
 				useUi.getState().openDialogFor("ask", item.title);
 			});
 		};
@@ -164417,6 +164459,27 @@ function AskDialog() {
 		wnStage,
 		touring
 	]);
+	const armed = (0, import_react.useSyncExternalStore)(askArm.subscribe, askArm.get, () => true);
+	(0, import_react.useEffect)(() => {
+		if (!open) askArm.set(true);
+	}, [open]);
+	const firstAsk = queue[0]?.title || "";
+	(0, import_react.useEffect)(() => {
+		if (!firstAsk && !open) return;
+		const onKey = (e) => {
+			if (!isGoToAsk(e)) return;
+			const ui = useUi.getState();
+			if (ui.openDialog === "ask") {
+				if (askArm.get()) return;
+				askArm.set(true);
+			} else if (!ui.openDialog && firstAsk) openAsk(firstAsk);
+			else return;
+			e.preventDefault();
+			e.stopPropagation();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [firstAsk, open]);
 	const shown = (0, import_react.useRef)([]);
 	const flowing = !!target && selectFlows.active(target);
 	const current = open && target ? queue.find((q) => q.title === target) || (flowing ? flowItem(target) : null) : null;
@@ -164460,6 +164523,8 @@ function AskDialog() {
 		"aria-modal": "true",
 		"aria-labelledby": "ask-title",
 		escapeCapture: true,
+		keepFocus: !armed,
+		"data-armed": armed ? "1" : "0",
 		closeOnBackdrop: false,
 		onEscape: () => askMic()?.cancel() === true,
 		onClose: () => laterRef.current?.(),
@@ -164472,7 +164537,8 @@ function AskDialog() {
 				if (t) useUi.getState().openDialogFor("ask", t);
 			},
 			onDone: done,
-			laterRef
+			laterRef,
+			armed
 		}, current.title + "|" + current.key)
 	});
 }
@@ -164489,7 +164555,7 @@ function flowItem(title) {
 	};
 }
 var laterRef = { current: null };
-function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
+function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	const { title } = item;
 	const { slot, name } = slotName(title);
 	const isDialog = item.kind === "dialog";
@@ -164687,18 +164753,36 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 		dialogReady,
 		title
 	]);
+	const shownAt = (0, import_react.useRef)({
+		id: "\0",
+		at: 0
+	});
+	const shownId = d ? d.id || "?" : isDialog ? "" : "q";
+	if (shownAt.current.id !== shownId) shownAt.current = {
+		id: shownId,
+		at: shownId ? Date.now() : 0
+	};
+	const armedRef = (0, import_react.useRef)(armed);
+	armedRef.current = armed;
+	const mayAnswer = (e) => {
+		if (guarded(shownAt.current.at)) return false;
+		return armedRef.current || !e || e.detail !== 0;
+	};
 	const pickRef = (0, import_react.useRef)(strip.pick);
 	pickRef.current = strip.pick;
 	(0, import_react.useEffect)(() => {
 		if (!d?.parsed) return;
 		const onKey = (e) => {
+			if (!armedRef.current) return;
 			const el = document.activeElement;
 			const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
+			const live = keysLive(true, shownAt.current.at);
 			if (isSelect(d)) {
 				const k = selectKey(d, e, typing);
 				if (!k) return;
 				e.preventDefault();
 				e.stopPropagation();
+				if (!live) return;
 				byHand();
 				if (k.type === "toggle") selectFlows.toggle(title, k.key);
 				else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -164712,6 +164796,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 			if (!key) return;
 			e.preventDefault();
 			e.stopPropagation();
+			if (!live) return;
 			byHand();
 			pickRef.current(key);
 		};
@@ -164725,11 +164810,24 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 	]);
 	const primaryBtn = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
-		if (d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
-	}, [d?.id, d?.parsed]);
+		if (armed && d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
+	}, [
+		armed,
+		d?.id,
+		d?.parsed
+	]);
 	(0, import_react.useEffect)(() => {
-		if (!isDialog) setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
-	}, [isDialog]);
+		if (armed && !isDialog) setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
+	}, [armed, isDialog]);
+	const cardRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!armed) return;
+		const t = setTimeout(() => {
+			const el = cardRef.current;
+			if (el && !el.closest(".modal")?.contains(document.activeElement)) el.focus({ preventScroll: true });
+		}, 0);
+		return () => clearTimeout(t);
+	}, [armed]);
 	const openField = sel?.field || "";
 	(0, import_react.useEffect)(() => {
 		if (openField) setTimeout(() => selField.current?.focus({ preventScroll: true }), 0);
@@ -164743,11 +164841,22 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 	const pair = d && !isSelect(d) ? yesNoPair(d) : null;
 	const words = pair && d ? pairWords(d, wordSet) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: cardRef,
+		tabIndex: -1,
 		className: "ask-card",
 		"data-ask": item.kind,
 		"data-title": title,
+		"data-armed": armed ? "1" : "0",
 		onPointerDownCapture: (e) => {
+			askArm.set(true);
 			if (handTarget(e.target)) byHand();
+		},
+		onFocusCapture: () => askArm.set(true),
+		onClickCapture: (e) => {
+			if (!e.target?.closest?.("[data-key], #ask-select-submit, #ask-select-next, #ask-select-cancel, #ask-send, #ask-select-send")) return;
+			if (mayAnswer(e)) return;
+			e.preventDefault();
+			e.stopPropagation();
 		},
 		onKeyDownCapture: (e) => {
 			if (handKey(e) && !e.target?.closest?.(".ask-voice")) byHand();
@@ -164953,6 +165062,11 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 				children: note || sel?.note || strip.state.note
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskMicRow, { title }),
+			!armed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ask-arm",
+				role: "note",
+				children: ARM_HINT
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "modal-actions",
 				children: [
@@ -179956,7 +180070,7 @@ function notSentToast(name, why) {
 }
 //#endregion
 //#region src/lib/deckHold.ts
-var TOP_SETTLE_MS = 400;
+var TOP_SETTLE_MS = ANSWER_GUARD_MS;
 function heldKey(cards, held) {
 	if (!held || !held.key) return "";
 	if (cards.some((c) => c.key === held.key)) return held.key;

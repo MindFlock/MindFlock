@@ -16476,6 +16476,26 @@ details.fl-group-waiting > summary {
     order: -1;
   }
 }
+
+/* Opened by itself: not armed (lib/askGuard). The card says how to answer
+   by key; its buttons still take a click. */
+.ask-card:focus {
+  outline: none;
+}
+
+.ask-arm {
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ask-card[data-armed="0"] .ask-keys {
+  visibility: hidden;
+}
 /* The "Memory is low" confirm (components/MemoryConfirm.tsx). */
 #memory-confirm .mc-card {
   width: 440px;

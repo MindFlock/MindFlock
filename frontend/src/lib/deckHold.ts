@@ -15,8 +15,11 @@
  *     stops a double press from answering the card after the one it was
  *     meant for. */
 
-/** How long after the top card changed a decision is ignored. */
-export const TOP_SETTLE_MS = 400;
+import { ANSWER_GUARD_MS } from "./askGuard";
+
+/** How long after the top card changed a decision is ignored: the one
+ * guard every card that takes a key uses (lib/askGuard). */
+export const TOP_SETTLE_MS = ANSWER_GUARD_MS;
 
 /** What the deck holds on top: the card's key, and its session so the hold
  * can follow a card whose key changed (an older server's prompt, once

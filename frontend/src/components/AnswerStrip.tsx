@@ -44,6 +44,7 @@ import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
+import { guarded } from "../lib/askGuard";
 
 export type AnswerVariant = "rail" | "bell" | "thread";
 
@@ -598,11 +599,18 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
   const asksInWords = question !== undefined && activity !== "clarify";
   const waiting = activity === "clarify";
   const { state, pick, root } = useAnswerStrip(title, waiting, { activity, onRedirect });
-  useImperativeHandle(ref, () => ({ answerKey: pick }));
+  // A KEY answers only past the guard (lib/askGuard): for ANSWER_GUARD_MS
+  // after a prompt appears or changes on the row, a digit does nothing — it
+  // was on its way to something else. A click is aimed, and goes through.
+  const shownAt = useRef({ id: "", at: 0 });
+  const shownId = state.dialog?.id ?? "";
+  if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
+  const keyPick = (key: string) => !guarded(shownAt.current.at) && pick(key);
+  useImperativeHandle(ref, () => ({ answerKey: keyPick }));
   // The registry holds one stable handle per mount; it reads the newest
   // `pick` (and through it the newest state) at press time.
-  const pickNow = useRef(pick);
-  pickNow.current = pick;
+  const pickNow = useRef(keyPick);
+  pickNow.current = keyPick;
   useEffect(() => {
     const h: AnswerStripHandle = { answerKey: (k) => pickNow.current(k) };
     let set = mounted.get(title);
