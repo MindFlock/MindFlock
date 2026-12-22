@@ -175,6 +175,23 @@ def fresh(max_age: float = 2.0) -> Optional[Dict[str, Pane]]:
         return table
 
 
+def held(max_age: float = 3.0) -> Optional[Dict[str, Pane]]:
+    """The listing already held, when it is at most ``max_age`` seconds old
+    and this server changed no session since: never a read. None otherwise.
+    For a caller that can do without (the dialog watch's "has this pane
+    printed since I last read it"), so it adds no tmux call of its own."""
+    with _LOCK:
+        hit = _LAST
+        if (
+            hit is not None
+            and hit[2] is not None
+            and time.monotonic() - hit[0] <= max_age
+            and hit[1] == mux.sessions_gen()
+        ):
+            return hit[2]
+    return None
+
+
 def forget() -> None:
     """Drop the held listing (tests; a caller that knows it is stale)."""
     global _LAST

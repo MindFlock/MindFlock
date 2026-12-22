@@ -3181,6 +3181,39 @@ def _dialog_watch_load() -> float:
         return 0.0
 
 
+#: title -> when (wall clock) an answer or settling input last went into its
+#: pane: until the watch has read the pane after that, it is not "still".
+_DIALOG_INPUT_AT: Dict[str, float] = {}
+
+
+def _note_dialog_input(title: str) -> None:
+    """Something was typed or pressed into ``title``'s prompt: the dialog
+    watch reads its pane on its next pass instead of trusting the listing."""
+    if len(_DIALOG_INPUT_AT) > 512:
+        _DIALOG_INPUT_AT.clear()
+    _DIALOG_INPUT_AT[title] = time.time()
+
+
+def _dialog_pane_still(row, since: float) -> bool:
+    """Whether ``row``'s pane has printed nothing since ``since`` (wall
+    clock, when the dialog watch last captured it), going by the listing the
+    instances tick already holds (core.pane_table.held: never a tmux call).
+    False whenever that cannot be said for sure: no listing held, the session
+    not in it, a listing read before the capture, output in the same second
+    or later, or input sent to the prompt since."""
+    if _DIALOG_INPUT_AT.get(row.title, 0.0) >= since:
+        return False
+    table = _pane_table.held(3.0)
+    if not table:
+        return False
+    pane = table.get(row.name)
+    if pane is None or pane.at <= since or not pane.activity:
+        return False
+    # tmux stamps output to the second: only output a whole second before
+    # the capture is certainly in it.
+    return pane.activity < since - 1.0
+
+
 def _new_dialog_watch():
     return _DialogWatch(
         _agent_state.capture_visible_many,
@@ -3188,6 +3221,7 @@ def _new_dialog_watch():
         marker_key=_dialog_marker_key,
         marker_state=_dialog_marker_state,
         load=_dialog_watch_load,
+        still=_dialog_pane_still,
     )
 
 
@@ -17460,6 +17494,7 @@ def _note_pane_input(inst, title: str, data) -> None:
     try:
         if is_terminal_reply(data) or not _agent_io.settling_input(data):
             return
+        _note_dialog_input(title)
         if _agent_io.is_stop_input(data):
             # Escape / Ctrl+C on a working agent: its turn, if it ends now,
             # was stopped by the person (core.agent_io "Honest end states").
@@ -17582,6 +17617,7 @@ def _announce_answered(title: str, dialog_id, seq, by: str) -> None:
     — every window drops the card, the row's state and the count without
     waiting for a poll), then follow the row until the screen agrees.
     Never raises."""
+    _note_dialog_input(title)
     try:
         _events.BUS.emit(
             "session.answered",

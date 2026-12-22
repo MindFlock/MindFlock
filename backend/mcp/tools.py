@@ -3049,6 +3049,10 @@ class Toolbox(
         dialog_id = self.seen_dialogs.pop(title, None) or self._dialog_id(title)
         if dialog_id:
             body["dialog_id"] = dialog_id
+        # No ``by``: this is an agent's answer (the route's default). The
+        # route's 400 ``pin_required`` is for a PERSON's click with no id
+        # (``by: "user"``); an agent answering a screen no parser gave an id
+        # for (a usage-limit menu, an unparsed prompt) must still get through.
         try:
             resp = self.api.post(self.api.inst_path(title, "/answer"), body)
         except client.ApiError as err:

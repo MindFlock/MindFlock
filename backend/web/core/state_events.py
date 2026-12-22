@@ -985,6 +985,7 @@ class _DialogState:
         "due",
         "urgent_until",
         "marker_key",
+        "captured_at",
     )
 
     def __init__(self) -> None:
@@ -998,6 +999,7 @@ class _DialogState:
         self.due = 0.0
         self.urgent_until = 0.0
         self.marker_key: object = _UNSEEN
+        self.captured_at = 0.0  # wall clock of the last capture of its pane
 
 
 _UNSEEN = object()
@@ -1047,6 +1049,7 @@ class DialogWatch:
         marker_key: Optional[Callable[[str], object]] = None,
         marker_state: Optional[Callable[[str], Optional[str]]] = None,
         load: Optional[Callable[[], float]] = None,
+        still: Optional[Callable[[object, float], bool]] = None,
         *,
         screen_s: float = 0.3,
         clarify_s: float = 1.0,
@@ -1063,6 +1066,7 @@ class DialogWatch:
         self._marker_key = marker_key
         self._marker_state = marker_state
         self._load = load
+        self._still = still
         self.screen_s = screen_s
         self.clarify_s = clarify_s
         self.urgent_s = urgent_s
@@ -1077,6 +1081,7 @@ class DialogWatch:
         self.captures = 0
         self.capture_calls = 0
         self.parses = 0
+        self.skipped_still = 0
 
     def backoff(self) -> float:
         """The screen-interval multiplier for the current load (≥ 1)."""
@@ -1148,14 +1153,29 @@ class DialogWatch:
         if not due:
             return out
         mult = self.backoff()
+        # A prompt that is up, confirmed, and waiting on the person: its pane
+        # is asked about again only once it has printed something. ``still``
+        # answers that from the tick's shared pane listing (no tmux call of
+        # its own); with no listing to go by it says False and the pane is
+        # captured as before. Only this case: a working pane is always read.
+        quiet = [r for r in due if self._waits_still(r, self._state[r.title])]
+        if quiet:
+            self.skipped_still += len(quiet)
+            for r in quiet:
+                self._state[r.title].due = now + self.clarify_s * mult
+            due = [r for r in due if r not in quiet]
+            if not due:
+                return out
         names = [r.name for r in due if r.parses]
         screens = (self._capture(names) or {}) if names else {}
         self.capture_calls += 1 if names else 0
+        wall = time.time()
         for r in due:
             st = self._state[r.title]
             screen = screens.get(r.name) if r.parses else None
             if screen is not None:
                 self.captures += 1
+                st.captured_at = wall
                 self._classify(r, st, screen, now, out)
             if st.urgent_until and (now >= st.urgent_until or not r.parses):
                 # The hook said clarify and no parser saw a dialog in time (or
@@ -1170,6 +1190,20 @@ class DialogWatch:
                 base = self.screen_s if r.activity == "working" else self.clarify_s
                 st.due = now + base * mult
         return out
+
+    def _waits_still(self, r, st: _DialogState) -> bool:
+        """Whether ``r`` is a clarify row showing the prompt already seen and
+        confirmed, whose pane has printed nothing since it was last read."""
+        if self._still is None or r.activity != "clarify" or not r.parses:
+            return False
+        if st.urgent_until or not st.fp or st.confirmed_fp != st.fp:
+            return False
+        if not st.captured_at:
+            return False
+        try:
+            return bool(self._still(r, st.captured_at))
+        except Exception:  # noqa: BLE001 — no answer: read the pane
+            return False
 
     def _classify(self, r, st: _DialogState, screen: str, now: float, out) -> None:
         import hashlib

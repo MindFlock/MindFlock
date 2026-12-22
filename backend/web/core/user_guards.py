@@ -420,6 +420,8 @@ class Verdict:
     def message(self, what: str = "") -> str:
         """The refusal line the asker reads. ``what`` defaults from the
         deciding event ("Session", "Agent launch", "Prompt")."""
+        if self.event == CLOSING:
+            return self.reason  # MindFlock's own sentence, not a hook's
         what = what or _WHAT.get(self.event, "Action")
         who = ("guard hook “%s”" % self.hook) if self.hook else "a guard hook"
         return "%s refused by your %s: %s" % (
@@ -430,6 +432,26 @@ class Verdict:
 
 
 ALLOW = Verdict()
+
+#: The ``event`` of a start refused because the last session of that name is
+#: still being torn down (:func:`_closing`). Not a hook's verdict.
+CLOSING = "session.closing"
+
+
+def _closing(title: str) -> Optional[Verdict]:
+    """Every start path calls :func:`check_start` before its session exists,
+    so the wait for a pending teardown of the same title lives here, once
+    (core.session_teardown.start_refusal), not in each path. None when the
+    title is free; a deny when it is still closing after the wait."""
+    try:
+        from backend.web.core import session_teardown as _teardown
+
+        why = _teardown.start_refusal(title)
+    except Exception:  # noqa: BLE001 — a guard must never break a start
+        return None
+    if not why:
+        return None
+    return Verdict(allowed=False, reason=why, event=CLOSING)
 
 #: How a refusal names what was refused, per event.
 _WHAT = {
@@ -587,6 +609,9 @@ def check_start(
     ``agent.launch`` (blocking). The verdict of the first deny, with
     ``event`` naming which one, or an allow carrying both events' fail-open
     warnings. Returns :data:`ALLOW` at once when neither event has hooks."""
+    closing = _closing(title)
+    if closing is not None:
+        return closing
     if not hooks_for("session.create") and not hooks_for("agent.launch"):
         return ALLOW
     warnings: List[str] = []
@@ -622,10 +647,15 @@ async def refuse_create(
     """``session_create._create``: :func:`check_start` before anything is
     made, off the event loop. Returns ``(refusal, warnings)``: ``refusal`` is
     the 403 JSONResponse to return (None to go ahead)."""
-    if not hooks_for("session.create") and not hooks_for("agent.launch"):
-        return None, []
     from fastapi.responses import JSONResponse
 
+    if not hooks_for("session.create") and not hooks_for("agent.launch"):
+        # No hooks: still the shared wait for a title that is closing, and
+        # only a thread hop when there is one to wait for.
+        from backend.web.core import session_teardown as _teardown
+
+        if not _teardown.pending(title):
+            return None, []
     verdict = await asyncio.to_thread(
         check_start,
         title=title,
@@ -637,6 +667,14 @@ async def refuse_create(
     )
     if verdict.allowed:
         return None, list(verdict.warnings)
+    if verdict.event == CLOSING:
+        return (
+            JSONResponse(
+                {"error": verdict.reason, "detail": verdict.reason, "closing": True},
+                status_code=409,
+            ),
+            [],
+        )
     body = verdict.refusal()
     body["guard"]["event"] = verdict.event
     if verdict.warnings:

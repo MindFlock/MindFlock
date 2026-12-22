@@ -281,8 +281,10 @@ async def _create(
     # A session of this very name was just closed and is still being torn
     # down: wait for that, or its teardown would stop OUR tmux session and
     # drop OUR per-title state (core.session_teardown).
+    # (The same wait every other start path gets through
+    # user_guards.check_start; here first, before anything is prepared.)
     if title and _session_teardown.pending(title):
-        if not await asyncio.to_thread(_session_teardown.wait, title):
+        if await asyncio.to_thread(_session_teardown.start_refusal, title):
             return JSONResponse(_still_closing(title), status_code=409)
 
     err_resp, req = await _check_request(payload, program, peer_share)

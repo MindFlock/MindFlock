@@ -337,6 +337,20 @@ def wait(title: str, timeout: Optional[float] = None) -> bool:
         rec.finished.wait(min(left, 1.0))
 
 
+def start_refusal(title: str, timeout: Optional[float] = None) -> str:
+    """The one guard every start path passes (``user_guards.check_start``,
+    before a session exists): wait for the pending teardown of the last
+    session called ``title``, so the new one never takes a tmux name, a
+    folder or per-title state that is still being cleaned up. ``""`` when
+    the title is free (at once when nothing was pending), else the sentence
+    to refuse the start with. Blocking: call it off the event loop."""
+    if not title or not pending(title):
+        return ""
+    if wait(title, timeout):
+        return ""
+    return "The last session called %s is still closing. Try again in a moment." % title
+
+
 def drain(timeout: float = 30.0) -> bool:
     """Wait for every pending teardown (tests, shutdown). True when none is
     left."""
