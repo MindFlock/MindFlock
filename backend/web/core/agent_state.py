@@ -18,6 +18,7 @@ off that module (tests patch ``proc.run_capped``).
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -1395,15 +1396,43 @@ def _reads_dialogs(provider) -> bool:
         return False
 
 
+# The last verdicts of :func:`_dialog_parsed`, by screen digest. The state
+# tick asks it of every session's screen every pass, and most screens have
+# not changed since the pass before: an idle prompt, a prompt still waiting.
+# The parse is a pure function of the parser and the text, so the verdict
+# for the same text is the same. Each entry keeps the provider and the parse
+# function it was made with and is used only for those very objects, so a
+# reloaded provider (or a patched parser) is parsed afresh. Bounded.
+_PARSED_MEMO: Dict[str, tuple] = {}
+_PARSED_MEMO_MAX = 512
+_PARSED_MEMO_LOCK = threading.Lock()
+
+
 def _dialog_parsed(provider, text: str) -> bool:
     """Whether the provider PARSES a live dialog (with options) on ``text`` —
     the conservative evidence: a numbered menu with the CLI's own cursor as
-    the last thing on screen under a dialog's top rule."""
+    the last thing on screen under a dialog's top rule. An unchanged screen
+    is not parsed again (``_PARSED_MEMO``)."""
+    try:
+        fn = provider.parse_dialog
+        fn = getattr(fn, "__func__", fn)
+        digest = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
+    except Exception:  # noqa: BLE001 — no parser, no evidence
+        return False
+    with _PARSED_MEMO_LOCK:
+        hit = _PARSED_MEMO.get(digest)
+    if hit is not None and hit[0] is provider and hit[1] is fn:
+        return hit[2]
     try:
         parsed = provider.parse_dialog(text)
     except Exception:  # noqa: BLE001 — a parser bug is no evidence
         return False
-    return isinstance(parsed, dict) and bool(parsed.get("options"))
+    found = isinstance(parsed, dict) and bool(parsed.get("options"))
+    with _PARSED_MEMO_LOCK:
+        if len(_PARSED_MEMO) >= _PARSED_MEMO_MAX:
+            _PARSED_MEMO.clear()
+        _PARSED_MEMO[digest] = (provider, fn, found)
+    return found
 
 
 def dialog_fingerprint(program: str, text: str) -> Optional[str]:
