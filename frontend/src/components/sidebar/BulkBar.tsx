@@ -30,6 +30,7 @@ import {
   rememberClosed,
   reopenClosed,
   type EndKind,
+  sessionsWord,
 } from "../../lib/sessionActions";
 
 type Ask = "close" | "delete" | "cleanmissing" | null;
@@ -115,7 +116,7 @@ export function BulkBar() {
           // Chained on the request: an Undo pressed before the answer waits
           // for it, then reopens what really closed.
           onClick: () => void request.then(() => reopenClosed(closed)),
-          ariaLabel: `Undo closing ${closed.length} session(s)`,
+          ariaLabel: "Undo closing " + sessionsWord(closed.length),
         },
         title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
         duration: 7000,
@@ -149,7 +150,7 @@ export function BulkBar() {
     const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
     if (failed.length)
       errorPop(
-        `${kind === "close" ? "Close" : "Delete"} failed for ${failed.length} session(s)`,
+        (kind === "close" ? "Close" : "Delete") + " failed for " + sessionsWord(failed.length),
         bulkFailText(failed.map((f) => ({ name: displayName(f.title), why: f.why })))
       );
     await Promise.all([endRefused(refused), endSettled(res.done)]);
@@ -163,14 +164,14 @@ export function BulkBar() {
       if (s.focused === t) s.setFocused(null);
     }
     s.clearBulk();
-    toast(`Hid ${hid.length} session(s)`, {
+    toast("Hid " + sessionsWord(hid.length), {
       action: {
         label: "Undo",
         onClick: () => {
           const st = useUi.getState();
           for (const t of hid) st.setHidden(t, false);
         },
-        ariaLabel: `Undo hiding ${hid.length} session(s)`,
+        ariaLabel: "Undo hiding " + sessionsWord(hid.length),
       },
       duration: 5000,
     });
@@ -203,10 +204,10 @@ export function BulkBar() {
         <div className="bulk-ask" role="group" aria-label={ask === "close" ? "Close selected?" : "Delete selected?"}>
           <span className="bulk-q">
             {ask === "close"
-              ? `Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.`
+              ? `Close ${sessionsWord(n)}? ${n === 1 ? "Its worktree stays" : "Their worktrees stay"}. Reopen from Recently closed.`
               : ask === "cleanmissing"
-              ? `Delete ${missingN} session(s) whose folder is gone? This removes the dead sessions.`
-              : `Delete ${n} session(s)? ` +
+              ? `Delete ${sessionsWord(missingN)} whose folder is gone? ${missingN === 1 ? "It is" : "They are"} removed from the list.`
+              : `Delete ${sessionsWord(n)}? ` +
                 deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))}
           </span>
           <span className="bulk-acts">

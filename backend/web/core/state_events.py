@@ -1153,6 +1153,28 @@ class DialogWatch:
         if not due:
             return out
         mult = self.backoff()
+        # One tmux call reads every pane of a poll, so a session whose turn
+        # comes within half an interval rides along with this one. Left to
+        # their own timers, two sessions drift apart (one was urgent for a
+        # second, one started later) and each then costs a call of its own:
+        # twice the processes for the same reads.
+        room = max(1, int(self.max_captures)) - len(due)
+        if room > 0:
+            taken = {r.title for r in due}
+            soon = [
+                r
+                for r in rows
+                if r.title not in taken
+                and r.parses
+                and not self._state[r.title].urgent_until
+                and self._state[r.title].due
+                <= now
+                + 0.5
+                * mult
+                * (self.screen_s if r.activity == "working" else self.clarify_s)
+            ]
+            soon.sort(key=lambda r: self._state[r.title].due)
+            due += soon[:room]
         # A prompt that is up, confirmed, and waiting on the person: its pane
         # is asked about again only once it has printed something. ``still``
         # answers that from the tick's shared pane listing (no tmux call of

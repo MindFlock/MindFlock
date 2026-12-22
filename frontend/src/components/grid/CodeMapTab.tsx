@@ -26,6 +26,7 @@
  * No window.prompt/confirm/alert anywhere: they are silent no-ops in the
  * Electron app. Every input is an inline DOM row. */
 
+import { setCapped } from "../../lib/capMap";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import type { CodeMapLive, CodeMapSnapshot, FeedRecord, PlanItem, RedZone, RedZonePreview, SearchItem } from "../../api/types";
@@ -263,7 +264,7 @@ export async function prefetchCodeMap(title: string): Promise<void> {
       RAW.set(snap, r);
     }
     const M = cachedModel(repoKey, r) || (await layoutModel(repoKey, r));
-    MODEL_OF.set(title, M);
+    setCapped(MODEL_OF, title, M, ENTRY_MAX);
   } catch {
     /* best effort: the tab's own load reports errors */
   } finally {
@@ -477,7 +478,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
     if (!raw || !active) return;
     const hit = cachedModel(repoKey, raw);
     if (hit) {
-      MODEL_OF.set(title, hit);
+      setCapped(MODEL_OF, title, hit, ENTRY_MAX);
       setModel(hit);
       setGrowing(null);
       return;
@@ -488,7 +489,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
     layoutModel(repoKey, raw, (k) => !dead && setGrowing(k))
       .then((M) => {
         if (dead) return;
-        MODEL_OF.set(title, M);
+        setCapped(MODEL_OF, title, M, ENTRY_MAX);
         setModel(M);
         setGrowing(null);
       })

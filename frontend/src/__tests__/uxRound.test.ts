@@ -201,7 +201,7 @@ describe("undo toasts, favicon dot, no maximize", () => {
   it("offers Undo on a single hide and on a bulk hide", () => {
     // A real Undo button, like Close's — never the whole toast as the target.
     expect(normCode("lib/sessionActions.ts")).toContain('toast("Hid " + (ui.aliases[title] || title), { action: { label: "Undo",');
-    expect(normCode("components/sidebar/BulkBar.tsx")).toContain('toast(`Hid ${hid.length} session(s)`, { action: { label: "Undo",');
+    expect(normCode("components/sidebar/BulkBar.tsx")).toContain('toast("Hid " + sessionsWord(hid.length), { action: { label: "Undo",');
   });
 
   it("dots the favicon off the same clarify count that badges the title", () => {
@@ -296,7 +296,7 @@ describe("queue panel, hidden sessions, keyed sidebar, polling", () => {
       // already answering it" rule, lib/ask.ts.)
       // canSend() reads the CURRENT `ws` (and says "Reconnecting — that wasn't
       // sent" over the pane when it isn't open).
-      has(TERMINALS, "term.onData((data) => { typedAt.set(title, Date.now()); if (canSend()) ws!.send(data); });") &&
+      has(TERMINALS, "term.onData((data) => { typedAt.set(title, Date.now()); if (canSend()) ws!.send(data); else return;") &&
         has(TERMINALS, "const canSend = (): boolean => { if (ws && ws.readyState === WebSocket.OPEN) return true;")
     ).toBe(true);
   });

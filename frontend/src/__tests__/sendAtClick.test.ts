@@ -99,3 +99,40 @@ describe("sendPrompt", () => {
     expect(withHeldWorking([row("a", "idle")], Date.now())[0].activity).toBe("idle");
   });
 });
+
+describe("the chip follows the hold", () => {
+  it("shows working at the click, not a read later", async () => {
+    const { effectiveActivity, forceActivity } = await import("../lib/sessionState");
+    forceActivity("a", "idle");
+    holdWorking("a");
+    expect(effectiveActivity(of("a"))).toBe("working");
+    releaseWorking("a");
+  });
+
+  it("a hold that ends hands the chip back to the row's own reading at once", () => {
+    const shown: Array<[string, string]> = [];
+    const show = (t: string, a: string) => shown.push([t, a]);
+    // lapsed with the row still idle: the agent never took it
+    let held = new Map([["a", { since: 10, until: 100 }]]);
+    withHeldWorking([row("a", "idle")], 101, held, show);
+    // the row moved on: a turn that began and ended between two reads
+    held = new Map([["a", { since: 10, until: 100 }]]);
+    withHeldWorking([row("a", "idle", 11)], 1, held, show);
+    held = new Map([["a", { since: 10, until: 100 }]]);
+    withHeldWorking([row("a", "clarify")], 1, held, show);
+    expect(shown).toEqual([["a", "idle"], ["a", "idle"], ["a", "clarify"]]);
+    // still held: nothing is handed back
+    shown.length = 0;
+    held = new Map([["a", { since: 10, until: 100 }]]);
+    withHeldWorking([row("a", "idle")], 1, held, show);
+    expect(shown).toEqual([]);
+  });
+
+  it("a failed send puts the chip back", async () => {
+    const { effectiveActivity } = await import("../lib/sessionState");
+    holdWorking("a");
+    queryClient.setQueryData<Instance[]>(["instances"], [row("a", "idle")]);
+    releaseWorking("a");
+    expect(effectiveActivity(of("a"))).toBe("idle");
+  });
+});

@@ -1486,7 +1486,10 @@ the API (including the friendly 400 in this case) surface as toasts.
   and **Uncommitted** shows only working-tree changes since the last commit.
   Split/unified view toggle is persisted too; until you press one, a pane
   under 700px reads Unified (Split's four columns crush the code there). The
-  open tab reloads when the session's diff stats move, and on **↻**. Each
+  open tab reloads when the session's diff stats move, and on **↻**. A diff
+  past 2,500 lines draws only the files near the view (each other file holds
+  an empty box of its height), so a 200-file diff opens and scrolls like a
+  small one; a note's jump draws its file first. Each
   file header has a **Map** button (*Show <file> on the map*); the Map's file
   card **Open diff** opens this tab on that file. Switching baseline or file
   shows *Loading diff…* until that diff arrives (never the previous one under
@@ -2010,8 +2013,8 @@ reaches it, `Enter` opens the breakdown, `Esc` closes it and returns focus,
 without leaving select mode), the diff stats and
 **−** (hide), and **Map** (it joined the default in 0.10 and left it on
 2026-12-15 — the owner liked it but never used it; a saved header that lists it
-keeps it). Agent can't be switched off. There is no Pause button:
-pausing is the palette's *Pause session*, `mindflock pause` or
+keeps it). Agent can't be switched off. The header has no Pause button:
+pausing is *Pause session* in the ⋯ menus and the palette, `mindflock pause` or
 `POST …/pause` (see *Pause keeps your work* under
 [Session row actions](#session-row-actions-the-rows--or-a-right-click)).
 In a narrow header (under 400px: three across at 1280) the controls give way
@@ -2478,10 +2481,19 @@ repository is the session's own folder, deleted with it).
 agent: the session stays in the sidebar (status *Paused*), and the worktree and
 branch stay exactly as they are — no commit under your name, no removed
 checkout — and **Resume session** relaunches the agent in the same folder
-(`POST /api/instances/{title}/pause` / `/resume`). Pausing is the command
-palette's *Pause session*, `mindflock pause` or the API — the pane header and
-the ⋯ menus have no Pause (it was judged pointless there); a paused session
-shows **▶ Resume** in its pane header and **Resume session** in both menus. A session paused by an
+(`POST /api/instances/{title}/pause` / `/resume`). Pausing is *Pause session*
+in both ⋯ menus and the command palette, `mindflock pause` or the API (the pane
+header has no Pause button); the row says *Paused* at the click. A paused session
+shows **▶ Resume** in its pane header and **Resume session** in both menus.
+The same menus and the palette offer **Sleep** (`POST …/sleep`: the agent stops
+and gives its memory back; opening the session or sending it anything wakes it)
+and, on a sleeping session, **Wake**. Sleep is greyed, saying why, for a session
+that is on screen in this window: the server refuses to sleep one that is open
+in a terminal. Each shows on the row at the click and is taken back if the
+server refuses. A prompt typed straight into the agent's terminal marks the
+row *Working* at the Enter, as the composer's Send does (not an empty line or
+a `/` command; it lets go after a few seconds if the agent never starts). A
+session paused by an
 older build (checkout removed) still resumes the old way. While paused, the
 pane's **Agent** tab is a calm placeholder — *Paused · The agent is stopped;
 your worktree and conversation are kept.* with a **▶ Resume** button

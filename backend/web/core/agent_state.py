@@ -2394,6 +2394,35 @@ _PROBE_LOG_EVERY_S = 60.0
 _PROBE_LOGGED_AT: Dict[str, float] = {}
 
 
+def forget(title: str) -> None:
+    """Drop what this module remembers about ``title`` between probes: its
+    last screen, its last probe answer and its miss run. For a session that
+    left the registry.
+
+    The pull-request state and review last seen (``_LAST_PR_STATE``,
+    ``_LAST_PR_REVIEW``) stay on purpose: two short strings a title, and a
+    session closed and reopened must still announce a merge that happened
+    in between (and must not announce one :func:`auto_close.announce_pr`
+    already did)."""
+    with _PROBE_LOCK:
+        _LAST_PROBE.pop(title, None)
+        _MISSES.pop(title, None)
+        _PROBE_LOGGED_AT.pop(title, None)
+    _LAST_SCREEN.pop(title, None)
+
+
+def prune(live_titles) -> None:
+    """:func:`forget` every title not in ``live_titles``: the backstop for
+    removals that reach no route. Before it these dicts only grew, a screen
+    of text per session that ever ran, for the life of the server."""
+    live = set(live_titles or ())
+    dead: set = set()
+    for d in (_LAST_PROBE, _MISSES, _PROBE_LOGGED_AT, _LAST_SCREEN):
+        dead.update(t for t in list(d) if t not in live)
+    for t in dead:
+        forget(t)
+
+
 def _note_probe(title: str, probe: str) -> None:
     with _PROBE_LOCK:
         _LAST_PROBE[title] = probe

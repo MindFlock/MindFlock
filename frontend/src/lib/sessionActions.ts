@@ -844,6 +844,11 @@ export function newestEntries(list: ClosedEntry[], titles: string[]): ClosedEntr
   return out;
 }
 
+/** "1 session", "3 sessions": a count of sessions, in words. */
+export function sessionsWord(n: number): string {
+  return n + (n === 1 ? " session" : " sessions");
+}
+
 /** The toast after reopening several at once: "Reopened 3 sessions", plus
  * what could not come back. */
 export function reopenedManyText(reopened: number, failed: number): string {
@@ -868,6 +873,33 @@ async function reopenEntry(ent: ClosedEntry): Promise<Instance> {
   } catch (err) {
     failPendingSession(guess);
     throw err;
+  }
+}
+
+/** What a reopen says: the same words from Recently closed, Favorites and
+ * Ctrl+Shift+T. */
+export function reopenedText(title: string): string {
+  return "Reopened " + (title ? displayName(title) : "session");
+}
+
+/** Reopen from a list of closed sessions (Recently closed, Favorites, a past
+ * session): the row shows at the click, the pop-up has already gone, and the
+ * session is in front when the server answers. A reopen the server refuses
+ * takes the row back and says why; `onFail` lets the caller re-read its list.
+ * → the reopened session, or null when it could not come back. */
+export async function reopenFromList(ent: { id: string; title?: string }, onFail?: () => void): Promise<Instance | null> {
+  try {
+    const inst = await reopenEntry({ id: ent.id, title: ent.title || "" } as ClosedEntry);
+    void refreshRecentlyClosed();
+    void refreshInstances();
+    if (inst?.title) selectSession(inst.title);
+    toast(reopenedText(inst?.title || ent.title || ""));
+    return inst;
+  } catch (err) {
+    void refreshInstances();
+    errorPop("Reopen failed", errMsg(err));
+    onFail?.();
+    return null;
   }
 }
 
@@ -915,7 +947,7 @@ export async function reopenClosed(titles: string[]) {
     void refreshRecentlyClosed();
     await refreshInstances();
     toast(reopenedManyText(ok, failed), failed ? { duration: 5000 } : undefined);
-    if (errs.length) errorPop("Reopen failed for " + errs.length + " session(s)", errs.join("; "));
+    if (errs.length) errorPop("Reopen failed for " + sessionsWord(errs.length), errs.join("; "));
   } finally {
     undoBusy = false;
   }

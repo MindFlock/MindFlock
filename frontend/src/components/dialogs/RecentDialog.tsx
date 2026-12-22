@@ -19,11 +19,11 @@
  * nothing. Failures of a single row raise an error card (errorPop). */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ClosedReason, Instance } from "../../api/types";
+import type { ClosedReason } from "../../api/types";
 import { api } from "../../api/client";
 import { refreshInstances, refreshRecentlyClosed } from "../../state/queries";
-import { displayName, useUi } from "../../state/store";
-import { selectSession } from "../../lib/sessionActions";
+import { useUi } from "../../state/store";
+import { reopenFromList } from "../../lib/sessionActions";
 import { errorPop } from "../../lib/errorPop";
 import { humanSize } from "../../lib/format";
 import { matchesTokens, searchTokens } from "../../lib/rowSearch";
@@ -111,9 +111,14 @@ export function reasonText(e: ClosedReason & { branch?: string | null }): string
  * (a copy and its origin), where deleting the directory would pull the rug out
  * from under the live one — the server refuses that too. */
 /** The toast after a Reopen here: Ctrl+Shift+T's words ("Reopened X"). */
-export function reopenedText(title: string): string {
-  return "Reopened " + (title ? displayName(title) : "session");
+/** The toast after a bulk Delete or Forget: "Deleted 3 items", or "Deleted 2
+ * of 3 items" when some could not go. */
+export function bulkDoneText(verb: string, done: number, total: number): string {
+  if (done === total) return verb + " " + total + (total === 1 ? " item" : " items");
+  return verb + " " + done + " of " + total + " items";
 }
+
+export { reopenedText } from "../../lib/sessionActions";
 
 function deletable(e: RecentRow): boolean {
   return e.exists && !e.in_place && !!e.path && !e.active_session;
@@ -276,7 +281,7 @@ export function RecentDialog() {
     setBusy(false);
     const failed = results.filter(Boolean);
     if (failed.length) setError(`${failed.length} ${verb} failed: ${failed[0]}`);
-    toast(`${verb} ${results.length - failed.length}/${results.length} item(s)`);
+    toast(bulkDoneText(verb, results.length - failed.length, results.length));
     sel.clear();
     await load(failed.length > 0);
     refreshInstances();
@@ -703,22 +708,12 @@ export function RecentDialog() {
                       <button
                         className="btn btn-primary btn-sm recent-reopen"
                         disabled={gone || busy}
-                        onClick={async () => {
-                          try {
-                            const inst = await api<Instance>(
-                              `/api/recently-closed/${encodeURIComponent(e.id)}/reopen`,
-                              { method: "POST" }
-                            );
-                            closeDialog();
-                            await refreshInstances();
-                            refreshRecentlyClosed(); // the "(n)" link follows at once (r5-new #11)
-                            if (inst?.title) selectSession(inst.title);
-                            // The same word Ctrl+Shift+T says.
-                            toast(reopenedText(inst?.title || e.title || ""));
-                          } catch (err) {
-                            errorPop("Reopen failed", (err as Error).message);
-                            load();
-                          }
+                        onClick={() => {
+                          // The pop-up goes and the row shows at the click;
+                          // a reopen the server refuses takes the row back
+                          // and says why (lib/sessionActions reopenFromList).
+                          closeDialog();
+                          void reopenFromList({ id: e.id, title: e.title || "" });
                         }}
                       >
                         Reopen

@@ -97,13 +97,18 @@ export function fitTopBar({ room, fixed, brand, items, more }: BarWidths): BarFi
 
 /** A phone-narrow window: even with every foldable item in ⋯ the bar is wider
  * than the window, so ⋯ itself (and with it Router, Schedule, Ideas and
- * Settings) and the finder were under the right edge: at 390 px there was no
- * way to open any of them. A tight bar gives up the theme toggle, the mic and
- * the finder icon; Find a session and the theme become rows of ⋯. `fixed` is
- * the width of everything that always shows, measured as it is when the bar
- * is NOT tight, so the answer does not flip once those three are hidden. */
-export function barIsTight({ room, fixed, more }: Pick<BarWidths, "room" | "fixed" | "more">): boolean {
-  return fixed + more > room + 0.5;
+ * Settings), the finder and the Needs you count were under the right edge: at
+ * 390 px there was no way to reach any of them. Such a bar is "tight" and
+ * gives up what has another home (TopBar.css `.tb-tight`): the gauges (the
+ * sidebar's foot), the logo, the microphone, the theme toggle and the finder
+ * icon; Find a session and the theme become rows of ⋯. New, Incoming work,
+ * Needs you with its count and ⋯ stay on screen. `w` holds the widths of the
+ * bar at its full dress, so a tight bar does not measure itself roomy and
+ * flip back. */
+export function barTight(w: BarWidths, fit: BarFit): boolean {
+  if (fit.brand) return false;
+  const kept = w.items.slice(0, fit.shown).reduce((a, b) => a + b, w.fixed);
+  return kept + (fit.shown < w.items.length ? w.more : 0) > w.room + 0.5;
 }
 
 export function TopBar() {
@@ -273,10 +278,9 @@ export function TopBar() {
     { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, need: false, open: () => openSettings() },
   ].filter((f) => !!f);
   const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
-  // barIsTight: the theme toggle, the mic and the finder icon leave the bar.
+  // barTight: the gauges, the logo, the mic, the theme toggle and the finder
+  // icon leave the bar.
   const [tight, setTight] = useState(false);
-  const tightNow = useRef(false);
-  tightNow.current = tight;
   const folded = foldable.slice(fit.shown);
   // Left over (components/tidy): finished sessions agents started that are
   // still open. No button of its own on this crowded bar, and the ⋯ stays
@@ -344,26 +348,23 @@ export function TopBar() {
     const gap = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0;
     const seen = widths.current;
     const menuGap = gap(menu);
+    // A tight bar (barTight) has hidden part of itself: what those parts
+    // measured before stands in, or the bar would read itself roomy again.
+    const tightNow = bar.classList.contains("tb-tight");
+    const full = (key: string, now: number) => {
+      if (!tightNow && now > 0) seen[key] = now;
+      return tightNow ? seen[key] || now : now;
+    };
     let fixed = 0;
     for (const el of Array.from(menu.children) as HTMLElement[]) {
       const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
       let width = w(el);
-      // The finder icon a tight bar hid still counts at the width it had
-      // (barIsTight): otherwise hiding it would make the bar "fit" again.
-      if (el.id === "palette-btn") {
-        if (width > 0) seen.palette = width;
-        else width = seen.palette || 0;
-      }
+      // The finder icon a tight bar hid still counts at the width it had.
+      if (el.id === "palette-btn") width = full("palette", width);
       if (!key) fixed += width + menuGap;
-      else if (width > 0) seen[key] = width;
+      // (A tight bar's ⋯ has dropped its count: its full width stands.)
+      else if (width > 0 && !(tightNow && key === "more")) seen[key] = width;
     }
-    // Likewise the cluster(s) holding the theme toggle and the mic.
-    const full = (name: string, el: Element | null) => {
-      const width = w(el);
-      if (!tightNow.current && width > 0) seen[name] = width;
-      return tightNow.current ? seen[name] || width : width;
-    };
-    const leftW = full("left", start.firstElementChild);
     const brandW = w(brandRef.current);
     if (brandW > 0) seen.brand = brandW;
     const cs = getComputedStyle(bar);
@@ -377,26 +378,28 @@ export function TopBar() {
     if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
     const room =
       bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW;
-    const fitArgs = {
+    // The gauges sit in the drag tail and are the first thing under the edge.
+    const gaugesW = full("gauges", w(gaugesRef.current));
+    const bw: BarWidths = {
       room,
       // the left cluster + the start zone's gap + the kept menu items, then
       // the gap to the drag tail and, on a Mac, the mirrored cluster.
       // The gauges in the drag tail count too: the wordmark folds before
       // the cluster could run into it.
-      fixed: leftW + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + full("end", end) : 0),
+      fixed: full("left", w(start.firstElementChild)) + gap(start) + fixed - menuGap + barGap + gaugesW + (end ? barGap + full("end", w(end)) : 0),
       brand: (seen.brand || 0) + barGap,
       items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
       // Never measured yet: the palette icon's box, which ⋯ shares.
       more: (seen.more || seen.palette || 0) + menuGap,
     };
-    const next = fitTopBar(fitArgs);
+    const next = fitTopBar(bw);
     setFit((prev) => {
       if (prev.brand === next.brand && prev.shown === next.shown) return prev;
       return next;
     });
-    // The gauges sit in the drag tail and are the first thing under the edge;
-    // they are not what makes ⋯ unreachable, so they do not count here.
-    const nextTight = next.shown <= 0 && barIsTight({ ...fitArgs, fixed: fitArgs.fixed - w(gaugesRef.current) });
+    // The gauges are not what makes ⋯ unreachable, so they do not count here:
+    // a window that only clips them keeps its theme toggle, mic and finder.
+    const nextTight = barTight({ ...bw, fixed: bw.fixed - gaugesW }, next);
     setTight((prev) => (prev === nextTight ? prev : nextTight));
   };
   // Before paint, on every render: a count that appears, a badge landing on the bar — each is

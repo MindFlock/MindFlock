@@ -283,3 +283,20 @@ def test_a_close_resolves_paths_only_for_its_own_title(store, tmp_path, monkeypa
     monkeypatch.undo()
     mine = [p for p in calls if str(p).startswith(str(tmp_path))]
     assert len(mine) <= 2, mine
+
+
+def test_the_store_is_written_whole_by_one_encoder_call(store, monkeypatch):
+    # The store keeps every closed session, so it only grows: a close must
+    # not pay the slow piecewise encoder for all of it (``json.dump`` to a
+    # file). Same bytes as before, one ``dumps``.
+    import json as _json
+
+    calls = []
+    real = _json.dumps
+    monkeypatch.setattr(rc.json, "dumps", lambda o, *a, **k: calls.append(1) or real(o, *a, **k))
+    monkeypatch.setattr(rc.json, "dump", lambda *a, **k: pytest.fail("piecewise encoder"))
+    items = [{"id": "e%d" % i, "title": "s%d" % i, "data": {"n": i}} for i in range(50)]
+    rc._save_recently_closed(items)
+    assert calls == [1]
+    assert store.read_text() == real(items)
+    assert rc._load_recently_closed() == items

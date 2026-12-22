@@ -15,6 +15,7 @@
  * is lib/decisions' table; lib/decisionsRun carries it out through the
  * existing helpers. */
 
+import { setCapped } from "../../lib/capMap";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog, Instance } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
@@ -94,6 +95,37 @@ import "./Decisions.css";
 import { FailureFacts } from "../unattended/FailureFacts";
 
 export { UNDO_MS };
+/** The queue's heading over what was decided in this visit. */
+export const DONE_BAND = "Done";
+
+/** The decided cards the queue lists at its foot: the ones no longer in the
+ * deck, the newest decision first. */
+export function queueDone<T extends { key: string }>(decided: readonly T[], deck: ReadonlyArray<{ key: string }>): T[] {
+  const live = new Set(deck.map((c) => c.key));
+  return decided.filter((x) => !live.has(x.key)).reverse();
+}
+
+/** The heading over the card you came for, when it was brought to the front
+ * of the queue from further down. */
+export const FRONT_BAND = "Open now";
+
+/** What heads row `i` of the queue: its group's heading where a group
+ * starts, nothing inside one. The first card may have been brought to the
+ * front (the session whose row, pane or notification opened Decisions): its
+ * group starts again further down, and repeating that group's heading and
+ * count over one card read as two "To check · 5" lists. It is headed
+ * "Open now" instead. */
+export function queueHead(bands: readonly string[], i: number): "band" | "front" | null {
+  if (i > 0) return bands[i - 1] !== bands[i] ? "band" : null;
+  if (!bands.length) return null;
+  let left = false;
+  for (let k = 1; k < bands.length; k++) {
+    if (bands[k] !== bands[0]) left = true;
+    else if (left) return "front";
+  }
+  return "band";
+}
+
 /** How long a decided card stays out of the deck while the server catches
  * up; still there after that, it is still waiting and comes back. */
 const DONE_HIDE_MS = 8_000;
@@ -723,6 +755,8 @@ function Deck({
     ],
     [decided, deck]
   );
+  const doneRows = useMemo(() => queueDone(decided, deck), [decided, deck]);
+  const queueBands = useMemo(() => natural.map((c) => bandOf(c)), [natural]);
   // A calm head: the title and its help. The numbers head the queue's own
   // groups (a narrow window has no queue, so it keeps them as one line),
   // and the keys are on the buttons and in the ? help.
@@ -735,24 +769,17 @@ function Deck({
       {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
       {top ? (
         <div className="dc-split">
-        {/* The queue: every card, in THE order; the decided ones stay,
-            struck through, until you leave the view. */}
+        {/* The queue: every card, in THE order. */}
         {!narrow && (
           <ol className="dc-queue" id="dc-queue" aria-label="Everything waiting on you">
-            {decided
-              .filter((x) => !deck.some((c) => c.key === x.key))
-              .map((x) => (
-                <li key={x.key} className="dc-q dc-q-done">
-                  <span className="dc-q-mark" aria-hidden="true">
-                    ✓
-                  </span>
-                  <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
-                  <span className="dc-q-words">{x.words || ""}</span>
-                </li>
-              ))}
             {natural.map((c, i) => (
               <Fragment key={c.key}>
-              {(i === 0 || bandOf(natural[i - 1]) !== bandOf(c)) && (
+              {queueHead(queueBands, i) === "front" && (
+                <li className="dc-q-band dc-q-band-front" data-band="front">
+                  {FRONT_BAND}
+                </li>
+              )}
+              {queueHead(queueBands, i) === "band" && (
                 <li className="dc-q-band" data-band={bandOf(c)}>
                   {BAND_WORDS[bandOf(c)]}
                   <span className="dc-q-band-n"> · {natural.filter((x) => bandOf(x) === bandOf(c)).length}</span>
@@ -776,6 +803,23 @@ function Deck({
               </li>
               </Fragment>
             ))}
+            {/* What you decided leaves the top at once: it waits at the
+                foot, under its own heading, until you leave the view. */}
+            {doneRows.length > 0 && (
+              <li className="dc-q-band dc-q-band-done" data-band="done">
+                {DONE_BAND}
+                <span className="dc-q-band-n"> · {doneRows.length}</span>
+              </li>
+            )}
+            {doneRows.map((x) => (
+                <li key={x.key} className="dc-q dc-q-done">
+                  <span className="dc-q-mark" aria-hidden="true">
+                    ✓
+                  </span>
+                  <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
+                  <span className="dc-q-words">{x.words || ""}</span>
+                </li>
+              ))}
           </ol>
         )}
         <div className="dc-stage">
@@ -1691,6 +1735,8 @@ function CheckMark({ result }: { result: "pass" | "fail" | "none" }) {
 /** The changed files of the top card's session, read once per session and
  * diff size (GET /diff, the Details' own read): the most changed first. */
 const FILES_CACHE = new Map<string, Array<{ path: string; add: number; del: number }>>();
+/** File lists kept for cards on screen and lately seen. */
+export const FILES_CACHE_MAX = 64;
 function useTopFiles(card: DecisionCard) {
   const d = card.prep.diff;
   const key = card.hasDiff && d && card.presence !== "gone" ? card.title + "@" + d.files + ":" + d.add + ":" + d.del : "";
@@ -1702,7 +1748,7 @@ function useTopFiles(card: DecisionCard) {
     api<{ content?: string }>("/api/instances/" + encodeURIComponent(card.title) + "/diff").then(
       (r) => {
         const f = diffFiles(String(r?.content || ""));
-        FILES_CACHE.set(key, f);
+        setCapped(FILES_CACHE, key, f, FILES_CACHE_MAX);
         if (live) setFiles(f);
       },
       () => undefined

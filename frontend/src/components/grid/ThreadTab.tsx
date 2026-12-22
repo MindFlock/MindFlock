@@ -16,6 +16,7 @@
  * read, so looking at it cannot eat a report an orchestrator is waiting for.
  * The pure half (rows, badge, log cards, send routing) is lib/thread.ts. */
 
+import { setCapped } from "../../lib/capMap";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FinishedChild, Instance, ThreadResponse } from "../../api/types";
 import { instApi } from "../../api/client";
@@ -71,6 +72,8 @@ export const THREAD_POLL_MS = 8000;
 
 /** The last thread body per session, so a remounted pane draws at once. */
 const threadCache = new Map<string, ThreadResponse>();
+/** Threads kept for an instant repaint; a session past these fetches again. */
+export const THREAD_CACHE_MAX = 24;
 /** The composer's unsent text per session — a grid move remounts the pane. */
 const drafts = new Map<string, string>();
 /** Who the composer is addressed to, per session — survives a remount the
@@ -136,7 +139,7 @@ export function ThreadTab({ title, active }: { title: string; active: boolean })
       const idx = prev && firstId ? prev.items.findIndex((i) => i.id === firstId) : -1;
       const next =
         idx > 0 ? { ...body, items: prev!.items.slice(0, idx).concat(body.items), more: prev!.more } : body;
-      threadCache.set(title, next);
+      setCapped(threadCache, title, next, THREAD_CACHE_MAX);
       setData((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
       setLoadErr("");
     } catch (err) {
@@ -154,7 +157,7 @@ export function ThreadTab({ title, active }: { title: string; active: boolean })
       );
       const cur = threadCache.get(title) ?? data!;
       const next = { ...cur, items: mergeOlder(body.items, cur.items), more: body.more };
-      threadCache.set(title, next);
+      setCapped(threadCache, title, next, THREAD_CACHE_MAX);
       setData(next);
     } catch (err) {
       toast("Couldn't load older messages: " + errMsg(err));

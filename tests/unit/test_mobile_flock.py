@@ -559,14 +559,14 @@ def test_pair_a_question_has_one_button_that_opens_it():
 def test_pair_a_paused_route_carries_on_or_waits_with_a_note():
     assert pair({"needs": "wait_for_me", "reason": "flight_paused"}) == {
         "yes": _b("Carry on", "The route carries on", "carry_on"),
-        "no": _b("Wait a bit…", "Stays paused. You tell the agent why", "say"),
+        "no": _b("Wait a bit…", "Stays paused. The agent gets your why", "say"),
     }
 
 
 def test_pair_a_stop_that_is_yours():
     assert pair({"needs": "wait_for_me"}) == {
         "yes": _b("All good", "Marks this stop done. The route goes on", "done"),
-        "no": _b("Not quite…", "You tell the agent what to fix", "say"),
+        "no": _b("Not quite…", "The agent gets your why and fixes it", "say"),
     }
 
 
@@ -629,7 +629,7 @@ def test_pair_a_plan():
 def test_pair_an_approval():
     assert pair({"needs": "approval"}) == {
         "yes": _b("Approve…", "Opens what it wants to ship", "sheet"),
-        "no": _b("Not yet…", "Nothing ships. You tell the agent why", "say"),
+        "no": _b("Not yet…", "Nothing ships. The agent gets your why", "say"),
     }
 
 
@@ -646,7 +646,7 @@ def test_pair_an_approval():
 def test_pair_ready_work_says_the_next_git_step(act, does):
     assert pair({"needs": "ready", "ship": "Push", "shipAct": act}) == {
         "yes": _b("Push", does, "ship"),
-        "no": _b("Not yet…", "Nothing ships. You tell the agent why", "say"),
+        "no": _b("Not yet…", "Nothing ships. The agent gets your why", "say"),
     }
 
 

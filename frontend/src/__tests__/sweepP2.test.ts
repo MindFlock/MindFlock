@@ -190,7 +190,8 @@ describe("#25 bulk Close can be undone", () => {
     // Chained on the request, so an Undo pressed at once waits for the close.
     expect(bar).toContain("onClick: () => void request.then(() => reopenClosed(closed))");
     // The question is unchanged.
-    expect(bar).toContain("`Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.`");
+    expect(bar).toContain("`Close ${sessionsWord(n)}? ${n === 1 ? \"Its worktree stays\" : \"Their worktrees stay\"}. Reopen from Recently closed.`");
+    expect(bar).not.toContain("session(s)");
   });
 });
 
@@ -224,7 +225,7 @@ describe("#33 undo and confirm wording", () => {
     opts.action.onClick();
     expect(useUi.getState().hidden.has("h")).toBe(false);
     const bar = code("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain("toast(`Hid ${hid.length} session(s)`, {");
+    expect(bar).toContain('toast("Hid " + sessionsWord(hid.length), {');
     expect(bar).not.toContain("click to undo");
   });
 
@@ -245,7 +246,9 @@ describe("#33 undo and confirm wording", () => {
     useUi.setState({ aliases: { x: "Login fix" } } as never);
     expect(reopenedText("x")).toBe("Reopened Login fix");
     expect(reopenedText("")).toBe("Reopened session");
-    expect(code("components/dialogs/RecentDialog.tsx")).toContain('toast(reopenedText(inst?.title || e.title || ""));');
+    // The row shows at the click (lib/sessionActions reopenFromList), and says so.
+    expect(code("components/dialogs/RecentDialog.tsx")).toContain('void reopenFromList({ id: e.id, title: e.title || "" });');
+    expect(code("lib/sessionActions.ts")).toContain('toast(reopenedText(inst?.title || ent.title || ""));');
   });
 
   it("the template delete question says Cancel and focuses it", () => {

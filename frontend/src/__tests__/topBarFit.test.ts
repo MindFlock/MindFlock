@@ -23,7 +23,7 @@ if (typeof g.document === "undefined")
     addEventListener: noop,
     removeEventListener: noop,
   };
-const { fitTopBar, barIsTight } = await import("../components/TopBar");
+const { barTight, fitTopBar } = await import("../components/TopBar");
 
 // Roughly the real bar: left cluster + New + Intake + palette + gaps ≈ 270,
 // the wordmark ≈ 140, Verify / Schedule / Settings ≈ 60 / 75 / 70, ⋯ ≈ 30.
@@ -108,7 +108,7 @@ describe("TopBar wiring around the fold", () => {
     // one fixed width, so the mic beside the bell is counted, never folded.
     const left = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-left">'), TOPBAR.indexOf('<nav className="tb-menu"'));
     expect(left).toContain("<TopBarMic />");
-    expect(TOPBAR).toContain('full("left", start.firstElementChild)');
+    expect(TOPBAR).toContain('full("left", w(start.firstElementChild))');
     const mic = TOPBAR.indexOf("<TopBarMic />");
     expect(TOPBAR.slice(mic - 80, mic + 80)).not.toContain("tb-folded");
   });
@@ -145,17 +145,20 @@ describe("TopBar wiring around the fold", () => {
   // ⋯ (Router, Schedule, Ideas, Settings) and the finder were under the edge.
   it("a bar that is too wide with everything folded is tight", () => {
     // left cluster 165 + New 47 + Incoming 77 + Needs you 104, ⋯ 49.
-    const phone = { fixed: 165 + 47 + 77 + 104 + 31, more: 49 };
-    expect(barIsTight({ ...phone, room: 376 })).toBe(true);
-    expect(barIsTight({ ...phone, room: 472 })).toBe(true);
-    expect(barIsTight({ ...phone, room: 473 })).toBe(false);
+    const phone = { fixed: 165 + 47 + 77 + 104 + 31, more: 49, brand: 140, items: [60, 75, 70] };
+    const tight = (w: typeof phone & { room: number }) => barTight(w, fitTopBar(w));
+    expect(tight({ ...phone, room: 376 })).toBe(true);
+    expect(tight({ ...phone, room: 472 })).toBe(true);
+    expect(tight({ ...phone, room: 473 })).toBe(false);
     // Half a px of slack, as fitTopBar has.
-    expect(barIsTight({ fixed: 300, more: 30, room: 329.6 })).toBe(false);
+    expect(tight({ ...phone, fixed: 300, more: 30, room: 329.6 })).toBe(false);
   });
 
   it("a tight bar hides the theme toggle, the mic and the finder icon, and ⋯ gets rows for two of them", () => {
     expect(TOPBAR).toContain('className={tight ? "tb-tight" : undefined}');
-    expect(CSS).toMatch(/#topbar\.tb-tight #theme-btn,\s*#topbar\.tb-tight \.mic-wrap,\s*#topbar\.tb-tight #palette-btn \{\s*display: none;/);
+    const rule = CSS.match(/#topbar\.tb-tight \.tb-gauges,[^{]*\{[^}]*\}/)![0];
+    for (const sel of ["#theme-btn", ".mic-wrap", "#palette-btn"]) expect(rule).toContain("#topbar.tb-tight " + sel);
+    expect(rule).toContain("display: none;");
     const rows = TOPBAR.slice(TOPBAR.indexOf("const tightItems = tight"), TOPBAR.indexOf("const menuItems ="));
     expect(rows).toContain('label: "Find a session"');
     expect(rows).toContain("open: () => openSessionFinder()");
@@ -167,10 +170,37 @@ describe("TopBar wiring around the fold", () => {
   it("what a tight bar hid still counts at its old width, so the bar does not flip back", () => {
     // Hidden, the three have no width: measured again the bar would "fit",
     // show them, overflow, hide them… The last width each had stands in.
-    expect(TOPBAR).toContain("else width = seen.palette || 0;");
-    expect(TOPBAR).toContain("return tightNow.current ? seen[name] || width : width;");
-    expect(TOPBAR).toContain("if (!tightNow.current && width > 0) seen[name] = width;");
-    // Only once everything foldable is already in ⋯.
-    expect(TOPBAR).toContain("const nextTight = next.shown <= 0 && barIsTight(");
+    expect(TOPBAR).toContain('if (el.id === "palette-btn") width = full("palette", width);');
+    expect(TOPBAR).toContain("return tightNow ? seen[key] || now : now;");
+    expect(TOPBAR).toContain("if (!tightNow && now > 0) seen[key] = now;");
+    for (const part of ['full("left", w(start.firstElementChild))', 'full("end", w(end))', 'full("gauges", w(gaugesRef.current))']) expect(TOPBAR).toContain(part);
+    // The gauges alone under the edge do not make a bar tight.
+    expect(TOPBAR).toContain("const nextTight = barTight({ ...bw, fixed: bw.fixed - gaugesW }, next);");
+  });
+});
+
+describe("barTight: a bar too wide even with everything folded", () => {
+  const tight = (room: number) => barTight({ ...BAR, room }, fitTopBar({ ...BAR, room }));
+  it("is not tight while folding is enough", () => {
+    expect(tight(1440)).toBe(false);
+    expect(tight(400)).toBe(false);
+    // Everything foldable in ⋯, and that just fits: 270 + 30.
+    expect(tight(300)).toBe(false);
+  });
+  it("is tight once the kept items and ⋯ run past the window", () => {
+    expect(fitTopBar({ ...BAR, room: 299 })).toEqual({ brand: false, shown: 0 });
+    expect(tight(299)).toBe(true);
+    expect(tight(240)).toBe(true);
+  });
+  it("a tight bar hides what has another home, and never Needs you", () => {
+    const rule = CSS.match(/#topbar\.tb-tight \.tb-gauges,[^{]*\{[^}]*\}/)![0];
+    for (const sel of ["#theme-btn", ".mic-wrap", "#brand-logo-btn", "#more-btn .tb-count"]) expect(rule).toContain("#topbar.tb-tight " + sel);
+    expect(rule).toContain("display: none;");
+    expect(rule).not.toContain("todo-btn");
+    expect(rule).not.toContain("new-btn");
+    expect(TOPBAR).toContain('className={tight ? "tb-tight" : undefined}');
+    // Measured at full dress: a tight bar does not read itself roomy again.
+    expect(TOPBAR).toContain('const tightNow = bar.classList.contains("tb-tight");');
+    expect(TOPBAR).toContain("return tightNow ? seen[key] || now : now;");
   });
 });

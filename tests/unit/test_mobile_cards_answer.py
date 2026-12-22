@@ -1,5 +1,5 @@
 """The phone page's permission cards: two buttons on every card, at once, and
-a No that keeps its word ("Answers No. Then say why").
+a No that keeps its word ("Answers No and tells it why").
 
 ``backend/web/static/mobile.js`` is hand-written (no build), so these pin its
 source: the walk at 390 px found a second permission card with one "Answer…"

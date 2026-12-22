@@ -558,11 +558,11 @@ var MindFlockFlock = (function () {
     if (s.needs === "asking") return { yes: b("Answer\u2026", "Opens its question", "answer"), no: null };
     if (s.reason === "flight_paused")
       return { yes: b(w("paused")[0], "The route carries on", "carry_on"),
-               no: b(w("paused")[1], "Stays paused. You tell the agent why", "say") };
+               no: b(w("paused")[1], "Stays paused. The agent gets your why", "say") };
     if (s.needs === "wait_for_me")
       return s.verifyStop ? { yes: b("Open the checks", "Shows the steps to try", "open"), no: null }
                           : { yes: b(w("stop")[0], "Marks this stop done. The route goes on", "done"),
-                              no: b(w("stop")[1], "You tell the agent what to fix", "say") };
+                              no: b(w("stop")[1], "The agent gets your why and fixes it", "say") };
     if (s.needs === "halted")
       return { yes: s.canFix ? b(w("failed")[0], "The agent fixes it, then the stop runs again", "fix")
                              : b("Run it again", "Runs the stop again as it is", "retry"),
@@ -579,10 +579,10 @@ var MindFlockFlock = (function () {
                no: b(w("plan")[1], "It re-plans with your note", "say") };
     if (s.needs === "approval")
       return { yes: b("Approve\u2026", "Opens what it wants to ship", "sheet"),
-               no: b("Not yet\u2026", "Nothing ships. You tell the agent why", "say") };
+               no: b("Not yet\u2026", "Nothing ships. The agent gets your why", "say") };
     if (s.needs === "ready" && s.ship)
       return { yes: b(s.ship, SHIP_DOES[s.shipAct] || "Takes the next step", "ship"),
-               no: b("Not yet\u2026", "Nothing ships. You tell the agent why", "say") };
+               no: b("Not yet\u2026", "Nothing ships. The agent gets your why", "say") };
     if (s.needs) return { yes: b(s.needs === "behaviors" ? "Open the checks" : "Fix\u2026", s.needs === "behaviors" ? "Shows what Verify found" : "Opens what is wrong", "sheet"), no: null };
     if (s.offline) {
       var word = s.restart || "Restart";
