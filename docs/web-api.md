@@ -844,7 +844,7 @@ Errors carry one human sentence and leave the form untouched:
 
 | Method | Path | Effect |
 |---|---|---|
-| DELETE | `/api/instances/{title}` | Kill session, remove worktree + branch → `{ok, title, wiped: true, children}`. **409** `{error: "folder in use", sessions: [titles]}` — and nothing changes — while another live session (a copy from Duplicate session) works in the same folder (real paths compared). Recorded in Recently closed like `/close` (listed with its folder gone). `children`: its child sessions, which keep running under *its* parent (or as roots) |
+| DELETE | `/api/instances/{title}` | Kill session, remove worktree + branch → `{ok, title, wiped: true, children}`. **409** `{error: "folder in use", sessions: [titles]}` — and nothing changes — while another live session (a copy from Duplicate session) works in the same folder (real paths compared). Recorded in Recently closed like `/close` (listed with its folder gone). `children`: its child sessions, which keep running under *its* parent (or as roots). Like `/close` and `/cleanup`, it answers as soon as the end is **committed** (see "Ending a session" below) |
 | GET | `/api/favorites` | The sidebar's **★ Favorites** (`core/favorites.py`): every starred session, first starred first → `[{title, at, state: open\|closed\|gone, entry_id, branch, folder, closed_at, wiped}]`. A closed one reopens with `POST /api/recently-closed/{entry_id}/reopen` |
 | POST | `/api/favorites` | Star or unstar a session: `{title, on: bool}` (default true) → `{title, favorite}`. Starring needs a session that is open or in Recently closed (**404** otherwise); unstarring takes any title. **400** without a title. Rows carry `favorite: bool` |
 | POST | `/api/instances/{title}/unquiet` | **Open as session** on a quiet session (an agent check of a to-do or a follow-up; the row's `quiet`, see [GET /api/instances](#get-apiinstances)): the mark goes, so the session gets its pane and rail row, and it no longer closes itself once its check is over. Emits `session.quiet_changed` (`data: {quiet: false}`) when it was quiet → `{ok: true, title, was_quiet}` (a session that was not quiet is fine: nothing changes). **404** unknown |
@@ -852,6 +852,8 @@ Errors carry one human sentence and leave the form untouched:
 | POST | `/api/auto-close/undo` | The "Closed N finished workers" toast's Undo: `{ids: [...]}` (the `system.subsessions_closed` event's `entries[].id`, Recently closed entry ids) — reopens each and marks it Keep open → `{reopened: [titles], failed: {id: error}}`. **400** without ids |
 | POST | `/api/instances/{title}/close` | End tmux, **keep** worktree; recorded in recently-closed → `{ok, title, wiped: false, children}`. Never refused for a shared folder (keeping it endangers nobody) |
 | POST | `/api/instances/{title}/cleanup` | Kill + permanently delete the workspace dir (+ close its Cursor window) → `{ok, title, wiped: true, children}`; the same **409** `folder in use` as DELETE; recorded in Recently closed |
+| POST | `/api/teardowns/{id}/retry` | Try again to finish cleaning up a closed or deleted session whose teardown failed (`session.teardown_failed`; listed by `GET /api/leftovers` as `teardowns`) → **202** `{ok}`; the outcome is silence or another `session.teardown_failed`. **404** when there is no such record |
+| POST | `/api/teardowns/{id}/dismiss` | Stop listing a failed teardown without finishing it → `{ok}`; **404** for no such record |
 | POST | `/api/instances/{title}/copy` → 202 | New in-place session sharing the same worktree (inherits the source's agent **and** auth profile), titled the family name plus the lowest free `-N` (`bot` → `bot-2`; with `bot` and `bot-3` open, either → `bot-2`). A person's start: while memory is low **409** `{memory_confirm: true, …}` (as `POST /api/instances`) until resent with body `{start_anyway: true}` |
 | POST | `/api/instances/{title}/branch` → 202 | **Branch session**: a new session `<title>-branch` (numbered `-branch-2`… past taken titles *and* taken branches) in its own worktree on a new branch `<branch_prefix><new title>` cut from the source's current `HEAD`, with a copy of the source's uncommitted changes (tracked edits, deletions, untracked non-ignored files) laid over it before its agent starts — unstaged; the source is untouched. Same agent CLI, the source's own `launch_args`, `profile_id` and `profile_model`; no parent; a fresh conversation. Created through the same path as `POST /api/instances` (`base_ref` = the source's HEAD sha, `base_branch` = its branch, so diffs and PRs compare against it). → the new row plus `branched_from`, `base_branch` (`""` when the source is detached) and `carried` (whether there were uncommitted changes). **409** `{error}`: a remote `device::title` row or a request relayed from another device; a shared-folder session (`peer_share: true`); a session still starting; a folder outside git (`"Branch needs a git repository — <folder> isn't one"`) or with no commit; a clone-strategy workspace; changes git couldn't snapshot. **404** unknown session. `session.created` carries `branched_from` |
 | POST | `/api/instances/{title}/profile` | Hot-swap the session's auth profile. Body `{profile_id}` (`""` = inherit the global default, `"default"` = the CLI's own login) plus optional `profile_model` — **sending the key at all is what matters**: present sets this session's model override, absent keeps the current pin on a model-only no-op and *clears* it when the identity changes (a pin belongs to the catalog of the account it was picked from). Persists the pin and restarts the agent under the new identity; the worktree, shell pane and diff survive, and so does *that account's* conversation in this window — a thread belongs to the account that created it, so the marker is re-pointed at the incoming identity's own thread before the relaunch. → `{ok, profile_id, note, resumed}`, where `note` warns when the session's CLI has no route for the profile and `resumed` says whether the new identity had a conversation here to go back to (false = it starts fresh). Re-picking the identity and model already in force is a no-op that answers `{ok, unchanged: true}` **without** restarting the agent. 400 on an unknown id or a malformed model (nothing is mutated); 500 if the agent was killed and did not come back |
@@ -942,6 +944,26 @@ epoch or null, `sent_via` `send` or `pulled`.
 
 The prompt's format is fixed: see [mcp.md](mcp.md#list_review_notes).
 
+
+### Ending a session
+
+`DELETE /api/instances/{title}`, `/close`, `/cleanup` and the bulk `POST
+/api/instances/end` answer when the end is **committed**, in a few
+milliseconds: the folder-in-use check has passed, the session is in Recently
+closed, its children have moved up, it is out of `GET /api/instances` and
+out of `state.json`, and `session.deleted` has been emitted. Stopping its
+tmux sessions, reaping the processes the hangup left, removing the worktree
+and branch (Delete) and dropping its per-session stores follow in the
+background, two sessions at a time (`core.session_teardown`). Each step is
+tried three times; a step that still fails emits `session.teardown_failed`
+and is listed by `GET /api/leftovers` as `teardowns`. Every pending teardown
+is in `~/.mindflock/teardowns.json` and is finished at the next start if the
+server stops first.
+
+Until a teardown is done its title is not free: a create or a rename to it,
+and a reopen of it, wait for the teardown (up to 30 s, then **409** `{closing:
+true}`); an automatic title steps past it (`name-2`).
+
 ### Left over sessions
 
 The To-do window's **Left over** view ([web-ui.md](web-ui.md#tidy-up-left-over-sessions))
@@ -950,7 +972,7 @@ finished sub-sessions the auto-close sweep keeps (`core/leftovers.py`).
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/leftovers` | Every leftover, oldest first per parent → `{items: [{title, parent, parent_gone, kind, action, safe, reason, branch, repo, folder, since, age_s, asleep, report: {status, summary} \| null, commits, jobs: [{id, command, state, reason, age_s}], intake, held_by}], count, safe}`. `kind`: `finished` \| `ticket_done` \| `unmerged` \| `pushed_orphan` \| `dirty` \| `job`; `action`: `close` (nothing to lose) \| `close_keep_branch` (unmerged commits: the branch stays) \| `open` (never closed from here). Cached ~20 s; `?fresh=true` scans now |
+| GET | `/api/leftovers` | Every leftover, oldest first per parent → `{items: [{title, parent, parent_gone, kind, action, safe, reason, branch, repo, folder, since, age_s, asleep, report: {status, summary} \| null, commits, jobs: [{id, command, state, reason, age_s}], intake, held_by}], count, safe}`. `kind`: `finished` \| `ticket_done` \| `unmerged` \| `pushed_orphan` \| `dirty` \| `job`; `action`: `close` (nothing to lose) \| `close_keep_branch` (unmerged commits: the branch stays) \| `open` (never closed from here). Cached ~20 s; `?fresh=true` scans now Also `teardowns: [{id, title, folder, wipe, step, error, at}]` — closed or deleted sessions whose cleanup failed (see "Ending a session"), never cached |
 | POST | `/api/leftovers/close` | `{titles: [...]}` (ticked rows: a `close_keep_branch` row named here closes too) or `{parent, keep_branch?}` (every finished session under `parent`, its own work declared done: the grace window and the parent's turn are waived; `close_keep_branch` ones only with `keep_branch`; the person gets the `system.subsessions_closed` toast with Undo). Each title is re-judged now; one no longer left over, or whose action is `open`, is refused with why. Closing is `/close`'s (`session_end.end_session(wipe=False)`: folder and branch kept, Recently closed) → `{closed: [{title, id, kind}], refused: {title: why}, left: [items not closed]}`. **400** bad body, **404** unknown parent |
 
 ### Couldn't do
@@ -4668,7 +4690,12 @@ pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
 test_plan_settled|test_plan_gave_up|setup_approval|
 red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|quiet_changed|moved|
-move_failed`, `guest.focus_changed` (plus addon-originated `addon.*`).
+move_failed|teardown_failed`, `guest.focus_changed` (plus addon-originated `addon.*`).
+`session.teardown_failed` (`data: {id, title, step, error, folder, wipe}`): a
+closed or deleted session could not be fully cleaned up behind the answer —
+its tmux session is still running, or its folder could not be removed — after
+three tries. It stays listed (`GET /api/leftovers` → `teardowns`) until `POST
+/api/teardowns/{id}/retry` finishes it.
 `session.quiet_changed` is a quiet session (an agent check, the row's
 `quiet`) opened as an ordinary one (`POST /api/instances/{title}/unquiet`;
 `data: {quiet: false}`): pages re-read `/api/instances`, so its pane and rail

@@ -44,6 +44,7 @@ Core vocabulary (emitted by the server):
 |---|---|---|
 | `session.created` | A session is created | — → initial status |
 | `session.deleted` | Killed / closed / cleaned up | `data` may carry `{"closed": true}` or `{"cleaned": true}` |
+| `session.teardown_failed` | A closed or deleted session could not be fully cleaned up after its retries (tmux still running, or the folder could not be removed) | `data`: `{id, title, step, error, folder, wipe}` |
 | `session.paused` / `session.resumed` | Pause / resume lifecycle | — |
 | `session.status_changed` | `running·ready·loading·paused` flips | statuses |
 | `session.activity_changed` | `working·clarify·idle·offline` flips | activities |

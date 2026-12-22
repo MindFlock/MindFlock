@@ -920,14 +920,14 @@ def test_row_carries_the_monitor_summary(sess, repo):
 
 
 def test_delete_forgets_red_zone_state_before_kill():
-    # DELETE ends the session through core.session_end.end_session: pin the
-    # order there, where the Kill now lives.
-    from backend.web.core import session_end
+    # DELETE ends the session through core.session_end.end_session, whose
+    # teardown (core.session_teardown) holds the Kill: pin the order there.
+    from backend.web.core import session_teardown
 
     assert "_end_session_response(title, wipe=True)" in inspect.getsource(
         server.delete_instance
     )
-    src = inspect.getsource(session_end.end_session)
+    src = inspect.getsource(session_teardown._wipe)
     assert "_red_zone_monitor.forget" in src
     assert src.index("_red_zone_monitor.forget") < src.index("inst.Kill()")
 

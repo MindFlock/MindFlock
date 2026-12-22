@@ -392,6 +392,14 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
 
     srv = _server()
     name = tmux.to_mindflock_tmux_name(title)
+    # A session that is being closed is never attached or relaunched: its
+    # tmux session is about to be killed (core.session_teardown), and a
+    # terminal socket that reconnects in that moment must not start the
+    # agent again under a name no row owns.
+    from backend.web.core import session_teardown as _teardown
+
+    if _teardown.is_ending(name):
+        return name, _teardown.ENDING_REFUSED
     asleep = _sleep.is_sleeping(title)
     # Attach an already-running session instead of spawning a duplicate agent
     # on the same worktree.

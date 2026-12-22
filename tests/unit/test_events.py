@@ -123,6 +123,7 @@ def test_event_names_vocabulary_is_complete():
         "session.quiet_changed",
         "session.moved",
         "session.move_failed",
+        "session.teardown_failed",
         "session.job_past_expected",
         "session.long_command",
         "session.red_zone_blocked",

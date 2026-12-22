@@ -33,6 +33,7 @@ from backend.web.core import pending as _pending
 from backend.web.core import rename as _rename
 from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import plain_repo as _plain_repo
+from backend.web.core import session_teardown as _session_teardown
 from backend.web.core import shared_branch as _shared_branch
 
 __all__ = [
@@ -61,6 +62,16 @@ def _name_taken(title: str) -> dict:
     return {
         "error": "instance %s already exists" % title,
         "detail": "Another session is already named %s. Pick a different name." % title,
+    }
+
+
+def _still_closing(title: str) -> dict:
+    """The 409 body for a title whose last session has not finished closing."""
+    return {
+        "error": "instance %s is still closing" % title,
+        "detail": "The last session called %s is still closing. Try again in a moment."
+        % title,
+        "closing": True,
     }
 
 
@@ -267,6 +278,12 @@ async def _create(
             return refused
     title = (payload.get("title", "") or "").strip()
     program = (payload.get("program", "") or "").strip() or srv.ENGINE.default_program()
+    # A session of this very name was just closed and is still being torn
+    # down: wait for that, or its teardown would stop OUR tmux session and
+    # drop OUR per-title state (core.session_teardown).
+    if title and _session_teardown.pending(title):
+        if not await asyncio.to_thread(_session_teardown.wait, title):
+            return JSONResponse(_still_closing(title), status_code=409)
 
     err_resp, req = await _check_request(payload, program, peer_share)
     if err_resp is not None:
@@ -1413,6 +1430,7 @@ def free_title(base: str, *, waiting: Optional[set] = None) -> str:
         title in srv.ENGINE.instances
         or title in waiting
         or srv._aliases.owner_of(title, branches)
+        or _session_teardown.pending(title)
     ):
         title = "%s-%d" % (base, n)
         n += 1

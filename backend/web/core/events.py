@@ -196,6 +196,13 @@ EVENT_NAMES = (
     # "path"} (``path`` = where the workspace is now).
     "session.moved",
     "session.move_failed",
+    # A closed or deleted session could not be fully cleaned up behind the
+    # answer (core.session_teardown) after its retries: its tmux session is
+    # still running, or its folder could not be removed (data: {"id",
+    # "title", "step": "agent"|"shell"|"window"|"state", "error", "folder",
+    # "wipe"}). It stays listed (GET /api/leftovers ``teardowns``) until
+    # POST /api/teardowns/{id}/retry finishes it.
+    "session.teardown_failed",
     # A background job the agent left running first passed the duration it
     # was expected to take (a person's, the agent's, or the command's own
     # MINDFLOCK_EXPECT=; see providers.claude_background) — at 1×, not the

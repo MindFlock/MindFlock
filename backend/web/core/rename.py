@@ -539,6 +539,18 @@ def rename_session(srv, old: str, new: str) -> Result:
     err = title_error(new)
     if err:
         return Result(400, {"error": err})
+    # The name's last session may still be closing: its teardown works by
+    # tmux name and title, so it must be done before a session takes either.
+    from backend.web.core import session_teardown as _teardown
+
+    if new != old and not _teardown.wait(new):
+        return Result(
+            409,
+            {
+                "error": "%s is still closing — try again in a moment" % new,
+                "closing": True,
+            },
+        )
     eng = srv.ENGINE
     with eng.lock:
         inst = eng.instances.get(old)

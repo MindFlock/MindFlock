@@ -248,6 +248,7 @@ from backend.web.core import ownership as _ownership
 from backend.web.core import person as _person
 from backend.web.core import peer_guard as _peer_guard
 from backend.web.core import session_end as _session_end
+from backend.web.core import session_teardown as _session_teardown
 from backend.web.core import auth as _auth
 from backend.web.core import tailnet_bind as _tailnet_bind
 from backend.web.core import tailnet_trust as _tailnet_trust
@@ -1106,6 +1107,17 @@ async def lifespan(app: FastAPI):
     # so a pane reattaching right after boot is already refused (4424). One
     # notice after the quiet window says how many. Off under pytest — ENGINE
     # is the developer's real state there.
+    # Ends the last server answered but did not finish (core.
+    # session_teardown): the journal is replayed BEFORE anything looks at
+    # which agents are down, so their tmux names are marked as ending and
+    # nothing relaunches them. The work itself runs on the teardown pool.
+    # Off under pytest — it stops tmux sessions and removes folders.
+    if not _restart._under_pytest():
+        try:
+            await asyncio.to_thread(_session_teardown.replay, ENGINE)
+        except Exception as err:  # noqa: BLE001
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf("teardown replay failed: %v", err)
     if _hold_on_start_enabled():
         _boot_hold = await asyncio.to_thread(_revive.hold_on_boot)
         if _boot_hold.get("total"):
@@ -1675,6 +1687,7 @@ def _free_untitled() -> str:
         title in ENGINE.instances
         or _aliases.owner_of(title, branches)
         or _launch_gate.waiting(title) is not None
+        or _session_teardown.pending(title)
     ):
         title = "untitled-%d" % n
         n += 1
@@ -5857,10 +5870,20 @@ def _session_gone(title: str) -> JSONResponse:
 
 async def _end_session_response(title: str, *, wipe: bool, scrub: bool = False):
     """Run :func:`core.session_end.end_session` off the event loop and shape
-    its answer for the DELETE / /close / /cleanup routes."""
+    its answer for the DELETE / /close / /cleanup routes.
+
+    ``wait=False``: the answer is the commit — the session is out of the
+    registry and in Recently closed. Stopping tmux and removing the folder
+    follow on the teardown pool (:mod:`core.session_teardown`); a teardown
+    that fails for good says so with ``session.teardown_failed``."""
     try:
         result = await asyncio.to_thread(
-            _session_end.end_session, ENGINE, title, wipe=wipe, scrub=scrub
+            _session_end.end_session,
+            ENGINE,
+            title,
+            wipe=wipe,
+            scrub=scrub,
+            wait=False,
         )
     except _session_end.FolderInUse as err:
         return JSONResponse(err.to_json(), status_code=409)
@@ -10764,11 +10787,17 @@ def _gh_pr_info(wt: str, branch: str):
 
 
 def _unique_title(base: str) -> str:
-    """A title not currently in use (appends -2, -3, … on collision)."""
-    if base not in ENGINE.instances:
+    """A title not currently in use (appends -2, -3, … on collision). A
+    title whose last session is still being torn down counts as in use: its
+    tmux name is not free yet (core.session_teardown)."""
+
+    def _taken(name: str) -> bool:
+        return name in ENGINE.instances or _session_teardown.pending(name)
+
+    if not _taken(base):
         return base
     i = 2
-    while ("%s-%d" % (base, i)) in ENGINE.instances:
+    while _taken("%s-%d" % (base, i)):
         i += 1
     return "%s-%d" % (base, i)
 
@@ -11016,8 +11045,13 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
     """Every finished sub-session auto-close keeps (core.leftovers), oldest
     first per parent: ``{"items": [{title, parent, parent_gone, kind,
     action, safe, reason, branch, repo, folder, age_s, since, asleep,
-    report, commits, jobs, intake, held_by}], "count", "safe"}``. Cached
-    ~20 s unless ``?fresh=1``."""
+    report, commits, jobs, intake, held_by}], "count", "safe",
+    "teardowns"}``. Cached ~20 s unless ``?fresh=1``.
+
+    ``teardowns`` (never cached) lists closed or deleted sessions whose
+    cleanup failed after its retries (core.session_teardown): ``[{id, title,
+    folder, wipe, step, error, at}]`` — finish one with ``POST
+    /api/teardowns/{id}/retry``."""
     from backend.web.core import leftovers as _leftovers
 
     items = await asyncio.to_thread(_leftovers.scan, None, None, fresh=fresh)
@@ -11026,8 +11060,30 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
             "items": items,
             "count": len(items),
             "safe": sum(1 for i in items if i.get("safe")),
+            "teardowns": _session_teardown.failed(),
         }
     )
+
+
+@app.post("/api/teardowns/{record_id}/retry")
+async def post_teardown_retry(record_id: str) -> JSONResponse:
+    """Try again to finish cleaning up a closed or deleted session whose
+    teardown failed (``session.teardown_failed``; listed by ``GET
+    /api/leftovers`` as ``teardowns``). → **202** ``{"ok": true}``; the
+    outcome is silence (done) or another ``session.teardown_failed``.
+    **404** when there is no such record (it finished, or was dismissed)."""
+    if not _session_teardown.retry(record_id):
+        return JSONResponse({"error": "no such teardown"}, status_code=404)
+    return JSONResponse({"ok": True}, status_code=202)
+
+
+@app.post("/api/teardowns/{record_id}/dismiss")
+async def post_teardown_dismiss(record_id: str) -> JSONResponse:
+    """Stop listing a failed teardown without finishing it (what was left
+    was dealt with by hand). → ``{"ok": true}``; **404** for no such record."""
+    if not await asyncio.to_thread(_session_teardown.dismiss, record_id):
+        return JSONResponse({"error": "no such teardown"}, status_code=404)
+    return JSONResponse({"ok": True})
 
 
 @app.post("/api/leftovers/close")
@@ -11543,6 +11599,19 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
             status_code=410,
         )
     base_title = entry.get("title") or data_dict.get("title") or "session"
+    # An Undo pressed right after the close: the session comes back under its
+    # own name, once its teardown has let go of it (core.session_teardown).
+    if _session_teardown.pending(base_title):
+        if not await asyncio.to_thread(_session_teardown.wait, base_title):
+            return JSONResponse(
+                {
+                    "error": "%s is still closing" % base_title,
+                    "detail": "%s is still closing. Try again in a moment."
+                    % base_title,
+                    "closing": True,
+                },
+                status_code=409,
+            )
     title = _unique_title(base_title)
     data_dict["title"] = title
     data_dict["status"] = int(session.Running)
@@ -16049,6 +16118,8 @@ async def delete_workspace(payload: dict) -> JSONResponse:
     children: list = []
     if holders:
         try:
+            # Waits for the teardown (end_session's default): the directory
+            # is removed below, after its session is fully gone.
             ended = await asyncio.to_thread(
                 _session_end.end_session, ENGINE, holders[0], wipe=True
             )

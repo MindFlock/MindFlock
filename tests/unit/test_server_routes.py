@@ -386,7 +386,11 @@ def test_cleanup_rmtrees_worktree_and_drops_instance(
     wt.mkdir()
     inst = registered("cl-1", wt=str(wt))
     removed = []
-    monkeypatch.setattr(server.shutil, "rmtree", lambda p, **k: removed.append(p))
+    # The stand-in really removes the folder: a teardown that leaves it is
+    # tried again and then reported (core.session_teardown).
+    monkeypatch.setattr(
+        server.shutil, "rmtree", lambda p, **k: (removed.append(p), os.rmdir(p))
+    )
     r = client.post("/api/instances/cl-1/cleanup")
     assert r.status_code == 200
     assert r.json() == {"ok": True, "title": "cl-1", "wiped": True, "children": []}
