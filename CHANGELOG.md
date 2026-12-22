@@ -38,6 +38,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Add MindFlock from inside Claude Code.** This repository is now a Claude
+  Code plugin marketplace with one plugin, `mindflock`, that adds the
+  MindFlock MCP server: `/plugin marketplace add MindFlock/MindFlock`, then
+  `/plugin install mindflock@mindflock`. It needs MindFlock installed (the
+  `mindflock` command on your `PATH`) and running. Your Claude Code gets the
+  same tools and the same default `children` scope as a server you register
+  by hand with `mindflock mcp --print-config`. The plugin holds no token and
+  no address. Inside a session MindFlock started, the plugin's copy serves no
+  tools (`MINDFLOCK_MCP_PLUGIN`), so that agent keeps the one server MindFlock
+  attached, at the scope you set. See docs/mcp.md, "Add it from inside Claude
+  Code".
 - **Heavy-job gate for agents' test runs and builds.** When a Claude Code
   agent runs `pytest`, `tsc`, `vitest`, `npm ci`, `npm test` or
   `npm run build`, the command now waits its turn in `mindflock slot --pool

@@ -1141,6 +1141,7 @@ how to turn it off:
 | `MINDFLOCK_MCP_SCOPE` | `children` | The MindFlock MCP server's scope (`readonly`, `children` or `all`) when `--scope` isn't given. Auto-attach sets it from `general.agent_mcp_scope`. An unknown value runs `readonly` |
 | `MINDFLOCK_SESSION_TITLE` | — | Set by auto-attach in each session's MCP environment: the session the MCP acts as. Unset, the MCP falls back to the tmux pane's session, else it is an external client |
 | `MINDFLOCK_MCP_MANAGED` | — | Set to `1` by auto-attach. An MCP that MindFlock attached but that can't confirm its session then fails closed to `readonly` |
+| `MINDFLOCK_MCP_PLUGIN` | — | Set to `1` by the Claude Code plugin's server entry (`plugins/mindflock/.mcp.json`). A MindFlock MCP server started with it inside a MindFlock session or the Assistant window serves no tools, so the plugin never adds a second copy next to the attached one. See [mcp.md](mcp.md#add-it-from-inside-claude-code) |
 | `MINDFLOCK_MCP_LOG` | `WARNING` | Log level of the MindFlock MCP server (to stderr) |
 | `MINDFLOCK_MCP_PYTHON` | the server's own interpreter | Interpreter auto-attach starts the MCP with. The web server hands its own to the ticket-pipeline child, which may run another venv |
 | `MINDFLOCK_MCP_PYTHONPATH` | the directory holding the running `backend/` | `PYTHONPATH` auto-attach gives the MCP. Travels with `MINDFLOCK_MCP_PYTHON` to the pipeline child |

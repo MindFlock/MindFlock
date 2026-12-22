@@ -36,9 +36,27 @@ import os
 import sys
 from typing import BinaryIO, Callable, List, Mapping, Optional
 
-__all__ = ["SERVER_NAME", "build_server", "main", "parser"]
+__all__ = ["SERVER_NAME", "PLUGIN_ENV", "build_server", "main", "parser"]
 
 SERVER_NAME = "mindflock"
+#: Set to ``1`` by the Claude Code plugin's server entry
+#: (``plugins/mindflock/.mcp.json``). Claude Code loads a plugin's servers in
+#: every session, next to a ``--mcp-config`` one of another name, so without
+#: this a session MindFlock started would carry two copies of the tools, the
+#: plugin's one at the default scope whatever ``general.agent_mcp_scope`` or
+#: the off switch say. Such a copy serves no tools (:func:`_plugin_stands_down`).
+PLUGIN_ENV = "MINDFLOCK_MCP_PLUGIN"
+
+
+def _plugin_stands_down(env: Mapping[str, str], identity) -> bool:
+    """Whether this is the plugin's copy started inside a session (or the
+    Assistant window) MindFlock launched: the attach, or the user's choice to
+    turn it off, decides what that agent gets, never the plugin."""
+    if (env.get(PLUGIN_ENV) or "").strip() != "1":
+        return False
+    from backend.mcp.agent_cli import _in_session
+
+    return _in_session(identity)
 
 
 def parser(prog: str = "python -P -m backend.mcp") -> argparse.ArgumentParser:
@@ -86,6 +104,15 @@ def build_server(
 
     env = os.environ if env is None else env
     identity = Identity(env)
+    if _plugin_stands_down(env, identity):
+        logging.getLogger(__name__).warning(
+            "started by the Claude Code plugin inside a MindFlock session: "
+            "serving no tools (the session's own MindFlock server is the one "
+            "MindFlock attaches)"
+        )
+        return McpServer(
+            [], stdin, stdout, name=SERVER_NAME, version=__version__, on_eof=on_eof
+        )
     configured = scope if scope is not None else env.get("MINDFLOCK_MCP_SCOPE")
     policy = Policy(configured, identity.managed)
     if policy.invalid_scope:
