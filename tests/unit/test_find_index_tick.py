@@ -139,8 +139,17 @@ def test_a_pass_is_one_tmux_call_for_every_pane(tick):
 
 def test_nothing_runs_with_no_browser_connected(tick, monkeypatch):
     monkeypatch.setattr(server, "_EVENTS_WS_CLIENTS", 0)
+    monkeypatch.setattr(
+        server._terminal_ws, "stats", lambda os_count=True: {"sockets": 0}
+    )
     server._find_index_tick()
     assert tick.calls.argv == [] and tick.observed == [] and tick.built == []
+    # A page with only a terminal open (no events socket) still counts.
+    monkeypatch.setattr(
+        server._terminal_ws, "stats", lambda os_count=True: {"sockets": 1}
+    )
+    server._find_index_tick()
+    assert [a[1] for a in tick.calls.argv] == ["list-panes"]
 
 
 def test_only_an_indexed_pane_that_printed_is_captured(tick):

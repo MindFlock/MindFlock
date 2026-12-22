@@ -781,6 +781,7 @@ def _detach(proc, writer) -> None:
     if isinstance(proc, terminal_ws.detaching):
         terminal_ws.reap(proc._proc, writer)
         return
+    terminal_ws._untrack(proc)  # detached here: no longer a socket's client
     try:
         proc.terminate(force=True)
     except Exception:  # noqa: BLE001

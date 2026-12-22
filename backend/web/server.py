@@ -986,6 +986,8 @@ async def lifespan(app: FastAPI):
     # Ctrl+F ahead of time: keep agent panes' find indexes current, build
     # missing ones where nobody is looking (see _find_index_tick).
     _register_task(_find_index_loop())
+    # No tmux attach client outlives its terminal socket (core.terminal_ws).
+    _register_task(_terminal_ws.run_sweep_loop())
     # A turn's reply goes out the moment the Stop hook files it, not on the
     # next 4s instances tick (see _reply_watch_loop).
     _register_task(_reply_watch_loop())
@@ -3255,10 +3257,15 @@ def _find_index_loop_enabled() -> bool:
 
 def _find_index_wanted() -> bool:
     """Whether anyone could press Ctrl+F: a browser is connected (an
-    ``/api/events`` socket). With none, the loop does nothing at all — an
-    index that falls behind meanwhile is caught up or rebuilt when someone
-    is back."""
-    return _EVENTS_WS_CLIENTS > 0
+    ``/api/events`` socket, or a terminal socket of a page that has none).
+    With neither, the loop does nothing at all — an index that falls behind
+    meanwhile is caught up or rebuilt when someone is back."""
+    if _EVENTS_WS_CLIENTS > 0:
+        return True
+    try:
+        return _terminal_ws.stats(os_count=False)["sockets"] > 0
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def _find_index_tick() -> None:
@@ -3719,6 +3726,9 @@ def get_system_memory() -> JSONResponse:
     # The launch gate (core.launch_gate): what waits for memory, and why.
     snap["gate"] = _launch_gate.status()
     snap["capacity"] = _capacity_brief(_launch_gate.capacity())
+    # Open terminal sockets against the tmux clients the server holds
+    # (core.terminal_ws.stats): a difference is a leaked client.
+    snap["terminals"] = _terminal_ws.stats()
     return JSONResponse(snap)
 
 
@@ -16699,7 +16709,9 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
         return mux.attach(name, dimensions=(rows, cols))
 
     try:
-        return await _terminal_ws.attach_off_loop(spawn)
+        # socket=ws: this handler owns the client; it is reaped when the
+        # handler ends without detaching it, however it ends.
+        return await _terminal_ws.attach_off_loop(spawn, socket=ws)
     except _terminal_ws.AttachTimeout as err:
         frame, code = {"type": "error", "message": str(err)}, _terminal_ws.TIMEOUT_CLOSE
     except Exception as err:  # noqa: BLE001
@@ -18075,20 +18087,31 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        stall.close()
-        _ownership.detach(conn)
-        if typist is not None:
-            typist.close()
+        # The tmux client FIRST: nothing below may raise or hang ahead of
+        # it (a server was found holding 20 clients of one session whose
+        # sockets had closed days before). Detach this client only
+        # (terminate the attach process); the tmux session itself keeps
+        # running so the agent isn't interrupted. Off the loop: ptyprocess's
+        # terminate/close sleep (core.terminal_ws).
         try:
             stop_reader()
         except Exception:  # noqa: BLE001
             pass
         out_q.put_nowait(None)
         sender.cancel()
-        # Detach this client only (terminate the attach process); the tmux
-        # session itself keeps running so the agent isn't interrupted. Off
-        # the loop: ptyprocess's terminate/close sleep (core.terminal_ws).
         _terminal_ws.reap(proc, writer)
+        for step in (
+            stall.close,
+            lambda: _ownership.detach(conn),
+            typist.close if typist is not None else None,
+        ):
+            try:
+                if step is not None:
+                    step()
+            except Exception:  # noqa: BLE001 — one failed step never skips the rest
+                _terminal_ws._log.exception(
+                    "terminal: a teardown step failed for %s", title
+                )
 
 
 # --------------------------------------------------------------------------- #
