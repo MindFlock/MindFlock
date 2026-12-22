@@ -291,6 +291,7 @@ from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
 from backend.web.core import pane_find as _pane_find
 from backend.web.core import pane_scroll_find as _pane_scroll_find
+from backend.web.core import pane_table as _pane_table
 from backend.web.core import session_plan as _session_plan
 from backend.web.core import session_branch as _session_branch
 from backend.web.core import session_create as _session_create
@@ -1720,6 +1721,18 @@ def _session_branch_name(title: str) -> str:
 ENGINE.add_removal_listener(_on_session_removed)
 # A removed session's saved scrollback goes with it (core.scrollback_store).
 _SESSION_REMOVED_HOOKS.append(_scrollback.drop_title)
+
+
+def _drop_find_index(title: str) -> None:
+    """A removed session's Ctrl+F index (a copy of its scrollback) goes with
+    it, its shell tab's too (core.pane_scroll_find)."""
+    name = tmux.to_mindflock_tmux_name(title)
+    _pane_scroll_find.drop(name)
+    _pane_scroll_find.drop(name + "_sh")
+    _FIND_INDEX_SEEN.pop(name, None)
+
+
+_SESSION_REMOVED_HOOKS.append(_drop_find_index)
 
 
 def _forget_probes(title: str) -> None:
@@ -3219,6 +3232,12 @@ _FIND_INDEX_LOOP_ENABLED: Optional[bool] = None
 _FIND_INDEX_INTERVAL = 1.5
 _FIND_INDEX_QUIET_S = 20.0  # the pane's screen unchanged this long
 _FIND_INDEX_HANDS_OFF_S = 30.0  # no human input into it this long
+#: How often a pane with no index is looked for (the build itself is rare).
+_FIND_INDEX_SEARCH_INTERVAL = 20.0
+_FIND_INDEX_SEARCH_AT = 0.0  # monotonic of the last search
+#: tmux name -> ((window_activity, history_size, size), epoch looked at): an
+#: indexed pane is captured again only once it printed.
+_FIND_INDEX_SEEN: Dict[str, tuple] = {}
 
 
 def _find_index_loop_enabled() -> bool:
@@ -3227,8 +3246,102 @@ def _find_index_loop_enabled() -> bool:
     return not _restart._under_pytest()
 
 
+def _find_index_wanted() -> bool:
+    """Whether anyone could press Ctrl+F: a browser is connected (an
+    ``/api/events`` socket). With none, the loop does nothing at all — an
+    index that falls behind meanwhile is caught up or rebuilt when someone
+    is back."""
+    return _EVENTS_WS_CLIENTS > 0
+
+
 def _find_index_tick() -> None:
-    """One pass: observe() every scroll-mode agent pane (one capture each —
+    """One pass, ONE tmux call for every pane (core.pane_table) — nothing at
+    all while no browser is connected or memory reads low:
+
+    * a pane that HAS an index and printed since the last look gets one
+      observe() (a capture: folds the new output into the index);
+    * every :data:`_FIND_INDEX_SEARCH_INTERVAL`, at most ONE missing index is
+      built, only where it can't disturb anyone: the app scrolls itself (it
+      grabbed the mouse), the agent idle (never while it waits on a question
+      — paging keys could move a dialog's selection), no input from a person
+      for a while, nothing printed for :data:`_FIND_INDEX_QUIET_S`, and NO
+      screen attached. One attached screen used to be allowed (the browser
+      freezes its view on the notify event), but the freeze reaches only a
+      browser of THIS server: the second server on the same sessions, or a
+      notify held up by a busy loop, left the pane on screen jittering
+      through the tall window and the PageUp/PageDown sweep until a scroll —
+      human input — cancelled it. A pane someone watches builds its index on
+      Ctrl+F (which freezes it from the asking browser);
+    * the kept state of a session tmux no longer has (closed, asleep) is
+      freed.
+
+    A sweep is dozens of tmux round trips per pane, and Ctrl+F still works
+    without an index (it builds one on demand), which is why low memory skips
+    the lot. This used to ask tmux two to four times per session every 1.5 s,
+    with nobody connected and for panes with no index to keep."""
+    global _FIND_INDEX_SEARCH_AT
+    if _memory_low():
+        return
+    if mux.IS_WINDOWS:
+        return _find_index_tick_each()
+    if not _find_index_wanted():
+        return
+    table = _pane_table.fresh(_FIND_INDEX_INTERVAL)
+    if table is None:
+        return
+    _pane_scroll_find.prune(table)
+    for gone in [n for n in _FIND_INDEX_SEEN if n not in table]:
+        _FIND_INDEX_SEEN.pop(gone, None)
+    search = time.monotonic() - _FIND_INDEX_SEARCH_AT >= _FIND_INDEX_SEARCH_INTERVAL
+    activity: Dict[str, str] = {}
+    if search:
+        _FIND_INDEX_SEARCH_AT = time.monotonic()
+        try:
+            for row in _events.sessions_snapshot():
+                if isinstance(row, dict) and row.get("title"):
+                    activity[row["title"]] = str(row.get("activity") or "")
+        except Exception:  # noqa: BLE001
+            pass
+    now = time.time()
+    pick = None
+    for title in list(ENGINE.instances):
+        name = tmux.to_mindflock_tmux_name(title)
+        pane = table.get(name)
+        if pane is None or not pane.mouse:
+            continue
+        if _pane_scroll_find.has_index(name):
+            # window_activity has one-second resolution: output in the second
+            # of the last look (or after it) is looked at again.
+            print_mark = (pane.activity, pane.history, pane.size)
+            seen = _FIND_INDEX_SEEN.get(name)
+            if seen is None or seen[0] != print_mark or pane.activity >= seen[1] - 1:
+                _pane_scroll_find.observe(name)
+                _FIND_INDEX_SEEN[name] = (print_mark, now)
+            continue
+        if (
+            search
+            and pick is None
+            and activity.get(title) == "idle"
+            and now - _HUMAN_INPUT_AT.get(title, 0.0) > _FIND_INDEX_HANDS_OFF_S
+            and pane.activity > 0
+            and now - pane.activity >= _FIND_INDEX_QUIET_S
+            and pane.attached == 0
+        ):
+            pick = (title, name)
+    if pick is not None:
+        title, name = pick
+        _pane_scroll_find.background_index(
+            name,
+            lambda on: _events.BUS.emit(
+                "pane.find_index", session=title, data={"active": bool(on)}
+            ),
+        )
+
+
+def _find_index_tick_each() -> None:
+    """:func:`_find_index_tick` where tmux cannot list every pane in one
+    call (native Windows' session host): asks about each session in turn.
+    One pass: observe() every scroll-mode agent pane (one capture each —
     folds new output into existing indexes), then build at most ONE missing
     index, only where it can't disturb anyone: the agent idle (never while
     it waits on a question — paging keys could move a dialog's selection),

@@ -3140,7 +3140,9 @@ def test_find_index_tick_builds_only_where_it_cant_disturb(registered, monkeypat
     monkeypatch.setattr(
         server._pane_scroll_find, "background_index", lambda n, notify: built.append(n)
     )
-    server._find_index_tick()
+    # The per-session pass (native Windows; elsewhere the tick reads every
+    # pane from one listing: tests/unit/test_find_index_tick.py).
+    server._find_index_tick_each()
     assert built == [name("fi-idle")]
 
 
