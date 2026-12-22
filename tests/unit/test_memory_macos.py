@@ -69,7 +69,10 @@ def mac(monkeypatch):
     monkeypatch.setattr(mp, "_read_vmstat", lambda: pytest.fail("vmstat read on macOS"))
     monkeypatch.setattr(mp, "_host", lambda *a: pytest.fail("host read on macOS"))
     mp._reset_for_tests()
-    state = {}
+    # ``swapins``: the kernel's swap-in counter in bytes (None = unreadable,
+    # never this machine's own). ``mac.swap(mb_s, seconds)`` advances it.
+    state = {"swapins": None, "clock": [5000.0]}
+    monkeypatch.setattr(mp, "_mac_swapins", lambda: state["swapins"])
 
     def set_(total, available, pressure=1, level_pct=None, **kw):
         ps = FakePsutil(total, available, **kw)
@@ -88,7 +91,24 @@ def mac(monkeypatch):
         monkeypatch.setattr(mp, "_mac_sysctl_int", sysctl)
         return mp.snapshot(fresh=True)
 
+    def swap(mb_s, seconds=60.0, step=10.0):
+        """``seconds`` of readings with ``mb_s`` MB/s coming back from swap
+        (the module's clock is this fixture's from the first call on)."""
+        monkeypatch.setattr(mp, "_clock", lambda: state["clock"][0])
+        if state["swapins"] is None:
+            state["swapins"] = 10**9
+            mp.snapshot(fresh=True)
+        t = 0.0
+        snap = None
+        while t < seconds:
+            state["clock"][0] += step
+            state["swapins"] += int(mb_s * 1e6 * step)
+            snap = mp.snapshot(fresh=True)
+            t += step
+        return snap
+
     set_.state = state
+    set_.swap = swap
     yield set_
     mp._reset_for_tests()
 
@@ -176,6 +196,123 @@ def test_warn_with_little_available_reads_low_and_holds_until_recovery(mac):
     s = mac(24 * GiB, 1 * GiB, pressure=2, level_pct=9)  # 2.16 GB: past entry
     assert s["level"] == "low"
     assert mac(24 * GiB, 1 * GiB, pressure=2, level_pct=11)["level"] == "ok"
+
+
+# The audit's case (v1 perf audit, M1): a 16 GB Mac at warn that is
+# compressing and swapping hard still reports ``kern.memorystatus_level``
+# far above the 8% floor (66% here, with 2.8 of 4 GB of swap in use), so the
+# floor alone read ``ok`` until the kernel said critical.
+@pytest.mark.parametrize(
+    "pressure, level_pct, mb_s, want",
+    [
+        (2, 66, 4.0, "low"),  # warn + pages coming back: low
+        (2, 66, 1.1, "low"),  # at the line (~1 MB/s)
+        (2, 66, 0.5, "ok"),  # under it
+        (2, 40, 0.0, "ok"),  # issue #560's shape: warn, 40% free, no swap-in
+        (1, 66, 30.0, "ok"),  # normal pressure: an idle app being used again
+        (1, 20, 30.0, "ok"),
+        (4, 66, 0.0, "critical"),  # the kernel's critical needs no rate
+        (2, 7, 0.0, "low"),  # the floor still counts without one
+    ],
+)
+def test_warn_reads_low_while_the_mac_swaps_back_in(
+    mac, pressure, level_pct, mb_s, want
+):
+    mac(16 * GiB, 1 * GiB, pressure=pressure, level_pct=level_pct)
+    s = mac.swap(mb_s)
+    assert s["level"] == want
+    assert s["swap_in_mb_s"] == pytest.approx(mb_s, abs=0.05)
+    if want == "low" and mb_s:
+        assert s["why"] == [
+            "macOS reports memory pressure and is swapping %.1f MB/s back in "
+            "from disk" % mb_s
+        ]
+
+
+def test_the_swap_in_low_holds_until_the_rate_is_a_quarter_of_the_line(mac):
+    mac(16 * GiB, 1 * GiB, pressure=2, level_pct=66)
+    assert mac.swap(3.0)["level"] == "low"
+    assert mac.swap(0.5)["level"] == "low"  # under entry, over recovery
+    assert mac.swap(0.1)["level"] == "ok"
+    assert mac.swap(0.5)["level"] == "ok"  # and entry is the line again
+
+
+def test_the_swap_in_low_waits_for_the_sustain_like_every_other_signal(
+    mac, monkeypatch
+):
+    monkeypatch.setattr(mp, "SUSTAIN_SECONDS", 30.0)
+    mac(16 * GiB, 1 * GiB, pressure=2, level_pct=66)
+    s = mac.swap(5.0, seconds=20.0)  # the rate exists after 10 s; held 10 s
+    assert s["level"] == "ok" and s["pending"] == "low"
+    assert mac.swap(5.0, seconds=30.0)["level"] == "low"
+
+
+def test_no_rate_for_the_first_seconds_or_when_the_counter_is_unreadable(mac):
+    s = mac(16 * GiB, 1 * GiB, pressure=2, level_pct=66)
+    assert s["swap_in_mb_s"] is None and s["level"] == "ok"
+    mac.state["swapins"] = 10**9
+    assert mp.snapshot(fresh=True)["swap_in_mb_s"] is None  # one reading: no span
+
+    def boom():
+        raise OSError("host_statistics64 failed")
+
+    mp._reset_for_tests()
+    mp.__dict__["_mac_swapins"], keep = boom, mp._mac_swapins
+    try:
+        s = mp.snapshot(fresh=True)
+    finally:
+        mp.__dict__["_mac_swapins"] = keep
+    assert s["swap_in_mb_s"] is None and s["level"] == "ok"
+
+
+def test_the_mac_counter_reads_in_the_unit_the_lines_are_written_in(monkeypatch):
+    """16 KiB pages on Apple silicon; the swap-in lines are 4 KiB pages/s."""
+    monkeypatch.setattr(mp, "_mac_swapins", lambda: 3 * 16384)
+    assert mp._read_vmstat_mac() == {"pswpin": 12}
+    monkeypatch.setattr(mp, "_mac_swapins", lambda: None)
+    assert mp._read_vmstat_mac() is None
+
+
+def test_the_real_swap_in_reader_matches_the_platform():
+    got = mp._mac_swapins()
+    if sys.platform == "darwin":
+        assert isinstance(got, int) and got >= 0 and got % 4096 == 0
+        assert mp._mac_swapins() >= got  # cumulative
+    else:
+        assert got is None
+
+
+def test_replay_runs_a_macs_history_through_the_mac_rule():
+    """Back-test shape: 16 GB, the kernel's estimate at 66%. An hour at warn
+    with nothing coming back (issue #560) never reads low; ten minutes of
+    4 MB/s do, once sustained, and it clears when the rate falls."""
+
+    def row(at, kp, mb_s):
+        return {
+            "at": at,
+            "total_mb": 16384,
+            "available_mb": 10813,
+            "kernel_pressure": kp,
+            "available_source": "kernel",
+            "swap_in_mb_s": mb_s,
+        }
+
+    quiet = [row(30.0 * i, 2, 0.0) for i in range(120)]
+    hard = [row(3600 + 30.0 * i, 2, 4.0) for i in range(20)]
+    after = [row(4200 + 30.0 * i, 2, 0.1) for i in range(4)]
+    normal = [row(4320 + 30.0 * i, 1, 9.0) for i in range(4)]
+    out = mp.replay(quiet + hard + after + normal)
+    levels = [r["level"] for r in out]
+    assert set(levels[:120]) == {"ok"}
+    assert levels[120] == "ok"  # one reading: not sustained yet
+    assert set(levels[122:140]) == {"low"}
+    assert "swapping 4.0 MB/s back in" in out[130]["why"][0]
+    assert set(levels[140:]) == {"ok"}
+    # The same rows without the Mac fields are a Linux history: unchanged.
+    linux = [{k: v for k, v in r.items() if k[:3] not in ("ker", "ava")} for r in hard]
+    for r in linux:
+        r["available_mb"] = 10813
+    assert {r["level"] for r in mp.replay(linux)} == {"ok"}  # not "felt": GBs free
 
 
 def test_warn_without_the_kernels_estimate_uses_the_low_mac_floor(mac):
@@ -281,6 +418,23 @@ def test_a_healthy_mac_has_room_in_the_launch_gate(mac):
     # 9.9 GB available - 2 GB reserve = ~7.9 GB → 11 sessions of 700 MB.
     assert b["room"] == 11
     assert b["level"] == "ok"
+
+
+def test_the_budget_counts_a_macs_swap_only_while_pages_come_back(mac):
+    """A Mac's ``available`` is its kernel's estimate, which does not fall
+    as it starts to swap, and the budget divided it by a session's cost as
+    it stood. With a swap-in rate the Linux rule applies: swap in use comes
+    off the room while 1 MB/s or more is coming back."""
+    s = mac(16 * GiB, int(1.2 * GiB), pressure=1, level_pct=62)
+    assert lg.budget(s, COST, reserve=2 * GiB)["room"] == 11
+    quiet = mac.swap(0.2)
+    b = lg.budget(quiet, COST, reserve=2 * GiB)
+    assert (b["penalty_mb"], b["room"]) == (0, 11)
+    busy = mac.swap(3.0)
+    assert busy["level"] == "ok"  # normal pressure: the level does not move
+    b = lg.budget(busy, COST, reserve=2 * GiB)
+    assert b["penalty_mb"] == 1638  # min(3 GB used, 10% of 16 GB)
+    assert b["room"] == 9
 
 
 def test_swap_still_counts_where_the_mac_kernel_level_is_unread(mac):

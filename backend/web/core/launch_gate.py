@@ -604,13 +604,17 @@ def _penalties(snap: dict) -> Tuple[int, int]:
         0.0, float(snap.get("swap_total") or 0) - float(snap.get("swap_free") or 0)
     )
     swap_pen = min(swap_used, SWAP_PENALTY_SHARE * total)
-    if snap.get("kernel_pressure") in (1, 2):
-        # macOS with its kernel at normal or warn pressure: it parks idle
-        # compressed memory in swap routinely, and there is no swap-in rate
-        # to tell a Mac paging hard from one that is not; its kernel says so
-        # (warn is routine on a busy Mac: memory_pressure's module docstring).
-        swap_pen = 0.0
     swap_in = snap.get("swap_in_mb_s")
+    if snap.get("kernel_pressure") in (1, 2) and swap_in is None:
+        # macOS with its kernel at normal or warn pressure and no swap-in
+        # rate yet (the first seconds after boot, or the counter unreadable):
+        # it parks idle compressed memory in swap routinely, so swap in use
+        # alone says nothing (warn is routine on a busy Mac: memory_pressure's
+        # module docstring). With a rate, the rule below is the same as on
+        # Linux: swap in use counts only while pages are coming back. A Mac's
+        # ``available`` is its kernel's generous estimate, which does not
+        # fall as it starts to swap; this is what makes the budget see it.
+        swap_pen = 0.0
     if swap_in is not None:
         try:
             if float(swap_in) < SWAP_PENALTY_FROM_MB_S:
