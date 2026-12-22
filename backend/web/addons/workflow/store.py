@@ -12,11 +12,20 @@ the extension's own file (``~/.mindflock/workflow_optimizer.jsonl``, mode
 * ``end``   — the session is gone (closed / deleted): ``{t, k, s}``;
 * ``hb``    — the recorder is alive: ``{t, k}`` (once per
   :data:`~.recorder.HEARTBEAT_S`; a gap between them is server downtime,
-  counted as untracked rather than as whatever phase was last seen).
+  counted as untracked rather than as whatever phase was last seen);
+* ``head``  — the commit a session's branch was first seen at: ``{t, k, s,
+  sha}``;
+* ``commit`` — its HEAD moved: ``{t, k, s, sha, n, merge}`` (``n`` commits,
+  how many of them merges). These two feed the report's commit counts; they
+  were written from the start but dropped on every read (and deleted by a
+  compaction) until the kind filter below named them.
 
 Appending is the write path; a compaction (drop rows older than
-:data:`RETENTION_S`, rewrite atomically) runs once the file has grown past a
-threshold. Reads parse the whole file behind a short mtime-checked cache.
+:data:`RETENTION_S`, rewrite atomically) runs when the file is over
+:data:`_COMPACT_BYTES` or its oldest row is more than a day past retention —
+checked on the first use after the server starts and every few hundred rows
+after that. Reads keep the parsed rows and pick up only what was appended
+since (:mod:`backend.web.addons.jsonl_store`).
 ``$MINDFLOCK_WORKFLOW_FILE`` redirects the file (tests point it at a tmp path;
 the home guard refuses the real one under pytest).
 
@@ -35,12 +44,12 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from typing import List, Optional
 
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_text
+from backend.web.addons.jsonl_store import Tail
 
 __all__ = [
     "path",
@@ -61,15 +70,17 @@ DEFAULT_SETTINGS = {"include_me": False, "hidden": [], "count_after": []}
 #: Rows older than this are dropped at compaction: a 90-day view plus the
 #: work items that straddle its edge.
 RETENTION_S = 100 * 86400.0
-#: Compact once this many rows have been appended since the last compaction
-#: (or since startup) — a few days of heartbeats plus phase changes.
-_COMPACT_EVERY = 5000
-_READ_TTL = 15.0
-_KINDS = ("ph", "meta", "merge", "end", "hb")
+#: Compact once the file is over this.
+_COMPACT_BYTES = 4 * 1024 * 1024
+_KINDS = ("ph", "meta", "merge", "end", "hb", "head", "commit")
 
 _LOCK = threading.Lock()
-_appended = 0
-_cache: dict = {"at": 0.0, "path": "", "rows": None, "mtime": 0.0}
+_TAIL = Tail(
+    lambda obj: "t" in obj and obj.get("k") in _KINDS,
+    RETENTION_S,
+    _COMPACT_BYTES,
+    ".wfo.",
+)
 
 
 def path() -> str:
@@ -79,96 +90,32 @@ def path() -> str:
     return guard(os.path.join(GetConfigDir(), _FILE), "workflow optimizer store")
 
 
-def _open_append(p: str):
-    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    return os.fdopen(fd, "a", encoding="utf-8")
-
-
-def _lines(rows: List[dict]) -> str:
-    return "".join(
-        json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n" for r in rows
-    )
-
-
 def append(rows: List[dict]) -> None:
     """Append ``rows`` (one JSON object per line), joined first and written
     once, so a crash never leaves half of a batch."""
-    global _appended
     if not rows:
         return
-    payload = _lines(rows)
     with _LOCK:
-        p = path()
-        with _open_append(p) as f:
-            f.write(payload)
-        _appended += len(rows)
-        _cache["rows"] = None
-        if _appended >= _COMPACT_EVERY:
-            _compact_locked(p)
-            _appended = 0
-
-
-def _parse(p: str) -> List[dict]:
-    rows: List[dict] = []
-    try:
-        with open(p, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except ValueError:
-                    continue  # a torn last line from a crash mid-write
-                if isinstance(obj, dict) and "t" in obj and obj.get("k") in _KINDS:
-                    rows.append(obj)
-    except OSError:
-        return []
-    return rows
+        _TAIL.append(path(), rows)
 
 
 def read(since: Optional[float] = None) -> List[dict]:
-    """All rows (optionally since an epoch), oldest first. Parsed at most once
-    per :data:`_READ_TTL` seconds unless the file changed underneath."""
+    """All rows (optionally since an epoch), oldest first. The file is parsed
+    once; later reads add what was appended since (a file replaced or cut
+    underneath is parsed again)."""
     with _LOCK:
         p = path()
-        try:
-            mtime = os.stat(p).st_mtime
-        except OSError:
-            mtime = 0.0
-        now = time.time()
-        stale = (
-            _cache["rows"] is None
-            or _cache["path"] != p
-            or _cache["mtime"] != mtime
-            or now - _cache["at"] > _READ_TTL
-        )
-        if stale:
-            rows = _parse(p)
-            rows.sort(key=lambda r: float(r.get("t") or 0))
-            _cache.update({"at": now, "path": p, "rows": rows, "mtime": mtime})
-        rows = _cache["rows"] or []
-    if since is not None:
-        rows = [r for r in rows if float(r.get("t") or 0) >= since]
-    return list(rows)
-
-
-def _compact_locked(p: str) -> None:
-    rows = _parse(p)
-    cutoff = time.time() - RETENTION_S
-    keep = [r for r in rows if float(r.get("t") or 0) >= cutoff]
-    keep.sort(key=lambda r: float(r.get("t") or 0))
-    atomic_write_text(p, _lines(keep), mode=0o600, prefix=".wfo.")
-    _cache["rows"] = None
+        _TAIL.maybe_compact(p)  # the first use after a start: the boot check
+        rows = _TAIL.rows(p)
+        if since is not None:
+            rows = [r for r in rows if float(r.get("t") or 0) >= since]
+        return list(rows)
 
 
 def compact() -> int:
     """Drop rows past retention and rewrite the file. Returns rows kept."""
     with _LOCK:
-        p = path()
-        _compact_locked(p)
-        return len(_parse(p))
+        return _TAIL.compact(path())
 
 
 # --------------------------------------------------------------------------- #

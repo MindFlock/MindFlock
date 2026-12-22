@@ -1328,7 +1328,11 @@ minute from the same window reading the cost panel shows,
 `core.usage_api._usage_window_for`, plus session counts by activity and the
 attended bit; written when something changed and at least every 5 minutes);
 the JSONL store (`~/.mindflock/usage_optimizer.jsonl`, mode 0600, append-only
-with a 35-day compaction; `$MINDFLOCK_OPTIMIZER_FILE` redirects it and
+with a 35-day compaction that runs when the file is over 4 MB or its oldest
+sample is a day past retention, checked at the first use after a start and
+every 500 samples, and reads that parse only the lines appended since the
+last one, `backend/web/addons/jsonl_store.py`; `$MINDFLOCK_OPTIMIZER_FILE`
+redirects it and
 `tests/conftest.py` does so for every test); and the pure analysis (window
 segmentation by reset time, the score, pace, timeline, time split, token
 rate, advice — all functions of `(samples, now)`, pinned by
@@ -1477,7 +1481,8 @@ PR (autopilot depth "push" / "pr" ships it on its own).
 
 **Files.** `backend/web/addons/workflow/{__init__,recorder,store,analysis}.py`
 (store: `~/.mindflock/workflow_optimizer.jsonl`, mode 0600, append-only,
-100-day compaction, `$MINDFLOCK_WORKFLOW_FILE` redirects it and
+100-day compaction on the same rule as the Usage Optimizer's store,
+`$MINDFLOCK_WORKFLOW_FILE` redirects it and
 `tests/conftest.py` does so for every test; pinned by
 `tests/unit/test_workflow_addon.py`, the full-clock golden in
 `tests/unit/data/workflow_report_include_me.golden.json`) and
