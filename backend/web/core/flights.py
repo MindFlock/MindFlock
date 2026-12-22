@@ -2474,6 +2474,15 @@ def list_flights(include_finished: bool = True) -> List[dict]:
     return sorted(out, key=lambda f: -(f["started"] or 0.0))
 
 
+def list_where(keep: Callable[[dict], bool]) -> List[dict]:
+    """The flights ``keep`` says yes to, newest first. ``keep`` is shown the
+    stored record and must only read it; only the kept ones are copied (the
+    driver's pass wants the unfinished few, not 200 finished ones)."""
+    with _LOCK:
+        out = [copy.deepcopy(f) for f in _cached_flights_locked().values() if keep(f)]
+    return sorted(out, key=lambda f: -(f["started"] or 0.0))
+
+
 def get(flight_id: str) -> Optional[dict]:
     with _LOCK:
         f = _cached_flights_locked().get(str(flight_id or ""))
@@ -3536,6 +3545,48 @@ def claim(
     return copy.deepcopy(f), took
 
 
+def _prune_needed(flights: Dict[str, dict], live: set, ts: float) -> bool:
+    """Whether :func:`prune` would write anything. Reads only."""
+    for f in flights.values():
+        if f["state"] not in UNFINISHED or not f["session"]:
+            continue
+        if f["session"] in live:
+            if f["gone_since"]:
+                return True
+            continue
+        if not f["gone_since"]:
+            return True  # newly gone: the stamp is a write
+        gone_for = ts - max(f["gone_since"], f["started"] + ARM_GRACE_S - GONE_GRACE_S)
+        if gone_for > GONE_GRACE_S:
+            return True  # the grace is up: cancel it
+    return False
+
+
+def refresh_leases(
+    flight_ids, owner: str, now: Optional[float] = None
+) -> int:
+    """Refresh ``owner``'s lease on each of ``flight_ids`` it already holds,
+    in ONE write of the store (:func:`claim` writes the whole store per
+    flight). Never takes a lease over: that stays :func:`claim`'s. Returns
+    how many were refreshed."""
+    ids = [str(i) for i in (flight_ids or []) if i]
+    if not ids or not owner:
+        return 0
+    ts = float(now if now is not None else time.time())
+    done = 0
+    with _store_write(flights_path()):
+        flights = _load_flights_locked()
+        for fid in ids:
+            f = flights.get(fid)
+            if f is None or f["owner"] != owner or f["state"] in FINAL:
+                continue
+            f["owner_at"] = ts
+            done += 1
+        if done:
+            _save_flights_locked(flights)
+    return done
+
+
 def prune(live_titles, now: Optional[float] = None) -> List[dict]:
     """Cancel unfinished flights whose session has been gone longer than
     :data:`GONE_GRACE_S` (a flight armed before its session exists keeps
@@ -3544,6 +3595,12 @@ def prune(live_titles, now: Optional[float] = None) -> List[dict]:
     live = set(live_titles or [])
     ts = float(now if now is not None else time.time())
     out = []
+    # The driver calls this every pass. Most passes change nothing, so the
+    # decision is made on the cached read first: no lock file, no re-read and
+    # no copy of the whole store unless a flight really has to be written.
+    with _LOCK:
+        if not _prune_needed(_cached_flights_locked(), live, ts):
+            return out
     with _store_write(flights_path()):
         flights = _load_flights_locked()
         changed = False

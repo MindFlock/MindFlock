@@ -2858,6 +2858,23 @@ def _apply_if_unchanged(
     the clock (no write — see :func:`_same`)."""
     out: dict = {}
 
+    # Try it on the cached read first. A flight that only re-observed the
+    # same wait (the common pass: an hour-long agent step, a stop waiting on
+    # the person) is answered here, with no lock file, no re-read of the
+    # store and no copy of every other flight. Anything that would change
+    # the flight still goes through the read-modify-write below.
+    probe = _flights.get(fid)
+    if probe is not None and _view_key(probe)[:3] == _view_key(seen)[:3]:
+        before = copy.deepcopy(probe)
+        try:
+            _flights.apply_at(
+                probe, probe["cursor"] if at is None else at, action, now
+            )
+        except _flights.FlightError:
+            probe = None  # let the locked path raise it the way it always did
+        if probe is not None and _same(before, probe):
+            return before
+
     def fn(f: dict) -> None:
         if _view_key(f)[:3] != _view_key(seen)[:3]:
             raise _Stale()
@@ -3155,6 +3172,22 @@ def _lease(fid: str, boot: str, now: float) -> Optional[dict]:
     return _flights.claim(fid, boot, now)[0]
 
 
+def _refresh_due_leases(flights: List[dict], now: float) -> int:
+    """Refresh, in one write, every lease this server holds that is due
+    (:data:`_LEASE_REFRESH_S`). Without it each active flight rewrote the
+    whole store by itself every 11 s — twenty flights waiting on the person
+    were twenty full writes, for days."""
+    boot = _server()._SERVER_BOOT_ID
+    due = [
+        f["id"]
+        for f in flights
+        if f["state"] in _flights.ACTIVE
+        and f.get("owner") == boot
+        and now - float(f.get("owner_at") or 0.0) >= _LEASE_REFRESH_S
+    ]
+    return _flights.refresh_leases(due, boot, now) if due else 0
+
+
 async def step_flight(fid: str) -> None:
     """One decision pass over one flight. Never raises.
 
@@ -3235,7 +3268,14 @@ async def run_pass() -> None:
     except Exception as err:  # noqa: BLE001
         _log("flights prune failed: %v", err)
     try:
-        everything = await asyncio.to_thread(_flights.list_flights, True)
+        # Only what this pass can act on is copied out of the store: the
+        # unfinished flights and the ones that finished within the sweep
+        # window. The rest (up to 200 kept finished flights) stay where they are.
+        everything = await asyncio.to_thread(
+            _flights.list_where,
+            lambda f: f["state"] not in _flights.FINAL
+            or now - float(f["finished"] or 0.0) < _FINISH_SWEEP_S,
+        )
     except Exception:  # noqa: BLE001 — an unreadable store: next pass
         return
     for f in everything:
@@ -3244,6 +3284,10 @@ async def run_pass() -> None:
             # intake's arm_pending, a take-off already at its end).
             await asyncio.to_thread(_announce, None, f)
     flights = [f for f in everything if f["state"] not in _flights.FINAL]
+    try:
+        await asyncio.to_thread(_refresh_due_leases, flights, now)
+    except Exception as err:  # noqa: BLE001 — each flight's own claim still runs
+        _log("flights lease refresh failed: %v", err)
     for f in flights:
         if f["state"] == _flights.READY:
             if await asyncio.to_thread(_catch_typed_turn, f):
