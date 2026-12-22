@@ -96,7 +96,10 @@ export function useInstances() {
       noteGateRows(fetched);
       // A session being moved keeps its "moving…" mark until the move's
       // event (`withMoving`).
-      const list = withMoving(fetched, Date.now());
+      // …and a session being closed or deleted stays out of the list: it
+      // left at the click, and a poll that started before the server heard
+      // of it must not bring it back (`withoutEnding`).
+      const list = withoutEnding(withMoving(fetched, Date.now()), Date.now());
       // A session being made is listed only once its snapshot catches up: its
       // optimistic row waits in the cache until then (`mergePending`).
       return mergePending(list, queryClient.getQueryData<Instance[]>(["instances"]), Date.now());
@@ -725,6 +728,115 @@ export function onSessionMoveFailed(env: EventEnvelope, replay = false) {
   if (!replay) errorPop(`Moving “${windowName(title)}” failed`, String(env.data?.error || "no reason recorded"));
 }
 
+/* --------------------------------------------------------------------------
+ * Ending a session: the row leaves at the click.
+ *
+ * Close and Delete take the row out of the list before the request is sent
+ * (lib/sessionActions `beginEnd`). The 4 s poll, or a refetch some other
+ * event asked for, may land while the request is on its way and still list
+ * the session: `withoutEnding` filters it out of every read until the end
+ * settles — `endSettled` once the server has answered and a read that
+ * started after the answer is in, `endFailed` when it refused (the row comes
+ * back). A mark nobody cleared (the request never came back) lapses after
+ * `ENDING_TTL_MS`, so a row is never hidden for good.
+ * ------------------------------------------------------------------------ */
+
+/** How long a row stays out of the list with no word from the server. */
+export const ENDING_TTL_MS = 60_000;
+
+/** title → when its end was asked for. */
+const endingSince = new Map<string, number>();
+
+/** `rows` without the sessions that are being ended (and the lapsed marks
+ * forgotten). A row being MADE under an ended title (a reopen, a new session
+ * of the same name) is a different session and stays. Nothing ending: `rows`,
+ * as is. */
+export function withoutEnding(rows: Instance[], now: number, since: Map<string, number> = endingSince, ttl = ENDING_TTL_MS): Instance[] {
+  for (const [t, at] of since) if (now - at > ttl) since.delete(t);
+  if (!since.size) return rows;
+  return rows.some((r) => since.has(r.title) && !isPendingRow(r)) ? rows.filter((r) => !since.has(r.title) || isPendingRow(r)) : rows;
+}
+
+/** Whether `title` is being ended (its row is held out of the list). */
+export function isEnding(title: string): boolean {
+  return endingSince.has(title);
+}
+
+/** The click: these rows leave the list now, and no read brings them back
+ * until `endSettled` / `endFailed`. */
+export function markEnding(titles: string[], now = Date.now()) {
+  for (const t of titles) if (t) endingSince.set(t, now);
+  queryClient.setQueryData<Instance[]>(["instances"], (rows) => (rows ? withoutEnding(rows, now) : rows));
+}
+
+/** The server ended them: read the list once more (a read that started
+ * before the answer is dropped by the refetch), then stop filtering. */
+export async function endSettled(titles: string[]) {
+  try {
+    await refreshInstances();
+  } finally {
+    for (const t of titles) endingSince.delete(t);
+  }
+}
+
+/** The server refused, or the request failed: the rows come back. */
+export async function endFailed(titles: string[]) {
+  for (const t of titles) endingSince.delete(t);
+  await refreshInstances();
+}
+
+/** A reopen or a create under `title`: whatever was ending by that name is a
+ * different session, so its mark must not hide the new row. */
+export function clearEnding(title: string) {
+  endingSince.delete(title);
+}
+
+/** `session.teardown_failed`: a closed or deleted session could not be fully
+ * cleaned up behind the answer (backend core/session_teardown.py). The card
+ * says what is left and offers to try again. */
+export function onSessionTeardownFailed(env: EventEnvelope, replay = false) {
+  if (replay) return;
+  const d = (env?.data || {}) as Record<string, unknown>;
+  const title = String(env?.session || d.title || "");
+  const id = String(d.id || "");
+  if (!title) return;
+  errorPop(
+    teardownFailedTitle(windowName(title), d.wipe === true),
+    teardownFailedText(String(d.step || ""), String(d.error || ""), String(d.folder || "")),
+    id
+      ? [
+          {
+            label: "Try again",
+            primary: true,
+            run: () =>
+              void api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" }).catch((err) =>
+                errorPop("Couldn't try again", err instanceof Error ? err.message : String(err))
+              ),
+          },
+        ]
+      : undefined
+  );
+}
+
+/** The card's title: the session is gone from the list either way; what
+ * failed is the cleaning up after it. */
+export function teardownFailedTitle(name: string, wiped: boolean): string {
+  return wiped ? `“${name}” was deleted, but not everything was removed` : `“${name}” was closed, but not everything was stopped`;
+}
+
+/** The card's body: what is left, in plain words, then the reason. */
+export function teardownFailedText(step: string, error: string, folder: string): string {
+  const what =
+    step === "agent" && folder && error.includes(folder)
+      ? "Its folder is still on disk: " + folder + "."
+      : step === "agent"
+        ? "Its agent could not be stopped."
+        : step === "shell"
+          ? "Its terminal could not be stopped."
+          : "Some of its saved state could not be cleared.";
+  return what + (error ? " Reason: " + error : "");
+}
+
 let instancesTimer: ReturnType<typeof setTimeout> | null = null;
 /** One refetch for a burst of session-set events. */
 function refreshInstancesSoon() {
@@ -758,6 +870,7 @@ export function bridgeSessionSetEvents() {
   });
   ev.subscribe("session.moved", (env) => onSessionMoved(env, replay(env)));
   ev.subscribe("session.move_failed", (env) => onSessionMoveFailed(env, replay(env)));
+  ev.subscribe("session.teardown_failed", (env) => onSessionTeardownFailed(env, replay(env)));
   // session.quiet_changed: a quiet session was opened as an ordinary one
   // (lib/quietSession) — in another window too.
   for (const name of ["session.deleted", "session.renamed", "session.quiet_changed"]) ev.subscribe(name, refreshInstancesSoon);

@@ -31,10 +31,21 @@ import {
 import { postLink } from "./windowLink";
 import { pickInDecisions } from "./decisionsPick";
 import { orderWithAfter } from "../components/sidebar/ordering";
-import { landPendingRow, markMoving, patchInstance, queryClient, refreshInstances, refreshRecentlyClosed } from "../state/queries";
+import {
+  clearEnding,
+  endFailed,
+  endSettled,
+  landPendingRow,
+  markEnding,
+  markMoving,
+  patchInstance,
+  queryClient,
+  refreshInstances,
+  refreshRecentlyClosed,
+} from "../state/queries";
 import { freshStage } from "./stageWatch";
 import { displayName, effectiveViewMode, setSessionSelector, useUi, windowKey, type EndingKind } from "../state/store";
-import { toast } from "./toast";
+import { retractToast, toast } from "./toast";
 import { errMsg } from "./format";
 import { clearLoopReset, clearStep, markLoopReset, markStep } from "./stage";
 import { focusTerm, releaseTerms } from "./terminals";
@@ -450,12 +461,64 @@ export function keptRunningText(result: EndResult | null | undefined): string | 
   return n === 1 ? "1 worker session kept running" : `${n} worker sessions kept running`;
 }
 
-/** The local bookkeeping every end shares: unhide, unfocus, drop the terminals. */
-function forgetLocally(title: string) {
+/** What the page knew about a session before its end began: enough to put
+ * it back if the server refuses. */
+export interface EndUndo {
+  title: string;
+  hidden: boolean;
+  focused: boolean;
+}
+
+/** An end begins, at the click: the rows leave the list (and no poll brings
+ * them back — state/queries `markEnding`), they are unhidden and unfocused,
+ * and their terminal panes are released, all before the request is sent.
+ * Returns what `endRefused` needs to put each one back. */
+export function beginEnd(titles: string[]): EndUndo[] {
   const ui = useUi.getState();
-  ui.setHidden(title, false);
-  if (ui.focused === title) ui.setFocused(null);
-  releaseTerms(title);
+  const before = titles.map((title) => ({ title, hidden: ui.hidden.has(title), focused: ui.focused === title }));
+  markEnding(titles);
+  for (const title of titles) {
+    ui.setHidden(title, false);
+    if (useUi.getState().focused === title) ui.setFocused(null);
+    releaseTerms(title);
+  }
+  return before;
+}
+
+/** The server refused these ends (or the request failed): the rows come back
+ * as they were — listed, hidden again if they were hidden, and focused again
+ * if nothing else took the focus meanwhile. */
+export async function endRefused(before: EndUndo[]) {
+  if (!before.length) return;
+  await endFailed(before.map((b) => b.title));
+  const ui = useUi.getState();
+  const live = new Set(instances().map((i) => i.title));
+  for (const b of before) {
+    if (!live.has(b.title)) continue;
+    if (b.hidden) ui.setHidden(b.title, true);
+    if (b.focused && !useUi.getState().focused) ui.setFocused(b.title);
+  }
+}
+
+/** End requests on their way (Close, Delete, the bulk bar). Undo and
+ * Ctrl+Shift+T wait for them: a reopen asked before the close has landed
+ * would find no Recently closed entry to reopen. */
+const endsInFlight = new Set<Promise<void>>();
+
+/** Count `request` as an end on its way until it settles; returns it. */
+export function trackEnd<T>(request: Promise<T>): Promise<T> {
+  const done: Promise<void> = request.then(
+    () => undefined,
+    () => undefined
+  );
+  endsInFlight.add(done);
+  void done.then(() => endsInFlight.delete(done));
+  return request;
+}
+
+/** Resolves once every end request sent so far has been answered. */
+export function endsSettled(): Promise<void> {
+  return Promise.all([...endsInFlight]).then(() => undefined);
 }
 
 /** Longest session name the server takes (backend/web/core/rename.py
@@ -491,31 +554,145 @@ export async function closeSession(title: string) {
 }
 
 async function closeNow(title: string) {
-  let r: EndResult | null = null;
-  try {
-    r = await instApi<EndResult>(title, "/close", { method: "POST" });
-  } catch (err) {
-    errorPop("Close failed", errMsg(err));
-    return;
-  }
-  forgetLocally(title);
+  const name = displayName(title);
+  // At the click, before the request: the row is gone, its pane is released
+  // and the Undo is on screen. The server answers in a few milliseconds and
+  // stops the agent behind its answer; nothing here waits for either.
+  const before = beginEnd([title]);
   rememberClosed(title);
-  const kept = keptRunningText(r);
+  const request = trackEnd(instApi<EndResult>(title, "/close", { method: "POST" }));
+  const said = closedToastText(name);
   // The toast carries the Undo: its button reopens exactly this session (the
-  // same path as Ctrl+Shift+T), and it stays up long enough to be pressed.
-  toast(closedToastText(displayName(title), kept), {
-    action: { label: "Undo", onClick: () => void undoLastClose(), ariaLabel: "Undo closing “" + displayName(title) + "”" },
+  // same path as Ctrl+Shift+T, which waits for the close to land first), and
+  // it stays up long enough to be pressed.
+  toast(said, {
+    action: { label: "Undo", onClick: () => void undoLastClose(), ariaLabel: "Undo closing “" + name + "”" },
     title: CLOSED_UNDO_HINT,
     duration: 7000,
   });
+  let r: EndResult | null = null;
+  try {
+    r = await request;
+  } catch (err) {
+    // It did not close: take back the toast and the Undo entry, put the row
+    // back, and say so.
+    forgetClosed(title);
+    retractToast(said);
+    await endRefused(before);
+    errorPop("Close failed", closeFailedText(err, name));
+    return;
+  }
+  const kept = keptRunningText(r);
+  if (kept) toast(kept, { duration: 5000 });
   void refreshRecentlyClosed();
-  await refreshInstances();
+  await endSettled([title]);
+}
+
+/** Why a Close or Delete did not happen, and where that leaves the session:
+ * "“name” is still open: <reason>". One that was gone already (404) has
+ * only the server's sentence. */
+export function closeFailedText(err: unknown, name: string): string {
+  if (err instanceof ApiError && err.status === 404) return errMsg(err);
+  return "“" + name + "” is still open: " + errMsg(err);
+}
+
+/** The three ends the bulk bar offers: Close (worktrees kept), Delete (the
+ * row menu's Delete: worktree and branch removed) and Delete missing (the
+ * DELETE door, for sessions whose folder is already gone). */
+export type EndKind = "close" | "delete" | "cleanmissing";
+
+/** What a bulk end came to. */
+export interface EndManyResult {
+  /** Titles the server ended. */
+  done: string[];
+  /** Worker sessions that kept running under the ended ones. */
+  kept: number;
+  /** Live sessions holding a folder a Delete could not remove (409). */
+  inUse: string[];
+  /** Titles that were not ended, each with why. */
+  failed: Array<{ title: string; why: string }>;
+}
+
+interface EndManyAnswer {
+  ended?: EndResult[];
+  in_use?: Record<string, string[]>;
+  failed?: Record<string, string>;
+}
+
+/** One title through its own route (a session on another device, or a
+ * server without the bulk route). */
+async function endOne(kind: EndKind, title: string, out: EndManyResult) {
+  try {
+    const r =
+      kind === "close"
+        ? await instApi<EndResult>(title, "/close", { method: "POST" })
+        : kind === "delete"
+          ? await instApi<EndResult>(title, "/cleanup", { method: "POST" })
+          : await instApi<EndResult>(title, "", { method: "DELETE" });
+    out.done.push(title);
+    out.kept += r?.children?.length || 0;
+  } catch (err) {
+    const held = folderInUse(err);
+    if (held) out.inUse.push(...held.filter((x) => !out.inUse.includes(x)));
+    out.failed.push({ title, why: held ? folderInUseText(held) : errMsg(err) });
+  }
+}
+
+/** End `titles` with ONE request (`POST /api/instances/end`: one Recently
+ * closed write and one save on the server, however many sessions). Sessions
+ * on other devices (`device::title`) go through their own route, as does
+ * everything when the server has no bulk route. Never throws: what could not
+ * be ended is in `failed`. */
+export async function endMany(kind: EndKind, titles: string[]): Promise<EndManyResult> {
+  const out: EndManyResult = { done: [], kept: 0, inUse: [], failed: [] };
+  const local = titles.filter((t) => !t.includes("::"));
+  const remote = titles.filter((t) => t.includes("::"));
+  const work: Promise<void>[] = remote.map((t) => endOne(kind, t, out));
+  if (local.length)
+    work.push(
+      (async () => {
+        let r: EndManyAnswer;
+        try {
+          r = await api<EndManyAnswer>("/api/instances/end", {
+            json: { titles: local, wipe: kind !== "close", scrub: kind === "delete" },
+          });
+        } catch (err) {
+          if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+            await Promise.all(local.map((t) => endOne(kind, t, out)));
+            return;
+          }
+          for (const t of local) out.failed.push({ title: t, why: errMsg(err) });
+          return;
+        }
+        for (const e of r?.ended || []) {
+          if (!e?.title) continue;
+          out.done.push(e.title);
+          out.kept += e.children?.length || 0;
+        }
+        for (const [t, held] of Object.entries(r?.in_use || {})) {
+          out.inUse.push(...held.filter((x) => !out.inUse.includes(x)));
+          out.failed.push({ title: t, why: folderInUseText(held) });
+        }
+        for (const [t, why] of Object.entries(r?.failed || {})) out.failed.push({ title: t, why: String(why) });
+        // A title the answer does not mention was not ended.
+        const said = new Set([...out.done, ...out.failed.map((f) => f.title)]);
+        for (const t of local) if (!said.has(t)) out.failed.push({ title: t, why: "no answer" });
+      })()
+    );
+  await trackEnd(Promise.all(work));
+  return out;
 }
 
 /** Record a session as closed this run, so Ctrl+Shift+T (and an Undo) can
  * reopen exactly it. Every Close calls it, single or bulk. */
 export function rememberClosed(title: string) {
   if (title) closeUndo.push(title);
+}
+
+/** A close that did not happen leaves the Ctrl+Shift+T stack again. */
+export function forgetClosed(title: string) {
+  const at = closeUndo.lastIndexOf(title);
+  if (at >= 0) closeUndo.splice(at, 1);
 }
 
 /** The Close toast's words: what closed and where it lives afterwards. Its
@@ -598,31 +775,43 @@ export async function deleteSession(
 }
 
 async function deleteNow(title: string): Promise<"done" | { inUse: string[] } | null> {
+  const name = displayName(title);
   // Read before the delete: the row is gone afterwards.
   const inPlace = !!instances().find((i) => i.title === title)?.in_place;
+  // The question was asked and answered; from here it is the same as Close:
+  // the row and its pane go at the click. The server checks the folder is
+  // not in use, records the session and answers; the folder and branch are
+  // removed behind the answer (a failure there raises its own card).
+  const before = beginEnd([title]);
+  const said = deletedToastText(name, inPlace);
+  toast(said);
   let r: EndResult | null = null;
   try {
-    r = await instApi<EndResult>(title, "/cleanup", { method: "POST" });
+    r = await trackEnd(instApi<EndResult>(title, "/cleanup", { method: "POST" }));
   } catch (err) {
+    retractToast(said);
+    await endRefused(before);
     const held = folderInUse(err);
+    // The row is back, and with it the menu that asked: it says who holds
+    // the folder under the row. Anything else goes on a card.
     if (held) return { inUse: held };
-    errorPop("Delete failed", errMsg(err));
+    errorPop("Delete failed", closeFailedText(err, name));
     return null;
   }
-  forgetLocally(title);
   const kept = keptRunningText(r);
-  toast(deletedToastText(displayName(title), inPlace, kept), kept ? { duration: 5000 } : undefined);
-  await refreshInstances();
+  if (kept) toast(kept, { duration: 5000 });
+  await endSettled([title]);
   return "done";
 }
 
-/** The Delete toast's words. A session working in place keeps its folder and
- * branch (deleteConfirmText says so before), so it must not say they went. */
+/** The Delete toast's words, said at the click. A session working in place
+ * keeps its folder and branch (deleteConfirmText says so before), so it must
+ * not say they went. */
 export function deletedToastText(name: string, inPlace: boolean, kept?: string | null): string {
   return (
     "Deleted " +
     name +
-    (inPlace ? " — its folder and branch were kept" : " — worktree and branch removed") +
+    (inPlace ? " — its folder and branch were kept" : " — removing its worktree and branch") +
     (kept ? " · " + kept : "")
   );
 }
@@ -664,6 +853,9 @@ export function reopenedManyText(reopened: number, failed: number): string {
  * (the server may number the title). Throws what the server answered; the
  * pending row is dropped first. */
 async function reopenEntry(ent: ClosedEntry): Promise<Instance> {
+  // It is coming back under the name it was closed with: that name is no
+  // longer "ending", or its new row would be filtered out of the list.
+  if (ent.title) clearEnding(ent.title);
   const guess = addPendingSession(ent.title || "session", "", true);
   try {
     const inst = await api<Instance>("/api/recently-closed/" + encodeURIComponent(ent.id) + "/reopen", {
@@ -683,6 +875,9 @@ export async function reopenClosed(titles: string[]) {
   if (!titles.length || undoBusy) return;
   undoBusy = true;
   try {
+    // An Undo pressed before the close has landed: wait for it, or the
+    // entries to reopen are not there yet.
+    await endsSettled();
     let list: ClosedEntry[];
     try {
       const data = await api<ClosedEntry[]>("/api/recently-closed");
@@ -730,6 +925,9 @@ export async function undoLastClose() {
   if (undoBusy) return;
   undoBusy = true;
   try {
+    // The close this undoes may still be on its way (the toast and its Undo
+    // show at the click): wait for it, then look for its entry.
+    await endsSettled();
     let list: ClosedEntry[];
     try {
       const data = await api<ClosedEntry[]>("/api/recently-closed");
@@ -787,27 +985,22 @@ export async function cleanupMissing(title: string, confirmed = false) {
     );
     return;
   }
-  const ui = useUi.getState();
-  ui.setHidden(title, false);
-  if (ui.focused === title) ui.setFocused(null);
-  // Optimistic: drop the row NOW (the DELETE can take seconds).
-  queryClient.setQueryData<Instance[]>(["instances"], (prev) =>
-    (prev || []).filter((i) => i.title !== title)
-  );
-  releaseTerms(title);
+  // The row goes now, and a poll that lands during the DELETE does not put
+  // it back (the same guard as Close and Delete).
+  const before = beginEnd([title]);
   let r: EndResult | null = null;
   try {
-    r = await instApi<EndResult>(title, "", { method: "DELETE" });
+    r = await trackEnd(instApi<EndResult>(title, "", { method: "DELETE" }));
   } catch (err) {
+    await endRefused(before); // restore the row — the session still exists
     const held = folderInUse(err);
     if (held) errorPop("Can't delete " + displayName(title), folderInUseText(held));
-    else errorPop("Delete failed", errMsg(err));
-    await refreshInstances(); // restore the row — the session still exists
+    else errorPop("Delete failed", closeFailedText(err, displayName(title)));
     return;
   }
   const kept = keptRunningText(r);
   toast("Session removed" + (kept ? " · " + kept : ""), kept ? { duration: 5000 } : undefined);
-  await refreshInstances();
+  await endSettled([title]);
 }
 
 /** A brand-new session must not wear a dead one's name.

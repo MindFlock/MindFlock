@@ -181,6 +181,19 @@ export function toast(msg: string, opts?: ToastOpts) {
   setTimer(box, toastDuration(msg, o));
 }
 
+/** Take down a toast that turned out to be wrong — the "Closed …" shown at
+ * the click when the close then failed. The one saying exactly `msg`, in
+ * either slot; a toast saying something else is left alone. */
+export function retractToast(msg: string) {
+  if (typeof document === "undefined") return;
+  for (const id of [MAIN_ID, HELD_ID]) {
+    const el = document.getElementById(id) as HTMLElement | null;
+    if (!el || !el.classList.contains("show")) continue;
+    const said = el.querySelector?.(".cs-toast-msg")?.textContent ?? el.textContent;
+    if (said === msg) retire(el);
+  }
+}
+
 /** F3: publish on the extension API (docs/extensions.md; slots.js
  * feature-detects mf.toast). events.js creates window.mindflock first. */
 export function publishToast() {

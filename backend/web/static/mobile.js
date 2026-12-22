@@ -1917,7 +1917,9 @@
         pollAnswered();
         // A guest link's crossed-out rows (`locked`, backend.web.core.guests)
         // have no terminal to open: the phone lists only what it can show.
-        instances = list.filter(function (i) { return !i.locked; });
+        // ...and a session being closed or deleted stays off the list until
+        // the server has answered (withoutEnding).
+        instances = withoutEnding(list.filter(function (i) { return !i.locked; }));
         voiceDialogRows(instances);
         // Re-render when the title set OR any attention state changes, so
         // markers move without a session being added/removed.
@@ -3206,10 +3208,11 @@
     autosizeCompose();
   }
   var statusFlashTimer = null;
-  function flashStatus(msg) {
+  // `ms`: how long it stays (2.5 s; a failure is given longer to be read).
+  function flashStatus(msg, ms) {
     setStatus(msg);
     if (statusFlashTimer) clearTimeout(statusFlashTimer);
-    statusFlashTimer = setTimeout(function () { setStatus(""); }, 2500);
+    statusFlashTimer = setTimeout(function () { setStatus(""); }, ms || 2500);
   }
   function uploadPastedFile(file, composing) {
     flashStatus("uploading " + (file.name || "image") + "…");
@@ -4968,19 +4971,55 @@
     return true;
   }
 
+  // --- ending a session: the row goes at the tap ---------------------------
+  // Close and Delete take the session off the list before the request is
+  // sent (the server answers in a few milliseconds and stops the agent
+  // behind its answer). poll() leaves it out (withoutEnding) until the
+  // server has answered — or for a minute at most, so a request that never
+  // comes back cannot hide a row for good. A refusal puts the row back.
+  var endingSince = {};            // title -> when its end was sent
+  var ENDING_TTL_MS = 60000;
+  function withoutEnding(list) {
+    var now = Date.now(), any = false;
+    Object.keys(endingSince).forEach(function (t) {
+      if (now - endingSince[t] > ENDING_TTL_MS) delete endingSince[t];
+      else any = true;
+    });
+    if (!any) return list;
+    return list.filter(function (i) { return !endingSince[i.title]; });
+  }
+  function beginEnd(title) {
+    endingSince[title] = Date.now();
+    instances = withoutEnding(instances);
+    closeActSheet();
+    renderPicker();
+    updateActions();
+  }
+  // The server ended it: one more read, started after its answer, then the
+  // filter lets go of the name (a reopened session may take it again).
+  function endSettled(title) {
+    poll().then(function () { delete endingSince[title]; });
+  }
+  // The server refused, or nothing answered: the row comes back.
+  function endRefused(title) {
+    delete endingSince[title];
+    poll();
+  }
+
   function closeSession(title) {
-    actBusy = true;
     actError("");
+    var name = nameOf(title);
+    beginEnd(title);
+    flashStatus("Closed — reopen from Recently closed");
     postFor(title, "close", {})
       .then(function (j) {
-        actBusy = false;
-        closeActSheet();
-        flashStatus("Closed — reopen from Recently closed" + keptRunningText(j));
-        poll();
+        var kept = keptRunningText(j);
+        if (kept) flashStatus("Closed" + kept, 5000);
+        endSettled(title);
       })
       .catch(function (err) {
-        actBusy = false;
-        actError("Close failed: " + err.message);
+        endRefused(title);
+        flashStatus("Couldn't close " + name + " — it is still open: " + err.message, 6000);
       });
   }
 
@@ -5004,20 +5043,25 @@
     cancel.addEventListener("click", function () { renderActSheet(); });
     del.addEventListener("click", function () {
       if (actBusy) return;
-      actBusy = true;
-      del.disabled = cancel.disabled = true;
+      // Asked and answered: from here it is Close's road — the row goes at
+      // the tap, the folder and branch are removed behind the answer.
+      var name = nameOf(title);
+      beginEnd(title);
+      flashStatus("Deleted " + name + " — removing its worktree and branch");
       postFor(title, "cleanup", {})
         .then(function (j) {
-          actBusy = false;
-          closeActSheet();
-          flashStatus("Deleted " + nameOf(title) + " — worktree and branch removed" + keptRunningText(j));
-          poll();
+          var kept = keptRunningText(j);
+          if (kept) flashStatus("Deleted " + name + kept, 5000);
+          endSettled(title);
         })
         .catch(function (err) {
-          actBusy = false;
-          renderActSheet();
+          endRefused(title);
           var held = folderInUse(err);
-          actError(held ? folderInUseText(held) : "Delete failed: " + err.message);
+          flashStatus(
+            held ? "Couldn't delete " + name + ". " + folderInUseText(held)
+                 : "Couldn't delete " + name + " — it is still open: " + err.message,
+            6000
+          );
         });
     });
     btns.appendChild(cancel);

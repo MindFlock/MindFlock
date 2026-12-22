@@ -151,7 +151,8 @@ describe("the bulk bar", () => {
       { name: "a", why: "boom" },
       { name: "b", why: "HTTP 500" },
     ])).toBe("a — boom; b — HTTP 500");
-    expect(has(BULK, "failed.push({ name: displayName(t), why: errMsg(err) });")).toBe(true);
+    // The reasons come from the one bulk request (lib/sessionActions endMany).
+    expect(has(BULK, "bulkFailText(failed.map((f) => ({ name: displayName(f.title), why: f.why })))")).toBe(true);
   });
 });
 

@@ -426,13 +426,18 @@ describe("Delete that 409s: folder in use", () => {
       errorPop: (t: string) => popped.push(t),
       confirmPop: (t: string) => popped.push(t),
     }));
+    // The "Deleted …" toast shows at the click and is taken back on the 409.
+    const retracted: string[] = [];
+    vi.doMock("../lib/toast", () => ({ toast: vi.fn(), retractToast: (m: string) => retracted.push(m) }));
     const { deleteSession } = await import("../lib/sessionActions");
     const client = await import("../api/client");
     await expect(deleteSession("foo", true)).resolves.toEqual({ inUse: ["foo-copy"] });
     expect(client.instApi).toHaveBeenCalledWith("foo", "/cleanup", { method: "POST" });
     expect(popped).toEqual([]);
+    expect(retracted).toEqual(["Deleted foo — removing its worktree and branch"]);
     vi.doUnmock("../api/client");
     vi.doUnmock("../lib/errorPop");
+    vi.doUnmock("../lib/toast");
     vi.resetModules();
   });
 

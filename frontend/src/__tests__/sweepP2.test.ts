@@ -71,12 +71,13 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
     expect(toast.mock.calls[0][0]).toBe("Deleted here — its folder and branch were kept");
   });
 
-  it("a worktree session still says they were removed", async () => {
+  it("a worktree session says they are being removed", async () => {
+    // Said at the click: the server removes them behind its answer.
     rows([{ title: "wt" }]);
     instApi.mockResolvedValue({});
     api.mockResolvedValue([]);
     await SA.deleteSession("wt", true);
-    expect(toast.mock.calls[0][0]).toBe("Deleted wt — worktree and branch removed");
+    expect(toast.mock.calls[0][0]).toBe("Deleted wt — removing its worktree and branch");
   });
 
   it("the toast words and the menu tooltip pick by in_place", () => {
@@ -183,8 +184,9 @@ describe("#25 bulk Close can be undone", () => {
     expect(bulkEndText("Closed", 2, 3, null)).toBe("Closed 2/3 session(s)");
     expect(SA.reopenedManyText(1, 0)).toBe("Reopened 1 session");
     const bar = code("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain("for (const t of done) rememberClosed(t);");
-    expect(bar).toContain("onClick: () => void reopenClosed(closed)");
+    expect(bar).toContain("for (const t of titles) rememberClosed(t);");
+    // Chained on the request, so an Undo pressed at once waits for the close.
+    expect(bar).toContain("onClick: () => void request.then(() => reopenClosed(closed))");
     // The question is unchanged.
     expect(bar).toContain("`Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.`");
   });

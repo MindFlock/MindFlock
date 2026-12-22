@@ -412,7 +412,8 @@ def test_closed_sessions_are_sent_to_recently_closed_by_its_one_name():
         assert "Recent…" not in rel.read_text(encoding="utf-8"), rel
     actions = _code("lib/sessionActions.ts")
     # Round 5: the toast is itself the Undo.
-    assert "closedToastText(displayName(title), kept)" in actions
+    # ...and it shows at the click, before the server has answered.
+    assert "const said = closedToastText(name);" in actions
     assert "click to Undo (Ctrl+Shift+T)" in actions
     server = (_SRC.parents[1] / "backend" / "web" / "server.py").read_text(
         encoding="utf-8"
