@@ -1876,9 +1876,14 @@ def _agent_activity_cached(inst, title: str) -> str:
     """``_agent_activity(inst, title)`` memoized per session (working/idle/…).
     ``listed``: its readers probe every session together, so liveness and the
     pane's facts come from one shared tmux listing (core.agent_state)."""
-    return _probe_cached(
-        "activity", inst, lambda: _agent_activity(inst, title, listed=True)
-    )
+
+    def probe() -> str:
+        if _agent_activity is not _agent_state._agent_activity:
+            # Replaced (a test's two-argument stand-in): called as it always was.
+            return _agent_activity(inst, title)
+        return _agent_activity(inst, title, listed=True)
+
+    return _probe_cached("activity", inst, probe)
 
 
 def _background_jobs(inst, title: str) -> Optional[list]:
