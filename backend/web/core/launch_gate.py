@@ -621,6 +621,17 @@ def _penalties(snap: dict) -> Tuple[int, int]:
                 swap_pen = 0.0
         except (TypeError, ValueError):
             pass
+    if swap_pen and swap_in is not None and "swap_in_steady_mb_s" in snap:
+        # macOS: the rate is a one-minute average, so a single burst (an
+        # idle app brought back from swap) reads 1 MB/s for the next minute.
+        # The swap counts only while both halves of that minute swapped in
+        # (memory_pressure._swapin_steady); unknown yet reads as a burst.
+        try:
+            steady = snap.get("swap_in_steady_mb_s")
+            if steady is None or float(steady) < SWAP_PENALTY_FROM_MB_S / 4.0:
+                swap_pen = 0.0
+        except (TypeError, ValueError):
+            pass
     psi = snap.get("psi") or {}
     try:
         a10 = float(psi.get("some_avg10") or 0.0)

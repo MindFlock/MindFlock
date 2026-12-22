@@ -237,6 +237,66 @@ def test_the_swap_in_low_holds_until_the_rate_is_a_quarter_of_the_line(mac):
     assert mac.swap(0.5)["level"] == "ok"  # and entry is the line again
 
 
+def test_one_burst_of_swap_in_at_warn_never_reads_low(mac):
+    """Switching back to an app that was swapped out: 120 MB read back in
+    ten seconds, then nothing. Averaged over the minute that is 2 MB/s, twice
+    the line, and it used to read ``low`` (holding every automatic start) on
+    a Mac with nothing wrong. A burst sits in one half of the window."""
+    mac(16 * GiB, 1 * GiB, pressure=2, level_pct=66)
+    mac.swap(0.0, seconds=30.0)
+    s = mac.swap(12.0, seconds=10.0)  # the burst
+    assert s["level"] == "ok" and s["pending"] is None
+    for _ in range(7):  # the minute it stays inside the rate window
+        s = mac.swap(0.0, seconds=10.0)
+        assert s["level"] == "ok" and s["pending"] is None
+    assert s["swap_in_mb_s"] == pytest.approx(0.0, abs=0.05)
+
+
+def test_the_burst_is_seen_in_the_rate_and_not_in_the_steady_figure(mac):
+    mac(16 * GiB, 1 * GiB, pressure=2, level_pct=66)
+    mac.swap(0.0, seconds=30.0)
+    s = mac.swap(12.0, seconds=10.0)
+    assert s["swap_in_mb_s"] >= 2.0  # over the line on the average
+    assert s["swap_in_steady_mb_s"] == pytest.approx(0.0, abs=0.05)
+    steady = mac.swap(3.0, seconds=80.0)
+    assert steady["swap_in_steady_mb_s"] == pytest.approx(3.0, abs=0.1)
+    assert steady["level"] == "low"
+
+
+def test_no_steady_figure_until_both_halves_have_history(mac):
+    mac(16 * GiB, 1 * GiB, pressure=2, level_pct=66)
+    s = mac.swap(5.0, seconds=10.0)
+    assert s["swap_in_mb_s"] == pytest.approx(5.0, abs=0.05)
+    assert s["swap_in_steady_mb_s"] is None and s["level"] == "ok"
+    assert mac.swap(5.0, seconds=10.0)["swap_in_steady_mb_s"] == pytest.approx(5.0, abs=0.05)
+
+
+def test_a_burst_takes_nothing_off_the_launch_budget(mac):
+    """At normal pressure a burst used to take the swap in use (here 1.6 GB)
+    off the room for the next minute: two fewer sessions could start."""
+    s = mac(16 * GiB, int(1.2 * GiB), pressure=1, level_pct=62)
+    room = lg.budget(s, COST, reserve=2 * GiB)["room"]
+    mac.swap(0.0, seconds=30.0)
+    burst = mac.swap(12.0, seconds=10.0)
+    b = lg.budget(burst, COST, reserve=2 * GiB)
+    assert (b["penalty_mb"], b["room"]) == (0, room)
+
+
+def test_an_old_history_row_without_the_steady_figure_replays_by_the_rate():
+    row = {
+        "at": 0.0,
+        "total_mb": 16384,
+        "available_mb": 10813,
+        "kernel_pressure": 2,
+        "available_source": "kernel",
+        "swap_in_mb_s": 4.0,
+    }
+    rows = [dict(row, at=float(t)) for t in range(0, 120, 10)]
+    assert mp.replay(rows)[-1]["level"] == "low"
+    burst = [dict(r, swap_in_steady_mb_s=0.0) for r in rows]
+    assert {r["level"] for r in mp.replay(burst)} == {"ok"}
+
+
 def test_the_swap_in_low_waits_for_the_sustain_like_every_other_signal(
     mac, monkeypatch
 ):
