@@ -279,3 +279,20 @@ console.log(JSON.stringify([
     )
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout) == [None, None, True]
+
+
+def test_the_phone_keys_an_ask_on_its_number_and_paints_from_the_push():
+    """Two identical prompts in a row are two entries (the row's
+    ``asking.seq``), the sheet shows the prompt the row carried before its
+    own read comes back, the answer names the ask and outlives the page, and
+    an answer made anywhere re-reads the rows at once."""
+    js = _js()
+    entry = _fn(js, "askEntryOf")
+    assert '(seq !== null ? "#" + seq : (a.dialog_id || ts))' in entry
+    assert 'a.dialog.kind !== "select" ? a.dialog : null' in entry
+    read = _fn(js, "askFetchDialog")
+    assert "e.pushed && String(e.pushed.id || \"\") === e.dialogId ? e.pushed : null" in read
+    post = _fn(js, "askPostAnswer")
+    assert 'typeof d.seq === "number") body.seq = d.seq;' in post
+    assert "keepalive: true" in post
+    assert 'ev === "session.answered"' in _fn(js, "askOnEvent")

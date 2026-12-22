@@ -283,6 +283,20 @@ def _announce_question(title: str) -> None:
         pass
 
 
+def _asking_payload(title: str) -> dict:
+    """``{"asking": …}`` for a ``clarify`` announcement: the row's own
+    ``asking`` (cached reads only), or ``{}``. Never raises."""
+    try:
+        srv = _server()
+        inst = srv.ENGINE.instances.get(title)
+        if inst is None:
+            return {}
+        got = srv._session_asking_cached(inst, "clarify")
+        return {"asking": got} if isinstance(got, dict) else {}
+    except Exception:  # noqa: BLE001 — enrichment, never a gate
+        return {}
+
+
 def _announce_missed_turn(title: str, prev: dict, snap: dict, now: float) -> None:
     """Announce a turn whose working phase fell between two idle readings
     (see the block comment above). Never raises."""
@@ -461,6 +475,17 @@ def _emit_state_changes(title: str, status: str, activity: str, stage: str) -> N
                     old=old,
                     new=new,
                     data=_spoken_payload(title, "idle"),
+                )
+                continue
+            if field == "activity" and new == "clarify":
+                # The prompt rides its own announcement, so a card paints
+                # from the push (data: {"asking": the row's asking}).
+                _events.BUS.emit(
+                    event,
+                    session=title,
+                    old=old,
+                    new=new,
+                    data=_asking_payload(title),
                 )
                 continue
             _events.BUS.emit(event, session=title, old=old, new=new)

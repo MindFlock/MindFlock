@@ -4717,6 +4717,20 @@ window; a reply that asked before the server first saw the session (a
 restart) is never announced, nor one a person answered straight in tmux. A
 **dialog** is still `session.activity_changed` with `new == "clarify"`.
 Shell hooks (`~/.mindflock/hooks/session.question/`) get it like any event.
+`session.answered` says a **prompt was answered** through MindFlock (`data:
+{"dialog_id", "seq", "by": "user"|"agent"|"pane"}` — `POST /answer` with a
+settling key, or a settling key typed into the session's terminal while a
+dialog was up; `dialog_id` / `seq` are null when the answer named none): every
+window drops that session's card, row state and count at once, and the server
+re-reads the row at 0.15 s, 0.5 s and 1.2 s until it no longer shows that
+prompt, so what the agent does next (`session.activity_changed`) follows
+within a moment instead of at the next tick. A `session.activity_changed`
+with `new == "clarify"` carries `data.asking`, the row's own `asking` — and
+for a parsed permission or choice prompt `asking.dialog` is the prompt in
+`GET /dialog`'s shape (`id`, `seq`, `question`, `command`, `options`), so a
+card paints its question and its buttons from the push. A question-tool
+prompt (`kind: "select"`) is not pushed: its tabs and keys are read from the
+colours, which only `GET /dialog` captures.
 `session.presence_changed` fires when someone opens or closes a terminal on
 the session, starts typing, takes or releases its keyboard, or it changes
 owner (`data: {owner, driver, driver_name, viewers}` — the row fields).

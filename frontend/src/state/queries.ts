@@ -11,6 +11,8 @@ import { api } from "../api/client";
 import { splitLockedRows } from "../lib/guest";
 import { nudgeUsage } from "../lib/usageRefresh";
 import { toast } from "../lib/toast";
+import { rowsAnswered, rowsAsking } from "../lib/askPush";
+import { forceActivity } from "../lib/sessionState";
 import { errorPop } from "../lib/errorPop";
 import { isVerifySession } from "../components/dialogs/verifySession";
 import { windowName } from "../lib/windowName";
@@ -761,6 +763,30 @@ export function bridgeSessionSetEvents() {
   // session.quiet_changed: a quiet session was opened as an ordinary one
   // (lib/quietSession) — in another window too.
   for (const name of ["session.deleted", "session.renamed", "session.quiet_changed"]) ev.subscribe(name, refreshInstancesSoon);
+  // Needs you, pushed (lib/askPush): an answer anywhere drops the row's ask
+  // at once, and a new ask arrives with its prompt. Replays only refetch.
+  ev.subscribe("session.answered", (env) => {
+    const title = String(env?.session || "");
+    if (title && !replay(env)) {
+      const before = queryClient.getQueryData<Instance[]>(["instances"]);
+      const after = before ? rowsAnswered(before, title, env.data || {}) : before;
+      if (after && after !== before) {
+        queryClient.setQueryData<Instance[]>(["instances"], after);
+        forceActivity(title, "working");
+      }
+    }
+    refreshInstancesSoon();
+  });
+  ev.subscribe("session.activity_changed", (env) => {
+    const title = String(env?.session || "");
+    if (!title || replay(env) || env.new !== "clarify" || !env.data?.asking) return;
+    const before = queryClient.getQueryData<Instance[]>(["instances"]);
+    const after = before ? rowsAsking(before, title, env.data.asking, env.ts) : before;
+    if (after && after !== before) {
+      queryClient.setQueryData<Instance[]>(["instances"], after);
+      forceActivity(title, "clarify");
+    }
+  });
 }
 
 /** After anything that changes the recently-closed store: a reopen, a forget, a

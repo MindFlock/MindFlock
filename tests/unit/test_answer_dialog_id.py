@@ -766,3 +766,109 @@ def test_ask_seq_units():
         assert agent_io.ask_seq("u", {"id": "y", "parsed": False, "options": []}) == u + 1
     finally:
         agent_io._ASKS = orig
+
+
+# --------------------------------------------------------------------------- #
+# the push: an answer is announced, and the row carries the prompt             #
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def heard(monkeypatch):
+    from backend.web.core import events
+
+    got: list = []
+    off = events.BUS.subscribe(got.append)
+    yield lambda name="session.answered": [e for e in got if e["event"] == name]
+    off()
+
+
+def test_an_answer_is_announced_at_once(env, heard):
+    """``session.answered`` says which prompt was answered, so every window
+    drops the card, the row's state and the count without waiting for a
+    poll."""
+    from backend.web.core import events
+
+    assert "session.answered" in events.EVENT_NAMES
+    d = client.get("/api/instances/w/dialog").json()
+    r = client.post(
+        "/api/instances/w/answer",
+        json={"keys": ["1"], "dialog_id": d["id"], "seq": d["seq"], "by": "user"},
+    )
+    assert r.status_code == 200
+    (e,) = heard()
+    assert e["session"] == "w"
+    assert e["data"] == {"dialog_id": d["id"], "seq": d["seq"], "by": "user"}
+
+
+def test_a_refused_answer_and_a_tick_announce_nothing(env, heard):
+    d = client.get("/api/instances/w/dialog").json()
+    r = client.post(
+        "/api/instances/w/answer",
+        json={"keys": ["1"], "dialog_id": "nope", "by": "user"},
+    )
+    assert r.status_code == 409
+    # Navigation settles nothing.
+    r = client.post(
+        "/api/instances/w/answer",
+        json={"keys": ["Down"], "dialog_id": d["id"], "by": "user"},
+    )
+    assert r.status_code == 200
+    assert heard() == []
+
+
+def test_an_agents_unpinned_answer_is_announced_too(env, heard):
+    r = client.post("/api/instances/w/answer", json={"keys": ["1"]})
+    assert r.status_code == 200
+    (e,) = heard()
+    assert e["data"] == {"dialog_id": None, "seq": None, "by": "agent"}
+
+
+def test_the_row_is_followed_until_the_prompt_is_gone(monkeypatch):
+    """After an answer the row is read again a few times, and no longer once
+    it stopped showing the answered prompt."""
+    rows = [
+        {"activity": "clarify", "asking": {"dialog_id": "d1", "seq": 7}},
+        {"activity": "working", "asking": None},
+        {"activity": "idle", "asking": None},
+    ]
+    seen: list = []
+
+    def republish(title):
+        seen.append(title)
+        return rows[len(seen) - 1]
+
+    slept: list = []
+    monkeypatch.setattr(server, "_republish_dialog", republish)
+    assert server._follow_answer("a", "d1", 7, sleep=slept.append) == 2
+    assert seen == ["a", "a"]
+    assert slept == pytest.approx(
+        [server._ANSWER_FOLLOW_DELAYS[0], server._ANSWER_FOLLOW_DELAYS[1] - server._ANSWER_FOLLOW_DELAYS[0]]
+    )
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"activity": "clarify", "asking": {"dialog_id": "d2", "seq": 8}},  # the next prompt
+        {"activity": "clarify", "asking": {"dialog_id": "d1", "seq": 8}},  # asked again
+        None,
+    ],
+)
+def test_the_follow_stops_at_another_prompt(monkeypatch, row):
+    monkeypatch.setattr(server, "_republish_dialog", lambda title: row)
+    assert server._follow_answer("a", "d1", 7, sleep=lambda s: None) == 1
+
+
+def test_the_follow_gives_up_after_its_last_delay(monkeypatch):
+    same = {"activity": "clarify", "asking": {"dialog_id": "d1", "seq": 7}}
+    monkeypatch.setattr(server, "_republish_dialog", lambda title: same)
+    n = server._follow_answer("a", "d1", 7, sleep=lambda s: None)
+    assert n == len(server._ANSWER_FOLLOW_DELAYS)
+    # The whole follow is well under the tick's own interval.
+    assert server._ANSWER_FOLLOW_DELAYS[-1] <= 2.0
+
+
+def test_the_follow_thread_is_off_under_pytest(env, monkeypatch):
+    started: list = []
+    monkeypatch.setattr(server.threading, "Thread", lambda **kw: started.append(kw))
+    server._announce_answered("a", "d1", 1, "user")
+    assert started == []

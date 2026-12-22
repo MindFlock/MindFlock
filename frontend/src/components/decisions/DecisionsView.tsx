@@ -37,7 +37,8 @@ import {
   typeWords,
   cardSubject,
   KIND_WORDS,
-  progressWords,
+  stackTally,
+  tallyWords,
   questionChips,
   shellTokens,
   waitingWords,
@@ -59,6 +60,7 @@ import { chainColor } from "../../lib/skyGraph";
 import { agentName } from "../../lib/agentNames";
 import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
+import { pushedDialog } from "../../lib/askPush";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
 import { toast } from "../../lib/toast";
@@ -169,13 +171,28 @@ function useDeckSources(gone: ReadonlySet<string>) {
     for (const [t, sig] of sigs) if (dialogs[t]?.sig !== sig) read(t, sig);
     // Only a changed ask reads again here; the top card re-reads on a timer.
   }, [sigs]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What each card is drawn from: the prompt as read, else the one the row
+  // itself carried (the push) — so a new card has its question and its
+  // buttons on its first paint, while the read confirms it behind.
+  const known = useMemo(() => {
+    const byTitle = new Map((instances || []).map((i) => [i.title, i]));
+    const out: Record<string, { d: Dialog | null; at: number; sig: string }> = {};
+    for (const [t, sig] of sigs) {
+      if (dialogs[t]?.sig === sig) out[t] = dialogs[t];
+      else {
+        const pushed = pushedDialog(askingOf(byTitle.get(t) || {}));
+        if (pushed) out[t] = { d: pushed, at: Date.now(), sig };
+      }
+    }
+    return out;
+  }, [sigs, dialogs, instances]);
   const shown = useMemo(() => {
     const out: Record<string, Dialog | null | undefined> = {};
-    for (const [t, sig] of sigs) out[t] = dialogs[t]?.sig === sig ? dialogs[t].d : undefined;
+    for (const [t] of sigs) out[t] = known[t] ? known[t].d : undefined;
     return out;
-  }, [sigs, dialogs]);
+  }, [sigs, known]);
   const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone }), [base, shown, reviews, closed, gone]);
-  return { cards, instances: instances || [], dialogs, read, sigs };
+  return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 
 /** How long after a door opened Decisions its start card may still turn up
@@ -197,6 +214,7 @@ function Deck({
   scope,
   windowed,
   onDeck,
+  onTally,
 }: {
   frame: Frame;
   start: string;
@@ -206,6 +224,8 @@ function Deck({
   /** The deck's live cards' sessions and the one on top (the rail follows
    * it; a pick reads what is live). */
   onDeck(titles: readonly string[], top: string): void;
+  /** How many of the stack's cards need you (null when the stack goes). */
+  onTally?(needs: number | null): void;
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
@@ -569,6 +589,14 @@ function Deck({
   }, [run]);
 
   const left = deck.length;
+  // The stack's count, from the very cards it holds; the Needs you tab shows
+  // the same number (onTally), so the two cannot disagree and a card decided
+  // here leaves both at once.
+  const tally = useMemo(() => stackTally(deck), [deck]);
+  useEffect(() => {
+    onTally?.(tally.needs);
+  }, [tally.needs, onTally]);
+  useEffect(() => () => onTally?.(null), [onTally]);
   const strip = useMemo(
     () => [
       ...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({ key: x.key, family: x.family, done: true })),
@@ -576,10 +604,9 @@ function Deck({
     ],
     [decided, deck]
   );
-  const doneN = strip.filter((x) => x.done).length;
   return frame(
     <span className="dc-count" aria-live="polite">
-      {left ? progressWords(doneN, left) : leftWords(0)}
+      {left ? tallyWords(tally) : leftWords(0)}
     </span>,
     top && !narrow && (
       <span className="dc-keys" aria-hidden="true">
@@ -677,6 +704,9 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const scope = useUi((s) => s.deckScope);
   const list = useScopedWaiting(scope);
   const all = useWaiting();
+  // The stack's own "need you" number while the stack is up (null = it is
+  // not): the tab shows it, so tab and stack are one count.
+  const [deckNeeds, setDeckNeeds] = useState<number | null>(null);
   const couldnt = useCouldntDo().data;
   const leftovers = useLeftovers().data;
   // Where to start: the door's target (store openDecisions) — or, with none
@@ -884,7 +914,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const tabs = (
     <DialogTabs
       tabs={[
-        { key: WAITING_TAB, label: "Needs you", count: list.count, tone: "attention", id: "dc-tab-waiting", title: "Agents stopped until you act, and finished work to check" },
+        { key: WAITING_TAB, label: "Needs you", count: deckNeeds ?? list.count, tone: "attention", id: "dc-tab-waiting", title: "Agents stopped until you act, and finished work to check" },
         ...listTabs,
       ]}
       value={tab}
@@ -965,7 +995,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       />
     );
   }
-  return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} onDeck={onDeck} />;
+  return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} onDeck={onDeck} onTally={setDeckNeeds} />;
 }
 
 /** N of M, one segment per card of this visit, each in its type's colour:

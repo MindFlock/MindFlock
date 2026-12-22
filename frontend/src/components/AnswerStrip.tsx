@@ -38,6 +38,8 @@ import { useInstances } from "../state/queries";
 import { displayName } from "../state/store";
 import { errMsg } from "../lib/format";
 import { answerFresh, fetchDialog } from "../lib/flockActions";
+import { pushedDialog } from "../lib/askPush";
+import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
@@ -426,7 +428,11 @@ export function useAnswerStrip(
     dispatch({ type: "reset" });
     if (!waiting) return;
     const ctl = new AbortController();
-    dispatch({ type: "loading" });
+    // The prompt the row itself carried (the push): shown at once, with its
+    // buttons, while the read below confirms it.
+    const pushed = pushedDialog(instances().find((i) => i.title === title)?.asking);
+    if (pushed) dispatch({ type: "loaded", dialog: pushed });
+    else dispatch({ type: "loading" });
     fetchDialog(title, ctl.signal).then(
       (dialog) => !ctl.signal.aborted && dispatch({ type: "loaded", dialog }),
       () => !ctl.signal.aborted && dispatch({ type: "loaded", dialog: null })

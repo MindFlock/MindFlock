@@ -972,6 +972,26 @@ export function progressWords(decided: number, left: number): string {
   return decided + 1 + " of " + (decided + left);
 }
 
+/** The stack's two numbers, from the cards it holds: how many are stopped
+ * until you act ("need you" — the number the Needs you tab and every badge
+ * show) and how many are finished work to look at ("to check": Ready to
+ * check, ready for a PR). One list, so the tab and the stack cannot count
+ * different things, and a card decided here leaves both at once. */
+export function stackTally(cards: readonly Pick<DecisionCard, "kind">[]): { needs: number; check: number } {
+  let check = 0;
+  for (const c of cards) if (c.kind === "ready_to_check" || c.kind === "ready_for_pr") check++;
+  return { needs: cards.length - check, check };
+}
+
+/** "5 need you · 6 to check" — each number named for what it counts, a
+ * zero left out; "" for an empty stack. */
+export function tallyWords(t: { needs: number; check: number }): string {
+  const parts: string[] = [];
+  if (t.needs > 0) parts.push(t.needs + (t.needs === 1 ? " needs you" : " need you"));
+  if (t.check > 0) parts.push(t.check + " to check");
+  return parts.join(" · ");
+}
+
 // --- The deck ---------------------------------------------------------------------
 
 /** One card per item of lib/waiting's ONE list, in its order: what needs

@@ -17162,6 +17162,7 @@ def _note_pane_input(inst, title: str, data) -> None:
         if _pane_input_answers(inst, title):
             _voice_actions.note_answered(title)
             _agent_io.note_ask_answered(title)
+            _announce_answered(title, None, None, "pane")
     except Exception:  # noqa: BLE001 — a stamp must never cost a keystroke
         pass
 
@@ -17257,7 +17258,75 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str, seq=No
             # phrase begun before it for the next one.
             _voice_actions.note_answered(title)
             _agent_io.note_ask_answered(title)
+        if settles or (dialog_id is None and _agent_io.settles(keys)):
+            _announce_answered(title, dialog_id, seq, by)
         return {"ok": True, "activity_before": activity}, 200
+
+
+#: After an answer the row is read again at these delays (seconds from the
+#: answer), until it no longer shows the prompt that was answered: the CLI
+#: takes a moment to redraw, and the tick would otherwise say "asking" for
+#: up to its own interval.
+_ANSWER_FOLLOW_DELAYS = (0.15, 0.5, 1.2)
+#: None = on except under pytest (like the reply watch).
+_ANSWER_FOLLOW_ENABLED: Optional[bool] = None
+
+
+def _announce_answered(title: str, dialog_id, seq, by: str) -> None:
+    """A prompt was answered: say so on the bus at once (``session.answered``
+    — every window drops the card, the row's state and the count without
+    waiting for a poll), then follow the row until the screen agrees.
+    Never raises."""
+    try:
+        _events.BUS.emit(
+            "session.answered",
+            session=title,
+            data={"dialog_id": dialog_id, "seq": seq, "by": by},
+        )
+    except Exception:  # noqa: BLE001 — an event never costs an answer
+        pass
+    try:
+        on = _ANSWER_FOLLOW_ENABLED
+        if on is None:
+            on = not _restart._under_pytest()
+        if on:
+            threading.Thread(
+                target=_follow_answer,
+                args=(title, dialog_id, seq),
+                name="answer-follow",
+                daemon=True,
+            ).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _follow_answer(title: str, dialog_id, seq, sleep=time.sleep) -> int:
+    """Re-read ``title``'s row after an answer (:data:`_ANSWER_FOLLOW_DELAYS`)
+    and publish it, so ``session.activity_changed`` and the row follow the
+    answer within a moment. Stops at the first read that no longer shows the
+    answered prompt (another activity, another dialog, or the same prompt
+    asked again under the next ``seq``). Returns the reads made."""
+    reads = 0
+    waited = 0.0
+    for at in _ANSWER_FOLLOW_DELAYS:
+        try:
+            sleep(max(0.0, at - waited))
+            waited = at
+            reads += 1
+            row = _republish_dialog(title)
+            if not isinstance(row, dict) or row.get("activity") != "clarify":
+                break
+            asking = row.get("asking") or {}
+            if dialog_id is not None and asking.get("dialog_id") not in (
+                None,
+                dialog_id,
+            ):
+                break
+            if seq is not None and asking.get("seq") not in (None, seq):
+                break
+        except Exception:  # noqa: BLE001 — a freshness nicety must never raise
+            break
+    return reads
 
 
 @app.get("/api/instances/{title}/dialog")

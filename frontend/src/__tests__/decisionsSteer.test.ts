@@ -450,7 +450,7 @@ describe("the view", () => {
     expect(html).toMatch(/<blockquote class="dc-quote" title="The agent&#x27;s own words"><p>[^<]+<\/p><cite>— Claude Code<\/cite><\/blockquote>/);
     expect(html).toContain('class="dc-diffbar"');
     expect(html).toMatch(/class="dc-diffbar-add" style="width:80%"/);
-    expect(html).toContain("1 of 2");
+    expect(html).toContain("2 need you");
     expect(html.match(/class="dc-seg[ "]/g)).toHaveLength(2);
     expect(html).toMatch(/class="dc-seg dc-seg-now" data-family="halted"/);
   });

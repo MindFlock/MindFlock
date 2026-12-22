@@ -13777,9 +13777,14 @@
     var t = inst.title, a = inst.asking, h = ask.hints[t];
     if (a && (a.kind === "dialog" || a.kind === "question")) {
       var ts = Number(a.ts) || 0;
+      // The ask's own number keys a dialog (the server counts them per
+      // session): the same prompt asked again is a new entry, never hidden
+      // as the one just answered. `pushed` is the prompt the row carried.
+      var seq = typeof a.seq === "number" ? a.seq : null;
       return { title: t, kind: a.kind, text: String(a.text || ""), ts: ts, dialogId: String(a.dialog_id || ""),
-               parsed: a.parsed !== false, source: String(a.source || ""),
-               key: a.kind === "dialog" ? "d:" + t + ":" + (a.dialog_id || ts) : "q:" + t + ":" + ts };
+               parsed: a.parsed !== false, source: String(a.source || ""), seq: seq,
+               pushed: a.kind === "dialog" && a.dialog && a.dialog.parsed && a.dialog.kind !== "select" ? a.dialog : null,
+               key: a.kind === "dialog" ? "d:" + t + ":" + (seq !== null ? "#" + seq : (a.dialog_id || ts)) : "q:" + t + ":" + ts };
     }
     if (h && (!askHas(inst, "asking") || h.at > ask.lastPollAt) && Date.now() - h.at < ASK_HINT_MS && inst.activity !== "working")
       return { title: t, kind: "question", text: h.text, ts: h.ts, dialogId: "", parsed: false, source: "",
@@ -13907,6 +13912,9 @@
     } else if (ev === "session.activity_changed" && f.new === "working") {
       delete ask.hints[title];
       return;
+    } else if (ev === "session.answered") {
+      // Answered somewhere (this phone, the desktop, an agent): the rows
+      // are read now, so the entry and the count drop without a 4 s wait.
     } else if (!(ev === "session.activity_changed" && f.new === "clarify")) {
       return;
     }
@@ -13939,7 +13947,7 @@
     // Voice listening for the dialog stepped away from: not its answer now.
     if (prev && voice.session === prev.title && voice.state === "dialog") voiceIdle(nameOf(prev.title) + " needs you");
     ask.entry = { title: e.title, kind: e.kind, text: e.text, ts: e.ts, dialogId: e.dialogId,
-                  parsed: e.parsed, source: e.source, key: e.key };
+                  parsed: e.parsed, source: e.source, key: e.key, seq: e.seq, pushed: e.pushed || null };
     ask.gone = false;
     ask.dialog = null;
     ask.sel = { id: "", checked: {}, input: null, ids: {}, voice: false };
@@ -14034,7 +14042,10 @@
     var e = ask.entry;
     if (!e) return;
     var seq = ++ask.dialogSeq;
-    ask.dialog = null;
+    // The prompt the row carried (the push) is shown at once, buttons and
+    // all; the read below confirms it.
+    ask.dialog = !note && e.pushed && String(e.pushed.id || "") === e.dialogId ? e.pushed : null;
+    if (ask.dialog) { askSelSync(); askRender(); }
     if (note) ask.note = note;
     fetch("/api/instances/" + encodeURIComponent(e.title) + "/dialog?quiet=1")
       .then(function (r) { if (r.status === 204) voiceDialogNote(e.title, ""); return r.status === 204 ? false : r.ok ? r.json() : false; })   // 204: nothing on screen
@@ -14326,10 +14337,16 @@
   askSelNextBtn.addEventListener("click", function () { askHandsOn(); askSelNext(); });
   // POST /answer → {r, j}; the network failing reads as status 0.
   function askPostAnswer(title, body) {
+    // The ask's own number rides with its id, so a tap meant for one prompt
+    // never lands in the same-looking one asked after it. keepalive: the
+    // answer outlives the page being closed or put in the background.
+    var d = ask.dialog;
+    if (d && typeof d === "object" && body && body.dialog_id === String(d.id) && typeof d.seq === "number") body.seq = d.seq;
     return fetch("/api/instances/" + encodeURIComponent(title) + "/answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      keepalive: true,
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j || {} }; });
     }).catch(function (err) {
