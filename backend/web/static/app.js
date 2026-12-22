@@ -49891,6 +49891,31 @@ function routeCard(r, inst) {
 		}, "Skip " + stepWords + " and carry on"),
 		steer: steerSend(title)
 	};
+	const rowStep = inst?.flight?.id === fl?.id && inst?.flight?.step?.id === fl?.step_id ? inst?.flight?.step : void 0;
+	if (fl && state === "waiting_you" && rowStep?.ask === "unread") {
+		const said = String(rowStep.said || "").trim();
+		return {
+			...base,
+			kind: "route_step",
+			chip: chipOfKey("your_step"),
+			want: String(rowStep.note || "").trim() || (fl.step_title || "A stop") + " finished but its result could not be read",
+			flight: {
+				id: fl.id,
+				step_id: fl.step_id,
+				unread: true,
+				said
+			},
+			approve: can(UNREAD_RETRY, {
+				op: "flight",
+				verb: "retry"
+			}, UNREAD_RETRY_TITLE),
+			reject: can("Skip", {
+				op: "flight",
+				verb: "skip"
+			}, "Skip this stop — the route moves on"),
+			steer: steerSend(title)
+		};
+	}
 	return {
 		...base,
 		kind: "route_step",
@@ -51006,6 +51031,52 @@ function cardFace(card, set = "friendly") {
 			return face;
 		}
 		case "route_step": {
+			if (card.flight?.unread) {
+				const here = !card.device;
+				const said = card.flight.said || "";
+				if (said) face.lookAt = {
+					text: said,
+					code: false
+				};
+				face.yes = {
+					label: UNREAD_RETRY,
+					effect: "Runs the stop again from the start",
+					key: "Y",
+					run: { do: "approve" },
+					off: card.approve.op ? void 0 : card.approve.why
+				};
+				face.no = here ? {
+					label: "Stop the route…",
+					effect: "Ends the route here. The work and the branch stay",
+					key: "N",
+					run: { do: "end_route" },
+					note: {
+						ask: "Why stop here? " + name(card) + " reads this. The route ends; the work and the branch stay.",
+						send: "Stop the route",
+						then: "end_route"
+					}
+				} : null;
+				if (card.approve.op) face.quiet.push({
+					label: UNREAD_DONE,
+					effect: "The route goes on. The stop is recorded as passed by you",
+					key: "",
+					run: {
+						do: "route",
+						verb: "done"
+					}
+				});
+				if (card.approve.op && here && said) face.quiet.push({
+					label: UNREAD_FIX,
+					effect: "The agent gets what it said as findings to fix. That counts as a round",
+					key: "",
+					run: {
+						do: "route",
+						verb: "fix"
+					}
+				});
+				face.extras.push(...diffIf, ...openIf);
+				return face;
+			}
 			const verify = !!card.flight?.verify;
 			face.yes = {
 				label: verify ? "Verified" : w("stop")[0],
@@ -179785,7 +179856,8 @@ async function runDecision(card, op, ctx = {}) {
 			case "flight": {
 				const f = card.flight;
 				if (!f) return false;
-				if (card.device) return op.verb === "cancel" ? false : await remoteRouteAct(card, op.verb);
+				if (card.device) return op.verb === "cancel" || op.verb === "fix" ? false : await remoteRouteAct(card, op.verb);
+				if (op.verb === "fix") return await stepFix(f.id, f.step_id);
 				if (op.verb === "done") return await stepDone(f.id, f.step_id);
 				if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
 				if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
@@ -182516,6 +182588,10 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 			case "end_route": return decide(card, "reject", text, "left", {
 				op: "flight",
 				verb: "cancel"
+			}, word);
+			case "route": return decide(card, "approve", text, "right", {
+				op: "flight",
+				verb: r.verb
 			}, word);
 		}
 	};

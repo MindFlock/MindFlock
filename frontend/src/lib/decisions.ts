@@ -51,6 +51,7 @@ import { isVerifySession } from "../components/dialogs/verifySession";
 import { shipVerb, statText, waitingActions, type WaitAction } from "../components/outbox/outbox";
 import { STATE_WORDS, type StateTone } from "./stateWords";
 import type { Flight } from "./flights";
+import { UNREAD_RETRY, UNREAD_RETRY_TITLE } from "./stopAsks";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
 import { failureLine, rowFailure, runHeadline, type RunFailure } from "./unattended";
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
@@ -108,7 +109,7 @@ export type DecisionOp =
   /** A team run's budget pause: Stop the run. */
   | { op: "cancel_run" }
   /** A route stop. */
-  | { op: "flight"; verb: "done" | "skip" | "retry" | "resume" | "skip_paused" | "cancel" }
+  | { op: "flight"; verb: "done" | "skip" | "retry" | "resume" | "skip_paused" | "cancel" | "fix" }
   /** A Ready to check card's verdict (the typed words ride as the note). */
   | { op: "verdict"; verdict: "looks_good" | "send_back" }
   /** Pushed, ready for a PR: open the PR dialog (a further choice). */
@@ -196,7 +197,9 @@ export interface DecisionCard {
   /** When it started waiting (epoch s; 0 unknown). */
   since: number;
   // What the actions address:
-  flight?: { id: string; step_id: string; verify?: boolean };
+  /** `unread`: the stop finished but its result could not be read
+   * (lib/stopAsks); `said` what it said. */
+  flight?: { id: string; step_id: string; verify?: boolean; unread?: boolean; said?: string };
   /** A Verify card: its checks, opened from the card's menu. */
   verifyOpen?: DecisionAction;
   run?: { id: string; task: string; name: string };
@@ -827,6 +830,23 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
       want: "Paused before " + stepWords + routeName + " — carry on?",
       approve: can("Carry on", { op: "flight", verb: "resume" }, "Run " + stepWords),
       reject: can("Skip", { op: "flight", verb: "skip_paused" }, "Skip " + stepWords + " and carry on"),
+      steer: steerSend(title),
+    };
+  }
+  // A stop that finished but whose result could not be read (the row's
+  // flight.step.ask, lib/stopAsks `unread`): the card asks that, with that
+  // ask's own answers. Done would count it as passed in one press.
+  const rowStep = inst?.flight?.id === fl?.id && inst?.flight?.step?.id === fl?.step_id ? inst?.flight?.step : undefined;
+  if (fl && state === "waiting_you" && rowStep?.ask === "unread") {
+    const said = String(rowStep.said || "").trim();
+    return {
+      ...base,
+      kind: "route_step",
+      chip: chipOfKey("your_step"),
+      want: String(rowStep.note || "").trim() || (fl.step_title || "A stop") + " finished but its result could not be read",
+      flight: { id: fl.id, step_id: fl.step_id, unread: true, said },
+      approve: can(UNREAD_RETRY, { op: "flight", verb: "retry" }, UNREAD_RETRY_TITLE),
+      reject: can("Skip", { op: "flight", verb: "skip" }, "Skip this stop — the route moves on"),
       steer: steerSend(title),
     };
   }

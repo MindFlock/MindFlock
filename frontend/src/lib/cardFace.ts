@@ -26,6 +26,7 @@
  *  - The line under a button is plain in every word set. */
 
 import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionKind } from "./decisions";
+import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 
 // --- The words -------------------------------------------------------------------
 
@@ -140,7 +141,10 @@ export type FaceRun =
   /** A Verify card: open its checks. */
   | { do: "verify_open" }
   /** End the route at this stop. */
-  | { do: "end_route" };
+  | { do: "end_route" }
+  /** A route stop's own op: count it as passed (done), hand what it said
+   * to the agent (fix). */
+  | { do: "route"; verb: "done" | "fix" };
 
 /** The note form a button opens instead of acting. */
 export interface FaceNote {
@@ -397,6 +401,28 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
       return face;
     }
     case "route_step": {
+      if (card.flight?.unread) {
+        // The stop finished but its result could not be read (lib/stopAsks
+        // `unread`): what it said, Run it again as the one filled button,
+        // Stop the route as the No, and the two other answers quiet.
+        const here = !card.device;
+        const said = card.flight.said || "";
+        if (said) face.lookAt = { text: said, code: false };
+        face.yes = { label: UNREAD_RETRY, effect: "Runs the stop again from the start", key: "Y", run: { do: "approve" }, off: card.approve.op ? undefined : card.approve.why };
+        face.no = here
+          ? {
+              label: "Stop the route…",
+              effect: "Ends the route here. The work and the branch stay",
+              key: "N",
+              run: { do: "end_route" },
+              note: { ask: "Why stop here? " + name(card) + " reads this. The route ends; the work and the branch stay.", send: "Stop the route", then: "end_route" },
+            }
+          : null;
+        if (card.approve.op) face.quiet.push({ label: UNREAD_DONE, effect: "The route goes on. The stop is recorded as passed by you", key: "", run: { do: "route", verb: "done" } });
+        if (card.approve.op && here && said) face.quiet.push({ label: UNREAD_FIX, effect: "The agent gets what it said as findings to fix. That counts as a round", key: "", run: { do: "route", verb: "fix" } });
+        face.extras.push(...diffIf, ...openIf);
+        return face;
+      }
       const verify = !!card.flight?.verify;
       face.yes = { label: verify ? "Verified" : w("stop")[0], effect: verify ? "Marks the stop done. Its checks open if they still need answers" : "Marks this stop done. The route goes on", key: "Y", run: { do: "approve" }, off: card.approve.op ? undefined : card.approve.why };
       face.no = noteNo(card, verify ? "Not verified…" : w("stop")[1], "The agent gets your why and fixes it", "What's wrong? " + name(card) + " reads this and fixes it.");

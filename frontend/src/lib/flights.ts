@@ -343,7 +343,10 @@ export interface FlightRow {
   cursor: number;
   total: number;
   state: FlightState;
-  step: { id: string; kind: string; title: string; state: StepState; actor: StepActor };
+  /** `ask` "unread" with `said`: the stop finished but its result could not
+   * be read (lib/stopAsks); `note` the stop's sentence. Optional: an older
+   * server sends none of the three. */
+  step: { id: string; kind: string; title: string; state: StepState; actor: StepActor; note?: string; ask?: string; said?: string };
   /** Checks owed to the person at the end, grouped by Verify stop, and
    * their line — only while something is owed (lib/stopAsks). */
   owed?: OwedGroup[];

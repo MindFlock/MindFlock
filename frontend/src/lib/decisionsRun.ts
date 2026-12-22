@@ -13,7 +13,7 @@ import { isMemoryCancel, sleptLine, withMemoryConfirm } from "./memoryConfirm";
 import { answerFresh, fetchDialog } from "./flockActions";
 import { dismissQuestion, sendAnswer } from "./ask";
 import { answerSelect, runSelect, selectPosts, type SelectPost } from "./askSelect";
-import { controlFlight, stepDone, stepRetry, stepSkip } from "./flightsApi";
+import { controlFlight, stepDone, stepFix, stepRetry, stepSkip } from "./flightsApi";
 import { cancelRun } from "./runsApi";
 import { makePrSession } from "./sessionActions";
 import { confirmVerified, dismissVerify, fixInSession } from "./verifyActions";
@@ -271,7 +271,9 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         // A route on another of your devices: moved on there, addressed by
         // its session, guarded by the stop this card shows.
         // Ending a route is offered only for a route on this device.
-        if (card.device) return op.verb === "cancel" ? false : await remoteRouteAct(card, op.verb);
+        // Sending a stop's words to the agent stays on its own device too.
+        if (card.device) return op.verb === "cancel" || op.verb === "fix" ? false : await remoteRouteAct(card, op.verb);
+        if (op.verb === "fix") return await stepFix(f.id, f.step_id);
         if (op.verb === "done") return await stepDone(f.id, f.step_id);
         if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
         if (op.verb === "retry") return await stepRetry(f.id, f.step_id);

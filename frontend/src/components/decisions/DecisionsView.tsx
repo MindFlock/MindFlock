@@ -624,6 +624,8 @@ function Deck({
         return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : undefined;
       case "end_route":
         return decide(card, "reject", text, "left", { op: "flight", verb: "cancel" }, word);
+      case "route":
+        return decide(card, "approve", text, "right", { op: "flight", verb: r.verb }, word);
     }
   };
 
