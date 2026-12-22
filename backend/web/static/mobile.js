@@ -16563,17 +16563,123 @@
       row.appendChild(yes);
       card.appendChild(row);
     } else if (r.needs || r.offline) {
-      var go = document.createElement("button");
-      go.type = "button";
-      go.className = "fl-go" + (actTop ? " fl-go-sm" : "");
-      var verb = flockVerb(inst, r.needs, ss);
-      go.textContent = verb;
-      go.setAttribute("aria-label", verb.replace("\u2026", "") + " " + rowName(inst));
-      go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
-      card.appendChild(go);
+      // Every other kind: the same two buttons, No at the left and Yes at
+      // the right, each saying what it does (mobile-flock.js pair). A kind
+      // with one answer (a question to open, a Verify to read) has one.
+      var pr = flockLeft(inst) ? null : flockPairOf(r);
+      if (pr && pr.no) {
+        card.classList.remove("fl-act-top");
+        card.classList.add("fl-has-yn");
+        var row2 = document.createElement("div");
+        row2.className = "fl-yn" + (compact ? " fl-yn-sm" : "");
+        row2.appendChild(flockPairBtn(inst, r, pr.no, false, compact));
+        row2.appendChild(flockPairBtn(inst, r, pr.yes, true, compact));
+        card.appendChild(row2);
+      } else if (pr) {
+        var go = flockPairBtn(inst, r, pr.yes, true, true);
+        go.className = "fl-go" + (actTop ? " fl-go-sm" : "");
+        card.appendChild(go);
+      } else card.classList.remove("fl-act-top");
     }
     flockPress(main, inst.title, r.needs);
     return card;
+  }
+
+  // --- the two buttons of every other card ------------------------------------
+  // What this card's Yes and No are (mobile-flock.js pair), in the browser's
+  // word set.
+  function flockPairOf(r) {
+    var inst = r.inst, ss = r.ss, fl = rowFlight(inst);
+    var set = "friendly";
+    try { set = localStorage.getItem("mf-card-words") || "friendly"; } catch (x) {}
+    var st = r.needs === "ready" ? FL.shipStep(inst, nextAct(inst)) : null;
+    var ro = r.offline ? restartOffer(inst) : null;
+    if (r.offline && !r.needs && (!ro || ro.busy)) return ro ? { yes: { label: ro.label, does: "", act: "restart" }, no: null } : null;
+    return FL.pair({
+      needs: r.needs, reason: ss.reason || "", offline: r.offline,
+      verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+      canFix: !!(fl && fl.step && !remoteRoute(inst)),
+      restart: ro ? ro.label : "",
+      ship: st ? st.label : "", shipAct: st ? st.act : "",
+    }, set);
+  }
+  function flockPairBtn(inst, r, b, yes, small) {
+    var el = document.createElement("button");
+    el.type = "button";
+    el.className = "fl-go " + (yes ? "fl-yes" : "fl-no") + (small ? " fl-go-sm" : "");
+    el.setAttribute("data-act", b.act);
+    var lab = document.createElement("span");
+    lab.className = "fl-go-label";
+    lab.textContent = (!yes && /\u2026$/.test(b.label) && b.act === "say" ? "\u270e " : "") + b.label;
+    el.appendChild(lab);
+    if (b.does && !small) {
+      var does = document.createElement("span");
+      does.className = "fl-go-does";
+      does.textContent = b.does;
+      el.appendChild(does);
+    }
+    el.title = b.does || "";
+    el.setAttribute("aria-label", b.label.replace("\u2026", "") + ": " + rowName(inst) + (b.does ? ". " + b.does : ""));
+    el.addEventListener("click", function () { flockPairRun(inst.title, r.needs, b, el); });
+    return el;
+  }
+  // "Leave it": the buttons go from this card, in this browser, until the
+  // session's state changes (the same rule as the desktop's Leave it).
+  var FLOCK_LEFT_KEY = "mf-phone-left";
+  function flockLeftMap() {
+    try { return JSON.parse(localStorage.getItem(FLOCK_LEFT_KEY) || "{}") || {}; } catch (x) { return {}; }
+  }
+  function flockLeftMark(inst) { return String(inst.activity_since || 0) + "|" + (sessionState(inst).reason || sessionState(inst).state || ""); }
+  function flockLeft(inst) { return flockLeftMap()[inst.title] === flockLeftMark(inst); }
+  // A note to the agent from a card's No: nothing is sent without words.
+  function flockSay(title, head, detail) {
+    var name = nameOf(title);
+    askSheet(head, detail, "Send", function (note) {
+      note = String(note || "").trim();
+      if (!note) { flashStatus("Nothing sent. Say why first."); return; }
+      postFor(title, "send", { text: note }).then(function (j) {
+        flashStatus(j && j.queued ? "Queued for " + name : "Sent to " + name);
+        setTimeout(poll, 600);
+      }).catch(function (err) { flashStatus("Couldn't send to " + name + ": " + err.message); });
+    }, { placeholder: "What should it know?", label: "Your note to " + name });
+  }
+  function flockPairRun(title, needs, b, btn) {
+    var inst = instByTitle(title);
+    if (!inst || btn.disabled) return;
+    var name = nameOf(title);
+    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry", fix: "route_fix",
+                verify_yes: "verify_yes", verify_no: "verify_no", verify_fix: "verify_fix" };
+    if (KEY[b.act]) {
+      waitAct(title, KEY[b.act]);
+      if (b.act !== "verify_no") flockBusy(title, b.label);
+      return;
+    }
+    if (b.act === "restart") {
+      var ro = restartOffer(inst);
+      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, ro.label); }
+      return;
+    }
+    if (b.act === "checks_fix") {
+      var pre = sessionState(inst).reason === "precommit_failed";
+      btn.disabled = true;
+      postFor(title, "send", { text: "The " + (pre ? "pre-commit" : "checks") + " failed. Find out why, fix it, and run " + (pre ? "the commit" : "the checks") + " again." })
+        .then(function () { flashStatus("Asked " + name + " to fix it"); flockBusy(title, b.label); setTimeout(poll, 600); })
+        .catch(function (err) { btn.disabled = false; flashStatus("Couldn't ask " + name + ": " + err.message); });
+      return;
+    }
+    if (b.act === "leave") {
+      var m = flockLeftMap();
+      m[title] = flockLeftMark(inst);
+      try { localStorage.setItem(FLOCK_LEFT_KEY, JSON.stringify(m)); } catch (x) {}
+      flockHome(true);
+      return;
+    }
+    if (b.act === "say") {
+      flockSay(title, b.label.replace("\u2026", "") + ": what should " + name + " know?", b.does + ". Nothing is sent without words.");
+      return;
+    }
+    // answer, open, ship, sheet: what the card's one button always did.
+    flockNeeds(title, needs);
   }
 
   // --- a permission's Yes, on its card -------------------------------------
@@ -16653,9 +16759,10 @@
   // next poll redraws the card with what is true then.
   function flockBusy(title, verb) {
     var card = flockEls.list && flockEls.list.querySelector('.fl-card[data-title="' + cssEscape(title) + '"]');
-    var go = card && card.querySelector(".fl-go");
+    // The Yes of a two-button card (its No is dimmed with it), else its one.
+    var go = card && (card.querySelector(".fl-yn .fl-yes") || card.querySelector(".fl-go"));
     if (!go) return;
-    go.disabled = true;
+    Array.prototype.forEach.call(card.querySelectorAll(".fl-go"), function (b) { b.disabled = true; });
     go.classList.add("fl-busy");
     go.textContent = verb + " \u2713";
   }

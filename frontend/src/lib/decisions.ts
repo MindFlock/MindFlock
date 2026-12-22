@@ -126,6 +126,8 @@ export type DecisionOp =
   | { op: "dismiss" }
   /** Bring a stopped agent back the way its own button would, no words. */
   | { op: "restart" }
+  /** Restart every stopped agent the card stands for. */
+  | { op: "restart_all"; titles: string[] }
   /** A Verify: a person's verdict (the typed words ride with "not
    * verified"), hand what failed to the session's agent, take a failed one
    * off the list, or open its checks. */
@@ -210,6 +212,12 @@ export interface DecisionCard {
   failure?: RunFailure;
   /** A run with no session: its schedule's or route's name, for its toast. */
   runName?: string;
+  /** One card for several sessions (agents that stopped together): their
+   * titles. `title` is "" then. */
+  group?: { titles: string[] };
+  /** A Ready to check card: how far a Yes ships it by itself ("commit",
+   * "push", "pr", "merge"; "" = nothing ships). */
+  ships?: string;
   /** The item of lib/waiting's one list this card is (a Needs-you row's
    * key, "check:<id>", a ready row's key): what a door names to start here. */
   rowKey?: string;
@@ -523,11 +531,47 @@ function agentStoppedCard(inst: Instance, why: string, verb = ""): DecisionCard 
     want: "Its agent stopped — nothing runs until it is restarted",
     reason: why,
     prep: { diff: diffOf(inst) },
-    approve: { label: verb && verb !== "Restart" ? verb : "Restart it", op: { op: "restart" }, why: "Starts the agent again, resuming its conversation" },
+    approve: { label: verb && verb !== "Restart" ? verb : "Restart it", op: { op: "restart" }, why: "Starts the agent again, with its conversation" },
     reject: { ...LEAVE, why: "Takes it off this list. The agent stays stopped" },
-    steer: { label: "Restart it with a note", op: { op: "revive_send" }, why: "Restarts it; your note goes in when it's ready", placeholder: "What should it do when it's back?" },
+    steer: { label: "Restart it with a note", op: { op: "revive_send" }, why: "Restarts it. Your note goes in when it is ready", placeholder: "What should it do when it's back?" },
     hasDiff: hasDiffHere(inst),
     since: inst.activity_since || 0,
+  };
+}
+
+/** How many stopped agents get one card each; from this many on they share
+ * one ("5 agents stopped", Restart all): after a crash every session is
+ * down at once, and one card per session would bury what the agents ask. */
+export const STOPPED_TOGETHER = 2;
+
+/** "a, b, c and 2 more" — the sessions a shared card stands for. */
+export function namesLine(names: readonly string[], max = 3): string {
+  const shown = names.slice(0, max);
+  const rest = names.length - shown.length;
+  if (rest > 0) return shown.join(", ") + " and " + rest + " more";
+  return shown.length > 1 ? shown.slice(0, -1).join(", ") + " and " + shown[shown.length - 1] : shown.join("");
+}
+
+/** One card for several stopped agents. `cards` are their own cards. */
+export function agentsStoppedCard(cards: readonly DecisionCard[]): DecisionCard {
+  const titles = cards.map((c) => c.title);
+  const since = Math.min(...cards.map((c) => c.since || Infinity));
+  return {
+    key: "stopped-all:" + [...titles].sort().join("|"),
+    kind: "agent_stopped",
+    title: "",
+    device: "",
+    chip: cards[0].chip,
+    want: titles.length + " agents stopped. Nothing runs in them until they are restarted",
+    // (The view says them by the names they are shown under.)
+    reason: namesLine(titles),
+    prep: {},
+    approve: { label: "Restart all", op: { op: "restart_all", titles }, why: "Starts each agent again, two at a time, with its conversation" },
+    reject: { ...LEAVE, why: "Takes it off this list. The agents stay stopped" },
+    steer: { label: "Steer", op: null, why: "Open a session to restart it with a note", placeholder: "" },
+    hasDiff: false,
+    since: Number.isFinite(since) ? since : 0,
+    group: { titles },
   };
 }
 
@@ -543,7 +587,7 @@ function usageLimitCard(inst: Instance, resumeAt: number | undefined): DecisionC
     want: resumeAt ? "Hit its usage limit — it carries on at " + fmtClock(resumeAt) : "Hit its usage limit — it carries on when the limit resets",
     reason: "Nothing is lost: what it was doing waits in its queue.",
     prep: {},
-    approve: { label: "OK, let it wait", op: { op: "dismiss" }, why: "Takes it off this list. It carries on by itself" },
+    approve: { label: "OK, let it wait", op: { op: "dismiss" }, why: "Takes it off this list. It carries on when the limit resets" },
     reject: off("", ""),
     steer: { label: "Steer", op: null, why: "It can't read a note until the limit resets", placeholder: "" },
     hasDiff: false,
@@ -641,8 +685,9 @@ function behaviorsCard(p: TestPlan, failing: boolean): DecisionCard {
 
 /** Who a card's toast names ("Run it now — “Docs sweep”"): its session, else
  * the run that never got one, else the team run. */
-export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName">, windowName: (t: string) => string): string {
+export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName" | "group">, windowName: (t: string) => string): string {
   if (card.title) return windowName(card.title);
+  if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
   if (card.kind === "verify") return card.runName ? "“" + card.runName + "”" : "this Verify";
   return "the team run";
@@ -855,7 +900,7 @@ export function reviewCard(c: ReviewCard, inst: Instance | undefined): DecisionC
         .map((x) => ({ text: x.text, result: x.evidence?.result === "pass" || x.evidence?.result === "fail" ? x.evidence.result : "none" })),
       steps: (c.steps || []).map((s) => ({ text: s.text, expect: s.expect })),
     },
-    approve: { label: "Looks good", op: { op: "verdict", verdict: "looks_good" }, why: "Mark it checked — its Fast-track (if on) carries it on" },
+    approve: { label: "Looks good", op: { op: "verdict", verdict: "looks_good" }, why: reviewEffect(shipsOf(inst)) },
     reject: live
       ? { label: "Send back", op: { op: "verdict", verdict: "send_back" }, why: "Send it back to the agent to fix" }
       : off("Send back", "Its session is closed, so it can't take it back"),
@@ -865,7 +910,25 @@ export function reviewCard(c: ReviewCard, inst: Instance | undefined): DecisionC
     hasDiff: hasDiffHere(inst),
     since: c.finished_at || 0,
     review: c.id,
+    ships: shipsOf(inst),
   };
+}
+
+/** How far a Looks good carries the session by itself: its Fast-track's
+ * rung ("" when it has none, or the session is not here). The server reads
+ * the same record (addons/todo/review.py). */
+export function shipsOf(inst: Instance | undefined): string {
+  const d = String(inst?.autopilot?.depth || "");
+  return d === "commit" || d === "push" || d === "pr" || d === "merge" ? d : "";
+}
+
+/** What a Looks good does, as one plain sentence. */
+export function reviewEffect(ships: string): string {
+  if (ships === "commit") return "Marks it checked, then commits the work";
+  if (ships === "push") return "Marks it checked, then commits and pushes it";
+  if (ships === "pr") return "Marks it checked, then pushes it and opens a pull request";
+  if (ships === "merge") return "Marks it checked, then opens a pull request and merges it";
+  return "Marks it checked. Nothing is committed or pushed";
 }
 
 // --- Whether the session can take words: Steer never dead-ends -------------------
@@ -936,12 +999,11 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
   // a session that is down (Restart it, Dismiss), so they stay as they are.
   if (TROUBLE_KINDS.includes(card.kind) && presence !== "gone") return out;
   const verb = where.revive || "Restart";
-  const ing = verb === "Reopen" ? "Reopening" : verb === "Resume" ? "Resuming" : verb === "Start" ? "Starting" : "Restarting";
   if (presence === "down" || presence === "closed") {
     const back = (label: string, text?: string): DecisionAction => ({
       label,
       op: { op: "revive_send", text },
-      why: ing + " it first — the words go in when it's ready",
+      why: verb + "s it first. Your words go in when it is ready",
     });
     const steerPlaceholder = card.steer.placeholder || "Tell it what to do…";
     if (card.kind === "ready_to_check") {
@@ -949,7 +1011,7 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
       out.steer = { label: "Send back with a note", op: { op: "verdict", verdict: "send_back" }, why: verb + " it, then your note goes with the card", placeholder: "What's wrong?", revive: true };
       return out;
     }
-    out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer", op: { op: "revive_send" }, why: ing + " it — your note goes in when it's ready", placeholder: steerPlaceholder };
+    out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer", op: { op: "revive_send" }, why: verb + "s it. Your note goes in when it is ready", placeholder: steerPlaceholder };
     if (card.kind === "permission" || card.kind === "choice") {
       out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
       out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
@@ -973,10 +1035,10 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
   // Gone: nothing to bring back. Steer and Approve start a new session with
   // what this one was doing; Reject takes the card away.
   const place = where.repo ? "in " + where.repo : "as a General session";
-  const fresh: DecisionAction = { label: "Start fresh", op: { op: "fresh" }, why: "Start a new session " + place + " with what this one was doing and its last words" };
-  out.steer = { label: "Start a new session with this", op: { op: "fresh" }, why: "A new session " + place + " gets what this one was doing, its last words and your note", placeholder: "What should the new session do?" };
+  const fresh: DecisionAction = { label: "Start a new session", op: { op: "fresh" }, why: "Starts one " + place + " with what this one was doing" };
+  out.steer = { label: "Start a new session with a note", op: { op: "fresh" }, why: "The new session gets what this one was doing, and your note", placeholder: "What should the new session do?" };
   if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
-  if (needsSession(card.reject.op) || !card.reject.op) out.reject = { label: "Dismiss", op: { op: "dismiss" }, why: "Take the card away — its session is gone" };
+  if (needsSession(card.reject.op) || !card.reject.op) out.reject = { label: "Dismiss", op: { op: "dismiss" }, why: "Takes it off this list. Nothing else changes" };
   return out;
 }
 
@@ -1157,6 +1219,24 @@ export function stackTally(cards: readonly Pick<DecisionCard, "kind">[]): { need
   return { needs: cards.length - check - trouble, check, trouble };
 }
 
+/** The three groups of the stack, in its order: what an agent asks, news
+ * about a session (it stopped, a limit, failing checks, a Verify), and
+ * finished work to look at. */
+export type Band = "needs" | "trouble" | "check";
+export function bandOf(card: Pick<DecisionCard, "kind">): Band {
+  if (card.kind === "ready_to_check" || card.kind === "ready_for_pr") return "check";
+  return TROUBLE_KINDS.includes(card.kind) ? "trouble" : "needs";
+}
+/** A group's heading in the queue. */
+export const BAND_WORDS: Readonly<Record<Band, string>> = { needs: "Needs you", trouble: "Stopped or failing", check: "To check" };
+
+/** The name a card goes by where a session's name would stand. */
+export function cardName(card: Pick<DecisionCard, "title" | "kind" | "group">, windowName: (t: string) => string): string {
+  if (card.title) return windowName(card.title);
+  if (card.group) return card.group.titles.length + " agents";
+  return card.kind === "unattended" ? "Automatic run" : "Team run";
+}
+
 /** "5 need you · 6 to check" — each number named for what it counts, a
  * zero left out; "" for an empty stack. */
 export function tallyWords(t: { needs: number; check: number; trouble?: number }): string {
@@ -1254,7 +1334,9 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
     if (ss.state === "offline" && ss.restartable && inst.auto_revive?.state !== "pending") push(agentStoppedCard(inst, ss.hint || "", ss.restartLabel), stopped);
     else if (ss.state === "limit") push(usageLimitCard(inst, ss.resumeAt), trouble);
   }
-  trouble.unshift(...stopped);
+  // Several at once (a crash): one card for all of them.
+  if (stopped.length >= STOPPED_TOGETHER) trouble.unshift(agentsStoppedCard(stopped));
+  else trouble.unshift(...stopped);
   for (const c of list.checks) {
     rowKey = checkKey(c.id);
     const rc = reviewCard(c, byTitle.get(c.session));

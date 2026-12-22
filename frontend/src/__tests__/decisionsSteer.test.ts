@@ -171,7 +171,7 @@ describe("Steer never dead-ends", () => {
     const [c] = decisionCards({ instances: [halted("api", { activity: "offline" })] });
     expect(c.kind).toBe("halted");
     expect(c.steer.op).toEqual({ op: "revive_send" });
-    expect(c.steer.why).toMatch(/Restarting it/);
+    expect(c.steer.why).toBe("Restarts it. Your note goes in when it is ready");
     reply = (p) => (p.endsWith("/revive-send") ? { title: "api", how: "restarted", queued: true } : {});
     const heard: unknown[] = [];
     expect(await runDecision(c, c.steer.op!, { text: "skip the flaky test", onReviving: (r) => heard.push(r) })).toBe(true);
@@ -185,9 +185,9 @@ describe("Steer never dead-ends", () => {
   it("a paused one says Resume; a held one Start", () => {
     const [p] = decisionCards({ instances: [halted("p", { status: "paused" })] });
     expect(p.where?.revive).toBe("Resume");
-    expect(p.steer.why).toMatch(/Resuming it/);
+    expect(p.steer.why).toBe("Resumes it. Your note goes in when it is ready");
     const [h] = decisionCards({ instances: [halted("h", { activity: "offline", held_offline: true })] });
-    expect(h.steer.why).toMatch(/Starting it/);
+    expect(h.steer.why).toMatch(/^Starts it\. /);
   });
 
   it("a prompt whose agent died: Approve / Reject bring it back and say the answer in words", async () => {
@@ -240,8 +240,8 @@ describe("Steer never dead-ends", () => {
     const entry = [{ title: "web", folder: "/w/web", branch: "feature/web", exists: false, repo: "/src/acme-web", program: "codex" }];
     const [c] = decisionCards({ instances: [], reviews: [review("web")], closed: entry });
     expect(c.presence).toBe("gone");
-    expect(c.steer).toMatchObject({ label: "Start a new session with this", op: { op: "fresh" } });
-    expect(c.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" } });
+    expect(c.steer).toMatchObject({ label: "Start a new session with a note", op: { op: "fresh" } });
+    expect(c.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" }, why: "Takes it off this list. Nothing else changes" });
     reply = (p) => (p === "/api/instances" ? { title: "web-2" } : {});
     expect(await runDecision(c, c.steer.op!, { text: "keep the SSO part" })).toBe(true);
     const body = calls[0].json as Record<string, string>;
@@ -260,7 +260,7 @@ describe("Steer never dead-ends", () => {
   it("gone with no repo known: a General session; a held ship's Approve starts fresh too", async () => {
     const w: OutboxWaiting = { key: "a", title: "lost", kind: "approve", step: "commit", actions: ["ship"], preview: { commit_message: "Fix it" } };
     const [c] = decisionCards({ instances: [], waiting: [w] });
-    expect(c.approve).toMatchObject({ label: "Start fresh", op: { op: "fresh" } });
+    expect(c.approve).toMatchObject({ label: "Start a new session", op: { op: "fresh" }, why: "Starts one as a General session with what this one was doing" });
     reply = () => ({ title: "general-1" });
     await runDecision(c, c.approve.op!);
     expect(calls[0].json).toMatchObject({ repo_path: "", general: true });
@@ -454,15 +454,19 @@ describe("the view", () => {
     // A failed stop: Please fix it (the only filled button) at the right,
     // Stop here… at its left with the pencil, each with its effect line;
     // Run it again (R) and Skip this stop as quiet buttons.
-    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Tells the agent to fix what failed\. Run the stop again when it has<\/span>/);
-    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg class="dc-pencil"[\s\S]*?<span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here; the work and the branch stay<\/span>/);
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Tells the agent to fix what failed\. You run the stop again after<\/span>/);
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg class="dc-pencil"[\s\S]*?<span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here\. The work and the branch stay<\/span>/);
     expect(html.match(/btn-primary dc-btn/g)).toHaveLength(1);
     expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
     expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);
     expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*>Skip this stop</);
-    // The count, the keys this card answers to, and the queue.
-    expect(html).toContain("2 need you");
-    expect(html).toMatch(/id="dc-keys">[\s\S]*<kbd>Y<\/kbd> yes[\s\S]*<kbd>N<\/kbd> no, say why[\s\S]*<kbd>R<\/kbd> run it again[\s\S]*<kbd>J<\/kbd> not now[\s\S]*<kbd>K<\/kbd> back[\s\S]*<kbd>E<\/kbd> details[\s\S]*<kbd>O<\/kbd> open[\s\S]*<kbd>Z<\/kbd> undo/);
+    // A calm head: the count read out, no key legend (the keys are on the
+    // buttons and in the ? help); the queue's group heading has the number.
+    expect(html).toMatch(/<span class="dc-count sr-only" aria-live="polite">2 need you<\/span>/);
+    expect(html).not.toContain('id="dc-keys"');
+    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
+    expect(html).toMatch(/<li class="dc-q-band" data-band="needs">Needs you<span class="dc-q-band-n"> · 2<\/span><\/li>/);
+    expect(html.match(/class="dc-q-band"/g)).toHaveLength(1);
     expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);
     expect(html.match(/<li class="dc-q[ "]/g)).toHaveLength(2);
     expect(html).toMatch(/<li class="dc-q dc-q-now" data-tone="failed">/);
@@ -504,9 +508,12 @@ describe("the view", () => {
       c.setQueryData(["outbox"], { groups: { waiting: [{ key: "a", title: "web", kind: "approve", step: "commit", actions: ["ship"] } as OutboxWaiting] } });
     });
     expect(html).toContain('data-presence="gone"');
-    expect(html).toContain("<b>web is gone — it was deleted.</b> Start a new session in acme-web with what it was doing, or dismiss this card.");
-    expect(html).toContain('<span class="dc-btn-label">Start a new session with this…</span>');
-    expect(html).toContain('<span class="dc-btn-label">Start fresh</span>');
+    // It says it is gone once, and nothing more: the buttons say the rest.
+    expect(html).toContain('<p class="dc-banner" data-presence="gone"><b>web is gone — it was deleted.</b></p>');
+    expect(html.match(/is gone/g)).toHaveLength(1);
+    expect(html).toMatch(/<span class="dc-btn-label">Start a new session<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Starts one in acme-web with what this one was doing</);
+    expect(html).toMatch(/<span class="dc-btn-label">Leave it<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Takes it off this list\. Nothing else changes</);
+    expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
   });
 
   it("nothing waiting: the app's own flock, not a plain sentence", () => {

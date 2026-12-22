@@ -23,6 +23,8 @@ import { errMsg } from "./format";
 import { toast } from "./toast";
 import { windowName } from "./windowName";
 import { queryClient, refreshInstances } from "../state/queries";
+import { forceActivity } from "./sessionState";
+import { sweepToast, type SweepResult } from "../components/sidebar/OfflineBar";
 import { refreshRuns } from "../state/runs";
 import { approveShip, doWaitAction, skipPausedStop } from "../components/outbox/WaitingRow";
 import { postVerdict } from "../components/todo/review/data";
@@ -300,6 +302,26 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         return true;
       case "restart":
         return await reviveSend(card, "", ctx);
+      case "restart_all": {
+        // The rail's Restart all (components/sidebar/OfflineBar): the server
+        // paces the starts, asks first while memory is low, and what cannot
+        // fit yet waits for memory. The toast says what really started.
+        const titles = op.titles;
+        let r: SweepResult;
+        try {
+          r = await withMemoryConfirm(
+            titles.length + " stopped agents",
+            (anyway) => api<SweepResult>("/api/server/revive-all", { method: "POST", json: anyway ? { titles, start_anyway: true } : { titles } }),
+            (a) => toast(sleptLine(a))
+          );
+        } catch (e) {
+          if (isMemoryCancel(e)) return false;
+          throw e;
+        }
+        for (const t of r.revived || []) forceActivity(t, "idle");
+        ctx.onDone?.({ line: sweepToast(r, titles) });
+        return true;
+      }
       case "verify":
         switch (op.act) {
           case "verified":

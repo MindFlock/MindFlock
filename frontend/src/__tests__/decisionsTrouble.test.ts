@@ -26,7 +26,7 @@ describe("an agent that exited or crashed", () => {
     const f = cardFace(cards[0]);
     expect(f.headline).toBe("Its agent stopped — nothing runs until it is restarted");
     expect(f.tone).toBe("failed");
-    expect(f.yes).toMatchObject({ label: "Restart it", effect: "Starts the agent again, resuming its conversation", key: "Y", run: { do: "approve" } });
+    expect(f.yes).toMatchObject({ label: "Restart it", effect: "Starts the agent again, with its conversation", key: "Y", run: { do: "approve" } });
     expect(f.no).toMatchObject({ label: "Leave it", effect: "Takes it off this list. The agent stays stopped", run: { do: "reject" } });
     expect(f.no?.note).toBeUndefined();
     expect(f.extras.map((b) => b.label)).toEqual(["Restart it with a note…", "Open the diff", "Open the session"]);
@@ -67,7 +67,7 @@ describe("a usage limit", () => {
     expect(card.kind).toBe("usage_limit");
     expect(card.want).toMatch(/^Hit its usage limit — it carries on at \d\d:\d\d$/);
     const f = cardFace(card);
-    expect(f.yes).toMatchObject({ label: "OK, let it wait", effect: "Takes it off this list. It carries on by itself" });
+    expect(f.yes).toMatchObject({ label: "OK, let it wait", effect: "Takes it off this list. It carries on when the limit resets" });
     expect(f.no).toBeNull();
     expect(f.lookAt?.text).toBe("Nothing is lost: what it was doing waits in its queue.");
     expect(keyHints(f).map((h) => h.key)).not.toContain("N");

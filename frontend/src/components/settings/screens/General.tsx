@@ -28,6 +28,8 @@ import { replayPeopleTour } from "./peer/replayPeopleTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
 import { SessionSearchSetting } from "../../sessionSearch/SessionSearchSetting";
+import { setCardWordSet, WORD_SET_LABELS, WORD_SETS, type WordSet } from "../../../lib/cardFace";
+import { useCardWordSet } from "../../../lib/cardWords";
 import "./General.css";
 
 /** The power fold's name: what is in it, by the job (the 2026-12 settings
@@ -48,6 +50,7 @@ export function General(_: ScreenProps) {
       <ScrollSpeedRow />
       {/* Opt-in, and a privacy choice: shown in basic mode too. */}
       <SessionSearchSetting />
+      <CardWordsRow />
       <AdvancedFold id="general-advanced" summary={GENERAL_FOLD_SUMMARY} defaultOpen={false}>
         <h4 className="set-subtitle" id="general-cost">Cost</h4>
         <label className="set-row">
@@ -512,6 +515,37 @@ const TOUR_HINT: Record<TourId, string> = {
   people: "Working with another person: invite, share a folder, a joint task.",
   voice: "Talking to sessions: the mic, the words that send and stop, the wake word.",
 };
+
+/** Card buttons: which of the three word sets a decision card's two buttons
+ * use (lib/cardFace CARD_WORDS). Kept in this browser, like the theme; the
+ * line under each button, which says what it will do, is the same in every
+ * set. */
+function CardWordsRow() {
+  const set = useCardWordSet();
+  return (
+    <label
+      className="set-row"
+      title="The words on a decision card's two buttons. The line under each button, which says what it will do, stays the same. Kept in this browser; the phone page follows its own browser."
+    >
+      <span className="set-label">Card buttons</span>
+      <select
+        id="card-words"
+        value={set}
+        onChange={(e) => {
+          setCardWordSet(e.target.value as WordSet);
+          flashSaved(document.getElementById("card-words"));
+        }}
+      >
+        {WORD_SETS.map((k) => (
+          <option key={k} value={k}>
+            {WORD_SET_LABELS[k]}
+          </option>
+        ))}
+      </select>
+      <span className="set-hint">The words on a Needs you card's Yes and No.</span>
+    </label>
+  );
+}
 
 /** Slider position = thirds of a line (1–9 → 0.33…3); tmux gets the whole-line
  * part and the fractional residue applies client-side (setWheelDamping). */

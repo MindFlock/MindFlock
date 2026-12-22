@@ -16396,6 +16396,69 @@ details.fl-group-waiting > summary {
   flex-direction: column;
   gap: 10px;
 }
+
+/* A prompt with a plain Yes and a plain No: the decision card's two buttons
+   (No left, Yes right and the only filled one), each a label with what it
+   will do under it; the prompt's other answers as quiet rows below. */
+.ask-pair-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ask-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ask-pair .btn.ask-pair-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  height: auto;
+  min-height: 56px;
+  padding: 10px 12px;
+  text-align: left;
+  white-space: normal;
+}
+.ask-pair-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.ask-pair-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ask-pair-top kbd {
+  flex: none;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  opacity: 0.75;
+}
+.ask-pair-effect {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  opacity: 0.85;
+}
+.ask-pair-btn.picked {
+  outline: 2px solid var(--green);
+}
+@media (max-width: 480px) {
+  .ask-pair {
+    grid-template-columns: 1fr;
+  }
+  /* Yes first when they stack: it is the one most people want. */
+  .ask-pair-yes {
+    order: -1;
+  }
+}
 /* The "Memory is low" confirm (components/MemoryConfirm.tsx). */
 #memory-confirm .mc-card {
   width: 440px;
@@ -20491,6 +20554,16 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     flex-wrap: wrap;
   }
 }
+
+/* Cleanups that failed (a closed or deleted session, core/session_teardown):
+   above the list, with Try again. A neutral row like the others. */
+.tidy-failed {
+  flex: 0 0 auto;
+}
+
+.tidy-failed-err {
+  color: var(--red);
+}
 /* Decisions — the deck view (components/decisions/DecisionsView.tsx).
    Tokens only (styles/tokens.css, tones.css): both themes follow. */
 
@@ -21946,6 +22019,32 @@ p.dc-muted {
   color: var(--muted);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A group's heading in the queue: what its cards are, and how many. The
+   numbers live here, each over what it counts; the view's head stays calm. */
+.dc-q-band {
+  list-style: none;
+  margin: 10px 0 2px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+.dc-q-band:first-child {
+  margin-top: 0;
+}
+.dc-q-band-n {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* Read out, not shown: the wide view's count is the queue's headings. */
+.dc-count.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 

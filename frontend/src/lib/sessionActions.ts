@@ -42,6 +42,8 @@ import {
   queryClient,
   refreshInstances,
   refreshRecentlyClosed,
+  holdStatus,
+  releaseStatus,
 } from "../state/queries";
 import { freshStage } from "./stageWatch";
 import { displayName, effectiveViewMode, setSessionSelector, useUi, windowKey, type EndingKind } from "../state/store";
@@ -1680,9 +1682,12 @@ export function hideSession(title: string) {
  * closed. */
 export async function pauseSession(title: string) {
   if (!title) return;
+  // The row says paused at the click; stopping the agent takes a moment.
+  holdStatus(title, "paused");
   try {
     await instApi(title, "/pause", { method: "POST" });
   } catch (err) {
+    releaseStatus(title);
     errorPop("Pause failed", errMsg(err));
   }
   await refreshInstances();
@@ -1691,11 +1696,16 @@ export async function pauseSession(title: string) {
 export async function resumeSession(title: string) {
   if (!title) return;
   try {
-    await withMemoryConfirm(displayName(title), (anyway) =>
-      instApi(title, "/resume", anyway ? { json: { start_anyway: true } } : { method: "POST" })
-    );
+    await withMemoryConfirm(displayName(title), (anyway) => {
+      // Starting: the row leaves "paused" at the click (and again after a
+      // memory warning was answered "start anyway").
+      holdStatus(title, "loading", ["loading", "running", "ready"]);
+      return instApi(title, "/resume", anyway ? { json: { start_anyway: true } } : { method: "POST" });
+    });
   } catch (err) {
+    releaseStatus(title);
     if (!isMemoryCancel(err)) errorPop("Resume failed", errMsg(err));
   }
+  // Started: the hold ends with the first read that no longer says paused.
   await refreshInstances();
 }

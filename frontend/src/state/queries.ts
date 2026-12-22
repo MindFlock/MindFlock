@@ -16,6 +16,7 @@ import { forceActivity } from "../lib/sessionState";
 import { errorPop } from "../lib/errorPop";
 import { isVerifySession } from "../components/dialogs/verifySession";
 import { windowName } from "../lib/windowName";
+import { teardownHead, teardownLeft } from "../components/tidy/tidyModel";
 import { rememberEnvironments, type VerifyEnvsResponse } from "../lib/verifyStop";
 import type { EffortCap } from "../lib/effort";
 import type { MemoryDetail, MemoryHistory } from "../components/usage/memoryModel";
@@ -101,7 +102,9 @@ export function useInstances() {
       // …and a session being closed or deleted stays out of the list: it
       // left at the click, and a poll that started before the server heard
       // of it must not bring it back (`withoutEnding`).
-      const list = withoutEnding(withMoving(fetched, Date.now()), Date.now());
+      // …and a session just paused or resumed keeps the status the click
+      // gave it until the server's rows agree (`withHeldStatus`).
+      const list = withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now());
       // A session being made is listed only once its snapshot catches up: its
       // optimistic row waits in the cache until then (`mergePending`).
       return mergePending(list, queryClient.getQueryData<Instance[]>(["instances"]), Date.now());
@@ -802,6 +805,8 @@ export function onSessionTeardownFailed(env: EventEnvelope, replay = false) {
   const title = String(env?.session || d.title || "");
   const id = String(d.id || "");
   if (!title) return;
+  // The Left over tab lists it too, with the same Try again.
+  void queryClient.invalidateQueries({ queryKey: ["leftovers"] });
   errorPop(
     teardownFailedTitle(windowName(title), d.wipe === true),
     teardownFailedText(String(d.step || ""), String(d.error || ""), String(d.folder || "")),
@@ -821,22 +826,15 @@ export function onSessionTeardownFailed(env: EventEnvelope, replay = false) {
 }
 
 /** The card's title: the session is gone from the list either way; what
- * failed is the cleaning up after it. */
+ * failed is the cleaning up after it. (The words are tidyModel's: the Left
+ * over tab lists the same failures.) */
 export function teardownFailedTitle(name: string, wiped: boolean): string {
-  return wiped ? `“${name}” was deleted, but not everything was removed` : `“${name}” was closed, but not everything was stopped`;
+  return teardownHead({ title: name, wipe: wiped });
 }
 
 /** The card's body: what is left, in plain words, then the reason. */
 export function teardownFailedText(step: string, error: string, folder: string): string {
-  const what =
-    step === "agent" && folder && error.includes(folder)
-      ? "Its folder is still on disk: " + folder + "."
-      : step === "agent"
-        ? "Its agent could not be stopped."
-        : step === "shell"
-          ? "Its terminal could not be stopped."
-          : "Some of its saved state could not be cleared.";
-  return what + (error ? " Reason: " + error : "");
+  return teardownLeft({ step, error, folder });
 }
 
 let instancesTimer: ReturnType<typeof setTimeout> | null = null;
@@ -942,6 +940,56 @@ export function refreshTraffic(days = 90) {
     staleTime: 0,
     retry: false,
   });
+}
+
+/* --------------------------------------------------------------------------
+ * Pause and Resume: the row changes at the click.
+ *
+ * The request takes as long as stopping (or starting) the agent takes. The
+ * row says "paused" (or "loading") from the click; a read that started
+ * before the server had done it would put the old status back, so the
+ * clicked status is held over every read until a row agrees, the action
+ * fails (`releaseStatus`, the row goes back), or the hold lapses.
+ * ------------------------------------------------------------------------ */
+
+/** How long a clicked status is held with no agreeing row. */
+export const STATUS_HOLD_MS = 20_000;
+
+/** title → the status its click gave it, and until when. */
+const heldStatus = new Map<string, { status: string; settle: string[]; until: number }>();
+
+/** `rows` with each held status over its row. A row whose own status is one
+ * the hold was waiting for (`settle`) ends the hold. Nothing held: `rows`,
+ * as is. */
+export function withHeldStatus(rows: Instance[], now: number, held: Map<string, { status: string; settle: string[]; until: number }> = heldStatus): Instance[] {
+  for (const [t, h] of held) if (now > h.until) held.delete(t);
+  if (!held.size) return rows;
+  let changed = false;
+  const out = rows.map((r) => {
+    const h = held.get(r.title);
+    if (!h) return r;
+    if (h.settle.includes(r.status)) {
+      held.delete(r.title);
+      return r;
+    }
+    changed = true;
+    return { ...r, status: h.status };
+  });
+  return changed ? out : rows;
+}
+
+/** The click: `title`'s row shows `status` now and keeps it until a read
+ * reports one of `settle` (default: that same status). */
+export function holdStatus(title: string, status: string, settle: string[] = [status], now = Date.now()) {
+  if (!title) return;
+  heldStatus.set(title, { status, settle, until: now + STATUS_HOLD_MS });
+  patchInstance(title, { status });
+}
+
+/** The action failed or was cancelled: stop holding (the next read shows
+ * what the server has). */
+export function releaseStatus(title: string) {
+  heldStatus.delete(title);
 }
 
 /** Merge new fields into ONE cached session row, with no round trip.

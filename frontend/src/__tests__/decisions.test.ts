@@ -361,7 +361,7 @@ describe("each source becomes a card", () => {
     expect(gone.presence).toBe("gone");
     expect(gone.approve.op).toEqual({ op: "verdict", verdict: "looks_good" });
     expect(gone.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" } });
-    expect(gone.steer).toMatchObject({ label: "Start a new session with this", op: { op: "fresh" } });
+    expect(gone.steer).toMatchObject({ label: "Start a new session with a note", op: { op: "fresh" } });
     // A verdict in: no card.
     expect(decisionCards({ instances: [], reviews: [{ ...card, verdict: { state: "looks_good" } }] })).toEqual([]);
   });

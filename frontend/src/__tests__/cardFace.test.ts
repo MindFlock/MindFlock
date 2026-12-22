@@ -86,7 +86,7 @@ describe("a permission prompt", () => {
   it("every further answer is in the ⋯ menu by its own words: don't ask again, and a No with no note", () => {
     const f = cardFace(permission());
     expect(f.extras.map((b) => b.label)).toEqual(["Yes, and don't ask again for uv add commands", "No, with no note", "Open the diff", "Open the session"]);
-    expect(f.extras[0]).toMatchObject({ effect: "A standing rule: it won't ask for this again", run: { do: "pick", key: "2" } });
+    expect(f.extras[0]).toMatchObject({ effect: "It won't ask for this again", run: { do: "pick", key: "2" } });
     expect(f.extras[1].run).toEqual({ do: "reject" });
     // No digit answers a permission prompt: its keys are Y and N.
     expect(faceKey(f, "2")).toBeNull();
@@ -165,7 +165,7 @@ describe("what ships says so", () => {
     expect(cardFace(ship("push")).yes).toMatchObject({ label: "Push", effect: "Pushes the branch to the remote" });
     expect(cardFace(ship("pr")).yes).toMatchObject({ label: "Open PR", effect: "Opens a pull request with the title shown" });
     expect(cardFace(ship("push")).lookAt).toEqual({ text: "Fix login", code: false });
-    expect(cardFace(ship("push")).no).toMatchObject({ label: "Not yet…", effect: "Holds; the agent gets your why" });
+    expect(cardFace(ship("push")).no).toMatchObject({ label: "Not yet…", effect: "Nothing ships. The agent gets your why" });
   });
 
   it("a merge asks once more before it goes; nothing else does", () => {
@@ -181,7 +181,7 @@ describe("what ships says so", () => {
     const c = decisionCards({ instances: [inst("web", { stage: "pushed" })] }).find((x) => x.kind === "ready_for_pr");
     if (!c) return; // the row rule decides; the wording is what is pinned
     const f = cardFace(c);
-    expect(f.yes).toMatchObject({ label: "Open a PR…", effect: "Opens the pull request form: you pick the base and confirm there" });
+    expect(f.yes).toMatchObject({ label: "Open a PR…", effect: "Opens the form. You pick the base and confirm" });
   });
 });
 
@@ -191,7 +191,7 @@ describe("a route stop", () => {
     expect(f.tone).toBe("failed");
     expect(f.yes).toMatchObject({ label: "Please fix it", key: "Y" });
     expect(f.yes?.run).toMatchObject({ do: "say" });
-    expect(f.no).toMatchObject({ label: "Stop here…", effect: "Ends the route here; the work and the branch stay" });
+    expect(f.no).toMatchObject({ label: "Stop here…", effect: "Ends the route here. The work and the branch stay" });
     expect(f.no?.note?.then).toBe("end_route");
     expect(f.quiet.map((b) => [b.label, b.key])).toEqual([
       ["Run it again", "R"],

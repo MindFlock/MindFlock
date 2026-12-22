@@ -251,7 +251,7 @@ export function pairWords(d: Pick<Dialog, "command">, set: WordSet = cardWordSet
     yes,
     yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
     no,
-    noDoes: "Answers No. Then say why in its box",
+    noDoes: "Answers No. You can then tell it why",
   };
 }
 
@@ -353,7 +353,7 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
                     data-key={o.key}
                     data-kind={o.kind}
                     disabled={busy}
-                    title={o.kind === "always" ? "A standing rule: it won't ask for this again" : o.label}
+                    title={o.kind === "always" ? "It won't ask for this again" : o.label}
                     onClick={() => onPick(o.key)}
                   >
                     {o.label.replace(/\s*\(esc\)\s*$/i, "")}

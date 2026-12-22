@@ -56,6 +56,7 @@ import { engineVersion } from "./sidebar/engineVersion";
 import { FeatureTips } from "./tips/FeatureTips";
 import { TopGauges } from "./usage/TopGauges";
 import { useLeftovers } from "./tidy/useLeftovers";
+import { leftoverCount } from "./tidy/tidyModel";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 import { ROUTER_BLURB, ROUTER_LABEL, toggleRouter, useRouterUi } from "../lib/promptRouter";
 
@@ -266,7 +267,7 @@ export function TopBar() {
   // still open. No button of its own on this crowded bar, and the ⋯ stays
   // only the fold: a row in the ⋯ menu while the ⋯ is there and there is
   // something to tidy (at full width: Decisions → Left over).
-  const leftovers = useLeftovers().data?.count ?? 0;
+  const leftovers = leftoverCount(useLeftovers().data);
   const tidyItem =
     leftovers > 0
       ? {

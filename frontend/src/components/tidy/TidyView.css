@@ -238,3 +238,13 @@
     flex-wrap: wrap;
   }
 }
+
+/* Cleanups that failed (a closed or deleted session, core/session_teardown):
+   above the list, with Try again. A neutral row like the others. */
+.tidy-failed {
+  flex: 0 0 auto;
+}
+
+.tidy-failed-err {
+  color: var(--red);
+}

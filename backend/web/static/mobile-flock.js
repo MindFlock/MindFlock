@@ -525,6 +525,73 @@ var MindFlockFlock = (function () {
     return null;
   }
 
+  // ---- the two buttons of a Needs-you card ----------------------------------
+  // The desktop's one card shape, on the phone (frontend lib/cardFace): No at
+  // the left, an outline; Yes at the right, the only filled one; each says
+  // what it will do. The words come from the same table, in the same three
+  // sets (the browser's `mf-card-words`; Friendly when unset).
+  //   s: what words() takes, plus
+  //      canFix    a halted stop the agent can be handed (this device's)
+  //      restart   the word for bringing a stopped agent back (Restart,
+  //                Start, Wake)
+  //      ship      the next git step's label when work is ready ("Push")
+  //      shipAct   that step ("commit" | "push" | "pr" | "merge")
+  //   → { yes: { label, does, act }, no: { label, does, act } | null } | null
+  // act says what the page does: answer (open the question), done, carry_on,
+  // fix, retry, restart, checks_fix, verify_yes, verify_no, verify_fix,
+  // ship, sheet (open its sheet), say (a note to the agent), leave (take
+  // the buttons off this card, in this browser).
+  var PAIR_WORDS = {
+    paused: { plain: ["Carry on", "Hold it\u2026"], friendly: ["Carry on", "Wait a bit\u2026"], casual: ["Carry on", "Hold up\u2026"] },
+    stop: { plain: ["Done", "Not right\u2026"], friendly: ["All good", "Not quite\u2026"], casual: ["Nice", "Nah, redo it\u2026"] },
+    failed: { plain: ["Let the agent fix it"], friendly: ["Please fix it"], casual: ["Intern, please fix"] },
+    plan: { plain: ["Go", "Change the plan\u2026"], friendly: ["Sounds good", "Let's change it\u2026"], casual: ["Go for it", "Nah, re-plan\u2026"] },
+  };
+  var SHIP_DOES = {
+    commit: "Commits the work", push: "Pushes the branch", pr: "Opens the pull request form", merge: "Opens the merge step",
+  };
+  function pair(s, set) {
+    s = s || {};
+    var w = function (k) { return (PAIR_WORDS[k][set] || PAIR_WORDS[k].friendly); };
+    var b = function (label, does, act) { return { label: label, does: does, act: act }; };
+    var LEAVE = b("Leave it", "Takes the buttons off this card", "leave");
+    if (s.needs === "asking") return { yes: b("Answer\u2026", "Opens its question", "answer"), no: null };
+    if (s.reason === "flight_paused")
+      return { yes: b(w("paused")[0], "The route carries on", "carry_on"),
+               no: b(w("paused")[1], "Stays paused. You tell the agent why", "say") };
+    if (s.needs === "wait_for_me")
+      return s.verifyStop ? { yes: b("Open the checks", "Shows the steps to try", "open"), no: null }
+                          : { yes: b(w("stop")[0], "Marks this stop done. The route goes on", "done"),
+                              no: b(w("stop")[1], "You tell the agent what to fix", "say") };
+    if (s.needs === "halted")
+      return { yes: s.canFix ? b(w("failed")[0], "The agent fixes it, then the stop runs again", "fix")
+                             : b("Run it again", "Runs the stop again as it is", "retry"),
+               no: b("More answers\u2026", "Run it again, skip it, or open it", "sheet") };
+    if (s.reason === "verify_confirm")
+      return { yes: b("Verified", "You tried the steps and they worked", "verify_yes"),
+               no: b("Not verified\u2026", "The agent gets what you saw", "verify_no") };
+    if (s.reason === "verify_failed" || s.reason === "verify_blocked")
+      return { yes: b("Please fix it", "Its agent gets what failed and fixes it", "verify_fix"), no: LEAVE };
+    if (s.reason === "checks_failing" || s.reason === "precommit_failed")
+      return { yes: b("Please fix it", "Tells the agent to find out why and fix it", "checks_fix"), no: LEAVE };
+    if (s.needs === "plan")
+      return { yes: b(w("plan")[0] + "\u2026", "Opens the plan. You press Go there", "sheet"),
+               no: b(w("plan")[1], "It re-plans with your note", "say") };
+    if (s.needs === "approval")
+      return { yes: b("Approve\u2026", "Opens what it wants to ship", "sheet"),
+               no: b("Not yet\u2026", "Nothing ships. You tell the agent why", "say") };
+    if (s.needs === "ready" && s.ship)
+      return { yes: b(s.ship, SHIP_DOES[s.shipAct] || "Takes the next step", "ship"),
+               no: b("Not yet\u2026", "Nothing ships. You tell the agent why", "say") };
+    if (s.needs) return { yes: b(s.needs === "behaviors" ? "Open the checks" : "Fix\u2026", s.needs === "behaviors" ? "Shows what Verify found" : "Opens what is wrong", "sheet"), no: null };
+    if (s.offline) {
+      var word = s.restart || "Restart";
+      return { yes: b(word === "Restart" || word === "Start" || word === "Wake" ? word + " it" : word, "Starts the agent again, with its conversation", "restart"),
+               no: b("Leave it", "The agent stays stopped", "leave") };
+    }
+    return null;
+  }
+
   // ---- what a row says under its name -------------------------------------
   // The shared rule (.100x common.md): the purpose is the subtitle wherever a
   // session is listed, and the chip carries the state. A row with a button (it
@@ -592,7 +659,7 @@ var MindFlockFlock = (function () {
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
     fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,
-    words: words, lines: lines, layout: layout, columns: columns, colWeight: colWeight,
+    words: words, pair: pair, lines: lines, layout: layout, columns: columns, colWeight: colWeight,
   };
 })();
 

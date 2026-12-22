@@ -15,7 +15,7 @@
  * is lib/decisions' table; lib/decisionsRun carries it out through the
  * existing helpers. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog, Instance } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -38,6 +38,10 @@ import {
   KIND_WORDS,
   stackTally,
   tallyWords,
+  bandOf,
+  BAND_WORDS,
+  cardName,
+  namesLine,
   shellTokens,
   type ClosedLite,
   type DecisionFamily,
@@ -57,7 +61,7 @@ import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
-import { agoWords, cardFace, cardWordSet, keyHints, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { agoWords, cardFace, DECK_KEYS_HELP, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
 import { openAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
@@ -82,6 +86,7 @@ import { viewPopoutSupported } from "../../lib/popout";
 import { popOutView } from "../../lib/sessionActions";
 import { viewTearProps } from "../grid/viewTear";
 import type { ReactNode } from "react";
+import { useCardWordSet } from "../../lib/cardWords";
 import { btnClass } from "../ui/Button";
 import { StateChip } from "../ui/StateChip";
 import { deriveSessionState } from "../../lib/sessionState";
@@ -355,7 +360,8 @@ function Deck({
     setDetails(false);
   }, [topKey]);
   // What the top card says (lib/cardFace): its two buttons or its rows.
-  const face = useMemo(() => (top ? cardFace(top, cardWordSet()) : null), [top]);
+  const wordSet = useCardWordSet();
+  const face = useMemo(() => (top ? cardFace(top, wordSet) : null), [top, wordSet]);
 
   // "waiting 12 min" moves on; a session that came back drops off the
   // reviving line once it picked the words up (working) or after a while.
@@ -709,20 +715,14 @@ function Deck({
     ],
     [decided, deck]
   );
+  // A calm head: the title and its help. The numbers head the queue's own
+  // groups (a narrow window has no queue, so it keeps them as one line),
+  // and the keys are on the buttons and in the ? help.
   return frame(
-    <span className="dc-count" aria-live="polite">
+    <span className={"dc-count" + (narrow || !left ? "" : " sr-only")} aria-live="polite">
       {left ? tallyWords(tally) : leftWords(0)}
     </span>,
-    top && face && !narrow && (
-      <span className="dc-keys" id="dc-keys">
-        {keyHints(face).map((h, i) => (
-          <span key={h.key} className="dc-key-hint">
-            {i > 0 && <span aria-hidden="true"> · </span>}
-            <kbd>{h.key}</kbd> {h.word}
-          </span>
-        ))}
-      </span>
-    ),
+    null,
     <>
       {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
       {top ? (
@@ -742,23 +742,31 @@ function Deck({
                   <span className="dc-q-words">{x.words || ""}</span>
                 </li>
               ))}
-            {natural.map((c) => (
-              <li key={c.key} className={"dc-q" + (c.key === top.key ? " dc-q-now" : "")} data-tone={cardFace(c).tone}>
+            {natural.map((c, i) => (
+              <Fragment key={c.key}>
+              {(i === 0 || bandOf(natural[i - 1]) !== bandOf(c)) && (
+                <li className="dc-q-band" data-band={bandOf(c)}>
+                  {BAND_WORDS[bandOf(c)]}
+                  <span className="dc-q-band-n"> · {natural.filter((x) => bandOf(x) === bandOf(c)).length}</span>
+                </li>
+              )}
+              <li className={"dc-q" + (c.key === top.key ? " dc-q-now" : "")} data-tone={cardFace(c).tone}>
                 <button
                   type="button"
                   className="dc-q-btn"
                   aria-current={c.key === top.key ? "true" : undefined}
-                  title={(c.title ? windowName(c.title) + ": " : "") + c.want}
+                  title={cardName(c, windowName) + ": " + c.want}
                   onClick={() => hold(c)}
                 >
                   <span className="dc-q-mark" aria-hidden="true">
                     <DecisionIcon family={FAMILY_OF[c.kind]} size={14} />
                   </span>
-                  <span className="dc-q-name">{c.title ? windowName(c.title) : c.kind === "unattended" ? "Automatic run" : "Team run"}</span>
+                  <span className="dc-q-name">{cardName(c, windowName)}</span>
                   <span className="dc-q-words">{c.want}</span>
                   <span className="dc-q-age">{queueAge(c.since, now)}</span>
                 </button>
               </li>
+              </Fragment>
             ))}
           </ol>
         )}
@@ -1108,7 +1116,9 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         help={
           <HelpTip id="dc-help">
             {"Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. " +
-              "One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. " +
+              "One at a time shows a card with two answers and what each will do; List shows them all, most urgent first. " +
+              DECK_KEYS_HELP +
+              " " +
               "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " +
               DECISIONS_PICK_HELP}
           </HelpTip>
@@ -1370,7 +1380,7 @@ function DecisionCardView(p: CardProps) {
     >
       <header className="dc-head-row">
         <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) + " (O)" : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
-          {card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"}
+          {card.title ? windowName(card.title) : card.group ? card.group.titles.length + " agents" : card.kind === "unattended" ? "No session" : "Team run"}
         </button>
         {ago && (
           <span className="dc-ago" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>
@@ -1424,7 +1434,9 @@ function DecisionCardView(p: CardProps) {
         // why, the stop, when, the fix and what trying again does.
         <FailureFacts failure={card.failure} />
       ) : (
-        card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && <p className="dc-reason">{card.reason}</p>
+        card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && (
+          <p className="dc-reason">{card.group ? namesLine(card.group.titles.map((t) => windowName(t))) : card.reason}</p>
+        )
       )}
 
       {face.lookAt && (
@@ -1603,8 +1615,7 @@ function PresenceBanner({ card }: { card: DecisionCard }) {
     <p className="dc-banner" data-presence="gone">
       <b>
         {name} is gone{card.where?.state === "deleted" ? " — it was deleted" : card.where?.state === "its folder is gone" ? " — its folder was deleted" : ""}.
-      </b>{" "}
-      Start a new session {card.where?.repo ? "in " + card.where.repo : "as a General session"} with what it was doing, or dismiss this card.
+      </b>
     </p>
   );
 }

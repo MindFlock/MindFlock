@@ -37,10 +37,51 @@ export interface Leftover {
   jobs: LeftoverJob[];
 }
 
+/** A closed or deleted session whose cleaning up failed after its retries
+ * (backend core/session_teardown.py): the session is off the list, and
+ * something of it is still there. */
+export interface FailedTeardown {
+  id: string;
+  title: string;
+  folder: string;
+  wipe: boolean;
+  /** The step that failed: "agent", "shell", "window" or "state". */
+  step: string;
+  error: string;
+  at: number;
+}
+
 export interface LeftoverList {
   items: Leftover[];
   count: number;
   safe: number;
+  /** Absent from a server that predates it. */
+  teardowns?: FailedTeardown[];
+}
+
+/** What the Left over tab counts: the finished sessions and the cleanups
+ * that failed. One number for the tab, the top bar and the To-do window. */
+export function leftoverCount(list: Pick<LeftoverList, "count" | "teardowns"> | null | undefined): number {
+  return (list?.count ?? 0) + (list?.teardowns?.length ?? 0);
+}
+
+/** "“name” was deleted" / "was closed": what the person did. */
+export function teardownHead(t: Pick<FailedTeardown, "title" | "wipe">, name: string = t.title): string {
+  return t.wipe ? `“${name}” was deleted, but not everything was removed` : `“${name}” was closed, but not everything was stopped`;
+}
+
+/** What is still there, in plain words, then the reason. */
+export function teardownLeft(t: Pick<FailedTeardown, "step" | "error" | "folder">): string {
+  const error = String(t.error || "");
+  const what =
+    t.step === "agent" && t.folder && error.includes(t.folder)
+      ? "Its folder is still on disk: " + t.folder + "."
+      : t.step === "agent"
+        ? "Its agent could not be stopped."
+        : t.step === "shell"
+          ? "Its terminal could not be stopped."
+          : "Some of its saved state could not be cleared.";
+  return what + (error ? " Reason: " + error : "");
 }
 
 export interface CloseResult {

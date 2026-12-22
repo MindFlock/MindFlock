@@ -305,10 +305,14 @@ describe("the head: one aligned row that never clips", () => {
     expect(sheet).toMatch(/@container decisions \(max-width: 800px\) \{\s*\.dc-keys \{\s*display: none;/);
   });
 
-  it("the toggle shows on Needs you only, in both modes; the deck's keys sit left with its count", () => {
+  it("the toggle shows on Needs you only, in both modes; the deck's head is calm: its count is read out, its keys are in the help", () => {
     const html = render(undefined, true);
     expect(html).toMatch(/id="dc-head-acts"><span class="dc-mode-wrap"><span class="dc-mode"[^>]*id="dc-mode"/);
-    expect(html).toMatch(/<span class="dc-count"[^>]*>[^<]*<\/span><span class="dc-keys"[\s\S]*?<span class="dlg-head-sp"/);
+    // No key legend in the head, and the count only read out on the wide
+    // view (the queue's group headings show the numbers).
+    expect(html).not.toContain('class="dc-keys"');
+    expect(html).toMatch(/<span class="dc-count sr-only"[^>]*>[^<]*<\/span><span class="dlg-head-sp"/);
+    expect(html).toContain("Keys: Y yes · N no, with your why");
     storage.set("mf_decisions_mode_pick", "list");
     expect(render(undefined, true)).toContain('id="dc-mode"');
   });

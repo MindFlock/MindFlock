@@ -37,6 +37,7 @@ import { COULDNT_DO_TODO_TARGET as COULDNT_DO_VIEW, useCouldntDo } from "../../l
 import { TidyView, TIDY_INTRO } from "../tidy/TidyView";
 import { TIDY_TODO_TARGET as TIDY_VIEW } from "../tidy/tidyModel";
 import { useLeftovers } from "../tidy/useLeftovers";
+import { leftoverCount as countLeftovers } from "../tidy/tidyModel";
 import { focusLead, startIndex, useWaiting, checkKey, type WaitingList } from "../../lib/waiting";
 import { btnClass } from "../ui/Button";
 
@@ -279,7 +280,7 @@ export function useListTabs(): DialogTab[] {
   const extOn = extensionEnabled(TODO_EXT_ID);
   const open = todoTally(0, useTodoBadge()).open;
   const couldntCount = useCouldntDo().data?.open ?? 0;
-  const leftoverCount = useLeftovers().data?.count ?? 0;
+  const leftoverCount = countLeftovers(useLeftovers().data);
   return [
     {
       key: "todo",

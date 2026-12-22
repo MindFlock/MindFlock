@@ -54,7 +54,11 @@ import { useOutbox } from "../../state/runs";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { MicGlyph, talkHotkey } from "../TopBarMic";
-import { optionLabel, primaryIndex, questionText, useAnswerStrip } from "../AnswerStrip";
+import { optionLabel, pairWords, primaryIndex, questionText, useAnswerStrip, yesNoPair } from "../AnswerStrip";
+import { btnClass } from "../ui/Button";
+import { useCardWordSet } from "../../lib/cardWords";
+
+const cleanLabel = (label: string) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
 import {
   askKindLabel,
   askMemory,
@@ -684,6 +688,9 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
     : item.text || "It asked you a question in its reply";
   const busy = strip.state.phase === "sending" || strip.state.phase === "answered";
   const prim = d ? primaryIndex(d.options) : -1;
+  const wordSet = useCardWordSet();
+  const pair = d && !isSelect(d) ? yesNoPair(d) : null;
+  const words = pair && d ? pairWords(d, wordSet) : null;
 
   return (
     <div
@@ -746,7 +753,63 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
           onSendField={() => void sendField()}
         />
       )}
-      {d?.parsed && !isSelect(d) && (
+      {d?.parsed && !isSelect(d) && pair && words && strip.state.phase !== "answered" && (
+        // A prompt with a plain Yes and a plain No: the card's two buttons,
+        // No at the left, Yes at the right and the only filled one, each
+        // with what it will do; its other answers as quiet rows under them.
+        <div className="ask-pair-wrap" role="group" aria-label="Answers">
+          <div className="ask-pair">
+            <button
+              type="button"
+              className={btnClass("secondary") + " ask-pair-btn ask-pair-no" + (strip.state.picked === pair.no.key ? " picked" : "")}
+              data-key={pair.no.key}
+              data-kind="no"
+              disabled={busy}
+              title={"The prompt's “" + cleanLabel(pair.no.label) + "”"}
+              onClick={() => strip.pick(pair.no.key)}
+            >
+              <span className="ask-pair-top">
+                <span className="ask-pair-label">{words.no}</span>
+                <kbd>N</kbd>
+              </span>
+              <span className="ask-pair-effect">{words.noDoes}</span>
+            </button>
+            <button
+              ref={primaryBtn}
+              type="button"
+              className={btnClass("primary") + " ask-pair-btn ask-pair-yes" + (strip.state.picked === pair.yes.key ? " picked" : "")}
+              data-key={pair.yes.key}
+              data-kind="yes"
+              disabled={busy}
+              title={"The prompt's “" + cleanLabel(pair.yes.label) + "”"}
+              onClick={() => strip.pick(pair.yes.key)}
+            >
+              <span className="ask-pair-top">
+                <span className="ask-pair-label">{words.yes}</span>
+                <kbd>Y</kbd>
+              </span>
+              <span className="ask-pair-effect">{words.yesDoes}</span>
+            </button>
+          </div>
+          {pair.rest.map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              className={"ask-opt ask-pair-rest" + (strip.state.picked === o.key ? " picked" : "")}
+              data-key={o.key}
+              data-kind={o.kind}
+              disabled={busy}
+              title={o.kind === "always" ? "It won't ask for this again" : "Press " + o.key + ": " + o.label}
+              onClick={() => strip.pick(o.key)}
+            >
+              <span className="k">{o.kind === "always" ? "A" : o.key}</span>
+              <span className="ask-opt-label">{cleanLabel(o.label)}</span>
+            </button>
+          ))}
+          {strip.state.phase === "sending" && <span className="ask-state">sending…</span>}
+        </div>
+      )}
+      {d?.parsed && !isSelect(d) && !(pair && words && strip.state.phase !== "answered") && (
         <div className="ask-opts" role="group" aria-label="Answers">
           {(strip.state.phase === "answered" ? d.options.filter((o) => o.key === strip.state.picked) : d.options).map((o, i) => (
             <button
