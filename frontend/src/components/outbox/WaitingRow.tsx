@@ -43,7 +43,7 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flightAction, flightPath, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFixStep, haltedRemedies, perchedOnYou, retryWorksGone, sessionGone, skipCarriesOn, type Flight } from "../../lib/flights";
 import { flyAgainTitle } from "../../lib/routeStart";
-import { askOffers, findingsOf, flightAsk, owedGroups } from "../../lib/stopAsks";
+import { UNREAD_SAID, askOffers, askTextOf, flightAsk, owedGroups } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
 import type { RunInfo } from "../../lib/runs";
 import { FLIGHT_PAUSED, pausedAtLine, type FlightWaiting } from "../../lib/needsYou";
@@ -633,7 +633,7 @@ export async function skipPausedStop(fl: { id: string; step: { id: string } }, f
 /** Its session is closed: Stop the route ends it (the Sky's words,
  * FlightStrip `YouStepActions gone`), after the same "Stop this route?"
  * question every other Stop the route asks (FlightStrip `useCancelAsk`). */
-function StopRouteButton({ id, busy, run }: { id: string; busy: boolean; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+function StopRouteButton({ id, busy, run, title = "Its session is closed — end this route" }: { id: string; busy: boolean; run: (fn: () => Promise<unknown>) => Promise<void>; title?: string }) {
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -641,7 +641,7 @@ function StopRouteButton({ id, busy, run }: { id: string; busy: boolean; run: (f
         type="button"
         className="test-btn"
         disabled={busy}
-        title="Its session is closed — end this route"
+        title={title}
         onClick={() => setAsking(true)}
       >
         Stop the route
@@ -679,7 +679,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
   const offers = askOffers(ask);
   const rec = full && fl ? full.step_states?.[fl.step.id] : undefined;
   const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
-  const findings = ask === "unresolved" ? findingsOf(rec?.detail) : "";
+  const findings = askTextOf(ask, rec?.detail);
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -760,6 +760,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
             </>
           )}
           {fl && gone && <StopRouteButton id={fl.id} busy={busy} run={run} />}
+          {fl && !gone && ask === "unread" && <StopRouteButton id={fl.id} busy={busy} run={run} title="End this route here — its session stays" />}
           {row && (
             <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
               Open ↗
@@ -769,7 +770,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
       </div>
       {(findings || owed.length > 0) && (
         <div className="ik-item-drawer">
-          <ReviewFindings findings={findings} />
+          <ReviewFindings findings={findings} label={ask === "unread" ? UNREAD_SAID : undefined} />
           <OwedChecks groups={owed} session={w.title || full?.session} />
         </div>
       )}

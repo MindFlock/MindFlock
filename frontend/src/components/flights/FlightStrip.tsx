@@ -44,7 +44,7 @@ import { reviveSession, startSession } from "../../lib/revive";
 import { controlFlight, flyAgain, jumpFlight, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFlyAgain, flyAgainLabel, flyAgainPrimary, flyAgainTitle, pickAgainStop } from "../../lib/routeStart";
 import "./RouteStartMenu.css";
-import { ASK_TILE_W, OWED_OPEN, OWED_OPEN_TITLE, askOffers, askRoom, askSentence, findingsOf, flightAsk, owedGroups, owedItemsText, owedNoteOf } from "../../lib/stopAsks";
+import { ASK_TILE_W, OWED_OPEN, OWED_OPEN_TITLE, UNREAD_SAID, askOffers, askRetries, askRoom, askSentence, askTextOf, flightAsk, owedGroups, owedItemsText, owedNoteOf } from "../../lib/stopAsks";
 import { OwedChecks, OwedNote, ReviewFindings } from "./PerchAsks";
 import { FlywayCanvas } from "./FlywayCanvas";
 import { Bird } from "./Bird";
@@ -299,12 +299,16 @@ export function YouStepActions({
   const rec = flight.step_states?.[step.id];
   const offers = askOffers(ask) || [];
   const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
-  if (ask === "unresolved") {
-    const findings = findingsOf(rec?.detail);
+  if (askRetries(ask)) {
+    // Findings still open, or a stop that finished and could not be read
+    // (what it said, and three answers: run it again, count it as passed,
+    // stop the route).
+    const unread = ask === "unread";
+    const findings = askTextOf(ask, rec?.detail);
     return (
       <div className={"fl-you fl-you-unresolved" + (compact ? " fl-you-compact" : "") + (inTile ? " fl-you-tile" : "")} onClick={stop} data-no-drag>
-        {!compact && !inTile && <p className="fl-you-text">{askSentence(rec, "Findings are still open after the last round")}</p>}
-        {!compact && <ReviewFindings findings={findings} />}
+        {!compact && !inTile && <p className="fl-you-text">{askSentence(rec, unread ? step.title + " finished but its result could not be read" : "Findings are still open after the last round")}</p>}
+        {!compact && <ReviewFindings findings={findings} label={unread ? UNREAD_SAID : undefined} />}
         <div className="fl-you-acts">
           {offers.map((o) => (
             <button
@@ -318,7 +322,13 @@ export function YouStepActions({
               {o.label}
             </button>
           ))}
+          {unread && (
+            <button type="button" className="btn btn-secondary btn-sm fl-btn" disabled={busy} title="End this route here — its session stays" onClick={cancel.ask}>
+              Stop the route
+            </button>
+          )}
         </div>
+        {cancel.node}
       </div>
     );
   }

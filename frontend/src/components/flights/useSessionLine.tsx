@@ -46,7 +46,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Instance } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { optimistic, optimisticDelete, stopToOpen, withSteps, withoutSteps } from "../../lib/flightOptimism";
-import { FIX_LEADS, isShown, newStep, planFromSteps, type Flight, type IntakeDefault, type IntakeSourceRef, type SubjectKind, type FlightPlan, type FlightStartOn, type FlightRow, type FlightStep, type StepKindDef, type StepRunState } from "../../lib/flights";
+import { FIX_LEADS, isShown, newStep, planFromSteps, repeatLines, type Flight, type IntakeDefault, type IntakeSourceRef, type SubjectKind, type FlightPlan, type FlightStartOn, type FlightRow, type FlightStep, type StepKindDef, type StepRunState } from "../../lib/flights";
 import { LOOP_AGENT, atHaltPoint, drawnCanvas, findNode, firstStepOf, loopBackTo, loopChoices, loopSlotAfter, loopStepTo, reasonAfterTitle, receiptOf, sessionDiagram, type DiagramNode, type LoopChoice } from "../../lib/flightDiagram";
 import {
   dropGroup,
@@ -87,7 +87,7 @@ import { StopDialog } from "./StopDialog";
 import { stopVerifyOf } from "./VerifyStopFields";
 import { verifyOf } from "../../lib/sessionState";
 import { useBehaviorsTile } from "./SkyChain";
-import { askOffers, findingsOf, owedGroups, stopAskOf, type OwedGroup, type StopAsk } from "../../lib/stopAsks";
+import { askOffers, askRetries, askTextOf, owedGroups, stopAskOf, type OwedGroup, type StopAsk } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "./PerchAsks";
 
 export interface LineSource {
@@ -293,8 +293,10 @@ export function hereStop(flight: Flight | null | undefined, n: DiagramNode): Her
   const ask = n.state === "perched" && n.step.kind === "verify" ? String(d.ask || "") : "";
   const stuck = ask === "blocked" || ask === "memory";
   out.ask = n.state === "perched" ? stopAskOf(n.step, rec) : "";
-  out.retry = failed || stuck || out.ask === "unresolved";
-  if (out.ask === "unresolved") out.findings = findingsOf(d);
+  out.retry = failed || stuck || askRetries(out.ask);
+  // A Review's open findings, or what a stop whose result could not be
+  // read said: the same box under the sentence.
+  out.findings = askTextOf(out.ask, d);
   if (out.ask === "owed") out.owed = owedGroups(d.owed);
   for (const o of askOffers(out.ask) || []) out.words[o.key] = [o.label, o.title];
   if (n.state === "perched" && !stuck) out.done = n.step.kind === "verify" ? (failedReason ? "" : "confirm") : "done";
@@ -937,6 +939,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
         busy={busy}
         note={[why, clears, here ? "" : open.reason || rec?.note || ""].filter(Boolean).join(" ")}
         asks={h.asks}
+        repeats={repeatLines(rec)}
         askBody={
           h.findings || h.owed.length ? (
             <>
