@@ -436,50 +436,68 @@ describe("the view", () => {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
   }
 
-  it("a rich card: type and icon, the session's colour dot, repo · branch, waiting time, the agent's quote, the diff bar, the progress strip", () => {
+  it("the one card shape: the session and when, the headline once, the folds closed, two buttons that say what they do", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], [halted("api"), halted("web")]);
     });
-    expect(html).toMatch(/data-family="halted"/);
-    expect(html).toMatch(/class="dc-type-badge"><svg class="dc-icon" data-family="halted"/);
-    expect(html).toContain("Route stopped");
-    expect(html).toMatch(/class="dc-dot" style="background:hsl\(\d+ 70% 60%\)"/);
-    expect(html).toContain('<span class="dc-repo">acme-api</span>');
-    expect(html).toContain('<code class="dc-branch">feature/api</code>');
-    expect(html).toMatch(/class="dc-wait" title="[^"]*">waiting (just now|\d+ min|\d+ h|\d+ days)</);
-    expect(html).toMatch(/<blockquote class="dc-quote" title="The agent&#x27;s own words"><p>[^<]+<\/p><cite>— Claude Code<\/cite><\/blockquote>/);
-    expect(html).toContain('class="dc-diffbar"');
-    expect(html).toMatch(/class="dc-diffbar-add" style="width:80%"/);
-    expect(html).toContain("1 of 2");
-    expect(html.match(/class="dc-seg[ "]/g)).toHaveLength(2);
-    expect(html).toMatch(/class="dc-seg dc-seg-now" data-family="halted"/);
+    expect(html).toMatch(/<article class="dc-card" data-kind="halted" data-tone="failed"/);
+    // The head: the session and when it asked. No type badge, state chip,
+    // colour dot, repo or branch (those are in the Details fold).
+    expect(html).toMatch(/<header class="dc-head-row"><button type="button" class="dc-session"[^>]*>api<\/button><span class="dc-ago"[^>]*>· (just now|\d+ min ago|\d+ h ago|\d+ days ago)<\/span>/);
+    for (const gone of ["dc-type-badge", "dc-dot", "dc-repo", "dc-branch", "dc-quote", "mf-chip", "dc-stamp"]) expect(html).not.toContain(gone);
+    // The headline appears once.
+    expect(html.match(/<h2 class="dc-want">/g)).toHaveLength(1);
+    // The folds are closed: titles with their counts, no body.
+    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark" aria-hidden="true">›<\/span>Files<span class="dc-fold-counts">3 · <span class="dc-add">\+40<\/span> <span class="dc-del">−10<\/span>/);
+    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark" aria-hidden="true">›<\/span>Details/);
+    expect(html).not.toContain("dc-fold-body");
+    // A failed stop: Please fix it (the only filled button) at the right,
+    // Stop here… at its left with the pencil, each with its effect line;
+    // Run it again (R) and Skip this stop as quiet buttons.
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Tells the agent to fix what failed\. Run the stop again when it has<\/span>/);
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg class="dc-pencil"[\s\S]*?<span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here; the work and the branch stay<\/span>/);
+    expect(html.match(/btn-primary dc-btn/g)).toHaveLength(1);
+    expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
+    expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);
+    expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*>Skip this stop</);
+    // The count, the keys this card answers to, and the queue.
+    expect(html).toContain("2 need you");
+    expect(html).toMatch(/id="dc-keys">[\s\S]*<kbd>Y<\/kbd> yes[\s\S]*<kbd>N<\/kbd> no, say why[\s\S]*<kbd>R<\/kbd> run it again[\s\S]*<kbd>J<\/kbd> not now[\s\S]*<kbd>K<\/kbd> back[\s\S]*<kbd>E<\/kbd> details[\s\S]*<kbd>O<\/kbd> open[\s\S]*<kbd>Z<\/kbd> undo/);
+    expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);
+    expect(html.match(/<li class="dc-q[ "]/g)).toHaveLength(2);
+    expect(html).toMatch(/<li class="dc-q dc-q-now" data-tone="failed">/);
+    expect(html).toMatch(/id="dc-later"[^>]*>[\s\S]*?Not now <kbd>J<\/kbd>/);
   });
 
-  it("a check card's claims as a checklist; a question's answers as chips", () => {
+  it("a check card: its claims in a closed fold with their counts; a yes/no question: Yes and No…", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], [inst("web")]);
       c.setQueryData(["todo-review"], [review("web")]);
     });
-    expect(html).toContain("Ready to check");
-    expect(html).toMatch(/<li data-result="pass"><svg class="dc-checkmark" data-result="pass"/);
-    expect(html).toMatch(/<li data-result="none"><svg class="dc-checkmark" data-result="none"/);
-    expect(html).toContain("Login works with SSO");
+    expect(html).toMatch(/data-kind="ready_to_check" data-tone="done"/);
+    expect(html).toMatch(/What it did<span class="dc-fold-counts">/);
+    // Closed: the claims are behind the fold, not on the card.
+    expect(html).not.toContain("dc-checkmark");
+    expect(html).toMatch(/<span class="dc-btn-label">Looks great<\/span><kbd>Y<\/kbd>/);
+    expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it</);
     const q = inst("docs", { asking: { kind: "question", text: "Should I update the README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
     const qh = render((c) => c.setQueryData(["instances"], [q]));
-    expect(qh).toMatch(/class="dc-chip"[^>]*>Yes</);
-    expect(qh).toMatch(/class="dc-chip"[^>]*>No</);
-    expect(qh).toContain('data-family="question"');
+    // The agent's question is the headline, in its own words.
+    expect(qh).toContain('<h2 class="dc-want">Should I update the README too?</h2>');
+    expect(qh).toMatch(/<span class="dc-btn-label">Yes<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Sends “Yes”</);
+    expect(qh).toMatch(/<span class="dc-btn-label">No…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Sends No and your why</);
+    expect(qh).toContain('data-tone="attention"');
   });
 
-  it("an offline session's card says Steer brings it back", () => {
+  it("an offline session's card says a note brings it back", () => {
     const html = render((c) => c.setQueryData(["instances"], [halted("api", { activity: "offline" })]));
     expect(html).toContain('data-presence="down"');
-    expect(html).toContain("<b>api is offline.</b> Steer restarts it — your note goes in when it&#x27;s ready.");
-    expect(html).toMatch(/class="btn btn-secondary dc-steer-btn"[^>]*>↑ Ask agent to fix/);
-    expect(html).not.toMatch(/dc-steer-btn" disabled/);
+    expect(html).toContain("<b>api is offline.</b> A note restarts it and goes in when it&#x27;s ready.");
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*>[\s\S]*?<span class="dc-btn-label">Ask agent to fix…<\/span>/);
+    expect(html).not.toMatch(/dc-no" disabled/);
   });
 
-  it("a gone session's card offers a new session with it, and Dismiss", () => {
+  it("a gone session's card offers a new session with it", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], []);
       c.setQueryData(["recently-closed"], [{ id: "x", title: "web", folder: "/w/web", exists: false, repo: "/src/acme-web", branch: "feature/web" }]);
@@ -487,8 +505,8 @@ describe("the view", () => {
     });
     expect(html).toContain('data-presence="gone"');
     expect(html).toContain("<b>web is gone — it was deleted.</b> Start a new session in acme-web with what it was doing, or dismiss this card.");
-    expect(html).toContain("↑ Start a new session with this");
-    expect(html).toContain("Start fresh →");
+    expect(html).toContain('<span class="dc-btn-label">Start a new session with this…</span>');
+    expect(html).toContain('<span class="dc-btn-label">Start fresh</span>');
   });
 
   it("nothing waiting: the app's own flock, not a plain sentence", () => {

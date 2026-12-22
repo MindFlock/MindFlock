@@ -69,6 +69,7 @@ export function normDialog(v: unknown): Dialog {
   const command = o.command == null ? null : str(o.command).trim() || null;
   const options = parsed && Array.isArray(o.options) ? o.options.map(normOption).filter((x): x is DialogOption => !!x) : [];
   const d: Dialog = { id: str(o.id), parsed: parsed && options.length > 0, question: str(o.question).trim(), command, options };
+  if (typeof o.seq === "number" && Number.isFinite(o.seq)) d.seq = o.seq;
   // A prose question (lib/ask.ts) rides the same route: no options, ever.
   if (o.kind === "question" || o.kind === "dialog" || o.kind === "select") d.kind = o.kind;
   if (d.kind === "question") {
@@ -98,9 +99,10 @@ export async function fetchDialog(title: string, signal?: AbortSignal): Promise<
   }
 }
 
-/** How long a fetched dialog is trusted for a click as it is. Older, the
- * strip reads the dialog again right before it answers: a resize or a
- * redraw since may have given the very same prompt another id. */
+/** How long an UNPINNED read (a dialog body with no id, from an older
+ * server) is trusted for a click as it is. A read that carries an id is
+ * never read again before the click: the id is the pin, and the server
+ * refuses the keys when another prompt is up. */
 export const DIALOG_FRESH_MS = 3000;
 /** How much of an option label two reads of one dialog must share — the
  * server's dialog id keeps the same prefix (dialogs.ID_PREFIX_CHARS), since
@@ -118,6 +120,9 @@ const labelKey = (label: string) => squash(label.split("…")[0]).slice(0, LABEL
  * buttons is a different prompt. */
 export function sameDialogShape(a: Dialog, b: Dialog): boolean {
   if (!a.parsed || !b.parsed || a.options.length !== b.options.length) return false;
+  // Two asks in a row can look the same (the same command again): the
+  // server's count of them tells the one the person read from the next.
+  if (a.seq !== undefined && b.seq !== undefined && a.seq !== b.seq) return false;
   if (squash(a.command) !== squash(b.command)) return false;
   return a.options.every((o, i) => {
     const p = b.options[i];
@@ -141,12 +146,14 @@ export type AnswerOutcome =
 /** Press `key` in `shown` — the dialog the user clicked on, fetched at
  * `fetchedAt` (ms) — as the user, without ever typing into a prompt nobody
  * has seen:
- *  - a read older than DIALOG_FRESH_MS is refreshed first; a fresh read of
- *    the same prompt under another id (`sameDialogShape`) is answered under
- *    that id, a different prompt is handed back unanswered;
+ *  - a read that carries its id goes out at once, pinned to that id: no
+ *    GET /dialog first (it cost a probe and a capture per click). The
+ *    server compares the id under its lock and types nothing on a mismatch;
  *  - a 409 dialog_changed whose fresh read is the same prompt is retried
  *    ONCE with the fresh id (the pane was resized or redrawn between the
- *    read and the click) instead of showing "the prompt changed". */
+ *    read and the click) instead of showing "the prompt changed";
+ *  - only a read with NO id (an older server's) that is older than
+ *    DIALOG_FRESH_MS is refreshed first, to get a pin. */
 export async function answerFresh(
   title: string,
   key: string,
@@ -155,22 +162,22 @@ export async function answerFresh(
   now: number = Date.now()
 ): Promise<AnswerOutcome> {
   let target = shown;
-  if (now - fetchedAt > DIALOG_FRESH_MS) {
+  if (!shown.id && now - fetchedAt > DIALOG_FRESH_MS) {
     let fresh: Dialog | null | undefined;
     try {
       fresh = await fetchDialog(title);
     } catch {
-      fresh = undefined; // unreadable: the server's own id check still guards
+      fresh = undefined; // unreadable: the server's own check still guards
     }
     if (fresh === null) return { kind: "changed", dialog: null };
-    if (fresh && fresh.id !== shown.id) {
+    if (fresh) {
       if (!sameDialogShape(shown, fresh)) return { kind: "changed", dialog: fresh };
       target = fresh;
     }
   }
   for (let attempt = 0; ; attempt++) {
     try {
-      await answerDialog(title, key, target.id, target.options.find((o) => o.key === key)?.keys);
+      await answerDialog(title, key, target.id, target.options.find((o) => o.key === key)?.keys, target.seq);
       return { kind: "answered", dialog: target };
     } catch (err) {
       if (isDialogAnswered(err)) return { kind: "already" };
@@ -186,8 +193,13 @@ export async function answerFresh(
  * option's own `keys` when it carries them (an arrow-key picker). The server
  * answers 409 `{dialog_changed: true}` when the prompt on screen is no longer
  * that one — the caller refetches instead of answering a question nobody saw. */
-export function answerDialog(title: string, key: string, dialogId: string, keys?: string[]) {
-  return instApi(title, "/answer", { json: { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" } });
+export function answerDialog(title: string, key: string, dialogId: string, keys?: string[], seq?: number) {
+  // keepalive: the request outlives the page, so an answer clicked as the
+  // tab closes still reaches the agent. `seq` (when the read carried it)
+  // names the ask itself: an identical prompt asked later is refused.
+  const json: Record<string, unknown> = { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" };
+  if (seq !== undefined) json.seq = seq;
+  return instApi(title, "/answer", { json, keepalive: true });
 }
 
 /** Did an /answer fail because that very prompt was just answered (a second

@@ -813,6 +813,57 @@ p.dc-muted {
   color: var(--accent);
 }
 
+/* A more urgent card arrived while this one is being read: it waits behind
+   it and says so here. It never takes the top card's place. */
+.dc-new-ahead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.dc-new-ahead svg {
+  color: var(--tone-attention-text);
+  flex: none;
+}
+/* A card that just came on top: its buttons take a moment to arm (lib/
+   deckHold TOP_SETTLE_MS), so a press aimed at the card before it, or the
+   second half of a double press, decides nothing. */
+@keyframes dc-arm {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+.dc-card .dc-actions {
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-card .dc-actions {
+    animation: none;
+  }
+}
+
+/* An answer the server refused: the card is back, and this line says why.
+   Red is "it failed" (the word only; no tinted row, no coloured edge). */
+.dc-returned {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.dc-returned b {
+  font-weight: var(--fw-semibold);
+  color: var(--tone-failed-text);
+}
+
 /* The work it prepared: the diff as a small bar, its top files. */
 .dc-diffsum {
   display: flex;
@@ -1273,4 +1324,610 @@ p.dc-muted {
 }
 #decisions-view .todo-menu-pop button {
   justify-content: flex-start;
+}
+
+/* === The one card shape (lib/cardFace) =====================================
+   Head (session · when), the headline once, the one thing to look at, the
+   folds all closed, then No (left, an outline) and Yes (right, the only
+   filled button) with a line under each that says what it will do.
+
+   Colour: the card itself is neutral — no coloured edge, band or wash. Amber
+   means it waits on you, red that something failed, green that work is
+   finished; they show on the queue's glyphs and the "Look at" line of a
+   failure. The accent is for the one filled button and the focus ring. */
+.dc-card,
+.dc-card:not(.dc-hint-approve):not(.dc-hint-reject):not(.dc-hint-steer) {
+  background: var(--panel);
+  border-color: var(--border);
+  user-select: auto;
+  touch-action: auto;
+  gap: 12px;
+  padding: 18px 22px 20px;
+}
+.dc-card::before,
+.dc-card::after {
+  content: none;
+}
+.dc-ghost,
+.dc-ghost[data-tone],
+.dc-ghost[data-family] {
+  --dc-tone: var(--border);
+  background: var(--panel);
+  border-color: var(--border);
+}
+
+/* The queue (left, 264px) and the card (the rest, near the top, ≤ 720px). */
+.dc-split {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+  padding-top: 8px;
+}
+.dc-narrow .dc-split {
+  display: block;
+}
+.dc-split .dc-stage {
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 0;
+}
+.dc-split .dc-stack {
+  margin-top: 0;
+}
+.dc-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+}
+.dc-q-btn,
+.dc-q-done {
+  display: grid;
+  grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-q-done {
+  cursor: default;
+  color: var(--muted);
+}
+.dc-q-done .dc-q-name,
+.dc-q-done .dc-q-words {
+  text-decoration: line-through;
+}
+.dc-q-done .dc-q-mark {
+  color: var(--tone-working);
+}
+.dc-q-btn:hover {
+  background: var(--panel-2);
+}
+.dc-q-now .dc-q-btn {
+  background: var(--panel-2);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dc-q-mark {
+  align-self: center;
+  display: inline-flex;
+  color: var(--tone-attention);
+}
+.dc-q-mark .dc-icon {
+  color: inherit;
+}
+.dc-q[data-tone="failed"] .dc-q-mark {
+  color: var(--tone-failed);
+}
+.dc-q[data-tone="done"] .dc-q-mark {
+  color: var(--tone-working);
+}
+.dc-q-name {
+  font-weight: var(--fw-medium, 500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+.dc-q-words {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dc-q-age {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The head: the session and when it asked. Nothing else. */
+.dc-head-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 24px;
+}
+.dc-head-row .dc-session {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.dc-ago {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dc-more-wrap {
+  position: relative;
+  align-self: center;
+}
+.dc-more-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dc-more-btn:hover,
+.dc-more-btn[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+.dc-more-pop {
+  position: absolute;
+  z-index: 5;
+  top: 32px;
+  right: 0;
+  width: max-content;
+  max-width: min(380px, 80vw);
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.dc-more-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-more-item:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.dc-more-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.dc-more-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.dc-more-effect {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* The headline: what happened or what it asks, once. */
+.dc-card .dc-want {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.dc-card .dc-question {
+  margin: 0;
+  white-space: pre-wrap;
+  max-height: 11em;
+  overflow-y: auto;
+}
+.dc-reason {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* The one thing to look at. */
+.dc-look {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+}
+.dc-look .dc-eye {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.dc-card[data-tone="failed"] .dc-look .dc-eye {
+  color: var(--tone-failed);
+}
+.dc-look-label {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dc-look-text {
+  overflow-wrap: anywhere;
+}
+.dc-look-code {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.dc-look-code > :last-child {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* The folds, all closed. */
+.dc-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.dc-fold {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-fold:hover,
+.dc-fold.is-open {
+  color: var(--text);
+}
+.dc-fold-mark {
+  display: inline-block;
+  transition: transform 0.12s ease-out;
+}
+.dc-fold.is-open .dc-fold-mark {
+  transform: rotate(90deg);
+}
+.dc-fold-counts {
+  display: inline-flex;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.dc-fold-ok {
+  color: var(--tone-working);
+}
+.dc-fold-bad {
+  color: var(--tone-failed);
+}
+.dc-fold-body {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  max-height: 46vh;
+  overflow: auto;
+}
+
+/* No (left, an outline) and Yes (right, the only filled button). */
+.dc-card .dc-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 4px;
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+.dc-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dc-btn:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+.dc-btn:focus-visible,
+.dc-row:focus-visible,
+.dc-q-btn:focus-visible,
+.dc-quiet:focus-visible,
+.dc-later:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dc-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dc-btn-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.dc-btn-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dc-btn-effect {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.35;
+}
+.dc-yes {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.dc-yes:hover:not(:disabled) {
+  border-color: var(--accent-deep, var(--accent));
+  background: var(--accent-deep, var(--accent));
+}
+.dc-yes .dc-btn-effect {
+  color: color-mix(in srgb, var(--accent-ink, #fff) 86%, transparent);
+}
+.dc-card kbd,
+.dc-under kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular, 400);
+  text-align: center;
+}
+.dc-yes kbd {
+  border-color: color-mix(in srgb, var(--accent-ink, #fff) 45%, transparent);
+  background: transparent;
+  color: var(--accent-ink, #fff);
+}
+.dc-pencil {
+  flex: none;
+  color: var(--muted);
+}
+.dc-quiet {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-quiet:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+/* A choice's answers: rows with their keys, the first one filled. */
+.dc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  animation: dc-arm 400ms steps(1, end) 1;
+}
+.dc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.dc-row:hover {
+  border-color: var(--muted);
+}
+.dc-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dc-row-label {
+  overflow-wrap: anywhere;
+}
+.dc-row-desc {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.dc-row-first {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.dc-row-first:hover {
+  border-color: var(--accent-deep, var(--accent));
+  background: var(--accent-deep, var(--accent));
+}
+.dc-row-first kbd {
+  border-color: color-mix(in srgb, var(--accent-ink, #fff) 45%, transparent);
+  background: transparent;
+  color: var(--accent-ink, #fff);
+}
+.dc-row-first .dc-row-desc {
+  color: color-mix(in srgb, var(--accent-ink, #fff) 86%, transparent);
+}
+.dc-row-more {
+  border-style: dashed;
+}
+
+/* The note form a No opens, and the second press a merge asks for. */
+.dc-note,
+.dc-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.dc-note-ask,
+.dc-confirm-ask {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium, 500);
+}
+.dc-note textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.dc-note textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.dc-note-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dc-note-keys {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* Under the card: Not now, and what comes next. */
+.dc-under {
+  display: flex;
+  margin-top: 10px;
+}
+.dc-later {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.dc-later:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.dc-split .dc-next,
+.dc-split .dc-new-ahead {
+  justify-content: flex-start;
+  padding-left: 8px;
+}
+.dc-key-hint kbd {
+  margin: 0 3px 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-card .dc-actions,
+  .dc-rows {
+    animation: none;
+  }
+}
+
+.dc-queue .dc-q .dc-q-mark .dc-icon,
+.dc-split .dc-next .dc-icon,
+.dc-split .dc-new-ahead .dc-icon {
+  color: inherit;
+}
+.dc-split .dc-next {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+/* The two buttons are the system's tiers (btn-secondary, btn-primary), laid
+   out as a label with its effect line under it. */
+.dc-card .dc-actions .btn.dc-btn {
+  height: auto;
+  min-height: 0;
+  white-space: normal;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex: 1 1 0;
+  padding: 10px 14px;
+  line-height: 1.3;
+}
+.dc-card .btn.dc-quiet,
+.dc-under .btn.dc-later,
+.dc-card .btn.dc-more-btn {
+  height: auto;
+  min-height: 0;
+}
+.dc-card .btn.dc-more-btn {
+  padding: 0;
+}
+
+.dc-card .dc-actions .btn.dc-btn {
+  min-width: 190px;
+}
+.dc-card .dc-actions {
+  flex-wrap: wrap;
 }

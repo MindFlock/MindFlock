@@ -551,7 +551,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
   const act = useCallback(
     (a: SelectAct, say?: boolean) =>
       selectFlows.act(title, a, {
-        answer: (keys, id, text) => answerSelect(title, keys, id, text),
+        answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
         send: (text) => sendAnswer(title, text, say ?? sayOnSend(false)),
         fetch: () => fetchDialog(title),
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),

@@ -16,6 +16,8 @@ import { answerSelect, runSelect, selectPosts, type SelectPost } from "./askSele
 import { controlFlight, stepDone, stepRetry, stepSkip } from "./flightsApi";
 import { cancelRun } from "./runsApi";
 import { makePrSession } from "./sessionActions";
+import { confirmVerified, dismissVerify, fixInSession } from "./verifyActions";
+import { openBehaviors } from "./behaviorsFocus";
 import { errorPop } from "./errorPop";
 import { errMsg } from "./format";
 import { toast } from "./toast";
@@ -41,6 +43,31 @@ export interface RunContext {
   onGone?(title: string): void;
   /** Heard when a session is being brought back with words waiting for it. */
   onReviving?(r: { title: string; was: string; how: string; queued: boolean }): void;
+  /** Heard INSTEAD of the error pop when the decision did not go through:
+   * one plain line saying why. The deck sends at the click and takes the
+   * card away at once, so a refusal has to bring the card back with its
+   * reason on it, not pop over whatever the person is reading by then. */
+  onFail?(why: string): void;
+  /** Heard when it went through: what the server really did, and — only
+   * where the server can take it back — the way to undo it. */
+  onDone?(d: { line?: string; undo?: () => Promise<void> }): void;
+}
+
+/** Why a pinned answer typed nothing (409 dialog_changed), in one line. */
+export const PROMPT_CHANGED = "The prompt changed before your answer arrived, so nothing was pressed. This is the one on screen now.";
+/** The same, when no prompt is up any more. */
+export const PROMPT_GONE = "That prompt is no longer on screen (it was answered somewhere else, or the agent moved on), so nothing was pressed.";
+
+/** A sequence (No, then your words; a typed answer) that another prompt cut
+ * short: the first key went in, the rest was held back. */
+export const PROMPT_INTERRUPTED = "Only the first key went in: another prompt came up before the rest, so your words were not typed into it. Open the session to see where it stands.";
+
+/** Say a failure: on the card when the caller put it back (`onFail`), else
+ * the error pop every other surface uses. */
+function fail(ctx: RunContext, title: string, why: string): false {
+  if (ctx.onFail) ctx.onFail(why);
+  else errorPop(title, why);
+  return false;
 }
 
 /** The server's answer to POST /revive-send. */
@@ -139,17 +166,21 @@ function waitingRow(card: DecisionCard): OutboxWaiting | null {
   return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
 
-async function viaSelect(title: string, d: Dialog, posts: SelectPost[]): Promise<boolean> {
+async function viaSelect(title: string, d: Dialog, posts: SelectPost[], ctx: RunContext = {}): Promise<boolean> {
   const out = await runSelect(d, posts, {
-    answer: (keys, id, text) => answerSelect(title, keys, id, text),
+    answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
     send: (text) => sendAnswer(title, text),
     fetch: () => fetchDialog(title),
     sleep,
   });
   if (out.kind === "done" || out.kind === "already") return true;
-  if (out.kind === "changed") toast("The prompt changed — here's the new one");
-  else errorPop("Couldn't answer " + windowName(title), errMsg(out.error));
-  return false;
+  if (out.kind === "changed") {
+    const why = out.partial ? PROMPT_INTERRUPTED : out.dialog ? PROMPT_CHANGED : PROMPT_GONE;
+    if (ctx.onFail) ctx.onFail(why);
+    else toast(out.partial ? why : "The prompt changed — here's the new one");
+    return false;
+  }
+  return fail(ctx, "Couldn't answer " + windowName(title), errMsg(out.error));
 }
 
 /** Run `op` for `card`. */
@@ -171,17 +202,25 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
       }
       case "fresh":
         return await startFresh(card, text);
-      case "dismiss":
-        if (card.review) await postVerdict(card.review, "dismiss");
+      case "dismiss": {
+        const id = card.review;
+        if (id) await postVerdict(id, "dismiss");
+        // A dismissed check card changed nothing outside itself: Undo
+        // reopens it on the server.
+        ctx.onDone?.({ undo: id ? async () => void (await postVerdict(id, "reopen")) : undefined });
         return true;
+      }
       case "answer": {
         const d = ctx.dialog;
         if (!d) return false;
         const out = await answerFresh(title, op.key, d, ctx.loadedAt || 0);
         if (out.kind === "answered" || out.kind === "already") return true;
-        if (out.kind === "changed") toast("The prompt changed — here's the new one");
-        else errorPop("Couldn't answer " + name, errMsg(out.error));
-        return false;
+        if (out.kind === "changed") {
+          if (ctx.onFail) ctx.onFail(out.dialog ? PROMPT_CHANGED : PROMPT_GONE);
+          else toast("The prompt changed — here's the new one");
+          return false;
+        }
+        return fail(ctx, "Couldn't answer " + name, errMsg(out.error));
       }
       case "answer_then_send": {
         const d = ctx.dialog;
@@ -190,19 +229,21 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         if (!opt) return false;
         // "No…", a beat for the CLI to take it, then the words — the ask
         // pop-up's "Chat about this" sequence, with its in_dialog retries.
-        return viaSelect(title, d, [{ to: "answer", keys: opt.keys?.length ? opt.keys : [opt.key] }, { to: "settle" }, { to: "send", text }]);
+        return viaSelect(title, d, [{ to: "answer", keys: opt.keys?.length ? opt.keys : [opt.key] }, { to: "settle" }, { to: "send", text }], ctx);
       }
       case "select": {
         const d = ctx.dialog;
         if (!d) return false;
-        if (op.act === "cancel") return viaSelect(title, d, selectPosts(d, { type: "cancel" }));
+        if (op.act === "cancel") return viaSelect(title, d, selectPosts(d, { type: "cancel" }), ctx);
         if (!text || !op.key) return false;
-        return viaSelect(title, d, selectPosts(d, { type: op.act, key: op.key, text }));
+        return viaSelect(title, d, selectPosts(d, { type: op.act, key: op.key, text }), ctx);
       }
       case "send": {
         if (!text) return false;
         const r = await sendAnswer(title, text);
-        toast((r?.queued ? "Queued for " : "Sent to ") + name);
+        const line = (r?.queued ? "Queued for " : "Sent to ") + name;
+        if (ctx.onDone) ctx.onDone({ line });
+        else toast(line);
         return true;
       }
       case "dismiss_question":
@@ -227,21 +268,53 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         if (!f) return false;
         // A route on another of your devices: moved on there, addressed by
         // its session, guarded by the stop this card shows.
-        if (card.device) return await remoteRouteAct(card, op.verb);
+        // Ending a route is offered only for a route on this device.
+        if (card.device) return op.verb === "cancel" ? false : await remoteRouteAct(card, op.verb);
         if (op.verb === "done") return await stepDone(f.id, f.step_id);
         if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
         if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
         if (op.verb === "resume") return await controlFlight(f.id, "resume");
+        if (op.verb === "cancel") {
+          // Stop here: the agent reads why first, then the route ends. The
+          // work and the branch stay.
+          if (text && title) await sendAnswer(title, text).catch(() => undefined);
+          return await controlFlight(f.id, "cancel");
+        }
         const full = (queryClient.getQueryData<Flight[] | null>(["flights"]) || []).find((x) => x.id === f.id);
         return !!(await skipPausedStop({ id: f.id, step: { id: f.step_id } }, full));
       }
       case "verdict":
         if (!card.review) return false;
-        await postVerdict(card.review, op.verdict, op.verdict === "send_back" && text ? text : undefined);
+        {
+          const id = card.review;
+          const r = (await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : undefined)) as { shipping?: string | null; detail?: string } | null;
+          // Undo only where nothing left the card: a Looks good that
+          // shipped nothing. A Send back has typed its note into the agent
+          // and a Fast-track ship has started: the server refuses both.
+          const reversible = op.verdict === "looks_good" && !r?.shipping;
+          ctx.onDone?.({ line: r?.detail || undefined, undo: reversible ? async () => void (await postVerdict(id, "reopen")) : undefined });
+        }
         return true;
       case "make_pr":
         makePrSession(title);
         return true;
+      case "restart":
+        return await reviveSend(card, "", ctx);
+      case "verify":
+        switch (op.act) {
+          case "verified":
+            return await confirmVerified(op.plan, true, "", { session: name });
+          case "not_verified":
+            if (!text) return false;
+            return await confirmVerified(op.plan, false, text, { session: name });
+          case "fix":
+            return await fixInSession(op.plan, title);
+          case "dismiss":
+            return await dismissVerify(op.plan, name);
+          case "open":
+            openBehaviors({ planId: op.plan });
+            return true;
+        }
     }
   } catch (err) {
     if (title && isGoneError(err)) {
@@ -249,8 +322,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
       toast(name + " is gone — start a new session with this, or dismiss it");
       return false;
     }
-    errorPop("Couldn't do it — " + (name || "MindFlock"), errMsg(err));
-    return false;
+    return fail(ctx, "Couldn't do it — " + (name || "MindFlock"), errMsg(err));
   } finally {
     void refreshInstances();
   }

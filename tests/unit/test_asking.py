@@ -234,6 +234,81 @@ def test_dialog_kind_reads_the_probes_cached_screen():
     assert asking.current("t", inst, "clarify")["text"] is None
 
 
+def test_the_rows_dialog_carries_the_asks_number(monkeypatch):
+    """``asking.seq`` counts the session's asks (agent_io.ask_seq): the same
+    screen keeps its number, the same prompt asked again after its answer
+    landed is the next one. A card keyed on it is then a new card."""
+    from pathlib import Path
+
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    now = [500.0]
+    monkeypatch.setattr(agent_io.time, "monotonic", lambda: now[0])
+    screen = (
+        Path(__file__).parent / "data" / "dialogs" / "claude_bash.screen.txt"
+    ).read_text(encoding="utf-8")
+    inst = _Inst("t")
+    agent_state.note_screen("t", screen)
+    first = asking.current("t", inst, "clarify")
+    assert first["parsed"] and isinstance(first["seq"], int)
+    assert asking.current("t", inst, "clarify")["seq"] == first["seq"]
+    agent_io.note_ask_answered("t")
+    now[0] += agent_io.ANSWERED_HOLD_S + 0.1
+    again = asking.current("t", inst, "clarify")
+    assert again["dialog_id"] == first["dialog_id"]
+    assert again["seq"] == first["seq"] + 1
+
+
+def test_the_row_carries_the_prompt_for_the_cards_first_paint(monkeypatch):
+    """``asking.dialog`` is the prompt in ``GET /dialog``'s shape, read off
+    the screen the probe already had: a card paints its question and its
+    buttons without a second request."""
+    from pathlib import Path
+
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    data = Path(__file__).parent / "data" / "dialogs"
+    inst = _Inst("t")
+    agent_state.note_screen(
+        "t", (data / "claude_bash.screen.txt").read_text(encoding="utf-8")
+    )
+    got = asking.current("t", inst, "clarify")
+    d = got["dialog"]
+    assert d["kind"] == "dialog" and d["parsed"] is True
+    assert d["id"] == got["dialog_id"] and d["seq"] == got["seq"]
+    assert d["question"] and [o["kind"] for o in d["options"]][0] == "yes"
+    assert all(o["key"] for o in d["options"])
+
+
+def test_a_question_tool_prompt_and_an_unparsed_one_are_not_pushed():
+    # The question tool's tabs and keys are read from colours this capture
+    # does not carry: its card reads /dialog.
+    assert asking._first_paint({"kind": "select", "parsed": True, "id": "x", "options": [{"key": "1"}]}, 1) is None
+    assert asking._first_paint({"parsed": False, "id": "x", "options": []}, 1) is None
+    assert asking._first_paint({"parsed": True, "id": "", "options": [{"key": "1"}]}, 1) is None
+    got = asking._first_paint({"parsed": True, "id": "x", "options": [{"key": "1"}]}, None)
+    assert got == {"kind": "dialog", "parsed": True, "id": "x", "options": [{"key": "1"}]}
+
+
+def test_the_clarify_announcement_carries_the_asking(monkeypatch):
+    from backend.web import server
+    from backend.web.core import state_events
+
+    inst = _Inst("t")
+    monkeypatch.setattr(server.ENGINE, "instances", {"t": inst})
+    monkeypatch.setattr(
+        server, "_session_asking_cached", lambda i, activity: {"kind": "dialog", "dialog_id": "d1", "activity": activity}
+    )
+    assert state_events._asking_payload("t") == {
+        "asking": {"kind": "dialog", "dialog_id": "d1", "activity": "clarify"}
+    }
+    assert state_events._asking_payload("gone") == {}
+    monkeypatch.setattr(server, "_session_asking_cached", lambda i, activity: None)
+    assert state_events._asking_payload("t") == {}
+
+
 def test_the_screen_fallback_for_a_cli_with_no_transcript():
     inst = _Inst("t", program="aider")
     agent_state.note_screen("t", "⏺ Renamed it.\n  Shall I commit?\n\n> \n")

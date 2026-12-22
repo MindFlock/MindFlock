@@ -1733,8 +1733,17 @@ min-height: var(--ctl-h-lg); }
   font-family: inherit;
 }
 .asking-opt-key { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.asking-opt[data-kind="yes"] { border-color: var(--accent); }
-.asking-opt[data-kind="no"] .asking-opt-label { color: #f87171; }
+/* The one card shape: No at the left (an outline), Yes at the right and the
+   only filled button, each with what it does under it. No red on a No: red
+   means something failed. */
+.asking-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.asking-two .asking-opt { align-items: flex-start; min-height: 64px; }
+.asking-two .asking-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+.asking-two .asking-yes .asking-opt-desc { color: rgba(255, 255, 255, 0.86); }
+.asking-two .asking-opt-label { font-weight: 600; }
+.asking-more { margin-top: 2px; }
+.asking-more > summary { padding: 8px 2px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.asking-more .asking-opt { margin-top: 6px; width: 100%; }
 .asking-opt:active { background: var(--border); }
 .asking-opt[disabled] { opacity: 0.5; }
 /* Claude's select questions: the label over its description, a checkbox

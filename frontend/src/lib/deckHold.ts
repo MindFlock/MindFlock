@@ -1,0 +1,75 @@
+/** Needs you — the card on top never changes under the hand (the pure
+ * half; components/decisions/DecisionsView applies it).
+ *
+ * The deck is sorted by urgency on every data change. Without a hold, a new
+ * permission prompt from another session took the top spot while a click
+ * or a key press was on its way: the answer was correctly pinned, to a
+ * prompt the person had not read. Two rules stop that:
+ *
+ *  1. The card being shown is HELD on top until the person acts on it (or
+ *     it leaves by itself). Cards that would sort before it queue behind it
+ *     and are announced ("1 new, more urgent"), they never take its place.
+ *  2. Whenever the top card does change, for any reason — a decision, Not
+ *     now, the server took the card away, a door — a decision made within
+ *     TOP_SETTLE_MS is ignored: nobody has read the new card yet. This also
+ *     stops a double press from answering the card after the one it was
+ *     meant for. */
+
+/** How long after the top card changed a decision is ignored. */
+export const TOP_SETTLE_MS = 400;
+
+/** What the deck holds on top: the card's key, and its session so the hold
+ * can follow a card whose key changed (an older server's prompt, once
+ * read). */
+export interface Held {
+  key: string;
+  title: string;
+  kind: string;
+}
+
+/** Where the held card is now in `cards`: its key, the key of the same
+ * session's card of the same kind (its key changed), or "" when it is gone. */
+export function heldKey(cards: readonly { key: string; title: string; kind: string }[], held: Held | null): string {
+  if (!held || !held.key) return "";
+  if (cards.some((c) => c.key === held.key)) return held.key;
+  if (!held.title) return "";
+  const same = cards.find((c) => c.title === held.title && c.kind === held.kind);
+  return same ? same.key : "";
+}
+
+/** `deck` with the held card first and the rest in their own order. A hold
+ * on a card that is not there changes nothing. */
+export function holdTop<T extends { key: string }>(deck: readonly T[], key: string): T[] {
+  const at = key ? deck.findIndex((c) => c.key === key) : -1;
+  if (at <= 0) return deck.slice();
+  return [deck[at], ...deck.slice(0, at), ...deck.slice(at + 1)];
+}
+
+/** The cards that arrived since the hold began and would sort BEFORE the
+ * held card: they wait behind it. `seen` is every key the deck had when
+ * the hold began. */
+export function newAhead<T extends { key: string }>(natural: readonly T[], key: string, seen: ReadonlySet<string>): T[] {
+  const at = key ? natural.findIndex((c) => c.key === key) : -1;
+  if (at <= 0) return [];
+  return natural.slice(0, at).filter((c) => !seen.has(c.key));
+}
+
+/** "1 new, more urgent" — the line that announces them without moving
+ * the card. "" for none. */
+export function newAheadWords(n: number): string {
+  if (n <= 0) return "";
+  return n === 1 ? "1 new, more urgent. It is next." : n + " new, more urgent. They are next.";
+}
+
+/** Is a decision at `now` too soon after the top card changed at
+ * `changedAt` (ms; 0 = never changed)? */
+export function tooSoon(changedAt: number, now: number = Date.now()): boolean {
+  return changedAt > 0 && now - changedAt < TOP_SETTLE_MS;
+}
+
+/** The commands the settle window swallows: the ones that decide. Not now
+ * (nothing is decided), opening the session, the details or the note form,
+ * and Undo are not decisions. */
+export function decides(cmd: string): boolean {
+  return cmd === "approve" || cmd === "reject" || cmd === "pick" || cmd === "extra";
+}

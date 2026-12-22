@@ -479,6 +479,13 @@ export interface Instance {
     dialog_id: string | null;
     parsed: boolean;
     source: string | null;
+    /** Which ask this is, counted per session: the same prompt asked again
+     * is the next number (backend core/agent_io ask_seq). */
+    seq?: number;
+    /** The prompt itself, in GET /dialog's shape, when the server could
+     * parse it off the screen it already had: a card paints from it
+     * (lib/askPush pushedDialog). Never a question-tool prompt. */
+    dialog?: unknown;
   } | null;
   /** Jobs the agent backgrounded and left running after its turn ended
    * (lib/backgroundJobs). Optional: an older server doesn't send it. */
@@ -742,6 +749,11 @@ export interface DialogStep {
  * waiting on. `parsed` false = only the best-effort question line. */
 export interface Dialog {
   id: string;
+  /** Which ask this is, counted per session (the same prompt asked again is
+   * the next number): posted back with the answer, so a click meant for one
+   * ask never answers an identical one asked after it. Absent from an older
+   * server. */
+  seq?: number;
   parsed: boolean;
   question: string;
   command: string | null;

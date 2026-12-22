@@ -258,7 +258,7 @@ describe("the shared words and count fill (lib/stateWords)", () => {
   it("the Needs you tab's badge wears the need-you fill and counts with needsYouCount (lib/waiting's count)", () => {
     // Said once, on Decisions' tab; the group under it has no count of its own.
     expect(code("components/decisions/DecisionsView.tsx")).toContain(
-      '{ key: WAITING_TAB, label: "Needs you", count: list.count, tone: "attention", id: "dc-tab-waiting",'
+      '{ key: WAITING_TAB, label: "Needs you", count: deckNeeds ?? list.count, tone: "attention", id: "dc-tab-waiting",'
     );
     // The group under it is headed with the same number (lib/waiting's count).
     expect(code("components/todo/TodoDialog.tsx")).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>');

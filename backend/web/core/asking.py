@@ -616,7 +616,37 @@ def dialog_asking(title: str, inst) -> dict:
         parsed=bool(body.get("parsed")),
         source=body.get("source"),
     )
+    # Which ask this is (agent_io.ask_seq): the same prompt asked again is
+    # the next number, so a card keyed on it is a new card.
+    from backend.web.core import agent_io as _agent_io
+
+    seq = _agent_io.ask_seq(title, {"kind": "dialog", **body})
+    if seq is not None:
+        out["seq"] = seq
+    pushed = _first_paint(body, seq)
+    if pushed is not None:
+        out["dialog"] = pushed
     return out
+
+
+def _first_paint(body: dict, seq) -> Optional[dict]:
+    """The prompt itself, in ``GET /dialog``'s shape, for the row and the
+    ``clarify`` event: a card paints its question and its buttons from the
+    push, without a second request. Only a parsed permission / choice
+    prompt: a question-tool prompt (``kind: "select"``) reads its active
+    tab and its option keys from the colours, which this capture does not
+    carry, so its card still reads ``/dialog`` first."""
+    try:
+        if not body.get("parsed") or not body.get("id") or not body.get("options"):
+            return None
+        if body.get("kind") not in (None, "dialog"):
+            return None
+        out = {"kind": "dialog", **body}
+        if seq is not None:
+            out["seq"] = seq
+        return out
+    except Exception:  # noqa: BLE001 — the push is a nicety
+        return None
 
 
 def current(title: str, inst, activity: str) -> Optional[dict]:

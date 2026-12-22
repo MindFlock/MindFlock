@@ -56,7 +56,10 @@ const OWN_LOOK = new Set([
   "dc-mode-btn", // the head's One at a time | List segmented control
   "dc-mode-hint-x", // the one-time hint's ×
   "dc-session", // the card's session name, a link to it
-  "dc-chip", // the card's quick answers and options (the deck's own look)
+  "dc-row", // a choice card's answer: a whole row with its key
+  "dc-fold", // a card's fold title: opens that fold
+  "dc-q-btn", // a row of the queue: shows that card
+  "dc-more-item", // an item of the card's ⋯ menu
   "linklike", // a link in a sentence ("Show all", "Turn it on in Settings")
   "cd-row", // a Couldn't do row: the whole row picks it
   "rv-row", // a Ready to check row: the whole row picks it
@@ -234,7 +237,7 @@ describe("every button in Decisions is the design system's", () => {
     storage.clear();
     const deck = render(undefined, true);
     expect(deck).toContain('class="dc-stage"');
-    expect(deck).toMatch(/class="btn btn-primary dc-approve"/);
+    expect(deck).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"/);
   });
 
   it("List · the picked Ready to check card, whole (its verdict bar and steps)", () => {

@@ -743,3 +743,49 @@ def test_a_rename_moves_the_card_its_id_and_its_check(client, work):
     assert moved["id"] == nid and moved["session"] == "renamed-" + LIVE
     assert moved["check"]["session"] == "renamed-" + LIVE
     assert data["checkers"] == {"renamed-" + LIVE: nid}
+
+
+# --------------------------------------------------------------------------- #
+# Undo: only what changed nothing outside the card can be reopened
+# --------------------------------------------------------------------------- #
+def test_reopen_takes_back_a_looks_good_that_shipped_nothing(client, work, bus):
+    cid = _report(client).json()["card"]["id"]
+    url = "/api/todo/review/%s/verdict" % cid
+    assert client.post(url, json={"verdict": "looks_good"}).json()["shipping"] is None
+    assert R.open_count() == 0
+    r = client.post(url, json={"verdict": "reopen"})
+    assert r.status_code == 200, r.text
+    assert r.json()["card"]["verdict"]["state"] == "open"
+    assert R.open_count() == 1
+    assert [c["id"] for c in _cards(client)] == [cid]
+    # Reopening an open card changes nothing and is not an error.
+    assert client.post(url, json={"verdict": "reopen"}).status_code == 200
+
+
+def test_reopen_takes_back_a_dismiss(client, work):
+    cid = _report(client).json()["card"]["id"]
+    url = "/api/todo/review/%s/verdict" % cid
+    client.post(url, json={"verdict": "dismiss"})
+    assert R.open_count() == 0
+    assert client.post(url, json={"verdict": "reopen"}).status_code == 200
+    assert R.open_count() == 1
+
+
+def test_reopen_refuses_what_already_left_the_card(client, work, monkeypatch):
+    async def arm(title, payload=None):
+        return JSONResponse({"ok": True})
+
+    monkeypatch.setattr(server, "instance_fast_track", arm)
+    # A Send back typed its note into the agent.
+    cid = _report(client).json()["card"]["id"]
+    url = "/api/todo/review/%s/verdict" % cid
+    client.post(url, json={"verdict": "send_back", "note": "grey button"})
+    r = client.post(url, json={"verdict": "reopen"})
+    assert r.status_code == 409 and r.json()["code"] == "not_reversible"
+    # A Looks good with Fast-track on has started shipping.
+    R.on_turn_end(LIVE)
+    monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": "pr"})
+    assert client.post(url, json={"verdict": "looks_good"}).json()["shipping"] == "pr"
+    r = client.post(url, json={"verdict": "reopen"})
+    assert r.status_code == 409 and r.json()["code"] == "not_reversible"
+    assert R.open_count() == 0

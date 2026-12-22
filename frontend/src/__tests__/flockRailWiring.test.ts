@@ -143,10 +143,15 @@ describe("the answer strip", () => {
     expect(
       has(
         fn("lib/flockActions.ts", "answerDialog"),
-        // The option's own tmux keys when it carries them, else its key.
-        'instApi(title, "/answer", { json: { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" } })'
+        // The option's own tmux keys when it carries them, else its key;
+        // always pinned to the dialog it showed.
+        'const json: Record<string, unknown> = { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" };'
       )
     ).toBe(true);
+    // The ask's own number rides along when the read carried it, and the
+    // request outlives a closing tab.
+    expect(has(fn("lib/flockActions.ts", "answerDialog"), "if (seq !== undefined) json.seq = seq;")).toBe(true);
+    expect(has(fn("lib/flockActions.ts", "answerDialog"), 'instApi(title, "/answer", { json, keepalive: true })')).toBe(true);
     // A 409 "the prompt changed" refetches instead of answering blind.
     expect(
       has(fn("lib/flockActions.ts", "isDialogChanged"), "e?.status === 409 && obj(e.body).dialog_changed === true")

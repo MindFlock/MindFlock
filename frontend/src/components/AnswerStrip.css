@@ -224,3 +224,71 @@
   border-color: var(--border);
   color: var(--text);
 }
+
+/* The compact card: exactly two buttons on a Yes / No prompt — No at the
+   left (an outline, with the pencil: you say why next), Yes at the right and
+   the only filled one — and the prompt's other answers in ⋯. */
+.flock-answer button.fa-no {
+  background: none;
+}
+.flock-answer .fa-pencil {
+  margin-right: 4px;
+  color: var(--muted);
+}
+.flock-answer button.fa-yes {
+  order: 2;
+}
+.flock-answer .fa-more {
+  position: relative;
+  order: 1;
+  flex: none;
+}
+.flock-answer .fa-more-btn {
+  list-style: none;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+}
+.flock-answer .fa-more-btn::-webkit-details-marker {
+  display: none;
+}
+.flock-answer .fa-more-btn:hover,
+.flock-answer .fa-more[open] .fa-more-btn {
+  border-color: var(--border);
+  color: var(--text);
+}
+.flock-answer .fa-more-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  max-width: 300px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.flock-answer .fa-more-pop button.fa-more-opt {
+  white-space: normal;
+  text-align: left;
+  border-color: transparent;
+  background: none;
+  overflow: visible;
+}
+.flock-answer .fa-more-pop button.fa-more-opt:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.flock-answer .fa-state,
+.flock-answer .fa-sp,
+.flock-answer button.fa-open {
+  order: 3;
+}

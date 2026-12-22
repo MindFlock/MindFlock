@@ -98,6 +98,14 @@ EVENT_NAMES = (
     # announcement (data: {"title", "text", "ts", "kind": "question",
     # "say"?}). A drawn dialog is still activity_changed new="clarify".
     "session.question",
+    # A prompt was ANSWERED through MindFlock (``POST /answer`` with a
+    # settling key, or keys typed into the pane while a dialog was up):
+    # every window drops that session's card, row state and count at once
+    # instead of on its next poll (data: {"dialog_id", "seq", "by":
+    # "user"|"agent"|"pane"}; ``dialog_id`` / ``seq`` are null when the
+    # answer named none). What the agent does next is the usual
+    # ``session.activity_changed``.
+    "session.answered",
     # Verify (test plans): a session's branch genuinely REACHED origin — emitted
     # by the live_stage push watcher at the instant the remote branch head equals
     # the local one (data: {"branch": str, "sha": str, "wt": str}). This is not

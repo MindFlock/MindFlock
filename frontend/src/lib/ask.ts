@@ -49,6 +49,11 @@ export interface Asking {
   dialog_id: string | null;
   parsed: boolean;
   source: string | null;
+  /** Which ask this is, counted per session (the same prompt asked again
+   * is the next number). Absent from an older server. */
+  seq?: number;
+  /** The prompt itself as pushed with the row (lib/askPush pushedDialog). */
+  dialog?: unknown;
 }
 
 /** One session asking, as the pop-up steps through them. */
@@ -87,6 +92,8 @@ export function normAsking(v: unknown): Asking | null {
     dialog_id: strOrNull(o.dialog_id),
     parsed: o.parsed === true,
     source: strOrNull(o.source),
+    ...(typeof o.seq === "number" && Number.isFinite(o.seq) ? { seq: o.seq } : {}),
+    ...(o.dialog && typeof o.dialog === "object" ? { dialog: o.dialog } : {}),
   };
 }
 
@@ -445,6 +452,7 @@ export function dismissQuestion(title: string) {
 export function sendAnswer(title: string, text: string, say = false) {
   return instApi<{ queued?: boolean }>(title, "/send", {
     json: say ? { text, dialog_safe: true, say: true } : { text, dialog_safe: true },
+    keepalive: true,
   });
 }
 

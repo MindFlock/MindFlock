@@ -69,6 +69,9 @@ VERDICT_ACTIONS = {
     "looks_good": "looks_good",
     "send_back": "sent_back",
     "dismiss": "dismissed",
+    # Undo: a verdict that changed nothing outside the card (see
+    # :func:`set_verdict`) goes back to waiting on the person.
+    "reopen": "open",
 }
 STEP_RESULTS = ("works", "doesnt")
 EVIDENCE_RESULTS = ("pass", "fail", "none")
@@ -1041,15 +1044,55 @@ def send_back_text(card: dict, note: str, provider: str) -> str:
     return _mailbox.sanitize(" ".join(parts))
 
 
+async def _reopen(cid: str, card: dict) -> dict:
+    """Undo a verdict that changed nothing outside the card: a Dismiss, or a
+    Looks good that shipped nothing. A Send back has typed its note into the
+    agent and a Looks good with Fast-track on has started shipping: neither
+    can be taken back, so both are 409 ``not_reversible``."""
+    verdict = card.get("verdict") or {}
+    was = verdict.get("state")
+    if was == "open":
+        return {"card": _public(card), "shipping": None, "detail": "Still open."}
+    if was == "sent_back":
+        raise ReviewError(
+            409,
+            "not_reversible",
+            "It was sent back to the agent already, so it can't be undone",
+        )
+    if was == "looks_good" and verdict.get("shipping"):
+        raise ReviewError(
+            409,
+            "not_reversible",
+            "Fast-track has started carrying it on, so it can't be undone",
+        )
+
+    def fn(data: dict, now: float):
+        stored = data["cards"].get(cid)
+        if stored is None:
+            raise ReviewError(404, "not_found", "no such card")
+        stored["verdict"] = _blank_verdict()
+        stored["updated_at"] = now
+        return ("verdict", cid, "changed")
+
+    out = await asyncio.to_thread(_mutate, fn)
+    return {"card": _public(out), "shipping": None, "detail": "Back on your list."}
+
+
 async def set_verdict(cid: str, verdict, note=None) -> dict:
-    """Looks good / Send back / Dismiss → ``{card, shipping, detail}``."""
+    """Looks good / Send back / Dismiss → ``{card, shipping, detail}``;
+    ``reopen`` takes a Dismiss or a Looks good that shipped nothing back
+    (:func:`_reopen`)."""
     state = VERDICT_ACTIONS.get(str(verdict or ""))
     if state is None:
-        raise ValueError('verdict must be "looks_good", "send_back" or "dismiss"')
+        raise ValueError(
+            'verdict must be "looks_good", "send_back", "dismiss" or "reopen"'
+        )
     if note is not None and not isinstance(note, str):
         raise ValueError("note must be a string")
     note = _clip(note, MAX_NOTE)
     card = await asyncio.to_thread(_stored, cid)
+    if state == "open":
+        return await _reopen(cid, card)
     title = str(card.get("session") or "")
     live = title in _server().ENGINE.instances
     shipping = ""
@@ -1500,7 +1543,8 @@ def register(router) -> None:
         body = await _json(request)
         if not isinstance(body, dict):
             return _err(
-                400, 'send {"verdict": "looks_good"|"send_back"|"dismiss", "note"?}'
+                400,
+                'send {"verdict": "looks_good"|"send_back"|"dismiss"|"reopen", "note"?}'
             )
         return await _guard(set_verdict(cid, body.get("verdict"), body.get("note")))
 
