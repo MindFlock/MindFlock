@@ -57,7 +57,7 @@ import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
-import { decides, heldKey, holdTop, newAhead, newAheadWords, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
+import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
@@ -391,14 +391,43 @@ function Deck({
     onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
   }, [liveSig, top?.title, onDeck]);
 
-  // A new top card starts closed.
+  // A new top card starts closed — but the SAME card under another key (its
+  // prompt was read again) keeps an open note box and every typed word
+  // (lib/deckHold keepsNote): a refresh used to close "Why not?" and drop
+  // the text, and the letters typed next ran as shortcuts.
+  const noteCard = useRef<{ title: string; kind: string } | null>(null);
+  // The note last sent, until its answer went through: a refusal puts the
+  // words back in the box (`noteBack`), on the card of that session.
+  const sentNote = useRef<{ title: string; kind: string; text: string; btn: FaceButton | null } | null>(null);
+  const noteBack = useRef<{ title: string; kind: string; text: string; btn: FaceButton | null } | null>(null);
+  const [noteBackTick, setNoteBackTick] = useState(0);
+  const restoredFor = useRef("");
   useEffect(() => {
+    const n = noteBack.current;
+    if (!n || !top || top.title !== n.title || top.kind !== n.kind || steerTextRef.current.trim()) return;
+    noteBack.current = null;
+    restoredFor.current = topKey;
+    setNoteBtn(n.btn);
+    setSteerText(n.text);
+    setSteering(true);
+  }, [topKey, noteBackTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const steerTextRef = useRef(steerText);
+  steerTextRef.current = steerText;
+  useEffect(() => {
+    const was = noteCard.current;
+    noteCard.current = top ? { title: top.title, kind: top.kind } : null;
+    setConfirming(null);
+    if (steering && keepsNote(was, top, steerTextRef.current)) {
+      toast(NOTE_KEPT);
+      return;
+    }
+    // Its refused words just came back into the box (above).
+    if (restoredFor.current === topKey) return;
     setSteering(false);
     setSteerText("");
     setNoteBtn(null);
-    setConfirming(null);
     setDetails(false);
-  }, [topKey]);
+  }, [topKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the top card says (lib/cardFace): its two buttons or its rows.
   const wordSet = useCardWordSet();
   const face = useMemo(() => (top ? cardFace(top, wordSet) : null), [top, wordSet]);
@@ -468,6 +497,7 @@ function Deck({
         onDone: (o) => (outcome = o),
       }).then((ok) => {
         if (ok) {
+          if (sentNote.current?.title === card.title) sentNote.current = null;
           if (op.op === "dismiss")
             setDismissed((l) => {
               const next = [...l.filter((k) => k !== card.key), card.key];
@@ -482,8 +512,14 @@ function Deck({
           } else if (o?.line) toast(o.line);
           return;
         }
-        // Refused: back in the deck now, saying why.
+        // Refused: back in the deck now, saying why — and with the words
+        // that were typed for it, so they are not typed twice.
         state.failed = true;
+        const n = sentNote.current;
+        if (n && n.title === card.title && text.trim()) {
+          noteBack.current = n;
+          setNoteBackTick((x) => x + 1);
+        }
         setDecided((l) => l.filter((x) => x.key !== card.key));
         setDone((m) => {
           const next = new Map(m);
@@ -654,6 +690,12 @@ function Deck({
     const t = steerText.trim();
     if (!t || !top) return;
     const b = noteBtn;
+    // The words are on their way: the box closes with them. Should the
+    // server refuse them, they come back into the box with the card.
+    sentNote.current = { title: top.title, kind: top.kind, text: steerText, btn: b };
+    setSteering(false);
+    setSteerText("");
+    setNoteBtn(null);
     if (!b) return decide(top, "steer", t, "up");
     const text = (b.note?.prefix || "") + t;
     const word = b.label.replace(/…$/, "");

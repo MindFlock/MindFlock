@@ -10,7 +10,7 @@ import { freshPrompt, type DecisionCard, type DecisionOp } from "./decisions";
 import { api, instApi, ApiError } from "../api/client";
 import { devicePath } from "./devices";
 import { isMemoryCancel, sleptLine, withMemoryConfirm } from "./memoryConfirm";
-import { answerFresh, fetchDialog } from "./flockActions";
+import { answerFresh, fetchDialog, whatChanged } from "./flockActions";
 import { dismissQuestion, sendAnswer } from "./ask";
 import { answerSelect, runSelect, selectPosts, type SelectPost } from "./askSelect";
 import { controlFlight, stepDone, stepFix, stepRetry, stepSkip } from "./flightsApi";
@@ -57,6 +57,8 @@ export interface RunContext {
 
 /** Why a pinned answer typed nothing (409 dialog_changed), in one line. */
 export const PROMPT_CHANGED = "The prompt changed before your answer arrived, so nothing was pressed. This is the one on screen now.";
+/** After the line that says what changed (lib/flockActions whatChanged). */
+export const ANSWER_AGAIN = "Its card shows the prompt as it is now: answer again if you still mean it.";
 /** The same, when no prompt is up any more. */
 export const PROMPT_GONE = "That prompt is no longer on screen (it was answered somewhere else, or the agent moved on), so nothing was pressed.";
 
@@ -218,8 +220,10 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         const out = await answerFresh(title, op.key, d, ctx.loadedAt || 0);
         if (out.kind === "answered" || out.kind === "already") return true;
         if (out.kind === "changed") {
-          if (ctx.onFail) ctx.onFail(out.dialog ? PROMPT_CHANGED : PROMPT_GONE);
-          else toast("The prompt changed — here's the new one");
+          // Say WHAT changed; the card is back with the prompt now on
+          // screen, and its own button sends the answer to that one.
+          if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " " + ANSWER_AGAIN : PROMPT_GONE);
+          else toast(out.dialog ? whatChanged(d, out.dialog) : PROMPT_GONE);
           return false;
         }
         return fail(ctx, "Couldn't answer " + name, errMsg(out.error));

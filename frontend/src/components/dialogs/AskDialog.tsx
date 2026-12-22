@@ -62,7 +62,7 @@ import { useOutbox } from "../../state/runs";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { MicGlyph, talkHotkey } from "../TopBarMic";
-import { optionLabel, pairWords, primaryIndex, questionText, useAnswerStrip, yesNoPair } from "../AnswerStrip";
+import { optionLabel, pairWords, primaryIndex, questionText, retryWords, useAnswerStrip, yesNoPair } from "../AnswerStrip";
 import { btnClass } from "../ui/Button";
 import { useCardWordSet } from "../../lib/cardWords";
 
@@ -954,6 +954,11 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       {(strip.state.note || note || sel?.note) && (
         <div className="ask-note" role="status">
           {note || sel?.note || strip.state.note}
+          {!note && !sel?.note && strip.state.retry && strip.state.phase === "ready" && (
+            <button type="button" className="linklike ask-retry" data-key={strip.state.retry.key} onClick={() => strip.pick(strip.state.retry!.key)}>
+              {retryWords(strip.state.retry.label)}
+            </button>
+          )}
         </div>
       )}
 

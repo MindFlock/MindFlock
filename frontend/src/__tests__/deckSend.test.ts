@@ -132,7 +132,9 @@ describe("a refusal comes back as one plain line", () => {
     const [c] = decisionCards({ instances: [asking], dialogs: { api: permission } });
     const why: string[] = [];
     expect(await runDecision(c, c.approve.op!, { dialog: permission, loadedAt: 0, onFail: (w) => why.push(w) })).toBe(false);
-    expect(why).toEqual([PROMPT_CHANGED]);
+    // What changed, in words, then how to answer the one on screen now.
+    expect(why).toHaveLength(1);
+    expect(why[0]).toMatch(/^It now asks about another command: rm -rf build \(you answered .+\)\. Nothing was pressed\. Its card shows the prompt as it is now: answer again if you still mean it\.$/);
     expect(calls.filter((x) => x.path.endsWith("/answer"))).toHaveLength(1);
     // The deck shows it on the card: no pop over the card being read now.
     expect(errorPop).not.toHaveBeenCalled();

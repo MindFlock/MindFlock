@@ -133,6 +133,41 @@ export function sameDialogShape(a: Dialog, b: Dialog): boolean {
   });
 }
 
+/** Nothing was pressed: the end of every "what changed" line. */
+const NOTHING_PRESSED = " Nothing was pressed.";
+const short = (text: string, max = 60) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
+};
+
+/** A stale answer, in one line that says WHAT changed between the prompt
+ * the person answered (`was`) and the one on screen now (`now`; null = no
+ * prompt is up). "The prompt changed" alone left people guessing. */
+export function whatChanged(was: Dialog, now: Dialog | null): string {
+  if (!now) return "That prompt is no longer on screen: it was answered somewhere else, or the agent moved on." + NOTHING_PRESSED;
+  const wasCmd = squash(was.command);
+  const nowCmd = squash(now.command);
+  if (nowCmd && nowCmd !== wasCmd)
+    return "It now asks about another command: " + short(now.command || "") + (wasCmd ? " (you answered " + short(was.command || "", 40) + ")." : ".") + NOTHING_PRESSED;
+  if (squash(now.question) !== squash(was.question) && now.question)
+    return "It now asks something else: “" + short(now.question) + "”" + NOTHING_PRESSED;
+  if (sameDialogShape({ ...was, seq: undefined }, { ...now, seq: undefined }))
+    return "It asked the same thing again before your answer arrived." + NOTHING_PRESSED;
+  return "Its answers changed before yours arrived." + NOTHING_PRESSED;
+}
+
+/** The answer of `now` that means what option `key` of `was` meant — the
+ * same kind of answer (yes / no / always) to the same kind of prompt, or
+ * the same numbered answer with the same words — else null. It is what
+ * "send it anyway" would press; never guessed across kinds. */
+export function sameKindOption(was: Dialog, key: string, now: Dialog | null): DialogOption | null {
+  const picked = was.options.find((o) => o.key === key);
+  if (!picked || !now || !now.parsed || (was.kind || "dialog") !== (now.kind || "dialog")) return null;
+  if (picked.kind === "yes" || picked.kind === "no" || picked.kind === "always") return now.options.find((o) => o.kind === picked.kind) || null;
+  const same = now.options.find((o) => o.key === picked.key);
+  return same && labelKey(same.label) === labelKey(picked.label) ? same : null;
+}
+
 /** What became of one click on a strip's option (see `answerFresh`). */
 export type AnswerOutcome =
   /** The key went out, into `dialog` (the one shown, or a fresh read of it). */

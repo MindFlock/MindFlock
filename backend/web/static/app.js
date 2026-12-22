@@ -24664,7 +24664,7 @@ function haltedWhy(stopTitle, reason) {
 	}
 	return r;
 }
-var short = (s, n = 48) => {
+var short$1 = (s, n = 48) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -24676,7 +24676,7 @@ function waitsFor(f, title, max = 48) {
 		const failed = String(ss?.detail?.failed_reason ?? "").trim();
 		what = failed ? "Failed: " + failed : youText(f);
 	} else what = String(f.reason ?? "");
-	what = max > 0 ? short(haltedWhy(title, what), max) : haltedWhy(title, what).replace(/\s+/g, " ").trim();
+	what = max > 0 ? short$1(haltedWhy(title, what), max) : haltedWhy(title, what).replace(/\s+/g, " ").trim();
 	return what.toLowerCase() === title.trim().toLowerCase() ? "" : what;
 }
 function stripParts(f, now = Date.now()) {
@@ -24718,7 +24718,7 @@ function stripLabel(f, now = Date.now()) {
 	let lead = "";
 	if (f.state === "paused") lead = STATE_WORDS.paused.label + " · ";
 	else if (f.state === "halted") {
-		const why = short(haltedWhy(title, String(f.reason ?? "")));
+		const why = short$1(haltedWhy(title, String(f.reason ?? "")));
 		lead = STATE_WORDS.halted.label + " · " + (why ? why + " · " : "");
 	} else if (f.state === "waiting_you") {
 		const what = waitsFor(f, title);
@@ -36252,6 +36252,33 @@ function sameDialogShape(a, b) {
 		const y = labelKey(p.label);
 		return !!x && !!y && (x.startsWith(y) || y.startsWith(x));
 	});
+}
+var NOTHING_PRESSED = " Nothing was pressed.";
+var short = (text, max = 60) => {
+	const t = text.replace(/\s+/g, " ").trim();
+	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
+};
+function whatChanged(was, now) {
+	if (!now) return "That prompt is no longer on screen: it was answered somewhere else, or the agent moved on." + NOTHING_PRESSED;
+	const wasCmd = squash$2(was.command);
+	const nowCmd = squash$2(now.command);
+	if (nowCmd && nowCmd !== wasCmd) return "It now asks about another command: " + short(now.command || "") + (wasCmd ? " (you answered " + short(was.command || "", 40) + ")." : ".") + NOTHING_PRESSED;
+	if (squash$2(now.question) !== squash$2(was.question) && now.question) return "It now asks something else: “" + short(now.question) + "” Nothing was pressed.";
+	if (sameDialogShape({
+		...was,
+		seq: void 0
+	}, {
+		...now,
+		seq: void 0
+	})) return "It asked the same thing again before your answer arrived." + NOTHING_PRESSED;
+	return "Its answers changed before yours arrived." + NOTHING_PRESSED;
+}
+function sameKindOption(was, key, now) {
+	const picked = was.options.find((o) => o.key === key);
+	if (!picked || !now || !now.parsed || (was.kind || "dialog") !== (now.kind || "dialog")) return null;
+	if (picked.kind === "yes" || picked.kind === "no" || picked.kind === "always") return now.options.find((o) => o.kind === picked.kind) || null;
+	const same = now.options.find((o) => o.key === picked.key);
+	return same && labelKey(same.label) === labelKey(picked.label) ? same : null;
 }
 async function answerFresh(title, key, shown, fetchedAt, now = Date.now()) {
 	let target = shown;
@@ -51396,7 +51423,8 @@ function stripReducer(s, a) {
 				dialog: a.dialog,
 				phase: a.dialog ? "ready" : "idle",
 				note: a.note || "",
-				loadedAt: a.dialog ? a.now ?? Date.now() : 0
+				loadedAt: a.dialog ? a.now ?? Date.now() : 0,
+				retry: a.dialog ? a.retry : void 0
 			};
 		case "refreshed":
 			if (s.phase !== "ready") return s;
@@ -51405,13 +51433,15 @@ function stripReducer(s, a) {
 				...s,
 				dialog: a.dialog,
 				note: s.dialog && a.dialog.id === s.dialog.id ? s.note : "",
+				retry: s.dialog && a.dialog.id === s.dialog.id ? s.retry : void 0,
 				loadedAt: a.now ?? Date.now()
 			};
 		case "sending": return s.phase === "ready" ? {
 			...s,
 			phase: "sending",
 			picked: a.key,
-			note: ""
+			note: "",
+			retry: void 0
 		} : s;
 		case "answered": return s.phase === "sending" ? {
 			...s,
@@ -51470,6 +51500,9 @@ function questionText(d, variant) {
 	const q = d.question.trim();
 	if (variant !== "rail") return q;
 	return q.replace(/^(do you want to|would you like to)\s+/i, "") || q;
+}
+function retryWords(label) {
+	return "Send “" + label.replace(/\s*\(esc\)\s*$/i, "").trim() + "” to this one";
 }
 function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, children }) {
 	const d = state.dialog;
@@ -51571,9 +51604,15 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 					className: "fa-hint",
 					children: hint
 				}),
-				state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "fa-note",
-					children: state.note
+					children: [state.note, state.retry && state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike fa-retry",
+						"data-key": state.retry.key,
+						onClick: () => onPick(state.retry.key),
+						children: retryWords(state.retry.label)
+					})]
 				})
 			]
 		})]
@@ -51722,12 +51761,18 @@ function useAnswerStrip(title, waiting, opts = {}) {
 			} else if (out.kind === "already") {
 				dispatch({ type: "answered" });
 				answeredCb.current?.(key, "already");
-			} else if (out.kind === "changed") dispatch({
-				type: "loaded",
-				dialog: out.dialog,
-				note: out.dialog ? "The prompt changed — this is the new one" : ""
-			});
-			else dispatch({
+			} else if (out.kind === "changed") {
+				const again = sameKindOption(d, key, out.dialog);
+				dispatch({
+					type: "loaded",
+					dialog: out.dialog,
+					note: out.dialog ? whatChanged(d, out.dialog) : "",
+					retry: again ? {
+						key: again.key,
+						label: again.label
+					} : void 0
+				});
+			} else dispatch({
 				type: "failed",
 				note: "Couldn't answer: " + errMsg(out.error)
 			});
@@ -165107,10 +165152,16 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 					send(false);
 				}
 			}),
-			(strip.state.note || note || sel?.note) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			(strip.state.note || note || sel?.note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ask-note",
 				role: "status",
-				children: note || sel?.note || strip.state.note
+				children: [note || sel?.note || strip.state.note, !note && !sel?.note && strip.state.retry && strip.state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike ask-retry",
+					"data-key": strip.state.retry.key,
+					onClick: () => strip.pick(strip.state.retry.key),
+					children: retryWords(strip.state.retry.label)
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskMicRow, { title }),
 			!armed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -179962,8 +180013,8 @@ async function runDecision(card, op, ctx = {}) {
 				const out = await answerFresh(title, op.key, d, ctx.loadedAt || 0);
 				if (out.kind === "answered" || out.kind === "already") return true;
 				if (out.kind === "changed") {
-					if (ctx.onFail) ctx.onFail(out.dialog ? PROMPT_CHANGED : PROMPT_GONE);
-					else toast("The prompt changed — here's the new one");
+					if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " Its card shows the prompt as it is now: answer again if you still mean it." : PROMPT_GONE);
+					else toast(out.dialog ? whatChanged(d, out.dialog) : PROMPT_GONE);
 					return false;
 				}
 				return fail(ctx, "Couldn't answer " + name, errMsg(out.error));
@@ -180170,6 +180221,12 @@ function tooSoon(changedAt, now = Date.now()) {
 function decides(cmd) {
 	return cmd === "approve" || cmd === "reject" || cmd === "pick" || cmd === "extra";
 }
+function keepsNote(was, now, typed) {
+	if (!was || !now || !typed.trim()) return false;
+	const a = sameCard(was);
+	return !!a && a === sameCard(now);
+}
+var NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";
 //#endregion
 //#region src/components/decisions/DecisionIcons.tsx
 var PATHS = {
@@ -182524,11 +182581,37 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		top?.title,
 		onDeck
 	]);
+	const noteCard = (0, import_react.useRef)(null);
+	const sentNote = (0, import_react.useRef)(null);
+	const noteBack = (0, import_react.useRef)(null);
+	const [noteBackTick, setNoteBackTick] = (0, import_react.useState)(0);
+	const restoredFor = (0, import_react.useRef)("");
 	(0, import_react.useEffect)(() => {
+		const n = noteBack.current;
+		if (!n || !top || top.title !== n.title || top.kind !== n.kind || steerTextRef.current.trim()) return;
+		noteBack.current = null;
+		restoredFor.current = topKey;
+		setNoteBtn(n.btn);
+		setSteerText(n.text);
+		setSteering(true);
+	}, [topKey, noteBackTick]);
+	const steerTextRef = (0, import_react.useRef)(steerText);
+	steerTextRef.current = steerText;
+	(0, import_react.useEffect)(() => {
+		const was = noteCard.current;
+		noteCard.current = top ? {
+			title: top.title,
+			kind: top.kind
+		} : null;
+		setConfirming(null);
+		if (steering && keepsNote(was, top, steerTextRef.current)) {
+			toast(NOTE_KEPT);
+			return;
+		}
+		if (restoredFor.current === topKey) return;
 		setSteering(false);
 		setSteerText("");
 		setNoteBtn(null);
-		setConfirming(null);
 		setDetails(false);
 	}, [topKey]);
 	const wordSet = useCardWordSet();
@@ -182599,6 +182682,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 				onDone: (o) => outcome = o
 			}).then((ok) => {
 				if (ok) {
+					if (sentNote.current?.title === card.title) sentNote.current = null;
 					if (op.op === "dismiss") setDismissed((l) => {
 						const next = [...l.filter((k) => k !== card.key), card.key];
 						saveDismissed(next);
@@ -182624,6 +182708,11 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 					return;
 				}
 				state.failed = true;
+				const n = sentNote.current;
+				if (n && n.title === card.title && text.trim()) {
+					noteBack.current = n;
+					setNoteBackTick((x) => x + 1);
+				}
 				setDecided((l) => l.filter((x) => x.key !== card.key));
 				setDone((m) => {
 					const next = new Map(m);
@@ -182782,6 +182871,15 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		const t = steerText.trim();
 		if (!t || !top) return;
 		const b = noteBtn;
+		sentNote.current = {
+			title: top.title,
+			kind: top.kind,
+			text: steerText,
+			btn: b
+		};
+		setSteering(false);
+		setSteerText("");
+		setNoteBtn(null);
 		if (!b) return decide(top, "steer", t, "up");
 		const text = (b.note?.prefix || "") + t;
 		const word = b.label.replace(/…$/, "");

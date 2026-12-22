@@ -394,7 +394,8 @@ def ask_seq(title: str, body: Optional[dict]) -> Optional[int]:
     another prompt than the last one seen, or the same prompt still on
     screen :data:`ANSWERED_HOLD_S` after it was answered (asked again, or
     the key was lost: either way it waits on the person again). A redraw of
-    the same prompt (another width, another id) keeps its number. Starts at
+    the same prompt (another width, another id) keeps its number, and so
+    does a read that could not parse the screen after one that could. Starts at
     the clock, so numbers never repeat across a server restart. None when
     there is nothing to number. Never raises."""
     try:
@@ -412,6 +413,16 @@ def ask_seq(title: str, body: Optional[dict]) -> Optional[int]:
                     "shape": shape,
                     "answered": 0.0,
                 }
+            elif shape[0] == "id" and rec["shape"][0] != "id":
+                # A read that could not PARSE the screen, after one that
+                # could: no new ask. The row's read (the probe's capture,
+                # wrapped lines not joined) fails on a prompt the pane's
+                # width wraps while ``/dialog``'s read of the same screen
+                # parses it; the two alternating took the number up every
+                # few seconds, and every card and answer keyed on it went
+                # stale ("the prompt changed"). ``/answer`` still compares
+                # the dialog id, so a click never lands on another prompt.
+                pass
             elif not _same_shape(rec["shape"], shape):
                 rec.update(seq=rec["seq"] + 1, shape=shape, answered=0.0)
             elif rec["answered"] and now - rec["answered"] >= ANSWERED_HOLD_S:

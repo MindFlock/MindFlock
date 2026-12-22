@@ -37,7 +37,7 @@ import type { Dialog, DialogOption } from "../api/types";
 import { useInstances } from "../state/queries";
 import { displayName } from "../state/store";
 import { errMsg } from "../lib/format";
-import { answerFresh, fetchDialog } from "../lib/flockActions";
+import { answerFresh, fetchDialog, sameKindOption, whatChanged } from "../lib/flockActions";
 import { pushedDialog } from "../lib/askPush";
 import { CARD_WORDS, PERMISSION_NO_DOES, cardWordSet, type WordSet } from "../lib/cardFace";
 import { instances } from "../lib/sessionActions";
@@ -106,12 +106,15 @@ export interface StripState {
   /** When `dialog` was read (ms; 0 = never): a click on an older read
    * reads it again first. */
   loadedAt: number;
+  /** After a stale answer: the answer of the prompt now on screen that
+   * means the same ("Send Yes to this one"), when there is one. */
+  retry?: { key: string; label: string };
 }
 
 export type StripAction =
   | { type: "reset" }
   | { type: "loading" }
-  | { type: "loaded"; dialog: Dialog | null; note?: string; now?: number }
+  | { type: "loaded"; dialog: Dialog | null; note?: string; now?: number; retry?: StripState["retry"] }
   /** A re-read while the buttons are up (a resize): applied only while
    * "ready", so it never disturbs a click in flight or the answered latch. */
   | { type: "refreshed"; dialog: Dialog | null; now?: number }
@@ -152,6 +155,7 @@ export function stripReducer(s: StripState, a: StripAction): StripState {
         phase: a.dialog ? "ready" : "idle",
         note: a.note || "",
         loadedAt: a.dialog ? (a.now ?? Date.now()) : 0,
+        retry: a.dialog ? a.retry : undefined,
       };
     case "refreshed":
       if (s.phase !== "ready") return s;
@@ -163,10 +167,11 @@ export function stripReducer(s: StripState, a: StripAction): StripState {
         ...s,
         dialog: a.dialog,
         note: s.dialog && a.dialog.id === s.dialog.id ? s.note : "",
+        retry: s.dialog && a.dialog.id === s.dialog.id ? s.retry : undefined,
         loadedAt: a.now ?? Date.now(),
       };
     case "sending":
-      return s.phase === "ready" ? { ...s, phase: "sending", picked: a.key, note: "" } : s;
+      return s.phase === "ready" ? { ...s, phase: "sending", picked: a.key, note: "", retry: undefined } : s;
     case "answered":
       return s.phase === "sending"
         ? { ...s, dialog: a.dialog ?? s.dialog, phase: "answered", answeredAt: a.now ?? Date.now() }
@@ -265,6 +270,11 @@ export function questionText(d: Pick<Dialog, "question">, variant: AnswerVariant
   const q = d.question.trim();
   if (variant !== "rail") return q;
   return q.replace(/^(do you want to|would you like to)\s+/i, "") || q;
+}
+
+/** "Send “Yes” to this one" — the button after a stale answer. */
+export function retryWords(label: string): string {
+  return "Send “" + label.replace(/\s*\(esc\)\s*$/i, "").trim() + "” to this one";
 }
 
 // --- View -------------------------------------------------------------------
@@ -382,7 +392,16 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
           )}
         </div>
         {hint && <div className="fa-hint">{hint}</div>}
-        {state.note && <div className="fa-note">{state.note}</div>}
+        {state.note && (
+          <div className="fa-note">
+            {state.note}
+            {state.retry && state.phase === "ready" && (
+              <button type="button" className="linklike fa-retry" data-key={state.retry.key} onClick={() => onPick(state.retry!.key)}>
+                {retryWords(state.retry.label)}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -569,11 +588,15 @@ export function useAnswerStrip(
         dispatch({ type: "answered" });
         answeredCb.current?.(key, "already");
       } else if (out.kind === "changed") {
-        // Never re-send into a prompt nobody has read: show the new one.
+        // Never re-send into a prompt nobody has read: show the new one,
+        // say what changed, and offer the same answer to it when it has
+        // one (a click, on the prompt now shown).
+        const again = sameKindOption(d, key, out.dialog);
         dispatch({
           type: "loaded",
           dialog: out.dialog,
-          note: out.dialog ? "The prompt changed — this is the new one" : "",
+          note: out.dialog ? whatChanged(d, out.dialog) : "",
+          retry: again ? { key: again.key, label: again.label } : undefined,
         });
       } else {
         dispatch({ type: "failed", note: "Couldn't answer: " + errMsg(out.error) });

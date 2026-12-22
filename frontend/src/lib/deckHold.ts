@@ -110,3 +110,17 @@ export function tooSoon(changedAt: number, now: number = Date.now()): boolean {
 export function decides(cmd: string): boolean {
   return cmd === "approve" || cmd === "reject" || cmd === "pick" || cmd === "extra";
 }
+
+/** Does the note box stay open, with what was typed in it, when the top
+ * card goes from `was` to `now`? Yes while it is the same session's card of
+ * the same kind and something was typed: a card that refreshed (its prompt
+ * was read again, the same question under another key) must never throw
+ * typed words away. Another session's card, or an empty box, starts closed. */
+export function keepsNote(was: { title?: string; kind?: string } | null, now: { title?: string; kind?: string } | null, typed: string): boolean {
+  if (!was || !now || !typed.trim()) return false;
+  const a = sameCard(was);
+  return !!a && a === sameCard(now);
+}
+
+/** Said once when the card under an open note box changed. */
+export const NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";

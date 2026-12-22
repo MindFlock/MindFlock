@@ -1089,3 +1089,84 @@ def test_the_row_says_when_a_dialog_is_a_question_with_choices(monkeypatch):
     agent_state.note_screen("t", screen + "\n")
     got = asking.current("t", inst, "clarify")
     assert got["kind"] == "dialog" and got["select"] is True
+
+
+def _hard_wrap(text: str, width: int) -> str:
+    """``text`` as a pane ``width`` columns wide shows it and ``capture-pane
+    -p`` (no ``-J``) returns it: long lines cut, never joined."""
+    out = []
+    for ln in text.split("\n"):
+        while len(ln) > width:
+            out.append(ln[:width])
+            ln = ln[width:]
+        out.append(ln)
+    return "\n".join(out)
+
+
+def _bash_screen() -> str:
+    from pathlib import Path
+
+    return (
+        Path(__file__).parent / "data" / "dialogs" / "claude_bash.screen.txt"
+    ).read_text(encoding="utf-8")
+
+
+def test_an_unparsed_read_of_the_same_prompt_is_not_a_new_ask(monkeypatch):
+    """A narrow pane: the row's read (wrapped lines not joined) cannot parse
+    the prompt, ``GET /dialog``'s read can. The two alternate every poll.
+    That used to take the ask's number up each time, so every card reset
+    and every answer came back "the prompt changed"."""
+    from backend import providers
+    from backend.providers import dialogs
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    wide = _bash_screen()
+    narrow = _hard_wrap(wide, 46)
+    claude = providers.resolve("claude")
+    parsed = {"kind": "dialog", **dialogs.describe(claude.parse_dialog(wide), wide)}
+    unparsed = {"kind": "dialog", **dialogs.describe(claude.parse_dialog(narrow), narrow)}
+    assert parsed["parsed"] and not unparsed["parsed"]
+    assert parsed["id"] != unparsed["id"]
+    first = agent_io.ask_seq("t", parsed)
+    seen = []
+    for _ in range(4):
+        seen.append(agent_io.ask_seq("t", unparsed))
+        seen.append(agent_io.ask_seq("t", parsed))
+    assert seen == [first] * 8
+    # Another prompt is still the next ask.
+    other = dict(parsed, command="git push --force origin main", id="other")
+    assert agent_io.ask_seq("t", other) == first + 1
+
+
+def test_the_row_reads_a_wrapped_prompt_the_way_the_dialog_route_does(monkeypatch):
+    """The cheap read of a narrow pane's screen is unparsed: the row then
+    takes the joined read (``GET /dialog``'s), once per screen, so the row
+    and the card say the same thing about one prompt."""
+    from backend import providers
+    from backend.providers import dialogs
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    monkeypatch.setattr(asking, "_DIALOG_MEMO", {})
+    wide = _bash_screen()
+    joined = dialogs.describe(providers.resolve("claude").parse_dialog(wide), wide)
+    calls = []
+
+    def reread(title, inst):
+        calls.append(title)
+        return joined
+
+    monkeypatch.setattr(asking, "_REREAD", reread)
+    agent_state.note_screen("t", _hard_wrap(wide, 46))
+    row = asking.current("t", _Inst("t"), "clarify")
+    assert row["parsed"] is True
+    assert row["dialog_id"] == joined["id"]
+    assert row["dialog"]["options"][0]["label"] == "Yes"
+    again = asking.current("t", _Inst("t"), "clarify")
+    assert again["seq"] == row["seq"]
+    assert calls == ["t"]  # one capture per screen, not one per poll
+    # No joined read to be had (tmux gone): the cheap read stands.
+    monkeypatch.setattr(asking, "_REREAD", lambda title, inst: None)
+    agent_state.note_screen("t", _hard_wrap(wide, 40))
+    assert asking.current("t", _Inst("t"), "clarify")["parsed"] is False
