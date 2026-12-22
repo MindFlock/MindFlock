@@ -43,6 +43,10 @@ def _known(engine, settings) -> Dict[str, str]:
         insts = list((getattr(engine, "instances", None) or {}).values())
     except Exception:  # noqa: BLE001
         insts = []
+    # Sessions mostly share a few repositories: ask git about each folder
+    # once, not once per session (13 sessions in 2 repos were 13 lookups, and
+    # the screen's list arrived half a second after the screen).
+    seen: Dict[str, str] = {}
     for inst in insts:
         loc = ""
         for cand in (getattr(inst, "Path", ""), _worktree(inst)):
@@ -51,7 +55,9 @@ def _known(engine, settings) -> Dict[str, str]:
                 break
         if not loc:
             continue
-        key = repo_slug_for(loc) or os.path.realpath(loc)
+        if loc not in seen:
+            seen[loc] = repo_slug_for(loc) or os.path.realpath(loc)
+        key = seen[loc]
         out.setdefault(key, loc)
         if len(out) >= MAX_REPOS:
             return out
