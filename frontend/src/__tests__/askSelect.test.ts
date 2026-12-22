@@ -408,6 +408,25 @@ describe("the flow: steps without closing", () => {
     expect(f.active("s", 300)).toBe(false);
   });
 
+  it("Later lets go of a question with choices, however recently it was read", () => {
+    // An open pop-up reads the prompt all the time, and each read made the
+    // flow "active" for SELECT_GRACE_MS more: Later and Escape never closed it.
+    const f = new SelectFlows();
+    let told = 0;
+    f.subscribe(() => void told++);
+    f.offer("s", single(), 1);
+    f.took("s", single(), 5000);
+    expect(f.active("s", 5001)).toBe(true);
+    f.drop("s");
+    expect(f.active("s", 5001)).toBe(false);
+    expect(f.get("s")).toBeFalsy();
+    expect(told).toBeGreaterThan(0);
+    const before = told;
+    f.drop("s"); // nothing held: nobody is told
+    expect(told).toBe(before);
+    expect(code("components/dialogs/AskDialog.tsx")).toContain('if (how !== "answered") selectFlows.drop(current.title);');
+  });
+
   it("dialog_changed into another step of the same prompt is the normal step — no 'changed' note", async () => {
     const f = new SelectFlows();
     f.offer("s", single(), 1);

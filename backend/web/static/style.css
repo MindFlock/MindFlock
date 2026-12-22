@@ -21795,6 +21795,14 @@ p.dc-muted {
   transform: rotate(45deg);
 }
 
+/* A narrow window: the control it points at sits mid-row, and a bubble of
+   the full width ran off the left edge. */
+@media (max-width: 520px) {
+  .dc-mode-hint {
+    max-width: 230px;
+  }
+}
+
 .dc-head .dc-mode-hint-x {
   flex: none;
   min-height: 0;

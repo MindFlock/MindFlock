@@ -477,6 +477,8 @@ export interface Instance {
     text: string | null;
     ts: number;
     dialog_id: string | null;
+    /** A dialog of choices to pick from (the question tool), not a permission prompt. */
+    select?: boolean;
     parsed: boolean;
     source: string | null;
     /** Which ask this is, counted per session: the same prompt asked again

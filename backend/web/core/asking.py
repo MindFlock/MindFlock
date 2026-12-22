@@ -626,6 +626,11 @@ def dialog_asking(title: str, inst) -> dict:
     pushed = _first_paint(body, seq)
     if pushed is not None:
         out["dialog"] = pushed
+    # A question-tool prompt (choices to pick from) is a question, not a
+    # permission: the row says which, so its chip does not read "Asks
+    # permission" over "Which framework should the page use?".
+    if body.get("kind") == "select":
+        out["select"] = True
     return out
 
 

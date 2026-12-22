@@ -376,6 +376,9 @@ export function AskDialog() {
   const at = queue.findIndex((q) => q.title === current.title);
   const done = (how: "answered" | "later" | "pane", dialogId?: string | null) => {
     askMemory.handle(current, how, dialogId);
+    // Put off or taken to the pane: a question with choices lets go too
+    // (its flow would otherwise hold the pop-up on it: lib/askSelect drop).
+    if (how !== "answered") selectFlows.drop(current.title);
     bump();
   };
   return (

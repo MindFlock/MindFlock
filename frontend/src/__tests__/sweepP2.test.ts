@@ -181,7 +181,9 @@ describe("#25 bulk Close can be undone", () => {
   });
 
   it("the bulk toast carries the Undo, and bulk Close records what it closed", () => {
-    expect(bulkEndText("Closed", 2, 3, null)).toBe("Closed 2/3 session(s)");
+    expect(bulkEndText("Closed", 2, 3, null)).toBe("Closed 2 of 3 sessions");
+    expect(bulkEndText("Closed", 3, 3, null)).toBe("Closed 3 sessions");
+    expect(bulkEndText("Deleted", 1, 1, "2 workers kept running")).toBe("Deleted 1 session · 2 workers kept running");
     expect(SA.reopenedManyText(1, 0)).toBe("Reopened 1 session");
     const bar = code("components/sidebar/BulkBar.tsx");
     expect(bar).toContain("for (const t of titles) rememberClosed(t);");

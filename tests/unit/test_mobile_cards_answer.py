@@ -76,3 +76,7 @@ def test_closing_the_sheet_ends_the_why_step():
     assert 'ask.why = "";' in close
     entry = _fn("askSetEntry")
     assert 'ask.why = "";' in entry
+
+
+def test_a_dialog_of_choices_is_a_question_on_the_phone_too():
+    assert 'inst.asking.kind === "dialog" && !inst.asking.select' in JS

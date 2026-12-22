@@ -816,7 +816,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   if (act === "clarify") {
     // Permission (a tool-approval dialog) or Question (asked in words):
     // lib/stateWords, the phone's word too.
-    const word = askWordKey(inst as { asking?: { kind?: unknown } | null });
+    const word = askWordKey(inst as { asking?: { kind?: unknown; select?: unknown } | null });
     return {
       ...needsYou(
         "question",

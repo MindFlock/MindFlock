@@ -1061,3 +1061,31 @@ def test_a_forgotten_session_is_not_written_back_by_the_other_server(
     data = json.loads((tmp_path / "asking.json").read_text())
     assert "t" not in data["dismissed"]
     assert "u" in data["input_at"]
+
+
+def test_the_row_says_when_a_dialog_is_a_question_with_choices(monkeypatch):
+    """A question-tool prompt is a question, not a permission: the row marks
+    it (``select``), so its chip does not read "Asks permission" over "Which
+    framework should the page use?". A permission prompt carries no mark."""
+    from pathlib import Path
+
+    from backend.providers import dialogs
+    from backend.web.core import agent_io
+
+    monkeypatch.setattr(agent_io, "_ASKS", {})
+    monkeypatch.setattr(asking, "_DIALOG_MEMO", {})
+    screen = (
+        Path(__file__).parent / "data" / "dialogs" / "claude_bash.screen.txt"
+    ).read_text(encoding="utf-8")
+    inst = _Inst("t")
+    agent_state.note_screen("t", screen)
+    assert "select" not in asking.current("t", inst, "clarify")
+
+    real = dialogs.describe
+    monkeypatch.setattr(
+        dialogs, "describe", lambda parsed, scr: {**(real(parsed, scr) or {}), "kind": "select"}
+    )
+    monkeypatch.setattr(asking, "_DIALOG_MEMO", {})
+    agent_state.note_screen("t", screen + "\n")
+    got = asking.current("t", inst, "clarify")
+    assert got["kind"] == "dialog" and got["select"] is True

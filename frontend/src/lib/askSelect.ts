@@ -425,6 +425,14 @@ export class SelectFlows {
     return !!f && !f.ended && !f.sent && (f.busy || now - f.at < SELECT_GRACE_MS);
   }
 
+  /** Put off, or taken to its pane: the pop-up lets go of `title` now. A
+   * flow counts as active for a while after each read, and an open pop-up
+   * reads all the time, so without this "Later" and Escape could never
+   * close a question with choices. */
+  drop(title: string): void {
+    if (this.map.delete(title)) this.subs.forEach((s) => s());
+  }
+
   /** Forget the sessions no longer asking. */
   prune(asking: ReadonlySet<string>): void {
     let gone = false;

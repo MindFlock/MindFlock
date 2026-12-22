@@ -24389,7 +24389,7 @@ function toneOf(t) {
 }
 function askWordKey(inst) {
 	const a = inst?.asking;
-	return a && typeof a === "object" && a.kind === "dialog" ? "permission" : "question";
+	return a && typeof a === "object" && a.kind === "dialog" && !a.select ? "permission" : "question";
 }
 function stateWordKey(ss, inst) {
 	if (ss.state === "needs_you") switch (ss.reason) {
@@ -48552,6 +48552,9 @@ var SelectFlows = class {
 	active(title, now = Date.now()) {
 		const f = this.map.get(title);
 		return !!f && !f.ended && !f.sent && (f.busy || now - f.at < SELECT_GRACE_MS);
+	}
+	drop(title) {
+		if (this.map.delete(title)) this.subs.forEach((s) => s());
 	}
 	prune(asking) {
 		let gone = false;
@@ -84942,7 +84945,7 @@ function bulkFailText(failed) {
 	return failed.map((f) => f.name + " — " + shortReason$1(f.why)).join("; ");
 }
 function bulkEndText(verb, done, total, keptText) {
-	return `${verb} ${done}/${total} session(s)` + (keptText ? " · " + keptText : "");
+	return `${verb} ${done === total ? String(total) : `${done} of ${total}`} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
 }
 function BulkBar() {
 	const { data: instances = [] } = useInstances();
@@ -163988,6 +163991,7 @@ function AskDialog() {
 	const at = queue.findIndex((q) => q.title === current.title);
 	const done = (how, dialogId) => {
 		askMemory.handle(current, how, dialogId);
+		if (how !== "answered") selectFlows.drop(current.title);
 		bump();
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {

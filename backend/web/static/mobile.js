@@ -16369,7 +16369,8 @@
     var fl = inst && inst.flight;
     return FL.words({
       needs: needs, reason: ss.reason || "",
-      dialog: !!(inst && inst.asking && inst.asking.kind === "dialog"),
+      // A dialog of choices to pick from (asking.select) is a Question.
+      dialog: !!(inst && inst.asking && inst.asking.kind === "dialog" && !inst.asking.select),
       offline: ss.state === "offline" && !inst.workspace_missing,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
       checkable: !!(inst && flockToCheck()[inst.title]), state: ss.state,

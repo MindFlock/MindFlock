@@ -51,10 +51,11 @@ export function bulkFailText(failed: Array<{ name: string; why: string }>): stri
   return failed.map((f) => f.name + " — " + shortReason(f.why)).join("; ");
 }
 
-/** The bulk end toast's words: "Closed 3/4 session(s)", plus the workers
- * that stayed up. */
+/** The bulk end toast's words: "Closed 4 sessions", or "Closed 3 of 4
+ * sessions" when some stayed, plus the workers that stayed up. */
 export function bulkEndText(verb: string, done: number, total: number, keptText: string | null): string {
-  return `${verb} ${done}/${total} session(s)` + (keptText ? " · " + keptText : "");
+  const n = done === total ? String(total) : `${done} of ${total}`;
+  return `${verb} ${n} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
 }
 
 export function BulkBar() {
