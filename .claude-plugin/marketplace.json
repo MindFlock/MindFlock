@@ -1,0 +1,16 @@
+{
+  "name": "mindflock",
+  "description": "MindFlock for Claude Code: the MindFlock MCP server, so Claude Code can see and steer the agent sessions MindFlock runs on this machine.",
+  "owner": {
+    "name": "MindFlock",
+    "url": "https://github.com/MindFlock/MindFlock"
+  },
+  "plugins": [
+    {
+      "name": "mindflock",
+      "source": "./plugins/mindflock",
+      "description": "Adds the MindFlock MCP server to Claude Code. Needs MindFlock installed and running on this machine.",
+      "category": "productivity"
+    }
+  ]
+}
