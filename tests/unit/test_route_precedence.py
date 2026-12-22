@@ -79,7 +79,9 @@ def test_lifespan_starts_and_cancels_background_tasks():
         )
         # 0.14.26 added two long-lived loops (devices-anywhere, the transfer
         # inbox sweep), so the steady count is 16 or 17, plus the short-lived one.
-        assert 16 <= len(server._BG_TASKS) <= 18, names
+        # The terminal attach sweep (core.terminal_ws.run_sweep_loop) is one
+        # more long-lived loop: 17 or 18, plus the short-lived one.
+        assert 17 <= len(server._BG_TASKS) <= 19, names
     assert server._BG_TASKS == []  # cancelled + cleared on shutdown
 
 
