@@ -310,6 +310,12 @@ export function refreshMemory() {
   return queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 }
 
+/** True for the `system.memory_changed` the launch gate sends when its queue
+ * moves (backend core/launch_gate_push.py), not for a memory level step. Pure. */
+export function gateMoved(e: { data?: { cause?: string } } | null | undefined): boolean {
+  return e?.data?.cause === "launch_gate";
+}
+
 let memoryBridged = false;
 /** The memory reading used to catch up only on its 5–15 s poll: the notice,
  * the wait bar and the gauge lagged the server's own news. Refetch it at
@@ -326,6 +332,13 @@ function bridgeMemoryEvents() {
     void queryClient.invalidateQueries({ queryKey: ["memory-detail"] });
   };
   for (const name of ["system.memory_changed", "system.sessions_slept"]) ev.subscribe(name, bump);
+  // The launch queue moved (cause "launch_gate": a start or a wake joined the
+  // line, moved up or left it). The server has patched the rows already, so
+  // read them now: a row woken behind another start said "Sleeping" until
+  // the next 4 s poll, with its pane saying it was waiting.
+  ev.subscribe("system.memory_changed", (e) => {
+    if (gateMoved(e)) refreshInstancesSoon();
+  });
   ev.onStatus((status) => {
     if (status === "connected") void refreshMemory();
   });

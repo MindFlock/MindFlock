@@ -28,7 +28,7 @@ import {
 } from "../lib/waitWhy";
 import { levelWords, machineFromDetail, memoryPopModel, memoryReasons, memoryRowText } from "../components/usage/memoryModel";
 
-const { gateRowsKey } = await import("../state/queries");
+const { gateRowsKey, gateMoved } = await import("../state/queries");
 
 describe("the words for each why", () => {
   it("only memory and warming say memory", () => {
@@ -172,6 +172,13 @@ describe("the reading stays fresh", () => {
     expect(src).toContain('"system.memory_changed", "system.sessions_slept"');
     expect(src).toContain("useEffect(bridgeMemoryEvents, [])");
     expect(src).toContain("noteGateRows(fetched)");
+  });
+
+  it("a move of the launch queue re-reads the rows at once, a level step does not", () => {
+    expect(gateMoved({ data: { cause: "launch_gate" } })).toBe(true);
+    expect(gateMoved({ data: {} })).toBe(false);
+    expect(gateMoved(undefined)).toBe(false);
+    expect(code("state/queries.ts")).toContain("if (gateMoved(e)) refreshInstancesSoon();");
   });
 
   it("the gate's rows key changes with who waits, why, where, and who failed", () => {

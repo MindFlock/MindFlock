@@ -2697,10 +2697,21 @@ def list_instances(request: Request) -> JSONResponse:
             return JSONResponse(_guest_rows(request, cached + remote + _pending_rows()))
     queues = _prompt_queue.snapshot()
     by_title = {d.get("title"): d for d in cached}
+    # The title set moved while the snapshot is still fresh (sessions ending
+    # or starting between two publishes): a session the snapshot has keeps
+    # its published row, exactly as the fresh path serves it, and only one
+    # it lacks is built here. Rebuilding every row in a burst of ends made
+    # this poll wait on each session in turn (0.2 to 0.5 s with 15 sessions,
+    # seconds before the ends answered at once).
+    reuse = time.time() - _SNAPSHOT_AT <= _INSTANCES_TICK_INTERVAL * 2.5
     snap = [
-        _session_snapshot_cheap(i, queues, by_title.get(i.Title))
+        by_title[i.Title]
+        if reuse and i.Title in by_title
+        else _session_snapshot_cheap(i, queues, by_title.get(i.Title))
         for i in list(ENGINE.instances.values())
     ]
+    if reuse:
+        _fresh_lineage(snap)
     _lanes.fill_duplicates(snap)
     _ownership.overlay(snap)
     _quiet_sessions.overlay(snap)

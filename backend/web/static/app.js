@@ -36749,6 +36749,9 @@ function useMindflockStatus() {
 function refreshMemory() {
 	return queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 }
+function gateMoved(e) {
+	return e?.data?.cause === "launch_gate";
+}
 var memoryBridged = false;
 function bridgeMemoryEvents() {
 	const ev = window.mindflock?.events;
@@ -36759,6 +36762,9 @@ function bridgeMemoryEvents() {
 		queryClient.invalidateQueries({ queryKey: ["memory-detail"] });
 	};
 	for (const name of ["system.memory_changed", "system.sessions_slept"]) ev.subscribe(name, bump);
+	ev.subscribe("system.memory_changed", (e) => {
+		if (gateMoved(e)) refreshInstancesSoon();
+	});
 	ev.onStatus((status) => {
 		if (status === "connected") refreshMemory();
 	});
