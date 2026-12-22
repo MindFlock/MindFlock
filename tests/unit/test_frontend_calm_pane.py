@@ -80,7 +80,7 @@ def test_session_actions_ask_on_inline_cards():
     # The red-zone override already given carries into the re-push
     # (test_frontend_attention pins "pushSession(title, true)").
     assert (
-        "void (overrideRedZones ? pushSession(title, true, true) : pushSession(title, true))"
+        "void (overrideRedZones ? pushSession(title, true, true, true) : pushSession(title, true, false, true))"
         in src
     )
     for what in (
