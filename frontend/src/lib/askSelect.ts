@@ -193,7 +193,7 @@ export function answerSelect(title: string, keys: string[], dialogId: string | n
   const json: Record<string, unknown> = { keys, by: "user" };
   if (dialogId) json.dialog_id = dialogId;
   if (text) json.text = text;
-  return instApi(title, "/answer", { json });
+  return instApi(title, "/answer", { json, keepalive: true });
 }
 
 /** What a key does in the card showing select `d`: press an option, tick a

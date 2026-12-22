@@ -187,6 +187,21 @@ describe("the actions", () => {
     expect(api).toHaveBeenCalledWith("/api/todo/review/rv_alpha/verdict", {
       method: "POST",
       json: { verdict: "send_back", note: "fix the button" },
+      keepalive: true,
+    });
+  });
+
+  it("Undo (reopen) puts a card back on the list", async () => {
+    api.mockResolvedValue({ ok: true });
+    await postVerdict("rv_alpha", "looks_good");
+    expect(isListed(cached())).toBe(false);
+    const p = postVerdict("rv_alpha", "reopen");
+    expect(isListed(cached())).toBe(true);
+    await p;
+    expect(api).toHaveBeenLastCalledWith("/api/todo/review/rv_alpha/verdict", {
+      method: "POST",
+      json: { verdict: "reopen" },
+      keepalive: true,
     });
   });
 

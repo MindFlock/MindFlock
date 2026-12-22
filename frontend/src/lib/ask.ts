@@ -445,6 +445,7 @@ export function dismissQuestion(title: string) {
 export function sendAnswer(title: string, text: string, say = false) {
   return instApi<{ queued?: boolean }>(title, "/send", {
     json: say ? { text, dialog_safe: true, say: true } : { text, dialog_safe: true },
+    keepalive: true,
   });
 }
 

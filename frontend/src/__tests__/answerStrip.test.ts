@@ -123,8 +123,10 @@ describe("the routes", () => {
   it("answers as the user, pinned to the dialog it showed", async () => {
     instApi.mockResolvedValueOnce({ ok: true });
     await answerDialog("api-search", "2", "d1");
+    // keepalive: the answer outlives a tab that closes right after the click.
     expect(instApi).toHaveBeenCalledWith("api-search", "/answer", {
       json: { keys: ["2"], dialog_id: "d1", by: "user" },
+      keepalive: true,
     });
   });
 
@@ -501,18 +503,39 @@ describe("answerFresh", () => {
     expect(instApi).toHaveBeenCalledTimes(1);
   });
 
-  it("reads an old read again first, and answers the same prompt under its new id", async () => {
+  it("a read that carries its id goes out at once, however old: no GET /dialog before the answer", async () => {
     const sent = serve([STOP_164], []);
-    const out = await answerFresh("w", "1", STOP_100, T0, T0 + DIALOG_FRESH_MS + 1);
-    expect(out).toEqual({ kind: "answered", dialog: STOP_164 });
-    expect(sent).toEqual(["s164"]);
+    const out = await answerFresh("w", "1", STOP_100, T0, T0 + 60_000);
+    expect(out).toEqual({ kind: "answered", dialog: STOP_100 });
+    expect(sent).toEqual(["s100"]);
+    // One request in all: the POST, pinned to the id the card showed.
+    expect(instApi).toHaveBeenCalledTimes(1);
   });
 
-  it("never answers a different prompt it found on the re-read", async () => {
-    const sent = serve([STOP_80], []);
+  it("an old pinned read of a prompt that was redrawn costs one refusal, then goes out under the new id", async () => {
+    const sent = serve([STOP_164], [changed()]);
+    expect(await answerFresh("w", "1", STOP_100, T0, T0 + 60_000)).toEqual({ kind: "answered", dialog: STOP_164 });
+    expect(sent).toEqual(["s100", "s164"]);
+  });
+
+  it("never answers a different prompt: the server's refusal ends it", async () => {
+    let sent = serve([STOP_80], [changed()]);
     expect(await answerFresh("w", "2", STOP_100, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: STOP_80 });
-    serve([null], []);
+    expect(sent).toEqual(["s100"]);
+    sent = serve([null], [changed()]);
     expect(await answerFresh("w", "2", STOP_100, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: null });
+    expect(sent).toEqual(["s100"]);
+  });
+
+  it("only a read with no id (an older server) is read again first, to get a pin", async () => {
+    const bare = { ...STOP_100, id: "" };
+    let sent = serve([STOP_164], []);
+    expect(await answerFresh("w", "1", bare, T0, T0 + DIALOG_FRESH_MS + 1)).toEqual({ kind: "answered", dialog: STOP_164 });
+    expect(sent).toEqual(["s164"]);
+    sent = serve([STOP_80], []);
+    expect(await answerFresh("w", "2", bare, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: STOP_80 });
+    serve([null], []);
+    expect(await answerFresh("w", "2", bare, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: null });
     expect(sent).toEqual([]);
   });
 

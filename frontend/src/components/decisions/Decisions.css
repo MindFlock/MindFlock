@@ -813,6 +813,22 @@ p.dc-muted {
   color: var(--accent);
 }
 
+/* An answer the server refused: the card is back, and this line says why.
+   Red is "it failed" (the word only; no tinted row, no coloured edge). */
+.dc-returned {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.dc-returned b {
+  font-weight: var(--fw-semibold);
+  color: var(--tone-failed-text);
+}
+
 /* The work it prepared: the diff as a small bar, its top files. */
 .dc-diffsum {
   display: flex;

@@ -6,13 +6,14 @@
  *   Reject    swipe left  · ←
  *   Steer     swipe up    · ↑ or S — a one-line box; Enter sends the words
  *   Later     swipe down  · ↓ — the card goes to the back of the deck
- *   Undo      Z or Ctrl+Z — while the toast is up
+ *   Undo      Z or Ctrl+Z — only where the server can take it back
  *   1–9 pick one of a prompt's own options · D details · O open the session
  *
- * A decision waits UNDO_MS before it goes out (the toast's Undo takes it
- * back); the next decision, leaving the view or closing the page sends a
- * waiting one at once. What each card's buttons do is lib/decisions'
- * table; lib/decisionsRun carries it out through the existing helpers. */
+ * A decision is SENT AT THE CLICK (lib/deckSend): the card leaves at once
+ * and, if the server refuses, comes back with one line saying why. Undo is
+ * offered only for what can really be undone. What each card's buttons do
+ * is lib/decisions' table; lib/decisionsRun carries it out through the
+ * existing helpers. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { Dialog, Instance } from "../../api/types";
@@ -51,6 +52,8 @@ import {
   type DeckCommand,
 } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
+import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
+import { errMsg } from "../../lib/format";
 import { chainColor } from "../../lib/skyGraph";
 import { agentName } from "../../lib/agentNames";
 import { DecisionIcon } from "./DecisionIcons";
@@ -84,27 +87,16 @@ import { deriveSessionState } from "../../lib/sessionState";
 import "./Decisions.css";
 import { FailureFacts } from "../unattended/FailureFacts";
 
-/** How long a decision waits for Undo before it goes out. */
-export const UNDO_MS = 4000;
+export { UNDO_MS };
 /** How long a decided card stays out of the deck while the server catches
  * up; still there after that, it is still waiting and comes back. */
-const DONE_HIDE_MS = 20_000;
+const DONE_HIDE_MS = 8_000;
 /** How often the top card's prompt is read again (it may have changed). */
 const DIALOG_REREAD_MS = 5000;
-/** The card's flight off-screen. */
-const EXIT_MS = 220;
+/** The card's flight off-screen (the answer is already on its way). */
+const EXIT_MS = 140;
 
 type Dir = "right" | "left" | "up" | "down";
-
-interface Pending {
-  card: DecisionCard;
-  op: DecisionOp;
-  text: string;
-  dialog?: Dialog | null;
-  loadedAt?: number;
-  revive?: boolean;
-  timer: number;
-}
 
 /** A session coming back with words waiting for it (the deck's line under
  * the card: "Restarting api…, your note goes in when it's ready"). */
@@ -216,6 +208,8 @@ function Deck({
 }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
+  const dialogsRef = useRef(dialogs);
+  dialogsRef.current = dialogs;
   // The view's scope (a rail device header's count): its cards only.
   const cards = useMemo(() => {
     if (!scope) return allCards;
@@ -259,8 +253,9 @@ function Deck({
   const [steerText, setSteerText] = useState("");
   const [details, setDetails] = useState(false);
   const [shake, setShake] = useState(0);
-  const pending = useRef<Pending | null>(null);
-  const undoStack = useRef<Array<{ kind: "later" | "decided"; key: string }>>([]);
+  // Answers the server refused: their cards are back, each with its line.
+  const [returned, setReturned] = useState<Returned[]>([]);
+  const undoStack = useRef<Array<{ kind: "later"; key: string } | { kind: "decided"; key: string; undo: () => Promise<void> }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
   // The start card stays on top through a key change (lib/decisions
@@ -340,47 +335,56 @@ function Deck({
 
   // --- Sending ---------------------------------------------------------------
 
-  const commit = useCallback((p: Pending) => {
-    clearTimeout(p.timer);
-    if (pending.current === p) pending.current = null;
-    void runDecision(p.card, p.op, {
-      text: p.text,
-      dialog: p.dialog,
-      loadedAt: p.loadedAt,
-      revive: p.revive,
-      onGone: (t) => setGone((g) => new Set(g).add(t)),
-      onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), { title: r.title, how: r.how, queued: r.queued, at: Date.now() }]),
-    }).then((ok) => {
-      if (ok && p.op.op === "dismiss") setDismissed((d) => {
-        const next = [...d.filter((k) => k !== p.card.key), p.card.key];
-        saveDismissed(next);
-        return next;
+  /** Send `op` for `card` NOW. The card is hidden while the server catches
+   * up; a refusal puts it back with one line saying why. Resolves once the
+   * server has answered. */
+  const send = useCallback(
+    (card: DecisionCard, op: DecisionOp, text: string, revive: boolean, line: string, word: string) => {
+      const d = dialogsRef.current[card.title];
+      let why = "";
+      let outcome: { line?: string; undo?: () => Promise<void> } | null = null;
+      const state = { failed: false };
+      setReturned((l) => withoutReturned(l, card));
+      const sent = runDecision(card, op, {
+        text,
+        dialog: d?.d,
+        loadedAt: d?.at,
+        revive,
+        onGone: (t) => setGone((g) => new Set(g).add(t)),
+        onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), { title: r.title, how: r.how, queued: r.queued, at: Date.now() }]),
+        onFail: (w) => (why = w),
+        onDone: (o) => (outcome = o),
+      }).then((ok) => {
+        if (ok) {
+          if (op.op === "dismiss")
+            setDismissed((l) => {
+              const next = [...l.filter((k) => k !== card.key), card.key];
+              saveDismissed(next);
+              return next;
+            });
+          const o = outcome as { line?: string; undo?: () => Promise<void> } | null;
+          if (o?.undo) {
+            const undoIt = o.undo;
+            undoStack.current.push({ kind: "decided", key: card.key, undo: undoIt });
+            toast(o.line || line, { duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
+          } else if (o?.line) toast(o.line);
+          return;
+        }
+        // Refused: back in the deck now, saying why.
+        state.failed = true;
+        setDecided((l) => l.filter((x) => x.key !== card.key));
+        setDone((m) => {
+          const next = new Map(m);
+          next.delete(card.key);
+          return next;
+        });
+        setReturned((l) => withReturned(l, { key: card.key, title: card.title, why: why || NOT_SENT, at: Date.now() }));
+        if (why) toast(notSentToast(cardSubject(card, windowName), why), { error: true });
       });
-      setDecided((l) => (ok ? l : l.filter((x) => x.key !== p.card.key)));
-      setDone((m) => {
-        const next = new Map(m);
-        // Gone through: hide it until the server catches up. Failed: back
-        // in the deck now (the error said why).
-        if (ok) next.set(p.card.key, Date.now());
-        else next.delete(p.card.key);
-        return next;
-      });
-    });
-  }, []);
-
-  const flush = useCallback(() => {
-    if (pending.current) commit(pending.current);
-  }, [commit]);
-
-  // Leaving the view, or the page, sends what is waiting.
-  useEffect(() => {
-    const bye = () => flush();
-    window.addEventListener("pagehide", bye);
-    return () => {
-      window.removeEventListener("pagehide", bye);
-      flush();
-    };
-  }, [flush]);
+      return { sent, state };
+    },
+    [] // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const undo = useCallback(() => {
     const last = undoStack.current.pop();
@@ -390,21 +394,19 @@ function Deck({
       toast("Back on top");
       return true;
     }
-    const p = pending.current;
-    if (!p || p.card.key !== last.key) {
-      toast("Already sent — it can't be taken back");
-      return false;
-    }
-    clearTimeout(p.timer);
-    pending.current = null;
-    setDone((m) => {
-      const next = new Map(m);
-      next.delete(last.key);
-      return next;
-    });
-    setLater((l) => l.filter((k) => k !== last.key));
-    setDecided((l) => l.filter((x) => x.key !== last.key));
-    toast("Undone — nothing was sent");
+    // Sent already: the server takes it back (lib/deckSend lists which).
+    void last.undo().then(
+      () => {
+        setDone((m) => {
+          const next = new Map(m);
+          next.delete(last.key);
+          return next;
+        });
+        setDecided((l) => l.filter((x) => x.key !== last.key));
+        toast("Undone. It is back on your list.");
+      },
+      (e) => toast("Couldn't undo it: " + errMsg(e), { error: true })
+    );
     return true;
   }, []);
 
@@ -434,39 +436,28 @@ function Deck({
         setSteering(true);
         return;
       }
-      flush();
-      const d = dialogs[card.title];
-      const p: Pending = {
-        card,
-        op,
-        text,
-        dialog: d?.d,
-        loadedAt: d?.at,
-        revive: !opOverride && a.revive,
-        timer: 0,
-      };
+      const revive = !opOverride && !!a.revive;
       const word = label || a.label;
       const name = cardSubject(card, windowName);
       const reviveWord = card.where?.revive || "Restart";
       const line =
-        op.op === "revive_send" || p.revive
+        op.op === "revive_send" || revive
           ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send")
           : op.op === "fresh"
             ? "Starting a new session in " + (card.where?.repo || "General") + " with this"
             : word + " — " + name;
+      // The request goes out first, in this very tick (a tab closing right
+      // after the click still delivers it: the answer routes are keepalive).
+      // The card's flight is only what the eye sees.
+      const { state } = send(card, op, text, revive, line, word);
+      toast(line);
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
-        setDone((m) => new Map(m).set(card.key, 0));
+        if (state.failed) return; // refused before the flight ended: it stays
+        setDone((m) => new Map(m).set(card.key, Date.now()));
         setDecided((l) => [...l.filter((x) => x.key !== card.key), { key: card.key, family: FAMILY_OF[card.kind] }]);
-        p.timer = window.setTimeout(() => commit(p), UNDO_MS);
-        pending.current = p;
-        undoStack.current.push({ kind: "decided", key: card.key });
-        toast(line, {
-          duration: UNDO_MS,
-          action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() },
-        });
       });
     },
-    [commit, dialogs, flush, undo]
+    [send]
   );
 
   const putLater = useCallback((card: DecisionCard) => {
@@ -575,6 +566,7 @@ function Deck({
             instances={instances}
             now={now}
             exit={exit && exit.key === top.key ? exit.dir : null}
+            returned={returnedLine(returned, top, now)}
             shake={shake}
             details={details}
             onDetails={() => setDetails((v) => !v)}
@@ -974,6 +966,8 @@ interface CardProps {
   instances: readonly Instance[];
   now: number;
   exit: Dir | null;
+  /** Why its last answer was not sent ("" = nothing to say). */
+  returned: string;
   shake: number;
   details: boolean;
   onDetails(): void;
@@ -1141,6 +1135,11 @@ function DecisionCardView(p: CardProps) {
         )}
       </header>
 
+      {p.returned && (
+        <p className="dc-returned" role="alert">
+          <b>Not sent.</b> {p.returned}
+        </p>
+      )}
       {presence !== "up" && <PresenceBanner card={card} />}
 
       <h2 className="dc-want">{card.want}</h2>

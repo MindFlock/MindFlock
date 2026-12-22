@@ -293,9 +293,9 @@ describe("runSelect: in order, every post pinned to the id you saw", () => {
 
   it("the route: POST /answer {keys, by: user} — dialog_id only when pinned, text only with words", async () => {
     await answerSelect("s", ["1"], "q1");
-    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["1"], by: "user", dialog_id: "q1" } });
+    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["1"], by: "user", dialog_id: "q1" }, keepalive: true });
     await answerSelect("s", ["Enter"], null, "SAML");
-    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["Enter"], by: "user", text: "SAML" } });
+    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["Enter"], by: "user", text: "SAML" }, keepalive: true });
   });
 });
 
