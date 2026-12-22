@@ -266,11 +266,18 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         if (!f) return false;
         // A route on another of your devices: moved on there, addressed by
         // its session, guarded by the stop this card shows.
-        if (card.device) return await remoteRouteAct(card, op.verb);
+        // Ending a route is offered only for a route on this device.
+        if (card.device) return op.verb === "cancel" ? false : await remoteRouteAct(card, op.verb);
         if (op.verb === "done") return await stepDone(f.id, f.step_id);
         if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
         if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
         if (op.verb === "resume") return await controlFlight(f.id, "resume");
+        if (op.verb === "cancel") {
+          // Stop here: the agent reads why first, then the route ends. The
+          // work and the branch stay.
+          if (text && title) await sendAnswer(title, text).catch(() => undefined);
+          return await controlFlight(f.id, "cancel");
+        }
         const full = (queryClient.getQueryData<Flight[] | null>(["flights"]) || []).find((x) => x.id === f.id);
         return !!(await skipPausedStop({ id: f.id, step: { id: f.step_id } }, full));
       }

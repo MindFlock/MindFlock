@@ -174,12 +174,15 @@ describe("the paste playbooks and Ship & split are gone", () => {
       "When it's done",
       "When each is done",
       "When it\\'s done",
-      '"Leave it"',
       "“Leave it”",
       "its lane now",
       "Merge when checks pass",
     ])
       expect(ALL, words).not.toContain(words);
+    // The menu's "Leave it" is gone too. The same two words are now the
+    // decision card's No on a scheduled run that failed (lib/cardFace, the
+    // card word table) and nowhere else.
+    for (const [path, text] of Object.entries(SRC)) if (path !== "lib/cardFace.ts") expect(dropComments(text), path).not.toContain('"Leave it"');
     // ship-now is the ask-first approval (the bell's waiting row) and nothing
     // else's.
     expect(ALL.split('"/ship-now"').length - 1).toBe(1);

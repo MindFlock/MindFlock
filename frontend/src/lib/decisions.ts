@@ -90,7 +90,7 @@ export type DecisionOp =
   /** A team run's budget pause: Stop the run. */
   | { op: "cancel_run" }
   /** A route stop. */
-  | { op: "flight"; verb: "done" | "skip" | "retry" | "resume" | "skip_paused" }
+  | { op: "flight"; verb: "done" | "skip" | "retry" | "resume" | "skip_paused" | "cancel" }
   /** A Ready to check card's verdict (the typed words ride as the note). */
   | { op: "verdict"; verdict: "looks_good" | "send_back" }
   /** Pushed, ready for a PR: open the PR dialog (a further choice). */
@@ -1120,13 +1120,24 @@ export function titlesToRead(src: Pick<DecisionSources, "instances" | "waiting" 
 // --- Keys -------------------------------------------------------------------------
 
 export type DeckCommand =
+  /** Yes (Y) and No (N): the card's two buttons. */
   | { cmd: "approve" }
   | { cmd: "reject" }
+  /** Open the note form with the card's own words operation. */
   | { cmd: "steer" }
+  /** Not now (J, ↓): the next card; nothing is decided. */
   | { cmd: "later" }
+  /** Back (K, ↑): the card last put off comes back on top. */
+  | { cmd: "back" }
   | { cmd: "undo" }
+  /** Open or close the folds (E). */
   | { cmd: "details" }
   | { cmd: "open" }
+  /** Open the diff (D). */
+  | { cmd: "diff" }
+  /** A failed stop's Run it again (R). */
+  | { cmd: "again" }
+  /** A choice card's answer 1–n. */
   | { cmd: "pick"; key: string };
 
 /** What a key press on the deck means — null: not the deck's. Never while
@@ -1138,28 +1149,38 @@ export function deckKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
   const k = e.key;
   if (mod) return k === "z" || k === "Z" ? { cmd: "undo" } : null;
   if (e.repeat) return null;
+  // No arrow key decides: an arrow is how a person moves about a page, and
+  // → used to approve whatever card was on top.
   switch (k) {
-    case "ArrowRight":
+    case "y":
+    case "Y":
       return { cmd: "approve" };
-    case "ArrowLeft":
+    case "n":
+    case "N":
       return { cmd: "reject" };
-    case "ArrowUp":
-    case "s":
-    case "S":
-      return { cmd: "steer" };
+    case "j":
+    case "J":
     case "ArrowDown":
       return { cmd: "later" };
+    case "k":
+    case "K":
+    case "ArrowUp":
+      return { cmd: "back" };
     case "z":
     case "Z":
-    case "u":
-    case "U":
       return { cmd: "undo" };
-    case "d":
-    case "D":
+    case "e":
+    case "E":
       return { cmd: "details" };
     case "o":
     case "O":
       return { cmd: "open" };
+    case "d":
+    case "D":
+      return { cmd: "diff" };
+    case "r":
+    case "R":
+      return { cmd: "again" };
   }
   if (/^[1-9]$/.test(k) && !e.shiftKey) return { cmd: "pick", key: k };
   return null;
@@ -1169,11 +1190,12 @@ export function deckKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
  * enough, it springs back. Mostly-sideways is Approve/Reject; up is Steer;
  * down is Later. */
 export function swipeCommand(dx: number, dy: number, threshold = 90): DeckCommand | null {
+  // Only "not now" is a gesture: a sideways swipe decided a card with no
+  // word on screen saying it would.
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
-  if (ax < threshold && ay < threshold) return null;
-  if (ax >= ay) return dx > 0 ? { cmd: "approve" } : { cmd: "reject" };
-  return dy < 0 ? { cmd: "steer" } : { cmd: "later" };
+  if (ay < threshold || ax >= ay) return null;
+  return dy > 0 ? { cmd: "later" } : null;
 }
 
 /** The action a command runs on `card` (approve / reject / steer), or null. */

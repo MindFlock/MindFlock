@@ -14031,6 +14031,33 @@
     askRender();
     askMaybeSpeak(ask.entry);
   }
+  // The decision card's words for a permission prompt, as the desktop says
+  // them (frontend lib/cardFace CARD_WORDS.permission; the same browser
+  // setting, `mf-card-words`). [Yes, No] per set; Friendly is the default.
+  var ASK_PAIR_WORDS = {
+    plain: ["Allow once", "Don't allow\u2026"],
+    friendly: ["Sure, just this once", "No thanks\u2026"],
+    casual: ["Sure, once", "Nah\u2026"]
+  };
+  // A prompt with a plain Yes and a plain No: those two, and the rest.
+  function askYesNoPair(d) {
+    var opts = (d && d.options) || [], yes = null, no = null;
+    opts.forEach(function (o) {
+      if (!yes && o.kind === "yes") yes = o;
+      if (!no && o.kind === "no") no = o;
+    });
+    if (!yes || !no) return null;
+    return { yes: yes, no: no, rest: opts.filter(function (o) { return o !== yes && o !== no; }) };
+  }
+  function askPairWords(d) {
+    var set = "friendly";
+    try { set = localStorage.getItem("mf-card-words") || "friendly"; } catch (x) {}
+    var w = ASK_PAIR_WORDS[set] || ASK_PAIR_WORDS.friendly;
+    return { yes: w[0], no: w[1],
+             yesDoes: d && d.command ? "Runs this one command" : "Answers Yes, this once",
+             noDoes: "Answers No. Then say why" };
+  }
+
   function askErr(msg) {
     askErrEl.textContent = msg || "";
     askErrEl.classList.toggle("hidden", !msg);
@@ -14129,7 +14156,7 @@
     if (sel) {
       askRenderSelect(d);
     } else if (parsed) {
-      d.options.forEach(function (opt, i) {
+      var row = function (opt, i) {
         var b = document.createElement("button");
         b.type = "button";
         b.className = "asking-opt";
@@ -14140,12 +14167,54 @@
         k.textContent = String(opt.key || i + 1);
         var l = document.createElement("span");
         l.className = "asking-opt-label";
-        l.textContent = String(opt.label || opt.key || "");
+        l.textContent = String(opt.label || opt.key || "").replace(/\s*\(esc\)\s*$/i, "");
         b.appendChild(k);
         b.appendChild(l);
         b.addEventListener("click", function () { askHandsOn(); askAnswer(opt); });
-        askOptionsEl.appendChild(b);
-      });
+        return b;
+      };
+      var pair = askYesNoPair(d);
+      if (pair) {
+        // The one card shape: exactly two buttons — No at the left (an
+        // outline, with the pencil: you say why next), Yes at the right and
+        // the only filled one — each with what it does under it. Every
+        // other answer the prompt offers is under "More answers".
+        var w = askPairWords(d);
+        var two = document.createElement("div");
+        two.className = "asking-two";
+        [[pair.no, "no", "\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]].forEach(function (x) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "asking-opt asking-" + x[1];
+          b.dataset.kind = x[1];
+          b.disabled = ask.busy;
+          var body = document.createElement("span");
+          body.className = "asking-opt-body";
+          var l = document.createElement("span");
+          l.className = "asking-opt-label";
+          l.textContent = x[2];
+          var e2 = document.createElement("span");
+          e2.className = "asking-opt-desc";
+          e2.textContent = x[3];
+          body.appendChild(l);
+          body.appendChild(e2);
+          b.appendChild(body);
+          b.addEventListener("click", function () { askHandsOn(); askAnswer(x[0]); });
+          two.appendChild(b);
+        });
+        askOptionsEl.appendChild(two);
+        if (pair.rest.length) {
+          var more = document.createElement("details");
+          more.className = "asking-more";
+          var sum = document.createElement("summary");
+          sum.textContent = "More answers";
+          more.appendChild(sum);
+          pair.rest.forEach(function (opt, i) { more.appendChild(row(opt, i)); });
+          askOptionsEl.appendChild(more);
+        }
+      } else {
+        d.options.forEach(function (opt, i) { askOptionsEl.appendChild(row(opt, i)); });
+      }
     }
     askNoteEl.textContent = note || "";
     askNoteEl.classList.toggle("hidden", !note);
@@ -16434,17 +16503,20 @@
       var yes = document.createElement("button");
       yes.type = "button";
       yes.className = "fl-go fl-yes";
-      yes.textContent = "Yes";
-      yes.setAttribute("aria-label", "Yes, " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
+      // The card's own words (askPairWords), No at the left and Yes at the
+      // right, the only filled one: the same card as the desktop's.
+      var pw = askPairWords(yn.d);
+      yes.textContent = pw.yes;
+      yes.setAttribute("aria-label", pw.yes + ": " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
       yes.addEventListener("click", function () { flockAnswerYes(inst.title, yn, yes); });
       var no = document.createElement("button");
       no.type = "button";
       no.className = "fl-go fl-no";
-      no.textContent = "No\u2026";
-      no.setAttribute("aria-label", "No, or other answers for " + rowName(inst));
+      no.textContent = "\u270e " + pw.no;
+      no.setAttribute("aria-label", pw.no.replace("\u2026", "") + ", or other answers for " + rowName(inst));
       no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
-      row.appendChild(yes);
       row.appendChild(no);
+      row.appendChild(yes);
       card.appendChild(row);
     } else if (r.needs || r.offline) {
       var go = document.createElement("button");
@@ -16851,8 +16923,10 @@
       no.textContent = "No\u2026";
       no.setAttribute("aria-label", "No, or other answers for " + rowName(inst));
       no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
-      acts.appendChild(yes);
+      // No at the left, Yes at the right: the card's order everywhere. The
+      // row is one line tall, so it keeps the two short words.
       acts.appendChild(no);
+      acts.appendChild(yes);
       card.appendChild(acts);
     } else if (r.needs || r.offline) {
       var go = document.createElement("button");

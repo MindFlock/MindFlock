@@ -39,6 +39,7 @@ import { displayName } from "../state/store";
 import { errMsg } from "../lib/format";
 import { answerFresh, fetchDialog } from "../lib/flockActions";
 import { pushedDialog } from "../lib/askPush";
+import { CARD_WORDS, cardWordSet, type WordSet } from "../lib/cardFace";
 import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
@@ -230,6 +231,30 @@ export function optionLabel(
   return words.length > max ? words.slice(0, max - 1).trimEnd() + "…" : words;
 }
 
+/** A prompt with a plain Yes and a plain No (a permission prompt): the
+ * compact card shows exactly those two — No at the left, Yes at the right
+ * and the only filled one, in the card word table's words (lib/cardFace) —
+ * and every other answer of the prompt in its ⋯ menu. Null for anything
+ * else (a choice, a trust prompt): its own answers stay as numbered rows. */
+export function yesNoPair(d: Pick<Dialog, "options" | "kind" | "parsed">): { yes: DialogOption; no: DialogOption; rest: DialogOption[] } | null {
+  if (!d.parsed || d.kind === "select") return null;
+  const yes = d.options.find((o) => o.kind === "yes");
+  const no = d.options.find((o) => o.kind === "no");
+  if (!yes || !no) return null;
+  return { yes, no, rest: d.options.filter((o) => o !== yes && o !== no) };
+}
+
+/** What the compact card's two buttons say and do, in the chosen word set. */
+export function pairWords(d: Pick<Dialog, "command">, set: WordSet = cardWordSet()): { yes: string; yesDoes: string; no: string; noDoes: string } {
+  const [yes, no] = CARD_WORDS.permission[set];
+  return {
+    yes,
+    yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
+    no,
+    noDoes: "Answers No. Then say why in its box",
+  };
+}
+
 /** The question line. The rail drops the "Do you want to" preamble every
  * permission dialog opens with — next to the command, "proceed?" is the
  * whole question, and the rail has a row's width to say it in. The bell and
@@ -263,7 +288,12 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
   if (!q && !d.command && !(d.parsed && d.options.length) && !state.note && !hint && !children) return null;
   const busy = state.phase === "sending" || state.phase === "answered";
   const prim = primaryIndex(d.options);
-  const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : d.options;
+  const pair = yesNoPair(d);
+  const words = pair ? pairWords(d) : null;
+  // The two buttons, No first (left) and Yes last (right); else its rows.
+  const options = pair ? [pair.no, pair.yes] : d.options;
+  const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : options;
+  const label = (o: DialogOption) => (pair && words ? (o === pair.yes ? words.yes : o === pair.no ? words.no : optionLabel(o, variant, d)) : optionLabel(o, variant, d));
   return (
     <div
       ref={rootRef}
@@ -295,19 +325,43 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
                 type="button"
                 className={
                   "fa-opt" +
-                  (d.options.indexOf(o) === prim ? " is-default" : "") +
+                  (pair ? (o === pair.yes ? " is-default fa-yes" : o === pair.no ? " fa-no" : "") : d.options.indexOf(o) === prim ? " is-default" : "") +
                   (state.picked === o.key ? " picked" : "")
                 }
                 data-key={o.key}
                 data-kind={o.kind}
                 disabled={busy}
-                title={"Press " + o.key + ": " + o.label}
+                title={pair && words ? (o === pair.yes ? words.yesDoes : o === pair.no ? words.noDoes : o.label) + " (the prompt's “" + o.label.replace(/\s*\(esc\)\s*$/i, "") + "”)" : "Press " + o.key + ": " + o.label}
                 onClick={() => onPick(o.key)}
               >
-                <span className="k">{o.key}</span>
-                {optionLabel(o, variant, d)}
+                {pair ? o === pair.no && <span className="fa-pencil" aria-hidden="true">✎</span> : <span className="k">{o.key}</span>}
+                {label(o)}
               </button>
             ))}
+          {/* Every other answer the prompt offers, by its own words. */}
+          {d.parsed && pair && pair.rest.length > 0 && state.phase !== "answered" && (
+            <details className="fa-more">
+              <summary className="fa-more-btn" title="More answers" aria-label="More answers">
+                ⋯
+              </summary>
+              <div className="fa-more-pop" role="group" aria-label="More answers">
+                {pair.rest.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    className="fa-opt fa-more-opt"
+                    data-key={o.key}
+                    data-kind={o.kind}
+                    disabled={busy}
+                    title={o.kind === "always" ? "A standing rule: it won't ask for this again" : o.label}
+                    onClick={() => onPick(o.key)}
+                  >
+                    {o.label.replace(/\s*\(esc\)\s*$/i, "")}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
           {state.phase === "answered" && <span className="fa-state">answered</span>}
           {state.phase === "sending" && <span className="fa-state">sending…</span>}
           {/* The Thread row right-aligns its extra controls with ↗. */}

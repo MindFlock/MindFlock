@@ -453,38 +453,47 @@ describe("words a non-programmer reads", () => {
 
 describe("the keyboard", () => {
   const k = (key: string, extra: Record<string, boolean> = {}) => deckKey({ key, ...extra });
-  it("→ approves, ← rejects, ↑ or S steers, ↓ is later", () => {
-    expect(k("ArrowRight")).toEqual({ cmd: "approve" });
-    expect(k("ArrowLeft")).toEqual({ cmd: "reject" });
-    expect(k("ArrowUp")).toEqual({ cmd: "steer" });
-    expect(k("s")).toEqual({ cmd: "steer" });
-    expect(k("S", { shiftKey: true })).toEqual({ cmd: "steer" });
+  it("Y is yes, N is no, J or ↓ is not now, K or ↑ is back", () => {
+    expect(k("y")).toEqual({ cmd: "approve" });
+    expect(k("Y", { shiftKey: true })).toEqual({ cmd: "approve" });
+    expect(k("n")).toEqual({ cmd: "reject" });
+    expect(k("j")).toEqual({ cmd: "later" });
     expect(k("ArrowDown")).toEqual({ cmd: "later" });
+    expect(k("k")).toEqual({ cmd: "back" });
+    expect(k("ArrowUp")).toEqual({ cmd: "back" });
   });
-  it("Z, U and Ctrl/⌘+Z undo; D details; O opens; 1–9 pick an option", () => {
+  it("no arrow key decides a card, and S no longer steers", () => {
+    // → approved whatever was on top; an arrow is how a person moves about.
+    expect(k("ArrowRight")).toBeNull();
+    expect(k("ArrowLeft")).toBeNull();
+    expect(k("s")).toBeNull();
+    expect(k("u")).toBeNull();
+    expect(k("Enter")).toBeNull();
+    expect(k(" ")).toBeNull();
+  });
+  it("Z and Ctrl/⌘+Z undo; E the folds; O opens; D the diff; R runs a failed stop again; 1–9 pick an answer", () => {
     expect(k("z")).toEqual({ cmd: "undo" });
-    expect(k("u")).toEqual({ cmd: "undo" });
     expect(k("z", { ctrlKey: true })).toEqual({ cmd: "undo" });
     expect(k("z", { metaKey: true })).toEqual({ cmd: "undo" });
-    expect(k("d")).toEqual({ cmd: "details" });
+    expect(k("e")).toEqual({ cmd: "details" });
     expect(k("o")).toEqual({ cmd: "open" });
+    expect(k("d")).toEqual({ cmd: "diff" });
+    expect(k("r")).toEqual({ cmd: "again" });
     expect(k("3")).toEqual({ cmd: "pick", key: "3" });
     expect(k("0")).toBeNull();
   });
   it("leaves alone: typing, Alt, other Ctrl keys, auto-repeat, keys it doesn't know", () => {
-    expect(deckKey({ key: "ArrowRight" }, true)).toBeNull();
-    expect(deckKey({ key: "s" }, true)).toBeNull();
-    expect(k("ArrowRight", { altKey: true })).toBeNull();
-    expect(k("ArrowRight", { ctrlKey: true })).toBeNull();
+    expect(deckKey({ key: "y" }, true)).toBeNull();
+    expect(deckKey({ key: "n" }, true)).toBeNull();
+    expect(k("y", { altKey: true })).toBeNull();
     expect(k("y", { ctrlKey: true })).toBeNull();
-    expect(k("ArrowRight", { repeat: true })).toBeNull();
+    expect(k("y", { repeat: true })).toBeNull();
     expect(k("x")).toBeNull();
-    expect(k("Enter")).toBeNull();
   });
-  it("a swipe means the same: sideways approve / reject, up steer, down later; short springs back", () => {
-    expect(swipeCommand(120, 10)).toEqual({ cmd: "approve" });
-    expect(swipeCommand(-120, 30)).toEqual({ cmd: "reject" });
-    expect(swipeCommand(20, -140)).toEqual({ cmd: "steer" });
+  it("the only gesture is down for not now: a sideways swipe decides nothing", () => {
+    expect(swipeCommand(120, 10)).toBeNull();
+    expect(swipeCommand(-120, 30)).toBeNull();
+    expect(swipeCommand(20, -140)).toBeNull();
     expect(swipeCommand(-10, 130)).toEqual({ cmd: "later" });
     expect(swipeCommand(50, 40)).toBeNull();
   });

@@ -296,3 +296,30 @@ def test_the_phone_keys_an_ask_on_its_number_and_paints_from_the_push():
     assert 'typeof d.seq === "number") body.seq = d.seq;' in post
     assert "keepalive: true" in post
     assert 'ev === "session.answered"' in _fn(js, "askOnEvent")
+
+
+def test_the_phone_sheet_is_the_one_card_shape():
+    """A Yes / No prompt shows exactly two buttons on the phone too — No at
+    the left, Yes at the right and the only filled one, each with what it
+    does — in the SAME words as the desktop card (frontend lib/cardFace),
+    and the prompt's other answers under More answers."""
+    import re
+
+    js = _js()
+    render = _fn(js, "askRender")
+    assert "var pair = askYesNoPair(d);" in render
+    assert '[[pair.no, "no", "\\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]]' in render
+    assert 'sum.textContent = "More answers";' in render
+    # The words are the desktop's, set by set.
+    face = (ROOT / "frontend" / "src" / "lib" / "cardFace.ts").read_text()
+    block = face[face.index("  permission: {") : face.index("  failed: {")]
+    for name in ("plain", "friendly", "casual"):
+        ts = re.search(name + r': \["([^"]+)", "([^"]+)"\]', block)
+        mob = re.search(name + r': \["([^"]+)", "([^"]+)"\]', js)
+        assert ts and mob, name
+        assert [x.replace("\\u2026", "…") for x in mob.groups()] == list(ts.groups())
+    assert 'localStorage.getItem("mf-card-words")' in _fn(js, "askPairWords")
+    css = (STATIC / "mobile.css").read_text()
+    assert ".asking-two .asking-yes { background: var(--accent);" in css
+    # A No is not red: red means something failed.
+    assert '.asking-opt[data-kind="no"] .asking-opt-label { color: #f87171; }' not in css

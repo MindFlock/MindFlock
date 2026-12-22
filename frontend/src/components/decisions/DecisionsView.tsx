@@ -15,7 +15,7 @@
  * is lib/decisions' table; lib/decisionsRun carries it out through the
  * existing helpers. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog, Instance } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -34,19 +34,15 @@ import {
   diffWords,
   FAMILY_OF,
   FAMILY_WORDS,
-  typeWords,
   cardSubject,
   KIND_WORDS,
   stackTally,
   tallyWords,
-  questionChips,
   shellTokens,
-  waitingWords,
   type ClosedLite,
   type DecisionFamily,
   leftWords,
   pickOption,
-  swipeCommand,
   titlesToRead,
   type DecisionCard,
   type DecisionOp,
@@ -57,10 +53,11 @@ import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutRet
 import { errMsg } from "../../lib/format";
 import { decides, heldKey, holdTop, newAhead, newAheadWords, tooSoon, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
-import { agentName } from "../../lib/agentNames";
 import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
+import { agoWords, cardFace, cardWordSet, keyHints, type CardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { openAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
 import { toast } from "../../lib/toast";
@@ -260,12 +257,12 @@ function Deck({
       setStartKey(hit.key);
       startCard.current = { key: hit.key, title: hit.title };
       // A door names the card to show: the hold moves to it.
-      setHeld({ key: hit.key, title: hit.title, kind: hit.kind });
+      hold(hit);
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
   const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
-  const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily }>>([]);
+  const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily; title?: string; words?: string }>>([]);
   const [reviving, setReviving] = useState<Reviving[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const narrow = useUi((s) => s.narrow);
@@ -276,11 +273,23 @@ function Deck({
   // that arrives queues behind it and is announced, it never replaces it.
   const [held, setHeld] = useState<Held | null>(null);
   const seenAtHold = useRef<ReadonlySet<string>>(new Set());
+  const cardsRef = useRef<readonly DecisionCard[]>(cards);
+  cardsRef.current = cards;
+  /** Hold `card` on top by choice (a door, a click in the queue, Back):
+   * every card there now is "already there", not new. */
+  const hold = (card: Pick<DecisionCard, "key" | "title" | "kind">) => {
+    seenAtHold.current = new Set(cardsRef.current.map((c) => c.key));
+    setHeld({ key: card.key, title: card.title, kind: card.kind });
+  };
   // When the top card last changed, for any reason: a decision made right
   // after is ignored (nobody has read the new card yet).
   const topChange = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const [steering, setSteering] = useState(false);
   const [steerText, setSteerText] = useState("");
+  // The button whose note form is open (null: the card's own words), and
+  // the one waiting for its second press.
+  const [noteBtn, setNoteBtn] = useState<FaceButton | null>(null);
+  const [confirming, setConfirming] = useState<FaceButton | null>(null);
   const [details, setDetails] = useState(false);
   const [shake, setShake] = useState(0);
   // Answers the server refused: their cards are back, each with its line.
@@ -340,8 +349,12 @@ function Deck({
   useEffect(() => {
     setSteering(false);
     setSteerText("");
+    setNoteBtn(null);
+    setConfirming(null);
     setDetails(false);
   }, [topKey]);
+  // What the top card says (lib/cardFace): its two buttons or its rows.
+  const face = useMemo(() => (top ? cardFace(top, cardWordSet()) : null), [top]);
 
   // "waiting 12 min" moves on; a session that came back drops off the
   // reviving line once it picked the words up (working) or after a while.
@@ -472,7 +485,7 @@ function Deck({
   };
 
   const decide = useCallback(
-    (card: DecisionCard, cmd: "approve" | "reject" | "steer", text = "", dir?: Dir, opOverride?: DecisionOp, label?: string) => {
+    (card: DecisionCard, cmd: "approve" | "reject" | "steer", text = "", dir?: Dir, opOverride?: DecisionOp, label?: string, keep = false) => {
       const a = actionOf(card, cmd);
       const op = opOverride || a.op;
       if (!op) {
@@ -506,8 +519,11 @@ function Deck({
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
         setHeld(null); // decided: the deck's own first card comes up
+        // Words that do not settle the card (Please fix it on a failed
+        // stop: it stays stopped until it runs again): to the back, kept.
+        if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
         setDone((m) => new Map(m).set(card.key, Date.now()));
-        setDecided((l) => [...l.filter((x) => x.key !== card.key), { key: card.key, family: FAMILY_OF[card.kind] }]);
+        setDecided((l) => [...l.filter((x) => x.key !== card.key), { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: word }]);
       });
     },
     [send]
@@ -518,7 +534,7 @@ function Deck({
       setHeld(null); // put off: the hold lets go of it
       setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
       undoStack.current.push({ kind: "later", key: card.key });
-      toast("Moved to the back", { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
+      toast("Not now. It is at the back", { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
     });
   }, [undo]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -530,6 +546,68 @@ function Deck({
     if (!windowed) setView("grid");
   };
 
+  const openDiff = (card: DecisionCard) => {
+    if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one");
+    openSession(card.title, "diff");
+    if (!windowed) setView("grid");
+  };
+
+  /** Carry out what a button of the face does. */
+  const exec = (card: DecisionCard, r: FaceRun, text: string, word: string) => {
+    switch (r.do) {
+      case "approve":
+        // A plan's Go is on the session's map: open it there.
+        if (!card.approve.op && card.approve.opens) return openCard(card);
+        return decide(card, "approve", text, "right", undefined, word);
+      case "reject":
+        return decide(card, "reject", text, "left", undefined, word);
+      case "say":
+        return decide(card, "steer", text || r.text, "up", undefined, word, card.kind === "halted");
+      case "pick":
+        return run({ cmd: "pick", key: r.key });
+      case "open":
+        return openCard(card);
+      case "diff":
+        return openDiff(card);
+      case "popup":
+        return card.title ? openAsk(card.title) : undefined;
+      case "end_route":
+        return decide(card, "reject", text, "left", { op: "flight", verb: "cancel" }, word);
+    }
+  };
+
+  /** A button or a row of the face was pressed (or its key). A No with a
+   * note opens the note form; a merge asks once more; the rest goes. */
+  const press = (b: FaceButton | FaceRow, confirmed = false) => {
+    if (!top || exit) return;
+    const btn = b as FaceButton;
+    if (btn.off) {
+      setShake((n) => n + 1);
+      return void toast(btn.off);
+    }
+    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup";
+    if (!opens && !btn.note && tooSoon(topChange.current.at)) return;
+    if (btn.note) {
+      setConfirming(null);
+      setNoteBtn(btn);
+      return setSteering(true);
+    }
+    if (btn.confirm && !confirmed) return setConfirming(btn);
+    setConfirming(null);
+    exec(top, b.run, "", b.label.replace(/…$/, ""));
+  };
+
+  const sendNote = () => {
+    const t = steerText.trim();
+    if (!t || !top) return;
+    const b = noteBtn;
+    if (!b) return decide(top, "steer", t, "up");
+    const text = (b.note?.prefix || "") + t;
+    const word = b.label.replace(/…$/, "");
+    if (b.note?.then === "end_route") return exec(top, { do: "end_route" }, text, word);
+    exec(top, b.run, text, word);
+  };
+
   const run = useCallback(
     (c: DeckCommand) => {
       if (c.cmd === "undo") return void undo();
@@ -539,8 +617,26 @@ function Deck({
       if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
       switch (c.cmd) {
         case "approve":
+          if (confirming) return press(confirming, true);
+          return face?.yes ? press(face.yes) : undefined;
         case "reject":
-          return decide(top, c.cmd);
+          if (confirming) return setConfirming(null);
+          return face?.no ? press(face.no) : undefined;
+        case "again": {
+          const again = face?.quiet.find((b) => b.key === "R");
+          return again ? press(again) : undefined;
+        }
+        case "diff":
+          return openDiff(top);
+        case "back": {
+          // The card last put off comes back on top. Nothing is decided.
+          const last = later[later.length - 1];
+          if (!last) return;
+          setLater((l) => l.filter((k) => k !== last));
+          const card = cards.find((x) => x.key === last);
+          if (card) hold(card);
+          return;
+        }
         case "steer":
           if (!top.steer.op) {
             setShake((n) => n + 1);
@@ -554,6 +650,10 @@ function Deck({
         case "open":
           return openCard(top);
         case "pick": {
+          // A choice card's own answers only (1–n): a digit never answers a
+          // permission prompt, whose further answers are in its ⋯ menu.
+          const row = face?.rows.find((r) => r.key === c.key);
+          if (row && row.run.do !== "pick") return press(row);
           const o = pickOption(top, c.key);
           if (!o) return;
           const word = o.label.replace(/\s*\(esc\)\s*$/i, "");
@@ -567,7 +667,7 @@ function Deck({
         }
       }
     },
-    [top, exit, decide, putLater, undo] // eslint-disable-line react-hooks/exhaustive-deps
+    [top, exit, decide, putLater, undo, face, confirming, later, cards] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // The keyboard: the deck's own keys while it shows and nothing is on top.
@@ -608,25 +708,67 @@ function Deck({
     <span className="dc-count" aria-live="polite">
       {left ? tallyWords(tally) : leftWords(0)}
     </span>,
-    top && !narrow && (
-      <span className="dc-keys" aria-hidden="true">
-        <kbd>←</kbd> reject <kbd>→</kbd> approve <kbd>↑</kbd> steer <kbd>↓</kbd> later <kbd>Z</kbd> undo
+    top && face && !narrow && (
+      <span className="dc-keys" id="dc-keys">
+        {keyHints(face).map((h, i) => (
+          <span key={h.key} className="dc-key-hint">
+            {i > 0 && <span aria-hidden="true"> · </span>}
+            <kbd>{h.key}</kbd> {h.word}
+          </span>
+        ))}
       </span>
     ),
     <>
-      {strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
+      {narrow && strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
       {top ? (
+        <div className="dc-split">
+        {/* The queue: every card, in THE order; the decided ones stay,
+            struck through, until you leave the view. */}
+        {!narrow && (
+          <ol className="dc-queue" id="dc-queue" aria-label="Everything waiting on you">
+            {decided
+              .filter((x) => !deck.some((c) => c.key === x.key))
+              .map((x) => (
+                <li key={x.key} className="dc-q dc-q-done">
+                  <span className="dc-q-mark" aria-hidden="true">
+                    ✓
+                  </span>
+                  <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
+                  <span className="dc-q-words">{x.words || ""}</span>
+                </li>
+              ))}
+            {natural.map((c) => (
+              <li key={c.key} className={"dc-q" + (c.key === top.key ? " dc-q-now" : "")} data-tone={cardFace(c).tone}>
+                <button
+                  type="button"
+                  className="dc-q-btn"
+                  aria-current={c.key === top.key ? "true" : undefined}
+                  title={(c.title ? windowName(c.title) + ": " : "") + c.want}
+                  onClick={() => hold(c)}
+                >
+                  <span className="dc-q-mark" aria-hidden="true">
+                    <DecisionIcon family={FAMILY_OF[c.kind]} size={14} />
+                  </span>
+                  <span className="dc-q-name">{c.title ? windowName(c.title) : c.kind === "unattended" ? "Automatic run" : "Team run"}</span>
+                  <span className="dc-q-words">{c.want}</span>
+                  <span className="dc-q-age">{queueAge(c.since, now)}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
         <div className="dc-stage">
           {/* The pile: the next cards' edges peek out under the top one, in
               their own state's colour — one fewer as the deck runs down. The
               card's drag (--dc-pull) and its exit lift them into place. */}
           <div className={"dc-stack" + (exit ? " dc-advancing" : "")}>
-            {deck.slice(1, 3).map((c, i) => (
-              <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} data-tone={c.chip.tone} data-family={FAMILY_OF[c.kind]} aria-hidden="true" />
+            {deck.slice(1, 3).map((_, i) => (
+              <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} aria-hidden="true" />
             ))}
           <DecisionCardView
             key={top.key}
             card={top}
+            face={face || cardFace(top)}
             instances={instances}
             now={now}
             exit={exit && exit.key === top.key ? exit.dir : null}
@@ -635,18 +777,25 @@ function Deck({
             details={details}
             onDetails={() => setDetails((v) => !v)}
             steering={steering}
+            note={noteBtn}
             steerText={steerText}
             onSteerText={setSteerText}
-            onSteerClose={() => setSteering(false)}
-            onSteerSend={() => {
-              const t = steerText.trim();
-              if (!t) return;
-              decide(top, "steer", t, "up");
+            onSteerClose={() => {
+              setSteering(false);
+              setNoteBtn(null);
             }}
-            onReply={(t) => decide(top, "steer", t, "up")}
-            onCommand={run}
+            onSteerSend={sendNote}
+            confirming={confirming}
+            onConfirm={(go) => (go && confirming ? press(confirming, true) : setConfirming(null))}
+            onPress={(b) => press(b)}
+            onLater={() => run({ cmd: "later" })}
             onOpen={() => openCard(top)}
           />
+          </div>
+          <div className="dc-under">
+            <button type="button" className={btnClass("ghost") + " dc-later"} id="dc-later" title="The next card. Nothing is decided (J)" onClick={() => run({ cmd: "later" })}>
+              <span aria-hidden="true">⌄</span> Not now <kbd>J</kbd>
+            </button>
           </div>
           <RevivingLines items={reviving} />
           {ahead.length > 0 && (
@@ -668,6 +817,7 @@ function Deck({
             </div>
           )}
         </div>
+        </div>
       ) : (
         <>
           <RevivingLines items={reviving} />
@@ -676,6 +826,11 @@ function Deck({
       )}
     </>
   );
+}
+
+/** "12 min": how long a card has waited, for the queue (it orders it). */
+function queueAge(since: number, nowMs: number): string {
+  return agoWords(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
 }
 
 const WAITING_TAB = "waiting";
@@ -1039,43 +1194,50 @@ function RevivingLines({ items }: { items: Reviving[] }) {
 
 interface CardProps {
   card: DecisionCard;
+  face: CardFace;
   instances: readonly Instance[];
   now: number;
   exit: Dir | null;
   /** Why its last answer was not sent ("" = nothing to say). */
   returned: string;
   shake: number;
+  /** Every fold open (E). */
   details: boolean;
   onDetails(): void;
+  /** The note form is open, for this button (null: the card's own words). */
   steering: boolean;
+  note: FaceButton | null;
   steerText: string;
   onSteerText(t: string): void;
   onSteerClose(): void;
   onSteerSend(): void;
-  /** A tapped answer chip: the words go as the reply. */
-  onReply(text: string): void;
-  onCommand(c: DeckCommand): void;
+  /** A button waiting for its second press ("Merge it now?"). */
+  confirming: FaceButton | null;
+  onConfirm(go: boolean): void;
+  /** Press a button or a row of the face. */
+  onPress(b: FaceButton | FaceRow): void;
+  onLater(): void;
   onOpen(): void;
 }
 
-type Hint = "approve" | "reject" | "steer" | "later";
-const HINT_WORD: Record<Hint, string> = { approve: "Approve", reject: "Reject", steer: "Steer", later: "Later" };
-const EXIT_HINT: Record<Dir, Hint> = { right: "approve", left: "reject", up: "steer", down: "later" };
-/** How far a swipe must go to count: about a fifth of the window. */
-const swipeThreshold = () => Math.min(110, Math.max(70, (window.innerWidth || 800) * 0.18));
-/** 0 at rest, 1 at the threshold: how far a drag is along its way. */
-const pullOf = (d: { x: number; y: number }) => Math.min(1, Math.max(Math.abs(d.x), Math.abs(d.y)) / swipeThreshold());
+/** One fold of the card: its title, the counts beside it, its body. */
+interface Fold {
+  id: string;
+  title: string;
+  counts?: ReactNode;
+  body: ReactNode;
+}
 
-/** Elements a press on the card leaves alone (no drag): its controls. */
-const INTERACTIVE = "button, a, input, textarea, select, summary, pre, .dc-diff";
-
+/** The one card shape (lib/cardFace): head, the headline once, the one thing
+ * to look at, the folds (all closed), then No and Yes — or a choice's
+ * answers as rows — each saying what it will do. */
 function DecisionCardView(p: CardProps) {
-  const { card } = p;
-  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const start = useRef<{ x: number; y: number; id: number } | null>(null);
-  const steerRef = useRef<HTMLInputElement>(null);
+  const { card, face } = p;
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const shakeAt = useRef(p.shake);
   const [shaking, setShaking] = useState(false);
+  const [fold, setFold] = useState("");
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
     if (p.shake === shakeAt.current) return;
     shakeAt.current = p.shake;
@@ -1084,130 +1246,162 @@ function DecisionCardView(p: CardProps) {
     return () => clearTimeout(t);
   }, [p.shake]);
   useEffect(() => {
-    if (p.steering) steerRef.current?.focus();
+    if (p.steering) noteRef.current?.focus();
   }, [p.steering]);
 
-  const onDown = (e: ReactPointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || (e.target as Element).closest(INTERACTIVE)) return;
-    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-  };
-  const onMove = (e: ReactPointerEvent<HTMLElement>) => {
-    const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
-    const d = { x: e.clientX - s.x, y: e.clientY - s.y };
-    setDrag(d);
-    // The pile under it rises as the card goes (no re-render of the view).
-    (e.currentTarget.parentElement as HTMLElement | null)?.style.setProperty("--dc-pull", String(pullOf(d)));
-  };
-  const onUp = (e: ReactPointerEvent<HTMLElement>) => {
-    const s = start.current;
-    start.current = null;
-    if (!s || s.id !== e.pointerId) return;
-    const dx = e.clientX - s.x;
-    const dy = e.clientY - s.y;
-    setDrag(null);
-    (e.currentTarget.parentElement as HTMLElement | null)?.style.removeProperty("--dc-pull");
-    const c = swipeCommand(dx, dy, swipeThreshold());
-    if (c) p.onCommand(c);
-  };
-
-  // Where the card is heading, and how far along (0–1 of the way to the
-  // threshold): the tint and the big faint word follow it. Leaving, it is
-  // the full word of the way it went.
-  const hint: Hint | null = p.exit ? EXIT_HINT[p.exit] : drag ? ((swipeCommand(drag.x, drag.y, 24)?.cmd as Hint) ?? null) : null;
-  const progress = p.exit ? 1 : drag ? pullOf(drag) : 0;
-  const style = {
-    ...(drag
-      ? { transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`, transition: "none" }
-      : {}),
-    ["--dc-p" as string]: String(progress),
-  } as CSSProperties;
-  const hintAction = hint === "approve" ? card.approve : hint === "reject" ? card.reject : hint === "steer" ? card.steer : null;
-  const inst = p.instances.find((i) => i.title === card.title);
-  const disabled = (["approve", "reject", "steer"] as const)
-    .map((k) => card[k])
-    .filter((a) => !a.op && a.why && !card.loading);
-  const options = card.prep.options || [];
-  const family = FAMILY_OF[card.kind];
   const presence = card.presence || "up";
-  const waiting = waitingWords(card.since, p.now);
-  const where = card.where;
-  const provider = inst?.provider || where?.provider || "";
-  const chips = card.kind === "question" && presence !== "away" ? questionChips(card.prep.question || "") : [];
-  const liveState =
-    inst && presence === "up" && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship"
-      ? deriveSessionState(inst)
-      : null;
-  const showOptions = options.length > 0 && (card.kind === "choice" || !card.approve.op || presence !== "up" || p.details);
+  const ago = agoWords(card.since, p.now);
+  // The agent's own question, whole, under the headline — never in a fold.
+  // (A permission prompt's bare "Do you want to proceed?" adds nothing.)
+  const asked = (card.prep.question || "").trim();
+  const question =
+    card.kind === "question" || (card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
+  const checks = card.prep.checks || [];
+  const pass = checks.filter((c) => c.result === "pass").length;
+  const fail = checks.filter((c) => c.result === "fail").length;
+  const d = card.prep.diff;
+  const folds: Fold[] = [];
+  if (checks.length || (card.prep.claims || []).length)
+    folds.push({
+      id: "did",
+      title: "What it did",
+      counts: checks.length ? (
+        <>
+          {pass > 0 && <span className="dc-fold-ok">{pass}✓</span>}
+          {fail > 0 && <span className="dc-fold-bad">{fail}✗</span>}
+        </>
+      ) : undefined,
+      body: checks.length ? (
+        <ul className="dc-checks" aria-label="What it says it did">
+          {checks.map((c, i) => (
+            <li key={i} data-result={c.result}>
+              <CheckMark result={c.result} />
+              <span>{c.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="dc-claims">
+          {(card.prep.claims || []).map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
+      ),
+    });
+  if (d)
+    folds.push({
+      id: "files",
+      title: "Files",
+      counts: (
+        <>
+          {d.files} · <span className="dc-add">+{d.add}</span> <span className="dc-del">−{d.del}</span>
+        </>
+      ),
+      body: <DiffSummary card={card} />,
+    });
+  if (card.prep.steps && card.prep.steps.length > 0)
+    folds.push({
+      id: "check",
+      title: "How to check",
+      body: (
+        <ol className="dc-steps">
+          {card.prep.steps.map((s, i) => (
+            <li key={i}>
+              {s.text}
+              {s.expect && <span className="dc-muted"> — expect: {s.expect}</span>}
+            </li>
+          ))}
+        </ol>
+      ),
+    });
+  if (card.prep.plan && card.prep.plan.length > 0)
+    folds.push({
+      id: "plan",
+      title: "The plan",
+      body: (
+        <ol className="dc-plan">
+          {card.prep.plan.slice(0, 12).map((x, i) => (
+            <li key={i}>
+              <span className="dc-plan-n">{i + 1}</span>
+              <span>
+                {x.title}
+                {x.paths.length > 0 && <span className="dc-muted"> — {x.paths.slice(0, 3).join(", ")}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ),
+    });
+  folds.push({ id: "details", title: "Details", body: <CardDetails card={card} /> });
+  const isOpen = (id: string) => p.details || fold === id;
+
+  const button = (b: FaceButton, yes: boolean) => (
+    <button
+      type="button"
+      className={yes ? btnClass("primary") + " dc-btn dc-yes dc-approve" : btnClass("secondary") + " dc-btn dc-no"}
+      disabled={!!b.off}
+      aria-disabled={b.off ? true : undefined}
+      title={b.off || b.effect}
+      data-key={b.key || undefined}
+      onClick={() => p.onPress(b)}
+    >
+      <span className="dc-btn-top">
+        {!yes && b.note && <NoteIcon />}
+        <span className="dc-btn-label">{b.label}</span>
+        {b.key && <kbd>{b.key}</kbd>}
+      </span>
+      <span className="dc-btn-effect">{b.off || b.effect}</span>
+    </button>
+  );
+
   return (
     <article
-      className={
-        "dc-card" +
-        (p.exit ? " dc-exit-" + p.exit : "") +
-        (shaking ? " dc-shake" : "") +
-        (hint ? " dc-hint-" + hint : "") +
-        (drag ? " dc-dragging" : "")
-      }
-      style={style}
+      className={"dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : "")}
       data-kind={card.kind}
-      data-family={family}
+      data-tone={face.tone}
       data-presence={presence}
       data-key={card.key}
-      aria-label={(card.title ? windowName(card.title) + ": " : "") + card.want}
-      onPointerDown={onDown}
-      onPointerMove={onMove}
-      onPointerUp={onUp}
-      onPointerCancel={(e) => {
-        start.current = null;
-        setDrag(null);
-        e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
-      }}
+      aria-label={(card.title ? windowName(card.title) + ": " : "") + face.headline}
     >
-      {hint && (
-        <div className="dc-stamp" aria-hidden="true">
-          <span className="dc-stamp-word">{HINT_WORD[hint]}</span>
-          <span className="dc-stamp-sub">
-            {hint === "later" ? "To the back of the deck" : hintAction?.op ? hintAction.label : "Not here — let go to keep it"}
-          </span>
-        </div>
-      )}
-
-      <div className="dc-type">
-        <span className="dc-type-badge">
-          <DecisionIcon family={family} />
-          {typeWords(card, family)}
-        </span>
-        {waiting && (
-          <span className="dc-wait" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>
-            {waiting}
+      <header className="dc-head-row">
+        <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) + " (O)" : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
+          {card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"}
+        </button>
+        {ago && (
+          <span className="dc-ago" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>
+            · {ago}
           </span>
         )}
         <span className="dc-sp" />
-        {/* The state chip, unless it only repeats the type's word. */}
-        {liveState ? (
-          liveState.label.toLowerCase() !== typeWords(card, family).toLowerCase() && <StateChip state={liveState} inst={inst} />
-        ) : (
-          card.chip.label.toLowerCase() !== typeWords(card, family).toLowerCase() && <StateChip label={card.chip.label} tone={card.chip.tone} />
-        )}
-      </div>
-
-      <header className="dc-who">
-        {card.title && <span className="dc-dot" style={{ background: chainColor(card.title) }} aria-hidden="true" />}
-        <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
-          {card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"}
-        </button>
-        {(where?.repo || where?.branch) && (
-          <span className="dc-where" title={where?.repoPath || ""}>
-            {where?.repo && <span className="dc-repo">{where.repo}</span>}
-            {where?.repo && where?.branch && <span className="dc-sep"> · </span>}
-            {where?.branch && <code className="dc-branch">{where.branch}</code>}
-          </span>
-        )}
-        {card.device && (
-          <span className="dc-device" title="The device it runs on">
-            on {card.device}
-          </span>
+        {face.extras.length > 0 && (
+          <div className="dc-more-wrap">
+            <button type="button" className={btnClass("ghost") + " dc-more-btn"} aria-label="More answers" aria-haspopup="menu" aria-expanded={menu} title="More answers" onClick={() => setMenu((v) => !v)}>
+              ⋯
+            </button>
+            {menu && (
+              <div className="dc-more-pop" role="menu" aria-label="More answers">
+                {face.extras.map((b, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="menuitem"
+                    className="dc-more-item"
+                    disabled={!!b.off}
+                    onClick={() => {
+                      setMenu(false);
+                      p.onPress(b);
+                    }}
+                  >
+                    <span className="dc-more-label">
+                      {b.label}
+                      {b.key && <kbd>{b.key}</kbd>}
+                    </span>
+                    {b.effect && <span className="dc-more-effect">{b.effect}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </header>
 
@@ -1218,170 +1412,156 @@ function DecisionCardView(p: CardProps) {
       )}
       {presence !== "up" && <PresenceBanner card={card} />}
 
-      <h2 className="dc-want">{card.want}</h2>
+      <h2 className="dc-want">{face.headline}</h2>
+      {question && question !== face.headline && <p className="dc-question">{question}</p>}
       {card.failure ? (
         // A run that started by itself: MindFlock's words, not the agent's —
-        // why, the stop, when, the fix and what Retry does.
+        // why, the stop, when, the fix and what trying again does.
         <FailureFacts failure={card.failure} />
-      ) : card.reason && (
-        <blockquote className="dc-quote" title="The agent's own words">
-          <p>{card.reason}</p>
-          <cite>— {provider ? agentName(provider) : "the agent"}</cite>
-        </blockquote>
+      ) : (
+        card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && <p className="dc-reason">{card.reason}</p>
       )}
 
-      <div className="dc-prep">
-        {card.loading && <p className="dc-muted">Reading the prompt…</p>}
-        {card.prep.command && <CommandBlock command={card.prep.command} />}
-        {card.prep.message && (
-          <p className="dc-message">
-            <span className="dc-label">Message</span> {card.prep.message}
-          </p>
-        )}
-        {card.kind === "question" && card.prep.question && <p className="dc-question">{card.prep.question}</p>}
-        {chips.length > 0 && (
-          <div className="dc-chips" role="group" aria-label="Quick answers">
-            {chips.map((c) => (
-              <button key={c} type="button" className="dc-chip" title={"Reply “" + c + "”"} onClick={() => p.onReply(c)}>
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
-        {card.prep.plan && card.prep.plan.length > 0 && (
-          <ol className="dc-plan">
-            {card.prep.plan.slice(0, 6).map((x, i) => (
-              <li key={i}>
-                <span className="dc-plan-n">{i + 1}</span>
-                <span>
-                  {x.title}
-                  {x.paths.length > 0 && <span className="dc-muted"> — {x.paths.slice(0, 3).join(", ")}</span>}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {card.prep.checks && card.prep.checks.length > 0 ? (
-          <ul className="dc-checks" aria-label="What it says it did">
-            {card.prep.checks.slice(0, 4).map((c, i) => (
-              <li key={i} data-result={c.result}>
-                <CheckMark result={c.result} />
-                <span>{c.text}</span>
-              </li>
-            ))}
-            {card.prep.checks.length > 4 && <li className="dc-muted dc-more">+{card.prep.checks.length - 4} more under Details</li>}
-          </ul>
-        ) : (
-          card.prep.claims &&
-          card.prep.claims.length > 0 && (
-            <ul className="dc-claims">
-              {card.prep.claims.slice(0, 3).map((c, i) => (
-                <li key={i}>{c}</li>
-              ))}
-            </ul>
-          )
-        )}
-        {showOptions && (
-          <div className="dc-options dc-chips" role="group" aria-label="Its options">
-            {options.slice(0, 9).map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                className={"dc-chip" + (o.kind === "yes" ? " dc-chip-yes" : o.kind === "no" ? " dc-chip-no" : "")}
-                title={"Press " + o.key + ": " + o.label + (o.desc ? "\n" + o.desc : "")}
-                onClick={() => p.onCommand({ cmd: "pick", key: o.key })}
-              >
-                <kbd>{o.key}</kbd> {o.label.replace(/\s*\(esc\)\s*$/i, "")}
-              </button>
-            ))}
-          </div>
-        )}
-        {card.prep.diff && <DiffSummary card={card} />}
-      </div>
+      {face.lookAt && (
+        <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
+          <LookIcon />
+          <span className="dc-look-label">Look at:</span>
+          {face.lookAt.code ? <CommandBlock command={face.lookAt.text} /> : <span className="dc-look-text">{face.lookAt.text}</span>}
+          {card.hasDiff && !face.lookAt.code && (
+            <button type="button" className="dc-look-open linklike" onClick={() => p.onPress({ label: "Open the diff", effect: "", key: "D", run: { do: "diff" } })}>
+              Open ↗
+            </button>
+          )}
+        </div>
+      )}
 
-      <details className="dc-details" open={p.details} onToggle={(e) => (e.currentTarget.open !== p.details ? p.onDetails() : undefined)}>
-        <summary>Details</summary>
-        {p.details && <CardDetails card={card} />}
-      </details>
+      <div className="dc-folds" role="group" aria-label="More about it">
+        {folds.map((f) => (
+          <button key={f.id} type="button" className={"dc-fold" + (isOpen(f.id) ? " is-open" : "")} aria-expanded={isOpen(f.id)} onClick={() => setFold((v) => (v === f.id ? "" : f.id))}>
+            <span className="dc-fold-mark" aria-hidden="true">
+              ›
+            </span>
+            {f.title}
+            {f.counts && <span className="dc-fold-counts">{f.counts}</span>}
+          </button>
+        ))}
+      </div>
+      {folds
+        .filter((f) => isOpen(f.id))
+        .map((f) => (
+          <div key={f.id} className="dc-fold-body" data-fold={f.id}>
+            {p.details && <div className="dc-label">{f.title}</div>}
+            {f.body}
+          </div>
+        ))}
 
       {p.steering ? (
         <form
-          className="dc-steer"
+          className="dc-note"
           onSubmit={(e) => {
             e.preventDefault();
             p.onSteerSend();
           }}
         >
-          <div className="dc-steer-row">
-            <input
-              ref={steerRef}
-              type="text"
-              value={p.steerText}
-              placeholder={card.steer.placeholder || "Tell it what to do…"}
-              aria-label={card.steer.label}
-              onChange={(e) => p.onSteerText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  p.onSteerClose();
-                }
-              }}
-            />
-            <button type="submit" className={btnClass("primary")} disabled={!p.steerText.trim()}>
-              {card.steer.op?.op === "fresh" ? "Start" : "Send"}
-            </button>
+          <label className="dc-note-ask" htmlFor="dc-note-box">
+            {p.note?.note?.ask || card.steer.placeholder || "Tell it what to do"}
+          </label>
+          <textarea
+            id="dc-note-box"
+            ref={noteRef}
+            rows={3}
+            value={p.steerText}
+            onChange={(e) => p.onSteerText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                p.onSteerClose();
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                p.onSteerSend();
+              }
+            }}
+          />
+          <div className="dc-note-row">
+            <span className="dc-note-keys">Enter sends · Shift+Enter new line · Esc cancels</span>
+            <span className="dc-sp" />
             <button type="button" className={btnClass("ghost")} onClick={p.onSteerClose}>
               Cancel
+            </button>
+            <button type="submit" className={btnClass("primary")} disabled={!p.steerText.trim()} title={p.steerText.trim() ? "" : "Say why first: a few words are enough"}>
+              {p.note?.note?.send || (card.steer.op?.op === "fresh" ? "Start" : "Send")}
             </button>
           </div>
           {presence !== "up" && card.steer.why && <p className="dc-steer-hint">{card.steer.why}</p>}
         </form>
+      ) : p.confirming ? (
+        <div className="dc-confirm" role="alertdialog" aria-label={p.confirming.confirm?.ask}>
+          <p className="dc-confirm-ask">{p.confirming.confirm?.ask}</p>
+          <div className="dc-note-row">
+            <span className="dc-sp" />
+            <button type="button" className={btnClass("secondary")} onClick={() => p.onConfirm(false)}>
+              Keep it <kbd>N</kbd>
+            </button>
+            <button type="button" className={btnClass("primary") + " dc-confirm-go"} onClick={() => p.onConfirm(true)}>
+              {p.confirming.confirm?.go} <kbd>Y</kbd>
+            </button>
+          </div>
+        </div>
+      ) : face.rows.length > 0 ? (
+        <div className="dc-rows" role="group" aria-label="Its answers">
+          {face.rows.map((r, i) => (
+            <button key={r.key} type="button" className={"dc-row" + (i === 0 ? " dc-row-first" : "")} title={r.desc || r.label} data-key={r.key} onClick={() => p.onPress(r)}>
+              <kbd>{r.key}</kbd>
+              <span className="dc-row-text">
+                <span className="dc-row-label">{r.label}</span>
+                {r.desc && <span className="dc-row-desc">{r.desc}</span>}
+              </span>
+            </button>
+          ))}
+          {face.more && (
+            <button type="button" className="dc-row dc-row-more" onClick={() => p.onPress({ label: "More", effect: "", key: "", run: { do: "popup" } })}>
+              <span className="dc-row-text">
+                <span className="dc-row-label">More…</span>
+                <span className="dc-row-desc">Every answer, in its own window</span>
+              </span>
+            </button>
+          )}
+        </div>
       ) : (
         <div className="dc-actions">
-          <button
-            type="button"
-            className={btnClass("secondary") + " dc-reject"}
-            disabled={!card.reject.op}
-            title={(card.reject.why || "") + " (←)"}
-            onClick={() => p.onCommand({ cmd: "reject" })}
-          >
-            ← {card.reject.label}
-          </button>
-          <button
-            type="button"
-            className={btnClass("secondary") + " dc-steer-btn"}
-            disabled={!card.steer.op}
-            title={(card.steer.why || "") + " (↑ or S)"}
-            onClick={() => p.onCommand({ cmd: "steer" })}
-          >
-            ↑ {card.steer.label}
-          </button>
-          <button type="button" className={btnClass("ghost") + " dc-later"} title="Put it at the back of the deck (↓)" onClick={() => p.onCommand({ cmd: "later" })}>
-            ↓ Later
-          </button>
-          <span className="dc-sp" />
-          <button
-            type="button"
-            className={btnClass("primary") + " dc-approve"}
-            disabled={!card.approve.op}
-            title={(card.approve.why || "") + " (→)"}
-            onClick={() => p.onCommand({ cmd: "approve" })}
-          >
-            {card.approve.label} →
-          </button>
+          {face.quiet.map((b, i) => (
+            <button key={i} type="button" className={btnClass("ghost") + " dc-quiet"} disabled={!!b.off} title={b.effect} data-key={b.key || undefined} onClick={() => p.onPress(b)}>
+              {b.label}
+              {b.key && <kbd>{b.key}</kbd>}
+            </button>
+          ))}
+          {face.quiet.length > 0 && <span className="dc-sp" />}
+          {face.no && button(face.no, false)}
+          {face.yes && button(face.yes, true)}
         </div>
       )}
-      {disabled.length > 0 && !p.steering && (
-        <ul className="dc-why">
-          {disabled.map((a, i) => (
-            <li key={i}>
-              <b>{a.label}:</b> {a.why}
-            </li>
-          ))}
-        </ul>
-      )}
     </article>
+  );
+}
+
+/** The pencil on a No that asks for a note. */
+function NoteIcon() {
+  return (
+    <svg className="dc-pencil" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M13.6 3.6 16.4 6.4 7 15.8l-3.6.8.8-3.6z" />
+      <path d="m11.8 5.4 2.8 2.8" />
+    </svg>
+  );
+}
+
+/** The eye of the "Look at" line. */
+function LookIcon() {
+  return (
+    <svg className="dc-eye" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M1.8 10S4.8 4.5 10 4.5 18.2 10 18.2 10 15.2 15.5 10 15.5 1.8 10 1.8 10z" />
+      <circle cx="10" cy="10" r="2.4" />
+    </svg>
   );
 }
 
@@ -1398,7 +1578,7 @@ function PresenceBanner({ card }: { card: DecisionCard }) {
         <b>
           {name} {presence === "closed" ? "was closed" : "is " + (card.where?.state || "offline")}.
         </b>{" "}
-        Steer {REVIVE_VERB[verb] || "restarts"} it — your note goes in when it's ready.
+        A note {REVIVE_VERB[verb] || "restarts"} it and goes in when it's ready.
       </p>
     );
   }

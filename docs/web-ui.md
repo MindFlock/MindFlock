@@ -7421,71 +7421,111 @@ view shows and opens when you leave it.
 
 ### The deck: one card at a time
 
-Everything that waits on you as a **deck of cards**, one card at a time. You
-**approve**, **reject** or **steer** each card, or put it at the back of the
-deck. The top line of a card is plain words ("Wants to run a command",
-"Finished: Fix the login form — does it look right?"), so anyone can read it.
-The technical detail is one click below, under **Details**.
+Everything that waits on you, one card at a time, with the whole queue beside
+it. Every card is the same shape, whatever asked (`lib/cardFace.ts` builds it
+from the card; `DecisionCardView` draws it):
 
-**On each card.** A card has a look per type: a coloured band across its top
-and a line-drawn icon (`components/decisions/DecisionIcons.tsx`) beside the
-type's name: **Permission**, **Question**, **Ready to check**, **Route stop**,
-**Route stopped**, **Ship**, **Plan** and **Team run** (`FAMILY_OF`,
-`FAMILY_WORDS` in `lib/decisions.ts`; no emoji). The colours are the design
-system's state tones, so light and dark both follow the theme. A card shows:
+1. **Who and when**: the session's name (a click opens it) and how long ago
+   it asked ("6 min ago"). ⋯ at the right holds every further answer.
+2. **The headline**, once: the agent's own question in its own words when it
+   asked one ("Should I update the README too?"), else plain words ("Wants to
+   run a command", "Finished: Fix the login form — does it look right?",
+   "Stopped at “Run the tests” on Fix the flaky test"). It is never inside a
+   fold.
+3. **Look at**: the one thing to read before answering — the command it
+   wants to run, the commit message or PR title that will ship, a failed
+   stop's last line — with **Open ↗**.
+4. **Folds, all closed**: *What it did* (the report's claims, with their
+   ticks and crosses counted on the fold), *Files* (count, +/−), *How to
+   check*, *The plan*, *Details* (repo, branch, agent, device, the agent's
+   last words). **E** opens and closes them all.
+5. **Two buttons.** Yes is at the right and is the only filled one. No is at
+   its left. Each says what it does in a line under its label, and shows its
+   key. A No that ends in **…** and carries the pencil sends nothing by
+   itself: it opens a note box ("Why not? *name* reads this, then carries
+   on."), and the answer and the note go together when you press Send.
 
-- the type, how long it has waited ("waiting 12 min"), and the state chip
-  (`StateChip`, the words from `lib/stateWords`) unless it would only repeat
-  the type;
-- the session's colour dot (the same colour the Sky gives it,
-  `lib/skyGraph` `chainColor`), its name, **repo · branch** and the device
-  when the session is on another one;
-- one line about what the agent wants;
-- the agent's own words as a quote, signed with the agent's name ("— Claude
-  Code"): the end of its last turn (`last_turn`) or its report's summary;
-- the work it prepared: the command it wants to run in a code block with a
-  light shell tint (`shellTokens`), a question's answers as tappable chips
-  (`questionChips`: its listed options, "A or B", or Yes/No; a tap sends the
-  words), the commit message, a group's plan (numbered, one line per worker),
-  a check card's claims as a checklist (ticked, crossed or open, from the
-  report's evidence), and a mini diff bar with the file count, the line
-  counts and the top three files;
-- under **Details**: what each of the three actions does, the steps a person
-  should try, and **Show the diff** (`GET /api/instances/{t}/diff`).
+The words are the kind's own, in three sets (`CARD_WORDS`; the browser key
+`mf-card-words` picks `plain`, `friendly` — the default — or `casual`). The
+line under a button is the same in every set.
 
-A progress strip runs over the deck: one segment per card, coloured by its
-type, the decided ones filled; the head says "1 of N".
-
-A disabled action says why, in words, under the buttons. While Decisions
-shows, the ask pop-up doesn't open by itself (`askSuppressed` → `"deck"`),
-because the deck answers those prompts.
-
-**The keys and the swipes.**
-
-| Action | Swipe (touch or mouse) | Key | Button |
+| The card | Yes (Friendly) | No (Friendly) | Plain |
 |---|---|---|---|
-| Approve | right | → | the primary button |
-| Reject | left | ← | ← … |
-| Steer (a one-line box; Enter sends) | up | ↑ or S | ↑ … |
-| Later (to the back of the deck) | down | ↓ | ↓ Later |
-| Undo | — | Z, U or Ctrl/⌘+Z | the toast's **Undo** |
-| Pick a prompt's own option | — | 1–9 | the numbered option |
-| Details · open the session | — | D · O | **Details** · the session's name |
+| a finished session to check | Looks great | Not quite… | Approve work · Request changes… |
+| a permission prompt | Sure, just this once | No thanks… | Allow once · Don't allow… |
+| a stop that failed | Please fix it | Stop here… | Fix it · Stop the route… |
+| a paused route | Carry on | Wait a bit… | Continue · Keep paused… |
+| a stop that waits on you | All good | Not quite… | Mark done · Not done… |
+| a plan | Sounds good | Let's change it… | Approve plan · Change plan… |
+| a scheduled run | Run it now | Leave it | Run now · Skip |
 
-The card sits in the middle of the view, with the next cards' edges peeking
-out under it in their own state's colour (two at most, one fewer as the deck
-runs down). While you drag, the card tints toward the action and a big, faint
-word (APPROVE, REJECT, STEER, LATER) fades in with the distance, with the
-card's own label under it, or "Not here" for an action it can't do. The pile
-rises as you drag. The card flies off in the direction of the swipe, and the
-next one rises into place. A decision waits **4
-seconds** before it goes out, and the toast's **Undo** takes it back
-completely: nothing was sent. The next decision, leaving the view or closing
-the page sends a waiting decision at once. A decided card stays out of the
-deck while the server catches up (up to 20 s). If the server still lists it
-after that, it comes back. A decision that fails brings its card back at
-once, with the error. The counter in the head says which card you are on
-("3 of 10").
+No button says Reject, Approve or Steer. A yes-or-no question says **Yes** /
+**No…**; an open question has one button, **Reply…**.
+
+**What ships says so.** A card that commits, pushes, opens a PR or merges
+names the act as its Yes (**Commit**, **Push**, **Open PR**, **Merge**) with
+what happens under it ("Pushes the branch to the remote"), and the message or
+title that goes out is its *Look at* line. Commit, push and open PR go in one
+click and have no Undo: they have left the machine or the working tree by the
+time a toast could offer one. **Merge asks once more** on the card ("Merge it
+now? A merge can't be undone from here." — **Keep it** / **Merge**).
+
+**More answers are visible.** A prompt's "Yes, and don't ask again for …" is
+in ⋯ under its own words, with "A standing rule: it won't ask for this
+again" under it; so are **No, with no note**, **Type an answer…**, **Skip
+this stop**, **Open the diff** and **Open the session**. A failed stop shows
+**Run it again** (R) and **Skip this stop** as quiet buttons beside the two.
+A question with answers to choose from shows them as numbered rows (1–5,
+then **More…**), the first one filled; the reply box is in ⋯.
+
+**The keys**, shown in the head for the card on top (`keyHints`); only the
+keys that card answers to are listed.
+
+| Key | Does |
+|---|---|
+| Y | the Yes button |
+| N | the No button (opens the note box when it has one) |
+| 1–n | a choice card's numbered answer (nothing on any other card) |
+| J or ↓ | Not now: the card goes to the back |
+| K or ↑ | back to the card before |
+| E | open or close the folds |
+| O | open the session |
+| D | open the diff |
+| R | run a failed stop again |
+| Z, Ctrl/⌘+Z | undo, where the answer keeps one |
+
+No arrow key and no swipe answers a card: ← and → do nothing, and a drag
+down only puts the card back. In the note box, Enter sends, Shift+Enter
+makes a new line, Esc closes it, and Send stays off until there are words.
+
+**The queue** (`#dc-queue`) lists every card at the left in its real order,
+with the ones you decided struck through; a click brings a card up. On a
+narrow window the queue gives way to the progress strip.
+
+**An answer goes at the click.** Nothing waits for a timer. A card stays out
+of the deck while the server catches up; a refusal brings it back at once
+with one line saying why. **Undo** is offered only where it is true: *Not
+now*, a **Looks great** that shipped nothing, and a dismissed check card.
+A permission, a reply, a route step and a ship are sent and cannot be taken
+back, so they offer none.
+
+**A card you did not read is never answered.** A card that takes the top
+while you were about to press holds its buttons for 0.4 s (`lib/deckHold.ts`,
+`TOP_SETTLE_MS`), a more urgent arrival waits behind a "1 new, more urgent"
+line instead of jumping the queue, and an answer is pinned to the prompt it
+was read from (`dialog_id`, and the ask's `seq`): if the agent asked again,
+the server refuses and the card shows the new prompt.
+
+While Decisions shows, the ask pop-up doesn't open by itself
+(`askSuppressed` → `"deck"`), because the deck answers those prompts.
+
+**The compact card** (`AnswerStrip`: the rail, the bell, a Thread row) and
+**the phone** (`/m`: the Needs-you card and its sheet) are the same card. A
+prompt with a plain Yes and a plain No shows exactly those two — No at the
+left with the pencil, Yes at the right and the only filled one, in the same
+words (`yesNoPair`, `pairWords`; the phone's `askYesNoPair`, `askPairWords`)
+— and the prompt's other answers under ⋯ (the phone: **More answers**). A
+choice keeps its own numbered rows.
 
 **What becomes a card.** Decisions adds no detector of its own: one card per
 item of the [one list](#decisions-what-waits-on-you-in-one-place)
@@ -7495,10 +7535,10 @@ way the AnswerStrip does (`GET /instances/{t}/dialog`).
 Failing checks, offline sessions and failed behaviors are not decisions.
 They stay on their session's chip.
 
-**What each action does.** Every action uses an endpoint its own surface
+**What each answer sends.** Every answer uses an endpoint its own surface
 already uses (`lib/decisionsRun.ts`). The table is in `lib/decisions.ts`.
 
-| Card | Approve | Reject | Steer |
+| Card | Yes | No, or the other way out | Words to the agent |
 |---|---|---|---|
 | Permission prompt (Permission) | the prompt's own **Yes** option (`/answer`, pinned to the dialog's id) — never "Always" | its **No** option | **No**, then your words (`/send`, dialog-safe) |
 | Claude's question prompt (choices) | — pick 1–9 | **Cancel** (Esc) | **Chat about this** / **Type something** with your words |
@@ -7508,15 +7548,16 @@ already uses (`lib/decisionsRun.ts`). The table is in `lib/decisions.ts`.
 | A team run's budget pause | — choose the amount in the bell | **Stop the run** | — |
 | A route stop waiting for you (Your step) | **Done** — a Verify stop opens its checks if they still need answers | **Skip** | words to the agent; on a Verify stop, **Ask agent to fix** |
 | A route paused at a halt point (Paused) | **Carry on** | **Skip** (and carry on, where the Overview would) | words to the agent |
-| A halted route (Halted) | **Retry** | **Skip** | **Ask agent to fix** (your words to the agent) |
+| A halted route (Halted) | **Please fix it** (words to the agent; the card stays, at the back, until the stop is run again) · **Run it again** (retry) | **Stop here…** (your why to the agent, then the route is cancelled: `control` `cancel`) · **Skip this stop** | the note box |
 | Plan first, waiting for Go | — Go is on the session's Map | — | words to the agent |
 | Ready to check | **Looks good** | **Send back** | **Send back with a note** |
 | Pushed, ready for a PR | **Open PR…** (the PR dialog) | — | words to the agent |
 
-A "—" is shown disabled, with the reason. Decisions never invents an
-approval the agent's CLI doesn't offer. A prompt the server couldn't parse
-gets no buttons, only Open. A prompt with no plain Yes gets no Approve, only
-its own options (1–9). A provider that doesn't classify its prompts never
+The table names what each answer sends; the words on the buttons are the
+card's (above). A "—" is a button the card does not show. Decisions never
+invents an approval the agent's CLI doesn't offer. A prompt the server
+couldn't parse gets no buttons, only Open. A prompt with no plain Yes gets no
+Yes button, only its own options as rows (1–n). A provider that doesn't classify its prompts never
 reports one, so those prompts simply don't appear as cards. A route on
 another device can't be moved from here: its card says so and names the
 device.
