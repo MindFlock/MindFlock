@@ -200,6 +200,8 @@ export interface DecisionCard {
   /** `unread`: the stop finished but its result could not be read
    * (lib/stopAsks); `said` what it said. */
   flight?: { id: string; step_id: string; verify?: boolean; unread?: boolean; said?: string; stepKind?: string; stepTitle?: string };
+  /** A card about a to-do of Your list (`todoCard`): its id. */
+  todo?: { id: string };
   /** A Verify card: its checks, opened from the card's menu. */
   verifyOpen?: DecisionAction;
   run?: { id: string; task: string; name: string };
@@ -688,12 +690,36 @@ function behaviorsCard(p: TestPlan, failing: boolean): DecisionCard {
 
 /** Who a card's toast names ("Run it now — “Docs sweep”"): its session, else
  * the run that never got one, else the team run. */
-export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName" | "group">, windowName: (t: string) => string): string {
+export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName" | "group" | "todo">, windowName: (t: string) => string): string {
   if (card.title) return windowName(card.title);
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
   if (card.kind === "verify") return card.runName ? "“" + card.runName + "”" : "this Verify";
+  if (card.todo) return "Your list";
   return "the team run";
+}
+
+/** A to-do of Your list that waits on you (the server's `todo` waiting
+ * row): its card says what waits and opens Your list, where its answers
+ * are. It is in Needs you and its count like any other waiting row. */
+export function todoCard(w: OutboxWaiting): DecisionCard {
+  const approval = w.todo?.why !== "trouble";
+  return {
+    key: "wait:" + (w.key || "todo") + "@" + String(w.since || ""),
+    kind: "team",
+    title: "",
+    device: "",
+    chip: { label: approval ? "Approval" : "Your list", tone: "attention" },
+    want: "On your list: " + (w.text || "a to-do"),
+    reason: w.reason || "",
+    prep: {},
+    approve: { label: "Open Your list", op: null, opens: true, why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do" },
+    reject: off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+    steer: { ...off("Steer", "Its answers are on the to-do, in Your list"), placeholder: "" },
+    hasDiff: false,
+    since: w.since || 0,
+    todo: { id: w.todo?.id || "" },
+  };
 }
 
 function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
@@ -1297,7 +1323,7 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
       case "approval": {
         const w = r.waiting;
         if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
-          push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : teamCard(w, inst));
+          push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : w.kind === "todo" ? todoCard(w) : teamCard(w, inst));
           break;
         }
         if (!inst) break;
@@ -1357,6 +1383,8 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
   // Several at once (a crash): one card for all of them.
   if (stopped.length >= STOPPED_TOGETHER) trouble.unshift(agentsStoppedCard(stopped));
   else trouble.unshift(...stopped);
+  // One card a session: lib/waiting's list already left out the check
+  // card of a session that waits on you or is stopped (`waitingList`).
   for (const c of list.checks) {
     rowKey = checkKey(c.id);
     const rc = reviewCard(c, byTitle.get(c.session));
@@ -1370,6 +1398,13 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
     const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
     return withPresence(c, p.presence, p.where);
   });
+}
+
+/** The "Stopped or failing" cards of `src` (the deck's middle band), for a
+ * view that lists them: Decisions' List showed Needs you and Ready to check
+ * and left these out. */
+export function troubleCards(src: DecisionSources): DecisionCard[] {
+  return decisionCards(src).filter((c) => bandOf(c) === "trouble");
 }
 
 /** The deck as shown: `done` cards (decided, the server not caught up yet)

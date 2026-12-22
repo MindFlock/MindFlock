@@ -3892,3 +3892,45 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
 .fl-go-does { max-width: 100%; font-size: 11.5px; font-weight: 400; line-height: 1.25; opacity: 0.85; white-space: normal; text-align: center; }
 .fl-yn.fl-yn-sm { padding: 0 12px 10px 16px; gap: 8px; }
 .fl-yn.fl-yn-sm .fl-go { min-height: 36px; padding: 0 12px; font-size: 14px; }
+
+/* A Needs-you card about no session (mobile.js otherNeeds): a run that
+   started by itself and failed, a to-do waiting for your approval. */
+.fl-card.fl-other {
+  padding: 10px 12px;
+  align-items: stretch;
+}
+.fl-other-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.fl-other-head {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fl-other-sub {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.fl-other-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.fl-other-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.fl-other-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg, #fff);
+}

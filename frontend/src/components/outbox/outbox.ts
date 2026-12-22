@@ -153,6 +153,7 @@ export interface WaitAction {
     | "budget_helper"
     | "run_now"
     | "schedule"
+    | "open_list"
     | "dismiss";
   label: string;
   primary: boolean;
@@ -164,7 +165,7 @@ export interface WaitAction {
  * Retry · Open ↗ · Skip). Only what the server offered (`actions`) and what
  * this row can address (a run, a task, a live session) is listed. */
 export function waitingActions(
-  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper" | "unattended">,
+  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper" | "unattended" | "todo">,
   can: { row: boolean; run: boolean; task: boolean }
 ): WaitAction[] {
   const a = new Set(w.actions || []);
@@ -228,6 +229,12 @@ export function waitingActions(
       out.push({ key: "keep_helper", label: "Keep restarting it", primary: false, title: "MindFlock restarts it whenever it holds too much with nothing running, waiting longer each time" });
     if (a.has("budget_helper"))
       out.push({ key: "budget_helper", label: "Change the allowance", primary: false, title: "Set how much this server may hold" });
+    return out;
+  }
+  if (w.kind === "todo") {
+    // A to-do of Your list that waits on you: its answers (Approve, I'll do
+    // it myself, check again) are on the to-do itself.
+    out.push({ key: "open_list", label: "Open Your list", primary: true, title: "Its answers are on the to-do, in Your list" });
     return out;
   }
   if (w.kind === "unattended") {

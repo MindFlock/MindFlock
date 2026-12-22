@@ -41,6 +41,7 @@ import {
   tallyWords,
   bandOf,
   BAND_WORDS,
+  troubleCards,
   cardName,
   namesLine,
   shellTokens,
@@ -624,6 +625,8 @@ function Deck({
   // Open session: its terminal; coming back (Alt+J, the View switch) starts
   // on this session's card again — it is the focused one now.
   const openCard = (card: DecisionCard) => {
+    // A to-do of Your list: its answers are on the to-do, in that tab.
+    if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });
     if (!card.title) return toast("This one is about a whole team run — open it from the bell");
     openSession(card.title, card.kind === "plan" ? "map" : undefined);
     if (!windowed) setView("grid");
@@ -973,6 +976,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   };
   const deckStart = useUi((s) => s.deckStart);
   const scope = useUi((s) => s.deckScope);
+  const trouble = useTroubleCards(scope);
   const list = useScopedWaiting(scope);
   const all = useWaiting();
   // The stack's own "need you" number while the stack is up (null = it is
@@ -1263,12 +1267,68 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         target={start}
         nonce={nonce}
         leave={leave}
+        middleCount={trouble.length}
+        middle={
+          <TroubleGroup
+            cards={trouble}
+            onShow={(c) => {
+              // Its card, with its own buttons, in One at a time.
+              chooseMode("cards");
+              useUi.getState().openDecisions({ target: c.title || "" });
+            }}
+          />
+        }
         emptyWords={scope ? "Nothing here needs you." : undefined}
         onFront={reportFront}
       />
     );
   }
   return <Deck frame={frame} start={start} nonce={nonce} scope={scope} windowed={windowed} onDeck={onDeck} onTally={setDeckNeeds} />;
+}
+
+/** The deck's "Stopped or failing" cards for the List (lib/decisions
+ * troubleCards), in the view's scope. */
+function useTroubleCards(scope: WaitScope | null): DecisionCard[] {
+  const { data: instances } = useInstances();
+  const { data: outbox } = useOutbox();
+  const { data: flights } = useFlights();
+  const { data: plans } = useTestPlans();
+  return useMemo(() => {
+    const list = instances || [];
+    const cards = troubleCards({ instances: list, waiting: outbox?.groups?.waiting, flights, testPlans: plans?.plans });
+    if (!scope) return cards;
+    const byTitle = new Map(list.map((i) => [i.title, i]));
+    return cards.filter((c) => inScope(c.title, scope, byTitle));
+  }, [instances, outbox, flights, plans, scope]);
+}
+
+/** The List's "Stopped or failing" group: the same cards One at a time
+ * shows under that name — agents that stopped, failing checks, a Verify
+ * that failed, a usage limit. The List used to leave them out. A row says
+ * who and what; Show opens its card, where its buttons are. */
+function TroubleGroup({ cards, onShow }: { cards: readonly DecisionCard[]; onShow(card: DecisionCard): void }) {
+  if (!cards.length) return null;
+  return (
+    <section className="todo-group todo-trouble" id="todo-group-trouble" aria-labelledby="todo-group-trouble-h">
+      <h3 className="todo-group-head mf-section-label" id="todo-group-trouble-h">
+        {BAND_WORDS.trouble}
+        <span className="todo-count is-quiet">{cards.length}</span>
+      </h3>
+      {cards.map((c) => (
+        <div key={c.key} className="todo-row todo-trouble-row" data-kind={c.kind}>
+          <div className="todo-trouble-line">
+            <span className="todo-trouble-name">{cardSubject(c, windowName)}</span>
+            <span className="todo-trouble-want" title={c.want}>
+              {c.want}
+            </span>
+            <button type="button" className={btnClass("secondary", "sm")} title="Open its card, with what you can do about it" onClick={() => onShow(c)}>
+              Show
+            </button>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
 }
 
 /** N of M, one segment per card of this visit, each in its type's colour:

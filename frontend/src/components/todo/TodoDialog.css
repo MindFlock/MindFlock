@@ -421,3 +421,30 @@
   }
 
 }
+
+/* Decisions' List: the "Stopped or failing" group (agents that stopped,
+   failing checks) — one line a row: who, what, Show. */
+.todo-trouble-row {
+  cursor: default;
+}
+
+.todo-trouble-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.todo-trouble-name {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.todo-trouble-want {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}

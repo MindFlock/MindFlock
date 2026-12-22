@@ -2485,6 +2485,10 @@ export interface OutboxWaiting {
    * with no route to Retry (a missed schedule, a refused start, a ticket the
    * pipeline gave up on) — lib/unattended. */
   unattended?: UnattendedWaiting | null;
+  /** kind `todo`: a to-do of Your list that is stopped until the person
+   * acts — its action waits for Approve (`why: "approval"`, `what` it
+   * would do), or its wait or check came back to them (`"trouble"`). */
+  todo?: { id: string; why: "approval" | "trouble"; what?: string } | null;
 }
 
 export interface OutboxShipping {

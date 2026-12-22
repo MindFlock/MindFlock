@@ -39557,6 +39557,15 @@ function waitingActions(w, can) {
 		});
 		return out;
 	}
+	if (w.kind === "todo") {
+		out.push({
+			key: "open_list",
+			label: "Open Your list",
+			primary: true,
+			title: "Its answers are on the to-do, in Your list"
+		});
+		return out;
+	}
 	if (w.kind === "unattended") {
 		const u = w.unattended;
 		if (a.has("run_now")) out.push({
@@ -49069,7 +49078,8 @@ var checkKey = (id) => "check:" + id;
 function waitingList(rows, cards) {
 	const needs = byUrgency(rows.filter((r) => countsAsNeedsYou(r)));
 	const ready = rows.filter((r) => r.kind === "ready");
-	const checks = listedCards(cards);
+	const busy = new Set(rows.filter((r) => r.title && (countsAsNeedsYou(r) || r.kind === "broken")).map((r) => r.title));
+	const checks = listedCards(cards).filter((c) => !c.session || !busy.has(c.session));
 	return {
 		items: [
 			...needs.map((r) => ({
@@ -49780,7 +49790,38 @@ function cardSubject(card, windowName) {
 	if (card.group) return card.group.titles.length + " agents";
 	if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
 	if (card.kind === "verify") return card.runName ? "“" + card.runName + "”" : "this Verify";
+	if (card.todo) return "Your list";
 	return "the team run";
+}
+function todoCard(w) {
+	const approval = w.todo?.why !== "trouble";
+	return {
+		key: "wait:" + (w.key || "todo") + "@" + String(w.since || ""),
+		kind: "team",
+		title: "",
+		device: "",
+		chip: {
+			label: approval ? "Approval" : "Your list",
+			tone: "attention"
+		},
+		want: "On your list: " + (w.text || "a to-do"),
+		reason: w.reason || "",
+		prep: {},
+		approve: {
+			label: "Open Your list",
+			op: null,
+			opens: true,
+			why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do"
+		},
+		reject: off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+		steer: {
+			...off("Steer", "Its answers are on the to-do, in Your list"),
+			placeholder: ""
+		},
+		hasDiff: false,
+		since: w.since || 0,
+		todo: { id: w.todo?.id || "" }
+	};
 }
 function teamCard(w, inst) {
 	const runId = w.run?.id || "";
@@ -50511,7 +50552,7 @@ function decisionCards(src) {
 			case "approval": {
 				const w = r.waiting;
 				if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
-					push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : teamCard(w, inst));
+					push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : w.kind === "todo" ? todoCard(w) : teamCard(w, inst));
 					break;
 				}
 				if (!inst) break;
@@ -50576,6 +50617,9 @@ function decisionCards(src) {
 		const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
 		return withPresence(c, p.presence, p.where);
 	});
+}
+function troubleCards(src) {
+	return decisionCards(src).filter((c) => bandOf(c) === "trouble");
 }
 function deckOrder(cards, later, done = /* @__PURE__ */ new Set(), start = "") {
 	const live = cards.filter((c) => !done.has(c.key));
@@ -53352,6 +53396,9 @@ function approveShip(title, message) {
 }
 function doWaitAction(key, w, runId, taskId) {
 	switch (key) {
+		case "open_list":
+			useUi.getState().openDecisions({ tab: "todo" });
+			return Promise.resolve(true);
 		case "retry": return runAction$1("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
 		case "retry_fresh": return runAction$1("Retry fresh", taskPath(runId, taskId, "retry"), { fresh: true }, "Retrying " + w.title + " on a fresh branch");
 		case "skip": return runAction$1("Skip", taskPath(runId, taskId, "skip"), {}, "Skipped " + w.title);
@@ -182060,7 +182107,7 @@ function focusAddBox(root) {
 		box?.focus();
 	}, 30);
 }
-function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront }) {
+function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront, middle, middleCount = 0 }) {
 	const all = useWaiting$1();
 	const list = given || all;
 	const rows = parts.needs ? list.needs : NO_ROWS;
@@ -182120,7 +182167,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 	(0, import_react.useEffect)(() => {
 		onFront?.(frontTitle);
 	}, [frontTitle, onFront]);
-	const empty = rows.length === 0 && cards.length === 0;
+	const empty = rows.length === 0 && cards.length === 0 && middleCount === 0;
 	const at = selRow ? rows.indexOf(selRow) : -1;
 	const lead = selRow ? focusLead(at, rows.length) : null;
 	if (parts.needs && !parts.yours && empty) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -182161,6 +182208,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 						leave
 					}, r.key))]
 				}),
+				parts.needs && middle,
 				parts.check && cards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "todo-group",
 					id: "todo-group-ready",
@@ -182814,6 +182862,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 		});
 	}, [undo]);
 	const openCard = (card) => {
+		if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });
 		if (!card.title) return toast("This one is about a whole team run — open it from the bell");
 		openSession(card.title, card.kind === "plan" ? "map" : void 0);
 		if (!windowed) setView("grid");
@@ -183178,6 +183227,7 @@ function DecisionsView({ windowed = false }) {
 	};
 	const deckStart = useUi((s) => s.deckStart);
 	const scope = useUi((s) => s.deckScope);
+	const trouble = useTroubleCards(scope);
 	const list = useScopedWaiting(scope);
 	const all = useWaiting$1();
 	const [deckNeeds, setDeckNeeds] = (0, import_react.useState)(null);
@@ -183467,6 +183517,14 @@ function DecisionsView({ windowed = false }) {
 		target: start,
 		nonce,
 		leave,
+		middleCount: trouble.length,
+		middle: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TroubleGroup, {
+			cards: trouble,
+			onShow: (c) => {
+				chooseMode("cards");
+				useUi.getState().openDecisions({ target: c.title || "" });
+			}
+		}),
 		emptyWords: scope ? "Nothing here needs you." : void 0,
 		onFront: reportFront
 	}));
@@ -183478,6 +183536,70 @@ function DecisionsView({ windowed = false }) {
 		windowed,
 		onDeck,
 		onTally: setDeckNeeds
+	});
+}
+function useTroubleCards(scope) {
+	const { data: instances } = useInstances();
+	const { data: outbox } = useOutbox();
+	const { data: flights } = useFlights();
+	const { data: plans } = useTestPlans();
+	return (0, import_react.useMemo)(() => {
+		const list = instances || [];
+		const cards = troubleCards({
+			instances: list,
+			waiting: outbox?.groups?.waiting,
+			flights,
+			testPlans: plans?.plans
+		});
+		if (!scope) return cards;
+		const byTitle = new Map(list.map((i) => [i.title, i]));
+		return cards.filter((c) => inScope(c.title, scope, byTitle));
+	}, [
+		instances,
+		outbox,
+		flights,
+		plans,
+		scope
+	]);
+}
+function TroubleGroup({ cards, onShow }) {
+	if (!cards.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "todo-group todo-trouble",
+		id: "todo-group-trouble",
+		"aria-labelledby": "todo-group-trouble-h",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+			className: "todo-group-head mf-section-label",
+			id: "todo-group-trouble-h",
+			children: [BAND_WORDS.trouble, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "todo-count is-quiet",
+				children: cards.length
+			})]
+		}), cards.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-row todo-trouble-row",
+			"data-kind": c.kind,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-trouble-line",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-trouble-name",
+						children: cardSubject(c, windowName)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-trouble-want",
+						title: c.want,
+						children: c.want
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("secondary", "sm"),
+						title: "Open its card, with what you can do about it",
+						onClick: () => onShow(c),
+						children: "Show"
+					})
+				]
+			})
+		}, c.key))]
 	});
 }
 function ProgressStrip({ items, current }) {

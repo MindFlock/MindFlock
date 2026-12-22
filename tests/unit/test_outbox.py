@@ -350,3 +350,54 @@ def test_a_verify_checker_asking_is_not_waiting_on_you():
     ]
     waiting = _build(rows)["groups"]["waiting"]
     assert [w["title"] for w in waiting] == ["verify-foo"]
+
+
+# --- To-dos of Your list that wait on the person ---------------------------- #
+def test_a_to_do_waiting_for_approval_is_a_waiting_row():
+    """Needs you said "Nothing needs you" while a publish to production
+    waited for the person's Approve in Your list. Such a to-do is a waiting
+    row now, so the badge, the tab, the bell, the deck and the phone count
+    it like any other."""
+    from backend.web.addons.todo import store
+
+    t = NOW
+    approval = {
+        "id": "w4",
+        "text": "Publish the pricing rules to production",
+        "wait": {"state": "met", "met_at": t - 60},
+        "approval": {"what": "publish the pricing rules"},
+    }
+    assert store.waits_on_person(approval, t) == "approval"
+    out = outbox.build(
+        [], [], {}, now=NOW, today_start=TODAY,
+        todos=[{"id": "w4", "text": approval["text"], "why": "approval", "what": "publish the pricing rules", "since": t - 60}],
+    )
+    (row,) = out["groups"]["waiting"]
+    assert row["kind"] == "todo" and row["title"] == "" and row["key"] == "todo::w4"
+    assert row["text"] == "Publish the pricing rules to production"
+    assert row["reason"] == "Waits for your approval: publish the pricing rules"
+    assert row["actions"] == ["open_list"]
+    assert row["todo"] == {"id": "w4", "why": "approval", "what": "publish the pricing rules"}
+    assert out["counts"]["waiting"] == 1
+
+
+def test_which_to_dos_wait_on_the_person():
+    from backend.web.addons.todo import store
+
+    t = NOW
+    plain = {"id": "a", "text": "Renew the certificate", "kind": "needs_you"}
+    waiting = {"id": "b", "text": "x", "wait": {"state": "waiting"}}
+    flagged = {"id": "c", "text": "x", "wait": {"state": "waiting", "flagged_at": t - 5}}
+    checking = {"id": "d", "text": "x", "wait": {"state": "met"}, "check": {"state": "working"}, "approval": {"what": "y", "approved_at": t}}
+    stopped = {"id": "e", "text": "x", "wait": {"state": "met"}, "check": {"state": "stopped"}}
+    declined = {"id": "f", "text": "x", "wait": {"state": "met"}, "approval": {"what": "y", "declined_at": t}}
+    early = {"id": "g", "text": "x", "wait": {"state": "waiting"}, "approval": {"what": "y"}}
+    done = {"id": "h", "text": "x", "done": True, "wait": {"state": "met"}, "approval": {"what": "y"}}
+    assert store.waits_on_person(plain, t) == ""  # the person's own: nothing is stopped
+    assert store.waits_on_person(waiting, t) == ""  # MindFlock is handling it
+    assert store.waits_on_person(flagged, t) == "trouble"
+    assert store.waits_on_person(checking, t) == ""  # an agent is on it
+    assert store.waits_on_person(stopped, t) == "trouble"
+    assert store.waits_on_person(declined, t) == ""  # "I'll do it myself"
+    assert store.waits_on_person(early, t) == ""  # the event has not happened yet
+    assert store.waits_on_person(done, t) == ""

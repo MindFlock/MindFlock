@@ -108,6 +108,10 @@ export function approveShip(title: string, message?: string) {
 /** What a Waiting row's button posts (Open is the caller's: it navigates). */
 export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: string, taskId: string): Promise<boolean> {
   switch (key) {
+    case "open_list":
+      // A to-do that waits on you: its answers are on the to-do itself.
+      useUi.getState().openDecisions({ tab: "todo" });
+      return Promise.resolve(true);
     case "retry":
       return act("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
     case "retry_fresh":

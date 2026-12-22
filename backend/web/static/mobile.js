@@ -16961,12 +16961,18 @@
     var seen = flockSeenMap();
     if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
     if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
+    // What needs you that is about no session (otherNeeds): counted and
+    // listed with the sessions, so the phone's number is the desktop's.
+    flockOtherRefresh();
+    var others = flockOther.rows;
+    var needCount = all.count + others.length;
     var sig = rows.map(function (r) {
       return [r.title, r.needs, r.ss.label, flockLabel(r), flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0), r.parent, r.device, r.deviceLabel,
               FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title]),
               flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
-    }).join("\u0002") + "|" + listLoaded + "|" + JSON.stringify(folds) + "|" + JSON.stringify(flock.open || {}) + "|" + flockWide();
+    }).join("\u0002") + "|" + listLoaded + "|" + JSON.stringify(folds) + "|" + JSON.stringify(flock.open || {}) + "|" + flockWide() +
+      "|" + others.map(function (w) { return [w.key, w.reason, w.text].join("\u0001"); }).join("\u0002");
     flockBadge(all);
     if (sig === flockEls.sig && !force) return;
     flockEls.sig = sig;
@@ -16975,8 +16981,8 @@
     var intro = listLoaded && all.total && !flock.introDone;
     if (intro) flock.introDone = true;
     list.classList.toggle("fl-intro", !!intro);
-    if (flockEls.lastCount != null && all.count < flockEls.lastCount) flockPop(flockEls.sub);
-    flockEls.lastCount = listLoaded ? all.count : null;
+    if (flockEls.lastCount != null && needCount < flockEls.lastCount) flockPop(flockEls.sub);
+    flockEls.lastCount = listLoaded ? needCount : null;
     flockWideSync();
     // "N quiet" keeps its word (E08); a tap on the line, or its tooltip,
     // breaks it down by each session's own word for experts.
@@ -16984,11 +16990,11 @@
     if (!quietWhy) flock.quietOpen = false;
     flockEls.sub.title = quietWhy ? all.quiet.length + " quiet: " + quietWhy + " (tap to show)" : "";
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
-      : !all.total ? "No sessions yet"
+      : !all.total && !others.length ? "No sessions yet"
       : flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy
-      : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
+      : [needCount ? needCount + " need" + (needCount === 1 ? "s" : "") + " you" : "",
          all.working.length ? all.working.length + " working" : "",
-         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
+         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && needCount ? 1 : 3).join(" · ");
     // The first count must be the true one: until every session of yours has
     // a known activity (the server's first scan), keep the skeleton (6 s max).
     if (!flockEls.bootAt) flockEls.bootAt = Date.now();
@@ -17007,7 +17013,7 @@
     }
     // To-do and Ready to check: one line at the top, their lists one tap away.
     if (flockEls.digest) { list.appendChild(flockEls.digest); flockDigestPaint(); }
-    if (listLoaded && !all.total) {
+    if (listLoaded && !all.total && !others.length) {
       var empty = document.createElement("div");
       empty.className = "fl-empty";
       // The picture in one breath (docs/vocabulary.md): a plain line for
@@ -17040,15 +17046,16 @@
     // Landscape (mobile-flock.js layout): a column per device, one line a session.
     if (flockWide()) { flockColumns(rows, list, seen, placed, all); return; }
     // Needs you: every one of them, on every device. No fold reaches here.
-    if (!f.needs.length) list.appendChild(flockAllClear(all));
+    if (!f.needs.length && !others.length) list.appendChild(flockAllClear(all));
     else {
-      var needSec = flockSection("needs", FLOCK_GROUP_HEAD.needs, f.needs.length);
+      var needSec = flockSection("needs", FLOCK_GROUP_HEAD.needs, f.needs.length + others.length);
       f.needs.forEach(function (e, k) {
         var card = flockCard(e.row, seen, k > 0);
         if (k === 0) card.classList.add("fl-first");   // the one filled pill: do this first
         if (f.multi && e.row.device) flockDeviceTag(card, e.row);
         needSec.appendChild(flockFamily(e, placed(card), seen));
       });
+      others.forEach(function (w) { needSec.appendChild(placed(flockOtherCard(w))); });
       list.appendChild(needSec);
     }
     // The rest. One device: Working, then Quiet. More than one: a header per
@@ -17487,12 +17494,106 @@
     box.appendChild(t);
     return box;
   }
+  // --- What needs you that is about no session -------------------------------
+  // The desktop's Needs you counts the server's waiting rows about no
+  // session (GET /api/outbox): a run that started by itself and failed or
+  // never started (`unattended`), a to-do of Your list that waits for your
+  // approval or came back to you (`todo`), one of MindFlock's own processes
+  // (`helper_memory`). Home listed sessions only, so the phone said 2 where
+  // the desktop said 3. `otherNeeds` is the one rule for which rows those
+  // are; Home's count, its list and the back badge all add them.
+  var OTHER_NEED_KINDS = ["unattended", "todo", "helper_memory"];
+  function otherNeeds(waiting) {
+    return (Array.isArray(waiting) ? waiting : []).filter(function (w) {
+      return !!w && !w.title && OTHER_NEED_KINDS.indexOf(String(w.kind || "")) >= 0;
+    });
+  }
+  function otherNeedWords(w) {
+    var u = w.unattended || {};
+    if (w.kind === "unattended") return { head: String(w.text || u.name || "A run that started by itself"), sub: String(w.reason || "It did not succeed") };
+    if (w.kind === "todo") return { head: String(w.text || "A to-do"), sub: String(w.reason || "Waits on you") };
+    return { head: String((w.helper && w.helper.label) || "A MindFlock helper"), sub: String(w.reason || "Holds too much memory — see the desktop") };
+  }
+  var flockOther = { rows: [], at: 0, busy: false };
+  var FLOCK_OTHER_MS = 10000;
+  function flockOtherRefresh(force) {
+    if (flockOther.busy || (!force && Date.now() - flockOther.at < FLOCK_OTHER_MS)) return;
+    flockOther.busy = true;
+    fetch("/api/outbox")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) {
+        flockOther.busy = false;
+        flockOther.at = Date.now();
+        if (!body) return;
+        var next = otherNeeds(body.groups && body.groups.waiting);
+        var changed = JSON.stringify(next.map(function (w) { return [w.key, w.reason, w.text]; })) !==
+          JSON.stringify(flockOther.rows.map(function (w) { return [w.key, w.reason, w.text]; }));
+        flockOther.rows = next;
+        if (changed && flock.on && flock.state.screen === "home") flockHome(true);
+      });
+  }
+  function flockOtherAct(w, what, btn) {
+    var u = w.unattended || {};
+    if (!u.key) return;
+    btn.disabled = true;
+    fetch("/api/unattended/" + encodeURIComponent(u.key) + "/" + what, { method: "POST" })
+      .then(function (r) { return r.ok; })
+      .catch(function () { return false; })
+      .then(function (ok) {
+        if (!ok) { btn.disabled = false; flockNote("That did not go through. Try again."); return; }
+        flockOther.rows = flockOther.rows.filter(function (x) { return x.key !== w.key; });
+        flockHome(true);
+        flockOtherRefresh(true);
+      });
+  }
+  // One card for a row about no session: what it is, why, and its answers.
+  function flockOtherCard(w) {
+    var words = otherNeedWords(w), acts = Array.isArray(w.actions) ? w.actions : [];
+    var card = document.createElement("div");
+    card.className = "fl-card fl-other";
+    card.setAttribute("data-other", String(w.key || ""));
+    var body = document.createElement("div");
+    body.className = "fl-other-body";
+    var head = document.createElement("div");
+    head.className = "fl-other-head";
+    head.textContent = words.head;
+    var sub = document.createElement("div");
+    sub.className = "fl-other-sub";
+    sub.textContent = words.sub;
+    body.appendChild(head);
+    body.appendChild(sub);
+    var row = document.createElement("div");
+    row.className = "fl-other-acts";
+    function add(label, fn, primary) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "fl-other-btn" + (primary ? " primary" : "");
+      b.textContent = label;
+      b.addEventListener("click", function () { fn(b); });
+      row.appendChild(b);
+    }
+    if (w.kind === "unattended") {
+      if (acts.indexOf("run_now") >= 0) add("Run it now", function (b) { flockOtherAct(w, "run", b); }, true);
+      if (acts.indexOf("dismiss") >= 0) add("Dismiss", function (b) { flockOtherAct(w, "dismiss", b); }, false);
+    } else if (w.kind === "todo") {
+      add("Open your list", function () {
+        flock.digestOpen = true;
+        flockDigestPaint();
+        if (flockEls.digest && flockEls.digest.scrollIntoView) flockEls.digest.scrollIntoView({ block: "start" });
+      }, true);
+    }
+    if (row.childNodes.length) body.appendChild(row);
+    card.appendChild(body);
+    return card;
+  }
+
   // The back button's badge: how many OTHER sessions need you.
   function flockBadge(h) {
     var b = flockEls.badge;
     if (!b) return;
     h = h || FL.home(flockRows());
-    var n = h.needs.filter(function (r) { return r.title !== current; }).length;
+    var n = h.needs.filter(function (r) { return r.title !== current; }).length + flockOther.rows.length;
     b.textContent = n ? String(n) : "";
     b.classList.toggle("hidden", !n);
     var back = document.getElementById("back-btn");
