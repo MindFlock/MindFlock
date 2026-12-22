@@ -23,6 +23,9 @@ export interface RepoGuess {
 /** POST /api/router/route. */
 export interface RoutePick {
   target: string | null;
+  /** Every session the prompt named ("@a @b text"): two or more, each gets
+   * it. Empty for the usual one target. */
+  targets: string[];
   new: boolean;
   confidence: "high" | "low";
   reason: string;
@@ -64,6 +67,7 @@ export function toPick(raw: unknown, typed: string): RoutePick {
   const how = str(r.how);
   return {
     target: str(r.target) || null,
+    targets: strs(r.targets).length > 1 ? strs(r.targets) : [],
     new: r.new === true,
     confidence: r.confidence === "high" ? "high" : "low",
     reason: str(r.reason),
@@ -117,6 +121,19 @@ export function choiceButtons(pick: Pick<RoutePick, "target" | "choices" | "new"
   return out.slice(0, 3);
 }
 
+/** The sessions a pick that needs no asking goes to: each one named, or
+ * its one target. "@a @b text" used to go to a only. */
+export function pickTargets(pick: Pick<RoutePick, "target" | "targets">): string[] {
+  if (pick.targets.length > 1) return pick.targets;
+  return pick.target ? [pick.target] : [];
+}
+
+/** "a and b", "a, b and c": who a prompt is going to, by name. */
+export function namesLine(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] || "";
+  return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+
 /** The small "why" line under a bubble. */
 export function whyLine(item: Pick<RouterItem, "how" | "reason">): string {
   const by: Record<string, string> = {
@@ -127,7 +144,7 @@ export function whyLine(item: Pick<RouterItem, "how" | "reason">): string {
     corrected: "You picked it after a wrong one",
   };
   const lead = by[item.how] || "";
-  const reason = item.reason && item.reason !== "You named it." ? item.reason : "";
+  const reason = item.reason && item.reason !== "You named it." && item.reason !== "You named them." ? item.reason : "";
   return [lead, reason].filter(Boolean).join(" — ");
 }
 

@@ -404,3 +404,33 @@ def test_a_rename_follows_the_history():
     items = {i["id"]: i for i in pr.state()["items"]}
     assert items[a["id"]]["target"] == "new-name"
     assert pr.rename_session("old-name", "x") == 0
+
+
+# --- One message for several sessions ---------------------------------------- #
+@pytest.mark.parametrize(
+    "text",
+    [
+        "@api-auth @billing-export pull the latest main",
+        "@api-auth, @billing-export: pull the latest main",
+        "@api-auth and @billing-export pull the latest main",
+    ],
+)
+def test_two_named_sessions_both_get_it(text):
+    """"@api-auth @billing-export pull the latest main" went to api-auth
+    only, with "@billing-export" left inside the text."""
+    rows = [{"title": "api-auth"}, {"title": "billing-export"}, {"title": "docs"}]
+    out = pr.route(text, rows, ask=no_model)
+    assert out["targets"] == ["api-auth", "billing-export"]
+    assert out["target"] == "api-auth"
+    assert out["text"] == "Pull the latest main"
+    assert out["confidence"] == "high" and out["how"] == "name"
+    assert out["reason"] == "You named them."
+
+
+def test_a_wrong_name_among_several_sends_to_none():
+    rows = [{"title": "api-auth"}, {"title": "billing-export"}]
+    out = pr.route("@api-auth @nope pull the latest main", rows, ask=no_model)
+    assert out["target"] is None and out["targets"] == [] and out["new"] is False
+    assert out["confidence"] == "low"
+    assert out["reason"] == "No session is called “nope”. Nothing was sent."
+    assert out["choices"] == ["api-auth"]

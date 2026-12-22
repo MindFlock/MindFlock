@@ -2456,6 +2456,52 @@ class TestMsgCommand:
         ]
         assert "sent m1_1 to fix-auth (pending)" in capsys.readouterr().out
 
+    def test_two_titles_send_the_text_to_both(self, monkeypatch, capsys):
+        """`msg job1 job2 "rebase on main"` typed "job2 rebase on main" into
+        job1, nothing into job2, and exited 0."""
+        api = _FakeMailApi(
+            monkeypatch,
+            [{"title": "job1"}, {"title": "job2"}, {"title": "job3"}],
+            post_result={"message": {"id": "m1"}, "delivery": "pending"},
+        )
+        assert cli.main(["msg", "job1", "job2", "rebase on main"]) == 0
+        body = {"text": "rebase on main", "from": "", "delivery": "auto"}
+        assert api.posts == [
+            ("/api/instances/job1/messages", body),
+            ("/api/instances/job2/messages", body),
+        ]
+        out = capsys.readouterr().out
+        assert "to job1 (pending)" in out and "to job2 (pending)" in out
+        assert "2 of 2 sessions got it: job1, job2" in out
+
+    def test_text_that_starts_with_a_session_name_stays_text(self, monkeypatch):
+        api = _FakeMailApi(monkeypatch, [{"title": "job1"}, {"title": "job2"}])
+        # Quoted: one word, not a title. And a lone title word is the text.
+        assert cli.main(["msg", "job1", "job2 is waiting on you"]) == 0
+        assert cli.main(["msg", "job1", "job2"]) == 0
+        # A prefix of a title is never a second recipient.
+        assert cli.main(["msg", "job1", "job", "is done"]) == 0
+        assert [(p, b["text"]) for p, b in api.posts] == [
+            ("/api/instances/job1/messages", "job2 is waiting on you"),
+            ("/api/instances/job1/messages", "job2"),
+            ("/api/instances/job1/messages", "job is done"),
+        ]
+
+    def test_one_refusal_is_said_and_the_rest_still_get_it(self, monkeypatch, capsys):
+        api = _FakeMailApi(monkeypatch, [{"title": "a"}, {"title": "b"}])
+
+        def _post(base, path, payload=None, timeout=None):
+            if path.startswith("/api/instances/a/"):
+                raise client.ApiError(409, "that session is closed")
+            api.posts.append((path, payload))
+            return {"message": {"id": "m9"}}
+
+        monkeypatch.setattr(client, "post", _post)
+        assert cli.main(["msg", "a", "b", "hello"]) == 1
+        captured = capsys.readouterr()
+        assert "not sent to a: that session is closed" in captured.err
+        assert "1 of 2 sessions got it: b" in captured.out
+
     def test_delivery_flag_and_detail(self, monkeypatch, capsys):
         api = _FakeMailApi(
             monkeypatch,

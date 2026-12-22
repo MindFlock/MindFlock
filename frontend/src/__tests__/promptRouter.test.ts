@@ -122,3 +122,25 @@ describe("open state and wiring", () => {
     expect(code("App.tsx")).toContain("<RouterWindow />");
   });
 });
+
+describe("one prompt for several named sessions", () => {
+  // "@api-auth @billing-export pull the latest main" went to api-auth only.
+  it("a pick with several targets goes to each of them", () => {
+    const p = m.toPick({ target: "a", targets: ["a", "b"], confidence: "high", how: "name", reason: "You named them.", text: "Pull main" }, "@a @b pull main");
+    expect(p.targets).toEqual(["a", "b"]);
+    expect(m.pickTargets(p)).toEqual(["a", "b"]);
+    expect(m.nextStep(p, false)).toBe("countdown");
+    expect(m.pickTargets(pick())).toEqual(["docs"]);
+    expect(m.toPick({ target: "a", targets: ["a"] }, "x").targets).toEqual([]);
+    expect(m.namesLine(["a", "b"])).toBe("a and b");
+    expect(m.namesLine(["a", "b", "c"])).toBe("a, b and c");
+    expect(m.whyLine({ how: "name", reason: "You named them." })).toBe("You named it");
+  });
+  it("the window sends to all of them and says so before it does", () => {
+    const win = code("components/router/RouterWindow.tsx");
+    expect(win).toContain("for (const t of pickTargets(pick)) await sendTo(pick, typed, t, how);");
+    expect(win).toContain("void sendAll(pick, typed, pick.how);");
+    expect(win).toContain("namesLine(pickTargets(p.pick).map(windowName))");
+    expect(win).toContain('"All " + p.pick.targets.length + ": "');
+  });
+});

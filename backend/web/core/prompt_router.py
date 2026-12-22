@@ -146,6 +146,36 @@ def _match(
     return hit, list(cands or [])
 
 
+#: Two or more leading "@name"s ("@a @b text", "@a, @b: text", "@a and @b
+#: text"): one message for several sessions.
+_AT_MANY_RE = re.compile(
+    r"^(?P<names>@[^\s:,]+(?:(?:\s*,\s*|\s+and\s+|\s+)@[^\s:,]+)+)[\s:,]+(?P<body>\S.*)$",
+    re.S | re.I,
+)
+
+
+def addressed_many(text: str, rows: Iterable) -> Optional[dict]:
+    """Several sessions ``text`` names with "@" → ``{"rows", "missing",
+    "body"}``, or None when it names fewer than two. ``rows``: the sessions
+    found, in the order named, each once. ``missing``: the names that are no
+    session (or more than one). "@a @b text" used to go to a only, with
+    "@b" left inside the text."""
+    t = str(text or "").strip()
+    listed = candidates(rows)
+    m = _AT_MANY_RE.match(t)
+    if not m or not listed:
+        return None
+    found: List[dict] = []
+    missing: List[str] = []
+    for name in re.findall(r"@([^\s:,]+)", m.group("names")):
+        hit, _cands = _match(name, listed, False)
+        if hit is None:
+            missing.append(name)
+        elif all(_name(hit) != _name(r) for r in found):
+            found.append(hit)
+    return {"rows": found, "missing": missing, "body": _body(m.group("body"))}
+
+
 def addressed(text: str, rows: Iterable) -> Optional[dict]:
     """The session ``text`` names itself → ``{"row" | None, "cands",
     "body", "name"}``, or None when it names none. ``row`` set: one session
@@ -444,6 +474,34 @@ def route(text: str, sessions: Iterable, ask: Optional[Ask] = None) -> dict:
             reason="No sessions are open.",
             choices=[],
         )
+    many = addressed_many(text, rows)
+    if many is not None:
+        names = [_name(r) for r in many["rows"]]
+        if many["missing"]:
+            # Never a silent send to some of them: say which name is wrong.
+            return {
+                "text": many["body"],
+                "how": "name",
+                "target": None,
+                "targets": [],
+                "new": False,
+                "confidence": "low",
+                "reason": "No session is called %s. Nothing was sent."
+                % " or ".join("“%s”" % n for n in many["missing"]),
+                "choices": names[:CHOICES_MAX],
+            }
+        if len(names) > 1:
+            return {
+                "text": many["body"],
+                "how": "name",
+                "target": names[0],
+                "targets": names,
+                "new": False,
+                "confidence": "high",
+                "reason": "You named them.",
+                "choices": names[:CHOICES_MAX],
+            }
+        text = "@%s %s" % (names[0], many["body"])  # one session named twice
     got = addressed(text, rows)
     if got is not None:
         if got["row"] is not None:

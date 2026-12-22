@@ -49558,7 +49558,7 @@ function agentStoppedCard(inst, why, verb = "") {
 	};
 }
 var STOPPED_TOGETHER = 2;
-function namesLine(names, max = 3) {
+function namesLine$1(names, max = 3) {
 	const shown = names.slice(0, max);
 	const rest = names.length - shown.length;
 	if (rest > 0) return shown.join(", ") + " and " + rest + " more";
@@ -49574,7 +49574,7 @@ function agentsStoppedCard(cards) {
 		device: "",
 		chip: cards[0].chip,
 		want: titles.length + " agents stopped. Nothing runs in them until they are restarted",
-		reason: namesLine(titles),
+		reason: namesLine$1(titles),
 		prep: {},
 		approve: {
 			label: "Restart all",
@@ -183867,7 +183867,7 @@ function DecisionCardView(p) {
 			}),
 			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: card.failure }) : card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "dc-reason",
-				children: card.group ? namesLine(card.group.titles.map((t) => windowName(t))) : card.reason
+				children: card.group ? namesLine$1(card.group.titles.map((t) => windowName(t))) : card.reason
 			}),
 			face.lookAt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-look" + (face.lookAt.code ? " dc-look-code" : ""),
@@ -187549,6 +187549,7 @@ function toPick(raw, typed) {
 	const how = str(r.how);
 	return {
 		target: str(r.target) || null,
+		targets: strs(r.targets).length > 1 ? strs(r.targets) : [],
 		new: r.new === true,
 		confidence: r.confidence === "high" ? "high" : "low",
 		reason: str(r.reason),
@@ -187602,6 +187603,14 @@ function choiceButtons(pick, without = "") {
 	for (const t of [...pick.new ? [] : [pick.target || ""], ...pick.choices]) if (t && t !== without && !out.includes(t)) out.push(t);
 	return out.slice(0, 3);
 }
+function pickTargets(pick) {
+	if (pick.targets.length > 1) return pick.targets;
+	return pick.target ? [pick.target] : [];
+}
+function namesLine(names) {
+	if (names.length <= 1) return names[0] || "";
+	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
 function whyLine(item) {
 	return [{
 		name: "You named it",
@@ -187609,7 +187618,7 @@ function whyLine(item) {
 		words: "Matched on its task's words",
 		picked: "You picked it",
 		corrected: "You picked it after a wrong one"
-	}[item.how] || "", item.reason && item.reason !== "You named it." ? item.reason : ""].filter(Boolean).join(" — ");
+	}[item.how] || "", item.reason && item.reason !== "You named it." && item.reason !== "You named them." ? item.reason : ""].filter(Boolean).join(" — ");
 }
 function statusWord(item) {
 	if (item.status === "queued") return "waiting its turn";
@@ -187747,6 +187756,9 @@ function RouterWindow() {
 		confidence: pick.confidence,
 		...corrects ? { corrects: corrects.id } : {}
 	}, typed);
+	const sendAll = async (pick, typed, how) => {
+		for (const t of pickTargets(pick)) await sendTo(pick, typed, t, how);
+	};
 	const submit = async () => {
 		const typed = draft.trim().slice(0, TEXT_MAX);
 		if (!typed || pending) return;
@@ -187780,7 +187792,7 @@ function RouterWindow() {
 		});
 		timer.current = setTimeout(() => {
 			timer.current = null;
-			sendTo(pick, typed, pick.target, pick.how);
+			sendAll(pick, typed, pick.how);
 		}, UNDO_MS);
 	};
 	const undo = () => {
@@ -187898,6 +187910,9 @@ function RouterWindow() {
 						onPick: (target) => {
 							if (pending.phase === "ask") sendTo(pending.pick, pending.typed, target, pending.corrects ? "corrected" : "picked", pending.corrects);
 						},
+						onAll: () => {
+							if (pending.phase === "ask") sendAll(pending.pick, pending.typed, pending.pick.how);
+						},
 						onCancel: () => {
 							if (pending.phase === "ask" && !pending.corrects) setDraft(pending.typed);
 							setPending(null);
@@ -187982,7 +187997,7 @@ function Bubble({ item, onOpen, onWrong }) {
 		]
 	});
 }
-function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
+function PendingBubble({ p, onUndo, onPick, onAll, onCancel, onStartAnyway }) {
 	const corrects = p.phase === "ask" ? p.corrects : void 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "router-msg is-pending",
@@ -188006,7 +188021,7 @@ function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
 			p.phase === "countdown" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "router-to",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["→ ", windowName(p.pick.target || "")] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["→ ", namesLine(pickTargets(p.pick).map(windowName))] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: btnClass("secondary", "sm"),
 						onClick: onUndo,
@@ -188032,6 +188047,13 @@ function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "router-choices",
 					children: [
+						!corrects && p.pick.targets.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("primary", "sm"),
+							title: "Each of them gets it",
+							onClick: onAll,
+							children: "All " + p.pick.targets.length + ": " + namesLine(p.pick.targets.map(windowName))
+						}),
 						choiceButtons(p.pick, corrects?.target).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: btnClass("secondary", "sm"),

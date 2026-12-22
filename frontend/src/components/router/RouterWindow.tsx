@@ -35,6 +35,8 @@ import {
   nextStep,
   routePrompt,
   sendRouted,
+  pickTargets,
+  namesLine,
   setAskFirst,
   statusWord,
   whyLine,
@@ -146,6 +148,12 @@ export function RouterWindow() {
       typed
     );
 
+  /** One prompt for several named sessions: each gets it, one after the
+   * other, and each has its own line in the history saying so. */
+  const sendAll = async (pick: RoutePick, typed: string, how: string) => {
+    for (const t of pickTargets(pick)) await sendTo(pick, typed, t, how);
+  };
+
   const submit = async () => {
     const typed = draft.trim().slice(0, TEXT_MAX);
     if (!typed || pending) return;
@@ -168,7 +176,7 @@ export function RouterWindow() {
     setPending({ phase: "countdown", typed, pick });
     timer.current = setTimeout(() => {
       timer.current = null;
-      void sendTo(pick, typed, pick.target, pick.how);
+      void sendAll(pick, typed, pick.how);
     }, UNDO_MS);
   };
 
@@ -261,6 +269,9 @@ export function RouterWindow() {
             onPick={(target) => {
               if (pending.phase === "ask") void sendTo(pending.pick, pending.typed, target, pending.corrects ? "corrected" : "picked", pending.corrects);
             }}
+            onAll={() => {
+              if (pending.phase === "ask") void sendAll(pending.pick, pending.typed, pending.pick.how);
+            }}
             onCancel={() => {
               if (pending.phase === "ask" && !pending.corrects) setDraft(pending.typed);
               setPending(null);
@@ -322,12 +333,14 @@ function PendingBubble({
   p,
   onUndo,
   onPick,
+  onAll,
   onCancel,
   onStartAnyway,
 }: {
   p: Pending;
   onUndo(): void;
   onPick(target: string | null): void;
+  onAll(): void;
   onCancel(): void;
   onStartAnyway(): void;
 }) {
@@ -340,7 +353,7 @@ function PendingBubble({
       {p.phase === "countdown" && (
         <>
           <span className="router-to">
-            <span>→ {windowName(p.pick.target || "")}</span>
+            <span>→ {namesLine(pickTargets(p.pick).map(windowName))}</span>
             <button type="button" className={btnClass("secondary", "sm")} onClick={onUndo} title="Don't send it (Esc)">
               Undo
             </button>
@@ -355,6 +368,11 @@ function PendingBubble({
             {corrects ? "Send “" + clip(corrects.text) + "” to which session instead?" : p.pick.reason || "Which session is it for?"}
           </span>
           <div className="router-choices">
+            {!corrects && p.pick.targets.length > 1 && (
+              <button type="button" className={btnClass("primary", "sm")} title="Each of them gets it" onClick={onAll}>
+                {"All " + p.pick.targets.length + ": " + namesLine(p.pick.targets.map(windowName))}
+              </button>
+            )}
             {choiceButtons(p.pick, corrects?.target).map((t) => (
               <button key={t} type="button" className={btnClass("secondary", "sm")} onClick={() => onPick(t)}>
                 {windowName(t)}

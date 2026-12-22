@@ -654,7 +654,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "text",
         nargs="+",
         metavar="TEXT",
-        help="message text (several words are joined; a lone '-' reads stdin)",
+        help="message text (several words are joined; a lone '-' reads stdin). "
+        "More sessions: put their exact titles first (msg a b \"text\") and "
+        "each gets the text; quote text that starts with a session's name",
     )
     msg.add_argument(
         "--delivery",
@@ -2691,29 +2693,70 @@ def _quote_title(title: str) -> str:
     return urllib.parse.quote(title, safe=":@")
 
 
+def _msg_recipients(instances: list, title: str, words: List[str]) -> tuple:
+    """``(titles, text_words)`` for ``msg TITLE WORD...``.
+
+    ``msg job1 job2 "rebase on main"`` used to type "job2 rebase on main"
+    into job1 and nothing into job2 (close / pause / delete take several
+    titles, so it is the natural guess). A leading WORD that is exactly a
+    session's title is one more recipient — as long as text is left after
+    it. A prefix is never enough here, and quoted text that merely starts
+    with a session's name is one word and stays text."""
+    titles = [str(_resolve_title(instances, title).get("title", ""))]
+    known = {str(i.get("title", "")) for i in instances if isinstance(i, dict)}
+    rest = list(words)
+    while len(rest) > 1 and rest[0] in known:
+        name = rest.pop(0)
+        if name not in titles:
+            titles.append(name)
+    return titles, rest
+
+
 def _cmd_msg(args: argparse.Namespace) -> int:
-    """POST /api/instances/{title}/messages from outside the flock (``from: ""``)."""
-    text = sys.stdin.read() if args.text == ["-"] else " ".join(args.text)
+    """POST /api/instances/{title}/messages from outside the flock (``from: ""``),
+    once per session named. Says who got it; exit 1 when any was refused."""
+    base = client.discover(args.host, args.port)
+    instances = client.get(base, "/api/instances") or []
+    if args.text == ["-"]:
+        titles, words = _msg_recipients(instances, args.title, [])
+        text = sys.stdin.read()
+    else:
+        titles, words = _msg_recipients(instances, args.title, args.text)
+        if words == ["-"] and len(titles) > 1:
+            text = sys.stdin.read()
+        else:
+            text = " ".join(words)
     text = text.strip()
     if not text:
         print("error: empty message", file=sys.stderr)
         return 1
-    base = client.discover(args.host, args.port)
-    inst = _resolve_title(client.get(base, "/api/instances") or [], args.title)
-    title = str(inst.get("title", ""))
-    result = client.post(
-        base,
-        "/api/instances/%s/messages" % _quote_title(title),
-        {"text": text, "from": "", "delivery": args.delivery},
-    )
-    result = result if isinstance(result, dict) else {}
-    message = result.get("message")
-    message = message if isinstance(message, dict) else {}
-    outcome = str(result.get("delivery") or message.get("state") or "sent")
-    print("sent %s to %s (%s)" % (message.get("id") or "message", title, outcome))
-    if result.get("detail"):
-        print("  note: %s" % result["detail"], file=sys.stderr)
-    return 0
+    rc = 0
+    got: List[str] = []
+    for title in titles:
+        try:
+            result = client.post(
+                base,
+                "/api/instances/%s/messages" % _quote_title(title),
+                {"text": text, "from": "", "delivery": args.delivery},
+            )
+        except client.ClientError as err:
+            if len(titles) == 1:
+                raise
+            # One refusal does not stop the rest: say who did not get it.
+            print("error: not sent to %s: %s" % (title, err), file=sys.stderr)
+            rc = 1
+            continue
+        result = result if isinstance(result, dict) else {}
+        message = result.get("message")
+        message = message if isinstance(message, dict) else {}
+        outcome = str(result.get("delivery") or message.get("state") or "sent")
+        print("sent %s to %s (%s)" % (message.get("id") or "message", title, outcome))
+        got.append(title)
+        if result.get("detail"):
+            print("  note: %s" % result["detail"], file=sys.stderr)
+    if len(titles) > 1:
+        print("%d of %d sessions got it: %s" % (len(got), len(titles), ", ".join(got) or "none"))
+    return rc
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
