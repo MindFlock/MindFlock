@@ -919,7 +919,9 @@ def put_to_sleep(
     srv, inst, title: str, reason: str, idle_for: float = 0.0
 ) -> Optional[str]:
     """Stop ``title``'s agent and record it as asleep. None on success, else
-    why not. Blocking (tmux + a few seconds of reaping) — off the loop."""
+    why not. Blocking (tmux) — off the loop. Returns once the agent's tmux
+    session is confirmed gone and the row republished; stragglers of its
+    process tree are reaped on a thread behind the return."""
     from backend.web.core import ownership as _ownership
 
     name = tmux.to_mindflock_tmux_name(title)
@@ -951,20 +953,44 @@ def put_to_sleep(
         srv._clear_exit_marker(name)
     except Exception:  # noqa: BLE001
         pass
-    signalled = _reap(tree) if tree else 0
-    _info(
-        "sleep %s: %s%s — freed ~%d MB%s",
-        title,
-        reason,
-        (" after %s idle" % _span(idle_for)) if idle_for > 0 else "",
-        freed,
-        (" (%d stragglers signalled)" % signalled) if signalled else "",
-    )
+    # Asleep: the kill is confirmed, so the row says so now. What is left of
+    # its process tree (an MCP server that ignores the hangup) is reaped
+    # behind the answer: up to 9 s of waiting nobody should sit through.
     try:
         srv._republish_session(title)
     except Exception:  # noqa: BLE001
         pass
+
+    def _finish() -> None:
+        try:
+            signalled = _reap(tree) if tree else 0
+        except Exception:  # noqa: BLE001 — reaping is best-effort
+            signalled = 0
+        _info(
+            "sleep %s: %s%s — freed ~%d MB%s",
+            title,
+            reason,
+            (" after %s idle" % _span(idle_for)) if idle_for > 0 else "",
+            freed,
+            (" (%d stragglers signalled)" % signalled) if signalled else "",
+        )
+
+    if not tree or _reap_inline():
+        _finish()
+    else:
+        threading.Thread(target=_finish, name="sleep-reap", daemon=True).start()
     return None
+
+
+def _reap_inline() -> bool:
+    """Whether a sleep's reaping runs before :func:`put_to_sleep` returns:
+    under pytest only (``session_teardown.INLINE``, set by tests/conftest)."""
+    try:
+        from backend.web.core import session_teardown as _teardown
+
+        return bool(_teardown.INLINE)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def sleep_now(inst, title: str, srv=None) -> Optional[str]:

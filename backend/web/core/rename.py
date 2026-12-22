@@ -100,6 +100,13 @@ def safe_title(name: str) -> str:
     return out.strip("-").strip() or out
 
 
+#: old title -> the new title it is being renamed to, from the moment the
+#: name is reserved (under ``ENGINE.lock``) until the swap. While a session
+#: is here a second rename of it is refused, and nothing else takes its new
+#: name. Read and written under ``ENGINE.lock``.
+_RENAMING: Dict[str, str] = {}
+
+
 def _taken_by(srv, name: str, exclude: str) -> str:
     """The live session already called ``name`` — by title, by tmux name (two
     titles may sanitise to one: whitespace is dropped, ``.`` becomes ``_``), or
@@ -111,6 +118,11 @@ def _taken_by(srv, name: str, exclude: str) -> str:
     for t in srv.ENGINE.instances:
         if t != exclude and tmux.to_mindflock_tmux_name(t) == want:
             return t
+    # A rename on its way to this name (reserved while its tmux calls run
+    # outside the registry lock): the session that is taking it.
+    for src, dst in _RENAMING.items():
+        if src != exclude and (dst == name or tmux.to_mindflock_tmux_name(dst) == want):
+            return src
     return srv._aliases.owner_of(name, srv._session_branches(), exclude=exclude)
 
 
@@ -552,6 +564,9 @@ def rename_session(srv, old: str, new: str) -> Result:
             },
         )
     eng = srv.ENGINE
+    # 1. Under the registry lock: judge the rename and reserve the new name.
+    #    No tmux call in here: every close, create and save waits on this
+    #    lock, and tmux can take seconds when the machine is busy.
     with eng.lock:
         inst = eng.instances.get(old)
         if inst is None:
@@ -580,6 +595,15 @@ def rename_session(srv, old: str, new: str) -> Result:
             pass
         if new == old:
             return Result(200, {"title": old, "from": old, "unchanged": True})
+        if old in _RENAMING:
+            return Result(
+                409,
+                {
+                    "error": "%s is already being renamed — try again in a moment"
+                    % old,
+                    "renaming": True,
+                },
+            )
         taken = _taken_by(srv, new, exclude=old)
         if taken:
             return Result(
@@ -589,32 +613,69 @@ def rename_session(srv, old: str, new: str) -> Result:
                     "session": taken,
                 },
             )
-        old_n = tmux.to_mindflock_tmux_name(old)
-        new_n = tmux.to_mindflock_tmux_name(new)
+        _RENAMING[old] = new
+    old_n = tmux.to_mindflock_tmux_name(old)
+    new_n = tmux.to_mindflock_tmux_name(new)
+    # 2. Outside the lock: tmux (the pane's pid, then the rename itself).
+    try:
         pid = _pane_pid(old_n) if old_n != new_n else ""
-        if old_n != new_n and not _tmux_rename(old_n, new_n):
-            return Result(409, {"error": "tmux could not rename the session"})
-        # The engine: the key, the instance, its tmux handle and worktree
-        # record, and every child that names it as its parent.
-        eng.instances.pop(old, None)
-        inst.Title = new
-        eng.instances[new] = inst
-        ts = getattr(inst, "_tmux_session", None)
-        if ts is not None and hasattr(ts, "sanitized_name"):
-            ts.sanitized_name = new_n
-        wt = getattr(inst, "_git_worktree", None)
-        if wt is not None and hasattr(wt, "sessionName"):
-            wt.sessionName = new
-        for t, i in eng.instances.items():
-            if t != new and (getattr(i, "Parent", "") or "") == old:
-                i.Parent = new
-        # Files named after the tmux name, then every title-keyed store.
+        renamed = old_n == new_n or _tmux_rename(old_n, new_n)
+    except BaseException:
+        with eng.lock:
+            _RENAMING.pop(old, None)
+        raise
+    if not renamed:
+        with eng.lock:
+            _RENAMING.pop(old, None)
+        return Result(409, {"error": "tmux could not rename the session"})
+    # 3. Under the lock again: the swap.
+    with eng.lock:
+        _RENAMING.pop(old, None)
+        if eng.instances.get(old) is not inst:
+            # It was closed or deleted while tmux was renaming it. Its
+            # teardown works from the names it captured (the old ones), so
+            # put them back for it; nothing was swapped.
+            gone = True
+        else:
+            gone = False
+            # The engine: the key, the instance, its tmux handle and worktree
+            # record, and every child that names it as its parent.
+            eng.instances.pop(old, None)
+            inst.Title = new
+            eng.instances[new] = inst
+            ts = getattr(inst, "_tmux_session", None)
+            if ts is not None and hasattr(ts, "sanitized_name"):
+                ts.sanitized_name = new_n
+            wt = getattr(inst, "_git_worktree", None)
+            if wt is not None and hasattr(wt, "sessionName"):
+                wt.sessionName = new
+            for t, i in eng.instances.items():
+                if t != new and (getattr(i, "Parent", "") or "") == old:
+                    i.Parent = new
+            # Files named after the tmux name, then every title-keyed store.
+            if old_n != new_n:
+                _move_named_files(old_n, new_n, shell_too=True)
+                _move_exit_marker(old_n, new_n)
+                _move_mcp_run_file(old_n, new, new_n)
+            failed = _rename_stores(old, new)
+            _note_renamed(old, new, pid)
+    if gone:
         if old_n != new_n:
-            _move_named_files(old_n, new_n, shell_too=True)
-            _move_exit_marker(old_n, new_n)
-            _move_mcp_run_file(old_n, new, new_n)
-        failed = _rename_stores(old, new)
-        _note_renamed(old, new, pid)
+            _tmux_rename(new_n, old_n)
+            if not _teardown.pending(old):
+                # Its teardown already ran and found no tmux session under
+                # the old name: stop what it missed.
+                for name in (old_n, old_n + _SHELL_SUFFIX):
+                    try:
+                        mux.run(
+                            ["tmux", "kill-session", "-t=" + name],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=5,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+        return Result(404, {"error": "instance not found: %s" % old})
     # Persist outside the registry lock (the save takes the state-file lock
     # and re-enters ENGINE.lock itself): the old title is excluded, which
     # tombstones it, so a co-running server's merge cannot resurrect it.

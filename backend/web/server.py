@@ -6274,9 +6274,15 @@ async def instance_pause(title: str) -> JSONResponse:
     # Paused outranks asleep: Resume relaunches through the engine, which
     # never reads a sleep record, so none may outlive the pause — nor a hold
     # (core.held): Resume is a person's start.
-    _sleep.drop(title)
-    _held.drop(title)
-    ENGINE.save()
+    # Off the event loop: two JSON stores and the engine's save (the state
+    # file lock, a read-merge-write) would hold every other request and
+    # every terminal socket for as long as they take.
+    def _persist_pause() -> None:
+        _sleep.drop(title)
+        _held.drop(title)
+        ENGINE.save()
+
+    await asyncio.to_thread(_persist_pause)
     _events.BUS.emit(
         "session.paused",
         session=title,
@@ -6319,7 +6325,7 @@ async def instance_resume(title: str, request: Request) -> JSONResponse:
         await asyncio.to_thread(inst.Resume)
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
-    ENGINE.save()
+    await asyncio.to_thread(ENGINE.save)  # off the loop, as Pause's
     _events.BUS.emit(
         "session.resumed",
         session=title,
@@ -11455,7 +11461,7 @@ async def copy_instance(title: str, request: Request) -> JSONResponse:
     async def _bg_start() -> None:
         try:
             await asyncio.to_thread(inst.Start, True)
-            ENGINE.save()
+            await asyncio.to_thread(ENGINE.save)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to copy instance %s: %v", new_title, err)
@@ -11548,7 +11554,7 @@ async def set_instance_parent(title: str, payload: dict = None) -> JSONResponse:
                 if lerr:
                     return JSONResponse({"error": lerr}, status_code=409)
         inst.Parent = parent
-    ENGINE.save()
+    await asyncio.to_thread(ENGINE.save)
     return JSONResponse(_instance_json(inst))
 
 
@@ -11614,7 +11620,7 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
 
     inst.ProfileId = profile_id
     inst.ProfileModel = profile_model
-    ENGINE.save()
+    await asyncio.to_thread(ENGINE.save)
 
     # A conversation belongs to the account that started it: its transcript
     # lives under that identity's config dir and the other one cannot open it.
@@ -12949,34 +12955,58 @@ async def instance_merge_pr(title: str, payload: Optional[dict] = None) -> JSONR
             {"error": (msg + ": " + out) if out else msg}, status_code=400
         )
 
-    def _post_merge():
+    def _post_merge() -> str:
         # The flow for this branch is done — reset it to the top. Clear any
-        # commit-status leftover, drop the branch's remote-SHA answer, and
-        # refresh origin/<base> so _commits_beyond_base stops counting the
-        # just-merged commits (otherwise the pill lands back on "pushed",
-        # offering Make PR again, until the user happens to fetch).
+        # commit-status leftover and drop the branch's remote-SHA answer.
         try:
             os.unlink(os.path.join(wt, _COMMIT_STATUS_FILE))
         except OSError:
             pass
         _ORIGIN_SHA_CACHE.pop((wt, branch), None)
-        base = _default_pr_base(wt, inst)
-        if base:
+        return _default_pr_base(wt, inst) or ""
+
+    def _fetch_base(base: str) -> None:
+        # Refresh origin/<base> so _commits_beyond_base stops counting the
+        # just-merged commits (otherwise the pill lands back on "pushed",
+        # offering Make PR again, until the user happens to fetch). Behind
+        # the answer: the merge has landed, and a fetch from a slow remote
+        # (up to 120 s) is not something the person waits for. The row is
+        # read again when it is done.
+        try:
             _run_capped(  # best-effort; a failure just leaves the old lag
                 ["git", "-C", wt, "fetch", "origin", base],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=120,
             )
-        return base
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            _forget_probes(title)
+            _republish_session(title)
+        except Exception:  # noqa: BLE001
+            pass
 
     base = await asyncio.to_thread(_post_merge)
     _forget_probes(title)
+    if base:
+        _run_behind(lambda: _fetch_base(base), "merge-fetch")
     # Shipped: the ticket's claim label comes off (tracker_claims; the
     # assignment stays). A no-op for a session that mirrored nothing.
     _release_tracker_claim(title)
     # `base` names where it landed, for the UI's "Merged x into main".
     return JSONResponse({"ok": True, "base": base or ""})
+
+
+def _run_behind(fn, name: str) -> None:
+    """Run ``fn`` after the answer, on a thread of its own (work a person
+    does not wait for: a post-merge fetch). Inline under pytest
+    (``session_teardown.INLINE``), where a test reads the result at once.
+    ``fn`` must not raise."""
+    if _session_teardown.INLINE:
+        fn()
+        return
+    threading.Thread(target=fn, name=name, daemon=True).start()
 
 
 @app.post("/api/instances/{title}/fast-track")
@@ -14250,7 +14280,7 @@ async def intake_reopen(payload: dict) -> JSONResponse:
     async def _bg_open() -> None:
         try:
             await asyncio.to_thread(inst.Start, True)
-            ENGINE.save()
+            await asyncio.to_thread(ENGINE.save)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to reopen %s: %v", open_title, err)
@@ -16564,7 +16594,7 @@ def _create_inplace_session(abs_path: str):
             return
         try:
             await asyncio.to_thread(inst.Start, True)
-            ENGINE.save()
+            await asyncio.to_thread(ENGINE.save)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to start in-place %s: %v", title, err)
