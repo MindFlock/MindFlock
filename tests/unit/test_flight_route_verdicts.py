@@ -194,6 +194,40 @@ def test_retry_on_an_unreadable_result_runs_it_again_and_says_why():
     ]
 
 
+def test_send_it_to_the_agent_hands_what_it_said_over_as_findings():
+    """The reviewer wrote real findings as prose: the person can send them
+    to the agent. It counts a round, as findings the route read would."""
+    f = fly(on_fail="agent", mode="security")
+    spawn(f, "review-1", NOW)
+    said = "The token is logged in plain text in auth.py; hash it first."
+    go(f, {"session": sess(), "review": report(said)}, NOW + 10)
+    sid = f["steps"][0]["id"]
+    F.op_fix(f, sid, now=NOW + 20)
+    ss = ss_of(f)
+    assert ss["state"] == "running" and f["state"] == "running"
+    assert ss["rounds"] == 1 and ss["runs"] == 0
+    assert ss["detail"]["phase"] == "fix"
+    assert ss["detail"]["reason"] == "the reviewer reported:\n" + said
+    assert "ask" not in ss["detail"] and "said" not in ss["detail"]
+    # The next review follows these up, like numbered findings.
+    assert ss["detail"]["followup"]["findings"] == said
+    assert f["history"][-1]["note"] == "you sent what it said to the agent as findings"
+
+
+def test_send_it_to_the_agent_needs_something_said_and_an_unread_ask():
+    f = fly(on_fail="agent", mode="security")
+    spawn(f, "review-1", NOW)
+    sid = f["steps"][0]["id"]
+    with pytest.raises(F.FlightError) as e:  # still running: nothing to send
+        F.op_fix(f, sid, now=NOW + 5)
+    assert e.value.error == "not_failed"
+    go(f, {"session": sess(), "review": report("see my notes")}, NOW + 10)
+    ss_of(f)["detail"]["said"] = "  "
+    with pytest.raises(F.FlightError):
+        F.op_fix(f, sid, now=NOW + 20)
+    assert ss_of(f)["state"] == "waiting_you" and ss_of(f)["rounds"] == 0
+
+
 def test_an_unreadable_result_never_fails_a_stop_whose_findings_do_not_block():
     f = fly(block=False)
     spawn(f, "review-1", NOW)
@@ -515,6 +549,25 @@ def test_an_unreadable_result_waits_for_the_person_through_the_real_ops(world):
     assert ss["state"] == "done" and f["cursor"] == 1
     assert ss["detail"]["receipt"] == "counted as passed by you"
     assert f["history"][-1]["note"].startswith("counted as passed by you")
+
+
+def test_send_it_to_the_agent_through_the_real_op_types_the_findings(world):
+    fid = fly(on_fail="agent", mode="security")["id"]
+    tick = world["tick"]
+    tick(fid, NOW)
+    said = "The token is logged in plain text in auth.py; hash it first."
+    tick(fid, NOW + 60, review=report(said))
+    f, ss = stored(fid)
+    sid = f["steps"][0]["id"]
+    assert ss["detail"]["ask"] == "unread" and world["delivered"] == []
+    D.fix(fid, sid)
+    f, ss = stored(fid)
+    assert f["state"] == "running" and ss["rounds"] == 1
+    assert ss["detail"]["phase"] == "fix"
+    assert len(world["delivered"]) == 1
+    assert said in world["delivered"][0]
+    assert "the reviewer reported:" in world["delivered"][0]
+    assert world["titles"] == ["review-1"]  # no new reviewer until the fix is in
 
 
 def test_the_cap_holds_through_the_real_pass_and_the_store(world):

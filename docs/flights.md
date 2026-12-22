@@ -1606,7 +1606,13 @@ and run again. Three rules now hold for every stop.
   review finished but its result could not be read". Nothing is typed to
   the agent and no fix round is spent. The answers: **Run it again** (the
   step retry), **Count it as passed** (Done; the stop's note and receipt
-  say "counted as passed by you"), **Stop the route**. A review whose
+  say "counted as passed by you"), **Send it to the agent** (the step's
+  `op/fix`, for a reviewer that wrote real findings as prose: what it said
+  goes to the agent as findings, one fix round is counted, and a review
+  follows it up afterwards as it does numbered findings; refused with
+  nothing said or no session), **Stop the route**. The session's row
+  carries the ask for the phone page (`flight.step.ask: "unread"`,
+  `flight.step.said`, at most 600 characters). A review whose
   findings do not fail the stop (`block: false`) finishes instead, with the
   receipt "result not read".
 - **Findings reported with the status "failed" are findings.** A reviewer
@@ -1659,7 +1665,7 @@ starts this visit (it survives a person's Retry; a jump back starts over).
 | the agent's fix round | "after the agent's fix (round 1): the security review has 1 finding:" |
 | a reviewer with no verdict | "the reviewer did not finish — asking another reviewer" |
 | a job record lost to a restart | "running the command again (it was interrupted)" |
-| a person | "you pressed Retry after: …", "you gave it another round", "you ran it again — its result could not be read", "you let the agent fix it: …" |
+| a person | "you pressed Retry after: …", "you gave it another round", "you ran it again — its result could not be read", "you let the agent fix it: …", "you sent what it said to the agent as findings" |
 
 The route's history says the same on each `started` entry ("run 2: …"), so
 `mindflock flights`, `flight_status` and the Route tab show it; the stop's

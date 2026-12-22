@@ -43,7 +43,7 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flightAction, flightPath, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFixStep, haltedRemedies, perchedOnYou, retryWorksGone, sessionGone, skipCarriesOn, type Flight } from "../../lib/flights";
 import { flyAgainTitle } from "../../lib/routeStart";
-import { UNREAD_SAID, askOffers, askTextOf, flightAsk, owedGroups } from "../../lib/stopAsks";
+import { UNREAD_SAID, askOffers, askTextOf, canSendSaid, flightAsk, owedGroups } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
 import type { RunInfo } from "../../lib/runs";
 import { FLIGHT_PAUSED, pausedAtLine, type FlightWaiting } from "../../lib/needsYou";
@@ -676,7 +676,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
   // end (lib/stopAsks): the full flight says which, and their words lead.
   const { full, gone, fl } = useRoute(w, row);
   const ask = full && full.steps[full.cursor]?.id === fl?.step.id ? flightAsk(full) : "";
-  const offers = askOffers(ask);
+  const offers = askOffers(ask, { send: !gone && canSendSaid(full) });
   const rec = full && fl ? full.step_states?.[fl.step.id] : undefined;
   const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
   const findings = askTextOf(ask, rec?.detail);
@@ -707,7 +707,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
                   className={o.primary ? "btn-primary pr-review-btn" : "test-btn"}
                   disabled={busy}
                   title={o.title}
-                  onClick={() => void run(() => (o.key === "retry" ? stepRetry(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)))}
+                  onClick={() => void run(() => (o.key === "retry" ? stepRetry(fl.id, fl.step.id) : o.key === "fix" ? stepFix(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)))}
                 >
                   {o.label}
                 </button>

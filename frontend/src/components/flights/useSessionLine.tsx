@@ -87,7 +87,7 @@ import { StopDialog } from "./StopDialog";
 import { stopVerifyOf } from "./VerifyStopFields";
 import { verifyOf } from "../../lib/sessionState";
 import { useBehaviorsTile } from "./SkyChain";
-import { askOffers, askRetries, askTextOf, owedGroups, stopAskOf, type OwedGroup, type StopAsk } from "../../lib/stopAsks";
+import { askOffers, askRetries, askTextOf, canSendSaid, owedGroups, stopAskOf, type OwedGroup, type StopAsk } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "./PerchAsks";
 
 export interface LineSource {
@@ -274,7 +274,7 @@ export interface HereStop {
   ask: StopAsk;
   findings: string;
   owed: OwedGroup[];
-  words: { retry?: [string, string]; done?: [string, string] };
+  words: { retry?: [string, string]; done?: [string, string]; fix?: [string, string] };
 }
 
 const cap = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
@@ -298,7 +298,7 @@ export function hereStop(flight: Flight | null | undefined, n: DiagramNode): Her
   // read said: the same box under the sentence.
   out.findings = askTextOf(out.ask, d);
   if (out.ask === "owed") out.owed = owedGroups(d.owed);
-  for (const o of askOffers(out.ask) || []) out.words[o.key] = [o.label, o.title];
+  for (const o of askOffers(out.ask, { send: canSendSaid(flight) }) || []) out.words[o.key] = [o.label, o.title];
   if (n.state === "perched" && !stuck) out.done = n.step.kind === "verify" ? (failedReason ? "" : "confirm") : "done";
   if (failed && (rec?.state === "failed" || !!failedReason)) out.editNow = "retry";
   else if (haltPoint && (rec?.state || "pending") === "pending") out.editNow = "resume";
@@ -986,7 +986,9 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
         retryTitle={h.words.retry?.[1]}
         onRetry={h.retry ? () => actClose(() => stepRetry(flight!.id, open.step!.id)) : undefined}
         onResume={h.resume ? () => actClose(() => controlFlight(flight!.id, "resume")) : undefined}
-        onFix={here && canFixStep(flight) ? () => actClose(() => stepFix(flight!.id, open.step!.id)) : undefined}
+        fixLabel={h.words.fix?.[0]}
+        fixTitle={h.words.fix?.[1]}
+        onFix={here && (canFixStep(flight) || !!h.words.fix) ? () => actClose(() => stepFix(flight!.id, open.step!.id)) : undefined}
         onSkip={here ? () => actClose(() => stepSkip(flight!.id, open.step!.id)) : undefined}
         extra={
           <>

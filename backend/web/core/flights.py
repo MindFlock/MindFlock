@@ -161,6 +161,8 @@ MAX_REPEATS = 20
 #: result could not be read (:func:`unread_ask`): never counted as a failure,
 #: never as a pass. Done counts it as passed, Retry runs it again.
 ASK_UNREAD = "unread"
+#: How much of what an unread stop said rides on the session's row.
+ROW_SAID_CHARS = 600
 #: ``detail.again``: why the stop's NEXT start is a repeat (set by whatever
 #: sends it round again; :func:`apply` moves it into ``repeats``).
 AGAIN = "again"
@@ -3839,13 +3841,23 @@ def _unattended_failure(f: dict) -> Optional[dict]:
 def _row_step(f: dict, step: dict) -> dict:
     """The session row's ``flight.step``: ``{id, kind, title, state, actor,
     note}`` plus ``failed_reason`` when the stop failed — so the phone page
-    and the pane strip can say WHY a stop waits."""
+    and the pane strip can say WHY a stop waits. A stop parked because its
+    result could not be read (:func:`unread_ask`) adds ``ask: "unread"`` and
+    ``said`` (what it said, at most :data:`ROW_SAID_CHARS`), so the phone
+    page offers that ask's own answers."""
     out = {k: step[k] for k in ("id", "kind", "title", "state", "actor")}
     out["note"] = str(step.get("note") or "")
     ss = f["step_states"].get(step["id"]) or {}
-    failed = (ss.get("detail") or {}).get("failed_reason")
+    detail = ss.get("detail") or {}
+    failed = detail.get("failed_reason")
     if failed:
         out["failed_reason"] = str(failed)
+    elif ss.get("state") == "waiting_you" and detail.get("ask") == ASK_UNREAD:
+        out["ask"] = ASK_UNREAD
+        said = str(detail.get("said") or "").strip()
+        if len(said) > ROW_SAID_CHARS:
+            said = said[: ROW_SAID_CHARS - 1].rstrip() + "…"
+        out["said"] = said
     return out
 
 
@@ -6477,7 +6489,12 @@ def op_fix(flight: dict, sid: str, now: Optional[float] = None) -> dict:
     goes back to running in the ``fix`` phase — the agent's turn on the
     failure, then the stop runs again (:func:`next_action`'s fix branch, what
     ``on_fail: agent`` does by itself). Counts as one of the stop's fix rounds.
-    The driver hands the failure to the agent (``flight_driver.fix``)."""
+    The driver hands the failure to the agent (``flight_driver.fix``).
+
+    Also "Send it to the agent" on a stop parked because its result could not
+    be read (``detail.ask`` :data:`ASK_UNREAD`): what the stop said
+    (``detail.said``) is handed to the agent as findings, and a round is
+    counted the same way."""
     ts = float(now if now is not None else time.time())
     _airborne(flight)
     i = _step_index(flight, sid)
@@ -6485,22 +6502,51 @@ def op_fix(flight: dict, sid: str, now: Optional[float] = None) -> dict:
     lo, hi = current_group(flight)
     failed = ss["state"] == "failed" and not ss["detail"].get("moved_on")
     handed = ss["state"] == "waiting_you" and ss["detail"].get("failed_reason")
-    if not lo <= i < hi or not (failed or handed):
+    # A stop whose result could not be read (:func:`unread_ask`), and the
+    # person read real findings in it: what it said goes to the agent.
+    said = ""
+    if ss["state"] == "waiting_you" and ss["detail"].get("ask") == ASK_UNREAD:
+        said = str(ss["detail"].get("said") or "").strip()
+    if not lo <= i < hi or not (failed or handed or said):
         raise FlightError(
             "not_failed", 409, "%s has not failed" % flight["steps"][i]["title"]
         )
+    step = flight["steps"][i]
     reason = str(
         ss["detail"].get("failed_reason") or ss["note"] or flight["reason"] or "failed"
     )
+    keep = _carry(ss["detail"], RETRY_CARRY)
+    if said:
+        who = "the reviewer" if step["kind"] == "review" else "it"
+        reason = "%s reported:\n%s" % (who, said)
+        if step["kind"] == "review":
+            # The next review follows these up, as it does numbered findings.
+            keep["followup"] = {
+                "findings": said,
+                "sha": str(ss["detail"].get("reviewed_sha") or ""),
+                "round": _int(ss["detail"].get("round"), 1, 1, 1000),
+            }
     ss["rounds"] = int(ss.get("rounds") or 0) + 1
     ss["state"] = "running"
     ss["since"] = ts
     ss["note"] = "the agent is fixing: " + reason
     # A person's hand-off: a follow-up next, with the re-asks starting over.
-    ss["detail"] = dict(_carry(ss["detail"], RETRY_CARRY), phase="fix", reason=reason)
-    ss["detail"][AGAIN] = "you let the agent fix it: %s" % short_reason(reason)
+    ss["detail"] = dict(keep, phase="fix", reason=reason)
+    ss["detail"][AGAIN] = (
+        "you sent what it said to the agent as findings"
+        if said
+        else "you let the agent fix it: %s" % short_reason(reason)
+    )
     ss["runs"] = 0  # a person's go: the cap's count starts over
-    _hist(flight, ts, sid, "resumed", "handed to the agent: " + reason)
+    _hist(
+        flight,
+        ts,
+        sid,
+        "resumed",
+        "you sent what it said to the agent as findings"
+        if said
+        else "handed to the agent: " + reason,
+    )
     _halted_or_running(flight, i)
     flight["updated"] = ts
     return flight

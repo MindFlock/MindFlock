@@ -133,6 +133,10 @@ export interface StopDialogProps {
   asks?: readonly string[];
   /** A halted Verify stop: Ask agent to fix. */
   onFix?(): void;
+  /** Fix's own words (a stop whose result could not be read: "Send it to
+   * the agent"). */
+  fixLabel?: string;
+  fixTitle?: string;
   onSkip?(): void;
   /** Group: rename it (Save), its rows' ✎ and 🗑, Ungroup, Save as a route
    * (under the name in its field). */
@@ -186,13 +190,13 @@ export interface Remedy {
   primary: boolean;
 }
 const REMEDY_ORDER: readonly RemedyKey[] = ["retry", "resume", "done", "fix", "skip"];
-export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResume" | "onFix" | "onSkip" | "primary" | "doneLabel" | "doneTitle" | "retryLabel" | "retryTitle">): Remedy[] {
+export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResume" | "onFix" | "onSkip" | "primary" | "doneLabel" | "doneTitle" | "retryLabel" | "retryTitle" | "fixLabel" | "fixTitle">): Remedy[] {
   const has: Record<RemedyKey, boolean> = { done: !!p.onDone, retry: !!p.onRetry, resume: !!p.onResume, fix: !!p.onFix, skip: !!p.onSkip };
   const words: Record<RemedyKey, [string, string]> = {
     retry: [p.retryLabel || "Retry", p.retryTitle || "Run this stop again"],
     resume: ["Carry on", "The route goes on from here"],
     done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-    fix: [ASK_FIX, "The agent gets the failure, then the stop runs again"],
+    fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],
     skip: ["Skip", "Skip this stop — the route goes on without it"],
   };
   const lead = p.primary && has[p.primary] ? p.primary : null;

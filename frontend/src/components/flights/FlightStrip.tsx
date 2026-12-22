@@ -44,7 +44,7 @@ import { reviveSession, startSession } from "../../lib/revive";
 import { controlFlight, flyAgain, jumpFlight, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFlyAgain, flyAgainLabel, flyAgainPrimary, flyAgainTitle, pickAgainStop } from "../../lib/routeStart";
 import "./RouteStartMenu.css";
-import { ASK_TILE_W, OWED_OPEN, OWED_OPEN_TITLE, UNREAD_SAID, askOffers, askRetries, askRoom, askSentence, askTextOf, flightAsk, owedGroups, owedItemsText, owedNoteOf } from "../../lib/stopAsks";
+import { ASK_TILE_W, OWED_OPEN, OWED_OPEN_TITLE, UNREAD_SAID, askOffers, canSendSaid, askRetries, askRoom, askSentence, askTextOf, flightAsk, owedGroups, owedItemsText, owedNoteOf } from "../../lib/stopAsks";
 import { OwedChecks, OwedNote, ReviewFindings } from "./PerchAsks";
 import { FlywayCanvas } from "./FlywayCanvas";
 import { Bird } from "./Bird";
@@ -297,12 +297,12 @@ export function YouStepActions({
   // for the checks owed at the end: their own words (lib/stopAsks).
   const ask = flightAsk(flight);
   const rec = flight.step_states?.[step.id];
-  const offers = askOffers(ask) || [];
+  const offers = askOffers(ask, { send: !gone && canSendSaid(flight) }) || [];
   const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
   if (askRetries(ask)) {
     // Findings still open, or a stop that finished and could not be read
-    // (what it said, and three answers: run it again, count it as passed,
-    // stop the route).
+    // (what it said, and its answers: run it again, count it as passed,
+    // send it to the agent as findings, stop the route).
     const unread = ask === "unread";
     const findings = askTextOf(ask, rec?.detail);
     return (
@@ -314,10 +314,10 @@ export function YouStepActions({
             <button
               key={o.key}
               type="button"
-              className={(o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : "carry")}
+              className={(o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : o.key === "fix" ? "fix" : "carry")}
               disabled={busy}
               title={o.title + (compact && findings ? "\n\n" + findings : "")}
-              onClick={() => void run(() => (o.key === "retry" ? stepRetry(flight.id, step.id) : stepDone(flight.id, step.id)))}
+              onClick={() => void run(() => (o.key === "retry" ? stepRetry(flight.id, step.id) : o.key === "fix" ? stepFix(flight.id, step.id) : stepDone(flight.id, step.id)))}
             >
               {o.label}
             </button>

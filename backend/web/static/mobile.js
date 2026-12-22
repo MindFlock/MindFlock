@@ -1760,6 +1760,11 @@
     if (remoteRoute(inst)) return routeFailWords(inst, status, j);
     return (j && (j.detail || j.error)) || "request failed (" + status + ")";
   }
+  // The route waits because its stop finished but its result could not be
+  // read (the row's flight.step.ask, backend flights.py unread_ask).
+  function routeUnread(fl) {
+    return !!(fl && fl.id && fl.state === "waiting_you" && fl.step && fl.step.ask === "unread");
+  }
   // Kinds whose failure re-running alone rarely mends (lib/flights.ts FIX_LEADS).
   var FIX_LEADS = { test: true, checks: true, verify: true };
   // The route (lib/flightsApi.ts stepRetry / stepFix / stepSkip / stepDone /
@@ -1798,6 +1803,25 @@
         steps: [], stepsLabel: "",
         acts: [{ key: "route_resume", label: "Carry on",
                  hint: point ? (at || "the next stop") + " runs, and the route goes on" : "the route picks up where it stopped" }],
+      };
+    }
+    if (routeUnread(fl)) {
+      // The desktop's four answers (lib/stopAsks.ts `unread`), Run it again
+      // first. Sending it to the agent and stopping the route stay on the
+      // device that holds the route.
+      var said = String(fl.step.said || "").trim();
+      var here = !remoteRoute(inst);
+      var unreadActs = [
+        { key: "route_retry", label: "Run it again", hint: (at || "the stop") + " runs again from the start" },
+        { key: "route_done", label: "Count it as passed", hint: "the route goes on, recorded as passed by you" },
+      ];
+      if (here && said) unreadActs.push({ key: "route_fix", label: "Send it to the agent", hint: "the agent gets what it said as findings to fix; that counts as a round" });
+      if (here) unreadActs.push({ key: "route_stop", label: "Stop the route", hint: "the route ends here; its session stays" });
+      return {
+        head: route + " · " + youStepLabel(at),
+        detail: (why || (at || "The stop") + " finished but its result could not be read") + (said ? "\n\nWhat it said:\n" + said : ""),
+        steps: [], stepsLabel: "",
+        acts: unreadActs,
       };
     }
     if (fl.state === "waiting_you" && fl.step) {
@@ -4700,14 +4724,22 @@
       });
     } else if (fl && fl.step && key === "route_fix") {
       actPost("/api/flights/" + encodeURIComponent(fl.id) + "/steps/" + encodeURIComponent(fl.step.id) + "/op/fix", {},
-        "Let the agent fix it failed", function () {
+        routeUnread(fl) ? "Couldn't send it to the agent" : "Let the agent fix it failed", function () {
           return "Handed to the agent — " + (fl.step.title || "the stop") + " runs again after its fix";
         });
+    } else if (fl && key === "route_stop") {
+      // The desktop's question (FlightStrip useCancelAsk), in the ask sheet.
+      askSheet("Stop this route?", "It stops where it is. Its session, branch and work are kept.", "Stop the route", function () {
+        actPost("/api/flights/" + encodeURIComponent(fl.id) + "/cancel", {}, "Couldn't stop the route", function () {
+          return "Route stopped — its session is kept";
+        });
+      });
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
       actPost(routeAction(inst, fl, verb),
         verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
-          return verb === "retry" ? "Retrying " + (fl.step.title || "the stop")
+          if (verb === "done" && routeUnread(fl)) return "Counted as passed — the route carries on";
+          return verb === "retry" ? (routeUnread(fl) ? "Running " : "Retrying ") + (fl.step.title || "the stop") + (routeUnread(fl) ? " again" : "")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
         });
     } else if (fl && key === "route_resume") {
@@ -16373,6 +16405,7 @@
       dialog: !!(inst && inst.asking && inst.asking.kind === "dialog" && !inst.asking.select),
       offline: ss.state === "offline" && !inst.workspace_missing,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+      unread: routeUnread(fl),
       checkable: !!(inst && flockToCheck()[inst.title]), state: ss.state,
     });
   }
@@ -16676,6 +16709,7 @@
     return FL.pair({
       needs: r.needs, reason: ss.reason || "", offline: r.offline,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+      unread: routeUnread(fl),
       canFix: !!(fl && fl.step && !remoteRoute(inst)),
       restart: ro ? ro.label : "",
       ship: st ? st.label : "", shipAct: st ? st.act : "",
@@ -16756,7 +16790,9 @@
       flockSay(title, b.label.replace("\u2026", "") + ": what should " + name + " know?", b.does + ". Nothing is sent without words.");
       return;
     }
-    // answer, open, ship, sheet: what the card's one button always did.
+    // "More answers…": the sheet with every answer, never the one-tap act.
+    if (b.act === "sheet") { openActSheet(title, true); return; }
+    // answer, open, ship: what the card's one button always did.
     flockNeeds(title, needs);
   }
 

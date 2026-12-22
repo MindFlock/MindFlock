@@ -1,9 +1,10 @@
 /** A stop that finished but whose result could not be read (`detail.ask`
  * "unread", backend flights.py `unread_ask`): it is never run again by
  * itself and never passed by itself. The person gets its sentence, what it
- * said, and three answers — Run it again (the step retry), Count it as
- * passed (Done), Stop the route — on every surface that words a parked
- * stop. And a stop that ran more than once says why (`repeats`). */
+ * said, and its answers — Run it again (the step retry), Count it as
+ * passed (Done), Send it to the agent (the step fix, when there is an agent
+ * and something said), Stop the route — on every surface that words a
+ * parked stop. And a stop that ran more than once says why (`repeats`). */
 
 /// <reference types="vite/client" />
 import { createElement, type ReactElement } from "react";
@@ -36,6 +37,8 @@ const { hereStop } = await import("../components/flights/useSessionLine");
 const { freeStopRemedies } = await import("../components/flights/useGroundedLine");
 const { YouStepActions } = await import("../components/flights/FlightStrip");
 const { repeatLines, repeatsOf } = await import("../lib/flights");
+const { remedies } = await import("../components/flights/StopDialog");
+const SRC = import.meta.glob(["../components/flights/FlightStrip.tsx", "../components/flights/useSessionLine.tsx", "../components/outbox/WaitingRow.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 const step = (id: string, kind: string, title: string): FlightStep => ({ id, kind, title, config: {}, on_fail: "agent" }) as unknown as FlightStep;
 const rec = (state: string, note = "", detail: Record<string, unknown> = {}, more: Record<string, unknown> = {}): StepRunState => ({ state, since: 0, note, detail, rounds: 0, ...more }) as unknown as StepRunState;
@@ -82,6 +85,13 @@ describe("a stop whose result could not be read", () => {
       ["retry", "Run it again", true],
       ["done", "Count it as passed", false],
     ]);
+    // With an agent to take it: what it said can go to it as findings.
+    expect(A.askOffers("unread", { send: true })!.map((o) => [o.key, o.label, o.primary])).toEqual([
+      ["retry", "Run it again", true],
+      ["done", "Count it as passed", false],
+      ["fix", "Send it to the agent", false],
+    ]);
+    expect(A.askOffers("unresolved", { send: true })!.map((o) => o.key)).toEqual(["retry", "done"]);
     expect(A.askRetries("unread")).toBe(true);
     expect(A.askRetries("owed")).toBe(false);
   });
@@ -94,12 +104,44 @@ describe("a stop whose result could not be read", () => {
     expect(A.askRoom("unread", {})).toBe(0);
   });
 
-  it("the route strip says so in plain words, with the three answers", () => {
+  it("the route strip says so in plain words, with its four answers", () => {
     const html = withClient(createElement(YouStepActions, { flight: unread() }));
     expect(html).toContain(NOTE);
     expect(html).toContain(SAID);
     expect(html).toContain('aria-label="What it said"');
-    expect(buttons(html)).toEqual(["Run it again", "Count it as passed", "Stop the route"]);
+    expect(buttons(html)).toEqual(["Run it again", "Count it as passed", "Send it to the agent", "Stop the route"]);
+    // Only Run it again is the primary: the ask stays calm.
+    expect(html.match(/btn-primary/g)).toHaveLength(1);
+  });
+
+  it("Send it to the agent needs an agent and something said", () => {
+    expect(A.canSendSaid(unread())).toBe(true);
+    expect(A.canSendSaid(unread({ session: "" }))).toBe(false);
+    const quiet = unread();
+    quiet.step_states.s2.detail.said = "  ";
+    expect(A.canSendSaid(quiet)).toBe(false);
+    expect(A.canSendSaid(unread({ state: "running" }))).toBe(false);
+    for (const f of [unread({ session: "" }), quiet]) expect(buttons(withClient(createElement(YouStepActions, { flight: f })))).toEqual(["Run it again", "Count it as passed", "Stop the route"]);
+    // Its session closed: nobody to send it to.
+    expect(buttons(withClient(createElement(YouStepActions, { flight: unread(), gone: true })))).not.toContain("Send it to the agent");
+  });
+
+  it("Send it to the agent is the step fix, on the strip, the bell's row and the dialog", () => {
+    const strip = SRC["../components/flights/FlightStrip.tsx"];
+    expect(strip).toContain('o.key === "fix" ? stepFix(flight.id, step.id)');
+    expect(SRC["../components/outbox/WaitingRow.tsx"]).toContain('o.key === "fix" ? stepFix(fl.id, fl.step.id)');
+    expect(SRC["../components/outbox/WaitingRow.tsx"]).toContain("askOffers(ask, { send: !gone && canSendSaid(full) })");
+    const f = unread();
+    const h = hereStop(f, nodeAt(f));
+    expect(h.words.fix).toEqual(["Send it to the agent", A.UNREAD_FIX_TITLE]);
+    expect(hereStop(unread({ session: "" }), nodeAt(f)).words.fix).toBeUndefined();
+    expect(remedies({ onRetry() {}, onDone() {}, onFix() {}, onSkip() {}, primary: "retry", retryLabel: "Run it again", doneLabel: "Count it as passed", fixLabel: h.words.fix![0], fixTitle: h.words.fix![1] }).map((r) => [r.label, r.primary])).toEqual([
+      ["Run it again", true],
+      ["Count it as passed", false],
+      ["Send it to the agent", false],
+      ["Skip", false],
+    ]);
+    expect(SRC["../components/flights/useSessionLine.tsx"]).toContain("onFix={here && (canFixStep(flight) || !!h.words.fix)");
   });
 
   it("the stop's dialog retries with those words and shows what it said", () => {

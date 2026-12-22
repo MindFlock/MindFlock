@@ -40460,6 +40460,10 @@ function findingsOf(detail) {
 function saidOf(detail) {
 	return String(detail?.said ?? "").trim();
 }
+function canSendSaid(flight) {
+	if (!flight || !flight.session || flightAsk(flight) !== "unread") return false;
+	return !!saidOf(flight.step_states?.[flight.steps[flight.cursor].id]?.detail);
+}
 function askTextOf(ask, detail) {
 	return ask === "unresolved" ? findingsOf(detail) : ask === "unread" ? saidOf(detail) : "";
 }
@@ -40517,6 +40521,8 @@ var UNRESOLVED_DONE = "Carry on";
 var UNRESOLVED_DONE_TITLE = "The route goes on — the open findings stay on record";
 var UNREAD_RETRY = "Run it again";
 var UNREAD_RETRY_TITLE = "The stop runs again from the start";
+var UNREAD_FIX = "Send it to the agent";
+var UNREAD_FIX_TITLE = "The agent gets what it said as findings to fix — that counts as a round, and the stop runs again after";
 var UNREAD_DONE = "Count it as passed";
 var UNREAD_DONE_TITLE = "The route goes on — the stop is recorded as counted as passed by you";
 var UNREAD_SAID = "What it said";
@@ -40526,7 +40532,7 @@ var OWED_FAILED = "This one didn't work";
 var OWED_FAILED_TITLE = "Say what you saw — the route goes back to this Verify stop";
 var OWED_OPEN = "One didn't work…";
 var OWED_OPEN_TITLE = "Open the Route tab — the stop lists each check with “This one didn't work”";
-function askOffers(ask) {
+function askOffers(ask, opts = {}) {
 	if (ask === "unresolved") return [{
 		key: "retry",
 		label: UNRESOLVED_RETRY,
@@ -40538,17 +40544,26 @@ function askOffers(ask) {
 		title: UNRESOLVED_DONE_TITLE,
 		primary: false
 	}];
-	if (ask === "unread") return [{
-		key: "retry",
-		label: UNREAD_RETRY,
-		title: UNREAD_RETRY_TITLE,
-		primary: true
-	}, {
-		key: "done",
-		label: UNREAD_DONE,
-		title: UNREAD_DONE_TITLE,
-		primary: false
-	}];
+	if (ask === "unread") return [
+		{
+			key: "retry",
+			label: UNREAD_RETRY,
+			title: UNREAD_RETRY_TITLE,
+			primary: true
+		},
+		{
+			key: "done",
+			label: UNREAD_DONE,
+			title: UNREAD_DONE_TITLE,
+			primary: false
+		},
+		...opts.send ? [{
+			key: "fix",
+			label: UNREAD_FIX,
+			title: UNREAD_FIX_TITLE,
+			primary: false
+		}] : []
+	];
 	if (ask === "owed") return [{
 		key: "done",
 		label: OWED_DONE,
@@ -53648,7 +53663,7 @@ function FlightYouRow({ w, row, shown }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const { full, gone, fl } = useRoute(w, row);
 	const ask = full && full.steps[full.cursor]?.id === fl?.step.id ? flightAsk(full) : "";
-	const offers = askOffers(ask);
+	const offers = askOffers(ask, { send: !gone && canSendSaid(full) });
 	const rec = full && fl ? full.step_states?.[fl.step.id] : void 0;
 	const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
 	const findings = askTextOf(ask, rec?.detail);
@@ -53689,7 +53704,7 @@ function FlightYouRow({ w, row, shown }) {
 							className: o.primary ? "btn-primary pr-review-btn" : "test-btn",
 							disabled: busy,
 							title: o.title,
-							onClick: () => void run(() => o.key === "retry" ? stepRetry(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)),
+							onClick: () => void run(() => o.key === "retry" ? stepRetry(fl.id, fl.step.id) : o.key === "fix" ? stepFix(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)),
 							children: o.label
 						}, o.key)), ask === "owed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -114894,7 +114909,7 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 	};
 	const ask = flightAsk(flight);
 	const rec = flight.step_states?.[step.id];
-	const offers = askOffers(ask) || [];
+	const offers = askOffers(ask, { send: !gone && canSendSaid(flight) }) || [];
 	const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
 	if (askRetries(ask)) {
 		const unread = ask === "unread";
@@ -114916,10 +114931,10 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 					className: "fl-you-acts",
 					children: [offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : "carry"),
+						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : o.key === "fix" ? "fix" : "carry"),
 						disabled: busy,
 						title: o.title + (compact && findings ? "\n\n" + findings : ""),
-						onClick: () => void run(() => o.key === "retry" ? stepRetry(flight.id, step.id) : stepDone(flight.id, step.id)),
+						onClick: () => void run(() => o.key === "retry" ? stepRetry(flight.id, step.id) : o.key === "fix" ? stepFix(flight.id, step.id) : stepDone(flight.id, step.id)),
 						children: o.label
 					}, o.key)), unread && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -125808,7 +125823,7 @@ function remedies(p) {
 		retry: [p.retryLabel || "Retry", p.retryTitle || "Run this stop again"],
 		resume: ["Carry on", "The route goes on from here"],
 		done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-		fix: [ASK_FIX, "The agent gets the failure, then the stop runs again"],
+		fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],
 		skip: ["Skip", "Skip this stop — the route goes on without it"]
 	};
 	const lead = p.primary && has[p.primary] ? p.primary : null;
@@ -126450,7 +126465,7 @@ function hereStop(flight, n) {
 	out.retry = failed || stuck || askRetries(out.ask);
 	out.findings = askTextOf(out.ask, d);
 	if (out.ask === "owed") out.owed = owedGroups(d.owed);
-	for (const o of askOffers(out.ask) || []) out.words[o.key] = [o.label, o.title];
+	for (const o of askOffers(out.ask, { send: canSendSaid(flight) }) || []) out.words[o.key] = [o.label, o.title];
 	if (n.state === "perched" && !stuck) out.done = n.step.kind === "verify" ? failedReason ? "" : "confirm" : "done";
 	if (failed && (rec?.state === "failed" || !!failedReason)) out.editNow = "retry";
 	else if (haltPoint && (rec?.state || "pending") === "pending") out.editNow = "resume";
@@ -127033,7 +127048,9 @@ function useSessionLine(title, src, opts) {
 			retryTitle: h.words.retry?.[1],
 			onRetry: h.retry ? () => actClose(() => stepRetry(flight.id, open.step.id)) : void 0,
 			onResume: h.resume ? () => actClose(() => controlFlight(flight.id, "resume")) : void 0,
-			onFix: here && canFixStep(flight) ? () => actClose(() => stepFix(flight.id, open.step.id)) : void 0,
+			fixLabel: h.words.fix?.[0],
+			fixTitle: h.words.fix?.[1],
+			onFix: here && (canFixStep(flight) || !!h.words.fix) ? () => actClose(() => stepFix(flight.id, open.step.id)) : void 0,
 			onSkip: here ? () => actClose(() => stepSkip(flight.id, open.step.id)) : void 0,
 			extra: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				!editable && stopLog(open, flight, rec, row),

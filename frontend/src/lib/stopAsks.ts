@@ -13,7 +13,10 @@
  *    (backend flights.py `unread_ask`, `detail.ask` "unread", `detail.said`
  *    what it said): it is never counted as a failure and run again by
  *    itself, and never as a pass. Primary "Run it again" (the step retry);
- *    secondary "Count it as passed" (Done); and Stop the route.
+ *    then "Count it as passed" (Done); "Send it to the agent" (the step
+ *    fix: what it said goes to the agent as findings and a round is counted
+ *    — for a reviewer that wrote real findings as prose; only with a
+ *    session and something said); and Stop the route.
  *  - `owed` — the one perch that asks for every check a Verify stop with
  *    "Carry on, ask me at the end" left for the end (backend flights.py
  *    `_owed_perch`; `detail.ask` "owed", `detail.owed` the groups). One
@@ -79,6 +82,14 @@ export function findingsOf(detail: Record<string, unknown> | null | undefined): 
 /** What a stop that finished unread said (`detail.said`), trimmed. */
 export function saidOf(detail: Record<string, unknown> | null | undefined): string {
   return String(detail?.said ?? "").trim();
+}
+
+/** Whether an unread stop's words can go to the agent as findings: the
+ * route is parked on that ask, it said something, and there is a session
+ * whose agent can take it (the server's op_fix refuses otherwise). */
+export function canSendSaid(flight: Pick<Flight, "steps" | "cursor" | "state" | "step_states" | "session"> | null | undefined): boolean {
+  if (!flight || !flight.session || flightAsk(flight) !== "unread") return false;
+  return !!saidOf(flight.step_states?.[flight.steps[flight.cursor].id]?.detail);
 }
 
 /** The text a parked stop shows under its sentence: a Review's open
@@ -164,6 +175,8 @@ export const UNRESOLVED_DONE = "Carry on";
 export const UNRESOLVED_DONE_TITLE = "The route goes on — the open findings stay on record";
 export const UNREAD_RETRY = "Run it again";
 export const UNREAD_RETRY_TITLE = "The stop runs again from the start";
+export const UNREAD_FIX = "Send it to the agent";
+export const UNREAD_FIX_TITLE = "The agent gets what it said as findings to fix — that counts as a round, and the stop runs again after";
 export const UNREAD_DONE = "Count it as passed";
 export const UNREAD_DONE_TITLE = "The route goes on — the stop is recorded as counted as passed by you";
 /** What the box under an unread stop's sentence is called. */
@@ -177,15 +190,17 @@ export const OWED_OPEN = "One didn't work…";
 export const OWED_OPEN_TITLE = "Open the Route tab — the stop lists each check with “This one didn't work”";
 
 /** The answers a parked stop offers, in order, the first primary. `retry` is
- * the step retry, `done` the step done; Skip stays the caller's (every
- * perch has it). Null for an ask this module doesn't word. */
+ * the step retry, `done` the step done, `fix` the step fix (an unread
+ * stop's "Send it to the agent", only with `opts.send`: `canSendSaid`);
+ * Skip stays the caller's (every perch has it). Null for an ask this module
+ * doesn't word. */
 export interface AskOffer {
-  key: "retry" | "done";
+  key: "retry" | "done" | "fix";
   label: string;
   title: string;
   primary: boolean;
 }
-export function askOffers(ask: StopAsk): AskOffer[] | null {
+export function askOffers(ask: StopAsk, opts: { send?: boolean } = {}): AskOffer[] | null {
   if (ask === "unresolved")
     return [
       { key: "retry", label: UNRESOLVED_RETRY, title: UNRESOLVED_RETRY_TITLE, primary: true },
@@ -195,6 +210,7 @@ export function askOffers(ask: StopAsk): AskOffer[] | null {
     return [
       { key: "retry", label: UNREAD_RETRY, title: UNREAD_RETRY_TITLE, primary: true },
       { key: "done", label: UNREAD_DONE, title: UNREAD_DONE_TITLE, primary: false },
+      ...(opts.send ? [{ key: "fix" as const, label: UNREAD_FIX, title: UNREAD_FIX_TITLE, primary: false }] : []),
     ];
   if (ask === "owed") return [{ key: "done", label: OWED_DONE, title: OWED_DONE_TITLE, primary: true }];
   return null;

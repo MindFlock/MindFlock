@@ -504,7 +504,8 @@ var MindFlockFlock = (function () {
   // thing in one tap (Answer opens the answer sheet, which IS the answer).
   // s: { needs: "" | kind, reason: sessionState reason, dialog: bool (a
   //      tool-approval prompt), offline: bool, verifyStop: bool (the route
-  //      stop is a Verify, answered in the session), checkable: bool (it
+  //      stop is a Verify, answered in the session), unread: bool (the
+  //      stop finished but its result could not be read), checkable: bool (it
   //      finished and an open check card waits on your look: "3 to check"),
   //      state: rail state word }
   // → { chip, tone: "attention" | "failed" | "quiet", act, verb } or null:
@@ -513,6 +514,9 @@ var MindFlockFlock = (function () {
     s = s || {};
     if (s.needs === "asking") return { chip: s.dialog ? "Asks permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
     if (s.reason === "flight_paused") return { chip: "Paused", tone: "attention", act: "carry_on", verb: "Carry on" };
+    // A stop whose result could not be read: Run it again leads, never Done
+    // (Done would count it as passed in one tap).
+    if (s.needs === "wait_for_me" && s.unread) return { chip: "Your turn", tone: "attention", act: "retry", verb: "Run it again" };
     if (s.needs === "wait_for_me")
       return s.verifyStop ? { chip: "Your turn", tone: "attention", act: "open", verb: "Open" }
                           : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
@@ -559,6 +563,11 @@ var MindFlockFlock = (function () {
     if (s.reason === "flight_paused")
       return { yes: b(w("paused")[0], "The route carries on", "carry_on"),
                no: b(w("paused")[1], "Stays paused. The agent gets your why", "say") };
+    // The desktop's ask (lib/stopAsks.ts `unread`): Run it again first, the
+    // other answers one tap away in its sheet.
+    if (s.needs === "wait_for_me" && s.unread)
+      return { yes: b("Run it again", "Runs the stop again from the start", "retry"),
+               no: b("More answers\u2026", "Count it as passed, send it to the agent, or stop the route", "sheet") };
     if (s.needs === "wait_for_me")
       return s.verifyStop ? { yes: b("Open the checks", "Shows the steps to try", "open"), no: null }
                           : { yes: b(w("stop")[0], "Marks this stop done. The route goes on", "done"),

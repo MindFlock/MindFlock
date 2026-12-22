@@ -1486,7 +1486,9 @@ the API (including the friendly 400 in this case) surface as toasts.
   and **Uncommitted** shows only working-tree changes since the last commit.
   Split/unified view toggle is persisted too; until you press one, a pane
   under 700px reads Unified (Split's four columns crush the code there). The
-  open tab reloads when the session's diff stats move, and on **↻**. A diff
+  open tab reloads when the session's diff stats move, within a second or
+  two of an edit while it is on screen (it asks `…/diff-stamp` every 1.2 s,
+  `lib/diffLive.ts`; a hidden tab or window asks nothing), and on **↻**. A diff
   past 2,500 lines draws only the files near the view (each other file holds
   an empty box of its height), so a 200-file diff opens and scrolls like a
   small one; a note's jump draws its file first. Each
@@ -8686,8 +8688,13 @@ The backend is docs/flights.md "Round 21".
     shows the server's sentence ("Security review finished but its result
     could not be read"), what it said (`detail.said`) in the same scrolling
     box, **Run it again** (primary: the step's retry), **Count it as passed**
-    (the step's done) and **Stop the route**. On the pane strip, the Overview
-    tile, the stop dialog and the bell's row.
+    (the step's done), **Send it to the agent** (the step's fix: what it said
+    goes to the agent as findings and counts a round; shown only with a
+    session and something said, `lib/stopAsks.ts` `canSendSaid`) and **Stop
+    the route**. On the pane strip, the Overview tile, the stop dialog and
+    the bell's row. The phone page words it the same way: its Home card
+    leads with Run it again and "More answers…" opens the sheet with the
+    four named answers, each with what it does (`mobile.js` `routeModel`).
   - A stop that ran more than once lists why under "Why it ran again" in its
     dialog (`step_states[sid].repeats`, `lib/flights.ts` `repeatLines`): "Run
     2: after the agent's fix (round 1): the security review has 1 finding".
