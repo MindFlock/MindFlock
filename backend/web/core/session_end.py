@@ -277,6 +277,14 @@ def end_sessions(
     # saved by the same write. Synchronous: a crash after the answer must not
     # bring the session back.
     engine.save(exclude_titles={a["title"] for a in accepted})
+    # The list API answers from the published snapshot while its titles match
+    # the registry: take the ended rows out, so the read that follows
+    # ``session.deleted`` is the cheap one. (The hooks' copy of each row was
+    # read above, into the teardown record.)
+    try:
+        srv._events.drop_session_snapshot([a["title"] for a in accepted])
+    except Exception:  # noqa: BLE001 — a slower first read, nothing else
+        pass
     for a in accepted:
         title = a["title"]
         # In-memory only; everything on disk under the title goes with the

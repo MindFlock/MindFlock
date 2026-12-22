@@ -823,6 +823,22 @@ def patch_session_snapshot(title: str, row: dict) -> None:
         _SESSIONS_SNAPSHOT.append(dict(row))
 
 
+def drop_session_snapshot(titles) -> None:
+    """Take ended sessions' rows out of the published snapshot.
+
+    ``GET /api/instances`` serves the snapshot only while its titles match
+    the registry, and otherwise rebuilds every row for every poll until the
+    next tick. An end changes the registry by exactly these titles, so
+    dropping them here keeps the cheap path: the first read after a close
+    answers at once, without the closed session."""
+    gone = {titles} if isinstance(titles, str) else set(titles or ())
+    if not gone:
+        return
+    global _SESSIONS_SNAPSHOT
+    with _SESSIONS_LOCK:
+        _SESSIONS_SNAPSHOT = [s for s in _SESSIONS_SNAPSHOT if s.get("title") not in gone]
+
+
 def sessions_snapshot() -> List[dict]:
     """Copies of the last-known session dicts (mutating them affects nothing)."""
     with _SESSIONS_LOCK:
