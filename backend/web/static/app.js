@@ -29135,6 +29135,35 @@ function rememberNewSessionChoice(repo, choice, kv = lsKV()) {
 	} catch {}
 }
 //#endregion
+//#region src/lib/pushGuard.ts
+function pushWarning(inst, name) {
+	const u = inst?.diff_stat?.uncommitted;
+	const files = Number(u?.files) || 0;
+	const lines = (Number(u?.additions) || 0) + (Number(u?.deletions) || 0);
+	if (!files && !lines) return null;
+	return {
+		title: files ? files + (files === 1 ? " file isn't" : " files aren't") + " committed" : "Some changes aren't committed",
+		detail: name + ": Push sends only what is committed. " + (files === 1 ? "That file" : "Those changes") + " would stay behind on this computer."
+	};
+}
+var COMMIT_AND_PUSH = "Commit and push";
+var PUSH_COMMITTED_ONLY = "Push what is committed";
+function prBlock(inst, name) {
+	if (inst && inst.has_origin === false) return {
+		title: "No remote to open a pull request on",
+		detail: name + "'s repository has no “origin” remote, so there is nowhere to push its branch or open a pull request. Add one in its Shell tab (git remote add origin <url>), then try again."
+	};
+	return null;
+}
+function pushedTail(inst) {
+	const files = Number(inst?.diff_stat?.uncommitted?.files) || 0;
+	return files ? ". " + files + (files === 1 ? " uncommitted file" : " uncommitted files") + " stayed here" : "";
+}
+var PUSH_WAIT_MS = 2e5;
+function pushNoWord(name) {
+	return "No word on " + name + "'s push. Look at its Shell tab for what git said, then press Push again.";
+}
+//#endregion
 //#region src/lib/memoryConfirm.ts
 function memoryConfirmOf(e) {
 	const err = e;
@@ -31679,6 +31708,23 @@ var NO_ORIGIN_CMD = "git remote add origin git@github.com:owner/repo.git";
 var NO_ORIGIN_ALT = "git remote add origin https://github.com/owner/repo.git";
 var inflight = /* @__PURE__ */ new Map();
 var INFLIGHT_TTL_MS = 12e4;
+var PUSH_TTL_MS = PUSH_WAIT_MS;
+var noWord = /* @__PURE__ */ new Set();
+function takePushNoWord() {
+	const out = [...noWord];
+	noWord.clear();
+	return out;
+}
+function stepInFlight(title) {
+	return inflight.get(title)?.verb || null;
+}
+function sweepSteps(now = Date.now()) {
+	for (const [title, rec] of inflight) {
+		if (now - rec.at <= (rec.verb === "push" ? PUSH_TTL_MS : INFLIGHT_TTL_MS)) continue;
+		inflight.delete(title);
+		if (rec.verb === "push") noWord.add(title);
+	}
+}
 function markStep(title, verb) {
 	if (title) inflight.set(title, {
 		verb,
@@ -31693,8 +31739,9 @@ function inflightVerb(inst) {
 	if (!title) return null;
 	const rec = inflight.get(title);
 	if (!rec) return null;
-	if (Date.now() - rec.at > INFLIGHT_TTL_MS) {
+	if (Date.now() - rec.at > (rec.verb === "push" ? PUSH_TTL_MS : INFLIGHT_TTL_MS)) {
 		inflight.delete(title);
+		if (rec.verb === "push") noWord.add(title);
 		return null;
 	}
 	const stage = inst.stage || "";
@@ -34345,6 +34392,7 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	closeFailedText: () => closeFailedText,
 	closeSession: () => closeSession,
 	closedToastText: () => closedToastText,
+	commitLaneHint: () => commitLaneHint,
 	commitNow: () => commitNow,
 	commitSession: () => commitSession,
 	copySession: () => copySession,
@@ -35255,8 +35303,26 @@ async function rebaseRemoteAndPush(title, remote, force = false, overrideRedZone
 	}
 	await pushSession(title, force, overrideRedZones);
 }
-async function pushSession(title, force = false, overrideRedZones = false) {
+var commitLaneHint = /* @__PURE__ */ new Map();
+async function pushSession(title, force = false, overrideRedZones = false, leaveUncommitted = false) {
 	if (!title || !requireGit()) return;
+	const warn = leaveUncommitted ? null : pushWarning(instances$2().find((i) => i.title === title), displayName(title));
+	if (warn) {
+		confirmPop(warn.title, warn.detail, [{
+			label: COMMIT_AND_PUSH,
+			primary: true,
+			title: "Write the commit message; it commits, then pushes",
+			run: () => {
+				commitLaneHint.set(title, "push");
+				commitSession(title);
+			}
+		}, {
+			label: PUSH_COMMITTED_ONLY,
+			title: "Push the commits there are; the uncommitted changes stay here",
+			run: () => void pushSession(title, force, overrideRedZones, true)
+		}], "Cancel");
+		return;
+	}
 	selectSession(title, { noKeyboard: true });
 	markStep(title, "push");
 	try {
@@ -35278,14 +35344,14 @@ async function pushSession(title, force = false, overrideRedZones = false) {
 			}], "Cancel");
 		} else if (rz) {
 			clearStep(title);
-			offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true));
+			offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true, true));
 		} else if (err.message === "checks haven't passed for this commit") {
 			clearStep(title);
 			errorPop("Push blocked — checks haven't passed", displayName(title) + "'s commit has no passing check run (see the ✗ checks chip on its row). Override for this push only?", [{
 				label: "Push anyway",
 				primary: true,
 				title: "Push " + displayName(title) + " past the check gate",
-				run: () => void (overrideRedZones ? pushSession(title, true, true) : pushSession(title, true))
+				run: () => void (overrideRedZones ? pushSession(title, true, true, true) : pushSession(title, true, false, true))
 			}]);
 			return;
 		} else {
@@ -35319,6 +35385,11 @@ async function ideSession(title, quiet = false) {
 }
 function makePrSession(title) {
 	if (!title || !requireGit()) return;
+	const block = prBlock(instances$2().find((i) => i.title === title), displayName(title));
+	if (block) {
+		errorPop(block.title, block.detail);
+		return;
+	}
 	useUi.getState().openDialogFor("make-pr", title);
 }
 async function submitMakePr(title, base, overrideRedZones = false) {
@@ -35330,9 +35401,14 @@ async function submitMakePr(title, base, overrideRedZones = false) {
 		if (overrideRedZones) body.override_red_zones = true;
 		const r = await instApi(title, "/make-pr", { json: body });
 		if (r && r.ok === false) {
+			clearStep(title);
 			const msg = r.message || PR_REMEDY;
 			if (r.compare_url) offerUrl(r.compare_url, "Opened GitHub’s compare page — " + msg);
-			else toast(msg, { duration: 9e3 });
+			else errorPop("Pull request not opened", displayName(title) + ": " + msg, [{
+				label: "Open Settings › Connections",
+				primary: true,
+				run: () => useUi.getState().openDialogFor("settings", "connections")
+			}]);
 		} else {
 			const said = (r?.note ? "PR already open for " : "Opened PR for ") + displayName(title) + (r?.base_note ? ". " + r.base_note : "");
 			if (r?.url) offerUrl(r.url, said);
@@ -74186,6 +74262,8 @@ function MainWindowToasts() {
 		}));
 		unsubs.push(ev.subscribe("session.push_failed", (env) => {
 			if (isReplay(env)) return;
+			clearStep(env.session);
+			refreshInstancesSoon();
 			const n = pushFailedNote(namedSlot(env.session), env.data);
 			notifyOnce(env.session, "pushfail", n.text, {
 				onClick: () => n.setup ? useUi.getState().openDialogFor("setup") : selectSession(env.session),
@@ -74530,6 +74608,24 @@ function MainWindowToasts() {
 				duration: 8e3
 			});
 		}));
+		unsubs.push(ev.subscribe("session.pushed", (env) => {
+			if (isReplay(env)) return;
+			const mine = stepInFlight(env.session) === "push";
+			clearStep(env.session);
+			refreshInstancesSoon();
+			if (mine) toast("Pushed " + namedSlot(env.session) + pushedTail(instances().find((i) => i.title === env.session)));
+		}));
+		const sweep = setInterval(() => {
+			sweepSteps();
+			for (const t of takePushNoWord()) {
+				refreshInstancesSoon();
+				toast(pushNoWord(namedSlot(t)), {
+					duration: 1e4,
+					onClick: () => selectSession(t)
+				});
+			}
+		}, 5e3);
+		unsubs.push(() => clearInterval(sweep));
 		return () => unsubs.forEach((u) => u());
 	}, []);
 	return null;
@@ -163545,7 +163641,9 @@ function CommitDialog() {
 		if (!open) return;
 		setError("");
 		setMsg(target && lastCommitMsg.get(target) || "");
-		setLane("leave");
+		const hint = target ? commitLaneHint.get(target) : void 0;
+		if (target) commitLaneHint.delete(target);
+		setLane(hint || "leave");
 		setAskFirst(false);
 		setWriting(false);
 		msgRef.current?.focus();

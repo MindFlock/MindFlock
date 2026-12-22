@@ -4,6 +4,7 @@
  * Dialog-opening actions (commit/rename/device) go through the UI store; the
  * dialog components own their submit logic. */
 
+import { COMMIT_AND_PUSH, PUSH_COMMITTED_ONLY, prBlock, pushWarning } from "./pushGuard";
 import { isMemoryCancel, withMemoryConfirm } from "./memoryConfirm";
 import { ApiError, api, instApi } from "../api/client";
 import type { Caps, Config, Instance } from "../api/types";
@@ -1450,8 +1451,38 @@ export async function rebaseRemoteAndPush(
   await pushSession(title, force, overrideRedZones);
 }
 
-export async function pushSession(title: string, force = false, overrideRedZones = false): Promise<void> {
+/** Lanes the Commit dialog opens on, one use each ("Commit and push" from
+ * the uncommitted-files question). */
+export const commitLaneHint = new Map<string, "push">();
+
+export async function pushSession(title: string, force = false, overrideRedZones = false, leaveUncommitted = false): Promise<void> {
   if (!title || !requireGit()) return;
+  // Push sends only what is committed: ask before leaving work behind.
+  const warn = leaveUncommitted ? null : pushWarning(instances().find((i) => i.title === title), displayName(title));
+  if (warn) {
+    confirmPop(
+      warn.title,
+      warn.detail,
+      [
+        {
+          label: COMMIT_AND_PUSH,
+          primary: true,
+          title: "Write the commit message; it commits, then pushes",
+          run: () => {
+            commitLaneHint.set(title, "push");
+            commitSession(title);
+          },
+        },
+        {
+          label: PUSH_COMMITTED_ONLY,
+          title: "Push the commits there are; the uncommitted changes stay here",
+          run: () => void pushSession(title, force, overrideRedZones, true),
+        },
+      ],
+      "Cancel"
+    );
+    return;
+  }
   selectSession(title, { noKeyboard: true });
   // Push/PR/merge have no stage of their own until the RESULT is observable, so
   // without this marker the header showed the previous step for seconds and people
@@ -1486,7 +1517,7 @@ export async function pushSession(title: string, force = false, overrideRedZones
       );
     } else if (rz) {
       clearStep(title);
-      offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true));
+      offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true, true));
       // Falls through to freshStage below: that re-read is what repaints the
       // header off the cleared "pushing" marker.
     } else if ((err as Error).message === "checks haven't passed for this commit") {
@@ -1506,7 +1537,7 @@ export async function pushSession(title: string, force = false, overrideRedZones
             primary: true,
             title: "Push " + displayName(title) + " past the check gate",
             run: () =>
-              void (overrideRedZones ? pushSession(title, true, true) : pushSession(title, true)),
+              void (overrideRedZones ? pushSession(title, true, true, true) : pushSession(title, true, false, true)),
           },
         ]
       );
@@ -1575,6 +1606,13 @@ export async function ideSession(title: string, quiet = false) {
  * asks which branch to merge into first. */
 export function makePrSession(title: string) {
   if (!title || !requireGit()) return;
+  // Known before the form: no remote, so no pull request (it used to fail
+  // only after the form was filled, with a passing toast).
+  const block = prBlock(instances().find((i) => i.title === title), displayName(title));
+  if (block) {
+    errorPop(block.title, block.detail);
+    return;
+  }
   useUi.getState().openDialogFor("make-pr", title);
 }
 
@@ -1594,9 +1632,19 @@ export async function submitMakePr(title: string, base: string, overrideRedZones
     if (overrideRedZones) body.override_red_zones = true;
     const r = await instApi<MakePrResult>(title, "/make-pr", { json: body });
     if (r && r.ok === false) {
+      // Not opened, and nothing more is on its way: "opening PR" ends here
+      // (it stood in the header until its two-minute limit).
+      clearStep(title);
       const msg = r.message || PR_REMEDY;
       if (r.compare_url) offerUrl(r.compare_url, "Opened GitHub’s compare page — " + msg);
-      else toast(msg, { duration: 9000 });
+      else
+        errorPop("Pull request not opened", displayName(title) + ": " + msg, [
+          {
+            label: "Open Settings › Connections",
+            primary: true,
+            run: () => useUi.getState().openDialogFor("settings", "connections"),
+          },
+        ]);
     } else {
       // We are past an await, so a bare window.open is popup-blocked and the
       // PR opened in silence: offerUrl says so, and falls back to a click.

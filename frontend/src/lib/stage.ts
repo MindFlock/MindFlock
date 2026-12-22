@@ -1,6 +1,7 @@
 /** Workflow stage + live-activity chips and the guided next-step action
  * (port of app.js section 4). Shared by sidebar rows and pane headers. */
 
+import { PUSH_WAIT_MS } from "./pushGuard";
 import type { Instance } from "../api/types";
 import { queryClient } from "../state/queries";
 import type { Config } from "../api/types";
@@ -331,6 +332,35 @@ export interface LiveStep {
  * `reconcileLoopReset`: the entry dies when the stage moves past it or on TTL. */
 const inflight = new Map<string, { verb: "push" | "pr" | "merge"; at: number }>();
 const INFLIGHT_TTL_MS = 120_000;
+/** A push is typed into the session's shell and watched by the server,
+ * which says "pushed" or "push failed" (up to 180 s): its marker waits for
+ * that word (EventToasts ends it), and past this limit it ends with a
+ * plain line instead of silently (lib/pushGuard PUSH_WAIT_MS). */
+const PUSH_TTL_MS = PUSH_WAIT_MS;
+const noWord = new Set<string>();
+
+/** Sessions whose push marker ran out with no word from the server, taken
+ * once: the caller says so (EventToasts' sweep). */
+export function takePushNoWord(): string[] {
+  const out = [...noWord];
+  noWord.clear();
+  return out;
+}
+
+/** Whether `title` has a step in flight (a push, a PR, a merge). */
+export function stepInFlight(title: string): "push" | "pr" | "merge" | null {
+  return inflight.get(title)?.verb || null;
+}
+
+/** End every push marker that is past its limit; the titles are then in
+ * `takePushNoWord`. Called on a timer, so a header nobody redraws ends too. */
+export function sweepSteps(now: number = Date.now()): void {
+  for (const [title, rec] of inflight) {
+    if (now - rec.at <= (rec.verb === "push" ? PUSH_TTL_MS : INFLIGHT_TTL_MS)) continue;
+    inflight.delete(title);
+    if (rec.verb === "push") noWord.add(title);
+  }
+}
 
 export function markStep(title: string, verb: "push" | "pr" | "merge") {
   if (title) inflight.set(title, { verb, at: Date.now() });
@@ -345,8 +375,9 @@ function inflightVerb(inst: Partial<Instance>): "push" | "pr" | "merge" | null {
   if (!title) return null;
   const rec = inflight.get(title);
   if (!rec) return null;
-  if (Date.now() - rec.at > INFLIGHT_TTL_MS) {
+  if (Date.now() - rec.at > (rec.verb === "push" ? PUSH_TTL_MS : INFLIGHT_TTL_MS)) {
     inflight.delete(title);
+    if (rec.verb === "push") noWord.add(title);
     return null;
   }
   // The stage has caught up — the verb is done.

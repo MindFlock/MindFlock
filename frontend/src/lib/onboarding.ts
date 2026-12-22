@@ -156,6 +156,8 @@ export function pushFailedNote(
 ): { text: string; setup: boolean } {
   const reason = String(data?.reason || "");
   const setup = reason === "https_auth" || reason === "identity";
+  // "no_word": the server watched for three minutes and the branch never
+  // reached origin; "git": git refused it. Both name the place to look.
   const what = String(data?.message || "the push was refused");
   const tail = setup
     ? reason === "identity"

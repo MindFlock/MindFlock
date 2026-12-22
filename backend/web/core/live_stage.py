@@ -141,6 +141,49 @@ def _push_failure(rec: dict) -> Optional[dict]:
     return {**hint, "detail": "\n".join(lines[-4:])[:600]}
 
 
+#: git's own refusal lines in a push's output (not about credentials — those
+#: are :func:`_push_failure`'s): "fatal: …", "error: failed to push some
+#: refs", " ! [rejected] …", "remote: error: …".
+_GIT_REFUSED = ("fatal:", "error:", " ! [", "remote: error")
+
+
+def _push_refused(rec: dict) -> Optional[dict]:
+    """A push git refused for a reason that is not a sign-in (a rejected
+    ref, a hook on the remote, an unreachable host) → the hint
+    ``session.push_failed`` carries, or None. The header's "pushing" used to
+    stand until its own limit when this happened: nothing said the push was
+    over. Read from the push's log, like :func:`_push_failure`."""
+    path = rec.get("push_log") or ""
+    if not path:
+        return None
+    try:
+        with open(path, "rb") as fh:
+            text = fh.read(64 * 1024).decode("utf-8", "replace")
+    except OSError:
+        return None
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    bad = [ln for ln in lines if ln.lstrip(" ").startswith(_GIT_REFUSED) or ln.startswith(" ! [")]
+    if not bad:
+        return None
+    return {
+        "id": "git",
+        "message": bad[0].strip()[:200],
+        "fix": "its Shell tab shows what git said",
+        "detail": "\n".join(lines[-4:])[:600],
+    }
+
+
+def _no_word_hint(seconds: float) -> dict:
+    """The hint when the watcher's time ran out and the branch is still not
+    on origin: the push is not known to have worked, and that is said."""
+    return {
+        "id": "no_word",
+        "message": "the branch did not reach origin in %d minutes" % max(1, int(seconds // 60)),
+        "fix": "its Shell tab shows what git said; press Push again after that",
+        "detail": "",
+    }
+
+
 def _announce_push_failed(title: str, rec: dict, hint: dict) -> None:
     """Emit ``session.push_failed`` once: the push the Push button typed
     failed for want of a credential or a git identity. The toast names the
@@ -366,6 +409,10 @@ async def _loop(title: str, rec: dict) -> None:
         while True:
             now = time.monotonic()
             if now >= rec["until"]:
+                # A push that never landed ends with a word, never silently:
+                # "pushing" in the header has to end.
+                if rec["reason"] == "push" and not rec.get("pushed_emitted"):
+                    _announce_push_failed(title, rec, _no_word_hint(now - started))
                 return
             if _server().ENGINE.instances.get(title) is None:
                 return
@@ -390,6 +437,12 @@ async def _loop(title: str, rec: dict) -> None:
                 # origin — announce it before returning, not after.
                 await asyncio.to_thread(_announce_push, title, rec, sig)
                 return
+            if rec["reason"] == "push" and not rec.get("failed_emitted"):
+                # Not on origin, and git said why not: the push is over.
+                refused = await asyncio.to_thread(_push_refused, rec)
+                if refused is not None:
+                    _announce_push_failed(title, rec, refused)
+                    return
             elapsed = now - started
             await asyncio.sleep(_POLL if elapsed < _BACKOFF_AFTER_S else _BACKOFF_POLL)
     except asyncio.CancelledError:  # pragma: no cover — cooperative stop

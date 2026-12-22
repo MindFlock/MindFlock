@@ -16,7 +16,8 @@ import {
 import { displayName, effectiveViewMode, useUi } from "../state/store";
 import { slotNumber } from "../lib/windowName";
 import { fmtUsd } from "../lib/format";
-import { dropActivity, followAutopilot, forceActivity } from "../lib/stage";
+import { clearStep, dropActivity, followAutopilot, forceActivity, stepInFlight, sweepSteps, takePushNoWord } from "../lib/stage";
+import { pushNoWord, pushedTail } from "../lib/pushGuard";
 import { deriveSessionState, notifyRuleFor, type SessionState } from "../lib/sessionState";
 import { selectSession } from "../lib/sessionActions";
 import { toast, type ToastOpts } from "../lib/toast";
@@ -362,6 +363,9 @@ function MainWindowToasts() {
       // point at the fix — Setup's Connect GitHub step for those two.
       ev.subscribe("session.push_failed", (env) => {
         if (isReplay(env)) return;
+        // The push is over: "pushing" leaves the header with this word.
+        clearStep(env.session);
+        refreshInstancesSoon();
         const n = pushFailedNote(namedSlot(env.session), env.data as Record<string, string>);
         notifyOnce(env.session, "pushfail", n.text, {
           onClick: () => (n.setup ? useUi.getState().openDialogFor("setup") : selectSession(env.session)),
@@ -913,6 +917,27 @@ function MainWindowToasts() {
         );
       })
     );
+    unsubs.push(
+      // The branch reached origin: "pushing" ends here, whatever the stage
+      // reads (with uncommitted files it never reads "pushed", and the word
+      // stood for two minutes). The pressed Push gets its answer in words.
+      ev.subscribe("session.pushed", (env) => {
+        if (isReplay(env)) return;
+        const mine = stepInFlight(env.session) === "push";
+        clearStep(env.session);
+        refreshInstancesSoon();
+        if (mine) toast("Pushed " + namedSlot(env.session) + pushedTail(instances().find((i) => i.title === env.session)));
+      })
+    );
+    // A push that never reported back ends with a plain line, not silently.
+    const sweep = setInterval(() => {
+      sweepSteps();
+      for (const t of takePushNoWord()) {
+        refreshInstancesSoon();
+        toast(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => selectSession(t) });
+      }
+    }, 5000);
+    unsubs.push(() => clearInterval(sweep));
     return () => unsubs.forEach((u) => u());
   }, []);
 
