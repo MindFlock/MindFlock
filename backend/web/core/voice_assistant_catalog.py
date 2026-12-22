@@ -190,6 +190,8 @@ SESSION_ACTIONS: Dict[str, str] = {
     "diff": "Open the diff",
     "pause": "Pause",
     "resume": "Resume",
+    "sleep": "Sleep",
+    "wake": "Wake",
     "couldntDo": "Put it on the Couldn't do list",
     "close": "Close",
     "delete": "Delete",

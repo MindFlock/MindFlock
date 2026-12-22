@@ -507,6 +507,7 @@ def test_a_cards_restart_pill_says_the_headers_word():
         "(function () { var FL = require(" + json.dumps(flock) + ");"
         " var FLOCK_NEEDS_WORDS = {}; function nextAct() { return ''; }"
         " function flockToCheck() { return {}; }"
+        + _whole(js, "routeUnread")
         + _whole(js, "flockWordsOf")
         + _whole(js, "flockVerb")
         + " function v(i) { return flockVerb(i, '', sessionState(i)); }"
