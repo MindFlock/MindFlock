@@ -594,6 +594,14 @@ def _start_guard(old: str, new: str) -> None:
     m.rename(old, new)
 
 
+def _turn_guard(old: str, new: str) -> None:
+    """core.turn_guard: the record of a session whose turns fail outside
+    its task (in memory), and its To-do."""
+    from backend.web.core import turn_guard as m
+
+    m.rename(old, new)
+
+
 def _memory(old: str, new: str) -> None:
     import importlib
 
@@ -725,6 +733,7 @@ def install() -> None:
     # state under the NEW title.
     register("launch queue", _launch_queue, files=("launch_queue.json",))
     register("start guard", _start_guard, files=("start_seeds.json",))
+    register("turn guard", _turn_guard)
     # core.rename's own map, so the coverage test sees it declared.
     register("renamed_from", lambda old, new: None, files=(_rename._MAP_FILE,))
 

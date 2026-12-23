@@ -26,6 +26,13 @@ from backend.session import provisioned
 # claude_launch_command — the plain/assistant launch string builder
 # --------------------------------------------------------------------------- #
 SEED = ' "$(cat .mindflock_prompt.md)"'
+# The fresh fallback asks first whether the resume failed for a reason outside
+# the task (launch_script.unless_start_failed), and starts nothing when it did.
+NO_FRESH = (
+    'if [ -n "$MINDFLOCK_START_CHECK" ] && sh "$MINDFLOCK_START_CHECK"; then '
+    'echo "[mindflock] could not start for a reason outside the task; '
+    'no fresh session started"; (exit 1)'
+)
 
 
 @pytest.mark.parametrize(
@@ -43,9 +50,9 @@ SEED = ' "$(cat .mindflock_prompt.md)"'
             "",
             "claude --continue || if [ $? -eq 137 ]; then (exit 137); "
             "else sleep 3; claude --continue; fi || "
-            "if [ $? -eq 137 ]; then (exit 137); "
+            "if [ $? -eq 137 ]; then (exit 137); else " + NO_FRESH + "; "
             "else echo '[mindflock] resume failed twice; starting a fresh session"
-            " WITHOUT re-sending the task prompt'; claude; fi",
+            " WITHOUT re-sending the task prompt'; claude; fi; fi",
         ),
         # A resume NEVER re-sends the seed (a failed --continue can't be told
         # apart from a transient error; re-seeding restarts the whole task) —
@@ -57,10 +64,10 @@ SEED = ' "$(cat .mindflock_prompt.md)"'
             "claude --dangerously-skip-permissions --continue || "
             "if [ $? -eq 137 ]; then (exit 137); "
             "else sleep 3; claude --dangerously-skip-permissions --continue; fi || "
-            "if [ $? -eq 137 ]; then (exit 137); "
+            "if [ $? -eq 137 ]; then (exit 137); else " + NO_FRESH + "; "
             "else echo '[mindflock] resume failed twice; starting a fresh session"
             " WITHOUT re-sending the task prompt'; "
-            "claude --dangerously-skip-permissions; fi",
+            "claude --dangerously-skip-permissions; fi; fi",
         ),
     ],
 )

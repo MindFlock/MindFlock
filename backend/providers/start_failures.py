@@ -190,8 +190,9 @@ def match(
     error message a person pasted into a prompt — echoed in the transcript,
     above the CLI's input box — never reads as a start failure.
 
-    A pattern whose regex does not compile is skipped (TOML patterns are
-    validated at load; this is the backstop)."""
+    A pattern is read at its last match on the screen (a CLI that was run
+    twice printed its error twice). A pattern whose regex does not compile is
+    skipped (TOML patterns are validated at load; this is the backstop)."""
     screen = tail(text, lines)
     if not screen:
         return None
@@ -200,28 +201,56 @@ def match(
     for pat in patterns or ():
         if (pat.on or EXIT) != want:
             continue
+        # The LAST place the pattern matches: a resume chain runs the CLI
+        # twice, so the same error is on the screen twice, and the first
+        # copy is never the end of the screen.
+        m = None
         try:
-            m = re.search(pat.pattern, screen, re.MULTILINE)
+            for m in re.finditer(pat.pattern, screen, re.MULTILINE):
+                pass
         except re.error:
             continue
         if m is None or _lines_after(screen, m.end()) > after_max:
             continue
-        groups = m.groupdict()
-        code = errno_name(groups.get("errno") or "")
-        cause, retry = cause_of(code)
-        if pat.cause:
-            cause = pat.cause
-        if pat.retry is not None:
-            retry = bool(pat.retry)
-        excerpt = " ".join(m.group(0).split())
-        return StartFailure(
-            cause=cause,
-            retry=retry,
-            errno=code,
-            path=_clean_path(groups.get("path") or ""),
-            kind=pat.name,
-            excerpt=excerpt[:400],
-        )
+        return _found(pat, m)
+    return None
+
+
+def _found(pat: StartFailurePattern, m) -> StartFailure:
+    groups = m.groupdict()
+    code = errno_name(groups.get("errno") or "")
+    cause, retry = cause_of(code)
+    if pat.cause:
+        cause = pat.cause
+    if pat.retry is not None:
+        retry = bool(pat.retry)
+    excerpt = " ".join(m.group(0).split())
+    return StartFailure(
+        cause=cause,
+        retry=retry,
+        errno=code,
+        path=_clean_path(groups.get("path") or ""),
+        kind=pat.name,
+        excerpt=excerpt[:400],
+    )
+
+
+def find(patterns: Iterable[StartFailurePattern], text: str) -> Optional[StartFailure]:
+    """The first declared failure found ANYWHERE in ``text`` — for text that
+    is the CLI's own report of an error (what its failed turn said), not a
+    screen: nothing a person typed is in it, so where the match sits does not
+    matter and ``on`` is ignored. Used for a provider's turn faults
+    (``BaseProvider.turn_fault_patterns``). A pattern whose regex does not
+    compile is skipped."""
+    if not text:
+        return None
+    for pat in patterns or ():
+        try:
+            m = re.search(pat.pattern, text, re.MULTILINE)
+        except re.error:
+            continue
+        if m is not None:
+            return _found(pat, m)
     return None
 
 
@@ -465,6 +494,7 @@ __all__ = [
     "StartFailurePattern",
     "cause_of",
     "errno_name",
+    "find",
     "fix",
     "known_paths",
     "match",

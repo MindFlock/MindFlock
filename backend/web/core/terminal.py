@@ -282,6 +282,37 @@ def _is_natural_exit(code) -> bool:
     return code in (0, 130)
 
 
+def _start_check_path(session_name: str) -> Path:
+    """Where the launch wrapper writes the launch's start-check script
+    (:mod:`backend.providers.start_check`), beside its exit marker."""
+    from backend.providers import start_check
+
+    marker = _exit_marker_path(session_name)
+    return marker.with_name(marker.stem + start_check.SUFFIX)
+
+
+def _start_check_export(session_name: str, program: str) -> str:
+    """``export MINDFLOCK_START_CHECK=<script>; `` to put in front of the
+    launch command of ``program``, when its CLI declares start failures (its
+    resume chain asks the script before starting fresh), else ``""``. An
+    ``export`` and not a ``K=V cmd`` prefix: the command is a ``||`` chain.
+    Never raises."""
+    if not program:
+        return ""
+    try:
+        from backend.providers import launch_script, start_check
+
+        path = start_check.write(_start_check_path(session_name), program)
+        if not path:
+            return ""
+        return "export %s=%s; " % (
+            start_check.ENV,
+            shlex.quote(launch_script.shell_path(path)),
+        )
+    except Exception:  # noqa: BLE001 — bookkeeping never blocks a launch
+        return ""
+
+
 def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
     """Wrap a shell launch command so the session records its exit code when the
     agent ends. Clears any stale marker first, so an old 'natural' marker can't
@@ -311,7 +342,11 @@ def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
     spelled ``C:/…`` and a launcher script named by its native path (the
     relaunch of a provisioned session passes ``C:\\…\\.mindflock_launch.sh``,
     which bash would unescape into a name that does not exist) is quoted
-    and spelled the same way (:func:`_shell_launcher`)."""
+    and spelled the same way (:func:`_shell_launcher`).
+
+    A caller that knows the session's program puts
+    :func:`_start_check_export` in front of ``cmd`` first: the script a
+    resume chain asks before it starts a fresh session."""
     from backend.providers import agent_limits, launch_script
 
     marker = _exit_marker_path(session_name)

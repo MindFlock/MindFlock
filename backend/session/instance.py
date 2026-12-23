@@ -812,6 +812,27 @@ class Instance:
                 if log.ErrorLog is not None:
                     log.ErrorLog.Printf("failed to build launch command: %v", err)
         _mcp_attach.note_launch(_ctx.session_name, self._mcp_launch_attached)
+        if resume:
+            # The resume chain asks this script, before it starts a fresh
+            # session, whether the CLI failed to start for a reason outside
+            # the task (backend.providers.start_check). Named in the pane's
+            # env; only the web server writes it (same optional import as
+            # the launch wrapper in tmux.Start).
+            try:
+                from backend.providers import start_check as _start_check
+                from backend.web.core import terminal as _terminal
+
+                _check = _start_check.write(
+                    _terminal._start_check_path(_ctx.session_name),
+                    self.Program or _provider.name,
+                )
+                if _check:
+                    self.ExtraEnv = {
+                        **(self.ExtraEnv or {}),
+                        _start_check.ENV: _ls.shell_path(_check),
+                    }
+            except Exception:  # noqa: BLE001 — the chain then asks nothing
+                pass
 
     def _configure_peer_launch_command(self, resume: bool) -> None:
         """Set the launch command of a ``PeerShare`` session: the provider's

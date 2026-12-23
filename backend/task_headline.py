@@ -717,6 +717,7 @@ _REPORT_VERBS = frozenset(
 #: usage-limit reset nudge, matched by their stable heads.
 _RESUME_HEADS = (
     "your previous run was cut off",
+    "your last turn was cut off",
     "your claude.ai usage limit has reset",
     "your usage limit has reset",
 )

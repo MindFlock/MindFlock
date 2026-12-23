@@ -204,9 +204,13 @@ class LauncherSpec:
       first launch is ``hermes chat --tui … --query=<p>``). ``()`` = none.
     * ``env`` values may hold ``{session}`` / ``{worktree}``: the launcher
       fills them at run time (the pane's tmux session, the launch folder).
+    * ``start_check`` — the CLI declares start failures
+      (``start_failure_patterns``), so the resume chain asks before its fresh
+      fallback whether the resume failed for a reason outside the task
+      (``launch_script.unless_start_failed``) and starts nothing when it did.
     Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern``/
-    ``prompt_subcommand`` leave every generated script byte-identical to
-    before they existed.
+    ``prompt_subcommand`` and a false ``start_check`` leave every generated
+    script byte-identical to before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -220,6 +224,7 @@ class LauncherSpec:
     fixed_args: Sequence[str] = ()
     ready_pattern: str = ""
     prompt_subcommand: Sequence[str] = ()
+    start_check: bool = False
 
 
 @dataclass(frozen=True)
@@ -913,6 +918,14 @@ class BaseProvider:
 
         return thread_markers.read(session_name)
 
+    def repair_resume_thread(self, session_name: str, workdir: str) -> str:
+        """Before a resume: when the conversation recorded for this window
+        cannot be resumed (it never came to exist) and an earlier one of the
+        window's own can, make that one current again → the id restored, or
+        ``""``. Default: nothing (the provider cannot tell). Claude checks
+        the transcript files. Must be cheap and never raise."""
+        return ""
+
     def record_thread(
         self,
         session_name: str,
@@ -984,6 +997,38 @@ class BaseProvider:
         Default None: the CLI reports no such thing (Claude does, through its
         ``StopFailure`` hook — :mod:`claude_signals`)."""
         return None
+
+    def turn_fault_patterns(self) -> tuple:
+        """How this CLI's failed TURN says the cause is outside the task (it
+        could not read a file it needs: a drive that stopped answering while
+        it ran) — a tuple of
+        :class:`backend.providers.start_failures.StartFailurePattern`,
+        matched against what :meth:`turn_failure` reports the turn said
+        (``on`` is not used: the text is the CLI's own, not a screen).
+        Default: none."""
+        return ()
+
+    def turn_fault(self, session_name: str, since: Optional[float] = None):
+        """The session's current turn failure when its cause is outside the
+        task: ``(StartFailure, ts)``, else None. A failure the CLI filed as a
+        limit, a sign-in or an account problem is never one. Read by
+        :mod:`backend.web.core.turn_guard`. Never raises."""
+        try:
+            patterns = self.turn_fault_patterns()
+            if not patterns:
+                return None
+            f = self.turn_failure(session_name, since=since)
+            if not isinstance(f, dict) or f.get("kind") != "error":
+                return None
+            from .start_failures import find
+
+            text = "%s\n%s" % (f.get("details") or "", f.get("message") or "")
+            hit = find(patterns, text)
+            if hit is None:
+                return None
+            return hit, float(f.get("ts") or 0)
+        except Exception:  # noqa: BLE001 — a signal never breaks a poll
+            return None
 
     # --- one model spent: step down (core.model_downshift) --------------- #
     def model_ladder(self) -> Sequence[str]:

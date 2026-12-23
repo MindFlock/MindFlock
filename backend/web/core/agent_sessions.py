@@ -561,8 +561,17 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
         try:
             with open(launcher, encoding="utf-8", errors="replace") as fh:
                 script = fh.read()
+            # Also a launcher written before its resume chain learned to ask
+            # whether the CLI failed to start for a reason outside the task
+            # (providers.start_check): its fresh fallback would still run.
+            from backend.providers import start_check as _start_check
+
             if providers.mcp_attach.launcher_attach_stale(
                 provider, title=title, tmux_name=name, workdir=wt, script=script
+            ) or (
+                provider.launcher_spec().start_check
+                and "resume failed twice" in script
+                and _start_check.ENV not in script
             ):
                 srv._rewrite_provisioned_launcher(inst, wt, title=title)
         except Exception:  # noqa: BLE001 — never block a relaunch over this
@@ -594,6 +603,14 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
             provider, title=title, tmux_name=name, workdir=wt
         )
         mcp_attached = bool(mcp_args)
+        if resume:
+            # A recorded conversation that never came to exist is swapped for
+            # the window's last real one before the command names it (the
+            # provider knows how to tell; a no-op for most).
+            try:
+                provider.repair_resume_thread(name, wt)
+            except Exception:  # noqa: BLE001 — never block a relaunch over this
+                pass
         cmd = provider.build_launch_command(
             providers.LaunchContext(
                 program=inst.Program or "",
@@ -647,6 +664,14 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
             thread_markers.clear(name)
         except Exception:  # noqa: BLE001 — markers are enrichment only
             pass
+    # A resume chain asks, before it starts fresh, whether the CLI failed to
+    # start for a reason outside the task: the script it asks is named here
+    # (providers.start_check). A sandboxed shared session asks nothing (the
+    # script is a host path), and a fresh launch has no chain.
+    if resume and not peer_share:
+        from backend.web.core import terminal as _terminal
+
+        cmd = _terminal._start_check_export(name, inst.Program or provider.name) + cmd
     wrapped = _wrap_launch_cmd(cmd, name)
     created = _proc.run_capped(
         [

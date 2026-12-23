@@ -14,6 +14,7 @@ import pytest
 from backend import providers
 from backend.providers import thread_markers
 from backend.providers.claude import claude_launch_command
+from backend.providers.launch_script import unless_start_failed
 from backend.providers.base import LaunchContext
 
 
@@ -98,7 +99,9 @@ def test_codex_resumes_own_thread_and_falls_back_fresh():
             LaunchContext(program="codex", resume=True, session_name="mindflock_w1")
         )
         == "codex -c check_for_update_on_startup=false resume aaaa-1111 || if [ $? -eq 137 ]; then (exit 137); "
-        "else codex -c check_for_update_on_startup=false; fi"
+        "else "
+        + unless_start_failed("codex -c check_for_update_on_startup=false")
+        + "; fi"
     )
     # Without one: the pre-existing bulk-resume behaviour is unchanged.
     assert (
@@ -106,7 +109,9 @@ def test_codex_resumes_own_thread_and_falls_back_fresh():
             LaunchContext(program="codex", resume=True, session_name="mindflock_w2")
         )
         == "codex -c check_for_update_on_startup=false resume --last || if [ $? -eq 137 ]; then (exit 137); "
-        "else codex -c check_for_update_on_startup=false; fi"
+        "else "
+        + unless_start_failed("codex -c check_for_update_on_startup=false")
+        + "; fi"
     )
 
 
@@ -125,16 +130,22 @@ def test_claude_resume_targets_thread_id():
     # Claude resumes retry once (transient network failures exit non-zero
     # exactly like "nothing to continue"), then start plain — never re-seeded.
     # Neither fallback runs after a SIGKILL (137 — the OOM killer).
+    # The plain launch is not started when the resume failed for a reason
+    # outside the task (launch_script.unless_start_failed).
     plain = (
-        "if [ $? -eq 137 ]; then (exit 137); "
-        "else echo '[mindflock] resume failed twice; starting a fresh session"
-        " WITHOUT re-sending the task prompt'; claude; fi"
+        "if [ $? -eq 137 ]; then (exit 137); else "
+        + unless_start_failed(
+            "echo '[mindflock] resume failed twice; starting a fresh session"
+            " WITHOUT re-sending the task prompt'; claude"
+        )
+        + "; fi"
     )
     assert claude_launch_command("claude", resume=True, thread_id="cccc-3333") == (
         "claude --resume cccc-3333 || if [ $? -eq 137 ]; then (exit 137); "
         "else sleep 3; claude --resume cccc-3333; fi || " + plain
     )
-    # No recorded thread -> --continue, with the same retry-then-plain chain.
+    # No thread id given -> --continue, with the same retry-then-plain chain
+    # (the provider only asks for this when the window has no identity).
     assert claude_launch_command("claude", resume=True) == (
         "claude --continue || if [ $? -eq 137 ]; then (exit 137); "
         "else sleep 3; claude --continue; fi || " + plain

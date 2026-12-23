@@ -412,6 +412,37 @@ def unless_killed(cmd: str) -> str:
     return "if [ $? -eq %d ]; then (exit %d); else %s; fi" % (k, k, cmd)
 
 
+#: What the chain prints when it stops instead of starting fresh. One short
+#: line: the start guard reads the CLI's error as the END of the screen, a
+#: few lines of slack at most (``start_failures.EXIT_AFTER_LINES``).
+NO_FRESH_NOTE = (
+    "[mindflock] could not start for a reason outside the task; "
+    "no fresh session started"
+)
+
+
+def unless_start_failed(cmd: str) -> str:
+    """``cmd`` (a resume chain's last resort: start FRESH), run only when the
+    resume did not fail for a reason outside the task.
+
+    The launch wrapper names a check script in ``$MINDFLOCK_START_CHECK``
+    (:mod:`backend.providers.start_check`); it exits 0 when the pane shows
+    one of the CLI's declared start failures. Then nothing is started: the
+    screen stays, the status is 1 (not a clean quit, so the next start
+    resumes), and the web server's start guard takes it from there. No
+    variable, or a check that fails for any reason: ``cmd`` runs, as before.
+    Double quotes only, so it can sit inside the provisioned launcher's
+    single-quoted ``bash -ilc '…'``."""
+    from .start_check import ENV
+
+    return 'if [ -n "$%s" ] && sh "$%s"; then echo "%s"; (exit 1); else %s; fi' % (
+        ENV,
+        ENV,
+        NO_FRESH_NOTE,
+        cmd,
+    )
+
+
 def env_exports(env) -> str:
     """``export K=V`` lines for ``env`` (sorted, values shell-quoted), or ``""``.
 

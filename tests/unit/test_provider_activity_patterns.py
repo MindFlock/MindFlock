@@ -193,7 +193,9 @@ def test_new_provider_launch_commands():
     assert (
         oc.build_launch_command(LaunchContext(program="opencode", resume=True))
         == "OPENCODE_DISABLE_AUTOUPDATE=true opencode --continue || if [ $? -eq 137 ]; then (exit 137); "
-        "else OPENCODE_DISABLE_AUTOUPDATE=true opencode; fi"
+        'else if [ -n "$MINDFLOCK_START_CHECK" ] && sh "$MINDFLOCK_START_CHECK"; then '
+        'echo "[mindflock] could not start for a reason outside the task; no fresh session started"; '
+        "(exit 1); else OPENCODE_DISABLE_AUTOUPDATE=true opencode; fi; fi"
     )
     assert (
         oc.build_launch_command(

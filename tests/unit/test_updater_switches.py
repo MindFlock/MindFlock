@@ -21,6 +21,7 @@ import pytest
 
 from backend import providers
 from backend.providers import LaunchContext
+from backend.providers.launch_script import unless_start_failed
 
 CODEX_OFF = ("-c", "check_for_update_on_startup=false")
 AIDER_OFF = ("--no-check-update", "--no-show-release-notes")
@@ -81,7 +82,8 @@ def test_opencode_resumes_by_a_recorded_session_id():
     by_id = p.build_launch_command(
         LaunchContext(program="opencode", resume=True, session_name="mindflock_w")
     )
+    # opencode declares start failures: its fresh fallback asks first.
     assert by_id == "%sopencode --session ses_7 || %s" % (
         env,
-        KILL % (env + "opencode"),
+        KILL % unless_start_failed(env + "opencode"),
     )

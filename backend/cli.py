@@ -23,7 +23,7 @@ Installed via ``[project.scripts]``::
     mindflock delete TITLE... [--yes]  # …and delete the worktree + branch (asks y/N)
     mindflock rm [--wipe] TITLE...     # alias: rm = close, rm --wipe = delete
     mindflock pause TITLE...      # stop the agent; the session stays in the sidebar
-    mindflock resume TITLE...     # restart a paused session's agent in place
+    mindflock resume TITLE...     # get an agent going again: paused, offline or held offline
     mindflock open TITLE          # open the session workspace in the IDE
     mindflock events [--follow]   # print the /api/events stream
     mindflock msg TITLE "text…"   # message a session's agent (typed in when idle)
@@ -400,7 +400,14 @@ def _build_parser() -> argparse.ArgumentParser:
     resume = sub.add_parser(
         "resume",
         parents=[server_opts],
-        help="resume paused sessions: restart the agent in the same worktree",
+        help="get sessions' agents going again: resume a paused one, start "
+        "one that is offline or held offline",
+        description="Get one or more sessions' agents going again on the "
+        "running server, whatever stopped them: a paused session is resumed "
+        "in its worktree, a sleeping one is woken, and one whose agent is "
+        "offline or held offline is started (the Start button; it releases "
+        "the hold). The conversation is resumed. A session that is already "
+        "running is left alone. TITLE may be any unambiguous prefix.",
     )
     resume.add_argument("title", metavar="TITLE", nargs="+")
     _start_anyway_arg(resume)
@@ -2187,14 +2194,24 @@ def _cmd_pause_resume(args: argparse.Namespace) -> int:
 
     Pause stops the agent and keeps the session in the sidebar (unlike
     close, which moves it to Recently closed); resume restarts the agent in
-    the same worktree. Exit 1 when any title was refused."""
+    the same worktree — and starts a session that is not paused but whose
+    agent is down or held offline (:func:`_resume_route`). Exit 1 when any
+    title was refused."""
     base = client.discover(args.host, args.port)
-    titles = _resolve_titles(client.get(base, "/api/instances") or [], args.title)
+    instances = client.get(base, "/api/instances") or []
+    titles = _resolve_titles(instances, args.title)
+    rows = {str(i.get("title", "")): i for i in instances if isinstance(i, dict)}
     verb = args.command
     body = _start_body(args)
     rc = 0
     for title in titles:
-        path = "/api/instances/%s/%s" % (_quote_title(title), verb)
+        route, done = verb, "%sd session %s" % (verb, title)
+        if verb == "resume":
+            route, done = _resume_route(rows.get(title) or {}, title)
+            if route is None:
+                print(done)
+                continue
+        path = "/api/instances/%s/%s" % (_quote_title(title), route)
         try:
             if body is None:
                 client.post(base, path)
@@ -2207,8 +2224,30 @@ def _cmd_pause_resume(args: argparse.Namespace) -> int:
             )
             rc = 1
             continue
-        print("%sd session %s" % (verb, title))
+        print(done)
     return rc
+
+
+def _resume_route(row: dict, title: str) -> tuple:
+    """Which route ``resume`` posts for a session in the state its row
+    shows, and what to print once it worked → ``(route, line)``; ``(None,
+    line)`` when there is nothing to start.
+
+    ``resume`` means "get this session's agent going again", whatever
+    stopped it: a paused session is resumed (``/resume``), a sleeping one
+    woken (``/wake``), and one that is held offline or whose agent is down is
+    started (``/revive``, the Start button: it releases the hold). A row with
+    no status (an older server) is resumed as before."""
+    status = str(row.get("status") or "")
+    if not status or status == "paused":
+        return "resume", "resumed session %s" % title
+    if row.get("held_offline"):
+        return "revive", "started session %s (it was held offline)" % title
+    if row.get("sleeping"):
+        return "wake", "woke %s" % title
+    if str(row.get("activity") or "") == "offline":
+        return "revive", "started session %s" % title
+    return None, "%s is already running" % title
 
 
 def _cmd_sleep_wake(args: argparse.Namespace) -> int:
@@ -2218,7 +2257,9 @@ def _cmd_sleep_wake(args: argparse.Namespace) -> int:
     the session; wake relaunches it, resuming the conversation. Exit 1 when
     any title was refused."""
     base = client.discover(args.host, args.port)
-    titles = _resolve_titles(client.get(base, "/api/instances") or [], args.title)
+    instances = client.get(base, "/api/instances") or []
+    titles = _resolve_titles(instances, args.title)
+    rows = {str(i.get("title", "")): i for i in instances if isinstance(i, dict)}
     verb = args.command
     body = _start_body(args)
     rc = 0
@@ -2245,7 +2286,29 @@ def _cmd_sleep_wake(args: argparse.Namespace) -> int:
         elif res.get("woke"):
             print("woke %s" % title)
         else:
-            print("%s was not asleep" % title)
+            row = rows.get(title) or {}
+            down = row.get("held_offline") or row.get("activity") == "offline"
+            print(
+                "%s was not asleep%s"
+                % (
+                    title,
+                    (
+                        (
+                            " (its agent is %s: `mindflock resume %s` starts it)"
+                            % (
+                                (
+                                    "held offline"
+                                    if row.get("held_offline")
+                                    else "offline"
+                                ),
+                                title,
+                            )
+                        )
+                        if down
+                        else ""
+                    ),
+                )
+            )
     return rc
 
 

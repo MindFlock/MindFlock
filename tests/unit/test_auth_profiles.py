@@ -1475,7 +1475,7 @@ def test_the_activity_hook_files_the_memory_from_inside_the_session(
     }
     subprocess.run(
         ["bash", "-c", cmd],
-        input=_json.dumps({"session_id": "tid-from-hook"}),
+        input=_json.dumps({"session_id": "tid-from-hook", "hook_event_name": "Stop"}),
         text=True,
         env=env,
         check=True,
@@ -1500,7 +1500,7 @@ def test_the_activity_hook_writes_only_the_plain_marker_without_a_profile(
     env.pop(ap.PROFILE_ID_ENV, None)
     subprocess.run(
         ["bash", "-c", cmd],
-        input=_json.dumps({"session_id": "tid-plain"}),
+        input=_json.dumps({"session_id": "tid-plain", "hook_event_name": "Stop"}),
         text=True,
         env=env,
         check=True,
