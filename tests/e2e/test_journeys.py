@@ -45,6 +45,21 @@ def _titles(srv) -> list:
     return [s.get("title") for s in srv.state()]
 
 
+def _wait_listed(srv, title: str, listed: bool, timeout: float = 30.0) -> None:
+    """Wait for the server to list ``title`` (or to stop listing it). The
+    sidebar moves at the click (the row goes on ✕ and comes back on Reopen
+    before the server has answered), so the row is not the server's word."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if (title in _titles(srv)) is listed:
+            return
+        time.sleep(0.2)
+    raise AssertionError(
+        "the server %s %r: %r"
+        % ("never listed" if listed else "still lists", title, _titles(srv))
+    )
+
+
 # --------------------------------------------------------------------------- #
 # first_run
 # --------------------------------------------------------------------------- #
@@ -169,7 +184,7 @@ def test_close_and_reopen(mf_server, page, open_app):
     row.hover()
     row.locator("button.kill").click()
     expect(row).to_have_count(0, timeout=SESSION_UP_TIMEOUT_MS)
-    assert title not in _titles(mf_server)
+    _wait_listed(mf_server, title, False)
 
     recent_btn = page.locator("#recent-btn")
     expect(recent_btn).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
@@ -187,7 +202,8 @@ def test_close_and_reopen(mf_server, page, open_app):
     row = page.locator("li.inst[data-title='%s']" % title)
     expect(row).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
     expect(row.locator("span.title")).to_contain_text(title)
-    assert title in _titles(mf_server)
+    _wait_listed(mf_server, title, True)
+    expect(row).to_be_visible()  # and the row it showed at the click stayed
 
 
 # --------------------------------------------------------------------------- #
