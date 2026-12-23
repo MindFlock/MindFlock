@@ -911,9 +911,18 @@ class _World:
             return fleet.state()
 
 
+_REAL_POLL_LIMIT = fleet.POLL_LIMIT
+
+
 @pytest.fixture
 async def world(tmp_path, monkeypatch):
     w = _World(tmp_path, monkeypatch)
+    # POLL_LIMIT is sized for one poll every 2 s. Here the joiner polls with no
+    # pause (POLL_INTERVAL is 0), so on a slow machine it spent the minute's 90
+    # polls before the test reached its approve, was answered 429 from then
+    # on, and the join "never settled". The bucket itself is checked, with the
+    # real limit, in test_public_routes_are_rate_limited.
+    monkeypatch.setattr(fleet, "POLL_LIMIT", 10**9)
     yield w
     fleet.cancel_join()
     await w.http.aclose()
@@ -1575,7 +1584,8 @@ async def test_public_routes_validate(world):
         assert r.status_code == 200 and r.json() == {"state": "pending"}
 
 
-async def test_public_routes_are_rate_limited(world):
+async def test_public_routes_are_rate_limited(world, monkeypatch):
+    monkeypatch.setattr(fleet, "POLL_LIMIT", _REAL_POLL_LIMIT)  # see ``world``
     with world.on("laptop"):
         codes = []
         for i in range(fleet.PUBLIC_LIMIT + 1):
