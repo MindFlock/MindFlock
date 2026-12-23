@@ -905,6 +905,26 @@ closed by itself when the drive answers) and a start-failure To-do names the
 command. `mindflock wsl-drive remove` takes both files away. Off WSL all of
 it is a no-op.
 
+The script unmounts before it looks at the mount point. On a mount that has
+gone completely dead every `stat` fails, `/mnt/c` itself included, so `[ -d
+/mnt/c ]` is false while `/proc/mounts` still lists the mount; the check
+that the mount point is a directory therefore runs only once nothing is
+mounted there. Version 1 of the script checked first and gave up with
+"/mnt/c is not a directory" (on one machine: 17 hours with no session
+starting).
+The script carries its version (`# helper-version: 2`,
+`wsl_drvfs.HELPER_VERSION`).
+
+The helper has to be there before the drive breaks, and installing it needs
+the person's password once, in a terminal. So on a WSL machine a helper that
+is missing, older than the bundled one, unsafe, or not runnable without a
+password is one needs-you To-do (`wsl-drive:helper`,
+`drive_watch.check_helper`), raised when the server starts and closed by
+itself once `mindflock wsl-drive install` has been run. The same words are
+printed at the end of an install (`mindflock init --steps`) and of
+`mindflock update`, and `mindflock doctor` and `mindflock wsl-drive status`
+show "NOT READY" with both versions.
+
 **Retried.** A retryable cause is retried after 10, 20, 30 and 45 s
 (`RETRY_DELAYS`, 4 tries, about 2 minutes). Before each try, the failing path
 is stat'ed under a 3 s timeout on a daemon thread. The tick never waits: it

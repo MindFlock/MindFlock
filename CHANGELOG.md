@@ -15,17 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal: `mindflock allow-pr owner/repo#7` for that pull request at its
   current commit. For a teammate or a bot whose pull requests you review often,
   `mindflock allow-pr owner/repo#7 --author` allows every one they open in that
-  repository. Your
-  own pull requests and automatic reviews (they only ever take yours) work as
-  before, and so do reviews an earlier version opened, reopening them included.
+  repository. Your own pull requests and automatic reviews (they only ever take
+  yours) work as before, and so do reviews an earlier version opened, reopening
+  them included.
 
 ### Fixed
 
-- **Git in the background runs no hooks** when it only reads a repository or
-  moves refs; adding a worktree, committing and pushing run yours as before.
-  Needs git 2.31 or newer: an older git ignores the setting.
-- **The agents' hook lines run Python in isolated mode**, so a file in the
-  session's folder can't stand in for one of Python's own modules.
 - **Ticket attachments: the tracker's sign-in goes only to the tracker.** A
   file is downloaded with the API token when it is on the tracker's own https
   host, and without it after a redirect to another host.
@@ -50,9 +45,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or fetching no longer starts a project's `post-index-change` or
   `reference-transaction` hook. Commit, push, checkout, merge and rebase run
   your hooks as before, and so does everything typed in a terminal.
+  Needs git 2.31 or newer: an older git ignores the setting.
 - **MindFlock's agent hooks never load a module from the project folder.** The
   hook lines now run Python in isolated mode (`python3 -I`). Hooks written by
   an older version are replaced on the session's next start.
+- **WSL: the drive repair now works on a drive that has gone completely
+  dead.** On one machine a `/mnt/c` mount answered an I/O error to every
+  request, a look at `/mnt/c` itself included, and no Claude Code session
+  started for 17 hours. The repair script checked that `/mnt/c` was a
+  directory before it unmounted; on a dead mount that check fails, so it
+  stopped with "/mnt/c is not a directory" and never remounted. It now
+  unmounts first and checks after. It also takes off a second dead mount of
+  the same drive left under the first. **On a WSL machine, run `mindflock
+  wsl-drive install` once in a real terminal on that computer to get the
+  new script (version 2); it asks for your password once.**
+- **WSL: a missing or old drive repair is said loudly.** Before, it was one
+  `!` line in `mindflock doctor`. Now it is a To-do in the app until it is
+  done, it is printed at the end of an install and of `mindflock update`,
+  and `mindflock doctor` and `mindflock wsl-drive status` say "NOT READY"
+  with the installed and the bundled version. Each one gives the command
+  and says it needs your password once, in a real terminal. Nothing changes
+  on a machine that is not WSL.
+- **`mindflock wsl-drive install` without a terminal says where to run it.**
+  Before, it failed with "sudo: a terminal is required to read the
+  password". Now, when there is no terminal to type the password in and
+  sudo would ask for one, it changes nothing, prints the exact command to
+  run in a real terminal on that computer, and exits 1.
 - **`mindflock slot` no longer runs a job when its wait runs out.** Before,
   a job that waited past `--timeout`, or past 10 minutes of low memory, ran
   anyway. On 2026-12-21 four post-commit code-graph re-indexes that had

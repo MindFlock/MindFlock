@@ -394,16 +394,22 @@ up a long time: every path returns an I/O error, and Claude Code refuses to
 start ("Unable to read managed policy settings … EIO"). Remounting the drive
 fixes it without touching running sessions.
 
-* `status` (the default): whether the repair is installed, and whether each
-  mounted Windows drive answers.
+* `status` (the default): whether the repair is installed and current, and
+  whether each mounted Windows drive answers. An installed script older than
+  the one this MindFlock comes with is said as "NOT READY", with both version
+  numbers and the command to run.
 * `install`: installs a root-owned script,
   `/usr/local/sbin/mindflock-drvfs-remount`, and one sudoers rule,
   `/etc/sudoers.d/mindflock-drvfs-remount`, that lets your user run that
-  script without a password. It asks for your password once. From then on
+  script without a password. It asks for your password once, so run it in
+  a real terminal on that computer: with no terminal to type the password in
+  (and no passwordless sudo) it changes nothing, prints where to run it and
+  exits 1. From then on
   MindFlock remounts a broken drive by itself: before each agent launch and
   once a minute while the server runs. `mindflock doctor --fix` offers the
-  same install (the **Windows drive repair** row). Run it again after an
-  update to refresh the script.
+  same install (the **Windows drive repair** row). Run it again when an
+  update brings a newer script: the install and `mindflock update` say so on
+  a WSL machine, and so does a To-do in the app until it is done.
 * `repair`: check now, and remount a drive that answers with an I/O error.
 * `remove`: deletes both files (asks for your password).
 
