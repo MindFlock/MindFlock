@@ -291,7 +291,9 @@ def test_the_phone_keys_an_ask_on_its_number_and_paints_from_the_push():
     assert '(seq !== null ? "#" + seq : (a.dialog_id || ts))' in entry
     assert 'a.dialog.kind !== "select" ? a.dialog : null' in entry
     read = _fn(js, "askFetchDialog")
-    assert "e.pushed && String(e.pushed.id || \"\") === e.dialogId ? e.pushed : null" in read
+    assert (
+        'e.pushed && String(e.pushed.id || "") === e.dialogId ? e.pushed : null' in read
+    )
     post = _fn(js, "askPostAnswer")
     assert 'typeof d.seq === "number") body.seq = d.seq;' in post
     assert "keepalive: true" in post
@@ -308,7 +310,10 @@ def test_the_phone_sheet_is_the_one_card_shape():
     js = _js()
     render = _fn(js, "askRender")
     assert "var pair = askYesNoPair(d);" in render
-    assert '[[pair.no, "no", "\\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]]' in render
+    assert (
+        '[[pair.no, "no", "\\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]]'
+        in render
+    )
     assert 'sum.textContent = "More answers";' in render
     # The words are the desktop's, set by set.
     face = (ROOT / "frontend" / "src" / "lib" / "cardFace.ts").read_text()
@@ -322,4 +327,6 @@ def test_the_phone_sheet_is_the_one_card_shape():
     css = (STATIC / "mobile.css").read_text()
     assert ".asking-two .asking-yes { background: var(--accent);" in css
     # A No is not red: red means something failed.
-    assert '.asking-opt[data-kind="no"] .asking-opt-label { color: #f87171; }' not in css
+    assert (
+        '.asking-opt[data-kind="no"] .asking-opt-label { color: #f87171; }' not in css
+    )

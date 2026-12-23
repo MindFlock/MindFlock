@@ -22,7 +22,9 @@ def w(monkeypatch, tmp_path):
     eng, calls = world(monkeypatch, tmp_path)
     # Hold every teardown back: these tests look at the commit alone.
     started = []
-    monkeypatch.setattr(td, "start", lambda record, wait=False: started.append((record, wait)))
+    monkeypatch.setattr(
+        td, "start", lambda record, wait=False: started.append((record, wait))
+    )
     calls.started = started
     return eng, calls
 
@@ -63,7 +65,10 @@ def test_the_undo_record_is_on_disk_before_the_answer(w, tmp_path):
     add(eng, calls, "a", tmp_path)
     seen = []
     real = eng.save
-    eng.save = lambda **k: (seen.append([e["title"] for e in rc._load_recently_closed()]), real(**k))
+    eng.save = lambda **k: (
+        seen.append([e["title"] for e in rc._load_recently_closed()]),
+        real(**k),
+    )
     session_end.end_session(eng, "a", wipe=False, wait=False)
     assert seen == [["a"]]  # recorded before the registry change was saved
 
@@ -146,7 +151,9 @@ def test_bulk_is_one_record_write_one_journal_write_one_save(w, tmp_path, monkey
         add(eng, calls, "s%d" % i, tmp_path / ("wt%d" % i))
     writes = []
     real = td.atomic_write_json
-    monkeypatch.setattr(td, "atomic_write_json", lambda p, d: (writes.append(len(d)), real(p, d)))
+    monkeypatch.setattr(
+        td, "atomic_write_json", lambda p, d: (writes.append(len(d)), real(p, d))
+    )
     out = session_end.end_sessions(
         eng, ["s%d" % i for i in range(10)] + ["ghost"], wipe=False
     )
@@ -181,7 +188,10 @@ def test_bulk_wipe_refuses_like_single_ends_in_a_row(w, tmp_path):
     # copy first: by the time origin is judged, the copy has ended.
     add(eng, calls, "copy", shared, in_place=True)
     out = session_end.end_sessions(eng, ["copy", "origin"], wipe=True)
-    assert out["in_use"] == {} and [e["title"] for e in out["ended"]] == ["copy", "origin"]
+    assert out["in_use"] == {} and [e["title"] for e in out["ended"]] == [
+        "copy",
+        "origin",
+    ]
 
 
 def test_bulk_with_nothing_to_end_writes_nothing(w):
@@ -246,7 +256,9 @@ def test_bulk_route_applies_the_single_routes_refusals(api, tmp_path, monkeypatc
     add(eng, calls, "peer", tmp_path / "p")
     add(eng, calls, "plain", tmp_path / "x")
     monkeypatch.setattr(
-        server._input_hold, "reason", lambda t: "moving to laptop" if t == "moving" else ""
+        server._input_hold,
+        "reason",
+        lambda t: "moving to laptop" if t == "moving" else "",
     )
     monkeypatch.setattr(
         server._peer_guard, "is_peer_session", lambda inst: inst.Title == "peer"
@@ -317,20 +329,31 @@ def test_ten_closes_at_once_record_ten_undo_entries(w, tmp_path):
     for th in threads:
         th.join(timeout=30)
     assert errors == []
-    assert sorted(e["title"] for e in rc._load_recently_closed()) == sorted(titles + ["old"])
+    assert sorted(e["title"] for e in rc._load_recently_closed()) == sorted(
+        titles + ["old"]
+    )
     assert eng.instances == {}
 
 
-def test_the_folder_check_resolves_each_worktree_once_in_a_burst(w, tmp_path, monkeypatch):
+def test_the_folder_check_resolves_each_worktree_once_in_a_burst(
+    w, tmp_path, monkeypatch
+):
     eng, calls = w
     for i in range(12):
         add(eng, calls, "s%d" % i, tmp_path / ("wt%d" % i))
     session_end._REAL.clear()
     seen = []
     real = os.path.realpath
-    monkeypatch.setattr(session_end.os.path, "realpath", lambda p, *a, **k: (seen.append(str(p)), real(p, *a, **k))[1])
+    monkeypatch.setattr(
+        session_end.os.path,
+        "realpath",
+        lambda p, *a, **k: (seen.append(str(p)), real(p, *a, **k))[1],
+    )
     for i in range(6):
-        assert session_end.folder_in_use(eng, "s%d" % i, str(tmp_path / ("wt%d" % i))) == []
+        assert (
+            session_end.folder_in_use(eng, "s%d" % i, str(tmp_path / ("wt%d" % i)))
+            == []
+        )
     monkeypatch.undo()
     worktrees = [p for p in seen if "/wt" in p]
     # 6 checks x 11 other sessions used to be 66 resolves plus the 6 asked for.
@@ -343,8 +366,14 @@ def test_a_remembered_path_is_forgotten_after_its_time(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     link.symlink_to(tmp_path / "a")
-    assert session_end.real_path(str(link), now=100.0) == os.path.realpath(tmp_path / "a")
+    assert session_end.real_path(str(link), now=100.0) == os.path.realpath(
+        tmp_path / "a"
+    )
     link.unlink()
     link.symlink_to(tmp_path / "b")
-    assert session_end.real_path(str(link), now=101.0) == os.path.realpath(tmp_path / "a")
-    assert session_end.real_path(str(link), now=100.0 + session_end.REAL_TTL_S + 1) == os.path.realpath(tmp_path / "b")
+    assert session_end.real_path(str(link), now=101.0) == os.path.realpath(
+        tmp_path / "a"
+    )
+    assert session_end.real_path(
+        str(link), now=100.0 + session_end.REAL_TTL_S + 1
+    ) == os.path.realpath(tmp_path / "b")

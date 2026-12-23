@@ -369,15 +369,31 @@ def test_a_to_do_waiting_for_approval_is_a_waiting_row():
     }
     assert store.waits_on_person(approval, t) == "approval"
     out = outbox.build(
-        [], [], {}, now=NOW, today_start=TODAY,
-        todos=[{"id": "w4", "text": approval["text"], "why": "approval", "what": "publish the pricing rules", "since": t - 60}],
+        [],
+        [],
+        {},
+        now=NOW,
+        today_start=TODAY,
+        todos=[
+            {
+                "id": "w4",
+                "text": approval["text"],
+                "why": "approval",
+                "what": "publish the pricing rules",
+                "since": t - 60,
+            }
+        ],
     )
     (row,) = out["groups"]["waiting"]
     assert row["kind"] == "todo" and row["title"] == "" and row["key"] == "todo::w4"
     assert row["text"] == "Publish the pricing rules to production"
     assert row["reason"] == "Waits for your approval: publish the pricing rules"
     assert row["actions"] == ["open_list"]
-    assert row["todo"] == {"id": "w4", "why": "approval", "what": "publish the pricing rules"}
+    assert row["todo"] == {
+        "id": "w4",
+        "why": "approval",
+        "what": "publish the pricing rules",
+    }
     assert out["counts"]["waiting"] == 1
 
 
@@ -387,12 +403,43 @@ def test_which_to_dos_wait_on_the_person():
     t = NOW
     plain = {"id": "a", "text": "Renew the certificate", "kind": "needs_you"}
     waiting = {"id": "b", "text": "x", "wait": {"state": "waiting"}}
-    flagged = {"id": "c", "text": "x", "wait": {"state": "waiting", "flagged_at": t - 5}}
-    checking = {"id": "d", "text": "x", "wait": {"state": "met"}, "check": {"state": "working"}, "approval": {"what": "y", "approved_at": t}}
-    stopped = {"id": "e", "text": "x", "wait": {"state": "met"}, "check": {"state": "stopped"}}
-    declined = {"id": "f", "text": "x", "wait": {"state": "met"}, "approval": {"what": "y", "declined_at": t}}
-    early = {"id": "g", "text": "x", "wait": {"state": "waiting"}, "approval": {"what": "y"}}
-    done = {"id": "h", "text": "x", "done": True, "wait": {"state": "met"}, "approval": {"what": "y"}}
+    flagged = {
+        "id": "c",
+        "text": "x",
+        "wait": {"state": "waiting", "flagged_at": t - 5},
+    }
+    checking = {
+        "id": "d",
+        "text": "x",
+        "wait": {"state": "met"},
+        "check": {"state": "working"},
+        "approval": {"what": "y", "approved_at": t},
+    }
+    stopped = {
+        "id": "e",
+        "text": "x",
+        "wait": {"state": "met"},
+        "check": {"state": "stopped"},
+    }
+    declined = {
+        "id": "f",
+        "text": "x",
+        "wait": {"state": "met"},
+        "approval": {"what": "y", "declined_at": t},
+    }
+    early = {
+        "id": "g",
+        "text": "x",
+        "wait": {"state": "waiting"},
+        "approval": {"what": "y"},
+    }
+    done = {
+        "id": "h",
+        "text": "x",
+        "done": True,
+        "wait": {"state": "met"},
+        "approval": {"what": "y"},
+    }
     assert store.waits_on_person(plain, t) == ""  # the person's own: nothing is stopped
     assert store.waits_on_person(waiting, t) == ""  # MindFlock is handling it
     assert store.waits_on_person(flagged, t) == "trouble"

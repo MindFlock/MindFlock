@@ -86,7 +86,9 @@ def _flock(expr: str):
         json.dumps(str(FLOCK)),
         expr,
     )
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+    out = subprocess.run(
+        ["node", "-e", code], capture_output=True, text=True, timeout=30
+    )
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 
@@ -104,7 +106,9 @@ def test_the_home_card_leads_with_run_it_again_never_done():
     assert "send it to the agent" in got["no"]["does"]
     # The same in every set of words: these are not the card's Yes and No.
     for words in ("plain", "casual"):
-        assert _flock("F.pair({needs: 'wait_for_me', unread: true}, '%s')" % words) == got
+        assert (
+            _flock("F.pair({needs: 'wait_for_me', unread: true}, '%s')" % words) == got
+        )
     w = _flock("F.words({needs: 'wait_for_me', unread: true})")
     assert w["act"] == "retry" and w["verb"] == "Run it again"
 
@@ -121,9 +125,16 @@ def test_an_ordinary_stop_keeps_its_done():
 # --------------------------------------------------------------------------- #
 def _model(row: dict) -> dict:
     js = (STATIC / "mobile.js").read_text()
-    peer = js[js.index("  function isPeerRow(inst) {") : js.index("  function peerWho(inst) {")]
+    peer = js[
+        js.index("  function isPeerRow(inst) {") : js.index(
+            "  function peerWho(inst) {"
+        )
+    ]
     src = js[js.index("  var SESSION_STATES = {") : js.index("  // O1: attention rank")]
-    body = "function nameOf(t) { return t; }\nconsole.log(JSON.stringify(routeModel(%s)));" % json.dumps(row)
+    body = (
+        "function nameOf(t) { return t; }\nconsole.log(JSON.stringify(routeModel(%s)));"
+        % json.dumps(row)
+    )
     res = subprocess.run(
         [shutil.which("node"), "-e", peer + src + body],
         capture_output=True,
@@ -174,7 +185,9 @@ def test_the_sheet_lists_the_four_named_answers_each_with_what_it_does():
     assert all(a["hint"] for a in m["acts"])
     assert "Done" not in [a["label"] for a in m["acts"]]
     assert "Skip" not in [a["label"] for a in m["acts"]]
-    assert m["detail"].startswith("Security review finished but its result could not be read")
+    assert m["detail"].startswith(
+        "Security review finished but its result could not be read"
+    )
     assert "What it said:\n" + SAID in m["detail"]
 
 
@@ -202,7 +215,9 @@ def test_a_plain_wait_for_me_stop_still_says_done_and_skip():
 def test_the_taps_go_where_the_desktops_do():
     js = (STATIC / "mobile.js").read_text()
     # Stop the route asks first, in the ask sheet, then POSTs the cancel.
-    stop = js[js.index('key === "route_stop"') : js.index('key === "route_retry" || key')]
+    stop = js[
+        js.index('key === "route_stop"') : js.index('key === "route_retry" || key')
+    ]
     assert 'askSheet("Stop this route?"' in stop
     assert '"/cancel"' in stop
     # Both card builders pass the ask to the words table.

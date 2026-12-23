@@ -2871,9 +2871,7 @@ def _apply_if_unchanged(
     if probe is not None and _view_key(probe)[:3] == _view_key(seen)[:3]:
         before = copy.deepcopy(probe)
         try:
-            _flights.apply_at(
-                probe, probe["cursor"] if at is None else at, action, now
-            )
+            _flights.apply_at(probe, probe["cursor"] if at is None else at, action, now)
         except _flights.FlightError:
             probe = None  # let the locked path raise it the way it always did
         if probe is not None and _same(before, probe):

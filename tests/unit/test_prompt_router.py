@@ -416,7 +416,7 @@ def test_a_rename_follows_the_history():
     ],
 )
 def test_two_named_sessions_both_get_it(text):
-    """"@api-auth @billing-export pull the latest main" went to api-auth
+    """ "@api-auth @billing-export pull the latest main" went to api-auth
     only, with "@billing-export" left inside the text."""
     rows = [{"title": "api-auth"}, {"title": "billing-export"}, {"title": "docs"}]
     out = pr.route(text, rows, ask=no_model)

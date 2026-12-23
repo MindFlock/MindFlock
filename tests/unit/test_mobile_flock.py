@@ -579,7 +579,9 @@ def test_pair_a_verify_stop_opens_its_checks_and_has_no_no():
 
 def test_pair_a_failed_stop_the_agent_can_fix():
     assert pair({"needs": "halted", "canFix": True}) == {
-        "yes": _b("Please fix it", "The agent fixes it, then the stop runs again", "fix"),
+        "yes": _b(
+            "Please fix it", "The agent fixes it, then the stop runs again", "fix"
+        ),
         "no": _b("More answers…", "Run it again, skip it, or open it", "sheet"),
     }
 
@@ -600,7 +602,9 @@ def test_pair_a_verify_that_waits_on_you():
 @pytest.mark.parametrize("reason", ["verify_failed", "verify_blocked"])
 def test_pair_a_verify_that_failed(reason):
     assert pair({"needs": "broken", "reason": reason}) == {
-        "yes": _b("Please fix it", "Its agent gets what failed and fixes it", "verify_fix"),
+        "yes": _b(
+            "Please fix it", "Its agent gets what failed and fixes it", "verify_fix"
+        ),
         "no": LEAVE,
     }
 
@@ -614,7 +618,9 @@ def test_pair_a_verify_that_failed(reason):
 )
 def test_pair_failing_checks_and_a_failed_pre_commit(state):
     assert pair(state) == {
-        "yes": _b("Please fix it", "Tells the agent to find out why and fix it", "checks_fix"),
+        "yes": _b(
+            "Please fix it", "Tells the agent to find out why and fix it", "checks_fix"
+        ),
         "no": LEAVE,
     }
 
@@ -665,7 +671,13 @@ def test_pair_other_trouble_has_one_button():
 
 @pytest.mark.parametrize(
     "word, label",
-    [("", "Restart it"), ("Restart", "Restart it"), ("Start", "Start it"), ("Wake", "Wake it"), ("Try again", "Try again")],
+    [
+        ("", "Restart it"),
+        ("Restart", "Restart it"),
+        ("Start", "Start it"),
+        ("Wake", "Wake it"),
+        ("Try again", "Try again"),
+    ],
 )
 def test_pair_a_stopped_agent(word, label):
     assert pair({"offline": True, "restart": word}) == {
@@ -675,27 +687,49 @@ def test_pair_a_stopped_agent(word, label):
 
 
 def test_pair_what_needs_you_wins_over_offline_and_nothing_gets_none():
-    assert pair({"needs": "halted", "offline": True, "canFix": True})["yes"]["act"] == "fix"
+    assert (
+        pair({"needs": "halted", "offline": True, "canFix": True})["yes"]["act"]
+        == "fix"
+    )
     assert pair({}) is None
     assert pair({"state": "working"}) is None
 
 
 def test_pair_the_three_word_sets_change_labels_never_what_they_do():
-    sets = {s: pair({"needs": "wait_for_me"}, s) for s in ("plain", "friendly", "casual")}
+    sets = {
+        s: pair({"needs": "wait_for_me"}, s) for s in ("plain", "friendly", "casual")
+    }
     assert [sets[s]["yes"]["label"] for s in sets] == ["Done", "All good", "Nice"]
-    assert [sets[s]["no"]["label"] for s in sets] == ["Not right…", "Not quite…", "Nah, redo it…"]
+    assert [sets[s]["no"]["label"] for s in sets] == [
+        "Not right…",
+        "Not quite…",
+        "Nah, redo it…",
+    ]
     assert len({sets[s]["yes"]["does"] for s in sets}) == 1
     assert len({sets[s]["no"]["act"] for s in sets}) == 1
     paused = {"needs": "wait_for_me", "reason": "flight_paused"}
-    assert [pair(paused, s)["no"]["label"] for s in ("plain", "friendly", "casual")] == [
-        "Hold it…", "Wait a bit…", "Hold up…",
+    assert [
+        pair(paused, s)["no"]["label"] for s in ("plain", "friendly", "casual")
+    ] == [
+        "Hold it…",
+        "Wait a bit…",
+        "Hold up…",
     ]
     halted = {"needs": "halted", "canFix": True}
-    assert [pair(halted, s)["yes"]["label"] for s in ("plain", "friendly", "casual")] == [
-        "Let the agent fix it", "Please fix it", "Intern, please fix",
+    assert [
+        pair(halted, s)["yes"]["label"] for s in ("plain", "friendly", "casual")
+    ] == [
+        "Let the agent fix it",
+        "Please fix it",
+        "Intern, please fix",
     ]
-    assert [pair({"needs": "plan"}, s)["yes"]["label"] for s in ("plain", "friendly", "casual")] == [
-        "Go…", "Sounds good…", "Go for it…",
+    assert [
+        pair({"needs": "plan"}, s)["yes"]["label"]
+        for s in ("plain", "friendly", "casual")
+    ] == [
+        "Go…",
+        "Sounds good…",
+        "Go for it…",
     ]
     # An unknown set reads as Friendly.
     assert pair({"needs": "wait_for_me"}, "shouty") == sets["friendly"]
@@ -731,7 +765,10 @@ def test_the_page_draws_both_buttons_no_at_the_left():
     assert 'el.className = "fl-go " + (yes ? "fl-yes" : "fl-no")' in btn
     assert 'does.className = "fl-go-does";' in btn
     assert "FL.pair({" in src
-    assert 'localStorage.getItem("mf-card-words")' in src[src.index("  function flockPairOf(r) {") :][:400]
+    assert (
+        'localStorage.getItem("mf-card-words")'
+        in src[src.index("  function flockPairOf(r) {") :][:400]
+    )
 
 
 def test_the_page_dispatches_each_act_and_a_note_needs_words():
@@ -739,8 +776,13 @@ def test_the_page_dispatches_each_act_and_a_note_needs_words():
     run_ = src[src.index("  function flockPairRun(title, needs, b, btn) {") :]
     run_ = run_[: run_.index("\n  }\n")]
     for key in (
-        'done: "route_done"', 'carry_on: "route_resume"', 'retry: "route_retry"', 'fix: "route_fix"',
-        'verify_yes: "verify_yes"', 'verify_no: "verify_no"', 'verify_fix: "verify_fix"',
+        'done: "route_done"',
+        'carry_on: "route_resume"',
+        'retry: "route_retry"',
+        'fix: "route_fix"',
+        'verify_yes: "verify_yes"',
+        'verify_no: "verify_no"',
+        'verify_fix: "verify_fix"',
     ):
         assert key in run_
     for act in ('"restart"', '"checks_fix"', '"leave"', '"say"'):
@@ -752,6 +794,8 @@ def test_the_page_dispatches_each_act_and_a_note_needs_words():
     # A pressed Yes marks the Yes, and dims both.
     busy = src[src.index("  function flockBusy(title, verb) {") :]
     busy = busy[: busy.index("\n  }\n")]
-    assert 'card.querySelector(".fl-yn .fl-yes") || card.querySelector(".fl-go")' in busy
+    assert (
+        'card.querySelector(".fl-yn .fl-yes") || card.querySelector(".fl-go")' in busy
+    )
     css = MOBILE_CSS.read_text()
     assert ".fl-go-does {" in css and ".fl-yn.fl-yn-sm {" in css

@@ -453,6 +453,7 @@ def _closing(title: str) -> Optional[Verdict]:
         return None
     return Verdict(allowed=False, reason=why, event=CLOSING)
 
+
 #: How a refusal names what was refused, per event.
 _WHAT = {
     "session.create": "Session",

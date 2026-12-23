@@ -750,7 +750,11 @@ def _todo_row(t: dict) -> Optional[dict]:
         "run": None,
         "kind": "todo",
         "reason": (
-            ("Waits for your approval: %s" % what if what else "Waits for your approval")
+            (
+                "Waits for your approval: %s" % what
+                if what
+                else "Waits for your approval"
+            )
             if approval
             else "Its check could not finish. It is yours again"
         ),
@@ -758,7 +762,11 @@ def _todo_row(t: dict) -> Optional[dict]:
         "text": text,
         "preview": None,
         "actions": list(WAITING_ACTIONS["todo"]),
-        "todo": {"id": str(t["id"]), "why": "approval" if approval else "trouble", "what": what},
+        "todo": {
+            "id": str(t["id"]),
+            "why": "approval" if approval else "trouble",
+            "what": what,
+        },
     }
 
 

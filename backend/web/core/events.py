@@ -849,7 +849,9 @@ def drop_session_snapshot(titles) -> None:
         return
     global _SESSIONS_SNAPSHOT
     with _SESSIONS_LOCK:
-        _SESSIONS_SNAPSHOT = [s for s in _SESSIONS_SNAPSHOT if s.get("title") not in gone]
+        _SESSIONS_SNAPSHOT = [
+            s for s in _SESSIONS_SNAPSHOT if s.get("title") not in gone
+        ]
 
 
 def sessions_snapshot() -> List[dict]:

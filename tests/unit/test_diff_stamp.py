@@ -121,4 +121,7 @@ def test_nothing_on_the_server_asks_for_it_by_itself():
         if "instance_diff_stamp" in p.read_text(encoding="utf-8")
     ]
     assert callers == ["server.py"]
-    assert Path(server.__file__).read_text(encoding="utf-8").count("instance_diff_stamp") == 1
+    assert (
+        Path(server.__file__).read_text(encoding="utf-8").count("instance_diff_stamp")
+        == 1
+    )

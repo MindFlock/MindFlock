@@ -3618,9 +3618,7 @@ def _prune_needed(flights: Dict[str, dict], live: set, ts: float) -> bool:
     return False
 
 
-def refresh_leases(
-    flight_ids, owner: str, now: Optional[float] = None
-) -> int:
+def refresh_leases(flight_ids, owner: str, now: Optional[float] = None) -> int:
     """Refresh ``owner``'s lease on each of ``flight_ids`` it already holds,
     in ONE write of the store (:func:`claim` writes the whole store per
     flight). Never takes a lease over: that stays :func:`claim`'s. Returns
@@ -6543,9 +6541,11 @@ def op_fix(flight: dict, sid: str, now: Optional[float] = None) -> dict:
         ts,
         sid,
         "resumed",
-        "you sent what it said to the agent as findings"
-        if said
-        else "handed to the agent: " + reason,
+        (
+            "you sent what it said to the agent as findings"
+            if said
+            else "handed to the agent: " + reason
+        ),
     )
     _halted_or_running(flight, i)
     flight["updated"] = ts

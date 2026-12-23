@@ -268,7 +268,9 @@ def test_no_steady_figure_until_both_halves_have_history(mac):
     s = mac.swap(5.0, seconds=10.0)
     assert s["swap_in_mb_s"] == pytest.approx(5.0, abs=0.05)
     assert s["swap_in_steady_mb_s"] is None and s["level"] == "ok"
-    assert mac.swap(5.0, seconds=10.0)["swap_in_steady_mb_s"] == pytest.approx(5.0, abs=0.05)
+    assert mac.swap(5.0, seconds=10.0)["swap_in_steady_mb_s"] == pytest.approx(
+        5.0, abs=0.05
+    )
 
 
 def test_a_burst_takes_nothing_off_the_launch_budget(mac):

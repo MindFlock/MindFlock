@@ -162,7 +162,11 @@ def _push_refused(rec: dict) -> Optional[dict]:
     except OSError:
         return None
     lines = [ln for ln in text.splitlines() if ln.strip()]
-    bad = [ln for ln in lines if ln.lstrip(" ").startswith(_GIT_REFUSED) or ln.startswith(" ! [")]
+    bad = [
+        ln
+        for ln in lines
+        if ln.lstrip(" ").startswith(_GIT_REFUSED) or ln.startswith(" ! [")
+    ]
     if not bad:
         return None
     return {
@@ -178,7 +182,8 @@ def _no_word_hint(seconds: float) -> dict:
     on origin: the push is not known to have worked, and that is said."""
     return {
         "id": "no_word",
-        "message": "the branch did not reach origin in %d minutes" % max(1, int(seconds // 60)),
+        "message": "the branch did not reach origin in %d minutes"
+        % max(1, int(seconds // 60)),
         "fix": "its Shell tab shows what git said; press Push again after that",
         "detail": "",
     }

@@ -18,7 +18,13 @@ def _rec(tmp_path, text=None):
     log = tmp_path / "push.log"
     if text is not None:
         log.write_text(text)
-    return {"wt": "/wt", "reason": "push", "push_log": str(log), "last_sig": None, "until": 0.0}
+    return {
+        "wt": "/wt",
+        "reason": "push",
+        "push_log": str(log),
+        "last_sig": None,
+        "until": 0.0,
+    }
 
 
 def test_a_rejected_push_is_read_from_its_log(tmp_path):
@@ -37,7 +43,10 @@ def test_a_rejected_push_is_read_from_its_log(tmp_path):
 
 def test_a_push_still_running_or_done_is_not_a_refusal(tmp_path):
     assert live_stage._push_refused(_rec(tmp_path)) is None  # no log yet
-    ok = _rec(tmp_path, "Enumerating objects: 5, done.\nremote: Resolving deltas: 100%\n * [new branch]      HEAD -> fix\n")
+    ok = _rec(
+        tmp_path,
+        "Enumerating objects: 5, done.\nremote: Resolving deltas: 100%\n * [new branch]      HEAD -> fix\n",
+    )
     assert live_stage._push_refused(ok) is None
 
 

@@ -2706,9 +2706,11 @@ def list_instances(request: Request) -> JSONResponse:
     # seconds before the ends answered at once).
     reuse = time.time() - _SNAPSHOT_AT <= _INSTANCES_TICK_INTERVAL * 2.5
     snap = [
-        by_title[i.Title]
-        if reuse and i.Title in by_title
-        else _session_snapshot_cheap(i, queues, by_title.get(i.Title))
+        (
+            by_title[i.Title]
+            if reuse and i.Title in by_title
+            else _session_snapshot_cheap(i, queues, by_title.get(i.Title))
+        )
         for i in list(ENGINE.instances.values())
     ]
     if reuse:
@@ -6318,6 +6320,7 @@ async def instance_pause(title: str) -> JSONResponse:
         await asyncio.to_thread(inst.Pause)
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
+
     # Paused outranks asleep: Resume relaunches through the engine, which
     # never reads a sleep record, so none may outlive the pause — nor a hold
     # (core.held): Resume is a person's start.
@@ -6375,6 +6378,7 @@ async def instance_resume(title: str, request: Request) -> JSONResponse:
         await asyncio.to_thread(inst.Resume)
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
+
     def _persist_resume() -> None:
         ENGINE.save()
         _republish_session(title)  # the row leaves Paused now, as Pause's
@@ -11291,7 +11295,9 @@ async def end_instances(request: Request) -> JSONResponse:
         )
         if resp is not None:
             try:
-                refused[title] = str(json.loads(bytes(resp.body)).get("error") or "refused")
+                refused[title] = str(
+                    json.loads(bytes(resp.body)).get("error") or "refused"
+                )
             except Exception:  # noqa: BLE001
                 refused[title] = "refused"
             continue

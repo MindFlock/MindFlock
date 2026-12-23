@@ -53,7 +53,9 @@ def test_a_free_title_is_not_made_to_wait():
 
 def test_a_closing_title_refuses_after_the_wait(closing):
     why = td.start_refusal("work", timeout=0.05)
-    assert why == "The last session called work is still closing. Try again in a moment."
+    assert (
+        why == "The last session called work is still closing. Try again in a moment."
+    )
 
 
 def test_a_start_waits_for_the_teardown_and_then_goes(closing):

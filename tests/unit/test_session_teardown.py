@@ -168,7 +168,9 @@ def background(monkeypatch):
     assert td.drain(10)
 
 
-def test_the_answer_does_not_wait_for_the_teardown(w, tmp_path, background, monkeypatch):
+def test_the_answer_does_not_wait_for_the_teardown(
+    w, tmp_path, background, monkeypatch
+):
     eng, calls = w
     add(eng, calls, "a", tmp_path)
     gate = threading.Event()
@@ -186,7 +188,9 @@ def test_the_answer_does_not_wait_for_the_teardown(w, tmp_path, background, monk
     assert calls.live == set() and not td.pending("a")
 
 
-def test_a_namesake_waits_for_the_pending_teardown(w, tmp_path, background, monkeypatch):
+def test_a_namesake_waits_for_the_pending_teardown(
+    w, tmp_path, background, monkeypatch
+):
     eng, calls = w
     add(eng, calls, "a", tmp_path)
     gate = threading.Event()

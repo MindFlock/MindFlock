@@ -563,7 +563,9 @@ def for_person(now: Optional[float] = None) -> List[dict]:
         if not why:
             continue
         wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
-        approval = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        approval = (
+            item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        )
         out.append(
             {
                 "id": str(item.get("id") or ""),
@@ -572,7 +574,7 @@ def for_person(now: Optional[float] = None) -> List[dict]:
                 "what": str(approval.get("what") or "") if why == "approval" else "",
                 "since": num(wait.get("met_at"))
                 or num(wait.get("flagged_at"))
-                or num(item.get("created_at"))
+                or num(item.get("created_at")),
             }
         )
     return out

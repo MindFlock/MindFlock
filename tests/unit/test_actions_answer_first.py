@@ -86,9 +86,19 @@ def pausable(monkeypatch):
     seen = SimpleNamespace(inst=inst, save_on=None, drops=[])
     monkeypatch.setattr(server, "_moving_refusal", lambda t: None)
     monkeypatch.setattr(server, "_inst_or_404", lambda t: (inst, None))
-    monkeypatch.setattr(server, "_instance_json", lambda i: {"title": i.Title, "status": "paused"})
-    monkeypatch.setattr(server._sleep, "drop", lambda t: seen.drops.append(("sleep", threading.current_thread())))
-    monkeypatch.setattr(server._held, "drop", lambda t: seen.drops.append(("held", threading.current_thread())))
+    monkeypatch.setattr(
+        server, "_instance_json", lambda i: {"title": i.Title, "status": "paused"}
+    )
+    monkeypatch.setattr(
+        server._sleep,
+        "drop",
+        lambda t: seen.drops.append(("sleep", threading.current_thread())),
+    )
+    monkeypatch.setattr(
+        server._held,
+        "drop",
+        lambda t: seen.drops.append(("held", threading.current_thread())),
+    )
 
     def slow_save(*a, **k):
         seen.save_on = threading.current_thread()
@@ -116,7 +126,9 @@ def test_pause_keeps_the_event_loop_free_while_it_saves(pausable):
         return resp, ticks
 
     resp, ticks = asyncio.run(go())
-    assert resp.status_code == 200 and json.loads(bytes(resp.body))["status"] == "paused"
+    assert (
+        resp.status_code == 200 and json.loads(bytes(resp.body))["status"] == "paused"
+    )
     main = threading.main_thread()
     assert pausable.save_on is not None and pausable.save_on is not main
     assert [t is not main for _, t in pausable.drops] == [True, True]
@@ -161,7 +173,9 @@ def sleeping(monkeypatch, tmp_path):
     sleep._STORE.reset()
 
 
-def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(sleeping, monkeypatch):
+def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(
+    sleeping, monkeypatch
+):
     monkeypatch.setattr(session_teardown, "INLINE", False)
     release = threading.Event()
     reaped = threading.Event()
@@ -178,7 +192,9 @@ def test_sleep_returns_once_the_agent_is_stopped_and_reaps_behind_it(sleeping, m
     took = time.monotonic() - t0
     try:
         assert took < 1.0
-        assert srv.killed == ["a"] and srv.republished == ["a"]  # the row already says asleep
+        assert srv.killed == ["a"] and srv.republished == [
+            "a"
+        ]  # the row already says asleep
         assert sleep.is_sleeping("a") and not reaped.is_set()
     finally:
         release.set()
@@ -212,7 +228,11 @@ def test_sleep_and_wake_tell_open_pages(sleeping, monkeypatch):
         sleep.woke("a")  # not asleep any more: says nothing
     finally:
         off()
-    mine = [(e["session"], e["old"], e["new"], e["data"]) for e in got if e["event"] == "session.sleep_changed"]
+    mine = [
+        (e["session"], e["old"], e["new"], e["data"])
+        for e in got
+        if e["event"] == "session.sleep_changed"
+    ]
     assert mine == [
         ("a", "awake", "asleep", {"sleeping": True, "reason": "manual"}),
         ("a", "asleep", "awake", {"sleeping": False, "reason": "manual"}),
@@ -249,7 +269,10 @@ def test_the_page_reads_the_rows_again_on_sleep_pause_and_resume():
 def test_a_kill_that_did_not_take_still_refuses(sleeping, monkeypatch):
     srv = _SleepSrv()
     srv._kill_agent_session = lambda title: None
-    assert sleep.put_to_sleep(srv, object(), "a", sleep.REASON_MANUAL) == "the agent did not stop"
+    assert (
+        sleep.put_to_sleep(srv, object(), "a", sleep.REASON_MANUAL)
+        == "the agent did not stop"
+    )
     assert srv.republished == [] and not sleep.is_sleeping("a")
 
 
@@ -258,8 +281,12 @@ def test_a_kill_that_did_not_take_still_refuses(sleeping, monkeypatch):
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def merging(monkeypatch, tmp_path):
-    inst = SimpleNamespace(Title="w", Branch="feat", GetWorktreePath=lambda: str(tmp_path))
-    seen = SimpleNamespace(calls=[], release=threading.Event(), fetched=threading.Event(), republished=[])
+    inst = SimpleNamespace(
+        Title="w", Branch="feat", GetWorktreePath=lambda: str(tmp_path)
+    )
+    seen = SimpleNamespace(
+        calls=[], release=threading.Event(), fetched=threading.Event(), republished=[]
+    )
     monkeypatch.setattr(server, "git_available", lambda: True)
     monkeypatch.setattr(server, "_inst_or_404", lambda t: (inst, None))
     monkeypatch.setattr(server._peer_guard, "refusal", lambda i, what: None)
@@ -273,7 +300,9 @@ def merging(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "_default_pr_base", lambda wt, i: "main")
     monkeypatch.setattr(server, "_forget_probes", lambda t: None)
     monkeypatch.setattr(server, "_release_tracker_claim", lambda t: None)
-    monkeypatch.setattr(server, "_republish_session", lambda t: seen.republished.append(t) or {})
+    monkeypatch.setattr(
+        server, "_republish_session", lambda t: seen.republished.append(t) or {}
+    )
 
     def run(argv, **kw):
         seen.calls.append(list(argv[:4]))
@@ -288,7 +317,9 @@ def merging(monkeypatch, tmp_path):
     seen.release.set()
 
 
-def test_merge_answers_when_the_merge_landed_not_when_the_fetch_did(merging, monkeypatch):
+def test_merge_answers_when_the_merge_landed_not_when_the_fetch_did(
+    merging, monkeypatch
+):
     monkeypatch.setattr(session_teardown, "INLINE", False)
     t0 = time.monotonic()
     resp = asyncio.run(server.instance_merge_pr("w", {}))
@@ -314,7 +345,10 @@ def test_a_refused_merge_fetches_nothing(merging, monkeypatch):
 
     monkeypatch.setattr(server, "_run_capped", run)
     resp = asyncio.run(server.instance_merge_pr("w", {}))
-    assert resp.status_code == 400 and "review required" in json.loads(bytes(resp.body))["error"]
+    assert (
+        resp.status_code == 400
+        and "review required" in json.loads(bytes(resp.body))["error"]
+    )
     assert all("fetch" not in c for c in merging.calls)
 
 
@@ -346,7 +380,9 @@ def renaming(monkeypatch, tmp_path):
     monkeypatch.setattr(rename, "_move_mcp_run_file", lambda *a, **k: None)
     monkeypatch.setattr(rename, "_republish", lambda *a, **k: None)
     monkeypatch.setattr(rename, "_pane_pid", lambda name: "1")
-    eng = SimpleNamespace(instances={}, lock=threading.RLock(), save=lambda exclude_titles=(): None)
+    eng = SimpleNamespace(
+        instances={}, lock=threading.RLock(), save=lambda exclude_titles=(): None
+    )
     for t in ("a", "b"):
         eng.instances[t] = _Inst(t)
     srv = SimpleNamespace(
@@ -363,7 +399,10 @@ def renaming(monkeypatch, tmp_path):
 def _lock_free(lock) -> bool:
     """Whether another thread can take ``lock`` right now."""
     got = []
-    t = threading.Thread(target=lambda: got.append(lock.acquire(timeout=0.5)) or (got[0] and lock.release()))
+    t = threading.Thread(
+        target=lambda: got.append(lock.acquire(timeout=0.5))
+        or (got[0] and lock.release())
+    )
     t.start()
     t.join(2)
     return bool(got and got[0])
@@ -377,7 +416,11 @@ def test_tmux_is_called_with_the_registry_lock_free(renaming, monkeypatch):
         return True
 
     monkeypatch.setattr(rename, "_tmux_rename", tmux_rename)
-    monkeypatch.setattr(rename, "_pane_pid", lambda name: free.append(_lock_free(renaming.ENGINE.lock)) or "1")
+    monkeypatch.setattr(
+        rename,
+        "_pane_pid",
+        lambda name: free.append(_lock_free(renaming.ENGINE.lock)) or "1",
+    )
     res = rename.rename_session(renaming, "a", "c")
     assert res.status == 200 and res.body["title"] == "c"
     assert free == [True, True]
@@ -410,7 +453,9 @@ def test_a_refused_tmux_rename_frees_the_reservation(renaming, monkeypatch):
     assert rename.rename_session(renaming, "b", "c").status == 200
 
 
-def test_a_session_closed_while_tmux_renamed_it_gets_its_names_back(renaming, monkeypatch):
+def test_a_session_closed_while_tmux_renamed_it_gets_its_names_back(
+    renaming, monkeypatch
+):
     calls = []
 
     def tmux_rename(old_n, new_n):
@@ -447,7 +492,9 @@ def test_pause_publishes_the_row_before_it_answers(pausable, monkeypatch):
     save, off the loop."""
     seen = []
     monkeypatch.setattr(
-        server, "_republish_session", lambda t: seen.append((t, threading.current_thread()))
+        server,
+        "_republish_session",
+        lambda t: seen.append((t, threading.current_thread())),
     )
     resp = asyncio.run(server.instance_pause("w"))
     assert resp.status_code == 200
@@ -494,10 +541,17 @@ def test_republish_emits_the_status_change_a_new_session_is_waited_on_for(monkey
     monkeypatch.setattr(
         server,
         "_session_snapshot",
-        lambda i, q: {"title": "n", "status": "running", "activity": "idle", "stage": "agent"},
+        lambda i, q: {
+            "title": "n",
+            "status": "running",
+            "activity": "idle",
+            "stage": "agent",
+        },
     )
     monkeypatch.setattr(
-        server._events, "patch_session_snapshot", lambda t, d: order.append(("publish", t, d["status"]))
+        server._events,
+        "patch_session_snapshot",
+        lambda t, d: order.append(("publish", t, d["status"])),
     )
     monkeypatch.setattr(
         server, "_emit_state_changes", lambda t, s, a, st: order.append(("emit", t, s))
@@ -507,9 +561,13 @@ def test_republish_emits_the_status_change_a_new_session_is_waited_on_for(monkey
 
 
 def test_a_send_is_followed_until_the_row_says_working(monkeypatch):
-    rows = iter([{"activity": "idle"}, {"activity": "working"}, {"activity": "working"}])
+    rows = iter(
+        [{"activity": "idle"}, {"activity": "working"}, {"activity": "working"}]
+    )
     read, slept = [], []
-    monkeypatch.setattr(server, "_republish_dialog", lambda t: (read.append(t), next(rows))[1])
+    monkeypatch.setattr(
+        server, "_republish_dialog", lambda t: (read.append(t), next(rows))[1]
+    )
     assert server._follow_send("w", sleep=slept.append) == 2
     assert read == ["w", "w"]
     # The delays are from the send, not from each other.
@@ -518,7 +576,9 @@ def test_a_send_is_followed_until_the_row_says_working(monkeypatch):
 
 def test_a_send_follow_gives_up_after_its_reads_and_never_raises(monkeypatch):
     monkeypatch.setattr(server, "_republish_dialog", lambda t: {"activity": "idle"})
-    assert server._follow_send("w", sleep=lambda s: None) == len(server._SEND_FOLLOW_DELAYS)
+    assert server._follow_send("w", sleep=lambda s: None) == len(
+        server._SEND_FOLLOW_DELAYS
+    )
     monkeypatch.setattr(server, "_republish_dialog", lambda t: None)  # the session left
     assert server._follow_send("w", sleep=lambda s: None) == 1
 
@@ -532,7 +592,9 @@ def test_a_send_follow_gives_up_after_its_reads_and_never_raises(monkeypatch):
 def test_the_send_follow_is_off_under_pytest_and_starts_a_thread_otherwise(monkeypatch):
     started = []
     monkeypatch.setattr(
-        server.threading, "Thread", lambda **k: SimpleNamespace(start=lambda: started.append(k))
+        server.threading,
+        "Thread",
+        lambda **k: SimpleNamespace(start=lambda: started.append(k)),
     )
     server._follow_send_soon("w")
     assert started == []
@@ -547,7 +609,9 @@ def test_only_a_submitted_prompt_is_followed():
     src = _source(server.instance_send)
     at = src.index("_follow_send_soon(title)")
     # Inside the branch a prompt that went in takes (not a paste, not a queue).
-    assert src.rindex("if enter or (submit and not dictating):", 0, at) > src.rindex('if told == "queued":', 0, at)
+    assert src.rindex("if enter or (submit and not dictating):", 0, at) > src.rindex(
+        'if told == "queued":', 0, at
+    )
 
 
 def test_a_tick_begun_before_the_republish_does_not_put_the_old_row_back(monkeypatch):
@@ -557,12 +621,19 @@ def test_a_tick_begun_before_the_republish_does_not_put_the_old_row_back(monkeyp
     monkeypatch.setattr(
         server,
         "_session_snapshot",
-        lambda i, q: {"title": "n", "status": "running", "activity": "idle", "stage": "agent"},
+        lambda i, q: {
+            "title": "n",
+            "status": "running",
+            "activity": "idle",
+            "stage": "agent",
+        },
     )
     monkeypatch.setattr(server, "_emit_state_changes", lambda *a: None)
     monkeypatch.setattr(server, "_REPLY_REPUBLISHED_AT", {})
     published = []
-    monkeypatch.setattr(server._events, "patch_session_snapshot", lambda t, d: published.append(d))
+    monkeypatch.setattr(
+        server._events, "patch_session_snapshot", lambda t, d: published.append(d)
+    )
     monkeypatch.setattr(server._events, "sessions_snapshot", lambda: list(published))
     began = time.monotonic()
     time.sleep(0.01)

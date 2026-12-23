@@ -64,7 +64,9 @@ def test_every_phone_post_names_its_prompt_as_the_person():
     posts = [m.start() for m in re.finditer(r'\+ "/answer", \{', src)]
     assert len(posts) == 4, posts
     for at in posts:
-        sent = re.search(r"body: JSON\.stringify\(([^\n]*)\),?\n", src[at : at + 400]).group(1)
+        sent = re.search(
+            r"body: JSON\.stringify\(([^\n]*)\),?\n", src[at : at + 400]
+        ).group(1)
         if sent.startswith("{"):
             assert "dialog_id" in sent and 'by: "user"' in sent, sent
             continue
@@ -72,7 +74,9 @@ def test_every_phone_post_names_its_prompt_as_the_person():
         fn = src[src.rfind("\n  function ", 0, at) : at]
         made = re.search(r"var body = (\{[^}]*\});", fn)
         if made:
-            assert "dialog_id" in made.group(1) and 'by: "user"' in made.group(1), made.group(1)
+            assert "dialog_id" in made.group(1) and 'by: "user"' in made.group(
+                1
+            ), made.group(1)
         else:
             assert "function askPostAnswer(title, body)" in fn
     handed = re.findall(r"askPostAnswer\([^,()]+,\s*(\{[^}]*\}|body)\)", src)
@@ -97,12 +101,15 @@ def test_every_web_post_names_its_prompt_as_the_person():
     assert 'dialog_id: r.dialog_id, by: "user"' in voice
     sel = (SRC / "lib" / "askSelect.ts").read_text()
     # A select's posts take their id from the read they are meant for.
-    assert "answer(keys: string[], dialogId: string, text?: string, seq?: number)" in sel
+    assert (
+        "answer(keys: string[], dialogId: string, text?: string, seq?: number)" in sel
+    )
     # Nothing else in the web UI posts to /answer.
     posters = sorted(
         p.relative_to(SRC).as_posix()
         for p in SRC.rglob("*.ts*")
-        if "__tests__" not in p.parts and re.search(r'instApi\([^)]*"/answer"', p.read_text())
+        if "__tests__" not in p.parts
+        and re.search(r'instApi\([^)]*"/answer"', p.read_text())
     )
     assert posters == ["lib/askSelect.ts", "lib/flockActions.ts", "lib/voiceDesktop.ts"]
 

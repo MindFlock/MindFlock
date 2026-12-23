@@ -285,11 +285,26 @@ def test_the_row_carries_the_prompt_for_the_cards_first_paint(monkeypatch):
 def test_a_question_tool_prompt_and_an_unparsed_one_are_not_pushed():
     # The question tool's tabs and keys are read from colours this capture
     # does not carry: its card reads /dialog.
-    assert asking._first_paint({"kind": "select", "parsed": True, "id": "x", "options": [{"key": "1"}]}, 1) is None
+    assert (
+        asking._first_paint(
+            {"kind": "select", "parsed": True, "id": "x", "options": [{"key": "1"}]}, 1
+        )
+        is None
+    )
     assert asking._first_paint({"parsed": False, "id": "x", "options": []}, 1) is None
-    assert asking._first_paint({"parsed": True, "id": "", "options": [{"key": "1"}]}, 1) is None
-    got = asking._first_paint({"parsed": True, "id": "x", "options": [{"key": "1"}]}, None)
-    assert got == {"kind": "dialog", "parsed": True, "id": "x", "options": [{"key": "1"}]}
+    assert (
+        asking._first_paint({"parsed": True, "id": "", "options": [{"key": "1"}]}, 1)
+        is None
+    )
+    got = asking._first_paint(
+        {"parsed": True, "id": "x", "options": [{"key": "1"}]}, None
+    )
+    assert got == {
+        "kind": "dialog",
+        "parsed": True,
+        "id": "x",
+        "options": [{"key": "1"}],
+    }
 
 
 def test_the_clarify_announcement_carries_the_asking(monkeypatch):
@@ -299,7 +314,9 @@ def test_the_clarify_announcement_carries_the_asking(monkeypatch):
     inst = _Inst("t")
     monkeypatch.setattr(server.ENGINE, "instances", {"t": inst})
     monkeypatch.setattr(
-        server, "_session_asking_cached", lambda i, activity: {"kind": "dialog", "dialog_id": "d1", "activity": activity}
+        server,
+        "_session_asking_cached",
+        lambda i, activity: {"kind": "dialog", "dialog_id": "d1", "activity": activity},
     )
     assert state_events._asking_payload("t") == {
         "asking": {"kind": "dialog", "dialog_id": "d1", "activity": "clarify"}
@@ -1083,7 +1100,9 @@ def test_the_row_says_when_a_dialog_is_a_question_with_choices(monkeypatch):
 
     real = dialogs.describe
     monkeypatch.setattr(
-        dialogs, "describe", lambda parsed, scr: {**(real(parsed, scr) or {}), "kind": "select"}
+        dialogs,
+        "describe",
+        lambda parsed, scr: {**(real(parsed, scr) or {}), "kind": "select"},
     )
     monkeypatch.setattr(asking, "_DIALOG_MEMO", {})
     agent_state.note_screen("t", screen + "\n")
@@ -1125,7 +1144,10 @@ def test_an_unparsed_read_of_the_same_prompt_is_not_a_new_ask(monkeypatch):
     narrow = _hard_wrap(wide, 46)
     claude = providers.resolve("claude")
     parsed = {"kind": "dialog", **dialogs.describe(claude.parse_dialog(wide), wide)}
-    unparsed = {"kind": "dialog", **dialogs.describe(claude.parse_dialog(narrow), narrow)}
+    unparsed = {
+        "kind": "dialog",
+        **dialogs.describe(claude.parse_dialog(narrow), narrow),
+    }
     assert parsed["parsed"] and not unparsed["parsed"]
     assert parsed["id"] != unparsed["id"]
     first = agent_io.ask_seq("t", parsed)

@@ -30,7 +30,9 @@ def test_the_card_reads_the_prompt_the_row_already_carries():
 
 
 def test_every_permission_card_gets_its_two_buttons_not_only_the_first():
-    assert 'var yn = r.needs === "asking" ? flockYesNo(flockDialogFor(inst)) : null;' in JS
+    assert (
+        'var yn = r.needs === "asking" ? flockYesNo(flockDialogFor(inst)) : null;' in JS
+    )
     assert 'r.needs === "asking" && !compact ? flockYesNo' not in JS
     # Smaller on the cards after the first, where the effect line is the tooltip.
     assert 'row.className = "fl-yn" + (compact ? " fl-yn-sm" : "");' in JS
@@ -38,7 +40,7 @@ def test_every_permission_card_gets_its_two_buttons_not_only_the_first():
 
 
 def test_no_thanks_sends_nothing_until_the_reason_or_an_explicit_no():
-    """"No thanks…" answered No at the tap and only then asked why. It now
+    """ "No thanks…" answered No at the tap and only then asked why. It now
     opens the why step and sends nothing: No goes out with the reason, or by
     the button that says "Send No without a reason"."""
     start = _fn("askWhyStart")
@@ -53,7 +55,11 @@ def test_no_thanks_sends_nothing_until_the_reason_or_an_explicit_no():
     assert "function askAnswer(opt, after)" in JS
     ok = answer[answer.index("if (r.ok) {") :]
     done = ok[: ok.index("askDone(e,")]
-    assert "if (after) {" in done and "ask.answered[e.key] = true;" in done and "after();" in done
+    assert (
+        "if (after) {" in done
+        and "ask.answered[e.key] = true;" in done
+        and "after();" in done
+    )
 
 
 def test_the_sheet_stays_on_the_session_while_the_reason_is_written():
@@ -79,10 +85,14 @@ def test_no_goes_first_then_the_reason_behind_the_sheet():
     why = _fn("askSendWhy")
     # No is answered first; the sheet moves on; the words follow, and a
     # failure keeps them.
-    assert why.index("askAnswer(opt, function () {") < why.index("askAdvance();") < why.index("fetch(")
+    assert (
+        why.index("askAnswer(opt, function () {")
+        < why.index("askAdvance();")
+        < why.index("fetch(")
+    )
     assert "if (!text) return;" in why
     assert "dialog_safe" in _fn("askSendBody")
-    assert "it was: \" + text" in why
+    assert 'it was: " + text' in why
     assert "j.in_dialog && tries++ < 3" in why
 
 

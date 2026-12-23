@@ -171,7 +171,10 @@ def test_save_is_atomic_and_leaves_no_temp_file(store, monkeypatch):
     assert seen == [["kept"]]
     assert [e["title"] for e in rc._load_recently_closed()] == ["kept", "new"]
     # The store and its last good copy; no temp file left behind.
-    assert sorted(p.name for p in store.parent.iterdir()) == [store.name, store.name + ".bak"]
+    assert sorted(p.name for p in store.parent.iterdir()) == [
+        store.name,
+        store.name + ".bak",
+    ]
 
 
 def test_failed_save_keeps_the_old_list(store, monkeypatch):
@@ -185,7 +188,10 @@ def test_failed_save_keeps_the_old_list(store, monkeypatch):
     monkeypatch.setattr(rc.os, "replace", os.replace)
     assert [e["title"] for e in rc._load_recently_closed()] == ["kept"]
     # The store and its last good copy; no temp file left behind.
-    assert sorted(p.name for p in store.parent.iterdir()) == [store.name, store.name + ".bak"]
+    assert sorted(p.name for p in store.parent.iterdir()) == [
+        store.name,
+        store.name + ".bak",
+    ]
 
 
 def test_remove_keeps_entries_closed_after_the_read(store):
@@ -231,7 +237,10 @@ def test_annotate_goes_through_the_lock(store):
 def test_an_unreadable_store_is_never_taken_for_empty_and_written_over(store):
     rc._save_recently_closed([{"id": "a", "title": "a", "folder": ""}])
     rc._save_recently_closed(
-        [{"id": "b", "title": "b", "folder": ""}, {"id": "a", "title": "a", "folder": ""}]
+        [
+            {"id": "b", "title": "b", "folder": ""},
+            {"id": "a", "title": "a", "folder": ""},
+        ]
     )
     good = store.read_text()
     # Two writers' bytes interleaved, as measured on the old code.
@@ -241,8 +250,10 @@ def test_an_unreadable_store_is_never_taken_for_empty_and_written_over(store):
     rc._record_closed(_fake_inst(title="c", folder=""))
     assert [e["title"] for e in rc._load_recently_closed()] == ["c", "a"]
     # The damaged file was kept, not written over, and did not become the backup.
-    assert (store.parent / (store.name + ".unreadable")).read_text().startswith(
-        good[: len(good) // 2]
+    assert (
+        (store.parent / (store.name + ".unreadable"))
+        .read_text()
+        .startswith(good[: len(good) // 2])
     )
     rc._record_closed(_fake_inst(title="d", folder=""))
     assert [e["title"] for e in rc._load_recently_closed()] == ["d", "c", "a"]
@@ -273,12 +284,19 @@ def test_a_missing_store_is_simply_empty(store):
 def test_a_close_resolves_paths_only_for_its_own_title(store, tmp_path, monkeypatch):
     """It used to call realpath once per stored entry on every close."""
     rc._save_recently_closed(
-        [{"id": "e%d" % i, "title": "e%d" % i, "folder": str(tmp_path / ("w%d" % i))} for i in range(200)]
+        [
+            {"id": "e%d" % i, "title": "e%d" % i, "folder": str(tmp_path / ("w%d" % i))}
+            for i in range(200)
+        ]
         + [{"id": "old", "title": "s", "folder": str(tmp_path / "wt")}]
     )
     calls = []
     real = os.path.realpath
-    monkeypatch.setattr(rc.os.path, "realpath", lambda p, *a, **k: (calls.append(p), real(p, *a, **k))[1])
+    monkeypatch.setattr(
+        rc.os.path,
+        "realpath",
+        lambda p, *a, **k: (calls.append(p), real(p, *a, **k))[1],
+    )
     rc._record_closed(_fake_inst(title="s", folder=str(tmp_path / "wt")))
     monkeypatch.undo()
     mine = [p for p in calls if str(p).startswith(str(tmp_path))]
@@ -293,8 +311,12 @@ def test_the_store_is_written_whole_by_one_encoder_call(store, monkeypatch):
 
     calls = []
     real = _json.dumps
-    monkeypatch.setattr(rc.json, "dumps", lambda o, *a, **k: calls.append(1) or real(o, *a, **k))
-    monkeypatch.setattr(rc.json, "dump", lambda *a, **k: pytest.fail("piecewise encoder"))
+    monkeypatch.setattr(
+        rc.json, "dumps", lambda o, *a, **k: calls.append(1) or real(o, *a, **k)
+    )
+    monkeypatch.setattr(
+        rc.json, "dump", lambda *a, **k: pytest.fail("piecewise encoder")
+    )
     items = [{"id": "e%d" % i, "title": "s%d" % i, "data": {"n": i}} for i in range(50)]
     rc._save_recently_closed(items)
     assert calls == [1]

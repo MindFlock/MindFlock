@@ -16,7 +16,9 @@ from pathlib import Path
 
 import pytest
 
-JS = (Path(__file__).resolve().parents[2] / "backend" / "web" / "static" / "mobile.js").read_text()
+JS = (
+    Path(__file__).resolve().parents[2] / "backend" / "web" / "static" / "mobile.js"
+).read_text()
 
 
 def _fn(name: str) -> str:
@@ -30,7 +32,12 @@ def _fn(name: str) -> str:
     [
         # The attached file's code leaves Home's draft and joins the session's.
         ("file:upkt ", "", ["file:upkt"], {"from": "", "to": "file:upkt "}),
-        ("see file:upkt please", "look at this", ["file:upkt"], {"from": "see please", "to": "look at this file:upkt "}),
+        (
+            "see file:upkt please",
+            "look at this",
+            ["file:upkt"],
+            {"from": "see please", "to": "look at this file:upkt "},
+        ),
         # Already there: not twice. Not attached: stays where it was typed.
         ("file:upkt ", "file:upkt ", ["file:upkt"], {"from": "", "to": "file:upkt "}),
         ("file:abcd ", "", [], {"from": "file:abcd ", "to": ""}),
@@ -38,8 +45,16 @@ def _fn(name: str) -> str:
     ],
 )
 def test_a_file_attached_on_home_goes_into_the_session_you_open(home, to, refs, want):
-    script = _fn("flockCarryRefs") + "\nprocess.stdout.write(JSON.stringify(flockCarryRefs.apply(null, JSON.parse(process.argv[1]))));"
-    out = subprocess.run(["node", "-e", script, json.dumps([home, to, refs])], capture_output=True, text=True, check=True)
+    script = (
+        _fn("flockCarryRefs")
+        + "\nprocess.stdout.write(JSON.stringify(flockCarryRefs.apply(null, JSON.parse(process.argv[1]))));"
+    )
+    out = subprocess.run(
+        ["node", "-e", script, json.dumps([home, to, refs])],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     assert json.loads(out.stdout) == want
 
 
@@ -63,11 +78,24 @@ def test_decisions_from_the_home_menu_waits_for_the_sheet_to_let_go():
 def test_looks_good_on_the_phone_can_be_undone():
     """Looks good and Dismiss were instant with no way back. Where the
     server can reopen the card, a line offers Undo for a while."""
-    rv = (Path(__file__).resolve().parents[2] / "backend" / "web" / "static" / "mobile-review.js").read_text()
-    fn = rv[rv.index("  function undoable(v, reply) {") : rv.index("  var UNDO_MS = 8000;")]
+    rv = (
+        Path(__file__).resolve().parents[2]
+        / "backend"
+        / "web"
+        / "static"
+        / "mobile-review.js"
+    ).read_text()
+    fn = rv[
+        rv.index("  function undoable(v, reply) {") : rv.index("  var UNDO_MS = 8000;")
+    ]
     if shutil.which("node"):
-        script = fn + "\nprocess.stdout.write(JSON.stringify([undoable('looks_good', {}), undoable('looks_good', {shipping: 'push'}), undoable('dismiss'), undoable('send_back', {})]));"
-        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        script = (
+            fn
+            + "\nprocess.stdout.write(JSON.stringify([undoable('looks_good', {}), undoable('looks_good', {shipping: 'push'}), undoable('dismiss'), undoable('send_back', {})]));"
+        )
+        out = subprocess.run(
+            ["node", "-e", script], capture_output=True, text=True, check=True
+        )
         assert json.loads(out.stdout) == [True, False, True, False]
     assert "if (undoable(v, j)) offerUndo(c, v);" in rv
     assert 'post(u.c, "/verdict", { verdict: "reopen" })' in rv

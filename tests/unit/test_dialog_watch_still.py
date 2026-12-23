@@ -80,7 +80,9 @@ def test_a_working_pane_is_always_read():
 
 def test_a_prompt_not_yet_confirmed_is_read():
     pane = _Pane(CODEX_EXEC)
-    w = DialogWatch(pane, agent_state.dialog_fingerprint, still=lambda r, s: True, clarify_s=0.5)
+    w = DialogWatch(
+        pane, agent_state.dialog_fingerprint, still=lambda r, s: True, clarify_s=0.5
+    )
     w.poll([_row()], now=1.0)  # first sight only
     w.poll([_row()], now=1.2)
     assert pane.calls == 2
@@ -108,8 +110,17 @@ def test_without_still_nothing_changes():
 # ---- the server's answer, from the held listing ----------------------------- #
 def _pane(activity, at):
     return pane_table.Pane(
-        name="mf_t", created=1.0, attached=0, activity=activity, history=0,
-        pid="1", size="80x24", mouse=False, alternate=False, command="codex", at=at,
+        name="mf_t",
+        created=1.0,
+        attached=0,
+        activity=activity,
+        history=0,
+        pid="1",
+        size="80x24",
+        mouse=False,
+        alternate=False,
+        command="codex",
+        at=at,
     )
 
 
@@ -167,11 +178,17 @@ def test_held_never_reads_and_forgets_on_a_session_change(monkeypatch):
     monkeypatch.setattr(pane_table, "_LAST", None)
     assert pane_table.held() is None
     table = {"mf_t": _pane(activity=1.0, at=2.0)}
-    monkeypatch.setattr(pane_table, "_LAST", (time.monotonic(), mux.sessions_gen(), table))
+    monkeypatch.setattr(
+        pane_table, "_LAST", (time.monotonic(), mux.sessions_gen(), table)
+    )
     assert pane_table.held(3.0) is table
-    monkeypatch.setattr(pane_table, "_LAST", (time.monotonic() - 10, mux.sessions_gen(), table))
+    monkeypatch.setattr(
+        pane_table, "_LAST", (time.monotonic() - 10, mux.sessions_gen(), table)
+    )
     assert pane_table.held(3.0) is None
-    monkeypatch.setattr(pane_table, "_LAST", (time.monotonic(), mux.sessions_gen() - 1, table))
+    monkeypatch.setattr(
+        pane_table, "_LAST", (time.monotonic(), mux.sessions_gen() - 1, table)
+    )
     assert pane_table.held(3.0) is None
 
 

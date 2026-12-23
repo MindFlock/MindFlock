@@ -213,7 +213,9 @@ def capture(
     if data is None:
         try:
             data = inst.ToInstanceData().to_dict()
-        except Exception:  # noqa: BLE001 — a wipe after a restart needs it; nothing else does
+        except (
+            Exception
+        ):  # noqa: BLE001 — a wipe after a restart needs it; nothing else does
             data = None
     with _LOCK:
         _SEQ[0] += 1
@@ -605,7 +607,9 @@ def _step_state(record: Teardown, srv: Any) -> None:
     session rather than lingering to be inherited. Skipped when a namesake
     has the title: what is stored under it now is that session's."""
     if _namesake(record):
-        _warn("teardown %s: the title was taken again; its state left alone", record.title)
+        _warn(
+            "teardown %s: the title was taken again; its state left alone", record.title
+        )
         return
     from backend.web.core import session_removal as _removal
 

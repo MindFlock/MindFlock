@@ -1544,7 +1544,7 @@ def register(router) -> None:
         if not isinstance(body, dict):
             return _err(
                 400,
-                'send {"verdict": "looks_good"|"send_back"|"dismiss"|"reopen", "note"?}'
+                'send {"verdict": "looks_good"|"send_back"|"dismiss"|"reopen", "note"?}',
             )
         return await _guard(set_verdict(cid, body.get("verdict"), body.get("note")))
 

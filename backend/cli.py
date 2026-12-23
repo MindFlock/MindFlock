@@ -655,7 +655,7 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         metavar="TEXT",
         help="message text (several words are joined; a lone '-' reads stdin). "
-        "More sessions: put their exact titles first (msg a b \"text\") and "
+        'More sessions: put their exact titles first (msg a b "text") and '
         "each gets the text; quote text that starts with a session's name",
     )
     msg.add_argument(
@@ -2755,7 +2755,10 @@ def _cmd_msg(args: argparse.Namespace) -> int:
         if result.get("detail"):
             print("  note: %s" % result["detail"], file=sys.stderr)
     if len(titles) > 1:
-        print("%d of %d sessions got it: %s" % (len(got), len(titles), ", ".join(got) or "none"))
+        print(
+            "%d of %d sessions got it: %s"
+            % (len(got), len(titles), ", ".join(got) or "none")
+        )
     return rc
 
 

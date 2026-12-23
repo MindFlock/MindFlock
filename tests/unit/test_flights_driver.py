@@ -667,7 +667,9 @@ def test_stopping_a_route_answers_before_its_reviewer_has_closed(srv, monkeypatc
     inst = FakeInst()
     inst.Parent, inst.created = "s", NOW
     srv.ENGINE.instances["review-1"] = inst
-    f = fly({"kind": "agent", "config": {"prompt": "go"}}, {"kind": "review"}, start_at="s2")
+    f = fly(
+        {"kind": "agent", "config": {"prompt": "go"}}, {"kind": "review"}, start_at="s2"
+    )
 
     def reviewing(x):
         ss = x["step_states"]["s2"]
@@ -1289,7 +1291,9 @@ def _count(monkeypatch, name):
     return calls
 
 
-def test_a_pass_over_waiting_flights_never_reads_or_writes_the_store(srv, row, monkeypatch):
+def test_a_pass_over_waiting_flights_never_reads_or_writes_the_store(
+    srv, row, monkeypatch
+):
     """Flights parked on the person are stepped every pass, for days. Once a
     pass has nothing new to record it must not re-read flights.json, take its
     lock file or rewrite it: twenty waiting flights used to be twenty full

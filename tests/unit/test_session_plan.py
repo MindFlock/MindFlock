@@ -288,7 +288,10 @@ def test_an_answer_without_a_block_says_so_in_plain_words():
     """The sentence is shown in the New dialog and on the phone. It must not
     name the answer format ("<newsession> block", "the CLI"): the person
     typed a sentence and has never seen either."""
-    for raw in ("I'd suggest working in sitecheck-bot6.", "<newsession>{}</newsession>"):
+    for raw in (
+        "I'd suggest working in sitecheck-bot6.",
+        "<newsession>{}</newsession>",
+    ):
         with pytest.raises(sp.SessionPlanError) as err:
             sp.parse_answer(raw)
         said = str(err.value)

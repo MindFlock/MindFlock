@@ -626,7 +626,9 @@ def test_a_multi_select_tick_does_not_stamp(env, stamps):
 # --------------------------------------------------------------------------- #
 # A person's answer says which prompt it is for (the pin is required)          #
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("keys", [["1"], ["Enter"], ["Escape"], ["y"], ["Down", "Enter"]])
+@pytest.mark.parametrize(
+    "keys", [["1"], ["Enter"], ["Escape"], ["y"], ["Down", "Enter"]]
+)
 def test_a_persons_settling_answer_without_a_pin_is_400(env, keys):
     r = _answer({"keys": keys, "by": "user"})
     assert r.status_code == 400, r.text
@@ -751,7 +753,12 @@ def test_seq_validation(env):
 
 def test_ask_seq_units():
     asks = {}
-    body = {"id": "a", "parsed": True, "command": "npm test", "options": [{"key": "1", "label": "Yes"}]}
+    body = {
+        "id": "a",
+        "parsed": True,
+        "command": "npm test",
+        "options": [{"key": "1", "label": "Yes"}],
+    }
     orig = agent_io._ASKS
     agent_io._ASKS = asks
     try:
@@ -763,7 +770,9 @@ def test_ask_seq_units():
         # Unparsed: only the id tells them apart.
         u = agent_io.ask_seq("u", {"id": "x", "parsed": False, "options": []})
         assert agent_io.ask_seq("u", {"id": "x", "parsed": False, "options": []}) == u
-        assert agent_io.ask_seq("u", {"id": "y", "parsed": False, "options": []}) == u + 1
+        assert (
+            agent_io.ask_seq("u", {"id": "y", "parsed": False, "options": []}) == u + 1
+        )
     finally:
         agent_io._ASKS = orig
 
@@ -841,14 +850,20 @@ def test_the_row_is_followed_until_the_prompt_is_gone(monkeypatch):
     assert server._follow_answer("a", "d1", 7, sleep=slept.append) == 2
     assert seen == ["a", "a"]
     assert slept == pytest.approx(
-        [server._ANSWER_FOLLOW_DELAYS[0], server._ANSWER_FOLLOW_DELAYS[1] - server._ANSWER_FOLLOW_DELAYS[0]]
+        [
+            server._ANSWER_FOLLOW_DELAYS[0],
+            server._ANSWER_FOLLOW_DELAYS[1] - server._ANSWER_FOLLOW_DELAYS[0],
+        ]
     )
 
 
 @pytest.mark.parametrize(
     "row",
     [
-        {"activity": "clarify", "asking": {"dialog_id": "d2", "seq": 8}},  # the next prompt
+        {
+            "activity": "clarify",
+            "asking": {"dialog_id": "d2", "seq": 8},
+        },  # the next prompt
         {"activity": "clarify", "asking": {"dialog_id": "d1", "seq": 8}},  # asked again
         None,
     ],
