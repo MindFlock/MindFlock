@@ -1718,6 +1718,82 @@ class TestPauseResumeCommands:
         assert posted == ["/api/instances/docs/resume"]
         assert "resumed session docs" in capsys.readouterr().out
 
+    # `resume` gets an agent going again whatever stopped it: there was no
+    # command for a session held offline (wake: "not asleep"; resume: "can
+    # only resume paused instances").
+    _STATES = [
+        {"title": "p", "status": "paused", "activity": "offline"},
+        {
+            "title": "held",
+            "status": "running",
+            "activity": "offline",
+            "held_offline": True,
+            "held_reason": "restore refused",
+        },
+        {"title": "down", "status": "running", "activity": "offline"},
+        {
+            "title": "asleep",
+            "status": "running",
+            "activity": "offline",
+            "sleeping": {"since": 1},
+        },
+        {"title": "busy", "status": "running", "activity": "working"},
+    ]
+
+    @pytest.fixture()
+    def states(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(client, "discover", lambda *a, **k: "http://127.0.0.1:8765")
+        monkeypatch.setattr(
+            client, "get", lambda base, path, timeout=None: self._STATES
+        )
+        monkeypatch.setattr(
+            client,
+            "post",
+            lambda base, path, payload=None, timeout=None: calls.append((path, payload))
+            or {},
+        )
+        return calls
+
+    def test_resume_starts_a_session_held_offline(self, states, capsys):
+        assert cli.main(["resume", "held"]) == 0
+        assert states == [("/api/instances/held/revive", None)]
+        assert "started session held (it was held offline)" in capsys.readouterr().out
+
+    def test_resume_picks_the_route_for_each_state(self, states, capsys):
+        assert cli.main(["resume", "p", "down", "asleep", "busy"]) == 0
+        assert [p for p, _ in states] == [
+            "/api/instances/p/resume",
+            "/api/instances/down/revive",
+            "/api/instances/asleep/wake",
+        ]
+        out = capsys.readouterr().out
+        assert "resumed session p" in out and "started session down" in out
+        assert "woke asleep" in out and "busy is already running" in out
+
+    def test_resume_start_anyway_reaches_the_start_route(self, states):
+        assert cli.main(["resume", "--start-anyway", "held"]) == 0
+        assert states == [("/api/instances/held/revive", {"start_anyway": True})]
+
+    def test_a_refused_start_exits_1_with_the_servers_reason(self, monkeypatch, capsys):
+        monkeypatch.setattr(client, "discover", lambda *a, **k: "http://127.0.0.1:8765")
+        monkeypatch.setattr(
+            client, "get", lambda base, path, timeout=None: self._STATES
+        )
+
+        def _post(base, path, payload=None, timeout=None):
+            raise client.ApiError(409, "workspace no longer exists")
+
+        monkeypatch.setattr(client, "post", _post)
+        assert cli.main(["resume", "held"]) == 1
+        assert "could not resume 'held': workspace no longer exists" in (
+            capsys.readouterr().err
+        )
+
+    def test_wake_says_how_to_start_one_that_is_held_offline(self, states, capsys):
+        assert cli.main(["wake", "held"]) == 0
+        assert "`mindflock resume held` starts it" in capsys.readouterr().out
+
     def test_resume_memory_confirm_and_start_anyway(self, monkeypatch, capsys):
         sent = []
         monkeypatch.setattr(client, "discover", lambda *a, **k: "http://127.0.0.1:8765")

@@ -811,11 +811,21 @@ an ambiguous prefix lists the candidates.
 **Pause** is not Close: `pause` calls `POST /api/instances/{title}/pause`,
 which stops the agent and leaves the worktree and branch exactly as they are,
 and the session **stays in the sidebar** (it does not move to Recently
-closed). `resume` calls `POST /api/instances/{title}/resume`, which restarts
-the agent in place in the same worktree. They print `paused session <title>` /
-`resumed session <title>`; a title the server refuses (a peer shared session
-can't be paused, say) is reported on stderr, the rest still run, and the
-command exits 1. Titles resolve like `close` (unambiguous prefixes, all before
+closed). `resume` gets a session's agent going again, whatever stopped it. It
+reads the session's row and posts the route for its state:
+
+| The session is | `resume` posts | and prints |
+|---|---|---|
+| paused | `POST /api/instances/{title}/resume` (restarts the agent in place in the same worktree) | `resumed session <title>` |
+| held offline | `POST /api/instances/{title}/revive` (the Start button: releases the hold, then launches the agent, resuming its conversation) | `started session <title> (it was held offline)` |
+| offline (its agent crashed, quit or could not start) | `POST /api/instances/{title}/revive` | `started session <title>` |
+| asleep | `POST /api/instances/{title}/wake` | `woke <title>` |
+| running | nothing | `<title> is already running` |
+
+It uses the same server discovery and access token as every other command.
+`pause` prints `paused session <title>`; a title the server refuses (a peer
+shared session can't be paused, a workspace that is gone can't be started) is
+reported on stderr, the rest still run, and the command exits 1. Titles resolve like `close` (unambiguous prefixes, all before
 anything runs). While memory is low `resume` is refused with the memory
 confirm (under `new`); `resume --start-anyway` starts them regardless.
 
@@ -831,7 +841,9 @@ message waiting, belongs to a busy team run or family, can't resume, or has a
 terminal attached. It prints `<title> is asleep (freed ~780 MB)`. Idle agents
 also fall asleep on their own after `general.sleep_idle_minutes`. `wake` calls
 `POST /api/instances/{title}/wake`, relaunching the agent into the same
-conversation, and prints `woke <title>` (or `<title> was not asleep`).
+conversation, and prints `woke <title>` (or `<title> was not asleep`; for a
+session whose agent is offline or held offline it adds that `mindflock resume
+<title>` starts it).
 Opening the session anywhere, or sending it anything, wakes it too — and
 `attach` wakes a sleeper before landing in its tmux. `ls` shows a sleeper's
 ACTIVITY as `sleeping`. Titles resolve like `close`. While memory is low `wake`
