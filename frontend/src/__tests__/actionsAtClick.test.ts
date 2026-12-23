@@ -115,7 +115,10 @@ describe("Resume", () => {
 
 describe("Rename", () => {
   it("shows the new name at the click, in this window only", async () => {
-    const save = vi.spyOn(Storage.prototype, "setItem");
+    // A real storage to refuse: node 22 has no localStorage of its own (and
+    // no Storage class), so without one "never saved" would hold by accident.
+    const save = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: save, removeItem: vi.fn() });
     const done = renameSession("a", "better");
     expect(useUi.getState().aliases.a).toBe("better");
     expect(save.mock.calls.some(([k]) => k === "mf_aliases")).toBe(false);
@@ -124,7 +127,7 @@ describe("Rename", () => {
     expect(await done).toBe("better");
     // The title is the name now: no label left over either title.
     expect(useUi.getState().aliases).toEqual({});
-    save.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it("puts the old name back when the server refuses", async () => {
