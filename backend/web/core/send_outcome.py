@@ -91,7 +91,19 @@ CONTINUE_AFTER_RESTART = (
     "do not repeat it. Then carry on with the task."
 )
 
-CONTINUATIONS = (CONTINUE_AFTER_LIMIT, CONTINUE_AFTER_RESTART)
+#: The fault resume: the agent's turn ended on an error outside its task (a
+#: file its CLI could not read while a drive was not answering) and the
+#: cause is gone (core.turn_guard). Starts (after the lead) with "Your last
+#: turn was cut off".
+CONTINUE_AFTER_FAULT = (
+    CONTINUE_LEAD + " Your last turn was cut off by a problem on this "
+    "computer, not by your task: a file the agent program needs could not be "
+    "read. It can be read again now. Check whether your most recent action "
+    "(a command, a test run, a file edit) completed; if it did, do not repeat "
+    "it. Then carry on with the task."
+)
+
+CONTINUATIONS = (CONTINUE_AFTER_LIMIT, CONTINUE_AFTER_RESTART, CONTINUE_AFTER_FAULT)
 
 
 # --------------------------------------------------------------------------- #

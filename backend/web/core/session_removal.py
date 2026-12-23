@@ -442,6 +442,10 @@ def _forget_session_state(title: str) -> None:
     from backend.web.core import start_guard as _start_guard
 
     _start_guard.forget(title)
+    # …nor is watched for turns that fail outside its task.
+    from backend.web.core import turn_guard as _turn_guard
+
+    _turn_guard.forget(title)
     # …nor keeps its review notes (the Diff tab's notes are per session).
     from backend.web.core import review_notes as _review_notes
 
@@ -498,6 +502,9 @@ def _prune_session_state(live_titles) -> None:
     from backend.web.core import start_guard as _start_guard
 
     _start_guard.prune(live)
+    from backend.web.core import turn_guard as _turn_guard
+
+    _turn_guard.prune(live)
     # Old names whose session went, or whose agent relaunched under the new
     # one (core.rename; throttled — it asks tmux for each entry's pane pid).
     from backend.web.core import rename as _rename

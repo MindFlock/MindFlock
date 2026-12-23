@@ -2856,6 +2856,16 @@ def _instances_tick() -> None:
                 # while it does.
                 _revive.observe(sys.modules[__name__], title, inst, d["activity"])
             d["agent_start"] = _start_guard.row_state(title)
+            # A running agent whose turn ended on an error outside its task
+            # (a drive that stopped answering): repaired and told to carry
+            # on, or a person asked at once (core.turn_guard). Reads nothing
+            # for a row with no turn failure.
+            from backend.web.core import turn_guard as _turn_guard
+
+            _turn_guard.observe(
+                sys.modules[__name__], title, inst, d["activity"], d.get("turn_failure")
+            )
+            d["turn_fault"] = _turn_guard.row_state(title)
             d["auto_revive"] = _revive.auto_state(title)
             d["waiting_for_memory"] = _launch_gate.waiting(title)
             # …or is now held offline (core.held), or no longer is.

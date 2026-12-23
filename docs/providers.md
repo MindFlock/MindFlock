@@ -623,6 +623,22 @@ A Python provider overrides `start_failure_patterns()` and `start_paths()`
 instead. `start_failure(screen, live=False)` returns the parsed
 `StartFailure` or None (`live=True` reads the `dialog` patterns).
 
+#### Turn faults
+
+The same cause can end the TURN of an agent that is already running (the
+drive went away under it). A CLI that reports how its turn failed
+(`turn_failure()`: Claude, through its `StopFailure` hook) can declare which
+of those reports mean "outside the task": a Python provider overrides
+`turn_fault_patterns()` and returns `StartFailurePattern`s, matched against
+the report's `details` and `message` (`start_failures.find`: anywhere in the
+text, since it is the CLI's own words and not a screen; `on` is not used).
+`turn_fault(session_name)` returns `(StartFailure, ts)` or None, and
+`backend/web/core/turn_guard.py` acts on it
+([session-engine.md](session-engine.md#a-running-agent-whose-turns-fail-outside-its-task)).
+Claude declares `CLAUDE_TURN_FAULTS`: "Unable to read managed policy
+settings", with the error code and the file when the sentence carries them.
+No other bundled CLI reports turn failures, so none declares any.
+
 **Write the pattern from the real screen.** Each bundled pattern was taken
 from what the real binary printed, with the failing path on a scratch FUSE
 drive that answers every lookup with the error. Warnings the CLI carries on

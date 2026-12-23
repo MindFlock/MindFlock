@@ -212,22 +212,45 @@ def match(
             continue
         if m is None or _lines_after(screen, m.end()) > after_max:
             continue
-        groups = m.groupdict()
-        code = errno_name(groups.get("errno") or "")
-        cause, retry = cause_of(code)
-        if pat.cause:
-            cause = pat.cause
-        if pat.retry is not None:
-            retry = bool(pat.retry)
-        excerpt = " ".join(m.group(0).split())
-        return StartFailure(
-            cause=cause,
-            retry=retry,
-            errno=code,
-            path=_clean_path(groups.get("path") or ""),
-            kind=pat.name,
-            excerpt=excerpt[:400],
-        )
+        return _found(pat, m)
+    return None
+
+
+def _found(pat: StartFailurePattern, m) -> StartFailure:
+    groups = m.groupdict()
+    code = errno_name(groups.get("errno") or "")
+    cause, retry = cause_of(code)
+    if pat.cause:
+        cause = pat.cause
+    if pat.retry is not None:
+        retry = bool(pat.retry)
+    excerpt = " ".join(m.group(0).split())
+    return StartFailure(
+        cause=cause,
+        retry=retry,
+        errno=code,
+        path=_clean_path(groups.get("path") or ""),
+        kind=pat.name,
+        excerpt=excerpt[:400],
+    )
+
+
+def find(patterns: Iterable[StartFailurePattern], text: str) -> Optional[StartFailure]:
+    """The first declared failure found ANYWHERE in ``text`` — for text that
+    is the CLI's own report of an error (what its failed turn said), not a
+    screen: nothing a person typed is in it, so where the match sits does not
+    matter and ``on`` is ignored. Used for a provider's turn faults
+    (``BaseProvider.turn_fault_patterns``). A pattern whose regex does not
+    compile is skipped."""
+    if not text:
+        return None
+    for pat in patterns or ():
+        try:
+            m = re.search(pat.pattern, text, re.MULTILINE)
+        except re.error:
+            continue
+        if m is not None:
+            return _found(pat, m)
     return None
 
 
@@ -471,6 +494,7 @@ __all__ = [
     "StartFailurePattern",
     "cause_of",
     "errno_name",
+    "find",
     "fix",
     "known_paths",
     "match",

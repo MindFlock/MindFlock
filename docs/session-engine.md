@@ -841,6 +841,43 @@ A held record may also carry `resume` (the session's resume command) and
 automatic restore (`held.hold_refused_restore`, reason
 `REASON_RESTORE_REFUSED`); the row then has `held_resume`.
 
+### A running agent whose turns fail outside its task
+
+`backend/web/core/turn_guard.py`. The start guard covers a launch. The same
+fault can hit an agent that has run for days: a Windows drive mount goes dead
+under WSL, Claude Code reads a policy file on it on every turn, and every
+turn from then on ends at once with "API Error: Unable to read managed
+policy settings …". The session reads idle and nothing on its row looks
+wrong (2026-12-22: seventeen hours of silence).
+
+**Noticed.** The row already carries `turn_failure` when the CLI reported
+that its last turn ended on an error. For such a row the tick asks the
+provider whether the cause is outside the task (`BaseProvider.turn_fault`:
+its `turn_fault_patterns()`, matched against what the turn said; see
+[providers.md](providers.md#turn-faults)). A limit, a sign-in or an account
+problem is never one. A row with no turn failure costs nothing.
+
+**Repaired, then told to carry on.** On its own thread: under WSL the
+Windows drives are checked and a dead mount is replaced
+(`wsl_drvfs.ensure`); then the file the CLI named is stat'ed (the CLI's
+`start_paths` when it named none). When it answers, one fixed note goes to
+the front of the session's prompt queue (`send_outcome.CONTINUE_AFTER_FAULT`)
+and is typed when the agent is idle.
+
+**A person is asked at once** when the drive could not be repaired or the
+file still can't be read: one needs-you To-do (`turn-fault:<title>`) names
+the file, says what it means and what MindFlock did, and gives the fix. The
+file is stat'ed again every 60 s while it is open (also after the CLI's
+report is too old to count as current); once it answers, the agent is told
+to carry on and the To-do closes. It also closes when a turn ends well.
+
+**Bounded.** At most 3 continues per session in an hour (`MAX_CONTINUES`,
+`WINDOW_S`). A turn that fails the same way after the last one goes to the
+person, and nothing more is sent until a turn ends well. A continue still
+waiting in the queue after 10 minutes, or a queue a person paused with
+prompts in it, goes to the person too. The row carries `turn_fault`
+(`row_state`). State is in memory.
+
 ### An agent that could not start
 
 `backend/web/core/start_guard.py`. Sometimes the agent CLI refuses to start

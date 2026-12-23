@@ -163,6 +163,33 @@ CLAUDE_START_FAILURES = (
     ),
 )
 
+#: How a TURN of a running Claude Code says its cause is outside the task
+#: (``BaseProvider.turn_fault_patterns``; matched against what its
+#: ``StopFailure`` hook recorded the turn said). SEEN on 2026-12-22, WSL: the
+#: Windows drive mount went dead under a session that had run for days, and
+#: every turn from then on ended at once with "API Error: Unable to read
+#: managed policy settings …" — the same sentence it prints when it cannot
+#: START, said this time as the turn's error. The first pattern reads the
+#: error code and the file from the full sentence; the second is the same
+#: sentence cut short (the hook keeps 500 characters), where the file is not
+#: named: an unreadable policy file, worth another try once it can be read.
+CLAUDE_TURN_FAULTS = (
+    StartFailurePattern(
+        name="managed-policy",
+        pattern=(
+            r"(?s)Unable to read managed policy settings.{0,800}?"
+            r"Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']{0,200}?"
+            r"'(?P<path>[^']{1,600})'"
+        ),
+    ),
+    StartFailurePattern(
+        name="managed-policy",
+        pattern=r"Unable to read managed policy settings",
+        cause="io_error",
+        retry=True,
+    ),
+)
+
 #: What Claude Code reads before it starts, on a Windows drive under WSL: its
 #: administrator policy file.
 CLAUDE_START_PATHS = ("/mnt/c/Program Files/ClaudeCode/managed-settings.json",)
@@ -684,6 +711,9 @@ class ClaudeProvider(BaseProvider):
     # --- start failures ---------------------------------------------------- #
     def start_failure_patterns(self) -> tuple:
         return CLAUDE_START_FAILURES
+
+    def turn_fault_patterns(self) -> tuple:
+        return CLAUDE_TURN_FAULTS
 
     def start_paths(self) -> tuple:
         return CLAUDE_START_PATHS

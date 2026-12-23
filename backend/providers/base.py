@@ -998,6 +998,38 @@ class BaseProvider:
         ``StopFailure`` hook — :mod:`claude_signals`)."""
         return None
 
+    def turn_fault_patterns(self) -> tuple:
+        """How this CLI's failed TURN says the cause is outside the task (it
+        could not read a file it needs: a drive that stopped answering while
+        it ran) — a tuple of
+        :class:`backend.providers.start_failures.StartFailurePattern`,
+        matched against what :meth:`turn_failure` reports the turn said
+        (``on`` is not used: the text is the CLI's own, not a screen).
+        Default: none."""
+        return ()
+
+    def turn_fault(self, session_name: str, since: Optional[float] = None):
+        """The session's current turn failure when its cause is outside the
+        task: ``(StartFailure, ts)``, else None. A failure the CLI filed as a
+        limit, a sign-in or an account problem is never one. Read by
+        :mod:`backend.web.core.turn_guard`. Never raises."""
+        try:
+            patterns = self.turn_fault_patterns()
+            if not patterns:
+                return None
+            f = self.turn_failure(session_name, since=since)
+            if not isinstance(f, dict) or f.get("kind") != "error":
+                return None
+            from .start_failures import find
+
+            text = "%s\n%s" % (f.get("details") or "", f.get("message") or "")
+            hit = find(patterns, text)
+            if hit is None:
+                return None
+            return hit, float(f.get("ts") or 0)
+        except Exception:  # noqa: BLE001 — a signal never breaks a poll
+            return None
+
     # --- one model spent: step down (core.model_downshift) --------------- #
     def model_ladder(self) -> Sequence[str]:
         """This CLI's models, best first, by the names its limit notices use
