@@ -51,13 +51,19 @@ def to_mindflock_tmux_name(s: str) -> str:
     """Sanitize ``s`` into a tmux session name.
 
     1. Collapse every run of whitespace (``\\s+``) to the empty string.
-    2. Replace ``.`` with ``_`` (tmux itself replaces all ``.`` with ``_``).
+    2. Replace ``.`` and ``:`` with ``_``. tmux does both itself when it
+       creates or renames a session (they are its target separators:
+       ``session:window.pane``), so a name that kept its ``:`` was never the
+       name tmux had: a session renamed "auth: password reset" lived in tmux
+       as ``mindflock_auth_passwordreset`` while every command asked for
+       ``mindflock_auth:passwordreset`` — "duplicate session", shown closed,
+       Restart failing.
     3. Prepend ``mindflock_``.
 
     Example: ``"a sd f . . asdf"`` -> ``"mindflock_asdf__asdf"``.
     """
     s = _whitespace_regex.sub("", s)
-    s = s.replace(".", "_")
+    s = s.replace(".", "_").replace(":", "_")
     return "{}{}".format(TmuxPrefix, s)
 
 

@@ -247,6 +247,48 @@ def test_get_instances_carries_probe_fields_from_last_snapshot(
     assert row["queue"]["pending"] == 0  # fresh cheap field, present
 
 
+def test_get_instances_reuses_published_rows_when_the_title_set_moves(
+    polled_session, monkeypatch
+):
+    # A session started or ended between two publishes while the snapshot is
+    # fresh: the rows it has are served as published (the fresh path serves
+    # the same ones), and only the session it lacks is built on the request.
+    # Rebuilding every row made the poll slow during a burst of ends.
+    title, _ = polled_session
+    server._instances_tick()
+    extra = "p1-moved-set"
+    inst = session.NewInstance(
+        session.InstanceOptions(title=extra, path=".", program="claude", in_place=True)
+    )
+    server.ENGINE.instances[extra] = inst
+    built = []
+    real = server._session_snapshot_cheap
+    monkeypatch.setattr(
+        server,
+        "_session_snapshot_cheap",
+        lambda i, *a, **k: built.append(i.Title) or real(i, *a, **k),
+    )
+    try:
+        rows = TestClient(server.app).get("/api/instances").json()
+        assert [d["title"] for d in rows] == [title, extra]
+        assert built == [extra]
+        assert rows[0]["tokens_cost"] == 7.5  # the published row, whole
+        # An ended session: gone from the engine, still in the snapshot.
+        built.clear()
+        ended = server.ENGINE.instances.pop(title)
+        rows = TestClient(server.app).get("/api/instances").json()
+        assert [d["title"] for d in rows] == [extra]
+        assert built == [extra]
+        # A stale snapshot still rebuilds every row's cheap fields.
+        server.ENGINE.instances[title] = ended
+        built.clear()
+        monkeypatch.setattr(server, "_SNAPSHOT_AT", 0.0)
+        TestClient(server.app).get("/api/instances")
+        assert sorted(built) == sorted([title, extra])
+    finally:
+        server.ENGINE.instances.pop(extra, None)
+
+
 def test_build_snapshot_is_parallel_and_order_preserving(polled_session):
     # The parallel build must return one entry per session, in ENGINE order.
     from backend.session.tmux import tmux as tmux_mod

@@ -1069,6 +1069,9 @@ def test_normalize_is_the_migration(_store):
         "note": "",
         "detail": {},
         "rounds": 0,
+        "runs": 0,
+        "starts": 0,
+        "repeats": [],
     }
 
 

@@ -531,3 +531,271 @@ def test_the_quiet_count_breaks_down_by_each_rows_own_word():
     js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
     assert 'flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy' in js
     assert 'all.quiet.length + " quiet: " + quietWhy + " (tap to show)"' in js
+
+
+# --- The two buttons of every Needs-you card (pair) --------------------------- #
+MOBILE_JS = ROOT / "backend" / "web" / "static" / "mobile.js"
+MOBILE_CSS = ROOT / "backend" / "web" / "static" / "mobile.css"
+
+
+def pair(state: dict, word_set: str = "friendly"):
+    return run(f"F.pair({json.dumps(state)}, {json.dumps(word_set)})")
+
+
+def _b(label: str, does: str, act: str) -> dict:
+    return {"label": label, "does": does, "act": act}
+
+
+LEAVE = _b("Leave it", "Takes the buttons off this card", "leave")
+
+
+def test_pair_a_question_has_one_button_that_opens_it():
+    assert pair({"needs": "asking", "dialog": True}) == {
+        "yes": _b("Answer…", "Opens its question", "answer"),
+        "no": None,
+    }
+
+
+def test_pair_a_paused_route_carries_on_or_waits_with_a_note():
+    assert pair({"needs": "wait_for_me", "reason": "flight_paused"}) == {
+        "yes": _b("Carry on", "The route carries on", "carry_on"),
+        "no": _b("Wait a bit…", "Stays paused. The agent gets your why", "say"),
+    }
+
+
+def test_pair_a_stop_that_is_yours():
+    assert pair({"needs": "wait_for_me"}) == {
+        "yes": _b("All good", "Marks this stop done. The route goes on", "done"),
+        "no": _b("Not quite…", "The agent gets your why and fixes it", "say"),
+    }
+
+
+def test_pair_a_verify_stop_opens_its_checks_and_has_no_no():
+    assert pair({"needs": "wait_for_me", "verifyStop": True}) == {
+        "yes": _b("Open the checks", "Shows the steps to try", "open"),
+        "no": None,
+    }
+
+
+def test_pair_a_failed_stop_the_agent_can_fix():
+    assert pair({"needs": "halted", "canFix": True}) == {
+        "yes": _b(
+            "Please fix it", "The agent fixes it, then the stop runs again", "fix"
+        ),
+        "no": _b("More answers…", "Run it again, skip it, or open it", "sheet"),
+    }
+
+
+def test_pair_a_failed_stop_on_another_device_runs_again():
+    got = pair({"needs": "halted", "canFix": False})
+    assert got["yes"] == _b("Run it again", "Runs the stop again as it is", "retry")
+    assert got["no"]["act"] == "sheet"
+
+
+def test_pair_a_verify_that_waits_on_you():
+    assert pair({"needs": "broken", "reason": "verify_confirm"}) == {
+        "yes": _b("Verified", "You tried the steps and they worked", "verify_yes"),
+        "no": _b("Not verified…", "The agent gets what you saw", "verify_no"),
+    }
+
+
+@pytest.mark.parametrize("reason", ["verify_failed", "verify_blocked"])
+def test_pair_a_verify_that_failed(reason):
+    assert pair({"needs": "broken", "reason": reason}) == {
+        "yes": _b(
+            "Please fix it", "Its agent gets what failed and fixes it", "verify_fix"
+        ),
+        "no": LEAVE,
+    }
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"needs": "checks", "reason": "checks_failing"},
+        {"needs": "broken", "reason": "precommit_failed"},
+    ],
+)
+def test_pair_failing_checks_and_a_failed_pre_commit(state):
+    assert pair(state) == {
+        "yes": _b(
+            "Please fix it", "Tells the agent to find out why and fix it", "checks_fix"
+        ),
+        "no": LEAVE,
+    }
+
+
+def test_pair_a_plan():
+    assert pair({"needs": "plan"}) == {
+        "yes": _b("Sounds good…", "Opens the plan. You press Go there", "sheet"),
+        "no": _b("Let's change it…", "It re-plans with your note", "say"),
+    }
+
+
+def test_pair_an_approval():
+    assert pair({"needs": "approval"}) == {
+        "yes": _b("Approve…", "Opens what it wants to ship", "sheet"),
+        "no": _b("Not yet…", "Nothing ships. The agent gets your why", "say"),
+    }
+
+
+@pytest.mark.parametrize(
+    "act, does",
+    [
+        ("commit", "Commits the work"),
+        ("push", "Pushes the branch"),
+        ("pr", "Opens the pull request form"),
+        ("merge", "Opens the merge step"),
+        ("other", "Takes the next step"),
+    ],
+)
+def test_pair_ready_work_says_the_next_git_step(act, does):
+    assert pair({"needs": "ready", "ship": "Push", "shipAct": act}) == {
+        "yes": _b("Push", does, "ship"),
+        "no": _b("Not yet…", "Nothing ships. The agent gets your why", "say"),
+    }
+
+
+def test_pair_other_trouble_has_one_button():
+    assert pair({"needs": "broken", "reason": "setup_failed"}) == {
+        "yes": _b("Fix…", "Opens what is wrong", "sheet"),
+        "no": None,
+    }
+    assert pair({"needs": "behaviors"}) == {
+        "yes": _b("Open the checks", "Shows what Verify found", "sheet"),
+        "no": None,
+    }
+    # Ready with no step known: still one honest button.
+    assert pair({"needs": "ready"})["no"] is None
+
+
+@pytest.mark.parametrize(
+    "word, label",
+    [
+        ("", "Restart it"),
+        ("Restart", "Restart it"),
+        ("Start", "Start it"),
+        ("Wake", "Wake it"),
+        ("Try again", "Try again"),
+    ],
+)
+def test_pair_a_stopped_agent(word, label):
+    assert pair({"offline": True, "restart": word}) == {
+        "yes": _b(label, "Starts the agent again, with its conversation", "restart"),
+        "no": _b("Leave it", "The agent stays stopped", "leave"),
+    }
+
+
+def test_pair_what_needs_you_wins_over_offline_and_nothing_gets_none():
+    assert (
+        pair({"needs": "halted", "offline": True, "canFix": True})["yes"]["act"]
+        == "fix"
+    )
+    assert pair({}) is None
+    assert pair({"state": "working"}) is None
+
+
+def test_pair_the_three_word_sets_change_labels_never_what_they_do():
+    sets = {
+        s: pair({"needs": "wait_for_me"}, s) for s in ("plain", "friendly", "casual")
+    }
+    assert [sets[s]["yes"]["label"] for s in sets] == ["Done", "All good", "Nice"]
+    assert [sets[s]["no"]["label"] for s in sets] == [
+        "Not right…",
+        "Not quite…",
+        "Nah, redo it…",
+    ]
+    assert len({sets[s]["yes"]["does"] for s in sets}) == 1
+    assert len({sets[s]["no"]["act"] for s in sets}) == 1
+    paused = {"needs": "wait_for_me", "reason": "flight_paused"}
+    assert [
+        pair(paused, s)["no"]["label"] for s in ("plain", "friendly", "casual")
+    ] == [
+        "Hold it…",
+        "Wait a bit…",
+        "Hold up…",
+    ]
+    halted = {"needs": "halted", "canFix": True}
+    assert [
+        pair(halted, s)["yes"]["label"] for s in ("plain", "friendly", "casual")
+    ] == [
+        "Let the agent fix it",
+        "Please fix it",
+        "Intern, please fix",
+    ]
+    assert [
+        pair({"needs": "plan"}, s)["yes"]["label"]
+        for s in ("plain", "friendly", "casual")
+    ] == [
+        "Go…",
+        "Sounds good…",
+        "Go for it…",
+    ]
+    # An unknown set reads as Friendly.
+    assert pair({"needs": "wait_for_me"}, "shouty") == sets["friendly"]
+
+
+def test_pair_a_no_that_takes_a_note_ends_in_an_ellipsis():
+    for state in (
+        {"needs": "wait_for_me"},
+        {"needs": "wait_for_me", "reason": "flight_paused"},
+        {"needs": "plan"},
+        {"needs": "approval"},
+        {"needs": "ready", "ship": "Push", "shipAct": "push"},
+    ):
+        for s in ("plain", "friendly", "casual"):
+            no = pair(state, s)["no"]
+            assert no["act"] == "say" and no["label"].endswith("…"), (state, s)
+
+
+def test_the_page_draws_both_buttons_no_at_the_left():
+    src = MOBILE_JS.read_text()
+    card = src[src.index("  function flockCard(r, seen, slim) {") :]
+    card = card[: card.index("  function flockPairOf(r) {")]
+    # Every kind but a parsed permission goes through pair, one shape.
+    assert "var pr = flockLeft(inst) ? null : flockPairOf(r);" in card
+    no = card.index("row2.appendChild(flockPairBtn(inst, r, pr.no, false, compact));")
+    yes = card.index("row2.appendChild(flockPairBtn(inst, r, pr.yes, true, compact));")
+    assert no < yes
+    assert 'row2.className = "fl-yn" + (compact ? " fl-yn-sm" : "");' in card
+    # The permission card it already had: No appended before Yes too.
+    assert card.index("row.appendChild(no);") < card.index("row.appendChild(yes);")
+    btn = src[src.index("  function flockPairBtn(inst, r, b, yes, small) {") :]
+    btn = btn[: btn.index("\n  }\n")]
+    assert 'el.className = "fl-go " + (yes ? "fl-yes" : "fl-no")' in btn
+    assert 'does.className = "fl-go-does";' in btn
+    assert "FL.pair({" in src
+    assert (
+        'localStorage.getItem("mf-card-words")'
+        in src[src.index("  function flockPairOf(r) {") :][:400]
+    )
+
+
+def test_the_page_dispatches_each_act_and_a_note_needs_words():
+    src = MOBILE_JS.read_text()
+    run_ = src[src.index("  function flockPairRun(title, needs, b, btn) {") :]
+    run_ = run_[: run_.index("\n  }\n")]
+    for key in (
+        'done: "route_done"',
+        'carry_on: "route_resume"',
+        'retry: "route_retry"',
+        'fix: "route_fix"',
+        'verify_yes: "verify_yes"',
+        'verify_no: "verify_no"',
+        'verify_fix: "verify_fix"',
+    ):
+        assert key in run_
+    for act in ('"restart"', '"checks_fix"', '"leave"', '"say"'):
+        assert "b.act === " + act in run_
+    say = src[src.index("  function flockSay(title, head, detail) {") :]
+    say = say[: say.index("\n  }\n")]
+    assert 'if (!note) { flashStatus("Nothing sent. Say why first."); return; }' in say
+    assert 'postFor(title, "send", { text: note })' in say
+    # A pressed Yes marks the Yes, and dims both.
+    busy = src[src.index("  function flockBusy(title, verb) {") :]
+    busy = busy[: busy.index("\n  }\n")]
+    assert (
+        'card.querySelector(".fl-yn .fl-yes") || card.querySelector(".fl-go")' in busy
+    )
+    css = MOBILE_CSS.read_text()
+    assert ".fl-go-does {" in css and ".fl-yn.fl-yn-sm {" in css

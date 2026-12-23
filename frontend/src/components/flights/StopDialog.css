@@ -280,6 +280,13 @@
   line-height: 1.5;
 }
 
+.stop-dialog-repeats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
 .stop-dialog-remedies {
   display: flex;
   flex-wrap: wrap;

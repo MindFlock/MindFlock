@@ -1760,6 +1760,11 @@
     if (remoteRoute(inst)) return routeFailWords(inst, status, j);
     return (j && (j.detail || j.error)) || "request failed (" + status + ")";
   }
+  // The route waits because its stop finished but its result could not be
+  // read (the row's flight.step.ask, backend flights.py unread_ask).
+  function routeUnread(fl) {
+    return !!(fl && fl.id && fl.state === "waiting_you" && fl.step && fl.step.ask === "unread");
+  }
   // Kinds whose failure re-running alone rarely mends (lib/flights.ts FIX_LEADS).
   var FIX_LEADS = { test: true, checks: true, verify: true };
   // The route (lib/flightsApi.ts stepRetry / stepFix / stepSkip / stepDone /
@@ -1798,6 +1803,25 @@
         steps: [], stepsLabel: "",
         acts: [{ key: "route_resume", label: "Carry on",
                  hint: point ? (at || "the next stop") + " runs, and the route goes on" : "the route picks up where it stopped" }],
+      };
+    }
+    if (routeUnread(fl)) {
+      // The desktop's four answers (lib/stopAsks.ts `unread`), Run it again
+      // first. Sending it to the agent and stopping the route stay on the
+      // device that holds the route.
+      var said = String(fl.step.said || "").trim();
+      var here = !remoteRoute(inst);
+      var unreadActs = [
+        { key: "route_retry", label: "Run it again", hint: (at || "the stop") + " runs again from the start" },
+        { key: "route_done", label: "Count it as passed", hint: "the route goes on, recorded as passed by you" },
+      ];
+      if (here && said) unreadActs.push({ key: "route_fix", label: "Send it to the agent", hint: "the agent gets what it said as findings to fix; that counts as a round" });
+      if (here) unreadActs.push({ key: "route_stop", label: "Stop the route", hint: "the route ends here; its session stays" });
+      return {
+        head: route + " · " + youStepLabel(at),
+        detail: (why || (at || "The stop") + " finished but its result could not be read") + (said ? "\n\nWhat it said:\n" + said : ""),
+        steps: [], stepsLabel: "",
+        acts: unreadActs,
       };
     }
     if (fl.state === "waiting_you" && fl.step) {
@@ -1917,7 +1941,9 @@
         pollAnswered();
         // A guest link's crossed-out rows (`locked`, backend.web.core.guests)
         // have no terminal to open: the phone lists only what it can show.
-        instances = list.filter(function (i) { return !i.locked; });
+        // ...and a session being closed or deleted stays off the list until
+        // the server has answered (withoutEnding).
+        instances = withoutEnding(list.filter(function (i) { return !i.locked; }));
         voiceDialogRows(instances);
         // Re-render when the title set OR any attention state changes, so
         // markers move without a session being added/removed.
@@ -3206,10 +3232,11 @@
     autosizeCompose();
   }
   var statusFlashTimer = null;
-  function flashStatus(msg) {
+  // `ms`: how long it stays (2.5 s; a failure is given longer to be read).
+  function flashStatus(msg, ms) {
     setStatus(msg);
     if (statusFlashTimer) clearTimeout(statusFlashTimer);
-    statusFlashTimer = setTimeout(function () { setStatus(""); }, 2500);
+    statusFlashTimer = setTimeout(function () { setStatus(""); }, ms || 2500);
   }
   function uploadPastedFile(file, composing) {
     flashStatus("uploading " + (file.name || "image") + "…");
@@ -4697,14 +4724,22 @@
       });
     } else if (fl && fl.step && key === "route_fix") {
       actPost("/api/flights/" + encodeURIComponent(fl.id) + "/steps/" + encodeURIComponent(fl.step.id) + "/op/fix", {},
-        "Let the agent fix it failed", function () {
+        routeUnread(fl) ? "Couldn't send it to the agent" : "Let the agent fix it failed", function () {
           return "Handed to the agent — " + (fl.step.title || "the stop") + " runs again after its fix";
         });
+    } else if (fl && key === "route_stop") {
+      // The desktop's question (FlightStrip useCancelAsk), in the ask sheet.
+      askSheet("Stop this route?", "It stops where it is. Its session, branch and work are kept.", "Stop the route", function () {
+        actPost("/api/flights/" + encodeURIComponent(fl.id) + "/cancel", {}, "Couldn't stop the route", function () {
+          return "Route stopped — its session is kept";
+        });
+      });
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
       actPost(routeAction(inst, fl, verb),
         verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
-          return verb === "retry" ? "Retrying " + (fl.step.title || "the stop")
+          if (verb === "done" && routeUnread(fl)) return "Counted as passed — the route carries on";
+          return verb === "retry" ? (routeUnread(fl) ? "Running " : "Retrying ") + (fl.step.title || "the stop") + (routeUnread(fl) ? " again" : "")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
         });
     } else if (fl && key === "route_resume") {
@@ -4968,19 +5003,55 @@
     return true;
   }
 
+  // --- ending a session: the row goes at the tap ---------------------------
+  // Close and Delete take the session off the list before the request is
+  // sent (the server answers in a few milliseconds and stops the agent
+  // behind its answer). poll() leaves it out (withoutEnding) until the
+  // server has answered — or for a minute at most, so a request that never
+  // comes back cannot hide a row for good. A refusal puts the row back.
+  var endingSince = {};            // title -> when its end was sent
+  var ENDING_TTL_MS = 60000;
+  function withoutEnding(list) {
+    var now = Date.now(), any = false;
+    Object.keys(endingSince).forEach(function (t) {
+      if (now - endingSince[t] > ENDING_TTL_MS) delete endingSince[t];
+      else any = true;
+    });
+    if (!any) return list;
+    return list.filter(function (i) { return !endingSince[i.title]; });
+  }
+  function beginEnd(title) {
+    endingSince[title] = Date.now();
+    instances = withoutEnding(instances);
+    closeActSheet();
+    renderPicker();
+    updateActions();
+  }
+  // The server ended it: one more read, started after its answer, then the
+  // filter lets go of the name (a reopened session may take it again).
+  function endSettled(title) {
+    poll().then(function () { delete endingSince[title]; });
+  }
+  // The server refused, or nothing answered: the row comes back.
+  function endRefused(title) {
+    delete endingSince[title];
+    poll();
+  }
+
   function closeSession(title) {
-    actBusy = true;
     actError("");
+    var name = nameOf(title);
+    beginEnd(title);
+    flashStatus("Closed — reopen from Recently closed");
     postFor(title, "close", {})
       .then(function (j) {
-        actBusy = false;
-        closeActSheet();
-        flashStatus("Closed — reopen from Recently closed" + keptRunningText(j));
-        poll();
+        var kept = keptRunningText(j);
+        if (kept) flashStatus("Closed" + kept, 5000);
+        endSettled(title);
       })
       .catch(function (err) {
-        actBusy = false;
-        actError("Close failed: " + err.message);
+        endRefused(title);
+        flashStatus("Couldn't close " + name + " — it is still open: " + err.message, 6000);
       });
   }
 
@@ -5004,20 +5075,25 @@
     cancel.addEventListener("click", function () { renderActSheet(); });
     del.addEventListener("click", function () {
       if (actBusy) return;
-      actBusy = true;
-      del.disabled = cancel.disabled = true;
+      // Asked and answered: from here it is Close's road — the row goes at
+      // the tap, the folder and branch are removed behind the answer.
+      var name = nameOf(title);
+      beginEnd(title);
+      flashStatus("Deleted " + name + " — removing its worktree and branch");
       postFor(title, "cleanup", {})
         .then(function (j) {
-          actBusy = false;
-          closeActSheet();
-          flashStatus("Deleted " + nameOf(title) + " — worktree and branch removed" + keptRunningText(j));
-          poll();
+          var kept = keptRunningText(j);
+          if (kept) flashStatus("Deleted " + name + kept, 5000);
+          endSettled(title);
         })
         .catch(function (err) {
-          actBusy = false;
-          renderActSheet();
+          endRefused(title);
           var held = folderInUse(err);
-          actError(held ? folderInUseText(held) : "Delete failed: " + err.message);
+          flashStatus(
+            held ? "Couldn't delete " + name + ". " + folderInUseText(held)
+                 : "Couldn't delete " + name + " — it is still open: " + err.message,
+            6000
+          );
         });
     });
     btns.appendChild(cancel);
@@ -13734,6 +13810,7 @@
     all: [],             // every ask the rows (and events) show, in sheet order
     open: false,
     entry: null,         // the ask shown (a copy: it stays readable when the row lets go of it)
+    why: "",             // the key of the ask just answered No, while its reason is being written
     origin: "",          // what opened it: auto | row | push | link | notification
     gone: false,         // the shown ask is not asking any more
     dialog: null,        // GET /dialog for the shown dialog: null = not read yet, false = nothing (204)
@@ -13777,9 +13854,14 @@
     var t = inst.title, a = inst.asking, h = ask.hints[t];
     if (a && (a.kind === "dialog" || a.kind === "question")) {
       var ts = Number(a.ts) || 0;
+      // The ask's own number keys a dialog (the server counts them per
+      // session): the same prompt asked again is a new entry, never hidden
+      // as the one just answered. `pushed` is the prompt the row carried.
+      var seq = typeof a.seq === "number" ? a.seq : null;
       return { title: t, kind: a.kind, text: String(a.text || ""), ts: ts, dialogId: String(a.dialog_id || ""),
-               parsed: a.parsed !== false, source: String(a.source || ""),
-               key: a.kind === "dialog" ? "d:" + t + ":" + (a.dialog_id || ts) : "q:" + t + ":" + ts };
+               parsed: a.parsed !== false, source: String(a.source || ""), seq: seq,
+               pushed: a.kind === "dialog" && a.dialog && a.dialog.parsed && a.dialog.kind !== "select" ? a.dialog : null,
+               key: a.kind === "dialog" ? "d:" + t + ":" + (seq !== null ? "#" + seq : (a.dialog_id || ts)) : "q:" + t + ":" + ts };
     }
     if (h && (!askHas(inst, "asking") || h.at > ask.lastPollAt) && Date.now() - h.at < ASK_HINT_MS && inst.activity !== "working")
       return { title: t, kind: "question", text: h.text, ts: h.ts, dialogId: "", parsed: false, source: "",
@@ -13907,6 +13989,9 @@
     } else if (ev === "session.activity_changed" && f.new === "working") {
       delete ask.hints[title];
       return;
+    } else if (ev === "session.answered") {
+      // Answered somewhere (this phone, the desktop, an agent): the rows
+      // are read now, so the entry and the count drop without a 4 s wait.
     } else if (!(ev === "session.activity_changed" && f.new === "clarify")) {
       return;
     }
@@ -13939,8 +14024,9 @@
     // Voice listening for the dialog stepped away from: not its answer now.
     if (prev && voice.session === prev.title && voice.state === "dialog") voiceIdle(nameOf(prev.title) + " needs you");
     ask.entry = { title: e.title, kind: e.kind, text: e.text, ts: e.ts, dialogId: e.dialogId,
-                  parsed: e.parsed, source: e.source, key: e.key };
+                  parsed: e.parsed, source: e.source, key: e.key, seq: e.seq, pushed: e.pushed || null };
     ask.gone = false;
+    ask.why = "";
     ask.dialog = null;
     ask.sel = { id: "", checked: {}, input: null, ids: {}, voice: false };
     ask.busy = false;
@@ -13975,6 +14061,8 @@
       askRender();
       return;
     }
+    // Answered No a moment ago and saying why: the sheet stays on it.
+    if (e && ask.why === e.key) { askRender(); return; }
     if (e && at < 0) {
       if (!list.length) { askClose(); return; }
       askSetEntry(list[0]);
@@ -14002,6 +14090,7 @@
   function askClose() {
     askVoiceRelease();
     ask.open = false;
+    ask.why = "";
     ask.entry = null;
     ask.dialog = null;
     ask.busy = false;
@@ -14023,6 +14112,33 @@
     askRender();
     askMaybeSpeak(ask.entry);
   }
+  // The decision card's words for a permission prompt, as the desktop says
+  // them (frontend lib/cardFace CARD_WORDS.permission; the same browser
+  // setting, `mf-card-words`). [Yes, No] per set; Friendly is the default.
+  var ASK_PAIR_WORDS = {
+    plain: ["Allow once", "Don't allow\u2026"],
+    friendly: ["Sure, just this once", "No thanks\u2026"],
+    casual: ["Sure, once", "Nah\u2026"]
+  };
+  // A prompt with a plain Yes and a plain No: those two, and the rest.
+  function askYesNoPair(d) {
+    var opts = (d && d.options) || [], yes = null, no = null;
+    opts.forEach(function (o) {
+      if (!yes && o.kind === "yes") yes = o;
+      if (!no && o.kind === "no") no = o;
+    });
+    if (!yes || !no) return null;
+    return { yes: yes, no: no, rest: opts.filter(function (o) { return o !== yes && o !== no; }) };
+  }
+  function askPairWords(d) {
+    var set = "friendly";
+    try { set = localStorage.getItem("mf-card-words") || "friendly"; } catch (x) {}
+    var w = ASK_PAIR_WORDS[set] || ASK_PAIR_WORDS.friendly;
+    return { yes: w[0], no: w[1],
+             yesDoes: d && d.command ? "Runs this one command" : "Answers Yes, this once",
+             noDoes: "Asks why first. Nothing is sent yet" };
+  }
+
   function askErr(msg) {
     askErrEl.textContent = msg || "";
     askErrEl.classList.toggle("hidden", !msg);
@@ -14034,7 +14150,10 @@
     var e = ask.entry;
     if (!e) return;
     var seq = ++ask.dialogSeq;
-    ask.dialog = null;
+    // The prompt the row carried (the push) is shown at once, buttons and
+    // all; the read below confirms it.
+    ask.dialog = !note && e.pushed && String(e.pushed.id || "") === e.dialogId ? e.pushed : null;
+    if (ask.dialog) { askSelSync(); askRender(); }
     if (note) ask.note = note;
     fetch("/api/instances/" + encodeURIComponent(e.title) + "/dialog?quiet=1")
       .then(function (r) { if (r.status === 204) voiceDialogNote(e.title, ""); return r.status === 204 ? false : r.ok ? r.json() : false; })   // 204: nothing on screen
@@ -14099,8 +14218,11 @@
       s.textContent = " · from " + src;
       askKindEl.appendChild(s);
     }
+    var why = ask.why === e.key;
     var reading = e.kind === "dialog" && ask.dialog === null;
-    askQuestionEl.textContent = reading && !e.text ? "Reading the prompt…" : askLineText(e);
+    askQuestionEl.textContent = why ? "Why not? Nothing is sent yet. Send answers No with your reason: " + nameOf(e.title) + " reads it and carries on without this."
+      : reading && !e.text ? "Reading the prompt…" : askLineText(e);
+    if (why) { askKindEl.textContent = "Permission"; askNavEl.classList.add("hidden"); }
     askCommandEl.textContent = d && d.command ? String(d.command) : "";
     askCommandEl.classList.toggle("hidden", !(d && d.command));
     // The way to answer.
@@ -14108,17 +14230,18 @@
     var parsed = !!(d && d.parsed && (d.options || []).length);
     var nothing = e.kind === "dialog" && ask.dialog === false;
     var note = ask.note;
-    if (ask.gone) note = "It isn't asking any more — Send still sends this to it.";
+    if (why) note = "";
+    else if (ask.gone) note = "It isn't asking any more — Send still sends this to it.";
     else if (nothing && !note) note = "It isn't waiting on that prompt any more.";
     else if (d && !parsed) note = note || "This prompt needs the terminal — open the session to answer it.";
-    var sel = parsed && askIsSelect(d);
+    var sel = !why && parsed && askIsSelect(d);
     askStepsEl.classList.toggle("hidden", !sel);
     askReviewEl.classList.toggle("hidden", !sel);
     askSelEl.classList.toggle("hidden", !sel);
     if (sel) {
       askRenderSelect(d);
-    } else if (parsed) {
-      d.options.forEach(function (opt, i) {
+    } else if (parsed && !why) {
+      var row = function (opt, i) {
         var b = document.createElement("button");
         b.type = "button";
         b.className = "asking-opt";
@@ -14129,22 +14252,67 @@
         k.textContent = String(opt.key || i + 1);
         var l = document.createElement("span");
         l.className = "asking-opt-label";
-        l.textContent = String(opt.label || opt.key || "");
+        l.textContent = String(opt.label || opt.key || "").replace(/\s*\(esc\)\s*$/i, "");
         b.appendChild(k);
         b.appendChild(l);
         b.addEventListener("click", function () { askHandsOn(); askAnswer(opt); });
-        askOptionsEl.appendChild(b);
-      });
+        return b;
+      };
+      var pair = askYesNoPair(d);
+      if (pair) {
+        // The one card shape: exactly two buttons — No at the left (an
+        // outline, with the pencil: you say why next), Yes at the right and
+        // the only filled one — each with what it does under it. Every
+        // other answer the prompt offers is under "More answers".
+        var w = askPairWords(d);
+        var two = document.createElement("div");
+        two.className = "asking-two";
+        [[pair.no, "no", "\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]].forEach(function (x) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "asking-opt asking-" + x[1];
+          b.dataset.kind = x[1];
+          b.disabled = ask.busy;
+          var body = document.createElement("span");
+          body.className = "asking-opt-body";
+          var l = document.createElement("span");
+          l.className = "asking-opt-label";
+          l.textContent = x[2];
+          var e2 = document.createElement("span");
+          e2.className = "asking-opt-desc";
+          e2.textContent = x[3];
+          body.appendChild(l);
+          body.appendChild(e2);
+          b.appendChild(body);
+          b.addEventListener("click", function () {
+            askHandsOn();
+            if (x[1] === "no") askWhyStart(x[0]); else askAnswer(x[0]);
+          });
+          two.appendChild(b);
+        });
+        askOptionsEl.appendChild(two);
+        if (pair.rest.length) {
+          var more = document.createElement("details");
+          more.className = "asking-more";
+          var sum = document.createElement("summary");
+          sum.textContent = "More answers";
+          more.appendChild(sum);
+          pair.rest.forEach(function (opt, i) { more.appendChild(row(opt, i)); });
+          askOptionsEl.appendChild(more);
+        }
+      } else {
+        d.options.forEach(function (opt, i) { askOptionsEl.appendChild(row(opt, i)); });
+      }
     }
     askNoteEl.textContent = note || "";
     askNoteEl.classList.toggle("hidden", !note);
     var free = sel && ask.sel.input;
-    var prose = e.kind === "question" || !!free;
+    var prose = e.kind === "question" || !!free || why;
     askReplyEl.classList.toggle("hidden", !prose);
-    askTextEl.placeholder = free ? (free.kind === "chat" ? "What to tell it" : "Your answer") : "Your answer";
+    askTextEl.placeholder = why ? "Say why" : free ? (free.kind === "chat" ? "What to tell it" : "Your answer") : "Your answer";
     askSendBtn.disabled = ask.busy;
-    askOpenBtn.classList.toggle("primary", !!(d && !parsed) || nothing);
-    askLaterBtn.textContent = nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
+    askOpenBtn.classList.toggle("primary", !why && (!!(d && !parsed) || nothing));
+    askLaterBtn.textContent = why ? "Send No without a reason" : nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
     askMicBtn.classList.toggle("hidden", !(parsed || prose));
     // A push's sheet: the page has not been tapped yet, so it cannot speak —
     // one big button hears it and listens for the answer.
@@ -14326,10 +14494,16 @@
   askSelNextBtn.addEventListener("click", function () { askHandsOn(); askSelNext(); });
   // POST /answer → {r, j}; the network failing reads as status 0.
   function askPostAnswer(title, body) {
+    // The ask's own number rides with its id, so a tap meant for one prompt
+    // never lands in the same-looking one asked after it. keepalive: the
+    // answer outlives the page being closed or put in the background.
+    var d = ask.dialog;
+    if (d && typeof d === "object" && body && body.dialog_id === String(d.id) && typeof d.seq === "number") body.seq = d.seq;
     return fetch("/api/instances/" + encodeURIComponent(title) + "/answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      keepalive: true,
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j || {} }; });
     }).catch(function (err) {
@@ -14492,7 +14666,24 @@
   }
 
   // --- answering ------------------------------------------------------------------
-  function askAnswer(opt) {
+  // The pair's No ("No thanks…") sends NOTHING at the tap: it used to answer
+  // No at once and only then ask why, and the "…" read as "opens something
+  // first". The sheet now asks why first (askWhyStart); No goes out with
+  // the reason (Send) or by the explicit "Send No without a reason".
+  // Closing the sheet sends nothing and the prompt is as it was.
+  function askWhyStart(opt) {
+    var e = ask.entry, d = ask.dialog;
+    if (!e || !d || ask.busy) return;
+    ask.why = e.key;
+    ask.whyOpt = opt;
+    askErr("");
+    askTextEl.value = "";
+    askRender();
+    try { askTextEl.focus(); } catch (x) {}
+  }
+  // `after`: called once the answer is in, instead of the usual "answered"
+  // line and moving on — the No that carries a reason behind it.
+  function askAnswer(opt, after) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
     ask.busy = true;
@@ -14509,9 +14700,18 @@
         if (r.ok) {
           voiceDialogAnswered(e.title, d.id);   // answered by hand: the next prompt (even an identical one) is new
           askVoiceAnsweredHere(e.title);
+          if (after) {
+            ask.answered[e.key] = true;
+            if (typeof flock !== "undefined" && flock.on) flockCleared(e.title);
+            after();
+            return;
+          }
           askDone(e, "answered " + stripMarkdown(String(opt.label || opt.key)));
           return;
         }
+        // Not answered: the why step ends and the sheet shows what is true
+        // now. What was typed stays in the field.
+        if (after && r.status === 409) ask.why = "";
         if (r.status === 409 && j && j.dialog_changed) { askFetchDialog("It changed — this is the prompt it shows now."); return; }
         if (r.status === 409 && j && j.dialog_answered) {
           voiceDialogAnswered(e.title, d.id);
@@ -14547,6 +14747,7 @@
     if (!e || ask.busy) return;
     if (ask.sel.input && askIsSelect(ask.dialog)) { askSelSendText(); return; }
     if (!text) { askTextEl.focus(); return; }
+    if (ask.why === e.key) { askSendWhy(e, text); return; }
     if (voice.state !== "off" && voice.session === e.title && voice.state !== "sending") {
       voice.box = askTextEl;
       voiceSend(text);
@@ -14581,6 +14782,40 @@
       askRender();
     });
   }
+  // No with its reason: the prompt is answered No first (nothing was sent
+  // until now); once that is in, the sheet moves on and the words go to the
+  // agent behind it (the server waits for the CLI to take them). A failure
+  // is said on Home, with the words, so they are not lost. The prompt may
+  // still be closing: an in_dialog refusal is tried again, as the desktop
+  // does. `text` empty: "Send No without a reason".
+  function askSendWhy(e, text) {
+    var title = e.title, tries = 0, opt = ask.whyOpt;
+    if (!opt) { ask.why = ""; askRender(); return; }
+    askAnswer(opt, function () {
+      ask.why = "";
+      ask.whyOpt = null;
+      askTextEl.value = "";
+      flashStatus(nameOf(title) + (text ? ": answered No, with your reason" : ": answered No"));
+      askAdvance();
+      if (!text) return;
+      var post = function () {
+        fetch("/api/instances/" + encodeURIComponent(title) + "/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(askSendBody(text)),
+        }).then(function (r) {
+          if (r.ok) return;
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.status === 409 && j && j.in_dialog && tries++ < 3) { setTimeout(post, 500); return; }
+            flockNote(failLine("Couldn't send your reason to " + nameOf(title), ((j && j.error) || "HTTP " + r.status) + " \u2014 it was: " + text));
+          });
+        }).catch(function (err) {
+          flockNote(failLine("Couldn't send your reason to " + nameOf(title), errText(err, String(err)) + " \u2014 it was: " + text));
+        });
+      };
+      setTimeout(post, 400);   // a beat for the CLI to take the No
+    });
+  }
   // /send said a dialog is up (409 in_dialog): the sheet shows THAT, the
   // words kept in the field for after.
   function askInDialog(title) {
@@ -14593,6 +14828,12 @@
   function askLater(close) {
     var e = ask.entry;
     if (!e) { askClose(); return; }
+    if (ask.why === e.key) {
+      // Closed (backdrop, Esc): nothing was sent, the prompt is as it was.
+      if (close) { ask.why = ""; ask.whyOpt = null; askClose(); return; }
+      askSendWhy(e, "");   // "Send No without a reason": No, said so on the button
+      return;
+    }
     ask.later[e.key] = true;
     if (e.kind === "question" && !ask.gone && !ask.answered[e.key]) {
       fetch("/api/instances/" + encodeURIComponent(e.title) + "/asking/dismiss", {
@@ -15729,8 +15970,31 @@
     var to = next.screen === "session" ? next.current : "";
     if (from === to) return;
     flockDrafts[from || ""] = composeEl.value;
-    composeEl.value = flockDrafts[to || ""] || "";
+    var toText = flockDrafts[to || ""] || "";
+    // A file attached on Home (⋯ › Shared files › Add to message) has no
+    // session yet: it goes with you into the one you open. Its chip showed
+    // there while its code stayed in Home's draft, so Send sent the words
+    // without the file.
+    if (!from && to) {
+      var moved = flockCarryRefs(flockDrafts[""], toText, Object.keys(hubAttached));
+      flockDrafts[""] = moved.from;
+      toText = moved.to;
+    }
+    composeEl.value = toText;
     if (typeof autosizeCompose === "function") autosizeCompose();
+    hubRenderChips();   // the chips are this draft's, not the last screen's
+  }
+  // The attached files' codes (`refs`) that are in `fromText` leave it and
+  // join `toText` (once each) → {from, to}.
+  function flockCarryRefs(fromText, toText, refs) {
+    var from = String(fromText || ""), to = String(toText || "");
+    (refs || []).forEach(function (ref) {
+      var at = from.toLowerCase().indexOf(String(ref).toLowerCase());
+      if (!ref || at < 0) return;
+      from = (from.slice(0, at) + from.slice(at + ref.length)).replace(/ {2,}/g, " ");
+      if (to.toLowerCase().indexOf(String(ref).toLowerCase()) < 0) to += (to && !/\s$/.test(to) ? " " : "") + ref + " ";
+    });
+    return { from: from.replace(/^\s+$/, ""), to: to };
   }
   function flockApply(next) {
     if (!flock.on || next === flock.state) return;
@@ -16006,7 +16270,9 @@
     else if (fl.state === "halted") out.head = where + ": " + flockRouteLine(inst, sessionState(inst));
     if (fl.state === "paused" && fl.reason === "halt point") out.detail = "It stopped where the route said to wait for you.";
     out.acts = (m.acts || []).map(function (a) {
-      var h = FLOCK_ACT_HINTS[a.key];
+      // An unread stop's answers keep their own words ("recorded as passed
+      // by you" is not "You did it").
+      var h = routeUnread(fl) ? "" : FLOCK_ACT_HINTS[a.key];
       if (!h) return a;
       var b = {}; for (var j in a) b[j] = a[j];
       b.hint = h;
@@ -16181,9 +16447,11 @@
     var fl = inst && inst.flight;
     return FL.words({
       needs: needs, reason: ss.reason || "",
-      dialog: !!(inst && inst.asking && inst.asking.kind === "dialog"),
+      // A dialog of choices to pick from (asking.select) is a Question.
+      dialog: !!(inst && inst.asking && inst.asking.kind === "dialog" && !inst.asking.select),
       offline: ss.state === "offline" && !inst.workspace_missing,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+      unread: routeUnread(fl),
       checkable: !!(inst && flockToCheck()[inst.title]), state: ss.state,
     });
   }
@@ -16271,6 +16539,8 @@
       return why ? (step ? step + ": " : "") + why : (step ? step + " stopped" : "It stopped");
     }
     if (ss && ss.reason === "flight_paused") return step ? step + " runs when you say so" : "The next stop waits for you";
+    // The card must say why Run it again is its answer.
+    if (routeUnread(fl)) return String(fl.step.note || "").trim() || (step || "The stop") + " finished but its result could not be read";
     return step || "Its next stop waits on you";
   }
   function flockLine(r) {
@@ -16401,7 +16671,9 @@
       body.appendChild(m);
     }
     main.appendChild(body);
-    var yn = r.needs === "asking" && !compact ? flockYesNo(flockDialogFor(inst)) : null;
+    // A permission prompt has its two buttons on every card, the first and
+    // the ones after it (smaller there, the command still shown).
+    var yn = r.needs === "asking" ? flockYesNo(flockDialogFor(inst)) : null;
     if (yn) {
       // A permission answers itself on Home: what it would run, then Yes in
       // one tap; No… opens the sheet (a reason, "don't ask again").
@@ -16412,35 +16684,164 @@
         body.insertBefore(cmd, body.querySelector(".fl-meta"));
       }
       card.classList.add("fl-has-yn");
+      card.classList.remove("fl-act-top");
       var row = document.createElement("div");
-      row.className = "fl-yn";
+      row.className = "fl-yn" + (compact ? " fl-yn-sm" : "");
       var yes = document.createElement("button");
       yes.type = "button";
-      yes.className = "fl-go fl-yes";
-      yes.textContent = "Yes";
-      yes.setAttribute("aria-label", "Yes, " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
+      yes.className = "fl-go fl-yes" + (compact ? " fl-go-sm" : "");
+      // The card's own words (askPairWords), No at the left and Yes at the
+      // right, the only filled one: the same card as the desktop's.
+      var pw = askPairWords(yn.d);
+      // Each says what it does, as every other card's two buttons do.
+      var twoLines = function (el, label, does) {
+        var lab = document.createElement("span");
+        lab.className = "fl-go-label";
+        lab.textContent = label;
+        el.appendChild(lab);
+        el.title = does;
+        if (compact) return;
+        var sub = document.createElement("span");
+        sub.className = "fl-go-does";
+        sub.textContent = does;
+        el.appendChild(sub);
+        el.title = does;
+      };
+      twoLines(yes, pw.yes, pw.yesDoes);
+      yes.setAttribute("aria-label", pw.yes + ": " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
       yes.addEventListener("click", function () { flockAnswerYes(inst.title, yn, yes); });
       var no = document.createElement("button");
       no.type = "button";
-      no.className = "fl-go fl-no";
-      no.textContent = "No\u2026";
-      no.setAttribute("aria-label", "No, or other answers for " + rowName(inst));
-      no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
-      row.appendChild(yes);
+      no.className = "fl-go fl-no" + (compact ? " fl-go-sm" : "");
+      // The same No as the sheet's, in the same words: it answers No, then
+      // asks why. (A tap on the card opens every other answer.)
+      twoLines(no, "\u270e " + pw.no, pw.noDoes);
+      no.setAttribute("aria-label", pw.no.replace("\u2026", "") + ": " + rowName(inst) + ". " + pw.noDoes);
+      no.addEventListener("click", function () { flockAnswerNo(inst.title, yn); });
       row.appendChild(no);
+      row.appendChild(yes);
       card.appendChild(row);
     } else if (r.needs || r.offline) {
-      var go = document.createElement("button");
-      go.type = "button";
-      go.className = "fl-go" + (actTop ? " fl-go-sm" : "");
-      var verb = flockVerb(inst, r.needs, ss);
-      go.textContent = verb;
-      go.setAttribute("aria-label", verb.replace("\u2026", "") + " " + rowName(inst));
-      go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
-      card.appendChild(go);
+      // Every other kind: the same two buttons, No at the left and Yes at
+      // the right, each saying what it does (mobile-flock.js pair). A kind
+      // with one answer (a question to open, a Verify to read) has one.
+      var pr = flockLeft(inst) ? null : flockPairOf(r);
+      if (pr && pr.no) {
+        card.classList.remove("fl-act-top");
+        card.classList.add("fl-has-yn");
+        var row2 = document.createElement("div");
+        row2.className = "fl-yn" + (compact ? " fl-yn-sm" : "");
+        row2.appendChild(flockPairBtn(inst, r, pr.no, false, compact));
+        row2.appendChild(flockPairBtn(inst, r, pr.yes, true, compact));
+        card.appendChild(row2);
+      } else if (pr) {
+        var go = flockPairBtn(inst, r, pr.yes, true, true);
+        go.className = "fl-go" + (actTop ? " fl-go-sm" : "");
+        card.appendChild(go);
+      } else card.classList.remove("fl-act-top");
     }
     flockPress(main, inst.title, r.needs);
     return card;
+  }
+
+  // --- the two buttons of every other card ------------------------------------
+  // What this card's Yes and No are (mobile-flock.js pair), in the browser's
+  // word set.
+  function flockPairOf(r) {
+    var inst = r.inst, ss = r.ss, fl = rowFlight(inst);
+    var set = "friendly";
+    try { set = localStorage.getItem("mf-card-words") || "friendly"; } catch (x) {}
+    var st = r.needs === "ready" ? FL.shipStep(inst, nextAct(inst)) : null;
+    var ro = r.offline ? restartOffer(inst) : null;
+    if (r.offline && !r.needs && (!ro || ro.busy)) return ro ? { yes: { label: ro.label, does: "", act: "restart" }, no: null } : null;
+    return FL.pair({
+      needs: r.needs, reason: ss.reason || "", offline: r.offline,
+      verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+      unread: routeUnread(fl),
+      canFix: !!(fl && fl.step && !remoteRoute(inst)),
+      restart: ro ? ro.label : "",
+      ship: st ? st.label : "", shipAct: st ? st.act : "",
+    }, set);
+  }
+  function flockPairBtn(inst, r, b, yes, small) {
+    var el = document.createElement("button");
+    el.type = "button";
+    el.className = "fl-go " + (yes ? "fl-yes" : "fl-no") + (small ? " fl-go-sm" : "");
+    el.setAttribute("data-act", b.act);
+    var lab = document.createElement("span");
+    lab.className = "fl-go-label";
+    lab.textContent = (!yes && /\u2026$/.test(b.label) && b.act === "say" ? "\u270e " : "") + b.label;
+    el.appendChild(lab);
+    if (b.does && !small) {
+      var does = document.createElement("span");
+      does.className = "fl-go-does";
+      does.textContent = b.does;
+      el.appendChild(does);
+    }
+    el.title = b.does || "";
+    el.setAttribute("aria-label", b.label.replace("\u2026", "") + ": " + rowName(inst) + (b.does ? ". " + b.does : ""));
+    el.addEventListener("click", function () { flockPairRun(inst.title, r.needs, b, el); });
+    return el;
+  }
+  // "Leave it": the buttons go from this card, in this browser, until the
+  // session's state changes (the same rule as the desktop's Leave it).
+  var FLOCK_LEFT_KEY = "mf-phone-left";
+  function flockLeftMap() {
+    try { return JSON.parse(localStorage.getItem(FLOCK_LEFT_KEY) || "{}") || {}; } catch (x) { return {}; }
+  }
+  function flockLeftMark(inst) { return String(inst.activity_since || 0) + "|" + (sessionState(inst).reason || sessionState(inst).state || ""); }
+  function flockLeft(inst) { return flockLeftMap()[inst.title] === flockLeftMark(inst); }
+  // A note to the agent from a card's No: nothing is sent without words.
+  function flockSay(title, head, detail) {
+    var name = nameOf(title);
+    askSheet(head, detail, "Send", function (note) {
+      note = String(note || "").trim();
+      if (!note) { flashStatus("Nothing sent. Say why first."); return; }
+      postFor(title, "send", { text: note }).then(function (j) {
+        flashStatus(j && j.queued ? "Queued for " + name : "Sent to " + name);
+        setTimeout(poll, 600);
+      }).catch(function (err) { flashStatus("Couldn't send to " + name + ": " + err.message); });
+    }, { placeholder: "What should it know?", label: "Your note to " + name });
+  }
+  function flockPairRun(title, needs, b, btn) {
+    var inst = instByTitle(title);
+    if (!inst || btn.disabled) return;
+    var name = nameOf(title);
+    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry", fix: "route_fix",
+                verify_yes: "verify_yes", verify_no: "verify_no", verify_fix: "verify_fix" };
+    if (KEY[b.act]) {
+      waitAct(title, KEY[b.act]);
+      if (b.act !== "verify_no") flockBusy(title, b.label);
+      return;
+    }
+    if (b.act === "restart") {
+      var ro = restartOffer(inst);
+      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, ro.label); }
+      return;
+    }
+    if (b.act === "checks_fix") {
+      var pre = sessionState(inst).reason === "precommit_failed";
+      btn.disabled = true;
+      postFor(title, "send", { text: "The " + (pre ? "pre-commit" : "checks") + " failed. Find out why, fix it, and run " + (pre ? "the commit" : "the checks") + " again." })
+        .then(function () { flashStatus("Asked " + name + " to fix it"); flockBusy(title, b.label); setTimeout(poll, 600); })
+        .catch(function (err) { btn.disabled = false; flashStatus("Couldn't ask " + name + ": " + err.message); });
+      return;
+    }
+    if (b.act === "leave") {
+      var m = flockLeftMap();
+      m[title] = flockLeftMark(inst);
+      try { localStorage.setItem(FLOCK_LEFT_KEY, JSON.stringify(m)); } catch (x) {}
+      flockHome(true);
+      return;
+    }
+    if (b.act === "say") {
+      flockSay(title, b.label.replace("\u2026", "") + ": what should " + name + " know?", b.does + ". Nothing is sent without words.");
+      return;
+    }
+    // "More answers…": the sheet with every answer, never the one-tap act.
+    if (b.act === "sheet") { openActSheet(title, true); return; }
+    // answer, open, ship: what the card's one button always did.
+    flockNeeds(title, needs);
   }
 
   // --- a permission's Yes, on its card -------------------------------------
@@ -16450,6 +16851,10 @@
   function flockDialogFor(inst) {
     var a = inst && inst.asking;
     if (!a || a.kind !== "dialog") return null;
+    // The row already carries the prompt it is asking (the same read the
+    // desktop's cards use): the two buttons are there with the card, with
+    // no request of their own.
+    if (a.dialog && a.dialog.parsed && a.dialog.id && String(a.dialog.id) === String(a.dialog_id || "")) return a.dialog;
     var key = [a.ts || 0, a.dialog_id || "", a.text || ""].join("|");
     var c = flockDialogs[inst.title];
     if (c && c.key === key) return c.d;
@@ -16473,23 +16878,46 @@
     var no = opts.filter(function (o) { return o.kind === "no"; })[0];
     return yes && no ? { d: d, yes: yes, no: no } : null;
   }
+  // Yes, at the tap: the card checks off and leaves Needs you now; the
+  // answer follows. One that fails brings the card back and says why.
   function flockAnswerYes(title, yn, btn) {
     if (btn.disabled) return;
     btn.disabled = true;
+    var e = ask.all.filter(function (q) { return q.title === title; })[0];
+    if (e) ask.answered[e.key] = true;
+    flockCleared(title, true);
     askPostAnswer(title, { keys: askOptKeys(yn.yes), dialog_id: String(yn.d.id), by: "user" }).then(function (x) {
       if (x.r.ok || (x.r.status === 409 && x.j.dialog_answered)) {
         voiceDialogAnswered(title, yn.d.id);
-        var e = ask.all.filter(function (q) { return q.title === title; })[0];
-        if (e) askDone(e, "answered Yes");
-        else { flockCleared(title); flashStatus(nameOf(title) + ": answered Yes"); }
+        flashStatus(nameOf(title) + ": answered Yes");
+        if (e && ask.open && ask.entry && ask.entry.key === e.key) askAdvance();
         return;
       }
-      btn.disabled = false;
+      // Not answered: the card is back, as it was.
+      flockUncleared(title);
+      if (e) delete ask.answered[e.key];
       delete flockDialogs[title];
       // The prompt moved on, or no answer came back: the sheet shows what is true now.
       if (x.r.status === 409) { askOpenFor(title, "row"); return; }
       flockNote(failLine("Couldn't answer " + nameOf(title), x.j.error || (x.r.status ? "HTTP " + x.r.status : UNREACHABLE)));
     });
+  }
+  // No, from the card: the sheet's own No (askWhyStart). The sheet asks why
+  // first; No is sent with the reason, or by "Send No without a reason". A prompt that changed since the card was
+  // drawn is shown as it is now, unanswered.
+  function flockAnswerNo(title, yn) {
+    if (!askOpenFor(title, "row")) { flockNeeds(title, "asking"); return; }
+    var go = function (tries) {
+      if (!ask.open || !ask.entry || ask.entry.title !== title || ask.busy) return;
+      var d = ask.dialog;
+      if (d && typeof d === "object") {
+        var p = String(d.id) === String(yn.d.id) ? askYesNoPair(d) : null;
+        if (p) askWhyStart(p.no);
+        return;
+      }
+      if (d === null && tries < 40) setTimeout(function () { go(tries + 1); }, 50);   // still being read
+    };
+    go(0);
   }
   // A Needs-you card's pill: answer it from Home where the page already can.
   // Done, Carry on, Retry and Restart do just that, in one tap (no ellipsis,
@@ -16520,9 +16948,10 @@
   // next poll redraws the card with what is true then.
   function flockBusy(title, verb) {
     var card = flockEls.list && flockEls.list.querySelector('.fl-card[data-title="' + cssEscape(title) + '"]');
-    var go = card && card.querySelector(".fl-go");
+    // The Yes of a two-button card (its No is dimmed with it), else its one.
+    var go = card && (card.querySelector(".fl-yn .fl-yes") || card.querySelector(".fl-go"));
     if (!go) return;
-    go.disabled = true;
+    Array.prototype.forEach.call(card.querySelectorAll(".fl-go"), function (b) { b.disabled = true; });
     go.classList.add("fl-busy");
     go.textContent = verb + " \u2713";
   }
@@ -16576,12 +17005,18 @@
     var seen = flockSeenMap();
     if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
     if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
+    // What needs you that is about no session (otherNeeds): counted and
+    // listed with the sessions, so the phone's number is the desktop's.
+    flockOtherRefresh();
+    var others = flockOther.rows;
+    var needCount = all.count + others.length;
     var sig = rows.map(function (r) {
       return [r.title, r.needs, r.ss.label, flockLabel(r), flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0), r.parent, r.device, r.deviceLabel,
               FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title]),
               flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
-    }).join("\u0002") + "|" + listLoaded + "|" + JSON.stringify(folds) + "|" + JSON.stringify(flock.open || {}) + "|" + flockWide();
+    }).join("\u0002") + "|" + listLoaded + "|" + JSON.stringify(folds) + "|" + JSON.stringify(flock.open || {}) + "|" + flockWide() +
+      "|" + others.map(function (w) { return [w.key, w.reason, w.text].join("\u0001"); }).join("\u0002");
     flockBadge(all);
     if (sig === flockEls.sig && !force) return;
     flockEls.sig = sig;
@@ -16590,8 +17025,8 @@
     var intro = listLoaded && all.total && !flock.introDone;
     if (intro) flock.introDone = true;
     list.classList.toggle("fl-intro", !!intro);
-    if (flockEls.lastCount != null && all.count < flockEls.lastCount) flockPop(flockEls.sub);
-    flockEls.lastCount = listLoaded ? all.count : null;
+    if (flockEls.lastCount != null && needCount < flockEls.lastCount) flockPop(flockEls.sub);
+    flockEls.lastCount = listLoaded ? needCount : null;
     flockWideSync();
     // "N quiet" keeps its word (E08); a tap on the line, or its tooltip,
     // breaks it down by each session's own word for experts.
@@ -16599,11 +17034,11 @@
     if (!quietWhy) flock.quietOpen = false;
     flockEls.sub.title = quietWhy ? all.quiet.length + " quiet: " + quietWhy + " (tap to show)" : "";
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
-      : !all.total ? "No sessions yet"
+      : !all.total && !others.length ? "No sessions yet"
       : flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy
-      : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
+      : [needCount ? needCount + " need" + (needCount === 1 ? "s" : "") + " you" : "",
          all.working.length ? all.working.length + " working" : "",
-         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
+         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && needCount ? 1 : 3).join(" · ");
     // The first count must be the true one: until every session of yours has
     // a known activity (the server's first scan), keep the skeleton (6 s max).
     if (!flockEls.bootAt) flockEls.bootAt = Date.now();
@@ -16622,7 +17057,7 @@
     }
     // To-do and Ready to check: one line at the top, their lists one tap away.
     if (flockEls.digest) { list.appendChild(flockEls.digest); flockDigestPaint(); }
-    if (listLoaded && !all.total) {
+    if (listLoaded && !all.total && !others.length) {
       var empty = document.createElement("div");
       empty.className = "fl-empty";
       // The picture in one breath (docs/vocabulary.md): a plain line for
@@ -16655,15 +17090,16 @@
     // Landscape (mobile-flock.js layout): a column per device, one line a session.
     if (flockWide()) { flockColumns(rows, list, seen, placed, all); return; }
     // Needs you: every one of them, on every device. No fold reaches here.
-    if (!f.needs.length) list.appendChild(flockAllClear(all));
+    if (!f.needs.length && !others.length) list.appendChild(flockAllClear(all));
     else {
-      var needSec = flockSection("needs", FLOCK_GROUP_HEAD.needs, f.needs.length);
+      var needSec = flockSection("needs", FLOCK_GROUP_HEAD.needs, f.needs.length + others.length);
       f.needs.forEach(function (e, k) {
         var card = flockCard(e.row, seen, k > 0);
         if (k === 0) card.classList.add("fl-first");   // the one filled pill: do this first
         if (f.multi && e.row.device) flockDeviceTag(card, e.row);
         needSec.appendChild(flockFamily(e, placed(card), seen));
       });
+      others.forEach(function (w) { needSec.appendChild(placed(flockOtherCard(w))); });
       list.appendChild(needSec);
     }
     // The rest. One device: Working, then Quiet. More than one: a header per
@@ -16834,8 +17270,10 @@
       no.textContent = "No\u2026";
       no.setAttribute("aria-label", "No, or other answers for " + rowName(inst));
       no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
-      acts.appendChild(yes);
+      // No at the left, Yes at the right: the card's order everywhere. The
+      // row is one line tall, so it keeps the two short words.
       acts.appendChild(no);
+      acts.appendChild(yes);
       card.appendChild(acts);
     } else if (r.needs || r.offline) {
       var go = document.createElement("button");
@@ -17041,18 +17479,41 @@
   // Answered from the phone: the card checks off and leaves, the count ticks
   // down, and the session reads as working until the server says otherwise.
   var FLOCK_CLEARED_MS = 10000;
-  function flockCleared(title) {
+  // `now`: answered on the card itself (no sheet to close first): the card
+  // checks off and folds away from the tap.
+  function flockCleared(title, now) {
     flock.cleared[title] = Date.now();
     var card = flockEls.list && flockEls.list.querySelector('.fl-card[data-title="' + cssEscape(title) + '"]');
     if (!card || flock.state.screen !== "home") { flockHome(true); flockBadge(); return; }
+    var leave = function (ms) {
+      card.style.setProperty("--fl-h", card.offsetHeight + "px");   // fold from its true height
+      card.classList.add("fl-leaving");
+      setTimeout(function () {
+        flockEls.holdUntil = 0;
+        if (flock.cleared[title]) flockHome(true);
+      }, ms);
+    };
+    if (now) {
+      flockEls.holdUntil = Date.now() + FLOCK_LEAVE_NOW_MS + 40;   // no redraw may cut the exit short
+      card.classList.add("fl-leaving-now");
+      leave(FLOCK_LEAVE_NOW_MS);
+      flockBadge();
+      return;
+    }
     // The sheet closes first (askAdvance, right after this), then the card
     // checks off where the person can see it.
     flockEls.holdUntil = Date.now() + 760;   // no redraw may cut the exit short
-    setTimeout(function () {
-      card.style.setProperty("--fl-h", card.offsetHeight + "px");   // fold from its true height
-      card.classList.add("fl-leaving");
-      setTimeout(function () { flockEls.holdUntil = 0; flockHome(true); }, 540);
-    }, 180);
+    setTimeout(function () { leave(540); }, 180);
+  }
+  // How long a card answered at the tap takes to fold away (mobile.css
+  // .fl-leaving-now).
+  var FLOCK_LEAVE_NOW_MS = 240;
+  // The answer did not land: the card is back in Needs you.
+  function flockUncleared(title) {
+    delete flock.cleared[title];
+    flockEls.holdUntil = 0;
+    flockHome(true);
+    flockBadge();
   }
   function cssEscape(v) { return window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, "\\$&"); }
   function flockPop(el) {
@@ -17077,17 +17538,121 @@
     box.appendChild(t);
     return box;
   }
+  // --- What needs you that is about no session -------------------------------
+  // The desktop's Needs you counts the server's waiting rows about no
+  // session (GET /api/outbox): a run that started by itself and failed or
+  // never started (`unattended`), a to-do of Your list that waits for your
+  // approval or came back to you (`todo`), one of MindFlock's own processes
+  // (`helper_memory`). Home listed sessions only, so the phone said 2 where
+  // the desktop said 3. `otherNeeds` is the one rule for which rows those
+  // are; Home's count, its list and the back badge all add them.
+  var OTHER_NEED_KINDS = ["unattended", "todo", "helper_memory"];
+  function otherNeeds(waiting) {
+    return (Array.isArray(waiting) ? waiting : []).filter(function (w) {
+      return !!w && !w.title && OTHER_NEED_KINDS.indexOf(String(w.kind || "")) >= 0;
+    });
+  }
+  function otherNeedWords(w) {
+    var u = w.unattended || {};
+    if (w.kind === "unattended") return { head: String(w.text || u.name || "A run that started by itself"), sub: String(w.reason || "It did not succeed") };
+    if (w.kind === "todo") return { head: String(w.text || "A to-do"), sub: String(w.reason || "Waits on you") };
+    return { head: String((w.helper && w.helper.label) || "A MindFlock helper"), sub: String(w.reason || "Holds too much memory — see the desktop") };
+  }
+  var flockOther = { rows: [], at: 0, busy: false };
+  var FLOCK_OTHER_MS = 10000;
+  function flockOtherRefresh(force) {
+    if (flockOther.busy || (!force && Date.now() - flockOther.at < FLOCK_OTHER_MS)) return;
+    flockOther.busy = true;
+    fetch("/api/outbox")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) {
+        flockOther.busy = false;
+        flockOther.at = Date.now();
+        if (!body) return;
+        var next = otherNeeds(body.groups && body.groups.waiting);
+        var changed = JSON.stringify(next.map(function (w) { return [w.key, w.reason, w.text]; })) !==
+          JSON.stringify(flockOther.rows.map(function (w) { return [w.key, w.reason, w.text]; }));
+        flockOther.rows = next;
+        if (changed && flock.on && flock.state.screen === "home") flockHome(true);
+      });
+  }
+  function flockOtherAct(w, what, btn) {
+    var u = w.unattended || {};
+    if (!u.key) return;
+    btn.disabled = true;
+    fetch("/api/unattended/" + encodeURIComponent(u.key) + "/" + what, { method: "POST" })
+      .then(function (r) { return r.ok; })
+      .catch(function () { return false; })
+      .then(function (ok) {
+        if (!ok) { btn.disabled = false; flockNote("That did not go through. Try again."); return; }
+        flockOther.rows = flockOther.rows.filter(function (x) { return x.key !== w.key; });
+        flockHome(true);
+        flockOtherRefresh(true);
+      });
+  }
+  // One card for a row about no session: what it is, why, and its answers.
+  function flockOtherCard(w) {
+    var words = otherNeedWords(w), acts = Array.isArray(w.actions) ? w.actions : [];
+    var card = document.createElement("div");
+    card.className = "fl-card fl-other";
+    card.setAttribute("data-other", String(w.key || ""));
+    var body = document.createElement("div");
+    body.className = "fl-other-body";
+    var head = document.createElement("div");
+    head.className = "fl-other-head";
+    head.textContent = words.head;
+    var sub = document.createElement("div");
+    sub.className = "fl-other-sub";
+    sub.textContent = words.sub;
+    body.appendChild(head);
+    body.appendChild(sub);
+    var row = document.createElement("div");
+    row.className = "fl-other-acts";
+    function add(label, fn, primary) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "fl-other-btn" + (primary ? " primary" : "");
+      b.textContent = label;
+      b.addEventListener("click", function () { fn(b); });
+      row.appendChild(b);
+    }
+    if (w.kind === "unattended") {
+      if (acts.indexOf("run_now") >= 0) add("Run it now", function (b) { flockOtherAct(w, "run", b); }, true);
+      if (acts.indexOf("dismiss") >= 0) add("Dismiss", function (b) { flockOtherAct(w, "dismiss", b); }, false);
+    } else if (w.kind === "todo") {
+      add("Open your list", function () {
+        flock.digestOpen = true;
+        flockDigestPaint();
+        if (flockEls.digest && flockEls.digest.scrollIntoView) flockEls.digest.scrollIntoView({ block: "start" });
+      }, true);
+    }
+    if (row.childNodes.length) body.appendChild(row);
+    card.appendChild(body);
+    return card;
+  }
+
   // The back button's badge: how many OTHER sessions need you.
   function flockBadge(h) {
     var b = flockEls.badge;
     if (!b) return;
     h = h || FL.home(flockRows());
-    var n = h.needs.filter(function (r) { return r.title !== current; }).length;
+    var n = h.needs.filter(function (r) { return r.title !== current; }).length + flockOther.rows.length;
     b.textContent = n ? String(n) : "";
     b.classList.toggle("hidden", !n);
     var back = document.getElementById("back-btn");
     if (back) back.setAttribute("aria-label", "All sessions" + (n ? ", " + n + (n === 1 ? " other needs" : " others need") + " you" : ""));
     b.title = n ? n + (n === 1 ? " other session needs" : " other sessions need") + " you" : "";
+  }
+
+  // Leave the phone page for `url`, once the sheet that was just closed has
+  // given its history entry back (sheetBackWatch pops it with history.go a
+  // moment after the tap). A navigation started before that pop was
+  // cancelled by it: ⋯ › Decisions closed the sheet and stayed on Home.
+  function flockLeaveTo(url, tries) {
+    tries = tries || 0;
+    if (sheetBackPending() && tries < 25) { setTimeout(function () { flockLeaveTo(url, tries + 1); }, 80); return; }
+    location.href = url;
   }
 
   // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
@@ -17110,7 +17675,7 @@
     // Decisions (the web app's deck view): everything waiting on you, one
     // card at a time — swipe right to approve, left to reject, up to steer.
     row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
-      location.href = "/#decisions";
+      flockLeaveTo("/#decisions");
     });
     row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
     if (typeof KEYS !== "undefined" && KEYS) row("Keys", "the key bar on this phone: order, hide, add your own", function () { KEYS.openEditor(); });

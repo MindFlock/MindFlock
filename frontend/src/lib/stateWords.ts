@@ -134,14 +134,16 @@ export function toneOf(t: SessionTone | null | undefined): StateTone {
 }
 
 /** The asking row of a session, as far as the word needs it. */
-type AskingRow = { asking?: { kind?: unknown } | null };
+type AskingRow = { asking?: { kind?: unknown; select?: unknown } | null };
 
 /** Permission or Question: a tool-approval dialog (Yes/No choices, the CLI's
  * own prompt — `asking.kind` "dialog") is a Permission; a question in plain
- * words (or one not read yet) is a Question. mobile.js says the same. */
+ * words (or one not read yet) is a Question, and so is a dialog that offers
+ * choices to pick from (the question tool: `asking.select`). mobile.js says
+ * the same. */
 export function askWordKey(inst: AskingRow | null | undefined): "permission" | "question" {
   const a = inst?.asking;
-  return a && typeof a === "object" && a.kind === "dialog" ? "permission" : "question";
+  return a && typeof a === "object" && a.kind === "dialog" && !a.select ? "permission" : "question";
 }
 
 /** Which word of the table a session's state is, or null when it is one of

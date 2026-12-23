@@ -149,7 +149,7 @@ describe("O2/O3: chips, menu actions, gate override", () => {
   it("the push gate override", () => {
     const actions = normCode("lib/sessionActions.ts");
     expect(has(actions, '(err as Error).message === "checks haven\'t passed for this commit"')).toBe(true);
-    expect(has(actions, "pushSession(title, true)")).toBe(true);
+    expect(has(actions, "pushSession(title, true, false, true)")).toBe(true);
   });
 });
 

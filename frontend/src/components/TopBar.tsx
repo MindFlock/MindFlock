@@ -56,6 +56,7 @@ import { engineVersion } from "./sidebar/engineVersion";
 import { FeatureTips } from "./tips/FeatureTips";
 import { TopGauges } from "./usage/TopGauges";
 import { useLeftovers } from "./tidy/useLeftovers";
+import { leftoverCount } from "./tidy/tidyModel";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 import { ROUTER_BLURB, ROUTER_LABEL, toggleRouter, useRouterUi } from "../lib/promptRouter";
 
@@ -92,6 +93,22 @@ export function fitTopBar({ room, fixed, brand, items, more }: BarWidths): BarFi
   let shown = items.length - 1;
   while (shown > 0 && !fits(upTo(shown) + more)) shown--;
   return { brand: false, shown };
+}
+
+/** A phone-narrow window: even with every foldable item in ⋯ the bar is wider
+ * than the window, so ⋯ itself (and with it Router, Schedule, Ideas and
+ * Settings), the finder and the Needs you count were under the right edge: at
+ * 390 px there was no way to reach any of them. Such a bar is "tight" and
+ * gives up what has another home (TopBar.css `.tb-tight`): the gauges (the
+ * sidebar's foot), the logo, the microphone, the theme toggle and the finder
+ * icon; Find a session and the theme become rows of ⋯. New, Incoming work,
+ * Needs you with its count and ⋯ stay on screen. `w` holds the widths of the
+ * bar at its full dress, so a tight bar does not measure itself roomy and
+ * flip back. */
+export function barTight(w: BarWidths, fit: BarFit): boolean {
+  if (fit.brand) return false;
+  const kept = w.items.slice(0, fit.shown).reduce((a, b) => a + b, w.fixed);
+  return kept + (fit.shown < w.items.length ? w.more : 0) > w.room + 0.5;
 }
 
 export function TopBar() {
@@ -261,12 +278,15 @@ export function TopBar() {
     { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, need: false, open: () => openSettings() },
   ].filter((f) => !!f);
   const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
+  // barTight: the gauges, the logo, the mic, the theme toggle and the finder
+  // icon leave the bar.
+  const [tight, setTight] = useState(false);
   const folded = foldable.slice(fit.shown);
   // Left over (components/tidy): finished sessions agents started that are
   // still open. No button of its own on this crowded bar, and the ⋯ stays
   // only the fold: a row in the ⋯ menu while the ⋯ is there and there is
   // something to tidy (at full width: Decisions → Left over).
-  const leftovers = useLeftovers().data?.count ?? 0;
+  const leftovers = leftoverCount(useLeftovers().data);
   const tidyItem =
     leftovers > 0
       ? {
@@ -283,7 +303,31 @@ export function TopBar() {
         }
       : null;
   const hasFolded = folded.length > 0;
-  const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
+  // What a tight bar hid, as rows of ⋯ (the mic has no row: it is held, not
+  // clicked, and a phone has the phone page for voice).
+  const tightItems = tight
+    ? [
+        {
+          key: "find",
+          label: "Find a session",
+          title: "Find a session by name, branch, task or device",
+          count: 0,
+          failing: false,
+          need: false,
+          open: () => openSessionFinder(),
+        },
+        {
+          key: "theme",
+          label: light ? "Dark mode" : "Light mode",
+          title: light ? "Switch to dark mode" : "Switch to light mode",
+          count: 0,
+          failing: false,
+          need: false,
+          open: () => toggleTheme(),
+        },
+      ]
+    : [];
+  const menuItems = [...folded, ...(hasFolded && tidyItem ? [tidyItem] : []), ...tightItems];
   const isFolded = (key: string) => folded.some((f) => f.key === key);
   const barRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
@@ -304,12 +348,22 @@ export function TopBar() {
     const gap = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0;
     const seen = widths.current;
     const menuGap = gap(menu);
+    // A tight bar (barTight) has hidden part of itself: what those parts
+    // measured before stands in, or the bar would read itself roomy again.
+    const tightNow = bar.classList.contains("tb-tight");
+    const full = (key: string, now: number) => {
+      if (!tightNow && now > 0) seen[key] = now;
+      return tightNow ? seen[key] || now : now;
+    };
     let fixed = 0;
     for (const el of Array.from(menu.children) as HTMLElement[]) {
       const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
-      const width = w(el);
+      let width = w(el);
+      // The finder icon a tight bar hid still counts at the width it had.
+      if (el.id === "palette-btn") width = full("palette", width);
       if (!key) fixed += width + menuGap;
-      else if (width > 0) seen[key] = width;
+      // (A tight bar's ⋯ has dropped its count: its full width stands.)
+      else if (width > 0 && !(tightNow && key === "more")) seen[key] = width;
     }
     const brandW = w(brandRef.current);
     if (brandW > 0) seen.brand = brandW;
@@ -324,22 +378,29 @@ export function TopBar() {
     if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
     const room =
       bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW;
-    const next = fitTopBar({
+    // The gauges sit in the drag tail and are the first thing under the edge.
+    const gaugesW = full("gauges", w(gaugesRef.current));
+    const bw: BarWidths = {
       room,
       // the left cluster + the start zone's gap + the kept menu items, then
       // the gap to the drag tail and, on a Mac, the mirrored cluster.
       // The gauges in the drag tail count too: the wordmark folds before
       // the cluster could run into it.
-      fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
+      fixed: full("left", w(start.firstElementChild)) + gap(start) + fixed - menuGap + barGap + gaugesW + (end ? barGap + full("end", w(end)) : 0),
       brand: (seen.brand || 0) + barGap,
       items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
       // Never measured yet: the palette icon's box, which ⋯ shares.
-      more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap,
-    });
+      more: (seen.more || seen.palette || 0) + menuGap,
+    };
+    const next = fitTopBar(bw);
     setFit((prev) => {
       if (prev.brand === next.brand && prev.shown === next.shown) return prev;
       return next;
     });
+    // The gauges are not what makes ⋯ unreachable, so they do not count here:
+    // a window that only clips them keeps its theme toggle, mic and finder.
+    const nextTight = barTight({ ...bw, fixed: bw.fixed - gaugesW }, next);
+    setTight((prev) => (prev === nextTight ? prev : nextTight));
   };
   // Before paint, on every render: a count that appears, a badge landing on the bar — each is
   // folded in the same frame it is drawn, so the bar never shows itself
@@ -397,6 +458,8 @@ export function TopBar() {
   }, [moreOpen]);
   const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
   const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
+  // A need-you count under ⋯ keeps the attention tone it has everywhere else.
+  const foldedNeed = !foldedFailing && menuItems.some((f) => f.count > 0 && f.need);
 
   // The cluster that swaps sides on macOS. Defined once and rendered in exactly
   // one place, so the two layouts can't drift apart.
@@ -441,6 +504,7 @@ export function TopBar() {
     <div
       id="topbar"
       ref={barRef}
+      className={tight ? "tb-tight" : undefined}
       data-mac={mac ? "" : undefined}
       data-mac-lights={mac && !fullScreen ? "" : undefined}
     >
@@ -656,7 +720,7 @@ export function TopBar() {
                   <circle cx="19" cy="12" r="1.9" />
                 </svg>
                 {foldedCount > 0 && (
-                  <span className={"tb-count" + (foldedFailing ? " is-failing" : "")}>{foldedCount}</span>
+                  <span className={"tb-count" + (foldedFailing ? " is-failing" : foldedNeed ? " " + NEED_YOU_COUNT_CLASS : "")}>{foldedCount}</span>
                 )}
               </button>
               {moreOpen && (

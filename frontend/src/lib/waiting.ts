@@ -66,7 +66,13 @@ export const checkKey = (id: string) => "check:" + id;
 export function waitingList(rows: readonly NeedsYouRow[], cards?: readonly ReviewCard[] | null): WaitingList {
   const needs = byUrgency(rows.filter((r) => countsAsNeedsYou(r)));
   const ready = rows.filter((r) => r.kind === "ready");
-  const checks = listedCards(cards);
+  // One card a session, its most urgent: a session that waits on you (a
+  // prompt, a route stop, a pause, a halt) or is down says THAT, and its
+  // "finished, does it look right?" card waits until it is settled. Two
+  // cards that contradict each other (paused AND finished) made the deck
+  // hold more than the count said.
+  const busy = new Set(rows.filter((r) => r.title && (countsAsNeedsYou(r) || r.kind === "broken")).map((r) => r.title));
+  const checks = listedCards(cards).filter((c) => !c.session || !busy.has(c.session));
   const items: WaitingItem[] = [
     ...needs.map((r) => ({ key: r.key, group: "needs" as const, title: r.title || "", row: r })),
     ...checks.map((c) => ({ key: checkKey(c.id), group: "check" as const, title: c.session || "", card: c })),

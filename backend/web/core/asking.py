@@ -563,6 +563,43 @@ def _question(rec: dict) -> dict:
     }
 
 
+#: None = on, except under pytest (it would ask the developer's real tmux
+#: server); a test that drives it sets a callable ``(title, inst) -> body``.
+_REREAD = None
+
+
+def _reread(title: str, inst) -> Optional[dict]:
+    """``title``'s prompt as ``GET /dialog`` reads it (agent_io.current_dialog:
+    wrapped lines joined, colours kept, the scrollback when its top scrolled
+    off), when THAT read parses it; else None. One tmux capture, made only
+    for a screen the cheap read could not parse (memoized by the caller)."""
+    try:
+        if _REREAD is not None:
+            body = _REREAD(title, inst)
+        else:
+            from backend.web.core import restart as _restart
+
+            if _restart._under_pytest():
+                return None
+            from backend.session import tmux as _tmux
+            from backend.web.core import agent_io as _agent_io
+            from backend.web.core import agent_sessions as _agent_sessions
+
+            live = _agent_sessions._live_session_name(
+                _tmux.to_mindflock_tmux_name(title)
+            )
+            if live is None:
+                return None
+            body, err = _agent_io.current_dialog(
+                live, getattr(inst, "Program", "") or ""
+            )
+            if err is not None:
+                return None
+        return body if isinstance(body, dict) and body.get("parsed") else None
+    except Exception:  # noqa: BLE001 — the cheap read stands
+        return None
+
+
 def dialog_asking(title: str, inst) -> dict:
     """``asking`` for a session whose activity is ``clarify``: the dialog off
     the probe's cached screen (parsed once per distinct screen), or the
@@ -605,6 +642,14 @@ def dialog_asking(title: str, inst) -> dict:
             )
         except Exception:  # noqa: BLE001
             body = None
+        if not (isinstance(body, dict) and body.get("parsed")):
+            # The probe's capture does not join wrapped lines; in a narrow
+            # pane (a grid of nine) a prompt whose option wraps is unparsed
+            # here and parsed by ``GET /dialog``. Read it that way once for
+            # this screen, so the row and the card agree on what it is.
+            again = _reread(title, inst)
+            if again is not None:
+                body = again
         with _LOCK:
             _DIALOG_MEMO[title] = (h, body)
     if not isinstance(body, dict):
@@ -616,7 +661,42 @@ def dialog_asking(title: str, inst) -> dict:
         parsed=bool(body.get("parsed")),
         source=body.get("source"),
     )
+    # Which ask this is (agent_io.ask_seq): the same prompt asked again is
+    # the next number, so a card keyed on it is a new card.
+    from backend.web.core import agent_io as _agent_io
+
+    seq = _agent_io.ask_seq(title, {"kind": "dialog", **body})
+    if seq is not None:
+        out["seq"] = seq
+    pushed = _first_paint(body, seq)
+    if pushed is not None:
+        out["dialog"] = pushed
+    # A question-tool prompt (choices to pick from) is a question, not a
+    # permission: the row says which, so its chip does not read "Asks
+    # permission" over "Which framework should the page use?".
+    if body.get("kind") == "select":
+        out["select"] = True
     return out
+
+
+def _first_paint(body: dict, seq) -> Optional[dict]:
+    """The prompt itself, in ``GET /dialog``'s shape, for the row and the
+    ``clarify`` event: a card paints its question and its buttons from the
+    push, without a second request. Only a parsed permission / choice
+    prompt: a question-tool prompt (``kind: "select"``) reads its active
+    tab and its option keys from the colours, which this capture does not
+    carry, so its card still reads ``/dialog`` first."""
+    try:
+        if not body.get("parsed") or not body.get("id") or not body.get("options"):
+            return None
+        if body.get("kind") not in (None, "dialog"):
+            return None
+        out = {"kind": "dialog", **body}
+        if seq is not None:
+            out["seq"] = seq
+        return out
+    except Exception:  # noqa: BLE001 — the push is a nicety
+        return None
 
 
 def current(title: str, inst, activity: str) -> Optional[dict]:

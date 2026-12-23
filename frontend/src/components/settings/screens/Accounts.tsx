@@ -17,7 +17,7 @@ import type {
   AuthProfilesResponse,
 } from "../../../api/types";
 import { AccountHome } from "../../accounts/AccountHome";
-import { LIMIT_SWAP_LABELS } from "../../accounts/accountHome";
+import { LIMIT_SWAP_LABELS } from "../../accounts/accountHomeText";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
 import { InfoTip } from "../../InfoTip";

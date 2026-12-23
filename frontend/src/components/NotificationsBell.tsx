@@ -884,7 +884,8 @@ export function NotificationsBell() {
               // An empty state says what will land here, not just that
               // nothing has.
               <div className="notif-empty muted">
-                All caught up. A finished turn, a question or a pull request that changes shows up
+                {/* Never "All caught up" under a line that says N need you. */}
+                {attn.length > 0 ? "No other news. " : "All caught up. "}A finished turn, a question or a pull request that changes shows up
                 here.
               </div>
             )}

@@ -283,3 +283,60 @@ def test_a_squash_merged_pr_is_not_ready_for_a_pr():
         ["merged", ""],
         ["again", "ready"],
     ]
+
+
+def test_the_phone_counts_what_needs_you_about_no_session():
+    """The desktop said 3 need you and the phone 2: a scheduled run that
+    never started has no session, and Home listed sessions only. The phone
+    now adds the server's waiting rows about no session (an unattended run,
+    a to-do waiting on the person, a MindFlock helper) to its count, its
+    Needs you list and the back button's badge."""
+    js = JS.read_text()
+    assert 'var OTHER_NEED_KINDS = ["unattended", "todo", "helper_memory"];' in js
+    fn = js[
+        js.index("  function otherNeeds(waiting) {") : js.index(
+            "  function otherNeedWords(w) {"
+        )
+    ]
+    if shutil.which("node"):
+        script = (
+            'var OTHER_NEED_KINDS = ["unattended", "todo", "helper_memory"];\n'
+            + fn
+            + "\nprocess.stdout.write(JSON.stringify(otherNeeds(JSON.parse(process.argv[1])).map(function (w) { return w.key; })));"
+        )
+        rows = [
+            {"key": "a", "kind": "unattended", "title": ""},
+            {
+                "key": "b",
+                "kind": "unattended",
+                "title": "nightly",
+            },  # its session's card says it
+            {"key": "c", "kind": "todo", "title": ""},
+            {"key": "d", "kind": "prompt", "title": "api"},
+            {"key": "e", "kind": "helper_memory", "title": ""},
+            {"key": "f", "kind": "budget", "title": ""},
+        ]
+        out = subprocess.run(
+            ["node", "-e", script, json.dumps(rows)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert json.loads(out.stdout) == ["a", "c", "e"]
+    home = js[
+        js.index("  function flockHome(force) {") : js.index(
+            "  function flockSection(g, title, count) {"
+        )
+    ]
+    assert "var needCount = all.count + others.length;" in home
+    assert (
+        "if (!f.needs.length && !others.length) list.appendChild(flockAllClear(all));"
+        in home
+    )
+    assert "f.needs.length + others.length" in home
+    assert (
+        "others.forEach(function (w) { needSec.appendChild(placed(flockOtherCard(w))); });"
+        in home
+    )
+    badge = js[js.index("  function flockBadge(h) {") :][:400]
+    assert "+ flockOther.rows.length" in badge

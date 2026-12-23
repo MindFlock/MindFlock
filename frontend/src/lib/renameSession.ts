@@ -247,10 +247,28 @@ export async function renameSession(title: string, name: string, opts: { plain?:
   // name was edited has it now; the Rename dialog hands it back (to the
   // terminal, say) only as it closes, so look again after the answer.
   let spot = focusSpot(title);
+  // The new name shows at the click, as a label over the old title in this
+  // window only (never saved, never sent: `setAlias` would post it). The
+  // answer makes it the title (moveSessionTitle drops the label); a refusal
+  // puts back what was there.
+  const before = ui.aliases[title];
+  const shown = () => useUi.getState().aliases;
+  useUi.setState({ aliases: { ...shown(), [title]: next } });
+  const putBack = () => {
+    const cur = shown();
+    if (cur[title] !== next) return; // already moved on (the event, another rename)
+    const aliases = { ...cur };
+    if (before) aliases[title] = before;
+    else delete aliases[title];
+    useUi.setState({ aliases });
+  };
   try {
     const r = await instApi<RenameAnswer>(title, "/rename", { json: { to: next } });
     const now = (r && typeof r.title === "string" && r.title) || next;
-    if (r?.unchanged || now === title) return "";
+    if (r?.unchanged || now === title) {
+      putBack();
+      return "";
+    }
     // The `session.renamed` event often lands before this answer, and its
     // moveSessionTitle has then remounted everything under `now` already:
     // look under both names. Nothing of the session's has it (a menu or the
@@ -266,6 +284,7 @@ export async function renameSession(title: string, name: string, opts: { plain?:
     void refreshInstances();
     return now;
   } catch (err) {
+    putBack();
     if (err instanceof ApiError && err.status >= 400 && err.status < 500) toast(err.message || `Couldn't rename it to “${next}”`);
     else errorPop("Rename failed", errMsg(err));
     return "";

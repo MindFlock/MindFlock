@@ -53,6 +53,8 @@ describe("the words table", () => {
   it("tells a permission from a question by the dialog, as the phone does", () => {
     expect(askWordKey({ asking: { kind: "dialog" } })).toBe("permission");
     expect(askWordKey({ asking: { kind: "question" } })).toBe("question");
+    // A dialog of choices to pick from is a question, whatever the CLI drew it in.
+    expect(askWordKey({ asking: { kind: "dialog", select: true } })).toBe("question");
     expect(askWordKey({ asking: null })).toBe("question");
     expect(askWordKey(null)).toBe("question");
   });

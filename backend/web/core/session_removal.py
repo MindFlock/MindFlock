@@ -159,21 +159,47 @@ def _closed_just_now(title: str, within_s: float = 120.0) -> bool:
         return False
 
 
+#: What an end's commit read for the hooks (``title -> {"row",
+#: "parent_created", "how"}``), set around the hook run by the teardown
+#: (:func:`note_removal`). The teardown may run after the next tick replaced
+#: the snapshot, and after other sessions were closed.
+_REMOVAL_CONTEXT: dict = {}
+
+
+def note_removal(title: str, context) -> None:
+    """Hand the hooks what the commit read about ``title`` (None clears it)."""
+    if context:
+        _REMOVAL_CONTEXT[title] = dict(context)
+    else:
+        _REMOVAL_CONTEXT.pop(title, None)
+
+
 def _remember_finished_child(title: str) -> None:
     """Keep a removed sub-session on its orchestrator's Thread.
 
-    Runs before the next tick replaces the snapshot, so ``title``'s last row
+    Uses what the end's commit read (:func:`note_removal`); without it, it
+    runs before the next tick replaces the snapshot, so ``title``'s last row
     (branch, stage, PR, diff size, final report) is still there. A removed
     PARENT takes its own finished list with it: a reused title must not show
     its namesake's workers."""
-    rows = {r.get("title"): r for r in _events.sessions_snapshot()}
-    row = rows.get(title)
+    ctx = _REMOVAL_CONTEXT.get(title)
+    if ctx is not None:
+        row = ctx.get("row")
+        parent_created = ctx.get("parent_created")
+        how = str(ctx.get("how") or "deleted")
+    else:
+        rows = {r.get("title"): r for r in _events.sessions_snapshot()}
+        row = rows.get(title)
+        parent_created = None
+        how = ""
+        if row and row.get("parent"):
+            parent_created = (rows.get(row.get("parent")) or {}).get("created_at")
+            how = "closed" if _closed_just_now(title) else "deleted"
     if row and row.get("parent"):
-        parent_row = rows.get(row.get("parent")) or {}
         _finished_children.record(
             row,
-            parent_created=parent_row.get("created_at"),
-            how="closed" if _closed_just_now(title) else "deleted",
+            parent_created=parent_created,
+            how=how,
             seed=_thread.seed_for(title, row.get("created_at")),
         )
     _finished_children.forget_parent(title)
@@ -422,6 +448,10 @@ def _forget_session_state(title: str) -> None:
     _review_notes.drop(title)
     # …nor described by the dead session's last task.
     _task_headlines.drop(title)
+    # …nor read as the dead session's last screen, probe or pull request.
+    from backend.web.core import agent_state as _agent_state
+
+    _agent_state.forget(title)
     # …nor still waiting in the launch gate (a relaunch, wake or revive
     # queued for it would sit there "waiting" until it drained and failed).
     from backend.web.core import launch_gate as _launch_gate
@@ -459,6 +489,9 @@ def _prune_session_state(live_titles) -> None:
     _sleep.prune(live)
     _held.prune(live)
     _task_headlines.prune(live)
+    from backend.web.core import agent_state as _agent_state
+
+    _agent_state.prune(live)
     # The start guard: retry records, launches and kept first prompts of
     # sessions gone without a route (a pending seed must never reach a later
     # session of the same title).

@@ -3,6 +3,8 @@
  * "Check cards"). Errors stay on the card — never alert/confirm/prompt:
  * Electron has none. */
 
+import { logAnswer, markUndone } from "../../../lib/answerLog";
+import { UNDO_MS } from "../../../lib/deckSend";
 import { useState } from "react";
 import type { Instance } from "../../../api/types";
 import { useInstances } from "../../../state/queries";
@@ -21,6 +23,8 @@ import {
   proofCount,
   sendBackDefault,
   verdictToast,
+  verdictUndoable,
+  verdictWord,
 } from "./model";
 import { SessChip, StatusChip } from "./ReadyToCheckGroup";
 import type { ReviewCard, ReviewClaim, ReviewStep, ReviewVerdict } from "./types";
@@ -104,7 +108,29 @@ export function CheckCardView(p: CheckCardViewProps) {
 
   const verdict = (v: ReviewVerdict, text?: string) =>
     run(v, () => postVerdict(card.id, v, text), (r) => {
-      toast(verdictToast(v, card, r));
+      // Written down (History › What you answered), and taken back with
+      // Undo where the server can: a Looks good that shipped nothing, a
+      // dismissal. The List had no Undo; the cards did.
+      const key = "review:" + card.id;
+      logAnswer({ title: card.session || "", want: card.title || "Work to check", answer: verdictWord(v), key, from: "list" });
+      const back = verdictUndoable(v, r)
+        ? {
+            duration: UNDO_MS,
+            action: {
+              label: "Undo",
+              ariaLabel: "Undo " + verdictWord(v),
+              onClick: () =>
+                void postVerdict(card.id, "reopen").then(
+                  () => {
+                    markUndone(key);
+                    toast("Undone. It is back on your list.");
+                  },
+                  (e) => toast("Couldn't undo it: " + ((e as Error)?.message || "try again"), { error: true })
+                ),
+            },
+          }
+        : undefined;
+      toast(verdictToast(v, card, r), back);
       setSending(false);
       p.onClose?.();
     });

@@ -1271,8 +1271,12 @@ draining — can start agents faster than the machine holds them: each is a node
 CLI plus whatever it runs, and once RAM runs out the box swaps (on WSL a
 disk-backed swap that stalls everything) and the OOM killer takes agents down
 mid-turn. `backend/memory_pressure.py` (stdlib only; the pipeline process
-imports it too) returns `ok` / `low` / `critical` (`unknown` where there is
-nothing to read — non-Linux — which never gates). The level reads **distress**,
+imports it too) returns `ok` / `low` / `critical` (`unknown` only where
+memory cannot be read at all, which never gates: Linux and WSL read `/proc`,
+macOS its kernel's pressure level plus the swap-in rate, native Windows an
+available floor; on a Mac "warn" alone is `ok`, and reads `low` with
+available under the low floor or 1 MB/s or more coming back from swap —
+`GET /api/system/memory` in [web-api.md](web-api.md)). The level reads **distress**,
 not a share of "available": until 2026-11-10 it was mostly MemAvailable as a
 share of RAM (low at 15 %, critical at 7 %) plus Windows' raw available, and it
 read critical at 9.7 of 24 GB used with PSI at 0.2 % and no swap-in. `low`
@@ -1320,6 +1324,16 @@ entry one (share + 2 points / 2 GB / some 10 / full 2 / swap-in 64 pages/s to
 leave `low`; share + 2 points / 1.5 GB / some 30 / full 8 / swap-in 512
 pages/s to leave `critical`), so a box hovering at a line doesn't flap.
 
+**macOS: a burst of swap-in is not pressure.** The swap-in rate is an average
+over a minute, so one burst fills it: at warn pressure, going back to an app
+that was swapped out reads 100 MB in a few seconds, which is 1.7 MB/s for the
+next minute. That read `low` and held automatic starts on a Mac with nothing
+wrong. On a Mac, entering `low` on swap-in now also needs both halves of that
+minute to have swapped at a quarter of the line or more
+(`swap_in_steady_mb_s`, the lower of the two halves' rates; `null` until
+there are 20 s of history, which reads as not steady). Leaving `low` is
+unchanged. The launch budget's swap penalty goes by the same figure.
+
 **Explained.** The snapshot's `why` lists the signals that set the level in
 plain words, and `describe()` (every refusal, the banner's message, the
 shield's log, a person's start dialog, the banner's reason line under its
@@ -1332,7 +1346,7 @@ disagree near a line.
 
 `memory_pressure.replay(rows)` runs the rule over `~/.mindflock/logs/memory.jsonl`
 history (each line's `system` dict) for a back-test; the sampler logs every
-signal the rule reads (`psi_*_avg60`, `swap_in_mb_s`, `oom_kills`,
+signal the rule reads (`psi_*_avg60`, `swap_in_mb_s`, `swap_in_steady_mb_s`, `oom_kills`,
 `host_headroom_mb`, `host_commit_pct`, `host_pages_in_median`, `pending`,
 `why`), so the replay of newer history is exact. Older lines lack MemFree,
 commit and paging, so the back-test of 2026-11-10 approximated (PSI avg60
@@ -1601,7 +1615,8 @@ room = floor((available − reserve − penalties − to_come) / session_mb)
   (`swap_in_mb_s` ≥ 1 MB/s; up to 10 % of RAM: pages the agents are faulting
   back, and on WSL a disk-backed swap that drags the Windows host — swap
   merely parked costs nothing; a snapshot without the rate keeps the
-  penalty), and a **rising** PSI stall (`some avg10` ≥ 5 % and above `avg60`):
+  penalty; on a Mac both halves of the minute must have swapped, so one burst
+  costs nothing), and a **rising** PSI stall (`some avg10` ≥ 5 % and above `avg60`):
   `avg10 / 200` of RAM, at most 15 % (20 % stalled → 10 % of RAM).
 - **`to_come`** — the warming agents' growth still to come.
 

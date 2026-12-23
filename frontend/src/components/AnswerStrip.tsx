@@ -32,15 +32,20 @@
  * fetching and the answered latch live in `useAnswerStrip`, which the
  * pop-up shares. */
 
+import { logAnswer } from "../lib/answerLog";
 import { useEffect, useImperativeHandle, useReducer, useRef, type ReactNode, type Ref } from "react";
 import type { Dialog, DialogOption } from "../api/types";
 import { useInstances } from "../state/queries";
 import { displayName } from "../state/store";
 import { errMsg } from "../lib/format";
-import { answerFresh, fetchDialog } from "../lib/flockActions";
+import { answerFresh, fetchDialog, sameKindOption, whatChanged } from "../lib/flockActions";
+import { pushedDialog } from "../lib/askPush";
+import { CARD_WORDS, PERMISSION_NO_DOES, cardWordSet, type WordSet } from "../lib/cardFace";
+import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
+import { guarded } from "../lib/askGuard";
 
 export type AnswerVariant = "rail" | "bell" | "thread";
 
@@ -102,12 +107,15 @@ export interface StripState {
   /** When `dialog` was read (ms; 0 = never): a click on an older read
    * reads it again first. */
   loadedAt: number;
+  /** After a stale answer: the answer of the prompt now on screen that
+   * means the same ("Send Yes to this one"), when there is one. */
+  retry?: { key: string; label: string };
 }
 
 export type StripAction =
   | { type: "reset" }
   | { type: "loading" }
-  | { type: "loaded"; dialog: Dialog | null; note?: string; now?: number }
+  | { type: "loaded"; dialog: Dialog | null; note?: string; now?: number; retry?: StripState["retry"] }
   /** A re-read while the buttons are up (a resize): applied only while
    * "ready", so it never disturbs a click in flight or the answered latch. */
   | { type: "refreshed"; dialog: Dialog | null; now?: number }
@@ -148,6 +156,7 @@ export function stripReducer(s: StripState, a: StripAction): StripState {
         phase: a.dialog ? "ready" : "idle",
         note: a.note || "",
         loadedAt: a.dialog ? (a.now ?? Date.now()) : 0,
+        retry: a.dialog ? a.retry : undefined,
       };
     case "refreshed":
       if (s.phase !== "ready") return s;
@@ -159,10 +168,11 @@ export function stripReducer(s: StripState, a: StripAction): StripState {
         ...s,
         dialog: a.dialog,
         note: s.dialog && a.dialog.id === s.dialog.id ? s.note : "",
+        retry: s.dialog && a.dialog.id === s.dialog.id ? s.retry : undefined,
         loadedAt: a.now ?? Date.now(),
       };
     case "sending":
-      return s.phase === "ready" ? { ...s, phase: "sending", picked: a.key, note: "" } : s;
+      return s.phase === "ready" ? { ...s, phase: "sending", picked: a.key, note: "", retry: undefined } : s;
     case "answered":
       return s.phase === "sending"
         ? { ...s, dialog: a.dialog ?? s.dialog, phase: "answered", answeredAt: a.now ?? Date.now() }
@@ -228,6 +238,31 @@ export function optionLabel(
   return words.length > max ? words.slice(0, max - 1).trimEnd() + "…" : words;
 }
 
+/** A prompt with a plain Yes and a plain No (a permission prompt): the
+ * compact card shows exactly those two — No at the left, Yes at the right
+ * and the only filled one, in the card word table's words (lib/cardFace) —
+ * and every other answer of the prompt in its ⋯ menu. Null for anything
+ * else (a choice, a trust prompt): its own answers stay as numbered rows. */
+export function yesNoPair(d: Pick<Dialog, "options" | "kind" | "parsed">): { yes: DialogOption; no: DialogOption; rest: DialogOption[] } | null {
+  if (!d.parsed || d.kind === "select") return null;
+  const yes = d.options.find((o) => o.kind === "yes");
+  const no = d.options.find((o) => o.kind === "no");
+  if (!yes || !no) return null;
+  return { yes, no, rest: d.options.filter((o) => o !== yes && o !== no) };
+}
+
+/** What the compact card's two buttons say and do, in the chosen word set.
+ * The effect lines are the card's own (lib/cardFace), word for word. */
+export function pairWords(d: Pick<Dialog, "command">, set: WordSet = cardWordSet()): { yes: string; yesDoes: string; no: string; noDoes: string } {
+  const [yes, no] = CARD_WORDS.permission[set];
+  return {
+    yes,
+    yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
+    no,
+    noDoes: PERMISSION_NO_DOES,
+  };
+}
+
 /** The question line. The rail drops the "Do you want to" preamble every
  * permission dialog opens with — next to the command, "proceed?" is the
  * whole question, and the rail has a row's width to say it in. The bell and
@@ -236,6 +271,11 @@ export function questionText(d: Pick<Dialog, "question">, variant: AnswerVariant
   const q = d.question.trim();
   if (variant !== "rail") return q;
   return q.replace(/^(do you want to|would you like to)\s+/i, "") || q;
+}
+
+/** "Send “Yes” to this one" — the button after a stale answer. */
+export function retryWords(label: string): string {
+  return "Send “" + label.replace(/\s*\(esc\)\s*$/i, "").trim() + "” to this one";
 }
 
 // --- View -------------------------------------------------------------------
@@ -261,7 +301,12 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
   if (!q && !d.command && !(d.parsed && d.options.length) && !state.note && !hint && !children) return null;
   const busy = state.phase === "sending" || state.phase === "answered";
   const prim = primaryIndex(d.options);
-  const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : d.options;
+  const pair = yesNoPair(d);
+  const words = pair ? pairWords(d) : null;
+  // The two buttons, No first (left) and Yes last (right); else its rows.
+  const options = pair ? [pair.no, pair.yes] : d.options;
+  const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : options;
+  const label = (o: DialogOption) => (pair && words ? (o === pair.yes ? words.yes : o === pair.no ? words.no : optionLabel(o, variant, d)) : optionLabel(o, variant, d));
   return (
     <div
       ref={rootRef}
@@ -293,19 +338,43 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
                 type="button"
                 className={
                   "fa-opt" +
-                  (d.options.indexOf(o) === prim ? " is-default" : "") +
+                  (pair ? (o === pair.yes ? " is-default fa-yes" : o === pair.no ? " fa-no" : "") : d.options.indexOf(o) === prim ? " is-default" : "") +
                   (state.picked === o.key ? " picked" : "")
                 }
                 data-key={o.key}
                 data-kind={o.kind}
                 disabled={busy}
-                title={"Press " + o.key + ": " + o.label}
+                title={pair && words ? (o === pair.yes ? words.yesDoes : o === pair.no ? words.noDoes : o.label) + " (the prompt's “" + o.label.replace(/\s*\(esc\)\s*$/i, "") + "”)" : "Press " + o.key + ": " + o.label}
                 onClick={() => onPick(o.key)}
               >
-                <span className="k">{o.key}</span>
-                {optionLabel(o, variant, d)}
+                {pair ? o === pair.no && <span className="fa-pencil" aria-hidden="true">✎</span> : <span className="k">{o.key}</span>}
+                {label(o)}
               </button>
             ))}
+          {/* Every other answer the prompt offers, by its own words. */}
+          {d.parsed && pair && pair.rest.length > 0 && state.phase !== "answered" && (
+            <details className="fa-more">
+              <summary className="fa-more-btn" title="More answers" aria-label="More answers">
+                ⋯
+              </summary>
+              <div className="fa-more-pop" role="group" aria-label="More answers">
+                {pair.rest.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    className="fa-opt fa-more-opt"
+                    data-key={o.key}
+                    data-kind={o.kind}
+                    disabled={busy}
+                    title={o.kind === "always" ? "It won't ask for this again" : o.label}
+                    onClick={() => onPick(o.key)}
+                  >
+                    {o.label.replace(/\s*\(esc\)\s*$/i, "")}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
           {state.phase === "answered" && <span className="fa-state">answered</span>}
           {state.phase === "sending" && <span className="fa-state">sending…</span>}
           {/* The Thread row right-aligns its extra controls with ↗. */}
@@ -324,7 +393,16 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
           )}
         </div>
         {hint && <div className="fa-hint">{hint}</div>}
-        {state.note && <div className="fa-note">{state.note}</div>}
+        {state.note && (
+          <div className="fa-note">
+            {state.note}
+            {state.retry && state.phase === "ready" && (
+              <button type="button" className="linklike fa-retry" data-key={state.retry.key} onClick={() => onPick(state.retry!.key)}>
+                {retryWords(state.retry.label)}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -407,9 +485,12 @@ export function useAnswerStrip(
     /** After any answer went through (or someone else's did): the key, the
      * option's kind, and the dialog the key went into (when it was this one). */
     onAnswered?: (key: string, kind: string, dialog?: Dialog) => void;
+    /** Where this strip is, for the record of answers: the ask pop-up, or
+     * a row (the default). */
+    from?: "popup" | "row";
   } = {}
 ) {
-  const { activity = "", onRedirect, onAnswered } = opts;
+  const { activity = "", onRedirect, onAnswered, from = "row" } = opts;
   const [state, dispatch] = useReducer(stripReducer, STRIP_INITIAL);
   const live = useRef(state);
   live.current = state;
@@ -426,7 +507,11 @@ export function useAnswerStrip(
     dispatch({ type: "reset" });
     if (!waiting) return;
     const ctl = new AbortController();
-    dispatch({ type: "loading" });
+    // The prompt the row itself carried (the push): shown at once, with its
+    // buttons, while the read below confirms it.
+    const pushed = pushedDialog(instances().find((i) => i.title === title)?.asking);
+    if (pushed) dispatch({ type: "loaded", dialog: pushed });
+    else dispatch({ type: "loading" });
     fetchDialog(title, ctl.signal).then(
       (dialog) => !ctl.signal.aborted && dispatch({ type: "loaded", dialog }),
       () => !ctl.signal.aborted && dispatch({ type: "loaded", dialog: null })
@@ -498,6 +583,9 @@ export function useAnswerStrip(
     dispatch({ type: "sending", key });
     answerFresh(title, key, d, s.loadedAt).then((out) => {
       if (out.kind === "answered") {
+        // Written down (lib/answerLog): a Yes already sent cannot be taken
+        // back, so History says what was answered, to whom and when.
+        logAnswer({ title, want: d.command || d.question || "A prompt", answer: opt.label || key, key: "ask:" + title + ":" + d.id, from });
         dispatch({ type: "answered", dialog: out.dialog });
         if (opt.kind === "no") redirect.current?.();
         answeredCb.current?.(key, opt.kind, out.dialog);
@@ -507,11 +595,15 @@ export function useAnswerStrip(
         dispatch({ type: "answered" });
         answeredCb.current?.(key, "already");
       } else if (out.kind === "changed") {
-        // Never re-send into a prompt nobody has read: show the new one.
+        // Never re-send into a prompt nobody has read: show the new one,
+        // say what changed, and offer the same answer to it when it has
+        // one (a click, on the prompt now shown).
+        const again = sameKindOption(d, key, out.dialog);
         dispatch({
           type: "loaded",
           dialog: out.dialog,
-          note: out.dialog ? "The prompt changed — this is the new one" : "",
+          note: out.dialog ? whatChanged(d, out.dialog) : "",
+          retry: again ? { key: again.key, label: again.label } : undefined,
         });
       } else {
         dispatch({ type: "failed", note: "Couldn't answer: " + errMsg(out.error) });
@@ -537,11 +629,18 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
   const asksInWords = question !== undefined && activity !== "clarify";
   const waiting = activity === "clarify";
   const { state, pick, root } = useAnswerStrip(title, waiting, { activity, onRedirect });
-  useImperativeHandle(ref, () => ({ answerKey: pick }));
+  // A KEY answers only past the guard (lib/askGuard): for ANSWER_GUARD_MS
+  // after a prompt appears or changes on the row, a digit does nothing — it
+  // was on its way to something else. A click is aimed, and goes through.
+  const shownAt = useRef({ id: "", at: 0 });
+  const shownId = state.dialog?.id ?? "";
+  if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
+  const keyPick = (key: string) => !guarded(shownAt.current.at) && pick(key);
+  useImperativeHandle(ref, () => ({ answerKey: keyPick }));
   // The registry holds one stable handle per mount; it reads the newest
   // `pick` (and through it the newest state) at press time.
-  const pickNow = useRef(pick);
-  pickNow.current = pick;
+  const pickNow = useRef(keyPick);
+  pickNow.current = keyPick;
   useEffect(() => {
     const h: AnswerStripHandle = { answerKey: (k) => pickNow.current(k) };
     let set = mounted.get(title);

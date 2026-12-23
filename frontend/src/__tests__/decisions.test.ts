@@ -222,7 +222,7 @@ describe("each source becomes a card", () => {
     expect(c.kind).toBe("route_step");
     expect(c.approve).toMatchObject({ label: "Done", op: { op: "flight", verb: "done" } });
     expect(c.reject).toMatchObject({ label: "Skip", op: { op: "flight", verb: "skip" } });
-    expect(c.flight).toEqual({ id: "f_waiting_you", step_id: "s2", verify: false });
+    expect(c.flight).toMatchObject({ id: "f_waiting_you", step_id: "s2", verify: false });
     const [v] = decisionCards({ instances: [inst("r", { flight: flightRow("waiting_you", "verify", "Verify") })] });
     expect(v.want).toBe("Wants you to check its work (Verify)");
     expect(v.steer.label).toBe("Ask agent to fix");
@@ -246,7 +246,7 @@ describe("each source becomes a card", () => {
     const [c] = decisionCards({ instances: [inst("r", { flight: stale })], waiting: [w] });
     expect(c.kind).toBe("route_step");
     expect(c.want).toContain("“Look it over”");
-    expect(c.flight).toEqual({ id: "f1", step_id: "s2", verify: false });
+    expect(c.flight).toMatchObject({ id: "f1", step_id: "s2", verify: false });
     expect(c.key).toBe("step:f1:s2");
   });
 
@@ -269,7 +269,7 @@ describe("each source becomes a card", () => {
     expect(c.device).toBe("mini");
     expect(c.approve.op).toEqual({ op: "flight", verb: "done" });
     expect(c.reject.op).toEqual({ op: "flight", verb: "skip" });
-    expect(c.flight).toEqual({ id: "f_waiting_you", step_id: "s2", verify: false });
+    expect(c.flight).toMatchObject({ id: "f_waiting_you", step_id: "s2", verify: false });
     // Words still reach the session (the send path forwards).
     expect(c.steer.op).toEqual({ op: "send" });
     const [h] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("halted"), device: "mini" })] });
@@ -361,7 +361,7 @@ describe("each source becomes a card", () => {
     expect(gone.presence).toBe("gone");
     expect(gone.approve.op).toEqual({ op: "verdict", verdict: "looks_good" });
     expect(gone.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" } });
-    expect(gone.steer).toMatchObject({ label: "Start a new session with this", op: { op: "fresh" } });
+    expect(gone.steer).toMatchObject({ label: "Start a new session with a note", op: { op: "fresh" } });
     // A verdict in: no card.
     expect(decisionCards({ instances: [], reviews: [{ ...card, verdict: { state: "looks_good" } }] })).toEqual([]);
   });
@@ -453,38 +453,47 @@ describe("words a non-programmer reads", () => {
 
 describe("the keyboard", () => {
   const k = (key: string, extra: Record<string, boolean> = {}) => deckKey({ key, ...extra });
-  it("→ approves, ← rejects, ↑ or S steers, ↓ is later", () => {
-    expect(k("ArrowRight")).toEqual({ cmd: "approve" });
-    expect(k("ArrowLeft")).toEqual({ cmd: "reject" });
-    expect(k("ArrowUp")).toEqual({ cmd: "steer" });
-    expect(k("s")).toEqual({ cmd: "steer" });
-    expect(k("S", { shiftKey: true })).toEqual({ cmd: "steer" });
+  it("Y is yes, N is no, J or ↓ is not now, K or ↑ is back", () => {
+    expect(k("y")).toEqual({ cmd: "approve" });
+    expect(k("Y", { shiftKey: true })).toEqual({ cmd: "approve" });
+    expect(k("n")).toEqual({ cmd: "reject" });
+    expect(k("j")).toEqual({ cmd: "later" });
     expect(k("ArrowDown")).toEqual({ cmd: "later" });
+    expect(k("k")).toEqual({ cmd: "back" });
+    expect(k("ArrowUp")).toEqual({ cmd: "back" });
   });
-  it("Z, U and Ctrl/⌘+Z undo; D details; O opens; 1–9 pick an option", () => {
+  it("no arrow key decides a card, and S no longer steers", () => {
+    // → approved whatever was on top; an arrow is how a person moves about.
+    expect(k("ArrowRight")).toBeNull();
+    expect(k("ArrowLeft")).toBeNull();
+    expect(k("s")).toBeNull();
+    expect(k("u")).toBeNull();
+    expect(k("Enter")).toBeNull();
+    expect(k(" ")).toBeNull();
+  });
+  it("Z and Ctrl/⌘+Z undo; E the folds; O opens; D the diff; R runs a failed stop again; 1–9 pick an answer", () => {
     expect(k("z")).toEqual({ cmd: "undo" });
-    expect(k("u")).toEqual({ cmd: "undo" });
     expect(k("z", { ctrlKey: true })).toEqual({ cmd: "undo" });
     expect(k("z", { metaKey: true })).toEqual({ cmd: "undo" });
-    expect(k("d")).toEqual({ cmd: "details" });
+    expect(k("e")).toEqual({ cmd: "details" });
     expect(k("o")).toEqual({ cmd: "open" });
+    expect(k("d")).toEqual({ cmd: "diff" });
+    expect(k("r")).toEqual({ cmd: "again" });
     expect(k("3")).toEqual({ cmd: "pick", key: "3" });
     expect(k("0")).toBeNull();
   });
   it("leaves alone: typing, Alt, other Ctrl keys, auto-repeat, keys it doesn't know", () => {
-    expect(deckKey({ key: "ArrowRight" }, true)).toBeNull();
-    expect(deckKey({ key: "s" }, true)).toBeNull();
-    expect(k("ArrowRight", { altKey: true })).toBeNull();
-    expect(k("ArrowRight", { ctrlKey: true })).toBeNull();
+    expect(deckKey({ key: "y" }, true)).toBeNull();
+    expect(deckKey({ key: "n" }, true)).toBeNull();
+    expect(k("y", { altKey: true })).toBeNull();
     expect(k("y", { ctrlKey: true })).toBeNull();
-    expect(k("ArrowRight", { repeat: true })).toBeNull();
+    expect(k("y", { repeat: true })).toBeNull();
     expect(k("x")).toBeNull();
-    expect(k("Enter")).toBeNull();
   });
-  it("a swipe means the same: sideways approve / reject, up steer, down later; short springs back", () => {
-    expect(swipeCommand(120, 10)).toEqual({ cmd: "approve" });
-    expect(swipeCommand(-120, 30)).toEqual({ cmd: "reject" });
-    expect(swipeCommand(20, -140)).toEqual({ cmd: "steer" });
+  it("the only gesture is down for not now: a sideways swipe decides nothing", () => {
+    expect(swipeCommand(120, 10)).toBeNull();
+    expect(swipeCommand(-120, 30)).toBeNull();
+    expect(swipeCommand(20, -140)).toBeNull();
     expect(swipeCommand(-10, 130)).toEqual({ cmd: "later" });
     expect(swipeCommand(50, 40)).toBeNull();
   });

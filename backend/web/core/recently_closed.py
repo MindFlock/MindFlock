@@ -21,7 +21,10 @@ from __future__ import annotations
 import datetime as _datetime
 import json
 import os
+import shutil
 import sys
+import tempfile
+import threading
 import time
 
 from backend import config, gitutil, log, session
@@ -53,24 +56,172 @@ def _recently_closed_path() -> str:
     return os.path.join(config.GetConfigDir(), "recently_closed.json")
 
 
-def _load_recently_closed() -> list:
+#: ``(path, mtime_ns, size)`` of the store as last read or written whole and
+#: well: a save that finds the file still like that skips reading it again.
+_GOOD_SIG: "tuple | None" = None
+
+
+def _sig(path: str) -> "tuple | None":
     try:
-        with open(_path_fn()()) as f:
+        st = os.stat(path)
+        return (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _read(path: str) -> "tuple[list, bool]":
+    """``(entries, ok)`` for the file at ``path``. A file that is not there
+    is an empty store (``[], True``). One that is there and cannot be read as
+    a JSON list is ``[], False``: damaged, which is NOT the same as empty."""
+    try:
+        with open(path) as f:
             items = json.load(f)
-        return items if isinstance(items, list) else []
+    except FileNotFoundError:
+        return [], True
     except (OSError, ValueError):
+        return [], False
+    return (items, True) if isinstance(items, list) else ([], False)
+
+
+def _load_recently_closed() -> list:
+    """The stored entries. A store that cannot be read is not taken for an
+    empty one: the last good copy (``<file>.bak``, kept by every save) is
+    read instead, so the next save carries the history forward."""
+    global _GOOD_SIG
+    try:
+        path = _path_fn()()
+    except (OSError, ValueError):  # no store to name: nothing is recorded
         return []
+    items, ok = _read(path)
+    if ok:
+        _GOOD_SIG = _sig(path)
+        return items
+    kept, bak_ok = _read(path + ".bak")
+    if log.ErrorLog is not None:
+        log.ErrorLog.Printf(
+            "recently-closed store %s is unreadable; using %s",
+            path,
+            "its last good copy (%d entries)" % len(kept) if bak_ok else "nothing",
+        )
+    return kept if bak_ok else []
+
+
+def _keep_what_is_there(path: str) -> None:
+    """Before ``path`` is replaced: a readable store becomes ``<file>.bak``
+    (a hard link, so the file itself is never away); an unreadable one is
+    moved to ``<file>.unreadable`` and the ``.bak`` is left as it is — a
+    damaged history is never written over, and never becomes the backup."""
+    sig = _sig(path)
+    if sig is None:
+        return  # nothing there yet
+    good = sig == _GOOD_SIG or _read(path)[1]
+    bak = path + ".bak"
+    if not good:
+        os.replace(path, path + ".unreadable")
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf(
+                "recently-closed store %s was unreadable; kept as %s.unreadable",
+                path,
+                path,
+            )
+        return
+    try:
+        try:
+            os.unlink(bak)
+        except FileNotFoundError:
+            pass
+        os.link(path, bak)
+    except OSError:
+        try:
+            shutil.copyfile(path, bak)  # a filesystem with no hard links
+        except OSError:
+            pass
 
 
 def _save_recently_closed(items: list) -> None:
+    """Write the whole list, atomically: a temp file in the same directory,
+    then ``os.replace``. A reader never sees a half-written file (it used to
+    read a truncated one as "no entries", and the next save then replaced the
+    whole list with one entry). What was there is kept first
+    (:func:`_keep_what_is_there`)."""
+    global _GOOD_SIG
+    tmp = ""
     try:
         path = _path_fn()()
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        with open(path, "w") as f:
-            json.dump(items, f)
+        folder = os.path.dirname(path) or "."
+        os.makedirs(folder, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(
+            prefix=os.path.basename(path) + ".", suffix=".tmp", dir=folder
+        )
+        # One ``dumps`` (the C encoder), then one write: ``json.dump`` to a
+        # file goes through the pure-Python encoder in small pieces, which
+        # was most of what a close paid once the list was long (the store
+        # keeps every closed session, so it only grows).
+        text = json.dumps(items)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        _keep_what_is_there(path)
+        os.replace(tmp, path)
+        tmp = ""
+        _GOOD_SIG = _sig(path)
     except OSError as err:  # noqa: BLE001
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("failed to save recently-closed: %v", err)
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+#: One lock around every read-modify-write of the store. Reentrant: a
+#: callback passed to :func:`update` may call another helper that takes it.
+_LOCK = threading.RLock()
+
+
+def _io(srv=None):
+    """``(load, save)``: the server namespace's when it is loaded (the routes
+    and tests reach the store through it), else this module's own. ``srv`` is
+    a caller's own server object (the drivers are handed one)."""
+    if srv is None:
+        srv = sys.modules.get("backend.web.server")
+    return (
+        getattr(srv, "_load_recently_closed", None) or _load_recently_closed,
+        getattr(srv, "_save_recently_closed", None) or _save_recently_closed,
+    )
+
+
+def update(fn, srv=None):
+    """Read the list, hand it to ``fn`` and write back what ``fn`` returns,
+    all under the store's lock — the only way to change the store. ``fn``
+    returns the new list, or None to leave the file untouched. Returns what
+    ``fn`` returned.
+
+    Every writer goes through here, so two closes at once cannot drop each
+    other's entry and a reopen cannot write back a list it read before a
+    close. ``fn`` must be quick (no subprocess, no network): closes wait on
+    this lock."""
+    load, save = _io(srv)
+    with _LOCK:
+        new = fn(list(load()))
+        if new is not None:
+            save(new)
+        return new
+
+
+def remove(ids) -> None:
+    """Drop the entries whose ``id`` is in ``ids`` (one id or several),
+    keeping every other entry as it is on disk now."""
+    gone = {ids} if isinstance(ids, str) else set(ids or ())
+    if not gone:
+        return
+
+    def _drop(items: list):
+        kept = [e for e in items if not (isinstance(e, dict) and e.get("id") in gone)]
+        return kept if len(kept) != len(items) else None
+
+    update(_drop)
 
 
 def _hidden_by_of(title: str) -> str:
@@ -105,17 +256,16 @@ def _shared_branch_of(title: str) -> dict:
         return {}
 
 
-def _record_closed(inst, wiped: bool = False) -> None:
-    """Stash a closed session's serialized data. ``wiped`` records that the
-    worktree was removed (listed but not reopenable; the orchestrator's
-    Thread shows the worker as deleted, not closed)."""
-    srv = _server()
+def _closed_entry(inst, wiped: bool = False) -> "dict | None":
+    """The Recently closed entry for ``inst`` as it is now, or None when it
+    does not serialize (logged). Reads the instance and its per-title stores;
+    writes nothing."""
     try:
         data = inst.ToInstanceData().to_dict()
     except Exception as err:  # noqa: BLE001
         if log.ErrorLog is not None:
             log.ErrorLog.Printf("record-closed %s: %v", inst.Title, err)
-        return
+        return None
     # Reopen should bring it back as a running session, not paused/loading.
     data["status"] = int(session.Running)
     try:
@@ -146,23 +296,66 @@ def _record_closed(inst, wiped: bool = False) -> None:
         snap = None
     if snap:
         entry["flight"] = snap
-    # De-dupe: drop any prior entry for the SAME worktree dir AND title, so the
-    # newest close of a given session wins without a stale pile-up. Keying on the
-    # title too (not folder alone) is what lets a copy and its origin — which
-    # share one worktree — both stay recoverable, so Ctrl+Z can reopen each in
-    # turn instead of only the last one closed.
-    key = os.path.realpath(folder) if folder else None
-    kept = []
-    for e in srv._load_recently_closed():
-        ef = e.get("folder") or ""
-        same_folder = (key and ef and os.path.realpath(ef) == key) or (
-            not key and not ef
-        )
-        same = bool(same_folder) and e.get("title") == inst.Title
-        if not same:
-            kept.append(e)
-    kept.insert(0, entry)
-    srv._save_recently_closed(kept)
+    return entry
+
+
+def _same_session(e, key, title) -> bool:
+    """Whether stored entry ``e`` is an earlier close of the session with
+    this ``title`` in the folder whose real path is ``key`` (None: no folder)."""
+    # The title first: it is a string compare, and it rules out all but a
+    # few entries. ``realpath`` then runs for those only — it used to run
+    # once per stored entry on every close, which is what several closes at
+    # once spent their time in.
+    if e.get("title") != title:
+        return False
+    ef = e.get("folder") or ""
+    if not key or not ef:
+        return not key and not ef
+    return ef == key or os.path.realpath(ef) == key
+
+
+def record_entries(entries: list) -> None:
+    """Put ``entries`` (from :func:`_closed_entry`, oldest first) at the top
+    of the store in ONE locked read-modify-write — what a bulk close uses so
+    N sessions cost one file write.
+
+    De-dupe: drop any prior entry for the SAME worktree dir AND title, so the
+    newest close of a given session wins without a stale pile-up. Keying on the
+    title too (not folder alone) is what lets a copy and its origin — which
+    share one worktree — both stay recoverable, so Ctrl+Z can reopen each in
+    turn instead of only the last one closed."""
+    entries = [e for e in entries if e]
+    if not entries:
+        return
+    keys = [
+        (os.path.realpath(e["folder"]) if e.get("folder") else None, e.get("title"))
+        for e in entries
+    ]
+
+    def _insert(items: list) -> list:
+        kept = [
+            e
+            for e in items
+            if not any(_same_session(e, key, title) for key, title in keys)
+        ]
+        for entry in entries:
+            kept.insert(0, entry)
+        return kept
+
+    # Through the server module, as before the lock: its seams are how the
+    # tests (and the routes) point the store somewhere else.
+    update(_insert, _server())
+
+
+def _record_closed(inst, wiped: bool = False) -> "dict | None":
+    """Stash a closed session's serialized data. ``wiped`` records that the
+    worktree was removed (listed but not reopenable; the orchestrator's
+    Thread shows the worker as deleted, not closed). Returns the entry it
+    wrote (None when the instance would not serialize)."""
+    entry = _closed_entry(inst, wiped=wiped)
+    if entry is not None:
+        record_entries([entry])
+    return entry
 
 
 def _branch_exists(repo: str, branch: str) -> bool:
@@ -220,19 +413,14 @@ def record_missing_workspace(data) -> None:
             )
         # Same de-dupe as _record_closed: one entry per (folder, title).
         key = os.path.realpath(folder) if folder else None
-        kept = [
-            e
-            for e in _load_recently_closed()
-            if not (
-                e.get("title") == data.title
-                and (
-                    (key and e.get("folder") and os.path.realpath(e["folder"]) == key)
-                    or (not key and not e.get("folder"))
-                )
-            )
-        ]
-        kept.insert(0, entry)
-        _save_recently_closed(kept)
+        with _LOCK:
+            kept = [
+                e
+                for e in _load_recently_closed()
+                if not _same_session(e, key, data.title)
+            ]
+            kept.insert(0, entry)
+            _save_recently_closed(kept)
     except Exception as err:  # noqa: BLE001 — recording must never break load
         if log.ErrorLog is not None:
             log.ErrorLog.Printf(
@@ -290,10 +478,15 @@ def annotate(entry_id: str, **fields) -> bool:
     ``last_reply`` of a session that closed itself). False when not found."""
     if not entry_id:
         return False
-    items = _load_recently_closed()
-    for e in items:
-        if isinstance(e, dict) and str(e.get("id") or "") == entry_id:
-            e.update(fields)
-            _save_recently_closed(items)
-            return True
-    return False
+    found = []
+
+    def _annotate(items: list):
+        for e in items:
+            if isinstance(e, dict) and str(e.get("id") or "") == entry_id:
+                e.update(fields)
+                found.append(e)
+                return items
+        return None
+
+    update(_annotate)
+    return bool(found)

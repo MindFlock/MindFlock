@@ -223,27 +223,29 @@ describe("the view", () => {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
   }
 
-  it("shows the top card — who, what it wants, its prepared work — the counter and the three actions", () => {
+  it("shows the top card — who, what it wants, what to look at — the count and the two buttons", () => {
     const w: OutboxWaiting = { key: "a", title: "web", kind: "approve", step: "push", actions: ["ship"], preview: { commit_message: "Fix login", files: 2, add: 9, del: 1 } };
     const html = render((c) => {
       c.setQueryData(["instances"], [inst("web"), inst("r", { flight: { id: "f1", plan_name: "R", cursor: 0, total: 2, state: "halted", step: { id: "s1", kind: "command", title: "Test", state: "failed", actor: "agent" } } as unknown as Instance["flight"] })]);
       c.setQueryData(["outbox"], { groups: { waiting: [w] } });
     });
     expect(html).toContain('id="decisions-view"');
-    expect(html).toContain("1 of 2");
+    expect(html).toContain("2 need you");
     expect(html).toContain("Wants to send its work to the remote (push)");
     expect(html).toContain("Fix login");
-    expect(html).toContain("2 files +9 −1");
-    expect(html).toMatch(/class="btn btn-primary dc-approve"[^>]*>Push →/);
-    expect(html).toMatch(/class="btn btn-secondary dc-reject" disabled=""/);
-    // The disabled action says why, in words.
-    expect(html).toContain("There&#x27;s no &quot;don&#x27;t ship&quot; here");
+    // What it will ship is the one thing to look at.
+    expect(html).toMatch(/class="dc-look"[\s\S]*?Look at:[\s\S]*?<span class="dc-look-text">Fix login<\/span>/);
+    expect(html).toMatch(/Files<span class="dc-fold-counts">2 · <span class="dc-add">\+9<\/span> <span class="dc-del">−1<\/span>/);
+    // A ship says what it does in its button, and under it.
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*>[\s\S]*?<span class="dc-btn-label">Push<\/span><span class="dc-btn-click">click<\/span><\/span><span class="dc-btn-effect">Pushes the branch to the remote</);
+    expect(html).toMatch(/<span class="dc-btn-label">Not yet…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Nothing ships\. The agent gets your why</);
+    // No button says Reject, Approve or Steer, and nothing is shown disabled
+    // with a list of reasons.
+    for (const gone of [">← Reject", "Approve →", "↑ Steer", "dc-why", "↓ Later"]) expect(html).not.toContain(gone);
     expect(html).toContain("Next: r — Stopped at “Test” on R");
-    // The pile: the next card's edge peeks out under the top one, in that
-    // card's own state colour (a halted route: failed) — one per card behind.
+    // The pile: one neutral edge per card behind — no coloured card edges.
     expect(html.match(/class="dc-ghost /g)).toHaveLength(1);
-    expect(html).toMatch(/class="dc-ghost dc-ghost-1" data-tone="failed"/);
-    // At rest no swipe word shows; it comes with a drag.
+    expect(html).toMatch(/class="dc-ghost dc-ghost-1" aria-hidden="true"/);
     expect(html).not.toContain("dc-stamp");
   });
 
@@ -251,10 +253,10 @@ describe("the view", () => {
     const flight = (id: string) =>
       ({ id, plan_name: "R", cursor: 0, total: 2, state: "halted", step: { id: "s1", kind: "command", title: "Test", state: "failed", actor: "agent" } }) as unknown as Instance["flight"];
     const four = render((c) => c.setQueryData(["instances"], ["a", "b", "c", "d"].map((t) => inst(t, { flight: flight("f" + t) }))));
-    expect(four).toContain("1 of 4");
+    expect(four).toContain("4 need you");
     expect(four.match(/class="dc-ghost /g)).toHaveLength(2);
     const one = render((c) => c.setQueryData(["instances"], [inst("a", { flight: flight("fa") })]));
-    expect(one).toContain("1 of 1");
+    expect(one).toContain("1 needs you");
     expect(one).not.toContain("dc-ghost");
   });
 

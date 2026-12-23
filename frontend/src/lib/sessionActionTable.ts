@@ -13,8 +13,7 @@
  *   external ends in the browser (GitHub's own page) — the row adds ↗
  *   enabled  whether the action applies to this session right now. The palette
  *            and the row menu leave out an action that doesn't; a chord
- *            refuses with a toast. (Pause is the palette's only: the menus
- *            offer just Resume, on a paused session.)
+ *            refuses with a toast.
  *   why      for a disabled action whose reason is worth SAYING rather than
  *            hiding the entry (Branch on a folder outside git): the row menu
  *            draws it greyed with this as its note, the palette lists it with
@@ -48,6 +47,7 @@ import {
 import { LANE_LABEL, laneChoice, openFastTrackMenu, splitBlockReason, splitSession } from "./laneActions";
 import { fastTrackStep } from "./stage";
 import { focusQueueInput, isRemote } from "./playbooks";
+import { sleepSession, sleepWhy, wakeSession } from "./wake";
 import { leadsTeamRun } from "./thread";
 import { errMsg } from "./format";
 import { toast } from "./toast";
@@ -125,6 +125,9 @@ const general = (c: ActionCtx) => !!c.inst?.general;
 const git = (c: ActionCtx) => c.caps.git !== false && !general(c);
 const gitHere = (c: ActionCtx) => git(c) && !c.shared;
 const settled = (c: ActionCtx) => !!c.inst && !c.inst.pending;
+// A session Sleep applies to: this machine's own, running, awake.
+const sleepable = (c: ActionCtx) =>
+  settled(c) && c.inst!.status === "running" && !c.inst!.sleeping && !c.shared && !isRemote(c.inst!);
 // PR entries are never withheld: without gh/a token they still work, they
 // just end in the browser — the note says so instead of the label.
 const prNote = (c: ActionCtx) => (c.prSupport ? "" : "opens GitHub");
@@ -407,6 +410,23 @@ export const SESSION_ACTIONS = {
     enabled: (c) =>
       settled(c) && c.inst!.status === "paused" && !(c.inst as { remote_peer?: boolean }).remote_peer,
     run: (t) => void resumeSession(t),
+  },
+  // Sleep stops the agent to give its memory back and keeps everything else;
+  // opening the session or sending it anything wakes it (backend
+  // core/sleep.py). This machine's own running rows. One that is on screen
+  // here is listed greyed, saying why (lib/wake sleepWhy).
+  sleep: {
+    label: "Sleep",
+    note: "stops the agent to free its memory; it wakes when you open it",
+    enabled: (c) => sleepable(c) && !sleepWhy(c.title),
+    why: (c) => (sleepable(c) ? sleepWhy(c.title) : ""),
+    run: (t) => void sleepSession(t),
+  },
+  wake: {
+    label: "Wake",
+    note: "starts the agent again, with its conversation",
+    enabled: (c) => settled(c) && !!c.inst!.sleeping && !isRemote(c.inst!) && c.inst!.status !== "paused",
+    run: (t) => void wakeSession(t),
   },
   // The "Couldn't do" list (lib/couldntDo): put what this session did not
   // finish on it, with what went wrong and why, to try again later. This

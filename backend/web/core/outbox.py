@@ -63,6 +63,8 @@ WAITING_ACTIONS = {
     "release": ["release", "open"],
     "check_failed": ["open", "retry_check"],
     "lead_gone": ["cancel_group"],
+    # A to-do of Your list that waits on the person: its answers are there.
+    "todo": ["open_list"],
     # A same-folder split: changes (or a commit) in the lead's folder that no
     # piece owns — yours to commit, discard or undo.
     "stray": ["open"],
@@ -135,6 +137,7 @@ def build(
     flights: Iterable[dict] = (),
     helpers: Iterable[dict] = (),
     unattended: Iterable[dict] = (),
+    todos: Iterable[dict] = (),
 ) -> dict:
     """The ``GET /api/outbox`` payload (see the module docstring).
 
@@ -145,7 +148,10 @@ def build(
     ``helpers``: MindFlock's own processes that need the person
     (core.self_watch ``asks``) — a ``helper_memory`` row each, about no
     session. ``unattended``: the open items of core.unattended — each one that is not
-    a route's (the route's own card says it) is an ``unattended`` row."""
+    a route's (the route's own card says it) is an ``unattended`` row.
+    ``todos``: the to-dos of Your list that wait on the person (the To-do
+    add-on's ``store.for_person``: an action waiting for Approve, a wait or
+    check that came back) — a ``todo`` row each, about no session."""
     rows = [r for r in rows if isinstance(r, dict) and not r.get("device")]
     runs = list(runs)
     by_title: Dict[str, dict] = {}
@@ -440,6 +446,12 @@ def build(
             if row is not None:
                 waiting.append(row)
 
+    if group in ("", "all", "own"):
+        for t in todos:
+            row = _todo_row(t)
+            if row is not None:
+                waiting.append(row)
+
     summaries = []
     for run in runs:
         if run["state"] not in _runs.RUN_FINISHED or not run.get("summary"):
@@ -722,6 +734,42 @@ def _shipped_row(row, rec, run, task, verify) -> dict:
     }
 
 
+def _todo_row(t: dict) -> Optional[dict]:
+    """A ``todo`` waiting row: a to-do of Your list that is stopped until
+    the person acts (an action waiting for Approve, a wait or check that
+    came back to them). It counts in Needs you like any other waiting row;
+    its one button opens Your list, where its answers are."""
+    if not isinstance(t, dict) or not t.get("id"):
+        return None
+    approval = t.get("why") == "approval"
+    what = str(t.get("what") or "").strip()
+    text = _first_line(str(t.get("text") or "")) or "A to-do"
+    return {
+        "key": "todo::%s" % t["id"],
+        "title": "",
+        "run": None,
+        "kind": "todo",
+        "reason": (
+            (
+                "Waits for your approval: %s" % what
+                if what
+                else "Waits for your approval"
+            )
+            if approval
+            else "Its check could not finish. It is yours again"
+        ),
+        "since": float(t.get("since") or 0.0),
+        "text": text,
+        "preview": None,
+        "actions": list(WAITING_ACTIONS["todo"]),
+        "todo": {
+            "id": str(t["id"]),
+            "why": "approval" if approval else "trouble",
+            "what": what,
+        },
+    }
+
+
 def _helper_row(h: dict) -> dict:
     """A ``helper_memory`` waiting row from a core.self_watch ask."""
     allowed = WAITING_ACTIONS["helper_memory"]
@@ -790,6 +838,7 @@ def outbox(group: str = "all") -> dict:
         flights=flights,
         helpers=_helpers(),
         unattended=_open_unattended(),
+        todos=_todos_for_person(),
     )
 
 
@@ -799,6 +848,15 @@ def _helpers() -> List[dict]:
 
         return _self_watch.asks()
     except Exception:  # noqa: BLE001 — the bell never fails on the watch
+        return []
+
+
+def _todos_for_person() -> List[dict]:
+    try:
+        from backend.web.addons.todo import store as _todo_store
+
+        return _todo_store.for_person()
+    except Exception:  # noqa: BLE001 — the bell never fails on the to-do list
         return []
 
 

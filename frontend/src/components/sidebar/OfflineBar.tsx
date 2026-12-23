@@ -30,7 +30,7 @@ import { errMsg } from "../../lib/format";
 import { heldNoticeHidden, heldNoticeKey, heldNoticeText, heldRows } from "../../lib/heldOffline";
 import type { Instance } from "../../api/types";
 
-interface SweepResult {
+export interface SweepResult {
   revived?: string[];
   continued?: string[];
   skipped?: Record<string, string>;

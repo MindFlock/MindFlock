@@ -35,4 +35,6 @@ export interface ReviewCard {
 }
 
 /** What a verdict POST sends (`dismiss` is the card's quiet way out). */
-export type ReviewVerdict = "looks_good" | "send_back" | "dismiss";
+/** "reopen" is Undo: a Dismiss, or a Looks good that shipped nothing, goes
+ * back to waiting (the server refuses it for anything that left the card). */
+export type ReviewVerdict = "looks_good" | "send_back" | "dismiss" | "reopen";

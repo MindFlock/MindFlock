@@ -29,12 +29,15 @@ import {
   resultLine,
   selectAllSafe,
   tallyLine,
+  teardownHead,
+  teardownLeft,
   tickable,
   toClose,
   toggle,
+  type FailedTeardown,
   type Leftover,
 } from "./tidyModel";
-import { closeLeftovers, useLeftovers } from "./useLeftovers";
+import { closeLeftovers, dismissTeardown, retryTeardown, useLeftovers } from "./useLeftovers";
 import { btnClass } from "../ui/Button";
 import { stateChipClass } from "../ui/StateChip";
 import "./TidyView.css";
@@ -46,6 +49,7 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
   const q = useLeftovers();
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
   const groups = useMemo(() => groupByParent(items), [items]);
+  const teardowns = useMemo(() => q.data?.teardowns ?? [], [q.data]);
   const [keepBranch, setKeepBranch] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -121,12 +125,27 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
           )}
         </div>
       )}
+      {teardowns.length > 0 && (
+        <section className="tidy-failed" id="tidy-failed" aria-label="Not fully cleaned up">
+          <h4 className="tidy-group-head">
+            Not fully cleaned up
+            <span className="muted"> · {teardowns.length}</span>
+          </h4>
+          <ul className="tidy-rows">
+            {teardowns.map((t) => (
+              <li key={t.id}>
+                <TeardownRow t={t} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="tidy-list" aria-label="Left over sessions">
         {q.isLoading ? (
           <p className="tidy-empty muted">Loading…</p>
         ) : q.error ? (
           <p className="tidy-empty muted">Couldn’t load the list: {errMsg(q.error)}</p>
-        ) : !items.length ? (
+        ) : !items.length && teardowns.length ? null : !items.length ? (
           <p className="tidy-empty todo-empty-line muted" id="tidy-empty">
             Nothing left over. Finished agent sessions that can’t close by themselves (unmerged commits, uncommitted
             changes, a job still running) show up here.
@@ -193,6 +212,64 @@ export function TidyView({ onLeave, target = "", nonce = 0 }: { onLeave(): void;
         </button>
       </div>
       )}
+    </div>
+  );
+}
+
+/** A closed or deleted session whose cleaning up failed: what is still
+ * there, Try again, and Dismiss for one dealt with by hand. */
+function TeardownRow({ t }: { t: FailedTeardown }) {
+  const [state, setState] = useState<"" | "trying" | "dismissing">("");
+  const [err, setErr] = useState("");
+  const act = async (what: "trying" | "dismissing") => {
+    if (state) return;
+    setState(what);
+    setErr("");
+    try {
+      await (what === "trying" ? retryTeardown(t.id) : dismissTeardown(t.id));
+    } catch (e) {
+      setErr((what === "trying" ? "Couldn’t try again: " : "Couldn’t dismiss it: ") + errMsg(e));
+      setState("");
+      return;
+    }
+    // Trying again answers at once and works behind the answer: the row
+    // leaves when it is done, or comes back able to be tried once more.
+    if (what === "trying") setTimeout(() => setState(""), 5000);
+  };
+  return (
+    <div className="tidy-row tidy-failed-row" data-teardown={t.id}>
+      <span className="tidy-tick tidy-tick-none" aria-hidden="true" />
+      <div className="tidy-main">
+        <div className="tidy-top">
+          <span className="tidy-title">{teardownHead(t, displayName(t.title))}</span>
+        </div>
+        <div className="tidy-reason">{teardownLeft(t)}</div>
+        {err && (
+          <div className="tidy-reason tidy-failed-err" role="alert">
+            {err}
+          </div>
+        )}
+      </div>
+      <div className="tidy-acts">
+        <button
+          type="button"
+          className={btnClass("secondary", "sm")}
+          disabled={!!state}
+          title="Stop listing it. Nothing more is removed"
+          onClick={() => void act("dismissing")}
+        >
+          Dismiss
+        </button>
+        <button
+          type="button"
+          className={btnClass("primary", "sm") + " tidy-retry"}
+          disabled={!!state}
+          title="Finish cleaning up after this session"
+          onClick={() => void act("trying")}
+        >
+          {state === "trying" ? "Trying…" : "Try again"}
+        </button>
+      </div>
     </div>
   );
 }

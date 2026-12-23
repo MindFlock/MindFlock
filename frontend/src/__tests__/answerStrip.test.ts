@@ -46,6 +46,8 @@ const {
   primaryIndex,
   questionText,
   stripReducer,
+  yesNoPair,
+  pairWords,
 } = await import("../components/AnswerStrip");
 const {
   DIALOG_FRESH_MS,
@@ -123,8 +125,10 @@ describe("the routes", () => {
   it("answers as the user, pinned to the dialog it showed", async () => {
     instApi.mockResolvedValueOnce({ ok: true });
     await answerDialog("api-search", "2", "d1");
+    // keepalive: the answer outlives a tab that closes right after the click.
     expect(instApi).toHaveBeenCalledWith("api-search", "/answer", {
       json: { keys: ["2"], dialog_id: "d1", by: "user" },
+      keepalive: true,
     });
   });
 
@@ -377,9 +381,28 @@ describe("AnswerStripView", () => {
     // The rail is narrow: the command alone, never "… — Bas…" (pass-2 m5).
     expect(html).toContain("<code>uv add redis</code></div>");
     expect(html).not.toContain("<code>uv add redis</code> — ");
-    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt is-default"', 'class="fa-opt"', 'class="fa-opt"']);
-    expect(html).toContain('data-key="3" data-kind="no"');
+    // The compact card: exactly two buttons — No first (left), Yes the only
+    // filled one — in the card table's words; the rest in its ⋯ menu.
+    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt fa-no"', 'class="fa-opt is-default fa-yes"', 'class="fa-opt fa-more-opt"']);
+    expect(html).toMatch(/data-key="3" data-kind="no"[^>]*><span class="fa-pencil" aria-hidden="true">✎<\/span>No thanks…<\/button>/);
+    expect(html).toMatch(/data-key="1" data-kind="yes"[^>]*title="Runs this one command[^"]*"[^>]*>Sure, just this once<\/button>/);
+    expect(html).toMatch(/<details class="fa-more"><summary class="fa-more-btn" title="More answers" aria-label="More answers">⋯<\/summary>/);
+    expect(html).toMatch(/class="fa-opt fa-more-opt" data-key="2" data-kind="always"[^>]*>Yes, and don&#x27;t ask again for uv add commands<\/button>/);
     expect(html).toContain("↗");
+  });
+
+  it("the pair: a plain Yes and a plain No, else the prompt's own rows", () => {
+    expect(yesNoPair(DIALOG)?.rest.map((o) => o.key)).toEqual(["2"]);
+    expect(yesNoPair({ ...DIALOG, options: [DIALOG.options[0]] })).toBeNull();
+    expect(yesNoPair({ ...DIALOG, kind: "select" })).toBeNull();
+    expect(yesNoPair({ ...DIALOG, parsed: false })).toBeNull();
+    expect(pairWords(DIALOG, "plain")).toMatchObject({ yes: "Allow once", no: "Don't allow…", yesDoes: "Runs this one command" });
+    expect(pairWords({ command: null }, "friendly").yesDoes).toBe("Answers Yes, this once");
+    // A choice keeps its numbered rows, the first one filled.
+    const choice = { ...DIALOG, command: null, options: [{ key: "1", label: "Redis", kind: "other" as const }, { key: "2", label: "Postgres", kind: "other" as const }] };
+    const html = render({ ...STRIP_INITIAL, dialog: choice, phase: "ready" });
+    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt is-default"', 'class="fa-opt"']);
+    expect(html).toContain('<span class="k">1</span>Redis');
   });
 
   it("leaves an 'always'-first dialog with no primary at all", () => {
@@ -416,7 +439,7 @@ describe("AnswerStripView", () => {
         createElement("button", { className: "th-btn" }, "Let api decide")
       )
     );
-    expect(html).toContain("Yes, don&#x27;t ask again");
+    expect(html).toContain("Yes, and don&#x27;t ask again for uv add commands");
     expect(html).toContain("Do you want to proceed?");
     expect(html).toContain("Let api decide");
     expect(html).toContain("Open ↗");
@@ -501,18 +524,39 @@ describe("answerFresh", () => {
     expect(instApi).toHaveBeenCalledTimes(1);
   });
 
-  it("reads an old read again first, and answers the same prompt under its new id", async () => {
+  it("a read that carries its id goes out at once, however old: no GET /dialog before the answer", async () => {
     const sent = serve([STOP_164], []);
-    const out = await answerFresh("w", "1", STOP_100, T0, T0 + DIALOG_FRESH_MS + 1);
-    expect(out).toEqual({ kind: "answered", dialog: STOP_164 });
-    expect(sent).toEqual(["s164"]);
+    const out = await answerFresh("w", "1", STOP_100, T0, T0 + 60_000);
+    expect(out).toEqual({ kind: "answered", dialog: STOP_100 });
+    expect(sent).toEqual(["s100"]);
+    // One request in all: the POST, pinned to the id the card showed.
+    expect(instApi).toHaveBeenCalledTimes(1);
   });
 
-  it("never answers a different prompt it found on the re-read", async () => {
-    const sent = serve([STOP_80], []);
+  it("an old pinned read of a prompt that was redrawn costs one refusal, then goes out under the new id", async () => {
+    const sent = serve([STOP_164], [changed()]);
+    expect(await answerFresh("w", "1", STOP_100, T0, T0 + 60_000)).toEqual({ kind: "answered", dialog: STOP_164 });
+    expect(sent).toEqual(["s100", "s164"]);
+  });
+
+  it("never answers a different prompt: the server's refusal ends it", async () => {
+    let sent = serve([STOP_80], [changed()]);
     expect(await answerFresh("w", "2", STOP_100, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: STOP_80 });
-    serve([null], []);
+    expect(sent).toEqual(["s100"]);
+    sent = serve([null], [changed()]);
     expect(await answerFresh("w", "2", STOP_100, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: null });
+    expect(sent).toEqual(["s100"]);
+  });
+
+  it("only a read with no id (an older server) is read again first, to get a pin", async () => {
+    const bare = { ...STOP_100, id: "" };
+    let sent = serve([STOP_164], []);
+    expect(await answerFresh("w", "1", bare, T0, T0 + DIALOG_FRESH_MS + 1)).toEqual({ kind: "answered", dialog: STOP_164 });
+    expect(sent).toEqual(["s164"]);
+    sent = serve([STOP_80], []);
+    expect(await answerFresh("w", "2", bare, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: STOP_80 });
+    serve([null], []);
+    expect(await answerFresh("w", "2", bare, T0, T0 + 10_000)).toEqual({ kind: "changed", dialog: null });
     expect(sent).toEqual([]);
   });
 

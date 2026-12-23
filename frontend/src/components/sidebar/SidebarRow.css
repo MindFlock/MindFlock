@@ -660,6 +660,29 @@
   margin-left: var(--sp-2);
 }
 
+/* A lead's counts ("1 needs you", "1 failed") wrap to a second line in a
+   narrow rail: clipped, "1 failed" read "1 fai". */
+.inst .lineage.workers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 2px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.inst .lineage.workers > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ...and the line they are on wraps with them ("3 workers · 1 needs you ·
+   1 failed" ran past the rail's edge). */
+.inst .roll-line {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
 .inst .lineage .ok {
   color: var(--green);
   font-weight: 600;
@@ -814,10 +837,14 @@
      "over"): no room is kept — kept, it put most chips under their names at
      the default 260 px. On hover or keyboard focus the ⋮ ✕ are drawn OVER
      the right end of the name's line, on a backing in the row's hover
-     colour that fades out at its left edge, so the chip they cover is
-     hidden rather than showing through; nothing moves. */
+     colour that fades out at its left edge, so what they cover is hidden
+     rather than showing through; no row changes size. */
   .inst-row.acts-over {
     --row-act-w: 0px;
+  }
+  /* The width the ⋮ ✕ cover (lib/rowMarks ROW_ACTIONS_W). */
+  .inst-row {
+    --row-over-w: 56px;
   }
   .inst-row.acts-over > .row-kebab:not(:hover):not(.open),
   .inst-row.acts-over > .kill:not(.cleanup):not(:hover) {
@@ -836,6 +863,17 @@
     width: 14px;
     background: linear-gradient(to right, transparent, var(--panel-2));
     pointer-events: none;
+  }
+  /* The state chip on the name's line is never under them: while they
+     show, it steps left by their width (a transform, so nothing reflows and
+     the rows below stay put) and the end of the name fades out where the
+     chip now sits. The state stays readable under the pointer. */
+  .inst-row.acts-over:is(:hover, :has(:focus-visible), :has(> .row-kebab.open)) > .stagechip {
+    transform: translateX(calc(-1 * var(--row-over-w)));
+  }
+  .inst-row.acts-over:is(:hover, :has(:focus-visible), :has(> .row-kebab.open)):has(> .stagechip) > .meta {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--row-over-w) - 14px), transparent calc(100% - var(--row-over-w) + 2px));
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--row-over-w) - 14px), transparent calc(100% - var(--row-over-w) + 2px));
   }
 
   .inst-row:has(> .kill.cleanup) {

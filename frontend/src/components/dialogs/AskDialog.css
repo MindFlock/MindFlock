@@ -411,3 +411,86 @@
   flex-direction: column;
   gap: 10px;
 }
+
+/* A prompt with a plain Yes and a plain No: the decision card's two buttons
+   (No left, Yes right and the only filled one), each a label with what it
+   will do under it; the prompt's other answers as quiet rows below. */
+.ask-pair-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ask-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ask-pair .btn.ask-pair-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  height: auto;
+  min-height: 56px;
+  padding: 10px 12px;
+  text-align: left;
+  white-space: normal;
+}
+.ask-pair-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.ask-pair-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ask-pair-top kbd {
+  flex: none;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+  opacity: 0.75;
+}
+.ask-pair-effect {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  opacity: 0.85;
+}
+.ask-pair-btn.picked {
+  outline: 2px solid var(--green);
+}
+@media (max-width: 480px) {
+  .ask-pair {
+    grid-template-columns: 1fr;
+  }
+  /* Yes first when they stack: it is the one most people want. */
+  .ask-pair-yes {
+    order: -1;
+  }
+}
+
+/* Opened by itself: not armed (lib/askGuard). The card says how to answer
+   by key; its buttons still take a click. */
+.ask-card:focus {
+  outline: none;
+}
+
+.ask-arm {
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.ask-card[data-armed="0"] .ask-keys {
+  visibility: hidden;
+}

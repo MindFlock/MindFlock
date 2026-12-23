@@ -3,7 +3,7 @@
  * and the history-sharing option. Small and calm: one line, one checkbox. */
 
 import type { AccountHome as AccountHomeData } from "../../api/types";
-import { copiedLoginWarning, homeSummary, shortHome } from "./accountHome";
+import { copiedLoginWarning, homeSummary, shortHome } from "./accountHomeText";
 
 export function AccountHome({
   id,

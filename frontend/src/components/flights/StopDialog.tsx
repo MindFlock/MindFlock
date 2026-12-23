@@ -120,6 +120,9 @@ export interface StopDialogProps {
   /** Drawn under `asks` while the stop is parked: a Review's open findings,
    * the checks owed to you at the end (flights/PerchAsks). */
   askBody?: ReactNode;
+  /** Why the stop was started again, one line per repeat ("Run 2: after
+   * the agent's fix (round 1): …"; lib/flights `repeatLines`). */
+  repeats?: string[];
   /** Carry on: the route is paused (a person's pause or a halt point). */
   onResume?(): void;
   /** The remedy that usually works, drawn first as the primary button:
@@ -130,6 +133,10 @@ export interface StopDialogProps {
   asks?: readonly string[];
   /** A halted Verify stop: Ask agent to fix. */
   onFix?(): void;
+  /** Fix's own words (a stop whose result could not be read: "Send it to
+   * the agent"). */
+  fixLabel?: string;
+  fixTitle?: string;
   onSkip?(): void;
   /** Group: rename it (Save), its rows' ✎ and 🗑, Ungroup, Save as a route
    * (under the name in its field). */
@@ -183,13 +190,13 @@ export interface Remedy {
   primary: boolean;
 }
 const REMEDY_ORDER: readonly RemedyKey[] = ["retry", "resume", "done", "fix", "skip"];
-export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResume" | "onFix" | "onSkip" | "primary" | "doneLabel" | "doneTitle" | "retryLabel" | "retryTitle">): Remedy[] {
+export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResume" | "onFix" | "onSkip" | "primary" | "doneLabel" | "doneTitle" | "retryLabel" | "retryTitle" | "fixLabel" | "fixTitle">): Remedy[] {
   const has: Record<RemedyKey, boolean> = { done: !!p.onDone, retry: !!p.onRetry, resume: !!p.onResume, fix: !!p.onFix, skip: !!p.onSkip };
   const words: Record<RemedyKey, [string, string]> = {
     retry: [p.retryLabel || "Retry", p.retryTitle || "Run this stop again"],
     resume: ["Carry on", "The route goes on from here"],
     done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-    fix: [ASK_FIX, "The agent gets the failure, then the stop runs again"],
+    fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],
     skip: ["Skip", "Skip this stop — the route goes on without it"],
   };
   const lead = p.primary && has[p.primary] ? p.primary : null;
@@ -406,6 +413,16 @@ function StepDialog(p: StopDialogProps) {
             {state && <strong className={"stop-dialog-chip fl-st-" + n.state}>{state}</strong>}
             {p.note && <span>{p.note}</span>}
           </p>
+        )}
+        {!!p.repeats?.length && (
+          <div className="stop-dialog-repeats">
+            <span className="muted">Why it ran again</span>
+            <ul className="stop-dialog-asks">
+              {p.repeats.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {parked && !!p.asks?.length && (
           <ul className="stop-dialog-asks">

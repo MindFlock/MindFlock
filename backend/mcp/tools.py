@@ -1089,7 +1089,7 @@ def _provisioned_branch_probe(
 def _tmux_name(title: str) -> str:
     """Mirror of ``tmux.to_mindflock_tmux_name`` (kept local: the MCP server
     must not import the engine)."""
-    return "mindflock_" + re.sub(r"\s+", "", title).replace(".", "_")
+    return "mindflock_" + re.sub(r"\s+", "", title).replace(".", "_").replace(":", "_")
 
 
 def _slug(text: str, keep_dots: bool = False) -> str:
@@ -3049,6 +3049,10 @@ class Toolbox(
         dialog_id = self.seen_dialogs.pop(title, None) or self._dialog_id(title)
         if dialog_id:
             body["dialog_id"] = dialog_id
+        # No ``by``: this is an agent's answer (the route's default). The
+        # route's 400 ``pin_required`` is for a PERSON's click with no id
+        # (``by: "user"``); an agent answering a screen no parser gave an id
+        # for (a usage-limit menu, an unparsed prompt) must still get through.
         try:
             resp = self.api.post(self.api.inst_path(title, "/answer"), body)
         except client.ApiError as err:

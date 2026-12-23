@@ -9,7 +9,7 @@ import { instApi } from "../../api/client";
 import { freshStage } from "../../lib/stageWatch";
 import { useUi } from "../../state/store";
 import { errMsg } from "../../lib/format";
-import { commitNow, commitSession, redZoneBreaches, selectSession, type RedZoneBreachHit } from "../../lib/sessionActions";
+import { commitLaneHint, commitNow, commitSession, redZoneBreaches, selectSession, type RedZoneBreachHit } from "../../lib/sessionActions";
 import { errorPop } from "../../lib/errorPop";
 import { breachFocus } from "../../lib/mapEntry";
 import { pickFastTrack, type Lane } from "../../lib/laneActions";
@@ -49,7 +49,11 @@ export function CommitDialog() {
     if (!open) return;
     setError("");
     setMsg((target && lastCommitMsg.get(target)) || "");
-    setLane("leave");
+    // "Commit and push" (the uncommitted-files question before a push)
+    // opens it on that rung, once; otherwise it starts at Commit.
+    const hint = target ? commitLaneHint.get(target) : undefined;
+    if (target) commitLaneHint.delete(target);
+    setLane(hint || "leave");
     setAskFirst(false);
     setWriting(false);
     msgRef.current?.focus();

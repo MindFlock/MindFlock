@@ -149,7 +149,11 @@ var MindFlockHomeReview = (function () {
     render();
     var body = { verdict: v };
     if (note) body.note = note;
-    post(c, "/verdict", body).then(function () {
+    post(c, "/verdict", body).then(function (j) {
+      // Looks good and Dismiss were instant, with no way back. Where the
+      // server can take it back (nothing shipped; a Send back has already
+      // typed its note into the agent) a line offers Undo for a while.
+      if (undoable(v, j)) offerUndo(c, v);
       delete state.sending[c.id];
       delete state.note[c.id];
       delete state.draft[c.id];
@@ -163,6 +167,39 @@ var MindFlockHomeReview = (function () {
       state.err[c.id] = (v === "send_back" ? "Couldn't send it back: " : "Couldn't save that: ") + e.message;
       render();
     });
+  }
+  // Whether the server can reopen the card after `v` (the desktop's
+  // verdictUndoable): a Looks good that shipped nothing, or a dismissal.
+  function undoable(v, reply) {
+    if (v === "dismiss") return true;
+    if (v !== "looks_good") return false;
+    return !(reply && reply.shipping);
+  }
+  var UNDO_MS = 8000;
+  function offerUndo(c, v) {
+    if (state.undo && state.undo.timer) clearTimeout(state.undo.timer);
+    var u = { c: c, v: v, timer: 0 };
+    u.timer = setTimeout(function () { if (state.undo === u) { state.undo = null; render(); } }, UNDO_MS);
+    state.undo = u;
+  }
+  function undoVerdict() {
+    var u = state.undo;
+    if (!u) return;
+    clearTimeout(u.timer);
+    state.undo = null;
+    render();
+    post(u.c, "/verdict", { verdict: "reopen" }).then(function () { fetchNow(true); }).catch(function (e) {
+      state.err[u.c.id] = "Couldn't undo that: " + e.message;
+      fetchNow(true);
+    });
+  }
+  function undoLine() {
+    var u = state.undo;
+    var line = el("div", "fl-rv-undo");
+    line.setAttribute("role", "status");
+    line.appendChild(el("span", "fl-rv-undo-text", (u.v === "dismiss" ? "Dismissed" : "Marked as checked") + ": " + (u.c.title || u.c.session || "it")));
+    line.appendChild(btn("fl-rv-pill fl-rv-undo-btn", "Undo", undoVerdict));
+    return line;
   }
   function agentCheck(c) {
     if (state.sending[c.id] || checking(c)) return;
@@ -358,8 +395,9 @@ var MindFlockHomeReview = (function () {
     state.sig = JSON.stringify(list);   // what is on screen, local edits included
     state.dirty = false;
     host.textContent = "";
-    host.classList.toggle("hidden", !list.length);
+    host.classList.toggle("hidden", !list.length && !state.undo);
     if (state.hooks && state.hooks.changed) state.hooks.changed();
+    if (state.undo) host.appendChild(undoLine());
     if (!list.length) return;
     var head = el("h2", "fl-head", "Ready to check");
     head.appendChild(el("span", "fl-count", String(list.length)));

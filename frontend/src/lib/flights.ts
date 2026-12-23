@@ -158,6 +158,31 @@ export interface StepRunState {
   note: string;
   detail: Record<string, unknown>;
   rounds: number;
+  /** Every start of the stop this visit, and why each one after the first
+   * happened, oldest first (backend flights.py `note_repeat`). Absent from
+   * an older server. */
+  starts?: number;
+  repeats?: StepRepeat[];
+}
+
+/** Why a stop was started again: its start number, when, the reason. */
+export interface StepRepeat {
+  run: number;
+  at: number;
+  why: string;
+}
+
+/** A stop's `repeats`, read defensively (an older server sends none). */
+export function repeatsOf(rec: Pick<StepRunState, "repeats"> | null | undefined): StepRepeat[] {
+  const raw = rec?.repeats;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((r) => r && typeof r === "object" && String(r.why ?? "").trim()).map((r) => ({ run: Number(r.run) || 2, at: Number(r.at) || 0, why: String(r.why).trim() }));
+}
+
+/** "Run 2: after the agent's fix (round 1): the security review has 1
+ * finding" — one line per repeat, for a stop's status. */
+export function repeatLines(rec: Pick<StepRunState, "repeats"> | null | undefined): string[] {
+  return repeatsOf(rec).map((r) => "Run " + r.run + ": " + r.why);
 }
 
 export interface FlightSubject {
@@ -318,7 +343,10 @@ export interface FlightRow {
   cursor: number;
   total: number;
   state: FlightState;
-  step: { id: string; kind: string; title: string; state: StepState; actor: StepActor };
+  /** `ask` "unread" with `said`: the stop finished but its result could not
+   * be read (lib/stopAsks); `note` the stop's sentence. Optional: an older
+   * server sends none of the three. */
+  step: { id: string; kind: string; title: string; state: StepState; actor: StepActor; note?: string; ask?: string; said?: string };
   /** Checks owed to the person at the end, grouped by Verify stop, and
    * their line — only while something is owed (lib/stopAsks). */
   owed?: OwedGroup[];

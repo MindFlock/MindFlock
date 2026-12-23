@@ -626,22 +626,64 @@ def test_jumping_back_over_a_running_review_closes_its_reviewer(srv, monkeypatch
 
     F.mutate(f["id"], lambda x: reviewing(x, "s2", "review-1"))
     D.operate(f["id"], "jump", "s1")
+    D.wait_reviewer_closes()  # the close runs behind the op's answer
     assert closed == [("s", "review-1")]
     # Ops that leave it its reviewer close nothing; keep=true is never closed.
     F.mutate(f["id"], lambda x: reviewing(x, "s3", "review-2"))
     D.operate(f["id"], "pause")
     D.operate(f["id"], "resume")
     D.operate(f["id"], "jump", "s1")
+    D.wait_reviewer_closes()
     assert closed == [("s", "review-1")]
     # Cancelling the route leaves the stop "running" with its reviewer, but
     # nothing will read the verdict any more: it is closed too.
     # A title that now names another session's reviewer is never closed.
     F.mutate(f["id"], lambda x: reviewing(x, "s2", "review-4"))
     D.operate(f["id"], "jump", "s1")
+    D.wait_reviewer_closes()
     assert closed == [("s", "review-1")]
     F.mutate(f["id"], lambda x: reviewing(x, "s2", "review-3"))
     D.operate(f["id"], "cancel")
+    D.wait_reviewer_closes()
     assert closed[-1] == ("s", "review-3")
+
+
+def test_stopping_a_route_answers_before_its_reviewer_has_closed(srv, monkeypatch):
+    """Stop the route waited on the reviewer session closing (git reads, the
+    session's end). The op answers first; the close follows on its own."""
+    import threading
+
+    from backend.web.core.flight_kinds import review as rv
+
+    gate, closed = threading.Event(), []
+
+    def slow_close(parent, t):
+        gate.wait(10)
+        closed.append((parent, t))
+        return "deleted"
+
+    monkeypatch.setattr(rv, "_close", slow_close)
+    srv._created_epoch = lambda inst: getattr(inst, "created", 0.0)
+    inst = FakeInst()
+    inst.Parent, inst.created = "s", NOW
+    srv.ENGINE.instances["review-1"] = inst
+    f = fly(
+        {"kind": "agent", "config": {"prompt": "go"}}, {"kind": "review"}, start_at="s2"
+    )
+
+    def reviewing(x):
+        ss = x["step_states"]["s2"]
+        ss.update(state="running", since=NOW)
+        ss["detail"] = {"children": ["review-1"], "base": "abc"}
+
+    F.mutate(f["id"], reviewing)
+    try:
+        after = D.operate(f["id"], "cancel")  # returns while the close is held
+        assert after["state"] == "cancelled" and closed == []
+    finally:
+        gate.set()
+    D.wait_reviewer_closes()
+    assert closed == [("s", "review-1")]
 
 
 def test_operate_done_on_a_verify_failure_handed_to_you_still_works(srv):
@@ -1237,3 +1279,99 @@ def test_resume_after_removing_the_last_flying_stop_lands(srv, row, emitted):
     after = D.operate(f["id"], "resume")
     assert after["state"] == "done"
     assert emitted[-1]["event"] == "flight.finished"
+
+
+# --------------------------------------------------------------------------- #
+# A quiet pass costs nothing: no store read, no copy of every flight, no write
+# --------------------------------------------------------------------------- #
+def _count(monkeypatch, name):
+    calls = []
+    real = getattr(F, name)
+    monkeypatch.setattr(F, name, lambda *a, **kw: calls.append(1) or real(*a, **kw))
+    return calls
+
+
+def test_a_pass_over_waiting_flights_never_reads_or_writes_the_store(
+    srv, row, monkeypatch
+):
+    """Flights parked on the person are stepped every pass, for days. Once a
+    pass has nothing new to record it must not re-read flights.json, take its
+    lock file or rewrite it: twenty waiting flights used to be twenty full
+    reads and copies of the store every five seconds."""
+    for n in range(6):
+        srv.ENGINE.instances["w%d" % n] = FakeInst()
+        fly({"kind": "you"}, {"kind": "notify"}, session="w%d" % n)
+    run(D.run_pass())
+    run(D.run_pass())
+    assert {f["state"] for f in F.list_flights(False)} == {"waiting_you"}
+    reads = _count(monkeypatch, "_read_bytes")
+    saves = _count(monkeypatch, "_save_flights_locked")
+    loads = _count(monkeypatch, "_load_flights_locked")
+    for _ in range(3):
+        run(D.run_pass())
+    assert (reads, saves, loads) == ([], [], [])
+
+
+def test_a_pass_with_no_flights_never_takes_the_store_lock(srv, monkeypatch):
+    loads = _count(monkeypatch, "_load_flights_locked")
+    run(D.run_pass())
+    assert loads == []
+
+
+def test_due_leases_are_refreshed_in_one_write(srv, row, monkeypatch):
+    ids = []
+    for n in range(5):
+        srv.ENGINE.instances["w%d" % n] = FakeInst()
+        ids.append(fly({"kind": "you"}, session="w%d" % n)["id"])
+    run(D.run_pass())
+    t0 = time.time()
+    assert all(F.get(i)["owner"] == "boot-1" for i in ids)
+    saves = _count(monkeypatch, "_save_flights_locked")
+    later = t0 + D._LEASE_REFRESH_S + 1
+    monkeypatch.setattr(D.time, "time", lambda: later)
+    run(D.run_pass())
+    assert len(saves) == 1
+    assert all(F.get(i)["owner_at"] == later for i in ids)
+
+
+def test_refresh_leases_never_takes_over_anothers_lease():
+    f = fly({"kind": "you"})
+    F.claim(f["id"], "other-boot", 100.0)
+    assert F.refresh_leases([f["id"], "f_nope"], "boot-1", 200.0) == 0
+    got = F.get(f["id"])
+    assert (got["owner"], got["owner_at"]) == ("other-boot", 100.0)
+    assert F.refresh_leases([f["id"]], "other-boot", 300.0) == 1
+    assert F.get(f["id"])["owner_at"] == 300.0
+
+
+def test_prune_still_stamps_and_cancels_a_gone_sessions_flight(monkeypatch):
+    f = fly({"kind": "you"}, session="gone")
+    loads = _count(monkeypatch, "_load_flights_locked")
+    t = f["started"] + F.ARM_GRACE_S + 1
+    assert F.prune({"other"}, t) == []
+    assert F.get(f["id"])["gone_since"] == t  # the stamp was written
+    n = len(loads)
+    assert F.prune({"other"}, t + 1) == []  # inside the grace: nothing to write
+    assert len(loads) == n
+    out = F.prune({"other"}, t + F.GONE_GRACE_S + 1)
+    assert [x["id"] for x in out] == [f["id"]]
+    assert F.get(f["id"])["state"] == "cancelled"
+
+
+def test_prune_clears_the_stamp_when_the_session_is_back():
+    f = fly({"kind": "you"}, session="back")
+    t = f["started"] + F.ARM_GRACE_S + 1
+    F.prune(set(), t)
+    assert F.get(f["id"])["gone_since"] == t
+    F.prune({"back"}, t + 1)
+    assert F.get(f["id"])["gone_since"] == 0.0
+
+
+def test_list_where_copies_only_what_is_kept():
+    a = fly({"kind": "you"}, session="a")
+    b = fly({"kind": "you"}, session="b")
+    F.mutate(b["id"], lambda x: F._finish(x, "cancelled", "test", time.time()))
+    got = F.list_where(lambda f: f["state"] not in F.FINAL)
+    assert [f["id"] for f in got] == [a["id"]]
+    got[0]["state"] = "scribbled"
+    assert F.get(a["id"])["state"] != "scribbled"

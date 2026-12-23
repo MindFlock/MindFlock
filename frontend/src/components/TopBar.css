@@ -551,6 +551,28 @@ body #mf-winctl {
   display: none;
 }
 
+/* A phone-narrow window (barTight in TopBar.tsx): with every foldable item
+   already in ⋯ the bar was still wider than the window, and ⋯, the finder
+   and the Needs you count sat under its right edge. What has another home
+   steps aside: the gauges (the sidebar's foot), the logo, the microphone,
+   the theme toggle and the finder icon (Find a session and the theme are
+   rows of ⋯ there) and the ⋯'s own count. The words that stay stand a
+   little closer. Needs you and its count are never hidden. */
+#topbar.tb-tight .tb-gauges,
+#topbar.tb-tight #theme-btn,
+#topbar.tb-tight .mic-wrap,
+#topbar.tb-tight #brand-logo-btn,
+#topbar.tb-tight #palette-btn,
+#topbar.tb-tight #more-btn .tb-count {
+  display: none;
+}
+
+#topbar.tb-tight #new-btn.tb-new,
+#topbar.tb-tight #intake-btn,
+#topbar.tb-tight #todo-btn {
+  padding: 0 5px;
+}
+
 /* ⋯ is the palette icon's twin (.tb-item, a 15px monochrome glyph); the count
    it carries for the items folded into it rides after the glyph the way
    Verify's rides after its word. */

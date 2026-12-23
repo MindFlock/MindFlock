@@ -36,6 +36,7 @@ import type { Dialog, Instance, OutboxWaiting } from "../api/types";
 import { queryClient } from "../state/queries";
 import { useUi } from "../state/store";
 import { effectiveActivity } from "./sessionState";
+import { askArm } from "./askGuard";
 
 export type AskKind = "dialog" | "question";
 
@@ -47,8 +48,15 @@ export interface Asking {
   /** Epoch seconds the ask began. */
   ts: number;
   dialog_id: string | null;
+    /** A dialog of choices to pick from (the question tool), not a permission prompt. */
+    select?: boolean;
   parsed: boolean;
   source: string | null;
+  /** Which ask this is, counted per session (the same prompt asked again
+   * is the next number). Absent from an older server. */
+  seq?: number;
+  /** The prompt itself as pushed with the row (lib/askPush pushedDialog). */
+  dialog?: unknown;
 }
 
 /** One session asking, as the pop-up steps through them. */
@@ -87,6 +95,8 @@ export function normAsking(v: unknown): Asking | null {
     dialog_id: strOrNull(o.dialog_id),
     parsed: o.parsed === true,
     source: strOrNull(o.source),
+    ...(typeof o.seq === "number" && Number.isFinite(o.seq) ? { seq: o.seq } : {}),
+    ...(o.dialog && typeof o.dialog === "object" ? { dialog: o.dialog } : {}),
   };
 }
 
@@ -445,6 +455,7 @@ export function dismissQuestion(title: string) {
 export function sendAnswer(title: string, text: string, say = false) {
   return instApi<{ queued?: boolean }>(title, "/send", {
     json: say ? { text, dialog_safe: true, say: true } : { text, dialog_safe: true },
+    keepalive: true,
   });
 }
 
@@ -456,5 +467,7 @@ export function openAsk(title: string): void {
   if (!title) return;
   askMemory.forget(title);
   askMemory.invite(title);
+  // Opened on purpose: its keys answer (lib/askGuard).
+  askArm.set(true);
   useUi.getState().openDialogFor("ask", title);
 }

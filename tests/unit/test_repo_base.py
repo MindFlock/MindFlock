@@ -409,6 +409,32 @@ def test_settings_list_says_what_each_known_repo_uses_and_why(tmp_path):
     assert row["pr"]["branch"] == "main"
 
 
+def test_settings_list_asks_git_about_each_folder_once(tmp_path, monkeypatch):
+    """Thirteen sessions in one repository were thirteen remote lookups, and
+    Settings → Workspace drew its list half a second after the screen."""
+    from backend.session import provisioned
+    from backend.web.core import repo_bases
+
+    bare = _remote(tmp_path, "main")
+    wt = _checkout(tmp_path, bare)
+    asked = []
+    real = provisioned.repo_slug_for
+    monkeypatch.setattr(
+        provisioned, "repo_slug_for", lambda loc: asked.append(loc) or real(loc)
+    )
+
+    def lookups(sessions):
+        del asked[:]
+        engine = SimpleNamespace(
+            instances={"s%d" % n: _Inst("s%d" % n, str(wt)) for n in range(sessions)}
+        )
+        assert len(repo_bases.list_bases(engine)["repos"]) == 1
+        return len(asked)
+
+    # The same number however many sessions share the folder.
+    assert lookups(13) == lookups(1)
+
+
 def test_settings_list_shows_a_per_repo_row_without_a_checkout():
     from backend.web.core import repo_bases
 

@@ -97,13 +97,13 @@ export async function postStep(id: string, index: number, result: ReviewStep["re
 /** A verdict. The card leaves the list at once (undone on an error);
  * resolves to the server's reply for the toast. */
 export async function postVerdict(id: string, verdict: ReviewVerdict, note?: string): Promise<unknown> {
-  const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : "dismissed";
+  const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
   const at = Date.now() / 1000;
   const undo = patchCard(id, (c) => ({ ...c, verdict: { state, at, note } }));
   try {
     const json: Record<string, unknown> = { verdict };
     if (note) json.note = note;
-    return await api(cardPath(id, "verdict"), { method: "POST", json });
+    return await api(cardPath(id, "verdict"), { method: "POST", json, keepalive: true });
   } catch (e) {
     undo();
     throw e;

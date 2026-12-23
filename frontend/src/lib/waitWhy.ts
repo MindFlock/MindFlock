@@ -180,6 +180,22 @@ export function waitHint(w: WaitLike, nowMs: number): string {
   );
 }
 
+/** What a pane says over a terminal whose start waits in the launch gate:
+ * the row's own reason and what ends the wait. It said "Waiting for memory"
+ * for every reason — with memory to spare, the real one was the agent
+ * limit. `w` missing (the list has not said why yet): no reason is guessed. */
+export function gateCover(w: { why?: unknown; reason?: string | null; position?: number | null } | null | undefined): { head: string; body: string } {
+  if (!w) return { head: "Waiting to start", body: "It starts by itself when its turn comes." };
+  const why = waitWhyOf(w);
+  return { head: waitChip(why, Number(w.position) || 1), body: waitClears(why) + "." };
+}
+
+/** The line under "Sessions running at once" in Settings › Agents. It said
+ * "Sessions you start yourself have no limit", which a person held by the
+ * agent limit read as false. */
+export const SESSIONS_AT_ONCE_HINT =
+  "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless max_live_agents is set under [general] in config.toml.";
+
 /** The rail bar's head while the gate holds anything. */
 export function holdHead(why: WaitWhy): string {
   switch (why) {

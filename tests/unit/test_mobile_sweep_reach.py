@@ -63,6 +63,7 @@ function setStatus(m) { statuses.push(m); statusEl.textContent = m; }
 function flashStatus(m) { flashed.push(m); statusEl.textContent = m; }
 var rendered = 0;
 function renderPicker() { rendered++; }
+function withoutEnding(list) { return list; }
 function voiceDialogRows() {} function rzChip() { return null; } function attnRank() { return 0; }
 function sessionState() { return { label: "" }; } function verifyKey() { return ""; }
 function claimPending() {} function pollApprovals() {} function attachWhenReady() {}

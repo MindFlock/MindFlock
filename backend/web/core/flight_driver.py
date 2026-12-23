@@ -1414,12 +1414,16 @@ def _launch_verdict(flight: dict, obs: dict, action: dict, now: float) -> dict:
         why = "couldn't start %s: %s" % (what, launch["failed"])
         n = _review.reasks_of(ss["detail"])
         if n < _review.MAX_REASKS:
-            # Automatically: a stale title or a passing hiccup.
-            return {
-                "action": "run",
-                "note": why + " — starting another",
-                "detail": {"respawned": why, "reasks": n + 1},
-            }
+            # Automatically: a stale title or a passing hiccup — through the
+            # one cap on a stop's starts, as every other start is.
+            return _flights.bounded(
+                flight,
+                {
+                    "action": "run",
+                    "note": why + " — starting another",
+                    "detail": {"respawned": why, "reasks": n + 1},
+                },
+            )
         # The stop's own on_fail (skip still skips), with the real reason —
         # no "(after N fix rounds)": the agent's rounds are not why.
         out = dict(_flights.fail_action(flight, why, obs), reason=why)
@@ -2858,6 +2862,21 @@ def _apply_if_unchanged(
     the clock (no write — see :func:`_same`)."""
     out: dict = {}
 
+    # Try it on the cached read first. A flight that only re-observed the
+    # same wait (the common pass: an hour-long agent step, a stop waiting on
+    # the person) is answered here, with no lock file, no re-read of the
+    # store and no copy of every other flight. Anything that would change
+    # the flight still goes through the read-modify-write below.
+    probe = _flights.get(fid)
+    if probe is not None and _view_key(probe)[:3] == _view_key(seen)[:3]:
+        before = copy.deepcopy(probe)
+        try:
+            _flights.apply_at(probe, probe["cursor"] if at is None else at, action, now)
+        except _flights.FlightError:
+            probe = None  # let the locked path raise it the way it always did
+        if probe is not None and _same(before, probe):
+            return before
+
     def fn(f: dict) -> None:
         if _view_key(f)[:3] != _view_key(seen)[:3]:
             raise _Stale()
@@ -3155,6 +3174,22 @@ def _lease(fid: str, boot: str, now: float) -> Optional[dict]:
     return _flights.claim(fid, boot, now)[0]
 
 
+def _refresh_due_leases(flights: List[dict], now: float) -> int:
+    """Refresh, in one write, every lease this server holds that is due
+    (:data:`_LEASE_REFRESH_S`). Without it each active flight rewrote the
+    whole store by itself every 11 s — twenty flights waiting on the person
+    were twenty full writes, for days."""
+    boot = _server()._SERVER_BOOT_ID
+    due = [
+        f["id"]
+        for f in flights
+        if f["state"] in _flights.ACTIVE
+        and f.get("owner") == boot
+        and now - float(f.get("owner_at") or 0.0) >= _LEASE_REFRESH_S
+    ]
+    return _flights.refresh_leases(due, boot, now) if due else 0
+
+
 async def step_flight(fid: str) -> None:
     """One decision pass over one flight. Never raises.
 
@@ -3235,7 +3270,14 @@ async def run_pass() -> None:
     except Exception as err:  # noqa: BLE001
         _log("flights prune failed: %v", err)
     try:
-        everything = await asyncio.to_thread(_flights.list_flights, True)
+        # Only what this pass can act on is copied out of the store: the
+        # unfinished flights and the ones that finished within the sweep
+        # window. The rest (up to 200 kept finished flights) stay where they are.
+        everything = await asyncio.to_thread(
+            _flights.list_where,
+            lambda f: f["state"] not in _flights.FINAL
+            or now - float(f["finished"] or 0.0) < _FINISH_SWEEP_S,
+        )
     except Exception:  # noqa: BLE001 — an unreadable store: next pass
         return
     for f in everything:
@@ -3244,6 +3286,10 @@ async def run_pass() -> None:
             # intake's arm_pending, a take-off already at its end).
             await asyncio.to_thread(_announce, None, f)
     flights = [f for f in everything if f["state"] not in _flights.FINAL]
+    try:
+        await asyncio.to_thread(_refresh_due_leases, flights, now)
+    except Exception as err:  # noqa: BLE001 — each flight's own claim still runs
+        _log("flights lease refresh failed: %v", err)
     for f in flights:
         if f["state"] == _flights.READY:
             if await asyncio.to_thread(_catch_typed_turn, f):
@@ -4655,15 +4701,21 @@ def _cancel_queued(title: str, parent: str) -> bool:
 def _close_abandoned_reviewers(before: dict, after: dict) -> List[str]:
     """Close the reviewer of every ``review`` stop that was waiting on one
     and no longer is — jumped back over, skipped, retried, cancelled or
-    removed (blocking). Left open, it ran on with no stop to read its
-    verdict, and the agent stop the route went back to counted it as one of
-    its own workers. Closed the way the stop closes a finished one (its
-    worktree goes only when clean and with no commits of its own); ``keep``
-    leaves it. → the titles closed."""
+    removed. Left open, it ran on with no stop to read its verdict, and the
+    agent stop the route went back to counted it as one of its own workers.
+    Closed the way the stop closes a finished one (its worktree goes only
+    when clean and with no commits of its own); ``keep`` leaves it.
+
+    Which reviewers go is decided here, and one that never started leaves
+    the launch queue here. The close itself (git reads, then the session's
+    end) runs behind the answer (:func:`_close_reviewers_soon`): Stop the
+    route, Skip, Retry and a jump answer at once instead of waiting on a
+    session closing. → the titles closed or being closed."""
     from backend.web.core.flight_kinds import review as _review
 
     title = str(before.get("session") or "")
     out: List[str] = []
+    doomed: List[str] = []
     if not title:
         return out
     for s in before.get("steps") or []:
@@ -4689,12 +4741,37 @@ def _close_abandoned_reviewers(before: dict, after: dict) -> List[str]:
                 continue
             if not _is_its_reviewer(title, k, float(was.get("since") or 0.0)):
                 continue  # gone, or the title now names someone else's session
+            doomed.append(k)
+    if doomed:
+        _close_reviewers_soon(str(after.get("id") or ""), title, doomed)
+    return out + doomed
+
+
+#: The closes of abandoned reviewers still running (tests wait on them).
+_REVIEWER_CLOSES: List[threading.Thread] = []
+
+
+def _close_reviewers_soon(flight_id: str, session: str, titles: List[str]) -> None:
+    """Close ``session``'s reviewers ``titles`` on a thread of their own, so
+    the route's op that abandoned them has already answered."""
+    from backend.web.core.flight_kinds import review as _review
+
+    def _run() -> None:
+        for k in titles:
             try:
-                if _review._close(title, k):
-                    out.append(k)
+                _review._close(session, k)
             except Exception as err:  # noqa: BLE001 — never fails the op
-                _warn("flight %s: closing reviewer %s: %v", after.get("id"), k, err)
-    return out
+                _warn("flight %s: closing reviewer %s: %v", flight_id, k, err)
+
+    t = threading.Thread(target=_run, name="flight-reviewer-close", daemon=True)
+    _REVIEWER_CLOSES[:] = [x for x in _REVIEWER_CLOSES if x.is_alive()] + [t]
+    t.start()
+
+
+def wait_reviewer_closes(timeout: float = 10.0) -> None:
+    """Block until the reviewer closes started so far have run (tests)."""
+    for t in list(_REVIEWER_CLOSES):
+        t.join(timeout)
 
 
 def _changed(flight_id: str, fn) -> dict:

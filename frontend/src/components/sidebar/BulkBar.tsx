@@ -4,7 +4,7 @@
  * row, Shift-click a range, or a row menu's **Select**. The picked rows are
  * highlighted where they sit — no checkboxes (frontend/src/__tests__/bulkBar.test.ts
  * pins that) and no second copy of the list — and this strip at the top of the
- * list fans the per-session endpoints out over them. Esc leaves select mode
+ * list ends them with one request (`POST /api/instances/end`). Esc leaves select mode
  * (with a question open, Esc answers Cancel first and keeps the picks).
  * The two end verbs are the row menu's:
  * **Close** (keeps worktrees) and **Delete…** (removes worktrees and branches),
@@ -13,23 +13,24 @@
  * **Delete missing…** (sessions whose folder is gone) asks the same way. */
 
 import { useEffect, useState } from "react";
-import type { Instance } from "../../api/types";
-import { instApi } from "../../api/client";
-import { queryClient, refreshInstances, useInstances } from "../../state/queries";
+import { endSettled, useInstances } from "../../state/queries";
 import { displayName, useUi } from "../../state/store";
 import { isEditingTarget } from "../../lib/keymap";
-import { toast } from "../../lib/toast";
+import { retractToast, toast } from "../../lib/toast";
 import { errorPop } from "../../lib/errorPop";
-import { errMsg, firstLine } from "../../lib/format";
-import { releaseTerms } from "../../lib/terminals";
+import { firstLine } from "../../lib/format";
 import {
+  beginEnd,
   deleteManyConfirmText,
-  folderInUse,
+  endMany,
+  endRefused,
   folderInUseText,
+  forgetClosed,
   keptRunningText,
   rememberClosed,
   reopenClosed,
-  type EndResult,
+  type EndKind,
+  sessionsWord,
 } from "../../lib/sessionActions";
 
 type Ask = "close" | "delete" | "cleanmissing" | null;
@@ -51,10 +52,11 @@ export function bulkFailText(failed: Array<{ name: string; why: string }>): stri
   return failed.map((f) => f.name + " — " + shortReason(f.why)).join("; ");
 }
 
-/** The bulk end toast's words: "Closed 3/4 session(s)", plus the workers
- * that stayed up. */
+/** The bulk end toast's words: "Closed 4 sessions", or "Closed 3 of 4
+ * sessions" when some stayed, plus the workers that stayed up. */
 export function bulkEndText(verb: string, done: number, total: number, keptText: string | null): string {
-  return `${verb} ${done}/${total} session(s)` + (keptText ? " · " + keptText : "");
+  const n = done === total ? String(total) : `${done} of ${total}`;
+  return `${verb} ${n} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
 }
 
 export function BulkBar() {
@@ -88,85 +90,70 @@ export function BulkBar() {
   const missingN = rows.filter((i) => selected.includes(i.title) && i.workspace_missing).length;
   const anyMissing = missingN > 0;
 
-  const finish = (titles: string[]) => {
-    const s = useUi.getState();
-    s.setBulk(titles, false);
-    for (const t of titles) {
-      s.setHidden(t, false);
-      if (s.focused === t) s.setFocused(null);
-      releaseTerms(t);
-    }
-  };
-
-  /** Fan one endpoint out over `titles`; tolerate individual failures and say
-   * how many landed, how many workers stayed up, and which folders are held. */
-  const run = async (kind: "close" | "delete" | "cleanmissing") => {
+  /** End every selected session with one request. The rows leave the list
+   * at the click, their panes are released and the toast (with its Undo, for
+   * a Close) shows; then the answer says how many really ended, how many
+   * workers stayed up and which folders are held, and the rows the server
+   * refused come back. */
+  const run = async (kind: EndKind) => {
     let titles = selected.slice();
-    let suffix = "";
-    let opts: RequestInit = { method: "POST" };
-    let verb = "Closed";
-    if (kind === "close") {
-      suffix = "/close";
-    } else if (kind === "delete") {
-      suffix = "/cleanup";
-      verb = "Deleted";
-    } else {
+    if (kind === "cleanmissing") {
       titles = titles.filter((t) => rows.some((i) => i.title === t && i.workspace_missing));
       if (!titles.length) return;
-      opts = { method: "DELETE" };
-      verb = "Deleted";
-      // Optimistic: the rows vanish now, the DELETEs finish behind them.
-      queryClient.setQueryData<Instance[]>(["instances"], (prev) =>
-        (prev || []).filter((i) => !titles.includes(i.title))
-      );
     }
+    const verb = kind === "close" ? "Closed" : "Deleted";
     setAsk(null);
+    setHeld([]);
     setBusy(true);
-    const inUse: string[] = [];
-    const failed: Array<{ name: string; why: string }> = [];
-    let kept = 0;
-    const done: string[] = [];
-    await Promise.all(
-      titles.map(async (t) => {
-        try {
-          const r = await instApi<EndResult>(t, suffix, opts);
-          done.push(t);
-          kept += r?.children?.length || 0;
-        } catch (err) {
-          const h = folderInUse(err);
-          if (h) inUse.push(...h.filter((x) => !inUse.includes(x)));
-          else failed.push({ name: displayName(t), why: errMsg(err) });
-        }
-      })
-    );
-    setBusy(false);
-    finish(done);
-    setHeld(inUse);
-    const keptText = keptRunningText({ children: new Array(kept).fill("") });
-    const text = bulkEndText(verb, done.length, titles.length, keptText);
-    if (kind === "close" && done.length) {
-      // Like a single Close: each one is on the Ctrl+Shift+T stack, and the
-      // toast's Undo reopens all of them at once.
-      for (const t of done) rememberClosed(t);
-      const closed = done.slice();
+    // At the click.
+    const before = beginEnd(titles);
+    const request = endMany(kind, titles);
+    let closed = titles.slice();
+    const closedToast = (text: string) =>
       toast(text, {
         action: {
           label: "Undo",
-          onClick: () => void reopenClosed(closed),
-          ariaLabel: `Undo closing ${closed.length} session(s)`,
+          // Chained on the request: an Undo pressed before the answer waits
+          // for it, then reopens what really closed.
+          onClick: () => void request.then(() => reopenClosed(closed)),
+          ariaLabel: "Undo closing " + sessionsWord(closed.length),
         },
         title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
         duration: 7000,
       });
+    const said = bulkEndText(verb, titles.length, titles.length, null);
+    if (kind === "close") {
+      // Like a single Close: each one is on the Ctrl+Shift+T stack, and the
+      // toast's Undo reopens all of them at once.
+      for (const t of titles) rememberClosed(t);
+      closedToast(said);
     } else {
-      toast(text, { duration: keptText ? 5000 : undefined });
+      toast(said);
     }
+    const res = await request;
+    setBusy(false);
+    const done = new Set(res.done);
+    closed = titles.filter((t) => done.has(t));
+    useUi.getState().setBulk(res.done, false);
+    setHeld(res.inUse);
+    const refused = before.filter((b) => !done.has(b.title));
+    if (kind === "close") for (const b of refused) forgetClosed(b.title);
+    const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+    if (refused.length || keptText) {
+      // The words said at the click were not the whole story: say it again.
+      retractToast(said);
+      const text = bulkEndText(verb, res.done.length, titles.length, keptText);
+      if (kind === "close" && res.done.length) closedToast(text);
+      else toast(text, { duration: keptText ? 5000 : undefined });
+    }
+    // Folders in use are said on the bar itself (`held`); the rest on a card.
+    const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
     if (failed.length)
       errorPop(
-        `${verb === "Closed" ? "Close" : "Delete"} failed for ${failed.length} session(s)`,
-        bulkFailText(failed)
+        (kind === "close" ? "Close" : "Delete") + " failed for " + sessionsWord(failed.length),
+        bulkFailText(failed.map((f) => ({ name: displayName(f.title), why: f.why })))
       );
-    await refreshInstances();
+    await Promise.all([endRefused(refused), endSettled(res.done)]);
   };
 
   const hide = () => {
@@ -177,14 +164,14 @@ export function BulkBar() {
       if (s.focused === t) s.setFocused(null);
     }
     s.clearBulk();
-    toast(`Hid ${hid.length} session(s)`, {
+    toast("Hid " + sessionsWord(hid.length), {
       action: {
         label: "Undo",
         onClick: () => {
           const st = useUi.getState();
           for (const t of hid) st.setHidden(t, false);
         },
-        ariaLabel: `Undo hiding ${hid.length} session(s)`,
+        ariaLabel: "Undo hiding " + sessionsWord(hid.length),
       },
       duration: 5000,
     });
@@ -217,10 +204,10 @@ export function BulkBar() {
         <div className="bulk-ask" role="group" aria-label={ask === "close" ? "Close selected?" : "Delete selected?"}>
           <span className="bulk-q">
             {ask === "close"
-              ? `Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.`
+              ? `Close ${sessionsWord(n)}? ${n === 1 ? "Its worktree stays" : "Their worktrees stay"}. Reopen from Recently closed.`
               : ask === "cleanmissing"
-              ? `Delete ${missingN} session(s) whose folder is gone? This removes the dead sessions.`
-              : `Delete ${n} session(s)? ` +
+              ? `Delete ${sessionsWord(missingN)} whose folder is gone? ${missingN === 1 ? "It is" : "They are"} removed from the list.`
+              : `Delete ${sessionsWord(n)}? ` +
                 deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))}
           </span>
           <span className="bulk-acts">

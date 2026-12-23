@@ -26,6 +26,7 @@ from tests.e2e.test_journeys import (  # noqa: E402
     SESSION_UP_TIMEOUT_MS,
     _create_session,
     _titles,
+    _wait_listed,
 )
 
 ROUTE_TIMEOUT_S = 60.0
@@ -118,15 +119,40 @@ def _card(view, title: str):
     return view.locator(".dc-card[aria-label^='%s:']" % title)
 
 
+# For this long after a card comes up no answer is taken, by key or by click
+# (lib/askGuard ANSWER_GUARD_MS, 500 ms): nobody has read it yet.
+ANSWER_GUARD_MS = 500
+
+
+def _yes(card):
+    """The card's one filled button; its name is in ``.dc-btn-label``."""
+    return card.locator(".dc-approve")
+
+
+def _quiet(card, label: str):
+    """One of a failed stop's quiet buttons (Run it again, Skip this stop)."""
+    return card.locator("button.dc-quiet", has_text=label)
+
+
 def _decide(page, card, how: str) -> None:
-    """Decide the card on top with the deck's own keys (→ approve, ← reject):
-    what a keyboard person does, and nothing the page floats over the card
-    (the machine's memory notice in the corner) can intercept it."""
+    """Answer the card on top the way a person does once they have read it:
+    ``yes`` is the filled button's key (Y), ``again`` a failed stop's Run it
+    again (R), ``skip`` its Skip this stop, which has no key and takes a
+    click. No arrow key decides any more."""
     expect(card).to_be_visible()
-    expect(
-        card.locator(".dc-approve" if how == "approve" else ".dc-reject")
-    ).to_be_enabled()
-    page.keyboard.press("ArrowRight" if how == "approve" else "ArrowLeft")
+    if how == "yes":
+        expect(_yes(card)).to_be_enabled()
+    elif how == "again":
+        expect(_quiet(card, "Run it again")).to_be_enabled()
+    else:
+        expect(_quiet(card, "Skip this stop")).to_be_enabled()
+    page.wait_for_timeout(ANSWER_GUARD_MS + 250)  # read it first
+    if how == "yes":
+        page.keyboard.press("y")
+    elif how == "again":
+        page.keyboard.press("r")
+    else:
+        _quiet(card, "Skip this stop").click()
 
 
 # A card decided once is hidden until the server catches up (DecisionsView
@@ -145,11 +171,11 @@ def _retries(flight: dict) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# a route waits for me, I press Done, it lands
+# a route waits for me, I press All good, it lands
 # --------------------------------------------------------------------------- #
 def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     """A Wait for me stop holds the route and shows under Needs you in
-    Decisions, with the session's name; Done carries it on to the next stop, and
+    Decisions, with the session's name; All good carries it on to the next stop, and
     after the last one the route has landed and nothing needs you."""
     title = "journey-route"
     _create_session(mf_server, title)
@@ -165,8 +191,10 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     expect(card).to_be_visible(timeout=10_000)
     expect(card).to_contain_text("Look it over")
 
-    expect(card.locator(".dc-approve")).to_have_text("Done →")
-    _decide(page, card, "approve")  # it sends after the undo window
+    # The filled button says what it does, in its name and the line under it.
+    expect(_yes(card).locator(".dc-btn-label")).to_have_text("All good")
+    expect(_yes(card)).to_contain_text("Marks this stop done. The route goes on")
+    _decide(page, card, "yes")  # it is sent at the press
     # The second stop: the same route, waiting on me again, one row still.
     deadline = time.time() + ROUTE_TIMEOUT_S
     while time.time() < deadline:
@@ -175,13 +203,15 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
             break
         time.sleep(0.5)
     else:
-        raise AssertionError("Done did not carry the route to its second stop: %r" % f)
+        raise AssertionError(
+            "All good did not carry the route to its second stop: %r" % f
+        )
     # The second stop is a card of its own, on top.
     expect(card).to_contain_text("Look again", timeout=15_000)
     expect(badge).to_have_text("1")
 
-    expect(card.locator(".dc-approve")).to_have_text("Done →")
-    _decide(page, card, "approve")
+    expect(_yes(card).locator(".dc-btn-label")).to_have_text("All good")
+    _decide(page, card, "yes")
     landed = _wait_state(mf_server, fid, "done")
     assert not landed.get("reason"), landed.get("reason")
     expect(badge).to_have_count(0, timeout=15_000)
@@ -256,7 +286,7 @@ def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, op
     row.hover()
     row.locator("button.kill").click()
     expect(row).to_have_count(0, timeout=SESSION_UP_TIMEOUT_MS)
-    assert title not in _titles(mf_server)
+    _wait_listed(mf_server, title, False)  # the row went at the click
 
     expect(badge).to_have_count(0, timeout=30_000)
     f = _flight(mf_server, fid)
@@ -269,13 +299,14 @@ def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, op
 
 
 # --------------------------------------------------------------------------- #
-# a stop that fails halts the route; Retry runs it again, Skip carries on
+# a stop that fails halts the route; Run it again runs it, Skip carries on
 # --------------------------------------------------------------------------- #
 def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open_app):
     """A command that exits non-zero halts the route at that stop: Decisions
-    shows its card with Retry and Skip. Retry runs it again (and it halts
-    again, and its card comes back); Skip moves on to the next stop, and the
-    route still lands."""
+    shows its card. The filled button asks the agent to fix it; Run it again
+    (R) and Skip this stop sit beside it. Run it again runs the stop as it is
+    (and it halts again, and its card comes back); Skip this stop moves on to
+    the next stop, and the route still lands."""
     title = "journey-route-halt"
     _create_session(mf_server, title)
     status, body = _call(
@@ -302,12 +333,16 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
     card = _card(_open_deck(page), title)
     expect(card).to_be_visible(timeout=10_000)
     expect(card).to_contain_text("Build")
-    # The card: Retry is its approve (→), Skip its reject (←).
-    expect(card.locator(".dc-approve")).to_have_text("Retry →")
-    expect(card.locator(".dc-reject")).to_have_text("← Skip")
+    # The card: the filled button sends the agent to fix it, the outline one
+    # ends the route; running it again as it is and skipping it are the two
+    # quiet buttons. Skip has no key.
+    expect(_yes(card).locator(".dc-btn-label")).to_have_text("Please fix it")
+    expect(card.locator(".dc-no .dc-btn-label")).to_have_text("Stop here…")
+    expect(_quiet(card, "Run it again")).to_have_attribute("data-key", "R")
+    expect(_quiet(card, "Skip this stop").locator("kbd")).to_have_count(0)
 
     retries_before = _retries(halted)
-    _decide(page, card, "approve")
+    _decide(page, card, "again")
     # It runs again and fails again: halted at the same stop, never "running"
     # for good, and still one row. Read from the route's own history, not by
     # catching it "running": `exit 3` is over well inside one poll, and a
@@ -329,15 +364,15 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
         time.sleep(0.2)
     else:
         raise AssertionError(
-            "Retry did not run the stop again and halt: %r"
+            "Run it again did not run the stop again and halt: %r"
             % {k: f.get(k) for k in ("state", "reason", "cursor", "history")}
         )
     assert int(f.get("cursor") or 0) == 0
     expect(badge).to_have_text("1", timeout=15_000)
 
     # Still halted at the same stop: its card comes back on top.
-    expect(card.locator(".dc-reject")).to_be_visible(timeout=CARD_BACK_TIMEOUT_MS)
-    _decide(page, card, "reject")
+    expect(_quiet(card, "Skip this stop")).to_be_visible(timeout=CARD_BACK_TIMEOUT_MS)
+    _decide(page, card, "skip")
     deadline = time.time() + ROUTE_TIMEOUT_S
     while time.time() < deadline:
         f = _flight(mf_server, fid)
@@ -347,7 +382,7 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
     else:
         raise AssertionError("Skip did not carry the route on: %r" % f)
     expect(card).to_contain_text("Look it over", timeout=15_000)
-    _decide(page, card, "approve")
+    _decide(page, card, "yes")
     _wait_state(mf_server, fid, "done")
     expect(badge).to_have_count(0, timeout=15_000)
 

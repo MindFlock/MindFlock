@@ -1421,6 +1421,14 @@ class GeneralSettings:
     Stop (:mod:`backend.web.core.long_commands`). ``None`` = 5; ``0`` turns
     the watch off.
 
+    ``shell_history_lines``: how many lines of scrollback tmux keeps for a
+    session's shell tab (``history-limit`` of the ``…_sh`` tmux session, set
+    when the shell is created; :func:`backend.web.core.agent_sessions.
+    shell_history_lines`). ``None`` = 20,000 (it was a fixed 100,000: tmux
+    holds a pane's history in its own server process for as long as the
+    session lives, so thirty noisy shells cost real memory); kept within
+    1,000–200,000. An agent's own pane keeps 10,000.
+
     ``fair_share`` ("Make room for new work when the CPU is busy"): while
     the CPU reads busy, a session whose commands kept the CPU busy for
     minutes gets a lower CPU weight (a share, never a cap: it still uses
@@ -1543,6 +1551,7 @@ class GeneralSettings:
     memory_low_pct: Optional[int] = None  # None = 8 (see docstring)
     memory_critical_pct: Optional[int] = None  # None = 4 (see docstring)
     long_command_minutes: Optional[int] = None  # None = 10; 0 = off (see docstring)
+    shell_history_lines: Optional[int] = None  # None = 20000 (see docstring)
     fair_share: Optional[bool] = None  # None = on (see docstring)
     self_watch: Optional[bool] = None  # None = on (see docstring)
     self_watch_budgets_mb: Dict[str, int] = field(default_factory=dict)
@@ -1626,6 +1635,7 @@ class GeneralSettings:
             "memory_low_pct",
             "memory_critical_pct",
             "long_command_minutes",
+            "shell_history_lines",
             "max_live_agents",
             "agent_warmup_mb",
         ):
@@ -1694,6 +1704,7 @@ class GeneralSettings:
             memory_low_pct=_opt_pct(d.get("memory_low_pct")),
             memory_critical_pct=_opt_pct(d.get("memory_critical_pct")),
             long_command_minutes=_opt_nonneg_int(d.get("long_command_minutes")),
+            shell_history_lines=_opt_pos_int(d.get("shell_history_lines")),
             fair_share=_opt_bool(d.get("fair_share")),
             self_watch=_opt_bool(d.get("self_watch")),
             self_watch_budgets_mb=_self_watch_budgets(d.get("self_watch_budgets_mb")),

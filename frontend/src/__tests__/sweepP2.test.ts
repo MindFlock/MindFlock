@@ -71,12 +71,13 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
     expect(toast.mock.calls[0][0]).toBe("Deleted here — its folder and branch were kept");
   });
 
-  it("a worktree session still says they were removed", async () => {
+  it("a worktree session says they are being removed", async () => {
+    // Said at the click: the server removes them behind its answer.
     rows([{ title: "wt" }]);
     instApi.mockResolvedValue({});
     api.mockResolvedValue([]);
     await SA.deleteSession("wt", true);
-    expect(toast.mock.calls[0][0]).toBe("Deleted wt — worktree and branch removed");
+    expect(toast.mock.calls[0][0]).toBe("Deleted wt — removing its worktree and branch");
   });
 
   it("the toast words and the menu tooltip pick by in_place", () => {
@@ -180,13 +181,17 @@ describe("#25 bulk Close can be undone", () => {
   });
 
   it("the bulk toast carries the Undo, and bulk Close records what it closed", () => {
-    expect(bulkEndText("Closed", 2, 3, null)).toBe("Closed 2/3 session(s)");
+    expect(bulkEndText("Closed", 2, 3, null)).toBe("Closed 2 of 3 sessions");
+    expect(bulkEndText("Closed", 3, 3, null)).toBe("Closed 3 sessions");
+    expect(bulkEndText("Deleted", 1, 1, "2 workers kept running")).toBe("Deleted 1 session · 2 workers kept running");
     expect(SA.reopenedManyText(1, 0)).toBe("Reopened 1 session");
     const bar = code("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain("for (const t of done) rememberClosed(t);");
-    expect(bar).toContain("onClick: () => void reopenClosed(closed)");
+    expect(bar).toContain("for (const t of titles) rememberClosed(t);");
+    // Chained on the request, so an Undo pressed at once waits for the close.
+    expect(bar).toContain("onClick: () => void request.then(() => reopenClosed(closed))");
     // The question is unchanged.
-    expect(bar).toContain("`Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.`");
+    expect(bar).toContain("`Close ${sessionsWord(n)}? ${n === 1 ? \"Its worktree stays\" : \"Their worktrees stay\"}. Reopen from Recently closed.`");
+    expect(bar).not.toContain("session(s)");
   });
 });
 
@@ -220,7 +225,7 @@ describe("#33 undo and confirm wording", () => {
     opts.action.onClick();
     expect(useUi.getState().hidden.has("h")).toBe(false);
     const bar = code("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain("toast(`Hid ${hid.length} session(s)`, {");
+    expect(bar).toContain('toast("Hid " + sessionsWord(hid.length), {');
     expect(bar).not.toContain("click to undo");
   });
 
@@ -241,7 +246,9 @@ describe("#33 undo and confirm wording", () => {
     useUi.setState({ aliases: { x: "Login fix" } } as never);
     expect(reopenedText("x")).toBe("Reopened Login fix");
     expect(reopenedText("")).toBe("Reopened session");
-    expect(code("components/dialogs/RecentDialog.tsx")).toContain('toast(reopenedText(inst?.title || e.title || ""));');
+    // The row shows at the click (lib/sessionActions reopenFromList), and says so.
+    expect(code("components/dialogs/RecentDialog.tsx")).toContain('void reopenFromList({ id: e.id, title: e.title || "" });');
+    expect(code("lib/sessionActions.ts")).toContain('toast(reopenedText(inst?.title || ent.title || ""));');
   });
 
   it("the template delete question says Cancel and focuses it", () => {

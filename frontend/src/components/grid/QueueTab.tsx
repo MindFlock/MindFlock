@@ -2,6 +2,7 @@
  * the send/queue console — composer, auto-run flags, loop timer, usage-limit
  * hold status, and the reorderable item list with inline editing. */
 
+import { setCapped } from "../../lib/capMap";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { instApi } from "../../api/client";
 import { fmtDurationShort } from "../../lib/format";
@@ -32,6 +33,8 @@ interface QueueStatePayload {
 }
 
 const queueCache = new Map<string, QueueStatePayload>();
+/** Queues kept for an instant repaint; a session past these fetches again. */
+export const QUEUE_CACHE_MAX = 48;
 
 /** The composer's keys: Ctrl/⌘+Enter sends now, Alt+Enter adds to the queue;
  * a plain Enter is a newline (prompts are often several lines). */
@@ -81,7 +84,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     if (draggingRef.current) return; // don't reshuffle rows under a drag
     try {
       const st = await qApi(title, "/queue");
-      queueCache.set(title, st);
+      setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
       setState((prev) => (JSON.stringify(prev) === JSON.stringify(st) ? prev : st));
       setLoadFailed(false);
     } catch {
@@ -94,7 +97,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     async (path: string, opts?: RequestInit & { json?: unknown }): Promise<boolean> => {
       try {
         const st = await qApi(title, path, opts);
-        queueCache.set(title, st);
+        setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
         setState(st);
         return true;
       } catch (err) {
@@ -209,7 +212,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     if (!text) return;
     try {
       const st: QueueStatePayload & { hub_note?: string } = await qApi(title, "/queue", { json: { text } });
-      queueCache.set(title, st);
+      setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
       setDraft("");
       setState(st);
       if (st.hub_note) toast(st.hub_note);
@@ -269,7 +272,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
         "/queue",
         { json: { texts } }
       );
-      queueCache.set(title, st);
+      setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
       setState(st);
       const added = st.added ?? texts.length;
       toast(
@@ -301,7 +304,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     // Optimistic: settle the row where it was dropped, then let the server
     // response (via mutate) confirm the order.
     const optimistic = { ...state, items: reorderItems(items, from, to) };
-    queueCache.set(title, optimistic);
+    setCapped(queueCache, title, optimistic, QUEUE_CACHE_MAX);
     setState(optimistic);
     mutate("/queue/reorder", { json: { id, index: to } });
   };
@@ -522,7 +525,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
                     onClick={async () => {
                       try {
                         const st = await qApi(title, "/queue/send_now", { json: { id: it.id } });
-                        queueCache.set(title, st);
+                        setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
                         setState(st);
                         const sentAt = Date.now() / 1000 - 30;
                         const unc = (st as QueueStatePayload | null)?.unconfirmed;

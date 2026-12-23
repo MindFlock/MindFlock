@@ -171,7 +171,7 @@ describe("Steer never dead-ends", () => {
     const [c] = decisionCards({ instances: [halted("api", { activity: "offline" })] });
     expect(c.kind).toBe("halted");
     expect(c.steer.op).toEqual({ op: "revive_send" });
-    expect(c.steer.why).toMatch(/Restarting it/);
+    expect(c.steer.why).toBe("Restarts it. Your note goes in when it is ready");
     reply = (p) => (p.endsWith("/revive-send") ? { title: "api", how: "restarted", queued: true } : {});
     const heard: unknown[] = [];
     expect(await runDecision(c, c.steer.op!, { text: "skip the flaky test", onReviving: (r) => heard.push(r) })).toBe(true);
@@ -185,9 +185,9 @@ describe("Steer never dead-ends", () => {
   it("a paused one says Resume; a held one Start", () => {
     const [p] = decisionCards({ instances: [halted("p", { status: "paused" })] });
     expect(p.where?.revive).toBe("Resume");
-    expect(p.steer.why).toMatch(/Resuming it/);
+    expect(p.steer.why).toBe("Resumes it. Your note goes in when it is ready");
     const [h] = decisionCards({ instances: [halted("h", { activity: "offline", held_offline: true })] });
-    expect(h.steer.why).toMatch(/Starting it/);
+    expect(h.steer.why).toMatch(/^Starts it\. /);
   });
 
   it("a prompt whose agent died: Approve / Reject bring it back and say the answer in words", async () => {
@@ -240,8 +240,8 @@ describe("Steer never dead-ends", () => {
     const entry = [{ title: "web", folder: "/w/web", branch: "feature/web", exists: false, repo: "/src/acme-web", program: "codex" }];
     const [c] = decisionCards({ instances: [], reviews: [review("web")], closed: entry });
     expect(c.presence).toBe("gone");
-    expect(c.steer).toMatchObject({ label: "Start a new session with this", op: { op: "fresh" } });
-    expect(c.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" } });
+    expect(c.steer).toMatchObject({ label: "Start a new session with a note", op: { op: "fresh" } });
+    expect(c.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" }, why: "Takes it off this list. Nothing else changes" });
     reply = (p) => (p === "/api/instances" ? { title: "web-2" } : {});
     expect(await runDecision(c, c.steer.op!, { text: "keep the SSO part" })).toBe(true);
     const body = calls[0].json as Record<string, string>;
@@ -260,7 +260,7 @@ describe("Steer never dead-ends", () => {
   it("gone with no repo known: a General session; a held ship's Approve starts fresh too", async () => {
     const w: OutboxWaiting = { key: "a", title: "lost", kind: "approve", step: "commit", actions: ["ship"], preview: { commit_message: "Fix it" } };
     const [c] = decisionCards({ instances: [], waiting: [w] });
-    expect(c.approve).toMatchObject({ label: "Start fresh", op: { op: "fresh" } });
+    expect(c.approve).toMatchObject({ label: "Start a new session", op: { op: "fresh" }, why: "Starts one as a General session with what this one was doing" });
     reply = () => ({ title: "general-1" });
     await runDecision(c, c.approve.op!);
     expect(calls[0].json).toMatchObject({ repo_path: "", general: true });
@@ -436,59 +436,84 @@ describe("the view", () => {
     return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
   }
 
-  it("a rich card: type and icon, the session's colour dot, repo · branch, waiting time, the agent's quote, the diff bar, the progress strip", () => {
+  it("the one card shape: the session and when, the headline once, the folds closed, two buttons that say what they do", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], [halted("api"), halted("web")]);
     });
-    expect(html).toMatch(/data-family="halted"/);
-    expect(html).toMatch(/class="dc-type-badge"><svg class="dc-icon" data-family="halted"/);
-    expect(html).toContain("Route stopped");
-    expect(html).toMatch(/class="dc-dot" style="background:hsl\(\d+ 70% 60%\)"/);
-    expect(html).toContain('<span class="dc-repo">acme-api</span>');
-    expect(html).toContain('<code class="dc-branch">feature/api</code>');
-    expect(html).toMatch(/class="dc-wait" title="[^"]*">waiting (just now|\d+ min|\d+ h|\d+ days)</);
-    expect(html).toMatch(/<blockquote class="dc-quote" title="The agent&#x27;s own words"><p>[^<]+<\/p><cite>— Claude Code<\/cite><\/blockquote>/);
-    expect(html).toContain('class="dc-diffbar"');
-    expect(html).toMatch(/class="dc-diffbar-add" style="width:80%"/);
-    expect(html).toContain("1 of 2");
-    expect(html.match(/class="dc-seg[ "]/g)).toHaveLength(2);
-    expect(html).toMatch(/class="dc-seg dc-seg-now" data-family="halted"/);
+    expect(html).toMatch(/<article class="dc-card" data-kind="halted" data-tone="failed"/);
+    // The head: the session and when it asked. No type badge, state chip,
+    // colour dot, repo or branch (those are in the Details fold).
+    expect(html).toMatch(/<header class="dc-head-row"><button type="button" class="dc-session"[^>]*>api<\/button><span class="dc-ago"[^>]*>· (just now|\d+ min ago|\d+ h ago|\d+ days ago)<\/span>/);
+    for (const gone of ["dc-type-badge", "dc-dot", "dc-repo", "dc-branch", "dc-quote", "mf-chip", "dc-stamp"]) expect(html).not.toContain(gone);
+    // The headline appears once.
+    expect(html.match(/<h2 class="dc-want">/g)).toHaveLength(1);
+    // The folds are closed: titles with their counts, no body.
+    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark" aria-hidden="true">›<\/span>Files<span class="dc-fold-counts">3 · <span class="dc-add">\+40<\/span> <span class="dc-del">−10<\/span>/);
+    expect(html).toMatch(/class="dc-fold" aria-expanded="false"><span class="dc-fold-mark" aria-hidden="true">›<\/span>Details/);
+    expect(html).not.toContain("dc-fold-body");
+    // A failed stop: Please fix it (the only filled button) at the right,
+    // Stop here… at its left with the pencil, each with its effect line;
+    // Run it again (R) and Skip this stop as quiet buttons.
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Tells the agent to fix what failed\. You run the stop again after<\/span>/);
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg class="dc-pencil"[\s\S]*?<span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here\. The work and the branch stay<\/span>/);
+    expect(html.match(/btn-primary dc-btn/g)).toHaveLength(1);
+    expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
+    expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*data-key="R"[^>]*>Run it again<kbd>R<\/kbd>/);
+    expect(html).toMatch(/class="btn btn-ghost dc-quiet"[^>]*>Skip this stop</);
+    // A calm head: the count read out, no key legend (the keys are on the
+    // buttons and in the ? help); the queue's group heading has the number.
+    expect(html).toMatch(/<span class="dc-count sr-only" aria-live="polite">2 need you<\/span>/);
+    expect(html).not.toContain('id="dc-keys"');
+    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
+    expect(html).toMatch(/<li class="dc-q-band" data-band="needs">Needs you<span class="dc-q-band-n"> · 2<\/span><\/li>/);
+    expect(html.match(/class="dc-q-band"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);
+    expect(html.match(/<li class="dc-q[ "]/g)).toHaveLength(2);
+    expect(html).toMatch(/<li class="dc-q dc-q-now" data-tone="failed">/);
+    expect(html).toMatch(/id="dc-later"[^>]*>[\s\S]*?Not now <kbd>J<\/kbd>/);
   });
 
-  it("a check card's claims as a checklist; a question's answers as chips", () => {
+  it("a check card: its claims in a closed fold with their counts; a yes/no question: Yes and No…", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], [inst("web")]);
       c.setQueryData(["todo-review"], [review("web")]);
     });
-    expect(html).toContain("Ready to check");
-    expect(html).toMatch(/<li data-result="pass"><svg class="dc-checkmark" data-result="pass"/);
-    expect(html).toMatch(/<li data-result="none"><svg class="dc-checkmark" data-result="none"/);
-    expect(html).toContain("Login works with SSO");
+    expect(html).toMatch(/data-kind="ready_to_check" data-tone="done"/);
+    expect(html).toMatch(/What it did<span class="dc-fold-counts">/);
+    // Closed: the claims are behind the fold, not on the card.
+    expect(html).not.toContain("dc-checkmark");
+    expect(html).toMatch(/<span class="dc-btn-label">Looks great<\/span><kbd>Y<\/kbd>/);
+    expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it</);
     const q = inst("docs", { asking: { kind: "question", text: "Should I update the README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
     const qh = render((c) => c.setQueryData(["instances"], [q]));
-    expect(qh).toMatch(/class="dc-chip"[^>]*>Yes</);
-    expect(qh).toMatch(/class="dc-chip"[^>]*>No</);
-    expect(qh).toContain('data-family="question"');
+    // The agent's question is the headline, in its own words.
+    expect(qh).toContain('<h2 class="dc-want">Should I update the README too?</h2>');
+    expect(qh).toMatch(/<span class="dc-btn-label">Yes<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Sends “Yes”</);
+    expect(qh).toMatch(/<span class="dc-btn-label">No…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Sends No and your why</);
+    expect(qh).toContain('data-tone="attention"');
   });
 
-  it("an offline session's card says Steer brings it back", () => {
+  it("an offline session's card says a note brings it back", () => {
     const html = render((c) => c.setQueryData(["instances"], [halted("api", { activity: "offline" })]));
     expect(html).toContain('data-presence="down"');
-    expect(html).toContain("<b>api is offline.</b> Steer restarts it — your note goes in when it&#x27;s ready.");
-    expect(html).toMatch(/class="btn btn-secondary dc-steer-btn"[^>]*>↑ Ask agent to fix/);
-    expect(html).not.toMatch(/dc-steer-btn" disabled/);
+    expect(html).toContain("<b>api is offline.</b> A note restarts it and goes in when it&#x27;s ready.");
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*>[\s\S]*?<span class="dc-btn-label">Ask agent to fix…<\/span>/);
+    expect(html).not.toMatch(/dc-no" disabled/);
   });
 
-  it("a gone session's card offers a new session with it, and Dismiss", () => {
+  it("a gone session's card offers a new session with it", () => {
     const html = render((c) => {
       c.setQueryData(["instances"], []);
       c.setQueryData(["recently-closed"], [{ id: "x", title: "web", folder: "/w/web", exists: false, repo: "/src/acme-web", branch: "feature/web" }]);
       c.setQueryData(["outbox"], { groups: { waiting: [{ key: "a", title: "web", kind: "approve", step: "commit", actions: ["ship"] } as OutboxWaiting] } });
     });
     expect(html).toContain('data-presence="gone"');
-    expect(html).toContain("<b>web is gone — it was deleted.</b> Start a new session in acme-web with what it was doing, or dismiss this card.");
-    expect(html).toContain("↑ Start a new session with this");
-    expect(html).toContain("Start fresh →");
+    // It says it is gone once, and nothing more: the buttons say the rest.
+    expect(html).toContain('<p class="dc-banner" data-presence="gone"><b>web is gone — it was deleted.</b></p>');
+    expect(html.match(/is gone/g)).toHaveLength(1);
+    expect(html).toMatch(/<span class="dc-btn-label">Start a new session<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Starts one in acme-web with what this one was doing</);
+    expect(html).toMatch(/<span class="dc-btn-label">Leave it<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Takes it off this list\. Nothing else changes</);
+    expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
   });
 
   it("nothing waiting: the app's own flock, not a plain sentence", () => {

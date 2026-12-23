@@ -147,7 +147,7 @@ describe("#5 a disconnected pane", () => {
     expect(notSentLine("error")).toBe("Reconnecting — that wasn't sent");
     expect(notSentLine("waiting")).toBe("Waiting its turn — that wasn't sent");
     expect(notSentLine("waiting", "turn")).toBe("Waiting its turn — that wasn't sent");
-    expect(notSentLine("waiting", "memory")).toBe("Waiting for memory — that wasn't sent");
+    expect(notSentLine("waiting", "memory")).toBe("Waiting to start — that wasn't sent");
     expect(notSentLine("failed")).toBe("Not connected — that wasn't sent");
   });
 
@@ -277,7 +277,7 @@ describe("#20 errors that repeat", () => {
     const loading = renderToStaticMarkup(createElement(TermCover, { title: "s", kind: "shell", state: "connecting", booted: false }));
     expect(loading).toContain("Loading shell…");
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain('<TermCover title={title} kind="shell" state={shellState} booted={shellBooted} />');
+    expect(pane).toContain('<TermCover title={title} kind="shell" state={shellState} booted={shellBooted} wait={inst.waiting_for_memory} />');
     expect(pane).toContain("handle.onState = (s) => setShellState(s);");
   });
 });

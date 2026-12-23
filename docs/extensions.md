@@ -44,6 +44,7 @@ Core vocabulary (emitted by the server):
 |---|---|---|
 | `session.created` | A session is created | — → initial status |
 | `session.deleted` | Killed / closed / cleaned up | `data` may carry `{"closed": true}` or `{"cleaned": true}` |
+| `session.teardown_failed` | A closed or deleted session could not be fully cleaned up after its retries (tmux still running, or the folder could not be removed) | `data`: `{id, title, step, error, folder, wipe}` |
 | `session.paused` / `session.resumed` | Pause / resume lifecycle | — |
 | `session.status_changed` | `running·ready·loading·paused` flips | statuses |
 | `session.activity_changed` | `working·clarify·idle·offline` flips | activities |
@@ -58,6 +59,7 @@ Core vocabulary (emitted by the server):
 | `session.message` | Another session (or the CLI / an external client, `from: ""`) left a message for this one | `data: {id, from, kind, text, delivery: delivered·pending·held, status?}` (`status` only on a `kind: "result"` report: `done`·`blocked`·`failed`) |
 | `session.presence_changed` | Someone opened or closed a terminal on the session, started typing, took or released its keyboard, or it changed owner ([people.md](people.md#owner-driver-viewers)) | `data: {owner, driver, driver_name, viewers}` — the `/api/instances` row fields |
 | `session.quiet_changed` | A quiet session (an agent check of a to-do or a follow-up, kept out of the Terminals view and the rail) was opened as an ordinary one (`POST /api/instances/{title}/unquiet`) | `data: {quiet: false}` — re-read `/api/instances` |
+| `session.sleep_changed` | The session's agent was put to sleep (idle, memory, by hand) or woke | `old`/`new`: `awake`·`asleep`; `data: {sleeping, reason}` — re-read `/api/instances` |
 | `session.driver_changed` | The session's keyboard changed hands | `old`/`new`: person ids (`""` = nobody); `data: {reason: take·attach·input·release·left·idle, name, previous_name}` |
 | `session.long_command` | A command an agent started has run past `general.long_command_minutes` (default 10) and still uses CPU or disk, announced only while the CPU reads busy or overloaded ([web-api.md](web-api.md) `GET /api/long-commands`). Once per process, also across restarts; never inside the post-launch quiet window. The notify rule `long_command` is on by default | `data: {title, pid, command, elapsed_s, cpu_pct, io_mb_s, blocked, how, detail}` (`detail`: "grep -rIoh … ~ has run 21 min at 98% CPU") |
 | `session.job_past_expected` | A background job the agent left running first passed its expected duration (a person's, the agent's `expect_background_job`, or the command's own `MINDFLOCK_EXPECT=` prefix) — at 1×, before it can turn stuck at 1.5×. Once per job, also across restarts. "Stuck" itself is not an event: the row chip is that signal | `data: {title, job_id, command_head, expect_s, elapsed_s, state, detail}` (`detail`: "Job on <title> is past its expected ~6h — still quiet") |
@@ -1328,7 +1330,11 @@ minute from the same window reading the cost panel shows,
 `core.usage_api._usage_window_for`, plus session counts by activity and the
 attended bit; written when something changed and at least every 5 minutes);
 the JSONL store (`~/.mindflock/usage_optimizer.jsonl`, mode 0600, append-only
-with a 35-day compaction; `$MINDFLOCK_OPTIMIZER_FILE` redirects it and
+with a 35-day compaction that runs when the file is over 4 MB or its oldest
+sample is a day past retention, checked at the first use after a start and
+every 500 samples, and reads that parse only the lines appended since the
+last one, `backend/web/addons/jsonl_store.py`; `$MINDFLOCK_OPTIMIZER_FILE`
+redirects it and
 `tests/conftest.py` does so for every test); and the pure analysis (window
 segmentation by reset time, the score, pace, timeline, time split, token
 rate, advice — all functions of `(samples, now)`, pinned by
@@ -1477,7 +1483,8 @@ PR (autopilot depth "push" / "pr" ships it on its own).
 
 **Files.** `backend/web/addons/workflow/{__init__,recorder,store,analysis}.py`
 (store: `~/.mindflock/workflow_optimizer.jsonl`, mode 0600, append-only,
-100-day compaction, `$MINDFLOCK_WORKFLOW_FILE` redirects it and
+100-day compaction on the same rule as the Usage Optimizer's store,
+`$MINDFLOCK_WORKFLOW_FILE` redirects it and
 `tests/conftest.py` does so for every test; pinned by
 `tests/unit/test_workflow_addon.py`, the full-clock golden in
 `tests/unit/data/workflow_report_include_me.golden.json`) and

@@ -412,7 +412,8 @@ def test_closed_sessions_are_sent_to_recently_closed_by_its_one_name():
         assert "Recent…" not in rel.read_text(encoding="utf-8"), rel
     actions = _code("lib/sessionActions.ts")
     # Round 5: the toast is itself the Undo.
-    assert "closedToastText(displayName(title), kept)" in actions
+    # ...and it shows at the click, before the server has answered.
+    assert "const said = closedToastText(name);" in actions
     assert "click to Undo (Ctrl+Shift+T)" in actions
     server = (_SRC.parents[1] / "backend" / "web" / "server.py").read_text(
         encoding="utf-8"
@@ -451,8 +452,12 @@ def test_a_follow_up_question_refocuses_its_harmless_answer():
 
 def test_row_failures_raise_a_titled_card():
     dlg = _code("components/dialogs/RecentDialog.tsx")
-    for title in ("Reopen failed", "Delete failed", "Forget failed"):
+    for title in ("Delete failed", "Forget failed"):
         assert f'errorPop("{title}", (err as Error).message);' in dlg, title
+    # Reopen is one action for the dialog, the sidebar and the Undo of a
+    # close (lib/sessionActions.ts): its failure raises the card there.
+    assert 'errorPop("Reopen failed", errMsg(err));' in _code("lib/sessionActions.ts")
+    assert "Reopen failed" not in dlg
 
 
 # --- Bars and sidebar ----------------------------------------------------------------

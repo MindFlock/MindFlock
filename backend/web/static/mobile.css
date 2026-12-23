@@ -1345,7 +1345,7 @@ min-height: var(--ctl-h-lg); }
   margin-bottom: 6px;
 }
 .act-wait-head { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-.act-wait-detail { font-size: 12px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.act-wait-detail { font-size: 12px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; white-space: pre-line; }
 .act-wait-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 4px; }
 .act-wait-steps { margin: 0 0 4px; padding-left: 20px; font-size: 13px; line-height: 1.4; }
 .act-wait-steps li { margin: 4px 0; overflow-wrap: anywhere; }
@@ -1733,8 +1733,17 @@ min-height: var(--ctl-h-lg); }
   font-family: inherit;
 }
 .asking-opt-key { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.asking-opt[data-kind="yes"] { border-color: var(--accent); }
-.asking-opt[data-kind="no"] .asking-opt-label { color: #f87171; }
+/* The one card shape: No at the left (an outline), Yes at the right and the
+   only filled button, each with what it does under it. No red on a No: red
+   means something failed. */
+.asking-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.asking-two .asking-opt { align-items: flex-start; min-height: 64px; }
+.asking-two .asking-yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+.asking-two .asking-yes .asking-opt-desc { color: rgba(255, 255, 255, 0.86); }
+.asking-two .asking-opt-label { font-weight: 600; }
+.asking-more { margin-top: 2px; }
+.asking-more > summary { padding: 8px 2px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.asking-more .asking-opt { margin-top: 6px; width: 100%; }
 .asking-opt:active { background: var(--border); }
 .asking-opt[disabled] { opacity: 0.5; }
 /* Claude's select questions: the label over its description, a checkbox
@@ -2595,6 +2604,8 @@ min-height: var(--ctl-h-lg); }
   100% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
 }
 .fl-card.fl-leaving { animation: fl-leave 520ms var(--fl-ease) forwards; overflow: hidden; pointer-events: none; }
+/* Answered on the card itself: it goes from the tap (mobile.js FLOCK_LEAVE_NOW_MS). */
+.fl-card.fl-leaving.fl-leaving-now { animation-duration: 240ms; }
 .fl-card.fl-leaving .fl-go { background: var(--tone-working); color: #0f1117; font-size: 0; }
 .fl-card.fl-leaving .fl-go::after { content: "✓"; font-size: 18px; font-weight: 700; }
 /* The count ticks down with a small pop. */
@@ -3870,3 +3881,78 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
 #app.full:not([data-screen="home"]) #read-btn { display: none !important; }
 /* The bar held the notch's inset; with it gone the output does. */
 #app.full:not([data-screen="home"]) { padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+
+/* The two buttons of every Needs-you card (mobile-flock.js pair): a label,
+   and on the first card what pressing it will do under it. After the first
+   card they are a smaller pair. */
+.fl-yn .fl-go { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: auto; min-height: 44px; padding: 6px 8px; align-self: stretch; }
+/* The answer's words are never cut short ("Sure, just this o…"): on a narrow
+   phone they take a second line instead. */
+.fl-go-label { max-width: 100%; white-space: normal; text-align: center; line-height: 1.15; }
+.fl-go-does { max-width: 100%; font-size: 11.5px; font-weight: 400; line-height: 1.25; opacity: 0.85; white-space: normal; text-align: center; }
+.fl-yn.fl-yn-sm { padding: 0 12px 10px 16px; gap: 8px; }
+.fl-yn.fl-yn-sm .fl-go { min-height: 36px; padding: 0 12px; font-size: 14px; }
+
+/* A Needs-you card about no session (mobile.js otherNeeds): a run that
+   started by itself and failed, a to-do waiting for your approval. */
+.fl-card.fl-other {
+  padding: 10px 12px;
+  align-items: stretch;
+}
+.fl-other-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.fl-other-head {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fl-other-sub {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.fl-other-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.fl-other-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--fl-r);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.fl-other-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg, #fff);
+}
+
+/* Ready to check: the Undo line after Looks good or Dismiss (mobile-review.js). */
+.fl-rv-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--fl-r);
+  background: var(--panel);
+  font-size: 14px;
+}
+.fl-rv-undo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fl-rv-undo-btn {
+  flex: none;
+  min-height: 40px;
+}

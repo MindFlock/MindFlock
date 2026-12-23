@@ -203,8 +203,15 @@ def _diff_cache_get(key: Tuple[str, str]) -> Optional["DiffStats"]:
 
 
 def _diff_cache_put(key: Tuple[str, str], stats: "DiffStats") -> None:
+    now = time.monotonic()
     with _DIFF_CACHE_LOCK:
-        _DIFF_CACHE[key] = (time.monotonic() + _DIFF_TTL, stats)
+        # An entry is only ever served inside its TTL, but it used to stay in
+        # the dict for good: the whole text of the last diff of every
+        # worktree this server ever diffed (1 MB for a 20,000-line one),
+        # closed sessions included. Each write now drops what has lapsed.
+        for dead in [k for k, hit in _DIFF_CACHE.items() if hit[0] <= now]:
+            del _DIFF_CACHE[dead]
+        _DIFF_CACHE[key] = (now + _DIFF_TTL, stats)
 
 
 def _copy_stats(stats: "DiffStats") -> "DiffStats":

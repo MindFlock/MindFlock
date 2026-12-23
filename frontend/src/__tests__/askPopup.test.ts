@@ -377,9 +377,9 @@ describe("answering", () => {
   it("a prose answer is typed and sent: /send {text, dialog_safe: true} (never `enter` with text), with say only when asked", async () => {
     instApi.mockResolvedValue({});
     await ask.sendAnswer("s", "the second one");
-    expect(instApi).toHaveBeenLastCalledWith("s", "/send", { json: { text: "the second one", dialog_safe: true } });
+    expect(instApi).toHaveBeenLastCalledWith("s", "/send", { json: { text: "the second one", dialog_safe: true }, keepalive: true });
     await ask.sendAnswer("s", "yes", true);
-    expect(instApi).toHaveBeenLastCalledWith("s", "/send", { json: { text: "yes", dialog_safe: true, say: true } });
+    expect(instApi).toHaveBeenLastCalledWith("s", "/send", { json: { text: "yes", dialog_safe: true, say: true }, keepalive: true });
   });
 
   it("Later on a question: POST /asking/dismiss {}", async () => {
@@ -410,9 +410,9 @@ describe("answering", () => {
     expect(d.options[0].keys).toEqual(["Down", "Enter"]);
     instApi.mockResolvedValue({});
     await answerFresh("s", "1", d, NOW, NOW);
-    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["Down", "Enter"], dialog_id: "p1", by: "user" } });
+    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["Down", "Enter"], dialog_id: "p1", by: "user" }, keepalive: true });
     await answerFresh("s", "2", d, NOW, NOW);
-    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["2"], dialog_id: "p1", by: "user" } });
+    expect(instApi).toHaveBeenLastCalledWith("s", "/answer", { json: { keys: ["2"], dialog_id: "p1", by: "user" }, keepalive: true });
   });
 
   it("a 409 dialog_answered reads as already answered; dialog_changed shows the new prompt", async () => {

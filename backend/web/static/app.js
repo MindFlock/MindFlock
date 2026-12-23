@@ -24389,7 +24389,7 @@ function toneOf(t) {
 }
 function askWordKey(inst) {
 	const a = inst?.asking;
-	return a && typeof a === "object" && a.kind === "dialog" ? "permission" : "question";
+	return a && typeof a === "object" && a.kind === "dialog" && !a.select ? "permission" : "question";
 }
 function stateWordKey(ss, inst) {
 	if (ss.state === "needs_you") switch (ss.reason) {
@@ -24588,6 +24588,18 @@ function isParallelSafe(kind, kinds) {
 	if (def && typeof def.parallel_safe === "boolean") return def.parallel_safe;
 	return !PARALLEL_UNSAFE.has(kind);
 }
+function repeatsOf(rec) {
+	const raw = rec?.repeats;
+	if (!Array.isArray(raw)) return [];
+	return raw.filter((r) => r && typeof r === "object" && String(r.why ?? "").trim()).map((r) => ({
+		run: Number(r.run) || 2,
+		at: Number(r.at) || 0,
+		why: String(r.why).trim()
+	}));
+}
+function repeatLines(rec) {
+	return repeatsOf(rec).map((r) => "Run " + r.run + ": " + r.why);
+}
 function isLive(f) {
 	return f.state === "running" || f.state === "waiting_you" || f.state === "paused" || f.state === "halted";
 }
@@ -24652,7 +24664,7 @@ function haltedWhy(stopTitle, reason) {
 	}
 	return r;
 }
-var short = (s, n = 48) => {
+var short$1 = (s, n = 48) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -24664,7 +24676,7 @@ function waitsFor(f, title, max = 48) {
 		const failed = String(ss?.detail?.failed_reason ?? "").trim();
 		what = failed ? "Failed: " + failed : youText(f);
 	} else what = String(f.reason ?? "");
-	what = max > 0 ? short(haltedWhy(title, what), max) : haltedWhy(title, what).replace(/\s+/g, " ").trim();
+	what = max > 0 ? short$1(haltedWhy(title, what), max) : haltedWhy(title, what).replace(/\s+/g, " ").trim();
 	return what.toLowerCase() === title.trim().toLowerCase() ? "" : what;
 }
 function stripParts(f, now = Date.now()) {
@@ -24706,7 +24718,7 @@ function stripLabel(f, now = Date.now()) {
 	let lead = "";
 	if (f.state === "paused") lead = STATE_WORDS.paused.label + " · ";
 	else if (f.state === "halted") {
-		const why = short(haltedWhy(title, String(f.reason ?? "")));
+		const why = short$1(haltedWhy(title, String(f.reason ?? "")));
 		lead = STATE_WORDS.halted.label + " · " + (why ? why + " · " : "");
 	} else if (f.state === "waiting_you") {
 		const what = waitsFor(f, title);
@@ -25257,6 +25269,14 @@ function toast(msg, opts) {
 	box.classList.add("show");
 	setTimer(box, toastDuration(msg, o));
 }
+function retractToast(msg) {
+	if (typeof document === "undefined") return;
+	for (const id of [MAIN_ID, HELD_ID]) {
+		const el = document.getElementById(id);
+		if (!el || !el.classList.contains("show")) continue;
+		if ((el.querySelector?.(".cs-toast-msg")?.textContent ?? el.textContent) === msg) retire(el);
+	}
+}
 function publishToast() {
 	const w = window;
 	w.mindflock = w.mindflock || {};
@@ -25414,1884 +25434,6 @@ function nudgeUsage(now, lastRefreshAt, trailingQueued, coalesceMs = USAGE_COALE
 	return {
 		action: "schedule",
 		delayMs: coalesceMs - elapsed
-	};
-}
-//#endregion
-//#region src/lib/errorPop.ts
-var MAX_CARDS = 3;
-function host() {
-	let el = document.getElementById("cs-errors");
-	if (!el) {
-		el = document.createElement("div");
-		el.id = "cs-errors";
-		document.body.appendChild(el);
-	}
-	return el;
-}
-function errorPop(title, detail, actions) {
-	pop("error", title, detail, actions);
-}
-function confirmPop(title, detail, actions, cancel = "Cancel") {
-	pop("confirm", title, detail, cancel ? [...actions, {
-		label: cancel,
-		run: () => {},
-		cancel: true
-	}] : actions);
-}
-function pop(kind, title, detail, actions) {
-	const box = host();
-	const key = title + "\0" + detail;
-	for (const existing of Array.from(box.children)) if (existing.dataset.key === key) return;
-	const card = document.createElement("div");
-	card.className = kind === "confirm" ? "cs-error cs-confirm" : "cs-error";
-	card.dataset.key = key;
-	card.dataset.kind = kind;
-	const head = document.createElement("div");
-	head.className = "cs-error-head";
-	head.textContent = title;
-	const close = document.createElement("button");
-	close.type = "button";
-	close.className = "cs-error-x";
-	close.setAttribute("aria-label", "Dismiss");
-	close.textContent = "✕";
-	close.onclick = () => card.remove();
-	head.appendChild(close);
-	const body = document.createElement("div");
-	body.className = "cs-error-body";
-	body.textContent = detail;
-	card.appendChild(head);
-	card.appendChild(body);
-	if (actions && actions.length) {
-		const row = document.createElement("div");
-		row.className = "cs-error-actions";
-		for (const a of actions) {
-			const b = document.createElement("button");
-			b.type = "button";
-			b.className = actClass(a);
-			b.textContent = a.label;
-			if (a.title) b.title = a.title;
-			b.onclick = () => {
-				card.remove();
-				a.run();
-			};
-			row.appendChild(b);
-		}
-		card.appendChild(row);
-	}
-	card.addEventListener("keydown", (e) => {
-		if (e.key !== "Escape") return;
-		e.preventDefault();
-		e.stopPropagation();
-		card.remove();
-		const no = (actions || []).find((a) => a.cancel);
-		if (no) no.run();
-	});
-	box.appendChild(card);
-	while (box.children.length > MAX_CARDS) box.removeChild(box.children[0]);
-	if (kind === "confirm") {
-		const buttons = Array.from(card.querySelectorAll(".cs-error-act"));
-		const at = focusIndex(actions || []);
-		if (at >= 0) buttons[at]?.focus();
-	}
-}
-function actClass(a) {
-	return "cs-error-act" + (a.primary ? " primary" : "") + (a.danger ? " danger" : "") + (a.cancel ? " cancel" : "");
-}
-function focusIndex(actions) {
-	const no = actions.findIndex((a) => a.cancel);
-	if (no >= 0) return no;
-	return actions.findIndex((a) => a.primary);
-}
-//#endregion
-//#region src/components/dialogs/verifySession.ts
-var VERIFY_SESSION_PREFIX = "verify-";
-var VERIFY_HIDDEN_BY = "verify";
-function isVerifySession(session) {
-	if (typeof session !== "string") {
-		const by = session?.hidden_by;
-		if (by !== void 0 && by !== null) return by === VERIFY_HIDDEN_BY;
-	}
-	return ((typeof session === "string" ? session : session?.title) || "").startsWith(VERIFY_SESSION_PREFIX);
-}
-//#endregion
-//#region src/lib/jobExpectation.ts
-var MIN = 60;
-var HOUR = 3600;
-var DAY$1 = 86400;
-var EXPECT_MIN_S = MIN;
-var EXPECT_MAX_S = 14 * DAY$1;
-var EXPECT_PRESETS = [
-	{
-		label: "30 min",
-		secs: 1800
-	},
-	{
-		label: "1 h",
-		secs: HOUR
-	},
-	{
-		label: "6 h",
-		secs: 6 * HOUR
-	},
-	{
-		label: "24 h",
-		secs: DAY$1
-	}
-];
-function formatSpan(secs) {
-	const s = Math.max(0, Number(secs) || 0);
-	const m = Math.round(s / MIN);
-	if (m < 1) return "<1m";
-	if (m < 60) return m + "m";
-	if (s < 2 * DAY$1) {
-		const h = Math.floor(m / 60);
-		const mm = m % 60;
-		return mm ? h + "h " + mm + "m" : h + "h";
-	}
-	const d = Math.floor(s / DAY$1);
-	const h = Math.round((s - d * DAY$1) / HOUR);
-	return h ? d + "d " + h + "h" : d + "d";
-}
-var UNIT$1 = {
-	s: 1,
-	m: MIN,
-	h: HOUR,
-	d: DAY$1
-};
-function parseDuration(input) {
-	let secs;
-	if (typeof input === "number") secs = input;
-	else {
-		const t = String(input || "").trim().toLowerCase().replace(/\s+/g, "");
-		if (!t) return null;
-		if (/^\d+(\.\d+)?$/.test(t)) secs = parseFloat(t);
-		else {
-			const m = /^(?:(\d+(?:\.\d+)?)d)?(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(t);
-			if (!m || !(m[1] || m[2] || m[3] || m[4])) return null;
-			secs = [
-				"d",
-				"h",
-				"m",
-				"s"
-			].reduce((sum, u, i) => sum + (m[i + 1] ? parseFloat(m[i + 1]) * UNIT$1[u] : 0), 0);
-		}
-	}
-	if (!Number.isFinite(secs)) return null;
-	secs = Math.round(secs);
-	return secs >= EXPECT_MIN_S && secs <= EXPECT_MAX_S ? secs : null;
-}
-function etaClock(eta, now) {
-	const a = /* @__PURE__ */ new Date(eta * 1e3);
-	const b = /* @__PURE__ */ new Date(now * 1e3);
-	const sameDay = a.toDateString() === b.toDateString();
-	const clock = String(a.getHours()).padStart(2, "0") + ":" + String(a.getMinutes()).padStart(2, "0");
-	return (sameDay ? "" : a.toLocaleDateString(void 0, { weekday: "short" }) + " ") + clock;
-}
-function expectOf(job) {
-	const e = Number(job.expect_s);
-	return e > 0 ? e : null;
-}
-var BY = {
-	you: "you",
-	agent: "the agent",
-	command: "its command"
-};
-function expectWords(expect, by) {
-	return "~" + formatSpan(expect) + (by && BY[by] ? ", set by " + BY[by] : "");
-}
-function oneLine$2(cmd) {
-	const s = String(cmd || "").replace(/\s+/g, " ").trim();
-	return s.length > 140 ? s.slice(0, 139) + "…" : s;
-}
-function jobChipText(job, now) {
-	const cmd = oneLine$2(job.command);
-	const started = Number(job.started) || 0;
-	const elapsed = started > 0 ? Math.max(0, now - started) : 0;
-	const expect = expectOf(job);
-	const eta = Number(job.eta) || (expect && started > 0 ? started + expect : 0);
-	const past = !!expect && (job.past_expected ?? (started > 0 && elapsed > expect));
-	const quiet = Number(job.quiet_s) || 0;
-	const progress = expect && started > 0 ? formatSpan(elapsed) + " of ~" + formatSpan(expect) : "";
-	if (job.state === "stuck") return {
-		kind: "stuck",
-		label: "job stuck ✕",
-		cls: "bgchip bg-stuck",
-		title: "Background job stuck (" + (job.reason || "no CPU or output for " + formatSpan(quiet)) + "): " + cmd
-	};
-	if (job.state === "running") return {
-		kind: "running",
-		label: "job running" + (progress && !past ? " · " + progress : ""),
-		cls: "bgchip bg-running",
-		title: "Turn ended; a background job is still running" + (expect ? " (" + (past ? "past its expected " + expectWords(expect, job.expected_by) : progress + (eta ? ", done about " + etaClock(eta, now) : "")) + ")" : "") + ": " + cmd
-	};
-	if (past && expect) return {
-		kind: "past",
-		label: "job past ~" + formatSpan(expect),
-		cls: "bgchip bg-waiting bg-past",
-		title: "Past its expected " + expectWords(expect, job.expected_by) + " — " + formatSpan(elapsed) + " in, quiet " + formatSpan(quiet) + (Number(job.threshold_s) > quiet ? "; called stuck after " + formatSpan(Number(job.threshold_s)) + " quiet" : "") + ": " + cmd
-	};
-	if (expect && progress) return {
-		kind: "waiting",
-		label: "waiting on job · " + progress,
-		cls: "bgchip bg-waiting",
-		title: "Expected to take " + expectWords(expect, job.expected_by) + (eta ? " — done about " + etaClock(eta, now) : "") + "; quiet " + formatSpan(quiet) + ": " + cmd
-	};
-	return {
-		kind: "waiting",
-		label: "job waiting",
-		cls: "bgchip bg-waiting",
-		title: "The turn ended, but a background job is still waiting (" + (Number(job.longest_gap_s) > 0 && job.reason ? job.reason : "quiet " + formatSpan(quiet)) + "): " + cmd + " — the agent resumes when it finishes"
-	};
-}
-function jobPastExpectedNote(name, expectS) {
-	return "Job on " + name + " is past its expected ~" + formatSpan(expectS) + " — still quiet";
-}
-function jobPastExpectedRow(expectS) {
-	return "job is past its expected ~" + formatSpan(expectS) + " — still quiet";
-}
-//#endregion
-//#region src/lib/backgroundJobs.ts
-function backgroundJobs(inst) {
-	return Array.isArray(inst.background) ? inst.background.filter((j) => j && typeof j.pid === "number") : [];
-}
-var nowS$1 = () => Date.now() / 1e3;
-function backgroundChip(inst, now = nowS$1()) {
-	const jobs = backgroundJobs(inst);
-	const local = !inst.device;
-	const stuck = jobs.filter((j) => j.state === "stuck");
-	if (stuck.length) {
-		const j = stuck[0];
-		const t = jobChipText(j, now);
-		if (!local) return {
-			label: stuck.length > 1 ? stuck.length + " jobs stuck" : "job stuck",
-			cls: t.cls,
-			title: t.title
-		};
-		return {
-			label: stuck.length > 1 ? stuck.length + " jobs stuck ✕" : t.label,
-			cls: t.cls,
-			title: t.title + " — click to stop it or say how long it should take" + (stuck.length > 1 ? " (" + (stuck.length - 1) + " more after this one)" : ""),
-			stopPid: j.pid,
-			job: j
-		};
-	}
-	const waiting = jobs.filter((j) => j.state === "waiting");
-	if (waiting.length) {
-		const texts = waiting.map((j) => ({
-			j,
-			t: jobChipText(j, now)
-		}));
-		const { j, t } = texts.find((x) => x.t.kind === "past") || texts[0];
-		return {
-			label: waiting.length > 1 ? waiting.length + " jobs waiting" : t.label,
-			cls: t.cls,
-			title: t.title + (local ? " — click to say how long it should take" : ""),
-			...local ? { job: j } : {}
-		};
-	}
-	return null;
-}
-function backgroundHint(inst, now = nowS$1()) {
-	const running = backgroundJobs(inst).find((j) => j.state === "running");
-	if (running) return jobChipText(running, now).title;
-	const chip = backgroundChip(inst, now);
-	return chip ? chip.title.replace(/ — click to .*$/, "") : "";
-}
-STATE_WORDS.offline.label;
-function isHeldOffline(inst) {
-	if (!inst || !inst.held_offline) return false;
-	if (inst.device || inst.status === "paused" || inst.workspace_missing) return false;
-	return true;
-}
-function heldSince(reason) {
-	return "Offline since " + (String(reason || "").trim().replace(/[.\s]+$/, "") || "a crash") + ".";
-}
-function heldLine(reason) {
-	return heldSince(reason) + " It won't start by itself.";
-}
-function heldHint(reason) {
-	return heldSince(reason) + " It won't start by itself. Press Restart to bring it back.";
-}
-function isHeldRefusal(err) {
-	if (!(err instanceof ApiError) || err.status !== 409) return false;
-	const b = err.body;
-	return !!b && typeof b === "object" && b.held === true;
-}
-function heldWasQueued(err) {
-	const b = err instanceof ApiError ? err.body : null;
-	return !(b && typeof b === "object" && b.queued === false);
-}
-function heldQueuedText(name, queued = true) {
-	return queued ? "Queued — " + name + " is offline; press Restart to send it." : name + " is offline since a crash — press Restart, then send it again.";
-}
-function heldRows(instances, missing) {
-	return instances.filter((i) => !i.pending && !i.sleeping && isHeldOffline(i) && !(missing && missing(i)));
-}
-function heldNoticeText(n) {
-	return n === 1 ? "1 session crashed and is offline." : n + " sessions crashed and are offline.";
-}
-function heldNoticeKey(rows) {
-	return rows.map((r) => r.title).sort().join("\n");
-}
-function heldNoticeHidden(dismissed, current) {
-	if (!dismissed || !current) return !current;
-	const seen = new Set(dismissed.split("\n"));
-	return current.split("\n").every((t) => seen.has(t));
-}
-//#endregion
-//#region src/lib/waitWhy.ts
-var WAIT_WHYS = [
-	"memory",
-	"warming",
-	"cap",
-	"spacing",
-	"queue",
-	"restart",
-	"drive"
-];
-function asWaitWhy(v) {
-	return typeof v === "string" && WAIT_WHYS.includes(v) ? v : null;
-}
-function whyFromReason(reason) {
-	const r = String(reason || "");
-	if (/automatic starts stop at/i.test(r)) return "cap";
-	if (/automatic starts are \d+\s*s apart|the last agent started/i.test(r)) return "spacing";
-	if (/before the restart/i.test(r)) return "restart";
-	if (/isn't answering/i.test(r)) return "drive";
-	if (/still starting/i.test(r)) return "warming";
-	return "memory";
-}
-function waitWhyOf(w) {
-	return asWaitWhy(w?.why) ?? whyFromReason(w?.reason);
-}
-function gateWhy(g) {
-	if (!g || !g.holding || !g.queued?.length) return null;
-	const head = g.queued[0];
-	return asWaitWhy(g.why) ?? asWaitWhy(head?.why) ?? whyFromReason(g.reason || head?.reason);
-}
-function waitChip(why, position = 1) {
-	switch (why) {
-		case "memory": return "Waiting for memory";
-		case "warming": return "Waiting — other agents are still starting";
-		case "spacing": return "Starting shortly";
-		case "cap": return "Waiting for a free agent slot";
-		case "queue": {
-			const ahead = Math.max(0, (Number(position) || 1) - 1);
-			return ahead ? "Queued — " + ahead + " ahead" : "Queued";
-		}
-		case "restart": return "Queued";
-		case "drive": return "Waiting for the drive";
-	}
-}
-function waitClears(why) {
-	switch (why) {
-		case "memory": return "It starts by itself once there is room";
-		case "warming": return "It starts by itself once the agents starting now have settled";
-		case "spacing": return "Automatic starts are spaced out, so it starts in a few seconds";
-		case "cap": return "It starts by itself when a running agent finishes or goes to sleep";
-		case "queue": return "It starts by itself after the ones ahead of it";
-		case "restart": return "It was waiting before MindFlock restarted and starts by itself when its turn comes";
-		case "drive": return "A drive agents read at start isn't answering; it starts by itself once it does (a minute at most)";
-	}
-}
-function waitKindWord(kind, creates) {
-	switch (String(kind || "")) {
-		case "spawn": return "New worker";
-		case "ticket": return "New ticket session";
-		case "queued prompt": return "Restart for a queued prompt";
-		case "wake": return "Wake";
-		case "revive": return "Restart";
-		default: return creates ? "New session" : "Start";
-	}
-}
-function ordinal(n) {
-	const k = Math.max(0, Math.floor(Number(n) || 0));
-	return k + (k % 100 >= 11 && k % 100 <= 13 ? "th" : k % 10 === 1 ? "st" : k % 10 === 2 ? "nd" : k % 10 === 3 ? "rd" : "th");
-}
-function waitedFor(sinceS, nowMs) {
-	const since = Number(sinceS) || 0;
-	if (since <= 0) return "";
-	return "waiting " + relTime(since, {
-		suffix: "",
-		now: nowMs / 1e3
-	});
-}
-function inLine(position) {
-	const p = Math.floor(Number(position) || 0);
-	if (p < 1) return "";
-	return p === 1 ? "next in line" : ordinal(p) + " in line";
-}
-function waitLine(w, nowMs) {
-	return [
-		waitKindWord(w.kind, !!w.creates),
-		waitedFor(w.since, nowMs),
-		inLine(w.position)
-	].filter(Boolean).join(" · ");
-}
-function waitHint(w, nowMs) {
-	const why = waitWhyOf(w);
-	const reason = String(w.reason || "").trim();
-	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
-}
-function holdHead(why) {
-	switch (why) {
-		case "memory": return "Memory low — new agents wait";
-		case "warming": return "Agents still starting — new agents wait";
-		case "cap": return "Agent limit reached — new agents wait";
-		case "spacing": return "Starting agents one at a time";
-		case "queue":
-		case "restart": return "New agents queued";
-		case "drive": return "A drive isn't answering — new agents wait";
-	}
-}
-function runWaitBadge(why) {
-	switch (why) {
-		case "memory": return {
-			label: "memory",
-			title: "Memory is low — queued tasks start once it recovers"
-		};
-		case "warming": return {
-			label: "starting",
-			title: "Other agents are still starting and need memory — queued tasks start once they settle"
-		};
-		case "cap": return {
-			label: "agent limit",
-			title: "The live-agent limit is reached — queued tasks start as agents finish"
-		};
-		case "spacing": return {
-			label: "starting",
-			title: "Automatic starts are spaced out — queued tasks start in a moment"
-		};
-		case "queue":
-		case "restart": return {
-			label: "queued",
-			title: "Queued tasks start in turn"
-		};
-		case "drive": return {
-			label: "drive",
-			title: "A drive agents read at start isn't answering — queued tasks start once it does"
-		};
-	}
-}
-function runWaitLine(why) {
-	switch (why) {
-		case "memory": return "waiting for memory — queued lines start once it recovers";
-		case "warming": return "waiting — other agents are still starting; queued lines start once they settle";
-		case "cap": return "waiting for a free agent slot — queued lines start as agents finish";
-		case "spacing": return "starting queued lines one at a time";
-		case "queue":
-		case "restart": return "queued lines start in turn";
-		case "drive": return "waiting for a drive that isn't answering — queued lines start once it does";
-	}
-}
-function gaugeOkWords(why) {
-	switch (why) {
-		case "memory": return "OK, but no room for one more agent — new agents wait";
-		case "warming": return "OK — new agents wait while others start";
-		case "cap": return "OK — agent limit reached, new agents wait";
-		case "spacing": return "OK — starting agents one at a time";
-		case "queue":
-		case "restart": return "OK — new agents queued";
-		case "drive": return "OK — a drive isn't answering, new agents wait";
-	}
-}
-function stopWaitingToast(name, creates) {
-	return creates ? "Cancelled " + name + " — it won't be started" : name + " stopped waiting — start it yourself when you need it";
-}
-//#endregion
-//#region src/lib/sessionState.ts
-function setupHolds(setup) {
-	if (!setup || setup.state !== "running" && setup.state !== "failed") return false;
-	return setup.hold !== false;
-}
-var actShown = /* @__PURE__ */ new Map();
-var actPending = /* @__PURE__ */ new Map();
-function noteActivity(inst) {
-	const title = inst.title;
-	if (inst.sleeping) {
-		dropActivity(title);
-		return;
-	}
-	const raw = inst.activity || "idle";
-	if (!actShown.has(title)) {
-		actShown.set(title, raw);
-		return;
-	}
-	if (actShown.get(title) === raw) {
-		actPending.delete(title);
-		return;
-	}
-	if (raw === "offline" || actShown.get(title) === "offline") {
-		actShown.set(title, raw);
-		actPending.delete(title);
-		return;
-	}
-	const p = actPending.get(title);
-	if (p && p.value === raw) {
-		p.count += 1;
-		if (p.count >= 2) {
-			actShown.set(title, raw);
-			actPending.delete(title);
-		}
-	} else actPending.set(title, {
-		value: raw,
-		count: 1
-	});
-}
-function forceActivity(title, value) {
-	if (!title) return;
-	actShown.set(title, value || "idle");
-	actPending.delete(title);
-}
-function dropActivity(title) {
-	actShown.delete(title);
-	actPending.delete(title);
-}
-function effectiveActivity(inst) {
-	return actShown.get(inst.title || "") || inst.activity || "idle";
-}
-function readyToCheckOf(inst) {
-	const r = inst.ready_to_check;
-	if (!r || typeof r !== "object" || !r.card) return null;
-	return {
-		card: String(r.card),
-		since: Number(r.since) || 0
-	};
-}
-var READY_TO_CHECK_HINT = "Finished — its work is waiting in To-do → Ready to check";
-var WRITING_LABEL = "Writing…";
-var focusedTitle = null;
-function noteFocusedSession(title) {
-	focusedTitle = title;
-}
-function showsDraft(inst, focused) {
-	return !!inst.draft && Number(inst.draft.at) > 0 && !!inst.title && inst.title !== focused;
-}
-var UNCOMMITTED_IDLE_S = 1200;
-var STATE_LABEL$1 = {
-	starting: "Starting",
-	working: "Working",
-	idle: "Awaiting task",
-	limit: "Waiting on limit",
-	offline: "Agent closed"
-};
-var REASON_LABEL$1 = {
-	question: "Question",
-	flight_you: "Your turn",
-	flight_paused: "Paused before its halt point",
-	flight_halted: "Step failed",
-	precommit_failed: "Pre-commit failed",
-	checks_failing: "Checks failing",
-	setup_failed: "Setup failed",
-	verify_confirm: "Confirm verified",
-	verify_failed: "Verify failed",
-	verify_blocked: "Verify blocked"
-};
-var VERIFYING_LABEL = "Verifying";
-var VERIFIED_LABEL = "Verified";
-var NOTIFY_RULE = {
-	question: "needs_input",
-	flight_you: "flight_needs_you",
-	flight_paused: "flight_needs_you",
-	flight_halted: "flight_finished",
-	precommit_failed: "precommit_failed",
-	setup_failed: "setup_failed",
-	checks_failing: "checks_failing",
-	verify_confirm: "verify_needs_you",
-	verify_failed: "verify_failed",
-	verify_blocked: "verify_failed",
-	offline: "session_offline"
-};
-function notifyRuleFor(ss) {
-	if (ss.state === "offline") return NOTIFY_RULE.offline;
-	if (ss.reason) return NOTIFY_RULE[ss.reason];
-	return "";
-}
-function attentionPriority(ss) {
-	if (ss.reason === "question") return 0;
-	if (ss.reason === "checks_failing") return 2;
-	return 1;
-}
-function fmtClock(epochS) {
-	const d = /* @__PURE__ */ new Date(epochS * 1e3);
-	const hh = String(d.getHours()).padStart(2, "0");
-	const mm = String(d.getMinutes()).padStart(2, "0");
-	return hh + ":" + mm;
-}
-function spanWord(secs) {
-	if (secs < 3600) return Math.max(1, Math.round(secs / 60)) + "m";
-	if (secs < 86400) return Math.round(secs / 3600) + "h";
-	return Math.round(secs / 86400) + "d";
-}
-function idleUncommittedOf(inst, idleS) {
-	if (!(idleS > UNCOMMITTED_IDLE_S)) return null;
-	const un = inst.diff_stat?.uncommitted;
-	const files = Number(un?.files) || 0;
-	const additions = Number(un?.additions) || 0;
-	const deletions = Number(un?.deletions) || 0;
-	if (files + additions + deletions <= 0) return null;
-	if (inst.in_place) return null;
-	if (backgroundJobs(inst).some((j) => j.state !== "stuck")) return null;
-	if (inst.flight?.state === "running") return null;
-	return {
-		files,
-		additions,
-		deletions,
-		idleS
-	};
-}
-function uncommittedWhat(u) {
-	if (u.files > 0) return u.files + (u.files === 1 ? " file" : " files") + " uncommitted";
-	return "+" + u.additions + " −" + u.deletions + " uncommitted";
-}
-function idleUncommittedText(u) {
-	return uncommittedWhat(u) + " · idle " + spanWord(u.idleS);
-}
-function idleUncommittedHint(u) {
-	return idleUncommittedText(u) + (u.files > 0 ? " (+" + u.additions + " −" + u.deletions + ")" : "") + "\nThe agent stopped with changes nobody has committed. Nothing is waiting on you — Commit… keeps them, Carry on tells the agent to finish.";
-}
-function askedInWords(inst) {
-	const a = inst.asking;
-	return !!a && typeof a === "object" && a.kind === "question";
-}
-function needsYou(reason, hint) {
-	return {
-		state: "needs_you",
-		reason,
-		label: REASON_LABEL$1[reason],
-		tone: "attention",
-		inBell: true,
-		restartable: false,
-		hint
-	};
-}
-function flightYouLabel(stepTitle) {
-	return perchedOnYou(stepTitle);
-}
-function haltPointLabel(stepTitle) {
-	const t = String(stepTitle || "").trim();
-	return t ? "Paused before " + t : REASON_LABEL$1.flight_paused;
-}
-function haltedHint(fl) {
-	const at = String(fl.step?.title || "").trim();
-	const f = fl.failure;
-	const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
-	return REASON_LABEL$1.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
-}
-function haltedState(fl) {
-	return {
-		...needsYou("flight_halted", haltedHint(fl)),
-		tone: "broken"
-	};
-}
-var PAUSED_FLIGHT_LABEL = "Paused route";
-var PAUSED_BY_YOU_LABEL = "Paused by you";
-function isPausedRouteChip(ss) {
-	return ss?.label === PAUSED_FLIGHT_LABEL || ss?.label === PAUSED_BY_YOU_LABEL;
-}
-var HELD_WORKER_LABEL = "Waiting";
-function waitingState(w, now) {
-	return {
-		state: "starting",
-		label: waitChip(waitWhyOf(w), Number(w.position) || 1),
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		waiting: true,
-		hint: waitHint(w, now)
-	};
-}
-var START_FAILED_LABEL = "Couldn't start";
-function startFailedHint(f) {
-	const err = String(f.error || "").trim() || "it failed to start";
-	const at = Number(f.at) || 0;
-	let hint = START_FAILED_LABEL + (at > 0 ? " at " + fmtClock(at) : "") + ": " + err;
-	const prompt = String(f.prompt_preview || "").trim();
-	if (prompt) hint += "\nIts prompt: " + prompt;
-	return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
-}
-function agentStartHint(a) {
-	const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
-	if (a.state === "gave_up") lines.push("Try again starts it again. Its task is kept until the agent starts.");
-	else lines.push("Its task is kept and goes to the agent once it starts.");
-	return lines.filter(Boolean).join("\n");
-}
-function agentStartState(inst, a) {
-	if (a.state === "gave_up") return {
-		state: "offline",
-		label: STATE_WORDS.couldnt_start.label,
-		tone: "broken",
-		inBell: false,
-		restartable: !inst.device,
-		restartLabel: "Try again",
-		hint: agentStartHint(a)
-	};
-	return {
-		state: "starting",
-		label: STATE_WORDS.trying_again.label,
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint: agentStartHint(a)
-	};
-}
-function startFailedState(f) {
-	return {
-		state: "offline",
-		label: START_FAILED_LABEL,
-		tone: "broken",
-		inBell: false,
-		restartable: false,
-		startFailed: true,
-		hint: startFailedHint(f)
-	};
-}
-var STOPPED_BY_YOU_LABEL = "Stopped by you";
-var CANT_CONFIRM_LABEL = "Can't confirm it finished";
-var STOPPED_GLYPH = "■";
-var CANT_CONFIRM_GLYPH = "◌";
-function stoppedState(at) {
-	return {
-		state: "idle",
-		label: STOPPED_BY_YOU_LABEL,
-		tone: "neutral",
-		inBell: false,
-		restartable: false,
-		end: "stopped",
-		glyph: STOPPED_GLYPH,
-		hint: "You stopped it" + (at > 0 ? " at " + fmtClock(at) : "") + " (Esc / Ctrl+C) while it was working. Its turn did not finish — nothing went wrong; send it a prompt to carry on."
-	};
-}
-function cantConfirmState(why) {
-	return {
-		state: "idle",
-		label: CANT_CONFIRM_LABEL,
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		end: "unconfirmed",
-		glyph: CANT_CONFIRM_GLYPH,
-		hint: why === "probe" ? "MindFlock couldn't read this session just now, so this is its last known reading — it may still be working. Open it to look." : "Its turn ended, but the agent didn't report finishing (its turn-end signal is missing or old) — open it to check before relying on the result."
-	};
-}
-var SLEEPING_LABEL = "Sleeping";
-function sleepingState(info, now) {
-	const since = Number(info.since) || 0;
-	const freed = Number(info.freed_mb) || 0;
-	let hint = "Asleep";
-	if (since > 0) hint += " since " + fmtClock(since) + " (" + spanWord(now / 1e3 - since) + ")";
-	if (info.reason === "shutdown") {
-		hint += " — the computer was turned off or restarted";
-		if (info.mid_turn) hint += " in the middle of its work; when it wakes it is asked to continue where it left off";
-		return {
-			state: "idle",
-			label: SLEEPING_LABEL,
-			tone: "muted",
-			inBell: false,
-			restartable: false,
-			hint: hint + ". Opening it or sending it anything wakes it, resuming the conversation."
-		};
-	}
-	hint += info.reason === "memory" ? " — memory was low" : info.reason === "manual" ? "" : " — it was idle";
-	if (freed > 0) hint += "; freed ~" + (freed >= 1024 ? (freed / 1024).toFixed(1) + " GB" : freed + " MB");
-	hint += ". Opening it or sending it anything wakes it, resuming the conversation.";
-	return {
-		state: "idle",
-		label: SLEEPING_LABEL,
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint
-	};
-}
-function verifyOf(inst) {
-	const v = inst.verify;
-	return v && typeof v === "object" && typeof v.state === "string" ? v : null;
-}
-function verifyProgress(v) {
-	const total = Number(v.steps?.total) || 0;
-	const human = Number(v.steps?.human) || 0;
-	const done = Number(v.steps?.agent_done) || 0;
-	const mine = Math.max(0, total - human);
-	if (!total) return "writing its steps";
-	if (!mine) return "every step needs a person";
-	return Math.min(done, mine) + " of " + mine + (mine === 1 ? " step" : " steps") + " done";
-}
-function verifyStepLines(steps) {
-	return steps.map((s) => {
-		const tail = String(s.expect || s.note || "").trim();
-		const paste = String(s.paste || "").trim();
-		return "• " + String(s.text || "").trim() + (tail ? " — " + tail : "") + (paste ? "\n    Paste: " + paste : "");
-	}).join("\n");
-}
-function verifyWord(state) {
-	switch (state) {
-		case "verifying": return VERIFYING_LABEL;
-		case "needs_you": return REASON_LABEL$1.verify_confirm;
-		case "failed": return REASON_LABEL$1.verify_failed;
-		case "blocked": return REASON_LABEL$1.verify_blocked;
-		case "passed": return VERIFIED_LABEL;
-	}
-	return "";
-}
-function verifyGlyph(state) {
-	switch (state) {
-		case "verifying": return "…";
-		case "needs_you": return "?";
-		case "failed": return "✗";
-		case "blocked": return "!";
-		case "passed": return "✓";
-	}
-	return "";
-}
-function signOffOnly(v) {
-	return !(v.human_steps || []).length && !(Number(v.steps?.human) || 0);
-}
-function verifyHint(v) {
-	const human = Number(v.steps?.human) || 0;
-	switch (v.state) {
-		case "verifying": return "Checking its work: " + verifyProgress(v) + (human ? " · " + human + (human === 1 ? " step needs" : " steps need") + " a person after" : "");
-		case "needs_you": {
-			if (signOffOnly(v)) {
-				const said = String(v.detail || "").trim();
-				return "The agent did its steps" + (said ? " — " + said : "") + ". Press Confirm verified once you're sure it works (or Not verified…)";
-			}
-			const list = verifyStepLines(v.human_steps || []);
-			return "The agent checked what it can. Do " + (((v.human_steps || []).length || human) === 1 ? "this step" : "these steps") + ", then press Confirm verified (or Not verified…):" + (list ? "\n" + list : "");
-		}
-		case "failed": {
-			const list = verifyStepLines(v.failed_steps || []);
-			return "Verify failed" + (list ? ":\n" + list : v.detail ? " — " + v.detail : "");
-		}
-		case "blocked": return "Verify couldn't go on" + (v.detail ? " — " + v.detail : "") + ". Open the session to see why";
-		case "passed": return "Verified" + (v.detail ? " — " + v.detail : "");
-	}
-	return "";
-}
-function verifyLine(v) {
-	const detail = String(v.detail || "").trim();
-	switch (v.state) {
-		case "verifying": return "Verifying — " + verifyProgress(v);
-		case "needs_you":
-			if (signOffOnly(v)) return REASON_LABEL$1.verify_confirm + " — " + (detail || "the agent did its steps; confirm it works");
-			return REASON_LABEL$1.verify_confirm + " — the agent did its steps; do yours, then confirm";
-		case "failed": {
-			const n = (v.failed_steps || []).length;
-			return REASON_LABEL$1.verify_failed + (n ? " — " + n + (n === 1 ? " step" : " steps") : detail ? " — " + detail : "");
-		}
-		case "blocked": return REASON_LABEL$1.verify_blocked + (detail ? " — " + detail : "");
-		case "passed": return VERIFIED_LABEL + (detail ? " — " + detail : "");
-	}
-	return "";
-}
-function verifyNeedsYou(v) {
-	if (v.state === "needs_you") return needsYou("verify_confirm", verifyHint(v));
-	if (v.state === "failed") return {
-		...needsYou("verify_failed", verifyHint(v)),
-		tone: "broken"
-	};
-	if (v.state === "blocked") return {
-		...needsYou("verify_blocked", verifyHint(v)),
-		tone: "broken"
-	};
-	return null;
-}
-function turnFailureOf(inst) {
-	const v = inst.turn_failure;
-	return v && typeof v === "object" && typeof v.kind === "string" ? v : null;
-}
-function deriveSessionState(inst, extras) {
-	const now = extras?.now ?? Date.now();
-	if (inst.workspace_missing) return {
-		state: "offline",
-		label: "Missing",
-		tone: "broken",
-		inBell: false,
-		restartable: false,
-		hint: "Workspace directory no longer exists — delete this session"
-	};
-	if (inst.status === "paused") return {
-		state: "idle",
-		label: "Paused",
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint: "Session paused"
-	};
-	if (inst.moving) return {
-		state: "starting",
-		label: "Moving…",
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint: "Moving the session's folder — it resumes there when the move is done"
-	};
-	if (inst.waiting_for_memory) return waitingState(inst.waiting_for_memory, now);
-	if (inst.start_failed) return startFailedState(inst.start_failed);
-	if (inst.agent_start) return agentStartState(inst, inst.agent_start);
-	if (inst.pending || inst.status === "loading") return {
-		state: "starting",
-		label: STATE_LABEL$1.starting,
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint: "Provisioning workspace"
-	};
-	if (isHeldOffline(inst)) return {
-		state: "offline",
-		label: STATE_LABEL$1.offline,
-		tone: "broken",
-		inBell: false,
-		restartable: true,
-		held: true,
-		hint: heldHint(inst.held_reason)
-	};
-	if (inst.sleeping) return sleepingState(inst.sleeping, now);
-	if (inst.setup && inst.setup.state === "running" && setupHolds(inst.setup)) return {
-		state: "starting",
-		label: STATE_LABEL$1.starting,
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint: "Worktree setup running (deps / env files) — queued prompts are held until it finishes"
-	};
-	if (inst.setup && inst.setup.state === "failed" && setupHolds(inst.setup)) return needsYou("setup_failed", "Worktree setup failed — prompts are held; re-run it from the actions menu (log: .mindflock_setup.log)");
-	const act = extras?.activity ?? effectiveActivity(inst);
-	if (act === "clarify") {
-		const word = askWordKey(inst);
-		return {
-			...needsYou("question", word === "permission" ? "The agent asks permission — answer it in its pane or from To-do" : "The agent asked you a question — answer it in its pane or from To-do"),
-			label: STATE_WORDS[word].label
-		};
-	}
-	const fl = inst.flight;
-	const verifyEarly = verifyOf(inst);
-	const verifySpeaks = fl?.step?.kind === "verify" && !!verifyEarly && !!verifyNeedsYou(verifyEarly);
-	if (fl && fl.state === "waiting_you" && fl.step && (fl.step.actor === "you" || !verifySpeaks)) {
-		const perch = fl.step.actor === "you";
-		const label = flightYouLabel(fl.step.title);
-		const why = String(fl.step.note ?? "").trim();
-		return {
-			perch,
-			...needsYou("flight_you", label + " — route “" + fl.plan_name + "” needs you" + (!perch && why ? ": " + why : "") + (perch ? "; press Done on its strip, the Overview or the bell" : "; answer it on its strip, the Overview or the bell")),
-			label
-		};
-	}
-	if (fl && fl.id && fl.state === "halted" && !askedInWords(inst)) return haltedState(fl);
-	if (fl && fl.id && fl.state === "paused" && fl.reason === "halt point" && !askedInWords(inst)) return {
-		...needsYou("flight_paused", "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") + " — Carry on from its strip, its stop on the Overview or the bell"),
-		label: haltPointLabel(fl.step?.title)
-	};
-	const bgHint = backgroundHint(inst);
-	const verify = verifyOf(inst);
-	if (verify?.state === "verifying" && act !== "limit" && act !== "offline") return {
-		state: "working",
-		label: VERIFYING_LABEL,
-		tone: "verifying",
-		inBell: false,
-		restartable: false,
-		hint: verifyHint(verify)
-	};
-	if (act === "working") return {
-		state: "working",
-		label: STATE_LABEL$1.working,
-		tone: "working",
-		inBell: false,
-		restartable: false,
-		hint: bgHint || "Agent is working"
-	};
-	if (act === "limit") {
-		const until = Number(inst.queue?.limited_until) || 0;
-		const resumeAt = until > now / 1e3 ? until : void 0;
-		return {
-			state: "limit",
-			label: STATE_LABEL$1.limit + (resumeAt ? ", resumes " + fmtClock(resumeAt) : ""),
-			tone: "waiting",
-			inBell: false,
-			resumeAt,
-			restartable: false,
-			hint: "Usage limit reached — the queue waits out the window and auto-resumes when it resets"
-		};
-	}
-	if (act === "offline" && inst.order?.state === "held") return {
-		state: "starting",
-		label: HELD_WORKER_LABEL,
-		tone: "muted",
-		inBell: false,
-		restartable: false,
-		hint: "Waiting its turn" + (inst.order.detail ? " — " + inst.order.detail : "") + ". Its agent starts when the workers before it finish; Start starts it early."
-	};
-	if (act === "offline") {
-		const revive = inst.auto_revive;
-		return {
-			state: "offline",
-			label: STATE_LABEL$1.offline,
-			tone: "broken",
-			inBell: revive?.state !== "pending",
-			restartable: !inst.device,
-			hint: revive?.reason || "The agent's terminal is gone — Restart relaunches it (resuming the conversation)"
-		};
-	}
-	const verifyYou = verify && verifyNeedsYou(verify);
-	if (verifyYou) return verifyYou;
-	if (askedInWords(inst)) return needsYou("question", "The agent asked you a question in its reply — answer it from the pop-up, the bell or its pane");
-	if (inst.stage === "interrupt") {
-		const step = (inst.failed_step || "").trim();
-		return needsYou("precommit_failed", step ? "Pre-commit failed at: " + step : "Pre-commit failed");
-	}
-	if (inst.check && inst.check.state === "failed" && !inst.check.stale) return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
-	if (act === "idle" && Number(inst.stopped_by_you) > 0) return stoppedState(Number(inst.stopped_by_you));
-	if (act === "idle" && inst.end_unconfirmed) return cantConfirmState(String(inst.end_unconfirmed));
-	if (act === "idle" && showsDraft(inst, extras?.focused !== void 0 ? extras.focused : focusedTitle)) return {
-		state: "idle",
-		label: WRITING_LABEL,
-		tone: "writing",
-		inBell: false,
-		restartable: false,
-		hint: "Unsent text in the prompt box"
-	};
-	if (inst.flight?.state === "paused") {
-		const why = String(inst.flight.reason || "").trim();
-		return {
-			state: "idle",
-			label: why ? PAUSED_FLIGHT_LABEL : PAUSED_BY_YOU_LABEL,
-			tone: "neutral",
-			inBell: false,
-			restartable: false,
-			hint: "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") + (inst.flight.step?.title || "its current stop") + (why ? " (" + why + ")" : "") + " — Carry on from its strip or its stop on the Overview"
-		};
-	}
-	if (verify?.state === "passed") return {
-		state: "idle",
-		label: VERIFIED_LABEL,
-		tone: "verified",
-		inBell: false,
-		restartable: false,
-		hint: verifyHint(verify)
-	};
-	if (readyToCheckOf(inst)) return {
-		state: "idle",
-		label: STATE_WORDS.ready_to_check.label,
-		tone: "neutral",
-		inBell: false,
-		restartable: false,
-		readyToCheck: true,
-		hint: READY_TO_CHECK_HINT
-	};
-	const since = Number(inst.activity_since) || 0;
-	const left = idleUncommittedOf(inst, since > 0 ? now / 1e3 - since : 0);
-	if (left) return {
-		state: "idle",
-		label: STATE_LABEL$1.idle,
-		tone: "neutral",
-		inBell: false,
-		restartable: false,
-		uncommitted: left,
-		hint: idleUncommittedHint(left)
-	};
-	return {
-		state: "idle",
-		label: STATE_LABEL$1.idle,
-		tone: "neutral",
-		inBell: false,
-		restartable: false,
-		hint: bgHint || "Agent is idle — waiting for input"
-	};
-}
-function needsYouAction(ss, prUrl) {
-	if (ss.state !== "needs_you") return null;
-	switch (ss.reason) {
-		case "question": return {
-			act: "bell",
-			aria: ss.label + " — answer it in the bell"
-		};
-		case "flight_you": return {
-			act: "bell",
-			aria: ss.label + (ss.perch ? " — press Done in the bell" : " — answer it in the bell")
-		};
-		case "flight_paused": return {
-			act: "bell",
-			aria: ss.label + " — your halt point: Carry on in the bell"
-		};
-		case "flight_halted": return {
-			act: "bell",
-			aria: "Halted — Retry or Skip in the bell"
-		};
-		case "precommit_failed": return {
-			act: "terminal",
-			aria: "Pre-commit failed — open its Terminal"
-		};
-		case "setup_failed": return {
-			act: "setup",
-			aria: "Setup failed — re-run worktree setup"
-		};
-		case "verify_confirm": return {
-			act: "verify",
-			aria: "Confirm verified — open the session to confirm"
-		};
-		case "verify_failed": return {
-			act: "verify",
-			aria: "Verify failed — open the session to see what failed"
-		};
-		case "verify_blocked": return {
-			act: "verify",
-			aria: "Verify blocked — open the session to see why"
-		};
-		case "checks_failing": return prUrl ? {
-			act: "pr",
-			aria: "Checks failing — open the PR"
-		} : {
-			act: "terminal",
-			aria: "Checks failing — open its Terminal (output in .mindflock_check.log)"
-		};
-		default: return null;
-	}
-}
-function attentionReason(ss) {
-	return ss.label;
-}
-function agentMissing(inst, logins, activity = effectiveActivity(inst)) {
-	if (!logins || !logins.length || inst.device || inst.pending) return null;
-	if (activity === "working" || activity === "clarify" || activity === "limit") return null;
-	const name = String(inst.provider || inst.program || "").trim();
-	if (!name) return null;
-	const row = logins.find((l) => l.name === name);
-	return row && row.installed === false ? name : null;
-}
-function agentMissingState(name) {
-	return {
-		state: "offline",
-		label: "Failed: " + name + " isn't installed",
-		tone: "broken",
-		inBell: true,
-		restartable: false,
-		hint: name + " isn't installed on this computer, so this session's agent couldn't start — install it, then Restart"
-	};
-}
-function agentBlocked(inst, logins, activity = effectiveActivity(inst)) {
-	const missing = agentMissing(inst, logins, activity);
-	if (missing) return {
-		name: missing,
-		why: "missing",
-		exited: activity === "offline"
-	};
-	const failed = turnFailureOf(inst);
-	if (failed && failed.kind === "auth" && activity === "idle" && !inst.device && !inst.pending) {
-		const who = String(inst.provider || inst.program || "").trim();
-		if (who) return {
-			name: who,
-			why: "signed_out",
-			exited: false,
-			reported: failed.error || "auth"
-		};
-	}
-	if (!logins || !logins.length || inst.device || inst.pending) return null;
-	if (activity === "working" || activity === "limit") return null;
-	if (inst.profile_effective) return null;
-	const name = String(inst.provider || inst.program || "").trim();
-	if (!name) return null;
-	const row = logins.find((l) => l.name === name);
-	if (!row || !row.installed || row.logged_in !== false) return null;
-	return {
-		name,
-		why: "signed_out",
-		exited: activity === "offline"
-	};
-}
-function agentBlockedState(b) {
-	if (b.why === "missing") return agentMissingState(b.name);
-	const who = agentName(b.name);
-	return {
-		state: "needs_you",
-		label: "Not signed in",
-		tone: "attention",
-		inBell: true,
-		restartable: false,
-		hint: b.exited ? who + " isn't signed in, so its agent stopped — sign in, then it restarts" : b.reported ? who + " says its login failed (" + b.reported + ") — sign in again in its terminal (/login), or switch the session's account" : who + " isn't signed in, so this session can't start on its task — finish signing in in its terminal"
-	};
-}
-function agentBlockedLine(b) {
-	return b.why === "missing" ? "Failed: " + b.name + " isn't installed" : "Not signed in";
-}
-//#endregion
-//#region src/lib/agentMessages.ts
-var MESSAGE_SNIPPET = 80;
-function snippet(text, max = MESSAGE_SNIPPET) {
-	const s = String(text ?? "").replace(/\s+/g, " ").trim();
-	return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
-}
-function senderName(from, nameOf) {
-	return from ? nameOf(from) : "external";
-}
-function resultStatus(d) {
-	return String(d.status || "").trim().toLowerCase();
-}
-function resultMark(status) {
-	return status === "blocked" || status === "failed" ? "⚠" : "✓";
-}
-function messageToastText(recipient, data, nameOf) {
-	const d = data || {};
-	const from = senderName(String(d.from || ""), nameOf);
-	const body = snippet(d.text);
-	if (d.kind === "result") {
-		const status = resultStatus(d);
-		const head = resultMark(status) + " worker " + from + " reported";
-		if (status) return head + ": " + status + (body ? " — " + body : "");
-		return head + (body ? ": " + body : "");
-	}
-	return "✉ " + from + " → " + nameOf(recipient) + (body ? ": " + body : "");
-}
-function messageNotif(data, nameOf) {
-	const d = data || {};
-	if (d.kind !== "result") return null;
-	const status = resultStatus(d);
-	const from = senderName(String(d.from || ""), nameOf);
-	const body = snippet(d.text);
-	const warn = status === "blocked" || status === "failed";
-	return {
-		text: "worker " + from + " reported" + (status ? " " + status : "") + (body ? " — " + body : ""),
-		cls: warn ? "n-warn" : "n-done"
-	};
-}
-function lineageMark(parent, spawned, nameOf, origin) {
-	const p = String(parent || "");
-	const s = !!spawned;
-	if (!p && origin && origin.label) {
-		const agent = origin.by === "agent";
-		return {
-			text: "↳ " + origin.label,
-			title: (agent ? "Started by the agent in “" + origin.session + "” on " + origin.device_name + " (another of your devices) — the session name is as that device reported it. It reports back there and closes itself once it is done." : "Started by you from " + origin.device_name + " (another of your devices).") + (origin.verified ? "" : "\nThe device was not identified by its tailnet address: it only said so."),
-			spawned: agent
-		};
-	}
-	if (!p && !s) return null;
-	if (p) {
-		const name = nameOf(p);
-		return {
-			text: "↳ " + name,
-			title: s ? "Spawned by the agent in “" + name + "”" : "Child of “" + name + "” (adopted)",
-			spawned: s
-		};
-	}
-	return {
-		text: "↳ agent",
-		title: "Spawned by an agent — its parent session is gone, or it was an external MCP client",
-		spawned: true
-	};
-}
-function isChildOf(row, title) {
-	return !!title && row.title !== title && String(row.parent || "") === title && !row.pending && !row.device;
-}
-function childrenOf(title, rows) {
-	return rows.filter((r) => isChildOf(r, title));
-}
-var rawActivity = (r) => String(r.activity || "idle");
-function currentReport(row, act) {
-	const r = row.last_report;
-	if (!r || !String(r.status || "").trim()) return null;
-	if ((act === "working" || act === "clarify" || act === "limit") && Number(row.activity_since) > Number(r.ts)) return null;
-	return r;
-}
-function workerState(row, act) {
-	if (act === "clarify") return "ask";
-	const r = currentReport(row, act);
-	if (r) {
-		const s = String(r.status).trim().toLowerCase();
-		return s === "blocked" || s === "failed" ? s : "done";
-	}
-	if (act === "limit") return "limit";
-	if (act === "working") return "working";
-	if (row.order?.state === "held") return "waiting";
-	return "idle";
-}
-var isReported$1 = (s) => s === "done" || s === "blocked" || s === "failed";
-var since$1 = (ts, now) => relTime(ts, {
-	suffix: "",
-	now
-});
-function workerLine(row, opts) {
-	const act = opts.act ?? rawActivity(row);
-	const now = opts.now ?? Date.now() / 1e3;
-	const state = workerState(row, act);
-	const r = currentReport(row, act);
-	let text;
-	let cls;
-	if (state === "ask") {
-		text = "? needs you · question";
-		cls = "rep-ask";
-	} else if (state === "blocked" || state === "failed") {
-		text = "✗ " + state;
-		cls = "rep-blocked";
-	} else if (state === "done") {
-		text = "✓ reported";
-		cls = "rep-done";
-	} else if (state === "limit") {
-		text = "usage limit — waiting";
-		cls = "rep-blocked";
-	} else if (state === "working") {
-		const t = Number(row.activity_since) || 0;
-		text = t > 0 ? "working · " + since$1(t, now) : "working";
-		cls = "rep-work";
-	} else if (state === "waiting") {
-		text = "waiting" + (row.order?.detail ? " · " + row.order.detail : "");
-		cls = "rep-idle";
-	} else {
-		text = "idle — no report";
-		cls = "rep-idle";
-	}
-	const lead = laneLead(row.lane);
-	if (lead && (state === "working" || state === "idle" || state === "done" || state === "limit")) text = lead + " · " + text;
-	const parent = opts.parentName;
-	let detail;
-	if (state === "ask") detail = "it is waiting on a prompt — answer it here or in its pane";
-	else if (r) detail = "reported " + String(r.status).trim().toLowerCase() + " " + since$1(Number(r.ts), now) + " ago" + (r.summary ? ": " + snippet(r.summary, 140) : "");
-	else if (state === "working") detail = "still working, no report yet";
-	else if (state === "limit") detail = "hit the usage limit; its queue resumes when the window resets";
-	else if (state === "waiting") detail = "MindFlock holds its task until its turn" + (row.order?.detail ? " (" + row.order.detail + ")" : "");
-	else detail = "stopped without reporting back";
-	return {
-		text: opts.nested || !parent ? text : "↳ " + parent + " · " + text,
-		cls,
-		title: (parent ? "Worker of “" + parent + "” — " : "") + detail,
-		state
-	};
-}
-var plural$11 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
-	const n = children.length;
-	if (!n) return null;
-	const states = children.map((c) => workerState(c, actOf(c)));
-	const count = (s) => states.filter((x) => x === s).length;
-	const ask = count("ask");
-	const failed = count("failed");
-	const blocked = count("blocked");
-	const reported = states.filter(isReported$1).length;
-	const working = count("working");
-	const waiting = count("waiting");
-	const parts = [];
-	if (ask) parts.push({
-		text: ask + " needs you",
-		cls: "needs"
-	});
-	if (failed) parts.push({
-		text: failed + " failed",
-		cls: "bad"
-	});
-	if (blocked) parts.push({
-		text: blocked + " blocked",
-		cls: "bad"
-	});
-	if (ask) parts.push({
-		text: plural$11(n, "worker"),
-		cls: ""
-	});
-	else if (reported === n) parts.push({
-		text: n === 1 ? "worker reported" : "all " + n + " reported",
-		cls: "ok"
-	});
-	else if (reported) parts.push({
-		text: reported + " of " + n + " reported",
-		cls: ""
-	});
-	else if (working === n) parts.push({
-		text: n + " working",
-		cls: ""
-	});
-	else if (working) parts.push({
-		text: working + " of " + n + " working",
-		cls: ""
-	});
-	else if (waiting) parts.push({
-		text: waiting + " of " + n + " waiting their turn",
-		cls: ""
-	});
-	else parts.push({
-		text: plural$11(n, "worker") + " · no reports",
-		cls: ""
-	});
-	const lines = children.map((c) => nameOf(c.title) + " — " + workerLine(c, {
-		nested: true,
-		parentName: "",
-		act: actOf(c),
-		now
-	}).text);
-	const rank = (s) => s === "ask" ? 0 : s === "failed" || s === "blocked" ? 1 : 2;
-	let at = 0;
-	states.forEach((s, i) => {
-		if (rank(s) < rank(states[at])) at = i;
-	});
-	const first = children[at].title;
-	return {
-		parts,
-		title: lines.join("\n") + "\nClick to open " + nameOf(first),
-		first
-	};
-}
-function parentChip(parent, children, nameOf, actOf = rawActivity, blocked = "") {
-	const n = children.length;
-	if (!n || actOf(parent) !== "idle") return null;
-	if (parent.status && parent.status !== "running") return null;
-	const name = nameOf(parent.title);
-	const reported = children.filter((c) => isReported$1(workerState(c, actOf(c)))).length;
-	if (reported === n && blocked) return {
-		kind: "blocked",
-		label: "wrap up",
-		cls: "s-waiting",
-		title: (n === 1 ? "Its worker has reported" : "All " + n + " workers reported") + " — " + blocked
-	};
-	if (reported === n) return {
-		kind: "wrap",
-		label: "wrap up",
-		cls: "wrapchip",
-		title: (n === 1 ? "Its worker has reported" : "All " + n + " workers reported") + " — paste the Wrap up prompt into " + name + " (you press Enter; it merges, runs the tests, and asks before deleting)"
-	};
-	return {
-		kind: "waiting",
-		label: "waiting",
-		cls: "s-waiting",
-		title: name + " is idle — " + (n - reported) + " of " + n + " workers haven't reported yet"
-	};
-}
-function childrenByParent(rows) {
-	const live = new Set(rows.filter((r) => !r.device).map((r) => r.title));
-	const out = /* @__PURE__ */ new Map();
-	for (const r of rows) {
-		const p = String(r.parent || "");
-		if (!live.has(p) || !isChildOf(r, p)) continue;
-		if (!out.has(p)) out.set(p, []);
-		out.get(p).push(r);
-	}
-	return out;
-}
-function inFamily(row, isWorker, kids) {
-	return isWorker || kids > 0 || !!row.playbook;
-}
-var LANE_HEAD = {
-	leave: "agent only",
-	commit: "→ commit",
-	push: "→ push",
-	pr: "→ PR",
-	merge: "→ merge"
-};
-var LANE_MEANS = {
-	leave: "MindFlock commits nothing for it",
-	commit: "MindFlock commits it with a message written from the diff once its agent stops and your hooks pass",
-	push: "MindFlock commits and pushes it once its agent stops and your hooks pass",
-	pr: "MindFlock commits, pushes and opens its PR once its agent stops and your hooks pass",
-	merge: "MindFlock commits, pushes, opens its PR and merges it once checks pass"
-};
-var LANE_RANK = {
-	leave: 0,
-	commit: 1,
-	push: 2,
-	pr: 3,
-	merge: 4
-};
-function laneOf(row) {
-	const l = row.lane;
-	if (l && l.target && l.target in LANE_RANK) return l;
-	const ap = row.autopilot;
-	if (ap && ap.depth) {
-		const target = ap.depth === "agent" ? "leave" : ap.depth;
-		if (target in LANE_RANK) return {
-			target,
-			ask_first: false
-		};
-	}
-	return null;
-}
-function laneLead(lane) {
-	const t = String(lane?.target || "");
-	if (!t || t === "leave") return "";
-	return LANE_HEAD[t] || "→ " + t;
-}
-var LANE_DEPTH_RANK = {
-	agent: 0,
-	commit: 1,
-	push: 2,
-	pr: 3,
-	merge: 4
-};
-function awaitingApproval(row) {
-	const lane = laneOf(row);
-	const ap = row.autopilot;
-	if (!lane || !lane.ask_first || !ap || ap.state !== "done") return false;
-	return (LANE_DEPTH_RANK[ap.depth] ?? 0) < (LANE_RANK[lane.target] ?? 0);
-}
-function prNumber(row) {
-	const n = row.merge_state?.number;
-	if (n) return String(n);
-	const m = String(row.pr_url || "").match(/\/pull\/(\d+)/);
-	return m ? m[1] : "";
-}
-function checksText(row) {
-	const c = String(row.merge_state?.checks || "");
-	if (c === "ok") return {
-		text: "checks ✓",
-		bad: false
-	};
-	if (c === "failed") return {
-		text: "checks ✗",
-		bad: true
-	};
-	if (c === "pending") return {
-		text: "checks…",
-		bad: false
-	};
-	return {
-		text: "",
-		bad: false
-	};
-}
-function stageRank(stage) {
-	return stage === "committed" ? 1 : stage === "pushed" ? 2 : stage === "pr" ? 3 : 0;
-}
-function escalationText(reason) {
-	const r = String(reason || "").trim();
-	switch (r) {
-		case "stuck": return "stalled twice — no diff, no report";
-		case "blocked": return "its agent reported blocked";
-		case "ship_halted": return "hooks failed twice";
-		case "conflict": return "merge conflict";
-		case "budget": return "the team run's budget is used up";
-		case "restart": return "couldn't pick it back up after a restart";
-		case "": return "needs you";
-		default: return r;
-	}
-}
-function shipLine(row, opts = {}) {
-	const lane = laneOf(row);
-	if (!lane && !row.run) return null;
-	const target = lane?.target || "leave";
-	if (target === "leave" && !row.run) return null;
-	const act = opts.act ?? rawActivity(row);
-	const now = opts.now ?? Date.now() / 1e3;
-	const task = opts.task || null;
-	const ap = row.autopilot || null;
-	const stage = String(row.stage || "");
-	const head = (LANE_HEAD[target] || "→ " + target) + (lane?.ask_first ? ", asks first" : "");
-	const copy = lane?.owner && lane.owner !== row.title ? "\nThis session shares its branch with “" + lane.owner + "”, which carries it." : "";
-	const means = (LANE_MEANS[target] || "") + (lane?.ask_first ? ", and asks you first in the bell before anything leaves this machine" : "");
-	const base = {
-		restCls: "",
-		title: (means ? "Goes as far as: " + means + "." : "") + copy
-	};
-	const line = (lead, rest, cls, state, why = "") => ({
-		...base,
-		lead,
-		rest,
-		cls,
-		state,
-		title: (why ? why + "\n" : "") + base.title
-	});
-	if (act === "clarify") return line("? needs you · question", "", "rep-ask", "ask", "Its agent is waiting on a prompt — answer it here, in the bell, or in its pane.");
-	const tstate = String(task?.state || "");
-	const reason = String(task?.reason || "");
-	if (tstate === "needs_you" && reason && reason !== "prompt" && reason !== "approve") return line("! " + escalationText(reason), " — open the bell", "rep-blocked", "escalated", "MindFlock stopped and needs you: " + escalationText(reason) + ".");
-	if (tstate === "failed") return line("! failed", reason ? " — " + escalationText(reason) : " — open the bell", "rep-blocked", "escalated", "This line failed" + (reason ? ": " + reason : "") + ".");
-	if (ap && ap.state === "halted") return line("! shipping halted", ap.reason ? " — " + ap.reason : "", "rep-blocked", "escalated", "Shipping halted" + (ap.reason ? ": " + ap.reason : "") + ".");
-	if (tstate === "integrated" && task?.sameFolder) return line("✓ committed", "", "rep-done", "shipped", "MindFlock committed its paths on its lead's branch.");
-	if (tstate === "integrating" && task?.sameFolder) return line("⇡ committing", "", "rep-ship", "shipping", "MindFlock is committing its paths on its lead's branch.");
-	if (tstate === "integrated") return line("✓ merged back", "", "rep-done", "shipped", "Merged back into its lead's branch.");
-	if (tstate === "integrating" && (reason === "conflict" || !!task?.conflict)) return line("! conflict", " — see its team run", "rep-ask", "shipping", "Merging it back conflicted — its lead is resolving it; the lead's Team run tab shows where it is.");
-	if (tstate === "integrating") return line("⇄ merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");
-	const rank = LANE_RANK[target] ?? 0;
-	const merges = row.run?.grouping === "together" && row.run?.role !== "lead";
-	if ((tstate === "shipped" || tstate === "integrated" || rank > 0 && target !== "merge" && !merges && stageRank(stage) >= rank || target === "merge" && !!ap && ap.state === "done" && ap.step === "merge") && rank > 0) {
-		if (target === "pr" || target === "merge") {
-			const n = prNumber(row);
-			const pr = n ? "PR #" + n : "PR";
-			if (target === "merge" && ap?.state === "done" && ap.step === "merge") return line("✓ merged", n ? " · " + pr : "", "rep-done", "shipped", "Merged.");
-			const ck = checksText(row);
-			return {
-				...line("✓ " + pr, ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."),
-				restCls: ck.bad ? "bad" : ""
-			};
-		}
-		return line(target === "push" ? "✓ pushed" : "✓ committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
-	}
-	if ((tstate === "shipping" || tstate === "integrating" || !!ap && ap.state === "running" && act !== "working" && !!ap.step && ap.step !== "agent") && rank > 0) {
-		const s = stageRank(stage);
-		const note = String(ap?.note || "");
-		const verb = ap?.step === "check" || /\bcheck/i.test(note) ? "running checks" : tstate === "integrating" ? "merging back" : s === 0 ? "committing" : s === 1 ? "pushing" : s === 2 ? "opening PR" : "merging";
-		return line("⇡ " + verb, "", "rep-ship", "shipping", note ? "MindFlock: " + note : "MindFlock is " + verb + ".");
-	}
-	if (tstate === "needs_you" && reason === "approve" || !tstate && awaitingApproval(row)) return line(head, " · ready — approve in the bell", "rep-ask", "approve", "It stopped where you asked: the bell shows the commit message and PR title before anything is pushed.");
-	let rest;
-	let state = "idle";
-	if (act === "working") {
-		const t = Number(row.activity_since) || 0;
-		rest = t > 0 ? " · working " + since$1(t, now) : " · working";
-		state = "working";
-	} else if (act === "limit") {
-		rest = " · usage limit — waiting";
-		state = "limit";
-	} else if (act === "offline") rest = row.sleeping ? " · sleeping" : " · offline";
-	else rest = " · idle";
-	return line(head, rest, "rep-lane", state);
-}
-//#endregion
-//#region src/components/sidebar/ordering.ts
-var VERIFY_REASONS = /* @__PURE__ */ new Set([
-	"verify_confirm",
-	"verify_failed",
-	"verify_blocked"
-]);
-function orderedKeys(keys, order) {
-	const present = new Set(keys);
-	const out = [];
-	const seen = /* @__PURE__ */ new Set();
-	for (const k of order) if (present.has(k) && !seen.has(k)) {
-		out.push(k);
-		seen.add(k);
-	}
-	for (const k of keys) if (!seen.has(k)) {
-		out.push(k);
-		seen.add(k);
-	}
-	return out;
-}
-function orderedInstances(instances, order) {
-	if (!instances.length) return {
-		rows: [],
-		nextOrder: order
-	};
-	const byTitle = new Map(instances.map((i) => [i.title, i]));
-	const rows = orderedKeys([...byTitle.keys()], order).map((t) => byTitle.get(t));
-	return {
-		rows,
-		nextOrder: rows.map((i) => i.title)
-	};
-}
-function movedRailOrder(opts) {
-	const { saved, live, drag, target, before, stale } = opts;
-	if (!drag || drag === target) return saved;
-	const seen = new Set(saved);
-	const order = saved.concat(live.filter((k) => !seen.has(k))).filter((k) => k !== drag && !(stale && stale(k)));
-	let to = order.indexOf(target);
-	if (to < 0) to = order.length;
-	else if (!before) to += 1;
-	order.splice(to, 0, drag);
-	const savedSet = new Set(saved);
-	while (order.length) {
-		const last = order[order.length - 1];
-		if (last !== drag && last.startsWith("\0") && !savedSet.has(last)) order.pop();
-		else break;
-	}
-	return order;
-}
-function orderWithAfter(order, title, after) {
-	if (!title || !after || title === after) return order;
-	const next = order.filter((t) => t !== title);
-	const at = next.indexOf(after);
-	if (at < 0) return order;
-	next.splice(at + 1, 0, title);
-	return next;
-}
-function keepFamiliesTogether(keys, parentOf) {
-	const present = new Set(keys);
-	const up = (k) => {
-		const p = parentOf(k) || "";
-		return p && p !== k && present.has(p) ? p : "";
-	};
-	const kids = /* @__PURE__ */ new Map();
-	const roots = [];
-	for (const k of keys) {
-		const p = up(k);
-		let q = p;
-		for (let hops = 0; q && q !== k && hops <= keys.length; hops++) q = up(q);
-		if (!p || q === k) roots.push(k);
-		else kids.set(p, [...kids.get(p) || [], k]);
-	}
-	if (!kids.size) return keys;
-	const out = [];
-	const done = /* @__PURE__ */ new Set();
-	const emit = (k) => {
-		if (done.has(k)) return;
-		done.add(k);
-		out.push(k);
-		for (const c of kids.get(k) || []) emit(c);
-	};
-	roots.forEach(emit);
-	for (const k of keys) emit(k);
-	return out.every((k, i) => k === keys[i]) ? keys : out;
-}
-var NEST_MAX = 3;
-function railNesting(rows) {
-	const out = rows.map(() => ({
-		depth: 0,
-		more: false,
-		guides: [],
-		stem: false
-	}));
-	let chain = [];
-	rows.forEach((r, i) => {
-		const p = r.parent || "";
-		const at = p ? chain.findIndex((j) => rows[j].key === p) : -1;
-		if (at >= 0 && at + 1 <= NEST_MAX) {
-			chain = chain.slice(0, at + 1);
-			out[i].depth = at + 1;
-			chain.push(i);
-		} else chain = [i];
-	});
-	for (let i = 0; i < rows.length; i++) {
-		const d = out[i].depth;
-		if (i + 1 < rows.length && out[i + 1].depth === d + 1) out[i].stem = true;
-		if (!d) continue;
-		for (let j = i + 1; j < rows.length && out[j].depth >= d; j++) if (out[j].depth === d) {
-			out[i].more = rows[j].parent === rows[i].parent;
-			break;
-		}
-	}
-	const open = [];
-	for (let i = 0; i < rows.length; i++) {
-		const d = out[i].depth;
-		open.length = Math.max(d, 0);
-		out[i].guides = [];
-		for (let k = 1; k < d; k++) out[i].guides[k] = !!open[k];
-		if (d) open[d] = out[i].more;
-	}
-	return out;
-}
-function sameNest(a, b) {
-	if (a.depth !== b.depth || a.more !== b.more || a.stem !== b.stem) return false;
-	for (let k = 1; k < a.depth; k++) if (!!a.guides[k] !== !!b.guides[k]) return false;
-	return true;
-}
-function deviceLineage(rows) {
-	return rows.map((r) => r.device && r.parent && !r.parent.includes("::") ? {
-		...r,
-		parent: r.device + "::" + r.parent
-	} : r);
-}
-function placeNewWorkers(saved, live) {
-	const parentOf = new Map(live.map((r) => [r.title, r.parent || ""]));
-	const seen = new Set(saved);
-	const depthOf = (t) => {
-		let d = 0;
-		for (let p = parentOf.get(t); p && d <= live.length; p = parentOf.get(p)) d++;
-		return d;
-	};
-	const fresh = live.filter((r) => r.parent && r.parent !== r.title && parentOf.has(r.parent) && !seen.has(r.title)).map((r) => r.title).sort((a, b) => depthOf(a) - depthOf(b));
-	if (!fresh.length) return saved;
-	const isUnder = (t, anc) => {
-		let hops = 0;
-		for (let p = parentOf.get(t); p && hops <= live.length; p = parentOf.get(p), hops++) if (p === anc) return true;
-		return false;
-	};
-	let order = saved.concat(live.map((r) => r.title).filter((t) => !seen.has(t)));
-	const pending = new Set(fresh);
-	for (const t of fresh) {
-		pending.delete(t);
-		const p = parentOf.get(t);
-		const rest = order.filter((x) => x !== t);
-		let at = rest.indexOf(p);
-		if (at < 0) continue;
-		while (at + 1 < rest.length && !pending.has(rest[at + 1]) && isUnder(rest[at + 1], p)) at++;
-		order = orderWithAfter(order, t, rest[at]);
-	}
-	return order;
-}
-function placeNewRunMembers(saved, live) {
-	const seen = new Set(saved);
-	const fresh = live.filter((r) => r.run?.id && !seen.has(r.title));
-	if (!fresh.length) return saved;
-	const runOf = new Map(live.map((r) => [r.title, r.run?.id || ""]));
-	let order = saved.concat(live.map((r) => r.title).filter((t) => !seen.has(t)));
-	const placed = /* @__PURE__ */ new Set();
-	for (const r of fresh) {
-		const rest = order.filter((t) => t !== r.title);
-		let at = -1;
-		rest.forEach((t, i) => {
-			if (runOf.get(t) === r.run.id && (seen.has(t) || placed.has(t))) at = i;
-		});
-		placed.add(r.title);
-		if (at >= 0) order = orderWithAfter(order, r.title, rest[at]);
-	}
-	return order;
-}
-function askedQuestion(inst) {
-	const a = inst.asking;
-	if (!a || a.kind !== "question" || effectiveActivity(inst) === "clarify") return void 0;
-	return String(a.text || "");
-}
-function verifySnippet(inst) {
-	const v = verifyOf(inst);
-	if (!v) return void 0;
-	if (v.state === "needs_you") return (v.human_steps || []).map((s) => s.text).join(" · ") || void 0;
-	if (v.state === "failed") return (v.failed_steps || []).map((s) => s.text).join(" · ") || v.detail || void 0;
-	if (v.state === "blocked") return v.detail || void 0;
-}
-function attentionItems(instances) {
-	const items = [];
-	for (const inst of instances || []) {
-		if (inst.workspace_missing || inst.status === "paused") continue;
-		const ss = deriveSessionState(inst);
-		if (isVerifySession(inst) && !VERIFY_REASONS.has(String(ss.reason || ""))) continue;
-		if (ss.inBell) {
-			const step = ss.reason === "precommit_failed" ? (inst.failed_step || "").trim() : "";
-			items.push({
-				p: attentionPriority(ss),
-				title: inst.title,
-				reason: attentionReason(ss) + (step ? " at " + step : ""),
-				snippet: ss.reason === "question" ? askedQuestion(inst) ?? (inst.last_turn || "") : verifySnippet(inst),
-				question: ss.reason === "question" ? askedQuestion(inst) : void 0
-			});
-		} else if (ss.state === "idle" && inst.stage === "pushed") {
-			if (laneOf(inst)?.target !== "push" && !inst.pr_merged) items.push({
-				p: 3,
-				title: inst.title,
-				reason: "pushed — ready for PR"
-			});
-		}
-	}
-	return items.sort((a, b) => a.p - b.p || a.title.localeCompare(b.title));
-}
-//#endregion
-//#region src/lib/sessionLabel.ts
-function escapeRe$2(s) {
-	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-function featureBranchName(branch, slug) {
-	const m = new RegExp(`^feature/${escapeRe$2(slug)}/(.+)$`).exec(branch);
-	return m ? m[1] : "";
-}
-function branchTail(branch) {
-	const parts = branch.split("/").filter(Boolean);
-	return parts.length ? parts[parts.length - 1] : "";
-}
-var TEMPLATE_RUN_RE = /-(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\d{1,2}(?:-\d{4})?(?:-\d+)?$/;
-var PIPELINE_SLUG_RE = /^(?:.+-\d+|\d+-c-\d+)$/;
-function splitKind(title) {
-	if (TEMPLATE_RUN_RE.test(title)) return null;
-	const m = /^(pr|issue)-(.+)$/.exec(title);
-	if (!m || !PIPELINE_SLUG_RE.test(m[2])) return null;
-	return {
-		kind: m[1] === "pr" ? "pr" : "iss",
-		slug: m[2]
-	};
-}
-function sessionLabel$1(title, branch) {
-	const plain = {
-		text: title,
-		kind: "",
-		name: "",
-		slug: title
-	};
-	if (!title) return plain;
-	const split = splitKind(title);
-	const ticketName = split ? "" : featureBranchName(branch, title);
-	if (!split && !ticketName) return plain;
-	const kind = split ? split.kind : "tix";
-	const slug = split ? split.slug : title;
-	if (!slug) return plain;
-	const name = split ? featureBranchName(branch, title) || branchTail(branch) : ticketName;
-	const useName = name && name !== slug && name !== title ? name : "";
-	return {
-		text: useName ? `(${kind}) ${useName}/${slug}` : `(${kind}) ${slug}`,
-		kind,
-		name: useName,
-		slug
 	};
 }
 //#endregion
@@ -28700,6 +26842,1118 @@ function fitStep(s, avail, need, hyst = FIT_HYSTERESIS_PX) {
 	return next;
 }
 //#endregion
+//#region src/lib/jobExpectation.ts
+var MIN = 60;
+var HOUR = 3600;
+var DAY$1 = 86400;
+var EXPECT_MIN_S = MIN;
+var EXPECT_MAX_S = 14 * DAY$1;
+var EXPECT_PRESETS = [
+	{
+		label: "30 min",
+		secs: 1800
+	},
+	{
+		label: "1 h",
+		secs: HOUR
+	},
+	{
+		label: "6 h",
+		secs: 6 * HOUR
+	},
+	{
+		label: "24 h",
+		secs: DAY$1
+	}
+];
+function formatSpan(secs) {
+	const s = Math.max(0, Number(secs) || 0);
+	const m = Math.round(s / MIN);
+	if (m < 1) return "<1m";
+	if (m < 60) return m + "m";
+	if (s < 2 * DAY$1) {
+		const h = Math.floor(m / 60);
+		const mm = m % 60;
+		return mm ? h + "h " + mm + "m" : h + "h";
+	}
+	const d = Math.floor(s / DAY$1);
+	const h = Math.round((s - d * DAY$1) / HOUR);
+	return h ? d + "d " + h + "h" : d + "d";
+}
+var UNIT$1 = {
+	s: 1,
+	m: MIN,
+	h: HOUR,
+	d: DAY$1
+};
+function parseDuration(input) {
+	let secs;
+	if (typeof input === "number") secs = input;
+	else {
+		const t = String(input || "").trim().toLowerCase().replace(/\s+/g, "");
+		if (!t) return null;
+		if (/^\d+(\.\d+)?$/.test(t)) secs = parseFloat(t);
+		else {
+			const m = /^(?:(\d+(?:\.\d+)?)d)?(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(t);
+			if (!m || !(m[1] || m[2] || m[3] || m[4])) return null;
+			secs = [
+				"d",
+				"h",
+				"m",
+				"s"
+			].reduce((sum, u, i) => sum + (m[i + 1] ? parseFloat(m[i + 1]) * UNIT$1[u] : 0), 0);
+		}
+	}
+	if (!Number.isFinite(secs)) return null;
+	secs = Math.round(secs);
+	return secs >= EXPECT_MIN_S && secs <= EXPECT_MAX_S ? secs : null;
+}
+function etaClock(eta, now) {
+	const a = /* @__PURE__ */ new Date(eta * 1e3);
+	const b = /* @__PURE__ */ new Date(now * 1e3);
+	const sameDay = a.toDateString() === b.toDateString();
+	const clock = String(a.getHours()).padStart(2, "0") + ":" + String(a.getMinutes()).padStart(2, "0");
+	return (sameDay ? "" : a.toLocaleDateString(void 0, { weekday: "short" }) + " ") + clock;
+}
+function expectOf(job) {
+	const e = Number(job.expect_s);
+	return e > 0 ? e : null;
+}
+var BY = {
+	you: "you",
+	agent: "the agent",
+	command: "its command"
+};
+function expectWords(expect, by) {
+	return "~" + formatSpan(expect) + (by && BY[by] ? ", set by " + BY[by] : "");
+}
+function oneLine$2(cmd) {
+	const s = String(cmd || "").replace(/\s+/g, " ").trim();
+	return s.length > 140 ? s.slice(0, 139) + "…" : s;
+}
+function jobChipText(job, now) {
+	const cmd = oneLine$2(job.command);
+	const started = Number(job.started) || 0;
+	const elapsed = started > 0 ? Math.max(0, now - started) : 0;
+	const expect = expectOf(job);
+	const eta = Number(job.eta) || (expect && started > 0 ? started + expect : 0);
+	const past = !!expect && (job.past_expected ?? (started > 0 && elapsed > expect));
+	const quiet = Number(job.quiet_s) || 0;
+	const progress = expect && started > 0 ? formatSpan(elapsed) + " of ~" + formatSpan(expect) : "";
+	if (job.state === "stuck") return {
+		kind: "stuck",
+		label: "job stuck ✕",
+		cls: "bgchip bg-stuck",
+		title: "Background job stuck (" + (job.reason || "no CPU or output for " + formatSpan(quiet)) + "): " + cmd
+	};
+	if (job.state === "running") return {
+		kind: "running",
+		label: "job running" + (progress && !past ? " · " + progress : ""),
+		cls: "bgchip bg-running",
+		title: "Turn ended; a background job is still running" + (expect ? " (" + (past ? "past its expected " + expectWords(expect, job.expected_by) : progress + (eta ? ", done about " + etaClock(eta, now) : "")) + ")" : "") + ": " + cmd
+	};
+	if (past && expect) return {
+		kind: "past",
+		label: "job past ~" + formatSpan(expect),
+		cls: "bgchip bg-waiting bg-past",
+		title: "Past its expected " + expectWords(expect, job.expected_by) + " — " + formatSpan(elapsed) + " in, quiet " + formatSpan(quiet) + (Number(job.threshold_s) > quiet ? "; called stuck after " + formatSpan(Number(job.threshold_s)) + " quiet" : "") + ": " + cmd
+	};
+	if (expect && progress) return {
+		kind: "waiting",
+		label: "waiting on job · " + progress,
+		cls: "bgchip bg-waiting",
+		title: "Expected to take " + expectWords(expect, job.expected_by) + (eta ? " — done about " + etaClock(eta, now) : "") + "; quiet " + formatSpan(quiet) + ": " + cmd
+	};
+	return {
+		kind: "waiting",
+		label: "job waiting",
+		cls: "bgchip bg-waiting",
+		title: "The turn ended, but a background job is still waiting (" + (Number(job.longest_gap_s) > 0 && job.reason ? job.reason : "quiet " + formatSpan(quiet)) + "): " + cmd + " — the agent resumes when it finishes"
+	};
+}
+function jobPastExpectedNote(name, expectS) {
+	return "Job on " + name + " is past its expected ~" + formatSpan(expectS) + " — still quiet";
+}
+function jobPastExpectedRow(expectS) {
+	return "job is past its expected ~" + formatSpan(expectS) + " — still quiet";
+}
+//#endregion
+//#region src/lib/backgroundJobs.ts
+function backgroundJobs(inst) {
+	return Array.isArray(inst.background) ? inst.background.filter((j) => j && typeof j.pid === "number") : [];
+}
+var nowS$1 = () => Date.now() / 1e3;
+function backgroundChip(inst, now = nowS$1()) {
+	const jobs = backgroundJobs(inst);
+	const local = !inst.device;
+	const stuck = jobs.filter((j) => j.state === "stuck");
+	if (stuck.length) {
+		const j = stuck[0];
+		const t = jobChipText(j, now);
+		if (!local) return {
+			label: stuck.length > 1 ? stuck.length + " jobs stuck" : "job stuck",
+			cls: t.cls,
+			title: t.title
+		};
+		return {
+			label: stuck.length > 1 ? stuck.length + " jobs stuck ✕" : t.label,
+			cls: t.cls,
+			title: t.title + " — click to stop it or say how long it should take" + (stuck.length > 1 ? " (" + (stuck.length - 1) + " more after this one)" : ""),
+			stopPid: j.pid,
+			job: j
+		};
+	}
+	const waiting = jobs.filter((j) => j.state === "waiting");
+	if (waiting.length) {
+		const texts = waiting.map((j) => ({
+			j,
+			t: jobChipText(j, now)
+		}));
+		const { j, t } = texts.find((x) => x.t.kind === "past") || texts[0];
+		return {
+			label: waiting.length > 1 ? waiting.length + " jobs waiting" : t.label,
+			cls: t.cls,
+			title: t.title + (local ? " — click to say how long it should take" : ""),
+			...local ? { job: j } : {}
+		};
+	}
+	return null;
+}
+function backgroundHint(inst, now = nowS$1()) {
+	const running = backgroundJobs(inst).find((j) => j.state === "running");
+	if (running) return jobChipText(running, now).title;
+	const chip = backgroundChip(inst, now);
+	return chip ? chip.title.replace(/ — click to .*$/, "") : "";
+}
+STATE_WORDS.offline.label;
+function isHeldOffline(inst) {
+	if (!inst || !inst.held_offline) return false;
+	if (inst.device || inst.status === "paused" || inst.workspace_missing) return false;
+	return true;
+}
+function heldSince(reason) {
+	return "Offline since " + (String(reason || "").trim().replace(/[.\s]+$/, "") || "a crash") + ".";
+}
+function heldLine(reason) {
+	return heldSince(reason) + " It won't start by itself.";
+}
+function heldHint(reason) {
+	return heldSince(reason) + " It won't start by itself. Press Restart to bring it back.";
+}
+function isHeldRefusal(err) {
+	if (!(err instanceof ApiError) || err.status !== 409) return false;
+	const b = err.body;
+	return !!b && typeof b === "object" && b.held === true;
+}
+function heldWasQueued(err) {
+	const b = err instanceof ApiError ? err.body : null;
+	return !(b && typeof b === "object" && b.queued === false);
+}
+function heldQueuedText(name, queued = true) {
+	return queued ? "Queued — " + name + " is offline; press Restart to send it." : name + " is offline since a crash — press Restart, then send it again.";
+}
+function heldRows(instances, missing) {
+	return instances.filter((i) => !i.pending && !i.sleeping && isHeldOffline(i) && !(missing && missing(i)));
+}
+function heldNoticeText(n) {
+	return n === 1 ? "1 session crashed and is offline." : n + " sessions crashed and are offline.";
+}
+function heldNoticeKey(rows) {
+	return rows.map((r) => r.title).sort().join("\n");
+}
+function heldNoticeHidden(dismissed, current) {
+	if (!dismissed || !current) return !current;
+	const seen = new Set(dismissed.split("\n"));
+	return current.split("\n").every((t) => seen.has(t));
+}
+//#endregion
+//#region src/lib/waitWhy.ts
+var WAIT_WHYS = [
+	"memory",
+	"warming",
+	"cap",
+	"spacing",
+	"queue",
+	"restart",
+	"drive"
+];
+function asWaitWhy(v) {
+	return typeof v === "string" && WAIT_WHYS.includes(v) ? v : null;
+}
+function whyFromReason(reason) {
+	const r = String(reason || "");
+	if (/automatic starts stop at/i.test(r)) return "cap";
+	if (/automatic starts are \d+\s*s apart|the last agent started/i.test(r)) return "spacing";
+	if (/before the restart/i.test(r)) return "restart";
+	if (/isn't answering/i.test(r)) return "drive";
+	if (/still starting/i.test(r)) return "warming";
+	return "memory";
+}
+function waitWhyOf(w) {
+	return asWaitWhy(w?.why) ?? whyFromReason(w?.reason);
+}
+function gateWhy(g) {
+	if (!g || !g.holding || !g.queued?.length) return null;
+	const head = g.queued[0];
+	return asWaitWhy(g.why) ?? asWaitWhy(head?.why) ?? whyFromReason(g.reason || head?.reason);
+}
+function waitChip(why, position = 1) {
+	switch (why) {
+		case "memory": return "Waiting for memory";
+		case "warming": return "Waiting — other agents are still starting";
+		case "spacing": return "Starting shortly";
+		case "cap": return "Waiting for a free agent slot";
+		case "queue": {
+			const ahead = Math.max(0, (Number(position) || 1) - 1);
+			return ahead ? "Queued — " + ahead + " ahead" : "Queued";
+		}
+		case "restart": return "Queued";
+		case "drive": return "Waiting for the drive";
+	}
+}
+function waitClears(why) {
+	switch (why) {
+		case "memory": return "It starts by itself once there is room";
+		case "warming": return "It starts by itself once the agents starting now have settled";
+		case "spacing": return "Automatic starts are spaced out, so it starts in a few seconds";
+		case "cap": return "It starts by itself when a running agent finishes or goes to sleep";
+		case "queue": return "It starts by itself after the ones ahead of it";
+		case "restart": return "It was waiting before MindFlock restarted and starts by itself when its turn comes";
+		case "drive": return "A drive agents read at start isn't answering; it starts by itself once it does (a minute at most)";
+	}
+}
+function waitKindWord(kind, creates) {
+	switch (String(kind || "")) {
+		case "spawn": return "New worker";
+		case "ticket": return "New ticket session";
+		case "queued prompt": return "Restart for a queued prompt";
+		case "wake": return "Wake";
+		case "revive": return "Restart";
+		default: return creates ? "New session" : "Start";
+	}
+}
+function ordinal(n) {
+	const k = Math.max(0, Math.floor(Number(n) || 0));
+	return k + (k % 100 >= 11 && k % 100 <= 13 ? "th" : k % 10 === 1 ? "st" : k % 10 === 2 ? "nd" : k % 10 === 3 ? "rd" : "th");
+}
+function waitedFor(sinceS, nowMs) {
+	const since = Number(sinceS) || 0;
+	if (since <= 0) return "";
+	return "waiting " + relTime(since, {
+		suffix: "",
+		now: nowMs / 1e3
+	});
+}
+function inLine(position) {
+	const p = Math.floor(Number(position) || 0);
+	if (p < 1) return "";
+	return p === 1 ? "next in line" : ordinal(p) + " in line";
+}
+function waitLine(w, nowMs) {
+	return [
+		waitKindWord(w.kind, !!w.creates),
+		waitedFor(w.since, nowMs),
+		inLine(w.position)
+	].filter(Boolean).join(" · ");
+}
+function waitHint(w, nowMs) {
+	const why = waitWhyOf(w);
+	const reason = String(w.reason || "").trim();
+	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
+}
+function gateCover(w) {
+	if (!w) return {
+		head: "Waiting to start",
+		body: "It starts by itself when its turn comes."
+	};
+	const why = waitWhyOf(w);
+	return {
+		head: waitChip(why, Number(w.position) || 1),
+		body: waitClears(why) + "."
+	};
+}
+var SESSIONS_AT_ONCE_HINT = "A session you start yourself starts at once, however many are running. Agents that start by themselves (workers, tickets, schedules, a sleeping session you open) wait while memory is short or the agent limit is reached: the row says which, and Start anyway starts it now. The limit is one agent per 1.2 GB of memory unless max_live_agents is set under [general] in config.toml.";
+function holdHead(why) {
+	switch (why) {
+		case "memory": return "Memory low — new agents wait";
+		case "warming": return "Agents still starting — new agents wait";
+		case "cap": return "Agent limit reached — new agents wait";
+		case "spacing": return "Starting agents one at a time";
+		case "queue":
+		case "restart": return "New agents queued";
+		case "drive": return "A drive isn't answering — new agents wait";
+	}
+}
+function runWaitBadge(why) {
+	switch (why) {
+		case "memory": return {
+			label: "memory",
+			title: "Memory is low — queued tasks start once it recovers"
+		};
+		case "warming": return {
+			label: "starting",
+			title: "Other agents are still starting and need memory — queued tasks start once they settle"
+		};
+		case "cap": return {
+			label: "agent limit",
+			title: "The live-agent limit is reached — queued tasks start as agents finish"
+		};
+		case "spacing": return {
+			label: "starting",
+			title: "Automatic starts are spaced out — queued tasks start in a moment"
+		};
+		case "queue":
+		case "restart": return {
+			label: "queued",
+			title: "Queued tasks start in turn"
+		};
+		case "drive": return {
+			label: "drive",
+			title: "A drive agents read at start isn't answering — queued tasks start once it does"
+		};
+	}
+}
+function runWaitLine(why) {
+	switch (why) {
+		case "memory": return "waiting for memory — queued lines start once it recovers";
+		case "warming": return "waiting — other agents are still starting; queued lines start once they settle";
+		case "cap": return "waiting for a free agent slot — queued lines start as agents finish";
+		case "spacing": return "starting queued lines one at a time";
+		case "queue":
+		case "restart": return "queued lines start in turn";
+		case "drive": return "waiting for a drive that isn't answering — queued lines start once it does";
+	}
+}
+function gaugeOkWords(why) {
+	switch (why) {
+		case "memory": return "OK, but no room for one more agent — new agents wait";
+		case "warming": return "OK — new agents wait while others start";
+		case "cap": return "OK — agent limit reached, new agents wait";
+		case "spacing": return "OK — starting agents one at a time";
+		case "queue":
+		case "restart": return "OK — new agents queued";
+		case "drive": return "OK — a drive isn't answering, new agents wait";
+	}
+}
+function stopWaitingToast(name, creates) {
+	return creates ? "Cancelled " + name + " — it won't be started" : name + " stopped waiting — start it yourself when you need it";
+}
+//#endregion
+//#region src/lib/sessionState.ts
+function setupHolds(setup) {
+	if (!setup || setup.state !== "running" && setup.state !== "failed") return false;
+	return setup.hold !== false;
+}
+var actShown = /* @__PURE__ */ new Map();
+var actPending = /* @__PURE__ */ new Map();
+function noteActivity(inst) {
+	const title = inst.title;
+	if (inst.sleeping) {
+		dropActivity(title);
+		return;
+	}
+	const raw = inst.activity || "idle";
+	if (!actShown.has(title)) {
+		actShown.set(title, raw);
+		return;
+	}
+	if (actShown.get(title) === raw) {
+		actPending.delete(title);
+		return;
+	}
+	if (raw === "offline" || actShown.get(title) === "offline") {
+		actShown.set(title, raw);
+		actPending.delete(title);
+		return;
+	}
+	const p = actPending.get(title);
+	if (p && p.value === raw) {
+		p.count += 1;
+		if (p.count >= 2) {
+			actShown.set(title, raw);
+			actPending.delete(title);
+		}
+	} else actPending.set(title, {
+		value: raw,
+		count: 1
+	});
+}
+function forceActivity(title, value) {
+	if (!title) return;
+	actShown.set(title, value || "idle");
+	actPending.delete(title);
+}
+function dropActivity(title) {
+	actShown.delete(title);
+	actPending.delete(title);
+}
+function effectiveActivity(inst) {
+	return actShown.get(inst.title || "") || inst.activity || "idle";
+}
+function readyToCheckOf(inst) {
+	const r = inst.ready_to_check;
+	if (!r || typeof r !== "object" || !r.card) return null;
+	return {
+		card: String(r.card),
+		since: Number(r.since) || 0
+	};
+}
+var READY_TO_CHECK_HINT = "Finished — its work is waiting in To-do → Ready to check";
+var WRITING_LABEL = "Writing…";
+var focusedTitle = null;
+function noteFocusedSession(title) {
+	focusedTitle = title;
+}
+function showsDraft(inst, focused) {
+	return !!inst.draft && Number(inst.draft.at) > 0 && !!inst.title && inst.title !== focused;
+}
+var UNCOMMITTED_IDLE_S = 1200;
+var STATE_LABEL$1 = {
+	starting: "Starting",
+	working: "Working",
+	idle: "Awaiting task",
+	limit: "Waiting on limit",
+	offline: "Agent closed"
+};
+var REASON_LABEL$1 = {
+	question: "Question",
+	flight_you: "Your turn",
+	flight_paused: "Paused before its halt point",
+	flight_halted: "Step failed",
+	precommit_failed: "Pre-commit failed",
+	checks_failing: "Checks failing",
+	setup_failed: "Setup failed",
+	verify_confirm: "Confirm verified",
+	verify_failed: "Verify failed",
+	verify_blocked: "Verify blocked"
+};
+var VERIFYING_LABEL = "Verifying";
+var VERIFIED_LABEL = "Verified";
+var NOTIFY_RULE = {
+	question: "needs_input",
+	flight_you: "flight_needs_you",
+	flight_paused: "flight_needs_you",
+	flight_halted: "flight_finished",
+	precommit_failed: "precommit_failed",
+	setup_failed: "setup_failed",
+	checks_failing: "checks_failing",
+	verify_confirm: "verify_needs_you",
+	verify_failed: "verify_failed",
+	verify_blocked: "verify_failed",
+	offline: "session_offline"
+};
+function notifyRuleFor(ss) {
+	if (ss.state === "offline") return NOTIFY_RULE.offline;
+	if (ss.reason) return NOTIFY_RULE[ss.reason];
+	return "";
+}
+function attentionPriority(ss) {
+	if (ss.reason === "question") return 0;
+	if (ss.reason === "checks_failing") return 2;
+	return 1;
+}
+function fmtClock(epochS) {
+	const d = /* @__PURE__ */ new Date(epochS * 1e3);
+	const hh = String(d.getHours()).padStart(2, "0");
+	const mm = String(d.getMinutes()).padStart(2, "0");
+	return hh + ":" + mm;
+}
+function spanWord(secs) {
+	if (secs < 3600) return Math.max(1, Math.round(secs / 60)) + "m";
+	if (secs < 86400) return Math.round(secs / 3600) + "h";
+	return Math.round(secs / 86400) + "d";
+}
+function idleUncommittedOf(inst, idleS) {
+	if (!(idleS > UNCOMMITTED_IDLE_S)) return null;
+	const un = inst.diff_stat?.uncommitted;
+	const files = Number(un?.files) || 0;
+	const additions = Number(un?.additions) || 0;
+	const deletions = Number(un?.deletions) || 0;
+	if (files + additions + deletions <= 0) return null;
+	if (inst.in_place) return null;
+	if (backgroundJobs(inst).some((j) => j.state !== "stuck")) return null;
+	if (inst.flight?.state === "running") return null;
+	return {
+		files,
+		additions,
+		deletions,
+		idleS
+	};
+}
+function uncommittedWhat(u) {
+	if (u.files > 0) return u.files + (u.files === 1 ? " file" : " files") + " uncommitted";
+	return "+" + u.additions + " −" + u.deletions + " uncommitted";
+}
+function idleUncommittedText(u) {
+	return uncommittedWhat(u) + " · idle " + spanWord(u.idleS);
+}
+function idleUncommittedHint(u) {
+	return idleUncommittedText(u) + (u.files > 0 ? " (+" + u.additions + " −" + u.deletions + ")" : "") + "\nThe agent stopped with changes nobody has committed. Nothing is waiting on you — Commit… keeps them, Carry on tells the agent to finish.";
+}
+function askedInWords(inst) {
+	const a = inst.asking;
+	return !!a && typeof a === "object" && a.kind === "question";
+}
+function needsYou(reason, hint) {
+	return {
+		state: "needs_you",
+		reason,
+		label: REASON_LABEL$1[reason],
+		tone: "attention",
+		inBell: true,
+		restartable: false,
+		hint
+	};
+}
+function flightYouLabel(stepTitle) {
+	return perchedOnYou(stepTitle);
+}
+function haltPointLabel(stepTitle) {
+	const t = String(stepTitle || "").trim();
+	return t ? "Paused before " + t : REASON_LABEL$1.flight_paused;
+}
+function haltedHint(fl) {
+	const at = String(fl.step?.title || "").trim();
+	const f = fl.failure;
+	const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
+	return REASON_LABEL$1.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
+}
+function haltedState(fl) {
+	return {
+		...needsYou("flight_halted", haltedHint(fl)),
+		tone: "broken"
+	};
+}
+var PAUSED_FLIGHT_LABEL = "Paused route";
+var PAUSED_BY_YOU_LABEL = "Paused by you";
+function isPausedRouteChip(ss) {
+	return ss?.label === PAUSED_FLIGHT_LABEL || ss?.label === PAUSED_BY_YOU_LABEL;
+}
+var HELD_WORKER_LABEL = "Waiting";
+function waitingState(w, now) {
+	return {
+		state: "starting",
+		label: waitChip(waitWhyOf(w), Number(w.position) || 1),
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		waiting: true,
+		hint: waitHint(w, now)
+	};
+}
+var START_FAILED_LABEL = "Couldn't start";
+function startFailedHint(f) {
+	const err = String(f.error || "").trim() || "it failed to start";
+	const at = Number(f.at) || 0;
+	let hint = START_FAILED_LABEL + (at > 0 ? " at " + fmtClock(at) : "") + ": " + err;
+	const prompt = String(f.prompt_preview || "").trim();
+	if (prompt) hint += "\nIts prompt: " + prompt;
+	return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
+}
+function agentStartHint(a) {
+	const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
+	if (a.state === "gave_up") lines.push("Try again starts it again. Its task is kept until the agent starts.");
+	else lines.push("Its task is kept and goes to the agent once it starts.");
+	return lines.filter(Boolean).join("\n");
+}
+function agentStartState(inst, a) {
+	if (a.state === "gave_up") return {
+		state: "offline",
+		label: STATE_WORDS.couldnt_start.label,
+		tone: "broken",
+		inBell: false,
+		restartable: !inst.device,
+		restartLabel: "Try again",
+		hint: agentStartHint(a)
+	};
+	return {
+		state: "starting",
+		label: STATE_WORDS.trying_again.label,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: agentStartHint(a)
+	};
+}
+function startFailedState(f) {
+	return {
+		state: "offline",
+		label: START_FAILED_LABEL,
+		tone: "broken",
+		inBell: false,
+		restartable: false,
+		startFailed: true,
+		hint: startFailedHint(f)
+	};
+}
+var STOPPED_BY_YOU_LABEL = "Stopped by you";
+var CANT_CONFIRM_LABEL = "Can't confirm it finished";
+var STOPPED_GLYPH = "■";
+var CANT_CONFIRM_GLYPH = "◌";
+function stoppedState(at) {
+	return {
+		state: "idle",
+		label: STOPPED_BY_YOU_LABEL,
+		tone: "neutral",
+		inBell: false,
+		restartable: false,
+		end: "stopped",
+		glyph: STOPPED_GLYPH,
+		hint: "You stopped it" + (at > 0 ? " at " + fmtClock(at) : "") + " (Esc / Ctrl+C) while it was working. Its turn did not finish — nothing went wrong; send it a prompt to carry on."
+	};
+}
+function cantConfirmState(why) {
+	return {
+		state: "idle",
+		label: CANT_CONFIRM_LABEL,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		end: "unconfirmed",
+		glyph: CANT_CONFIRM_GLYPH,
+		hint: why === "probe" ? "MindFlock couldn't read this session just now, so this is its last known reading — it may still be working. Open it to look." : "Its turn ended, but the agent didn't report finishing (its turn-end signal is missing or old) — open it to check before relying on the result."
+	};
+}
+var SLEEPING_LABEL = "Sleeping";
+function sleepingState(info, now) {
+	const since = Number(info.since) || 0;
+	const freed = Number(info.freed_mb) || 0;
+	let hint = "Asleep";
+	if (since > 0) hint += " since " + fmtClock(since) + " (" + spanWord(now / 1e3 - since) + ")";
+	if (info.reason === "shutdown") {
+		hint += " — the computer was turned off or restarted";
+		if (info.mid_turn) hint += " in the middle of its work; when it wakes it is asked to continue where it left off";
+		return {
+			state: "idle",
+			label: SLEEPING_LABEL,
+			tone: "muted",
+			inBell: false,
+			restartable: false,
+			hint: hint + ". Opening it or sending it anything wakes it, resuming the conversation."
+		};
+	}
+	hint += info.reason === "memory" ? " — memory was low" : info.reason === "manual" ? "" : " — it was idle";
+	if (freed > 0) hint += "; freed ~" + (freed >= 1024 ? (freed / 1024).toFixed(1) + " GB" : freed + " MB");
+	hint += ". Opening it or sending it anything wakes it, resuming the conversation.";
+	return {
+		state: "idle",
+		label: SLEEPING_LABEL,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint
+	};
+}
+function verifyOf(inst) {
+	const v = inst.verify;
+	return v && typeof v === "object" && typeof v.state === "string" ? v : null;
+}
+function verifyProgress(v) {
+	const total = Number(v.steps?.total) || 0;
+	const human = Number(v.steps?.human) || 0;
+	const done = Number(v.steps?.agent_done) || 0;
+	const mine = Math.max(0, total - human);
+	if (!total) return "writing its steps";
+	if (!mine) return "every step needs a person";
+	return Math.min(done, mine) + " of " + mine + (mine === 1 ? " step" : " steps") + " done";
+}
+function verifyStepLines(steps) {
+	return steps.map((s) => {
+		const tail = String(s.expect || s.note || "").trim();
+		const paste = String(s.paste || "").trim();
+		return "• " + String(s.text || "").trim() + (tail ? " — " + tail : "") + (paste ? "\n    Paste: " + paste : "");
+	}).join("\n");
+}
+function verifyWord(state) {
+	switch (state) {
+		case "verifying": return VERIFYING_LABEL;
+		case "needs_you": return REASON_LABEL$1.verify_confirm;
+		case "failed": return REASON_LABEL$1.verify_failed;
+		case "blocked": return REASON_LABEL$1.verify_blocked;
+		case "passed": return VERIFIED_LABEL;
+	}
+	return "";
+}
+function verifyGlyph(state) {
+	switch (state) {
+		case "verifying": return "…";
+		case "needs_you": return "?";
+		case "failed": return "✗";
+		case "blocked": return "!";
+		case "passed": return "✓";
+	}
+	return "";
+}
+function signOffOnly(v) {
+	return !(v.human_steps || []).length && !(Number(v.steps?.human) || 0);
+}
+function verifyHint(v) {
+	const human = Number(v.steps?.human) || 0;
+	switch (v.state) {
+		case "verifying": return "Checking its work: " + verifyProgress(v) + (human ? " · " + human + (human === 1 ? " step needs" : " steps need") + " a person after" : "");
+		case "needs_you": {
+			if (signOffOnly(v)) {
+				const said = String(v.detail || "").trim();
+				return "The agent did its steps" + (said ? " — " + said : "") + ". Press Confirm verified once you're sure it works (or Not verified…)";
+			}
+			const list = verifyStepLines(v.human_steps || []);
+			return "The agent checked what it can. Do " + (((v.human_steps || []).length || human) === 1 ? "this step" : "these steps") + ", then press Confirm verified (or Not verified…):" + (list ? "\n" + list : "");
+		}
+		case "failed": {
+			const list = verifyStepLines(v.failed_steps || []);
+			return "Verify failed" + (list ? ":\n" + list : v.detail ? " — " + v.detail : "");
+		}
+		case "blocked": return "Verify couldn't go on" + (v.detail ? " — " + v.detail : "") + ". Open the session to see why";
+		case "passed": return "Verified" + (v.detail ? " — " + v.detail : "");
+	}
+	return "";
+}
+function verifyLine(v) {
+	const detail = String(v.detail || "").trim();
+	switch (v.state) {
+		case "verifying": return "Verifying — " + verifyProgress(v);
+		case "needs_you":
+			if (signOffOnly(v)) return REASON_LABEL$1.verify_confirm + " — " + (detail || "the agent did its steps; confirm it works");
+			return REASON_LABEL$1.verify_confirm + " — the agent did its steps; do yours, then confirm";
+		case "failed": {
+			const n = (v.failed_steps || []).length;
+			return REASON_LABEL$1.verify_failed + (n ? " — " + n + (n === 1 ? " step" : " steps") : detail ? " — " + detail : "");
+		}
+		case "blocked": return REASON_LABEL$1.verify_blocked + (detail ? " — " + detail : "");
+		case "passed": return VERIFIED_LABEL + (detail ? " — " + detail : "");
+	}
+	return "";
+}
+function verifyNeedsYou(v) {
+	if (v.state === "needs_you") return needsYou("verify_confirm", verifyHint(v));
+	if (v.state === "failed") return {
+		...needsYou("verify_failed", verifyHint(v)),
+		tone: "broken"
+	};
+	if (v.state === "blocked") return {
+		...needsYou("verify_blocked", verifyHint(v)),
+		tone: "broken"
+	};
+	return null;
+}
+function turnFailureOf(inst) {
+	const v = inst.turn_failure;
+	return v && typeof v === "object" && typeof v.kind === "string" ? v : null;
+}
+function deriveSessionState(inst, extras) {
+	const now = extras?.now ?? Date.now();
+	if (inst.workspace_missing) return {
+		state: "offline",
+		label: "Missing",
+		tone: "broken",
+		inBell: false,
+		restartable: false,
+		hint: "Workspace directory no longer exists — delete this session"
+	};
+	if (inst.status === "paused") return {
+		state: "idle",
+		label: "Paused",
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: "Session paused"
+	};
+	if (inst.moving) return {
+		state: "starting",
+		label: "Moving…",
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: "Moving the session's folder — it resumes there when the move is done"
+	};
+	if (inst.waiting_for_memory) return waitingState(inst.waiting_for_memory, now);
+	if (inst.start_failed) return startFailedState(inst.start_failed);
+	if (inst.agent_start) return agentStartState(inst, inst.agent_start);
+	if (inst.pending || inst.status === "loading") return {
+		state: "starting",
+		label: STATE_LABEL$1.starting,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: "Provisioning workspace"
+	};
+	if (isHeldOffline(inst)) return {
+		state: "offline",
+		label: STATE_LABEL$1.offline,
+		tone: "broken",
+		inBell: false,
+		restartable: true,
+		held: true,
+		hint: heldHint(inst.held_reason)
+	};
+	if (inst.sleeping) return sleepingState(inst.sleeping, now);
+	if (inst.setup && inst.setup.state === "running" && setupHolds(inst.setup)) return {
+		state: "starting",
+		label: STATE_LABEL$1.starting,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: "Worktree setup running (deps / env files) — queued prompts are held until it finishes"
+	};
+	if (inst.setup && inst.setup.state === "failed" && setupHolds(inst.setup)) return needsYou("setup_failed", "Worktree setup failed — prompts are held; re-run it from the actions menu (log: .mindflock_setup.log)");
+	const act = extras?.activity ?? effectiveActivity(inst);
+	if (act === "clarify") {
+		const word = askWordKey(inst);
+		return {
+			...needsYou("question", word === "permission" ? "The agent asks permission — answer it in its pane or from To-do" : "The agent asked you a question — answer it in its pane or from To-do"),
+			label: STATE_WORDS[word].label
+		};
+	}
+	const fl = inst.flight;
+	const verifyEarly = verifyOf(inst);
+	const verifySpeaks = fl?.step?.kind === "verify" && !!verifyEarly && !!verifyNeedsYou(verifyEarly);
+	if (fl && fl.state === "waiting_you" && fl.step && (fl.step.actor === "you" || !verifySpeaks)) {
+		const perch = fl.step.actor === "you";
+		const label = flightYouLabel(fl.step.title);
+		const why = String(fl.step.note ?? "").trim();
+		return {
+			perch,
+			...needsYou("flight_you", label + " — route “" + fl.plan_name + "” needs you" + (!perch && why ? ": " + why : "") + (perch ? "; press Done on its strip, the Overview or the bell" : "; answer it on its strip, the Overview or the bell")),
+			label
+		};
+	}
+	if (fl && fl.id && fl.state === "halted" && !askedInWords(inst)) return haltedState(fl);
+	if (fl && fl.id && fl.state === "paused" && fl.reason === "halt point" && !askedInWords(inst)) return {
+		...needsYou("flight_paused", "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") + " — Carry on from its strip, its stop on the Overview or the bell"),
+		label: haltPointLabel(fl.step?.title)
+	};
+	const bgHint = backgroundHint(inst);
+	const verify = verifyOf(inst);
+	if (verify?.state === "verifying" && act !== "limit" && act !== "offline") return {
+		state: "working",
+		label: VERIFYING_LABEL,
+		tone: "verifying",
+		inBell: false,
+		restartable: false,
+		hint: verifyHint(verify)
+	};
+	if (act === "working") return {
+		state: "working",
+		label: STATE_LABEL$1.working,
+		tone: "working",
+		inBell: false,
+		restartable: false,
+		hint: bgHint || "Agent is working"
+	};
+	if (act === "limit") {
+		const until = Number(inst.queue?.limited_until) || 0;
+		const resumeAt = until > now / 1e3 ? until : void 0;
+		return {
+			state: "limit",
+			label: STATE_LABEL$1.limit + (resumeAt ? ", resumes " + fmtClock(resumeAt) : ""),
+			tone: "waiting",
+			inBell: false,
+			resumeAt,
+			restartable: false,
+			hint: "Usage limit reached — the queue waits out the window and auto-resumes when it resets"
+		};
+	}
+	if (act === "offline" && inst.order?.state === "held") return {
+		state: "starting",
+		label: HELD_WORKER_LABEL,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: "Waiting its turn" + (inst.order.detail ? " — " + inst.order.detail : "") + ". Its agent starts when the workers before it finish; Start starts it early."
+	};
+	if (act === "offline") {
+		const revive = inst.auto_revive;
+		return {
+			state: "offline",
+			label: STATE_LABEL$1.offline,
+			tone: "broken",
+			inBell: revive?.state !== "pending",
+			restartable: !inst.device,
+			hint: revive?.reason || "The agent's terminal is gone — Restart relaunches it (resuming the conversation)"
+		};
+	}
+	const verifyYou = verify && verifyNeedsYou(verify);
+	if (verifyYou) return verifyYou;
+	if (askedInWords(inst)) return needsYou("question", "The agent asked you a question in its reply — answer it from the pop-up, the bell or its pane");
+	if (inst.stage === "interrupt") {
+		const step = (inst.failed_step || "").trim();
+		return needsYou("precommit_failed", step ? "Pre-commit failed at: " + step : "Pre-commit failed");
+	}
+	if (inst.check && inst.check.state === "failed" && !inst.check.stale) return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
+	if (act === "idle" && Number(inst.stopped_by_you) > 0) return stoppedState(Number(inst.stopped_by_you));
+	if (act === "idle" && inst.end_unconfirmed) return cantConfirmState(String(inst.end_unconfirmed));
+	if (act === "idle" && showsDraft(inst, extras?.focused !== void 0 ? extras.focused : focusedTitle)) return {
+		state: "idle",
+		label: WRITING_LABEL,
+		tone: "writing",
+		inBell: false,
+		restartable: false,
+		hint: "Unsent text in the prompt box"
+	};
+	if (inst.flight?.state === "paused") {
+		const why = String(inst.flight.reason || "").trim();
+		return {
+			state: "idle",
+			label: why ? PAUSED_FLIGHT_LABEL : PAUSED_BY_YOU_LABEL,
+			tone: "neutral",
+			inBell: false,
+			restartable: false,
+			hint: "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") + (inst.flight.step?.title || "its current stop") + (why ? " (" + why + ")" : "") + " — Carry on from its strip or its stop on the Overview"
+		};
+	}
+	if (verify?.state === "passed") return {
+		state: "idle",
+		label: VERIFIED_LABEL,
+		tone: "verified",
+		inBell: false,
+		restartable: false,
+		hint: verifyHint(verify)
+	};
+	if (readyToCheckOf(inst)) return {
+		state: "idle",
+		label: STATE_WORDS.ready_to_check.label,
+		tone: "neutral",
+		inBell: false,
+		restartable: false,
+		readyToCheck: true,
+		hint: READY_TO_CHECK_HINT
+	};
+	const since = Number(inst.activity_since) || 0;
+	const left = idleUncommittedOf(inst, since > 0 ? now / 1e3 - since : 0);
+	if (left) return {
+		state: "idle",
+		label: STATE_LABEL$1.idle,
+		tone: "neutral",
+		inBell: false,
+		restartable: false,
+		uncommitted: left,
+		hint: idleUncommittedHint(left)
+	};
+	return {
+		state: "idle",
+		label: STATE_LABEL$1.idle,
+		tone: "neutral",
+		inBell: false,
+		restartable: false,
+		hint: bgHint || "Agent is idle — waiting for input"
+	};
+}
+function needsYouAction(ss, prUrl) {
+	if (ss.state !== "needs_you") return null;
+	switch (ss.reason) {
+		case "question": return {
+			act: "bell",
+			aria: ss.label + " — answer it in the bell"
+		};
+		case "flight_you": return {
+			act: "bell",
+			aria: ss.label + (ss.perch ? " — press Done in the bell" : " — answer it in the bell")
+		};
+		case "flight_paused": return {
+			act: "bell",
+			aria: ss.label + " — your halt point: Carry on in the bell"
+		};
+		case "flight_halted": return {
+			act: "bell",
+			aria: "Halted — Retry or Skip in the bell"
+		};
+		case "precommit_failed": return {
+			act: "terminal",
+			aria: "Pre-commit failed — open its Terminal"
+		};
+		case "setup_failed": return {
+			act: "setup",
+			aria: "Setup failed — re-run worktree setup"
+		};
+		case "verify_confirm": return {
+			act: "verify",
+			aria: "Confirm verified — open the session to confirm"
+		};
+		case "verify_failed": return {
+			act: "verify",
+			aria: "Verify failed — open the session to see what failed"
+		};
+		case "verify_blocked": return {
+			act: "verify",
+			aria: "Verify blocked — open the session to see why"
+		};
+		case "checks_failing": return prUrl ? {
+			act: "pr",
+			aria: "Checks failing — open the PR"
+		} : {
+			act: "terminal",
+			aria: "Checks failing — open its Terminal (output in .mindflock_check.log)"
+		};
+		default: return null;
+	}
+}
+function attentionReason(ss) {
+	return ss.label;
+}
+function agentMissing(inst, logins, activity = effectiveActivity(inst)) {
+	if (!logins || !logins.length || inst.device || inst.pending) return null;
+	if (activity === "working" || activity === "clarify" || activity === "limit") return null;
+	const name = String(inst.provider || inst.program || "").trim();
+	if (!name) return null;
+	const row = logins.find((l) => l.name === name);
+	return row && row.installed === false ? name : null;
+}
+function agentMissingState(name) {
+	return {
+		state: "offline",
+		label: "Failed: " + name + " isn't installed",
+		tone: "broken",
+		inBell: true,
+		restartable: false,
+		hint: name + " isn't installed on this computer, so this session's agent couldn't start — install it, then Restart"
+	};
+}
+function agentBlocked(inst, logins, activity = effectiveActivity(inst)) {
+	const missing = agentMissing(inst, logins, activity);
+	if (missing) return {
+		name: missing,
+		why: "missing",
+		exited: activity === "offline"
+	};
+	const failed = turnFailureOf(inst);
+	if (failed && failed.kind === "auth" && activity === "idle" && !inst.device && !inst.pending) {
+		const who = String(inst.provider || inst.program || "").trim();
+		if (who) return {
+			name: who,
+			why: "signed_out",
+			exited: false,
+			reported: failed.error || "auth"
+		};
+	}
+	if (!logins || !logins.length || inst.device || inst.pending) return null;
+	if (activity === "working" || activity === "limit") return null;
+	if (inst.profile_effective) return null;
+	const name = String(inst.provider || inst.program || "").trim();
+	if (!name) return null;
+	const row = logins.find((l) => l.name === name);
+	if (!row || !row.installed || row.logged_in !== false) return null;
+	return {
+		name,
+		why: "signed_out",
+		exited: activity === "offline"
+	};
+}
+function agentBlockedState(b) {
+	if (b.why === "missing") return agentMissingState(b.name);
+	const who = agentName(b.name);
+	return {
+		state: "needs_you",
+		label: "Not signed in",
+		tone: "attention",
+		inBell: true,
+		restartable: false,
+		hint: b.exited ? who + " isn't signed in, so its agent stopped — sign in, then it restarts" : b.reported ? who + " says its login failed (" + b.reported + ") — sign in again in its terminal (/login), or switch the session's account" : who + " isn't signed in, so this session can't start on its task — finish signing in in its terminal"
+	};
+}
+function agentBlockedLine(b) {
+	return b.why === "missing" ? "Failed: " + b.name + " isn't installed" : "Not signed in";
+}
+//#endregion
 //#region src/lib/railSort.ts
 var RAIL_SORT_LABEL = {
 	manual: "Manual",
@@ -29124,7 +28378,7 @@ function safeStorage$1() {
 var DECK_MODE_WORDS = {
 	cards: {
 		label: "One at a time",
-		title: "One card at a time: approve, reject, steer or later (→ ← ↑ ↓) — the session you were on first"
+		title: "One card at a time, with its two answers (Y / N) — the session you were on first"
 	},
 	list: {
 		label: "List",
@@ -29147,7 +28401,7 @@ function loadView(v) {
 	return v === "sky" || v === "decisions" ? v : "grid";
 }
 var loadSkyMode = () => {
-	const m = load$1("mf_sky_view", "one", false);
+	const m = load$2("mf_sky_view", "one", false);
 	return m === "all" || m === "mine" || m === "perched" ? m : "one";
 };
 var SIDEBAR_MIN_W = 260;
@@ -29157,7 +28411,7 @@ function clampSidebarWidth(px) {
 	if (!isFinite(px)) return SIDEBAR_DEFAULT_W;
 	return Math.round(Math.min(SIDEBAR_MAX_W, Math.max(SIDEBAR_MIN_W, px)));
 }
-function load$1(key, fallback, parse = true) {
+function load$2(key, fallback, parse = true) {
 	try {
 		const raw = localStorage.getItem(key);
 		if (raw === null) return fallback;
@@ -29167,7 +28421,7 @@ function load$1(key, fallback, parse = true) {
 	}
 }
 function loadToursSeen() {
-	const v = load$1("mf_tours_seen", []);
+	const v = load$2("mf_tours_seen", []);
 	return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 }
 function firstRun(key) {
@@ -29177,7 +28431,7 @@ function firstRun(key) {
 		return false;
 	}
 }
-function save(key, value, stringify = true) {
+function save$1(key, value, stringify = true) {
 	if (!popoutMayWrite(key)) return;
 	try {
 		localStorage.setItem(key, stringify ? JSON.stringify(value) : String(value));
@@ -29205,64 +28459,64 @@ var useUi = create((set, get) => ({
 	focused: null,
 	prevFocused: null,
 	railPulse: null,
-	viewMode: load$1("cs_viewmode", "auto", false),
-	view: popoutView() === "sky" ? "sky" : loadView(load$1("mf_view", "grid", false)),
+	viewMode: load$2("cs_viewmode", "auto", false),
+	view: popoutView() === "sky" ? "sky" : loadView(load$2("mf_view", "grid", false)),
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	deckStart: null,
 	deckReturn: null,
 	setDeckReturn: (r) => set({ deckReturn: r }),
 	deckScope: null,
-	gridRows: load$1("cs_gridrows", []),
-	sidebarHidden: load$1("cs_sidebar", "", false) === "hidden",
-	sidebarWidth: clampSidebarWidth(load$1("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
-	order: load$1("cs_order", []),
-	railSort: normRailSort(load$1("mf_rail_sort", "manual", false)),
+	gridRows: load$2("cs_gridrows", []),
+	sidebarHidden: load$2("cs_sidebar", "", false) === "hidden",
+	sidebarWidth: clampSidebarWidth(load$2("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
+	order: load$2("cs_order", []),
+	railSort: normRailSort(load$2("mf_rail_sort", "manual", false)),
 	railOrder: [],
-	mru: load$1("cs_mru", []),
+	mru: load$2("cs_mru", []),
 	filter: "",
 	ending: {},
-	hidden: new Set(load$1("mf_hidden", [])),
+	hidden: new Set(load$2("mf_hidden", [])),
 	verifyPanes: [],
 	extPanes: [],
 	specialOpen: [],
 	bulkMode: false,
 	bulkSelected: /* @__PURE__ */ new Set(),
 	bulkAnchor: null,
-	aliases: load$1("mf_aliases", {}),
-	collapsedDevices: new Set(load$1("cs_devcollapse", [])),
-	collapsedRuns: new Set(load$1("mf_runcollapse", [])),
+	aliases: load$2("mf_aliases", {}),
+	collapsedDevices: new Set(load$2("cs_devcollapse", [])),
+	collapsedRuns: new Set(load$2("mf_runcollapse", [])),
 	barsExplicit: !firstRun("mf_hiddenbars"),
 	narrow: false,
-	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$1("mf_hiddenbars", [])),
-	barOrder: load$1("mf_barorder", []),
-	paneHeader: asPaneHeaderPref(load$1("mf_paneheader", null)),
-	customizePage: load$1("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
+	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$2("mf_hiddenbars", [])),
+	barOrder: load$2("mf_barorder", []),
+	paneHeader: asPaneHeaderPref(load$2("mf_paneheader", null)),
+	customizePage: load$2("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
 	memoryPopAsk: 0,
-	showFilter: load$1("mf_show_filter", true),
-	reduceMotion: load$1("mf_reduce_motion", false),
-	skyBirds: load$1("mf_sky_flock", false) === true,
-	breakReminder: load$1("mf_break_on", false),
-	breakEveryMin: clampBreakMinutes(load$1("mf_break_every", BREAK_DEFAULT_MINUTES)),
-	idleFlock: load$1("mf_idle_flock", true),
-	idleFlockAfterMin: clampIdleMinutes(load$1("mf_idle_after", IDLE_DEFAULT_MINUTES)),
-	hintsEnabled: load$1("mf_hints", true),
-	dismissedHints: new Set(load$1("mf_hints_seen", [])),
-	tipsEnabled: load$1("mf_feature_tips_on", load$1("mf_hints", true)) !== false,
+	showFilter: load$2("mf_show_filter", true),
+	reduceMotion: load$2("mf_reduce_motion", false),
+	skyBirds: load$2("mf_sky_flock", false) === true,
+	breakReminder: load$2("mf_break_on", false),
+	breakEveryMin: clampBreakMinutes(load$2("mf_break_every", BREAK_DEFAULT_MINUTES)),
+	idleFlock: load$2("mf_idle_flock", true),
+	idleFlockAfterMin: clampIdleMinutes(load$2("mf_idle_after", IDLE_DEFAULT_MINUTES)),
+	hintsEnabled: load$2("mf_hints", true),
+	dismissedHints: new Set(load$2("mf_hints_seen", [])),
+	tipsEnabled: load$2("mf_feature_tips_on", load$2("mf_hints", true)) !== false,
 	tourOpen: false,
-	mapTourSeen: load$1("mf_map_tour", false) === true,
-	welcomeTourSeen: load$1("mf_welcome_tour", false) === true,
+	mapTourSeen: load$2("mf_map_tour", false) === true,
+	welcomeTourSeen: load$2("mf_welcome_tour", false) === true,
 	coachTour: null,
 	toursSeen: loadToursSeen(),
 	themeLight: typeof document !== "undefined" && document.documentElement.classList.contains("light"),
-	lastTab: load$1("cs_lasttab", {}),
+	lastTab: load$2("cs_lasttab", {}),
 	openDialog: null,
 	dialogTarget: null,
-	prBaseByRepo: load$1("mf_prbase", {}),
+	prBaseByRepo: load$2("mf_prbase", {}),
 	threadComposeTarget: null,
 	mapFocus: null,
 	diffFocus: null,
-	threadLastSeen: load$1("mf_thread_seen", {}),
+	threadLastSeen: load$2("mf_thread_seen", {}),
 	fastTrackMenu: null,
 	newPrefill: "",
 	newPrefillBatch: false,
@@ -29282,15 +28536,15 @@ var useUi = create((set, get) => ({
 	} }),
 	touchMru: (title) => {
 		const mru = [title, ...get().mru.filter((t) => t !== title)].slice(0, 50);
-		save("cs_mru", mru);
+		save$1("cs_mru", mru);
 		set({ mru });
 	},
 	setOrderlessMru: (mru) => {
-		save("cs_mru", mru);
+		save$1("cs_mru", mru);
 		set({ mru });
 	},
 	setViewMode: (v) => {
-		save("cs_viewmode", v, false);
+		save$1("cs_viewmode", v, false);
 		set({ viewMode: v });
 	},
 	setView: (v) => {
@@ -29303,7 +28557,7 @@ var useUi = create((set, get) => ({
 			});
 			focusViewPopout("sky");
 			if (get().view === "sky") {
-				save("mf_view", "grid", false);
+				save$1("mf_view", "grid", false);
 				set({ view: "grid" });
 			}
 			return;
@@ -29318,13 +28572,13 @@ var useUi = create((set, get) => ({
 			return;
 		}
 		if (v === get().view) return;
-		save("mf_view", v, false);
+		save$1("mf_view", v, false);
 		set({ view: v });
 		const f = get().focused;
 		if (v === "grid" && f && _selectSession) _selectSession(f, { noKeyboard: true });
 	},
 	setSkyMode: (m) => {
-		save("mf_sky_view", m, false);
+		save$1("mf_sky_view", m, false);
 		set({ skyMode: m });
 	},
 	showSky: (focus = "") => {
@@ -29373,26 +28627,26 @@ var useUi = create((set, get) => ({
 	},
 	setDeckScope: (scope) => set({ deckScope: scope }),
 	setGridRows: (rows) => {
-		save("cs_gridrows", rows);
+		save$1("cs_gridrows", rows);
 		set({ gridRows: rows });
 	},
 	toggleSidebar: () => {
 		const hidden = !get().sidebarHidden;
-		if (!get().narrow) save("cs_sidebar", hidden ? "hidden" : "", false);
+		if (!get().narrow) save$1("cs_sidebar", hidden ? "hidden" : "", false);
 		set({ sidebarHidden: hidden });
 	},
 	setSidebarWidth: (px) => {
 		const w = clampSidebarWidth(px);
 		if (w === get().sidebarWidth) return;
-		save("mf_sidebar_w", w);
+		save$1("mf_sidebar_w", w);
 		set({ sidebarWidth: w });
 	},
 	setOrder: (order) => {
-		save("cs_order", order);
+		save$1("cs_order", order);
 		set({ order });
 	},
 	setRailSort: (mode) => {
-		save("mf_rail_sort", mode, false);
+		save$1("mf_rail_sort", mode, false);
 		set({ railSort: mode });
 	},
 	setRailOrder: (keys) => {
@@ -29404,7 +28658,7 @@ var useUi = create((set, get) => ({
 		const order = get().order.filter((t) => t !== title);
 		const i = before === null ? order.length : order.indexOf(before);
 		order.splice(i < 0 ? order.length : i, 0, title);
-		save("cs_order", order);
+		save$1("cs_order", order);
 		set({ order });
 	},
 	setFilter: (filter) => set({ filter: filter.trim() ? filter : "" }),
@@ -29419,7 +28673,7 @@ var useUi = create((set, get) => ({
 		const next = new Set(get().hidden);
 		if (hidden) next.add(title);
 		else next.delete(title);
-		save("mf_hidden", [...next]);
+		save$1("mf_hidden", [...next]);
 		set({ hidden: next });
 	},
 	openVerifyPane: (title) => {
@@ -29499,7 +28753,7 @@ var useUi = create((set, get) => ({
 		bulkAnchor: null
 	}),
 	setShowFilter: (on) => {
-		save("mf_show_filter", on);
+		save$1("mf_show_filter", on);
 		set({ showFilter: on });
 	},
 	setAlias: (title, alias) => {
@@ -29508,7 +28762,7 @@ var useUi = create((set, get) => ({
 			const aliases = { ...get().aliases };
 			if (value) aliases[title] = value;
 			else delete aliases[title];
-			save("mf_aliases", aliases);
+			save$1("mf_aliases", aliases);
 			set({ aliases });
 		};
 		write(alias);
@@ -29525,21 +28779,21 @@ var useUi = create((set, get) => ({
 		const next = new Set(get().collapsedDevices);
 		if (next.has(device)) next.delete(device);
 		else next.add(device);
-		save("cs_devcollapse", [...next]);
+		save$1("cs_devcollapse", [...next]);
 		set({ collapsedDevices: next });
 	},
 	toggleRunCollapsed: (runId) => {
 		const next = new Set(get().collapsedRuns);
 		if (next.has(runId)) next.delete(runId);
 		else next.add(runId);
-		save("mf_runcollapse", [...next]);
+		save$1("mf_runcollapse", [...next]);
 		set({ collapsedRuns: next });
 	},
 	toggleBarHidden: (key) => {
 		const next = new Set(get().hiddenBars);
 		if (next.has(key)) next.delete(key);
 		else next.add(key);
-		save("mf_hiddenbars", [...next]);
+		save$1("mf_hiddenbars", [...next]);
 		set({
 			hiddenBars: next,
 			barsExplicit: true
@@ -29560,17 +28814,17 @@ var useUi = create((set, get) => ({
 		});
 		else set({
 			narrow: false,
-			sidebarHidden: load$1("cs_sidebar", "", false) === "hidden"
+			sidebarHidden: load$2("cs_sidebar", "", false) === "hidden"
 		});
 	},
 	setBarOrder: (order) => {
-		save("mf_barorder", order);
+		save$1("mf_barorder", order);
 		set({ barOrder: order });
 	},
 	resetSidebarBars: () => {
 		drop("mf_hiddenbars");
 		drop("mf_barorder");
-		save("mf_show_filter", true);
+		save$1("mf_show_filter", true);
 		set({
 			hiddenBars: new Set(defaultHiddenBars()),
 			barsExplicit: false,
@@ -29579,45 +28833,45 @@ var useUi = create((set, get) => ({
 		});
 	},
 	setPaneHeader: (pref) => {
-		if (pref) save("mf_paneheader", pref);
+		if (pref) save$1("mf_paneheader", pref);
 		else drop("mf_paneheader");
 		set({ paneHeader: pref });
 	},
 	setCustomizePage: (page) => {
-		save("mf_customize_page", page);
+		save$1("mf_customize_page", page);
 		set({ customizePage: page });
 	},
 	askMemoryPop: () => set({ memoryPopAsk: get().memoryPopAsk + 1 }),
 	setReduceMotion: (on) => {
-		save("mf_reduce_motion", on);
+		save$1("mf_reduce_motion", on);
 		set({ reduceMotion: on });
 	},
 	setSkyBirds: (on) => {
-		save("mf_sky_flock", on);
+		save$1("mf_sky_flock", on);
 		set({ skyBirds: on });
 	},
 	setBreakReminder: (on) => {
-		save("mf_break_on", on);
+		save$1("mf_break_on", on);
 		set({ breakReminder: on });
 	},
 	setBreakEveryMin: (min) => {
 		const every = clampBreakMinutes(min);
-		save("mf_break_every", every);
+		save$1("mf_break_every", every);
 		set({ breakEveryMin: every });
 	},
 	setIdleFlock: (on) => {
-		save("mf_idle_flock", on);
+		save$1("mf_idle_flock", on);
 		set({ idleFlock: on });
 	},
 	setIdleFlockAfterMin: (min) => {
 		const after = clampIdleMinutes(min);
-		save("mf_idle_after", after);
+		save$1("mf_idle_after", after);
 		set({ idleFlockAfterMin: after });
 	},
 	setHintsEnabled: (on) => {
-		save("mf_hints", on);
+		save$1("mf_hints", on);
 		if (on) {
-			save("mf_hints_seen", []);
+			save$1("mf_hints_seen", []);
 			set({
 				hintsEnabled: true,
 				dismissedHints: /* @__PURE__ */ new Set()
@@ -29625,24 +28879,24 @@ var useUi = create((set, get) => ({
 		} else set({ hintsEnabled: false });
 	},
 	setTipsEnabled: (on) => {
-		save("mf_feature_tips_on", on);
+		save$1("mf_feature_tips_on", on);
 		if (on) saveTipsProgress(rearm(loadTipsProgress()));
 		set({ tipsEnabled: on });
 	},
 	dismissHint: (key) => {
 		const next = new Set(get().dismissedHints);
 		next.add(key);
-		save("mf_hints_seen", [...next]);
+		save$1("mf_hints_seen", [...next]);
 		set({ dismissedHints: next });
 	},
 	markMapTourSeen: () => {
 		if (get().mapTourSeen) return;
-		save("mf_map_tour", true);
+		save$1("mf_map_tour", true);
 		set({ mapTourSeen: true });
 	},
 	markWelcomeTourSeen: () => {
 		if (get().welcomeTourSeen) return;
-		save("mf_welcome_tour", true);
+		save$1("mf_welcome_tour", true);
 		set({ welcomeTourSeen: true });
 	},
 	openCoachTour: (id) => set({ coachTour: {
@@ -29663,7 +28917,7 @@ var useUi = create((set, get) => ({
 		if (seen.includes(t.id)) set({ coachTour: null });
 		else {
 			const next = [...seen, t.id];
-			save("mf_tours_seen", next);
+			save$1("mf_tours_seen", next);
 			set({
 				coachTour: null,
 				toursSeen: next
@@ -29677,7 +28931,7 @@ var useUi = create((set, get) => ({
 			...get().lastTab,
 			[title]: tab
 		};
-		save("cs_lasttab", lastTab);
+		save$1("cs_lasttab", lastTab);
 		set({ lastTab });
 	},
 	openDialogFor: (name, target = null) => {
@@ -29715,7 +28969,7 @@ var useUi = create((set, get) => ({
 		const next = { ...get().prBaseByRepo };
 		if (base) next[repo] = base;
 		else delete next[repo];
-		save("mf_prbase", next);
+		save$1("mf_prbase", next);
 		set({ prBaseByRepo: next });
 	},
 	threadOpen: (title, opts) => {
@@ -29782,7 +29036,7 @@ var useUi = create((set, get) => ({
 			...get().threadLastSeen,
 			[title]: ts ?? Date.now()
 		};
-		save("mf_thread_seen", threadLastSeen);
+		save$1("mf_thread_seen", threadLastSeen);
 		set({ threadLastSeen });
 	},
 	setFastTrackMenu: (menu) => set({ fastTrackMenu: menu }),
@@ -29881,6 +29135,41 @@ function rememberNewSessionChoice(repo, choice, kv = lsKV()) {
 	} catch {}
 }
 //#endregion
+//#region src/lib/openSettings.ts
+var DEFAULT_SETTINGS_SCREEN = "connections";
+function openSettings(screen) {
+	useUi.getState().openDialogFor("settings", screen ?? null);
+}
+//#endregion
+//#region src/lib/pushGuard.ts
+function pushWarning(inst, name) {
+	const u = inst?.diff_stat?.uncommitted;
+	const files = Number(u?.files) || 0;
+	const lines = (Number(u?.additions) || 0) + (Number(u?.deletions) || 0);
+	if (!files && !lines) return null;
+	return {
+		title: files ? files + (files === 1 ? " file isn't" : " files aren't") + " committed" : "Some changes aren't committed",
+		detail: name + ": Push sends only what is committed. " + (files === 1 ? "That file" : "Those changes") + " would stay behind on this computer."
+	};
+}
+var COMMIT_AND_PUSH = "Commit and push";
+var PUSH_COMMITTED_ONLY = "Push what is committed";
+function prBlock(inst, name) {
+	if (inst && inst.has_origin === false) return {
+		title: "No remote to open a pull request on",
+		detail: name + "'s repository has no “origin” remote, so there is nowhere to push its branch or open a pull request. Add one in its Shell tab (git remote add origin <url>), then try again."
+	};
+	return null;
+}
+function pushedTail(inst) {
+	const files = Number(inst?.diff_stat?.uncommitted?.files) || 0;
+	return files ? ". " + files + (files === 1 ? " uncommitted file" : " uncommitted files") + " stayed here" : "";
+}
+var PUSH_WAIT_MS = 2e5;
+function pushNoWord(name) {
+	return "No word on " + name + "'s push. Look at its Shell tab for what git said, then press Push again.";
+}
+//#endregion
 //#region src/lib/memoryConfirm.ts
 function memoryConfirmOf(e) {
 	const err = e;
@@ -29966,6 +29255,655 @@ function sleptLine(a) {
 	if (!n) return "No agent was idle and unwatched, so none was put to sleep.";
 	const freed = a.freed_mb >= 1024 ? (a.freed_mb / 1024).toFixed(1) + " GB" : a.freed_mb + " MB";
 	return "Put " + n + " idle agent" + (n === 1 ? "" : "s") + " to sleep (freed ~" + freed + ").";
+}
+//#endregion
+//#region src/lib/agentMessages.ts
+var MESSAGE_SNIPPET = 80;
+function snippet(text, max = MESSAGE_SNIPPET) {
+	const s = String(text ?? "").replace(/\s+/g, " ").trim();
+	return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
+}
+function senderName(from, nameOf) {
+	return from ? nameOf(from) : "external";
+}
+function resultStatus(d) {
+	return String(d.status || "").trim().toLowerCase();
+}
+function resultMark(status) {
+	return status === "blocked" || status === "failed" ? "⚠" : "✓";
+}
+function messageToastText(recipient, data, nameOf) {
+	const d = data || {};
+	const from = senderName(String(d.from || ""), nameOf);
+	const body = snippet(d.text);
+	if (d.kind === "result") {
+		const status = resultStatus(d);
+		const head = resultMark(status) + " worker " + from + " reported";
+		if (status) return head + ": " + status + (body ? " — " + body : "");
+		return head + (body ? ": " + body : "");
+	}
+	return "✉ " + from + " → " + nameOf(recipient) + (body ? ": " + body : "");
+}
+function messageNotif(data, nameOf) {
+	const d = data || {};
+	if (d.kind !== "result") return null;
+	const status = resultStatus(d);
+	const from = senderName(String(d.from || ""), nameOf);
+	const body = snippet(d.text);
+	const warn = status === "blocked" || status === "failed";
+	return {
+		text: "worker " + from + " reported" + (status ? " " + status : "") + (body ? " — " + body : ""),
+		cls: warn ? "n-warn" : "n-done"
+	};
+}
+function lineageMark(parent, spawned, nameOf, origin) {
+	const p = String(parent || "");
+	const s = !!spawned;
+	if (!p && origin && origin.label) {
+		const agent = origin.by === "agent";
+		return {
+			text: "↳ " + origin.label,
+			title: (agent ? "Started by the agent in “" + origin.session + "” on " + origin.device_name + " (another of your devices) — the session name is as that device reported it. It reports back there and closes itself once it is done." : "Started by you from " + origin.device_name + " (another of your devices).") + (origin.verified ? "" : "\nThe device was not identified by its tailnet address: it only said so."),
+			spawned: agent
+		};
+	}
+	if (!p && !s) return null;
+	if (p) {
+		const name = nameOf(p);
+		return {
+			text: "↳ " + name,
+			title: s ? "Spawned by the agent in “" + name + "”" : "Child of “" + name + "” (adopted)",
+			spawned: s
+		};
+	}
+	return {
+		text: "↳ agent",
+		title: "Spawned by an agent — its parent session is gone, or it was an external MCP client",
+		spawned: true
+	};
+}
+function isChildOf(row, title) {
+	return !!title && row.title !== title && String(row.parent || "") === title && !row.pending && !row.device;
+}
+function childrenOf(title, rows) {
+	return rows.filter((r) => isChildOf(r, title));
+}
+var rawActivity = (r) => String(r.activity || "idle");
+function currentReport(row, act) {
+	const r = row.last_report;
+	if (!r || !String(r.status || "").trim()) return null;
+	if ((act === "working" || act === "clarify" || act === "limit") && Number(row.activity_since) > Number(r.ts)) return null;
+	return r;
+}
+function workerState(row, act) {
+	if (act === "clarify") return "ask";
+	const r = currentReport(row, act);
+	if (r) {
+		const s = String(r.status).trim().toLowerCase();
+		return s === "blocked" || s === "failed" ? s : "done";
+	}
+	if (act === "limit") return "limit";
+	if (act === "working") return "working";
+	if (row.order?.state === "held") return "waiting";
+	return "idle";
+}
+var isReported$1 = (s) => s === "done" || s === "blocked" || s === "failed";
+var since$1 = (ts, now) => relTime(ts, {
+	suffix: "",
+	now
+});
+function workerLine(row, opts) {
+	const act = opts.act ?? rawActivity(row);
+	const now = opts.now ?? Date.now() / 1e3;
+	const state = workerState(row, act);
+	const r = currentReport(row, act);
+	let text;
+	let cls;
+	if (state === "ask") {
+		text = "? needs you · question";
+		cls = "rep-ask";
+	} else if (state === "blocked" || state === "failed") {
+		text = "✗ " + state;
+		cls = "rep-blocked";
+	} else if (state === "done") {
+		text = "✓ reported";
+		cls = "rep-done";
+	} else if (state === "limit") {
+		text = "usage limit — waiting";
+		cls = "rep-blocked";
+	} else if (state === "working") {
+		const t = Number(row.activity_since) || 0;
+		text = t > 0 ? "working · " + since$1(t, now) : "working";
+		cls = "rep-work";
+	} else if (state === "waiting") {
+		text = "waiting" + (row.order?.detail ? " · " + row.order.detail : "");
+		cls = "rep-idle";
+	} else {
+		text = "idle — no report";
+		cls = "rep-idle";
+	}
+	const lead = laneLead(row.lane);
+	if (lead && (state === "working" || state === "idle" || state === "done" || state === "limit")) text = lead + " · " + text;
+	const parent = opts.parentName;
+	let detail;
+	if (state === "ask") detail = "it is waiting on a prompt — answer it here or in its pane";
+	else if (r) detail = "reported " + String(r.status).trim().toLowerCase() + " " + since$1(Number(r.ts), now) + " ago" + (r.summary ? ": " + snippet(r.summary, 140) : "");
+	else if (state === "working") detail = "still working, no report yet";
+	else if (state === "limit") detail = "hit the usage limit; its queue resumes when the window resets";
+	else if (state === "waiting") detail = "MindFlock holds its task until its turn" + (row.order?.detail ? " (" + row.order.detail + ")" : "");
+	else detail = "stopped without reporting back";
+	return {
+		text: opts.nested || !parent ? text : "↳ " + parent + " · " + text,
+		cls,
+		title: (parent ? "Worker of “" + parent + "” — " : "") + detail,
+		state
+	};
+}
+var plural$11 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
+	const n = children.length;
+	if (!n) return null;
+	const states = children.map((c) => workerState(c, actOf(c)));
+	const count = (s) => states.filter((x) => x === s).length;
+	const ask = count("ask");
+	const failed = count("failed");
+	const blocked = count("blocked");
+	const reported = states.filter(isReported$1).length;
+	const working = count("working");
+	const waiting = count("waiting");
+	const parts = [];
+	const firstIn = (s) => children[states.indexOf(s)]?.title;
+	if (ask) parts.push({
+		text: ask + " needs you",
+		cls: "needs",
+		open: firstIn("ask")
+	});
+	if (failed) parts.push({
+		text: failed + " failed",
+		cls: "bad",
+		open: firstIn("failed")
+	});
+	if (blocked) parts.push({
+		text: blocked + " blocked",
+		cls: "bad",
+		open: firstIn("blocked")
+	});
+	if (ask) parts.push({
+		text: plural$11(n, "worker"),
+		cls: ""
+	});
+	else if (reported === n) parts.push({
+		text: n === 1 ? "worker reported" : "all " + n + " reported",
+		cls: "ok"
+	});
+	else if (reported) parts.push({
+		text: reported + " of " + n + " reported",
+		cls: ""
+	});
+	else if (working === n) parts.push({
+		text: n + " working",
+		cls: ""
+	});
+	else if (working) parts.push({
+		text: working + " of " + n + " working",
+		cls: ""
+	});
+	else if (waiting) parts.push({
+		text: waiting + " of " + n + " waiting their turn",
+		cls: ""
+	});
+	else parts.push({
+		text: plural$11(n, "worker") + " · no reports",
+		cls: ""
+	});
+	const lines = children.map((c) => nameOf(c.title) + " — " + workerLine(c, {
+		nested: true,
+		parentName: "",
+		act: actOf(c),
+		now
+	}).text);
+	const rank = (s) => s === "ask" ? 0 : s === "failed" || s === "blocked" ? 1 : 2;
+	let at = 0;
+	states.forEach((s, i) => {
+		if (rank(s) < rank(states[at])) at = i;
+	});
+	const first = children[at].title;
+	return {
+		parts,
+		title: lines.join("\n") + "\nClick to open " + nameOf(first),
+		first
+	};
+}
+function parentChip(parent, children, nameOf, actOf = rawActivity, blocked = "") {
+	const n = children.length;
+	if (!n || actOf(parent) !== "idle") return null;
+	if (parent.status && parent.status !== "running") return null;
+	const name = nameOf(parent.title);
+	const reported = children.filter((c) => isReported$1(workerState(c, actOf(c)))).length;
+	if (reported === n && blocked) return {
+		kind: "blocked",
+		label: "wrap up",
+		cls: "s-waiting",
+		title: (n === 1 ? "Its worker has reported" : "All " + n + " workers reported") + " — " + blocked
+	};
+	if (reported === n) return {
+		kind: "wrap",
+		label: "wrap up",
+		cls: "wrapchip",
+		title: (n === 1 ? "Its worker has reported" : "All " + n + " workers reported") + " — paste the Wrap up prompt into " + name + " (you press Enter; it merges, runs the tests, and asks before deleting)"
+	};
+	return {
+		kind: "waiting",
+		label: "waiting",
+		cls: "s-waiting",
+		title: name + " is idle — " + (n - reported) + " of " + n + " workers haven't reported yet"
+	};
+}
+function childrenByParent(rows) {
+	const live = new Set(rows.filter((r) => !r.device).map((r) => r.title));
+	const out = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		const p = String(r.parent || "");
+		if (!live.has(p) || !isChildOf(r, p)) continue;
+		if (!out.has(p)) out.set(p, []);
+		out.get(p).push(r);
+	}
+	return out;
+}
+function inFamily(row, isWorker, kids) {
+	return isWorker || kids > 0 || !!row.playbook;
+}
+var LANE_HEAD = {
+	leave: "agent only",
+	commit: "→ commit",
+	push: "→ push",
+	pr: "→ PR",
+	merge: "→ merge"
+};
+var LANE_MEANS = {
+	leave: "MindFlock commits nothing for it",
+	commit: "MindFlock commits it with a message written from the diff once its agent stops and your hooks pass",
+	push: "MindFlock commits and pushes it once its agent stops and your hooks pass",
+	pr: "MindFlock commits, pushes and opens its PR once its agent stops and your hooks pass",
+	merge: "MindFlock commits, pushes, opens its PR and merges it once checks pass"
+};
+var LANE_RANK = {
+	leave: 0,
+	commit: 1,
+	push: 2,
+	pr: 3,
+	merge: 4
+};
+function laneOf(row) {
+	const l = row.lane;
+	if (l && l.target && l.target in LANE_RANK) return l;
+	const ap = row.autopilot;
+	if (ap && ap.depth) {
+		const target = ap.depth === "agent" ? "leave" : ap.depth;
+		if (target in LANE_RANK) return {
+			target,
+			ask_first: false
+		};
+	}
+	return null;
+}
+function laneLead(lane) {
+	const t = String(lane?.target || "");
+	if (!t || t === "leave") return "";
+	return LANE_HEAD[t] || "→ " + t;
+}
+var LANE_DEPTH_RANK = {
+	agent: 0,
+	commit: 1,
+	push: 2,
+	pr: 3,
+	merge: 4
+};
+function awaitingApproval(row) {
+	const lane = laneOf(row);
+	const ap = row.autopilot;
+	if (!lane || !lane.ask_first || !ap || ap.state !== "done") return false;
+	return (LANE_DEPTH_RANK[ap.depth] ?? 0) < (LANE_RANK[lane.target] ?? 0);
+}
+function prNumber(row) {
+	const n = row.merge_state?.number;
+	if (n) return String(n);
+	const m = String(row.pr_url || "").match(/\/pull\/(\d+)/);
+	return m ? m[1] : "";
+}
+function checksText(row) {
+	const c = String(row.merge_state?.checks || "");
+	if (c === "ok") return {
+		text: "checks ✓",
+		bad: false
+	};
+	if (c === "failed") return {
+		text: "checks ✗",
+		bad: true
+	};
+	if (c === "pending") return {
+		text: "checks…",
+		bad: false
+	};
+	return {
+		text: "",
+		bad: false
+	};
+}
+function stageRank(stage) {
+	return stage === "committed" ? 1 : stage === "pushed" ? 2 : stage === "pr" ? 3 : 0;
+}
+function escalationText(reason) {
+	const r = String(reason || "").trim();
+	switch (r) {
+		case "stuck": return "stalled twice — no diff, no report";
+		case "blocked": return "its agent reported blocked";
+		case "ship_halted": return "hooks failed twice";
+		case "conflict": return "merge conflict";
+		case "budget": return "the team run's budget is used up";
+		case "restart": return "couldn't pick it back up after a restart";
+		case "": return "needs you";
+		default: return r;
+	}
+}
+function shipLine(row, opts = {}) {
+	const lane = laneOf(row);
+	if (!lane && !row.run) return null;
+	const target = lane?.target || "leave";
+	if (target === "leave" && !row.run) return null;
+	const act = opts.act ?? rawActivity(row);
+	const now = opts.now ?? Date.now() / 1e3;
+	const task = opts.task || null;
+	const ap = row.autopilot || null;
+	const stage = String(row.stage || "");
+	const head = (LANE_HEAD[target] || "→ " + target) + (lane?.ask_first ? ", asks first" : "");
+	const copy = lane?.owner && lane.owner !== row.title ? "\nThis session shares its branch with “" + lane.owner + "”, which carries it." : "";
+	const means = (LANE_MEANS[target] || "") + (lane?.ask_first ? ", and asks you first in the bell before anything leaves this machine" : "");
+	const base = {
+		restCls: "",
+		title: (means ? "Goes as far as: " + means + "." : "") + copy
+	};
+	const line = (lead, rest, cls, state, why = "") => ({
+		...base,
+		lead,
+		rest,
+		cls,
+		state,
+		title: (why ? why + "\n" : "") + base.title
+	});
+	if (act === "clarify") return line("? needs you · question", "", "rep-ask", "ask", "Its agent is waiting on a prompt — answer it here, in the bell, or in its pane.");
+	const tstate = String(task?.state || "");
+	const reason = String(task?.reason || "");
+	if (tstate === "needs_you" && reason && reason !== "prompt" && reason !== "approve") return line("! " + escalationText(reason), " — open the bell", "rep-blocked", "escalated", "MindFlock stopped and needs you: " + escalationText(reason) + ".");
+	if (tstate === "failed") return line("! failed", reason ? " — " + escalationText(reason) : " — open the bell", "rep-blocked", "escalated", "This line failed" + (reason ? ": " + reason : "") + ".");
+	if (ap && ap.state === "halted") return line("! shipping halted", ap.reason ? " — " + ap.reason : "", "rep-blocked", "escalated", "Shipping halted" + (ap.reason ? ": " + ap.reason : "") + ".");
+	if (tstate === "integrated" && task?.sameFolder) return line("✓ committed", "", "rep-done", "shipped", "MindFlock committed its paths on its lead's branch.");
+	if (tstate === "integrating" && task?.sameFolder) return line("⇡ committing", "", "rep-ship", "shipping", "MindFlock is committing its paths on its lead's branch.");
+	if (tstate === "integrated") return line("✓ merged back", "", "rep-done", "shipped", "Merged back into its lead's branch.");
+	if (tstate === "integrating" && (reason === "conflict" || !!task?.conflict)) return line("! conflict", " — see its team run", "rep-ask", "shipping", "Merging it back conflicted — its lead is resolving it; the lead's Team run tab shows where it is.");
+	if (tstate === "integrating") return line("⇄ merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");
+	const rank = LANE_RANK[target] ?? 0;
+	const merges = row.run?.grouping === "together" && row.run?.role !== "lead";
+	if ((tstate === "shipped" || tstate === "integrated" || rank > 0 && target !== "merge" && !merges && stageRank(stage) >= rank || target === "merge" && !!ap && ap.state === "done" && ap.step === "merge") && rank > 0) {
+		if (target === "pr" || target === "merge") {
+			const n = prNumber(row);
+			const pr = n ? "PR #" + n : "PR";
+			if (target === "merge" && ap?.state === "done" && ap.step === "merge") return line("✓ merged", n ? " · " + pr : "", "rep-done", "shipped", "Merged.");
+			const ck = checksText(row);
+			return {
+				...line("✓ " + pr, ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."),
+				restCls: ck.bad ? "bad" : ""
+			};
+		}
+		return line(target === "push" ? "✓ pushed" : "✓ committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
+	}
+	if ((tstate === "shipping" || tstate === "integrating" || !!ap && ap.state === "running" && act !== "working" && !!ap.step && ap.step !== "agent") && rank > 0) {
+		const s = stageRank(stage);
+		const note = String(ap?.note || "");
+		const verb = ap?.step === "check" || /\bcheck/i.test(note) ? "running checks" : tstate === "integrating" ? "merging back" : s === 0 ? "committing" : s === 1 ? "pushing" : s === 2 ? "opening PR" : "merging";
+		return line("⇡ " + verb, "", "rep-ship", "shipping", note ? "MindFlock: " + note : "MindFlock is " + verb + ".");
+	}
+	if (tstate === "needs_you" && reason === "approve" || !tstate && awaitingApproval(row)) return line(head, " · ready — approve in the bell", "rep-ask", "approve", "It stopped where you asked: the bell shows the commit message and PR title before anything is pushed.");
+	let rest;
+	let state = "idle";
+	if (act === "working") {
+		const t = Number(row.activity_since) || 0;
+		rest = t > 0 ? " · working " + since$1(t, now) : " · working";
+		state = "working";
+	} else if (act === "limit") {
+		rest = " · usage limit — waiting";
+		state = "limit";
+	} else if (act === "offline") rest = row.sleeping ? " · sleeping" : " · offline";
+	else rest = " · idle";
+	return line(head, rest, "rep-lane", state);
+}
+//#endregion
+//#region src/components/dialogs/verifySession.ts
+var VERIFY_SESSION_PREFIX = "verify-";
+var VERIFY_HIDDEN_BY = "verify";
+function isVerifySession(session) {
+	if (typeof session !== "string") {
+		const by = session?.hidden_by;
+		if (by !== void 0 && by !== null) return by === VERIFY_HIDDEN_BY;
+	}
+	return ((typeof session === "string" ? session : session?.title) || "").startsWith(VERIFY_SESSION_PREFIX);
+}
+//#endregion
+//#region src/components/sidebar/ordering.ts
+var VERIFY_REASONS = /* @__PURE__ */ new Set([
+	"verify_confirm",
+	"verify_failed",
+	"verify_blocked"
+]);
+function orderedKeys(keys, order) {
+	const present = new Set(keys);
+	const out = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (const k of order) if (present.has(k) && !seen.has(k)) {
+		out.push(k);
+		seen.add(k);
+	}
+	for (const k of keys) if (!seen.has(k)) {
+		out.push(k);
+		seen.add(k);
+	}
+	return out;
+}
+function orderedInstances(instances, order) {
+	if (!instances.length) return {
+		rows: [],
+		nextOrder: order
+	};
+	const byTitle = new Map(instances.map((i) => [i.title, i]));
+	const rows = orderedKeys([...byTitle.keys()], order).map((t) => byTitle.get(t));
+	return {
+		rows,
+		nextOrder: rows.map((i) => i.title)
+	};
+}
+function movedRailOrder(opts) {
+	const { saved, live, drag, target, before, stale } = opts;
+	if (!drag || drag === target) return saved;
+	const seen = new Set(saved);
+	const order = saved.concat(live.filter((k) => !seen.has(k))).filter((k) => k !== drag && !(stale && stale(k)));
+	let to = order.indexOf(target);
+	if (to < 0) to = order.length;
+	else if (!before) to += 1;
+	order.splice(to, 0, drag);
+	const savedSet = new Set(saved);
+	while (order.length) {
+		const last = order[order.length - 1];
+		if (last !== drag && last.startsWith("\0") && !savedSet.has(last)) order.pop();
+		else break;
+	}
+	return order;
+}
+function orderWithAfter(order, title, after) {
+	if (!title || !after || title === after) return order;
+	const next = order.filter((t) => t !== title);
+	const at = next.indexOf(after);
+	if (at < 0) return order;
+	next.splice(at + 1, 0, title);
+	return next;
+}
+function keepFamiliesTogether(keys, parentOf) {
+	const present = new Set(keys);
+	const up = (k) => {
+		const p = parentOf(k) || "";
+		return p && p !== k && present.has(p) ? p : "";
+	};
+	const kids = /* @__PURE__ */ new Map();
+	const roots = [];
+	for (const k of keys) {
+		const p = up(k);
+		let q = p;
+		for (let hops = 0; q && q !== k && hops <= keys.length; hops++) q = up(q);
+		if (!p || q === k) roots.push(k);
+		else kids.set(p, [...kids.get(p) || [], k]);
+	}
+	if (!kids.size) return keys;
+	const out = [];
+	const done = /* @__PURE__ */ new Set();
+	const emit = (k) => {
+		if (done.has(k)) return;
+		done.add(k);
+		out.push(k);
+		for (const c of kids.get(k) || []) emit(c);
+	};
+	roots.forEach(emit);
+	for (const k of keys) emit(k);
+	return out.every((k, i) => k === keys[i]) ? keys : out;
+}
+var NEST_MAX = 3;
+function railNesting(rows) {
+	const out = rows.map(() => ({
+		depth: 0,
+		more: false,
+		guides: [],
+		stem: false
+	}));
+	let chain = [];
+	rows.forEach((r, i) => {
+		const p = r.parent || "";
+		const at = p ? chain.findIndex((j) => rows[j].key === p) : -1;
+		if (at >= 0 && at + 1 <= NEST_MAX) {
+			chain = chain.slice(0, at + 1);
+			out[i].depth = at + 1;
+			chain.push(i);
+		} else chain = [i];
+	});
+	for (let i = 0; i < rows.length; i++) {
+		const d = out[i].depth;
+		if (i + 1 < rows.length && out[i + 1].depth === d + 1) out[i].stem = true;
+		if (!d) continue;
+		for (let j = i + 1; j < rows.length && out[j].depth >= d; j++) if (out[j].depth === d) {
+			out[i].more = rows[j].parent === rows[i].parent;
+			break;
+		}
+	}
+	const open = [];
+	for (let i = 0; i < rows.length; i++) {
+		const d = out[i].depth;
+		open.length = Math.max(d, 0);
+		out[i].guides = [];
+		for (let k = 1; k < d; k++) out[i].guides[k] = !!open[k];
+		if (d) open[d] = out[i].more;
+	}
+	return out;
+}
+function sameNest(a, b) {
+	if (a.depth !== b.depth || a.more !== b.more || a.stem !== b.stem) return false;
+	for (let k = 1; k < a.depth; k++) if (!!a.guides[k] !== !!b.guides[k]) return false;
+	return true;
+}
+function deviceLineage(rows) {
+	return rows.map((r) => r.device && r.parent && !r.parent.includes("::") ? {
+		...r,
+		parent: r.device + "::" + r.parent
+	} : r);
+}
+function placeNewWorkers(saved, live) {
+	const parentOf = new Map(live.map((r) => [r.title, r.parent || ""]));
+	const seen = new Set(saved);
+	const depthOf = (t) => {
+		let d = 0;
+		for (let p = parentOf.get(t); p && d <= live.length; p = parentOf.get(p)) d++;
+		return d;
+	};
+	const fresh = live.filter((r) => r.parent && r.parent !== r.title && parentOf.has(r.parent) && !seen.has(r.title)).map((r) => r.title).sort((a, b) => depthOf(a) - depthOf(b));
+	if (!fresh.length) return saved;
+	const isUnder = (t, anc) => {
+		let hops = 0;
+		for (let p = parentOf.get(t); p && hops <= live.length; p = parentOf.get(p), hops++) if (p === anc) return true;
+		return false;
+	};
+	let order = saved.concat(live.map((r) => r.title).filter((t) => !seen.has(t)));
+	const pending = new Set(fresh);
+	for (const t of fresh) {
+		pending.delete(t);
+		const p = parentOf.get(t);
+		const rest = order.filter((x) => x !== t);
+		let at = rest.indexOf(p);
+		if (at < 0) continue;
+		while (at + 1 < rest.length && !pending.has(rest[at + 1]) && isUnder(rest[at + 1], p)) at++;
+		order = orderWithAfter(order, t, rest[at]);
+	}
+	return order;
+}
+function placeNewRunMembers(saved, live) {
+	const seen = new Set(saved);
+	const fresh = live.filter((r) => r.run?.id && !seen.has(r.title));
+	if (!fresh.length) return saved;
+	const runOf = new Map(live.map((r) => [r.title, r.run?.id || ""]));
+	let order = saved.concat(live.map((r) => r.title).filter((t) => !seen.has(t)));
+	const placed = /* @__PURE__ */ new Set();
+	for (const r of fresh) {
+		const rest = order.filter((t) => t !== r.title);
+		let at = -1;
+		rest.forEach((t, i) => {
+			if (runOf.get(t) === r.run.id && (seen.has(t) || placed.has(t))) at = i;
+		});
+		placed.add(r.title);
+		if (at >= 0) order = orderWithAfter(order, r.title, rest[at]);
+	}
+	return order;
+}
+function askedQuestion(inst) {
+	const a = inst.asking;
+	if (!a || a.kind !== "question" || effectiveActivity(inst) === "clarify") return void 0;
+	return String(a.text || "");
+}
+function verifySnippet(inst) {
+	const v = verifyOf(inst);
+	if (!v) return void 0;
+	if (v.state === "needs_you") return (v.human_steps || []).map((s) => s.text).join(" · ") || void 0;
+	if (v.state === "failed") return (v.failed_steps || []).map((s) => s.text).join(" · ") || v.detail || void 0;
+	if (v.state === "blocked") return v.detail || void 0;
+}
+function attentionItems(instances) {
+	const items = [];
+	for (const inst of instances || []) {
+		if (inst.workspace_missing || inst.status === "paused") continue;
+		const ss = deriveSessionState(inst);
+		if (isVerifySession(inst) && !VERIFY_REASONS.has(String(ss.reason || ""))) continue;
+		if (ss.inBell) {
+			const step = ss.reason === "precommit_failed" ? (inst.failed_step || "").trim() : "";
+			items.push({
+				p: attentionPriority(ss),
+				title: inst.title,
+				reason: attentionReason(ss) + (step ? " at " + step : ""),
+				snippet: ss.reason === "question" ? askedQuestion(inst) ?? (inst.last_turn || "") : verifySnippet(inst),
+				question: ss.reason === "question" ? askedQuestion(inst) : void 0
+			});
+		} else if (ss.state === "idle" && inst.stage === "pushed") {
+			if (laneOf(inst)?.target !== "push" && !inst.pr_merged) items.push({
+				p: 3,
+				title: inst.title,
+				reason: "pushed — ready for PR"
+			});
+		}
+	}
+	return items.sort((a, b) => a.p - b.p || a.title.localeCompare(b.title));
 }
 //#endregion
 //#region src/components/grid/layout.ts
@@ -30402,6 +30340,92 @@ function fallbackCopy(text) {
 	} catch {
 		return false;
 	}
+}
+//#endregion
+//#region src/lib/errorPop.ts
+var MAX_CARDS = 3;
+function host() {
+	let el = document.getElementById("cs-errors");
+	if (!el) {
+		el = document.createElement("div");
+		el.id = "cs-errors";
+		document.body.appendChild(el);
+	}
+	return el;
+}
+function errorPop(title, detail, actions) {
+	pop("error", title, detail, actions);
+}
+function confirmPop(title, detail, actions, cancel = "Cancel") {
+	pop("confirm", title, detail, cancel ? [...actions, {
+		label: cancel,
+		run: () => {},
+		cancel: true
+	}] : actions);
+}
+function pop(kind, title, detail, actions) {
+	const box = host();
+	const key = title + "\0" + detail;
+	for (const existing of Array.from(box.children)) if (existing.dataset.key === key) return;
+	const card = document.createElement("div");
+	card.className = kind === "confirm" ? "cs-error cs-confirm" : "cs-error";
+	card.dataset.key = key;
+	card.dataset.kind = kind;
+	const head = document.createElement("div");
+	head.className = "cs-error-head";
+	head.textContent = title;
+	const close = document.createElement("button");
+	close.type = "button";
+	close.className = "cs-error-x";
+	close.setAttribute("aria-label", "Dismiss");
+	close.textContent = "✕";
+	close.onclick = () => card.remove();
+	head.appendChild(close);
+	const body = document.createElement("div");
+	body.className = "cs-error-body";
+	body.textContent = detail;
+	card.appendChild(head);
+	card.appendChild(body);
+	if (actions && actions.length) {
+		const row = document.createElement("div");
+		row.className = "cs-error-actions";
+		for (const a of actions) {
+			const b = document.createElement("button");
+			b.type = "button";
+			b.className = actClass(a);
+			b.textContent = a.label;
+			if (a.title) b.title = a.title;
+			b.onclick = () => {
+				card.remove();
+				a.run();
+			};
+			row.appendChild(b);
+		}
+		card.appendChild(row);
+	}
+	card.addEventListener("keydown", (e) => {
+		if (e.key !== "Escape") return;
+		e.preventDefault();
+		e.stopPropagation();
+		card.remove();
+		const no = (actions || []).find((a) => a.cancel);
+		if (no) no.run();
+	});
+	box.appendChild(card);
+	while (box.children.length > MAX_CARDS) box.removeChild(box.children[0]);
+	if (kind === "confirm") {
+		const buttons = Array.from(card.querySelectorAll(".cs-error-act"));
+		const at = focusIndex(actions || []);
+		if (at >= 0) buttons[at]?.focus();
+	}
+}
+function actClass(a) {
+	return "cs-error-act" + (a.primary ? " primary" : "") + (a.danger ? " danger" : "") + (a.cancel ? " cancel" : "");
+}
+function focusIndex(actions) {
+	const no = actions.findIndex((a) => a.cancel);
+	if (no >= 0) return no;
+	return actions.findIndex((a) => a.primary);
 }
 //#endregion
 //#region src/lib/runs.ts
@@ -31690,6 +31714,23 @@ var NO_ORIGIN_CMD = "git remote add origin git@github.com:owner/repo.git";
 var NO_ORIGIN_ALT = "git remote add origin https://github.com/owner/repo.git";
 var inflight = /* @__PURE__ */ new Map();
 var INFLIGHT_TTL_MS = 12e4;
+var PUSH_TTL_MS = PUSH_WAIT_MS;
+var noWord = /* @__PURE__ */ new Set();
+function takePushNoWord() {
+	const out = [...noWord];
+	noWord.clear();
+	return out;
+}
+function stepInFlight(title) {
+	return inflight.get(title)?.verb || null;
+}
+function sweepSteps(now = Date.now()) {
+	for (const [title, rec] of inflight) {
+		if (now - rec.at <= (rec.verb === "push" ? PUSH_TTL_MS : INFLIGHT_TTL_MS)) continue;
+		inflight.delete(title);
+		if (rec.verb === "push") noWord.add(title);
+	}
+}
 function markStep(title, verb) {
 	if (title) inflight.set(title, {
 		verb,
@@ -31704,8 +31745,9 @@ function inflightVerb(inst) {
 	if (!title) return null;
 	const rec = inflight.get(title);
 	if (!rec) return null;
-	if (Date.now() - rec.at > INFLIGHT_TTL_MS) {
+	if (Date.now() - rec.at > (rec.verb === "push" ? PUSH_TTL_MS : INFLIGHT_TTL_MS)) {
 		inflight.delete(title);
+		if (rec.verb === "push") noWord.add(title);
 		return null;
 	}
 	const stage = inst.stage || "";
@@ -32818,6 +32860,48 @@ function startDrag(dt, items) {
 	setDragItems(dt, items);
 }
 //#endregion
+//#region src/lib/typedPrompt.ts
+var EMPTY_LINE = {
+	text: false,
+	slash: false
+};
+function typedStep(line, data) {
+	let { text, slash } = line;
+	let sent = false;
+	if (data === "\x1B") return {
+		line: EMPTY_LINE,
+		sent: false
+	};
+	const plain = data.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1bO.|\x1b./g, "");
+	for (const ch of plain) if (ch === "\r" || ch === "\n") {
+		if (plain.length === 1) {
+			if (text && !slash) sent = true;
+			text = false;
+			slash = false;
+		}
+	} else if (ch === "" || ch === "") {
+		text = false;
+		slash = false;
+	} else if (ch >= " " && ch !== "") {
+		if (!text) slash = ch === "/";
+		text = true;
+	}
+	return {
+		line: {
+			text,
+			slash
+		},
+		sent
+	};
+}
+var lines = /* @__PURE__ */ new Map();
+function noteTyped(title, data) {
+	const r = typedStep(lines.get(title) || EMPTY_LINE, data);
+	if (r.line.text) lines.set(title, r.line);
+	else lines.delete(title);
+	if (r.sent) holdWorking(title);
+}
+//#endregion
 //#region src/lib/claudeCopy.ts
 var BULLET = /^(\s*)(?:[-*•]|\d{1,3}[.)])\s+/;
 var MESSAGE = /^\s*[⏺●❯](?:\s|$)/;
@@ -33611,6 +33695,38 @@ var typedAt = /* @__PURE__ */ new Map();
 function lastTypedAt(title) {
 	return typedAt.get(title) || 0;
 }
+var KEEPSAKE_MAX = 6;
+var KEEPSAKE_MS = 3e3;
+var keepsakes = /* @__PURE__ */ new Map();
+var keepsakeKey = (title, wsPath) => title + "\0" + wsPath;
+function keepsakePlan(order, key, max = KEEPSAKE_MAX) {
+	const next = order.filter((k) => k !== key).concat(key);
+	const over = Math.max(0, next.length - Math.max(0, max));
+	return {
+		order: next.slice(over),
+		drop: next.slice(0, over)
+	};
+}
+function keepScreen(title, wsPath, el) {
+	if (!el) return;
+	let snap;
+	try {
+		snap = el.cloneNode(true);
+	} catch {
+		return;
+	}
+	snap.querySelectorAll("textarea").forEach((t) => t.remove());
+	snap.setAttribute("aria-hidden", "true");
+	snap.classList.add("term-keepsake");
+	const key = keepsakeKey(title, wsPath);
+	const { drop } = keepsakePlan([...keepsakes.keys()], key);
+	keepsakes.delete(key);
+	keepsakes.set(key, snap);
+	for (const k of drop) keepsakes.delete(k);
+}
+function forgetScreens(title) {
+	for (const k of [...keepsakes.keys()]) if (k.startsWith(title + "\0")) keepsakes.delete(k);
+}
 function makeTerm(title, wsPath, interactive) {
 	const container = document.createElement("div");
 	container.className = "term-container";
@@ -33626,6 +33742,25 @@ function makeTerm(title, wsPath, interactive) {
 	const fit = new o();
 	term.loadAddon(fit);
 	term.open(container);
+	const keptScreen = keepsakes.get(keepsakeKey(title, wsPath)) || null;
+	let keepsake = null;
+	if (keptScreen) {
+		keepsake = document.createElement("div");
+		keepsake.className = "term-keepsake-box";
+		keepsake.appendChild(keptScreen);
+	}
+	let keepsakeTimer;
+	const dropKeepsake = () => {
+		if (keepsakeTimer) clearTimeout(keepsakeTimer);
+		keepsakeTimer = void 0;
+		keepsake?.remove();
+		keepsake = null;
+	};
+	if (keepsake) {
+		keepsakes.delete(keepsakeKey(title, wsPath));
+		container.insertBefore(keepsake, container.firstChild);
+		keepsakeTimer = setTimeout(dropKeepsake, KEEPSAKE_MS);
+	}
 	attachCopyOnSelect(container, term, {
 		session: title,
 		agent: wsPath === "/terminal",
@@ -33809,6 +33944,12 @@ function makeTerm(title, wsPath, interactive) {
 					markAttached();
 					term.write(new Uint8Array(ev.data));
 				}
+				if (keepsake && attached) {
+					const mine = keepsake;
+					term.write("", () => requestAnimationFrame(() => {
+						if (keepsake === mine) dropKeepsake();
+					}));
+				}
 			};
 			sock.onclose = (ev) => {
 				setTermStall(container, "");
@@ -33817,6 +33958,7 @@ function makeTerm(title, wsPath, interactive) {
 				if (closeAction(code) !== "waiting") handle._setState("disconnected");
 				if (closed) return;
 				if (closeAction(code) === "waiting") {
+					dropKeepsake();
 					waitingFor = memoryHere ? "memory" : "turn";
 					handle._setState("waiting");
 					reconnectTimer = setTimeout(() => {
@@ -33828,6 +33970,7 @@ function makeTerm(title, wsPath, interactive) {
 				if (errorHere) lastError = errorHere;
 				const action = closeAction(ev?.code);
 				if (action !== "retry") {
+					dropKeepsake();
 					closed = true;
 					handle._setState(action);
 					if (!booted) {
@@ -33866,10 +34009,13 @@ function makeTerm(title, wsPath, interactive) {
 			}
 			handle.connect();
 		},
-		dispose() {
+		dispose(keep = false) {
 			disposed = true;
 			closed = true;
 			if (reconnectTimer) clearTimeout(reconnectTimer);
+			const hadKeepsake = !!keepsake;
+			dropKeepsake();
+			if (keep && booted && !hadKeepsake && state === "connected") keepScreen(title, wsPath, term.element);
 			try {
 				ws?.close();
 			} catch {}
@@ -33883,6 +34029,8 @@ function makeTerm(title, wsPath, interactive) {
 		term.onData((data) => {
 			typedAt.set(title, Date.now());
 			if (canSend()) ws.send(data);
+			else return;
+			if (wsPath === "/terminal") noteTyped(title, data);
 		});
 		attachWheelScroll(container, term, () => ws);
 	}
@@ -33894,7 +34042,7 @@ var ERROR_RETRY_LIMIT = 5;
 var UNREACHABLE_MS = 1e4;
 var NOT_SENT_THROTTLE_MS = 1500;
 function notSentLine(state, waitingFor = "") {
-	if (state === "waiting") return (waitingFor === "memory" ? "Waiting for memory" : "Waiting its turn") + " — that wasn't sent";
+	if (state === "waiting") return (waitingFor === "memory" ? "Waiting to start" : "Waiting its turn") + " — that wasn't sent";
 	if (state === "failed" || state === "gone") return "Not connected — that wasn't sent";
 	return "Reconnecting — that wasn't sent";
 }
@@ -33969,21 +34117,22 @@ function releaseTerm(title, kind) {
 	if (!entry.agent && !entry.shell) registry.delete(title);
 	notifyTermStates();
 }
-function releaseTerms(title) {
+function releaseTerms(title, keepScreens = false) {
 	unpark(title);
 	const h = handoffs.get(title);
 	if (h) {
 		clearTimeout(h);
 		handoffs.delete(title);
 	}
+	if (!keepScreens) forgetScreens(title);
 	const entry = registry.get(title);
 	if (!entry) return;
-	entry.agent?.dispose();
-	entry.shell?.dispose();
+	entry.agent?.dispose(keepScreens);
+	entry.shell?.dispose(keepScreens);
 	registry.delete(title);
 	notifyTermStates();
 }
-var PARKED_MAX = 6;
+var PARKED_MAX = 3;
 var parked = [];
 function parkPlan(order, title, max = PARKED_MAX) {
 	const next = order.filter((t) => t !== title).concat(title);
@@ -34042,7 +34191,7 @@ function parkTerms(title) {
 	if (!registry.has(title)) return;
 	const { order, evict } = parkPlan(parked, title);
 	parked.splice(0, parked.length, ...order);
-	for (const t of evict) releaseTerms(t);
+	for (const t of evict) releaseTerms(t, true);
 }
 function parkedTitles() {
 	return parked.slice();
@@ -34087,6 +34236,152 @@ function freezeTerm(title, kind) {
 function focusTerm(title, kind = "agent") {
 	peekTerm(title, kind)?.term.focus();
 }
+function jumpFocusStep(at) {
+	if (at.inTarget) return "done";
+	if (at.editingElsewhere) return "stop";
+	if (at.inOtherTerm) return "blur";
+	return at.targetShown ? "done" : "retry";
+}
+var JUMP_FOCUS_MS = 2e3;
+var jumpSeq = 0;
+function focusTermAfterJump(title, kind = "agent") {
+	if (typeof document === "undefined") return;
+	const seq = ++jumpSeq;
+	const started = Date.now();
+	const step = (first) => {
+		if (seq !== jumpSeq) return;
+		const el = peekTerm(title, kind)?.term.element || null;
+		const active = document.activeElement;
+		const inTerm = !!active?.closest?.(".xterm");
+		const inTarget = !!(el && active && el.contains(active));
+		const tag = active?.tagName || "";
+		const editingElsewhere = !first && !inTerm && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!active?.isContentEditable);
+		const targetShown = !!(el && el.isConnected && el.getClientRects().length);
+		const next = jumpFocusStep({
+			inTarget,
+			inOtherTerm: inTerm && !inTarget,
+			editingElsewhere,
+			targetShown
+		});
+		if (next === "stop") return;
+		if (next === "blur") active?.blur();
+		if (first || targetShown) peekTerm(title, kind)?.term.focus();
+		if (targetShown || inTarget) return;
+		if (Date.now() - started < JUMP_FOCUS_MS) setTimeout(() => step(false), 80);
+	};
+	step(true);
+}
+//#endregion
+//#region src/lib/sessionLabel.ts
+function escapeRe$2(s) {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function featureBranchName(branch, slug) {
+	const m = new RegExp(`^feature/${escapeRe$2(slug)}/(.+)$`).exec(branch);
+	return m ? m[1] : "";
+}
+function branchTail(branch) {
+	const parts = branch.split("/").filter(Boolean);
+	return parts.length ? parts[parts.length - 1] : "";
+}
+var TEMPLATE_RUN_RE = /-(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\d{1,2}(?:-\d{4})?(?:-\d+)?$/;
+var PIPELINE_SLUG_RE = /^(?:.+-\d+|\d+-c-\d+)$/;
+function splitKind(title) {
+	if (TEMPLATE_RUN_RE.test(title)) return null;
+	const m = /^(pr|issue)-(.+)$/.exec(title);
+	if (!m || !PIPELINE_SLUG_RE.test(m[2])) return null;
+	return {
+		kind: m[1] === "pr" ? "pr" : "iss",
+		slug: m[2]
+	};
+}
+function sessionLabel$1(title, branch) {
+	const plain = {
+		text: title,
+		kind: "",
+		name: "",
+		slug: title
+	};
+	if (!title) return plain;
+	const split = splitKind(title);
+	const ticketName = split ? "" : featureBranchName(branch, title);
+	if (!split && !ticketName) return plain;
+	const kind = split ? split.kind : "tix";
+	const slug = split ? split.slug : title;
+	if (!slug) return plain;
+	const name = split ? featureBranchName(branch, title) || branchTail(branch) : ticketName;
+	const useName = name && name !== slug && name !== title ? name : "";
+	return {
+		text: useName ? `(${kind}) ${useName}/${slug}` : `(${kind}) ${slug}`,
+		kind,
+		name: useName,
+		slug
+	};
+}
+//#endregion
+//#region src/lib/windowName.ts
+function snapshot$2() {
+	const w = globalThis;
+	try {
+		const list = w.mindflock?.sessions?.();
+		return Array.isArray(list) ? list : [];
+	} catch {
+		return [];
+	}
+}
+function windowName(title) {
+	const raw = String(title || "");
+	if (!raw) return "";
+	const alias = useUi.getState().aliases[raw];
+	if (alias) return alias;
+	const inst = snapshot$2().find((i) => i && (i.title === raw || i.display_title === raw));
+	if (!inst) return raw;
+	return sessionLabel$1(inst.display_title || inst.title || raw, inst.branch || "").text || raw;
+}
+function slotNumber(title) {
+	const raw = String(title || "");
+	if (!raw) return "";
+	try {
+		const ui = useUi.getState();
+		const rail = ui.railOrder;
+		if (rail.length) {
+			let idx = rail.indexOf(raw);
+			if (idx < 0) {
+				const inst = snapshot$2().find((i) => i && i.display_title === raw);
+				if (inst) idx = rail.indexOf(inst.title);
+			}
+			return idx >= 0 && idx < 9 ? String(idx + 1) : "";
+		}
+		const { rows } = orderedInstances(snapshot$2().filter((i) => i && !isVerifySession(i) && !i.quiet), ui.order);
+		const local = rows.filter((i) => !i.device);
+		const remote = rows.filter((i) => i.device);
+		const idx = [...local, ...remote].findIndex((i) => i.title === raw || i.display_title === raw);
+		return idx >= 0 && idx < 9 ? String(idx + 1) : "";
+	} catch {
+		return "";
+	}
+}
+function nameTakenBy(title, name) {
+	const n = String(name || "").trim();
+	if (!n) return "";
+	for (const i of snapshot$2()) {
+		const t = i?.title;
+		if (!t || t === title || i.device) continue;
+		if (n === t || n === windowName(t)) return t;
+	}
+	return "";
+}
+function publishWindowName() {
+	const w = globalThis;
+	w.mindflock = w.mindflock || {};
+	w.mindflock.displayName = windowName;
+	w.mindflock.slotNumber = slotNumber;
+	w.mindflock.openSession = openSession$2;
+}
+function openSession$2(title) {
+	if (!title) return;
+	selectSession(title, { noKeyboard: true });
+}
 //#endregion
 //#region src/lib/sessionActions.ts
 var sessionActions_exports = /* @__PURE__ */ __exportAll({
@@ -34096,11 +34391,14 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	PR_FALLBACK_HINT: () => PR_FALLBACK_HINT,
 	PR_REMEDY: () => PR_REMEDY,
 	addPendingSession: () => addPendingSession,
+	beginEnd: () => beginEnd,
 	branchSession: () => branchSession,
 	cleanupMissing: () => cleanupMissing,
 	clearStaleAlias: () => clearStaleAlias,
+	closeFailedText: () => closeFailedText,
 	closeSession: () => closeSession,
 	closedToastText: () => closedToastText,
+	commitLaneHint: () => commitLaneHint,
 	commitNow: () => commitNow,
 	commitSession: () => commitSession,
 	copySession: () => copySession,
@@ -34113,9 +34411,13 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	divergedPush: () => divergedPush,
 	dockSession: () => dockSession,
 	dockView: () => dockView,
+	endMany: () => endMany,
+	endRefused: () => endRefused,
+	endsSettled: () => endsSettled,
 	failPendingSession: () => failPendingSession,
 	folderInUse: () => folderInUse,
 	folderInUseText: () => folderInUseText,
+	forgetClosed: () => forgetClosed,
 	hasPrSupport: () => hasPrSupport,
 	hideSession: () => hideSession,
 	ideSession: () => ideSession,
@@ -34142,7 +34444,9 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	redZoneBreaches: () => redZoneBreaches,
 	rememberClosed: () => rememberClosed,
 	reopenClosed: () => reopenClosed$1,
+	reopenFromList: () => reopenFromList,
 	reopenedManyText: () => reopenedManyText,
+	reopenedText: () => reopenedText,
 	requireGit: () => requireGit,
 	rerunSetup: () => rerunSetup,
 	resetStage: () => resetStage,
@@ -34150,9 +34454,11 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	selectRailKey: () => selectRailKey,
 	selectSession: () => selectSession,
 	selectWindow: () => selectWindow,
+	sessionsWord: () => sessionsWord,
 	showSetupLog: () => showSetupLog,
 	startPendingCreate: () => startPendingCreate,
 	submitMakePr: () => submitMakePr,
+	trackEnd: () => trackEnd,
 	undoLastClose: () => undoLastClose,
 	whileEnding: () => whileEnding
 });
@@ -34220,7 +34526,7 @@ function selectSession(title, opts) {
 	ui.touchMru(title);
 	ui.setFocused(title);
 	if (opts?.voice) ui.pulseRail(title);
-	if (!opts?.noKeyboard) focusTerm(title);
+	if (!opts?.noKeyboard) focusTermAfterJump(title);
 }
 setSessionSelector(selectSession);
 function popOutSession(title, at) {
@@ -34381,11 +34687,41 @@ function keptRunningText(result) {
 	if (!n) return null;
 	return n === 1 ? "1 worker session kept running" : `${n} worker sessions kept running`;
 }
-function forgetLocally(title) {
+function beginEnd(titles) {
 	const ui = useUi.getState();
-	ui.setHidden(title, false);
-	if (ui.focused === title) ui.setFocused(null);
-	releaseTerms(title);
+	const before = titles.map((title) => ({
+		title,
+		hidden: ui.hidden.has(title),
+		focused: ui.focused === title
+	}));
+	markEnding(titles);
+	for (const title of titles) {
+		ui.setHidden(title, false);
+		if (useUi.getState().focused === title) ui.setFocused(null);
+		releaseTerms(title);
+	}
+	return before;
+}
+async function endRefused(before) {
+	if (!before.length) return;
+	await endFailed(before.map((b) => b.title));
+	const ui = useUi.getState();
+	const live = new Set(instances$2().map((i) => i.title));
+	for (const b of before) {
+		if (!live.has(b.title)) continue;
+		if (b.hidden) ui.setHidden(b.title, true);
+		if (b.focused && !useUi.getState().focused) ui.setFocused(b.title);
+	}
+}
+var endsInFlight = /* @__PURE__ */ new Set();
+function trackEnd(request) {
+	const done = request.then(() => void 0, () => void 0);
+	endsInFlight.add(done);
+	done.then(() => endsInFlight.delete(done));
+	return request;
+}
+function endsSettled() {
+	return Promise.all([...endsInFlight]).then(() => void 0);
 }
 var MAX_TITLE_LEN = 120;
 async function whileEnding(title, kind, work) {
@@ -34403,30 +34739,112 @@ async function closeSession(title) {
 	await whileEnding(title, "closing", () => closeNow(title));
 }
 async function closeNow(title) {
-	let r = null;
-	try {
-		r = await instApi(title, "/close", { method: "POST" });
-	} catch (err) {
-		errorPop("Close failed", errMsg(err));
-		return;
-	}
-	forgetLocally(title);
+	const name = displayName(title);
+	const before = beginEnd([title]);
 	rememberClosed(title);
-	const kept = keptRunningText(r);
-	toast(closedToastText(displayName(title), kept), {
+	const request = trackEnd(instApi(title, "/close", { method: "POST" }));
+	const said = closedToastText(name);
+	toast(said, {
 		action: {
 			label: "Undo",
 			onClick: () => void undoLastClose(),
-			ariaLabel: "Undo closing “" + displayName(title) + "”"
+			ariaLabel: "Undo closing “" + name + "”"
 		},
 		title: CLOSED_UNDO_HINT,
 		duration: 7e3
 	});
+	let r = null;
+	try {
+		r = await request;
+	} catch (err) {
+		forgetClosed(title);
+		retractToast(said);
+		await endRefused(before);
+		errorPop("Close failed", closeFailedText(err, name));
+		return;
+	}
+	const kept = keptRunningText(r);
+	if (kept) toast(kept, { duration: 5e3 });
 	refreshRecentlyClosed();
-	await refreshInstances();
+	await endSettled([title]);
+}
+function closeFailedText(err, name) {
+	if (err instanceof ApiError && err.status === 404) return errMsg(err);
+	return "“" + name + "” is still open: " + errMsg(err);
+}
+async function endOne(kind, title, out) {
+	try {
+		const r = kind === "close" ? await instApi(title, "/close", { method: "POST" }) : kind === "delete" ? await instApi(title, "/cleanup", { method: "POST" }) : await instApi(title, "", { method: "DELETE" });
+		out.done.push(title);
+		out.kept += r?.children?.length || 0;
+	} catch (err) {
+		const held = folderInUse(err);
+		if (held) out.inUse.push(...held.filter((x) => !out.inUse.includes(x)));
+		out.failed.push({
+			title,
+			why: held ? folderInUseText(held) : errMsg(err)
+		});
+	}
+}
+async function endMany(kind, titles) {
+	const out = {
+		done: [],
+		kept: 0,
+		inUse: [],
+		failed: []
+	};
+	const local = titles.filter((t) => !t.includes("::"));
+	const work = titles.filter((t) => t.includes("::")).map((t) => endOne(kind, t, out));
+	if (local.length) work.push((async () => {
+		let r;
+		try {
+			r = await api("/api/instances/end", { json: {
+				titles: local,
+				wipe: kind !== "close",
+				scrub: kind === "delete"
+			} });
+		} catch (err) {
+			if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+				await Promise.all(local.map((t) => endOne(kind, t, out)));
+				return;
+			}
+			for (const t of local) out.failed.push({
+				title: t,
+				why: errMsg(err)
+			});
+			return;
+		}
+		for (const e of r?.ended || []) {
+			if (!e?.title) continue;
+			out.done.push(e.title);
+			out.kept += e.children?.length || 0;
+		}
+		for (const [t, held] of Object.entries(r?.in_use || {})) {
+			out.inUse.push(...held.filter((x) => !out.inUse.includes(x)));
+			out.failed.push({
+				title: t,
+				why: folderInUseText(held)
+			});
+		}
+		for (const [t, why] of Object.entries(r?.failed || {})) out.failed.push({
+			title: t,
+			why: String(why)
+		});
+		const said = /* @__PURE__ */ new Set([...out.done, ...out.failed.map((f) => f.title)]);
+		for (const t of local) if (!said.has(t)) out.failed.push({
+			title: t,
+			why: "no answer"
+		});
+	})());
+	await trackEnd(Promise.all(work));
+	return out;
 }
 function rememberClosed(title) {
 	if (title) closeUndo.push(title);
+}
+function forgetClosed(title) {
+	const at = closeUndo.lastIndexOf(title);
+	if (at >= 0) closeUndo.splice(at, 1);
 }
 function closedToastText(name, kept) {
 	return "Closed “" + name + "”" + (kept ? " · " + kept : "");
@@ -34461,24 +34879,29 @@ async function deleteSession(title, confirmed = false) {
 	return await whileEnding(title, "deleting", () => deleteNow(title)) ?? null;
 }
 async function deleteNow(title) {
+	const name = displayName(title);
 	const inPlace = !!instances$2().find((i) => i.title === title)?.in_place;
+	const before = beginEnd([title]);
+	const said = deletedToastText(name, inPlace);
+	toast(said);
 	let r = null;
 	try {
-		r = await instApi(title, "/cleanup", { method: "POST" });
+		r = await trackEnd(instApi(title, "/cleanup", { method: "POST" }));
 	} catch (err) {
+		retractToast(said);
+		await endRefused(before);
 		const held = folderInUse(err);
 		if (held) return { inUse: held };
-		errorPop("Delete failed", errMsg(err));
+		errorPop("Delete failed", closeFailedText(err, name));
 		return null;
 	}
-	forgetLocally(title);
 	const kept = keptRunningText(r);
-	toast(deletedToastText(displayName(title), inPlace, kept), kept ? { duration: 5e3 } : void 0);
-	await refreshInstances();
+	if (kept) toast(kept, { duration: 5e3 });
+	await endSettled([title]);
 	return "done";
 }
 function deletedToastText(name, inPlace, kept) {
-	return "Deleted " + name + (inPlace ? " — its folder and branch were kept" : " — worktree and branch removed") + (kept ? " · " + kept : "");
+	return "Deleted " + name + (inPlace ? " — its folder and branch were kept" : " — removing its worktree and branch") + (kept ? " · " + kept : "");
 }
 var closedWhen = (x) => {
 	const n = typeof x.closed_at === "number" ? x.closed_at : Date.parse(x.closed_at);
@@ -34493,11 +34916,15 @@ function newestEntries(list, titles) {
 	}
 	return out;
 }
+function sessionsWord(n) {
+	return n + (n === 1 ? " session" : " sessions");
+}
 function reopenedManyText(reopened, failed) {
 	const head = reopened === 1 ? "Reopened 1 session" : "Reopened " + reopened + " sessions";
 	return failed ? head + " · " + failed + " could not be reopened" : head;
 }
 async function reopenEntry(ent) {
+	if (ent.title) clearEnding(ent.title);
 	const guess = addPendingSession(ent.title || "session", "", true);
 	try {
 		const inst = await api("/api/recently-closed/" + encodeURIComponent(ent.id) + "/reopen", { method: "POST" });
@@ -34508,10 +34935,32 @@ async function reopenEntry(ent) {
 		throw err;
 	}
 }
+function reopenedText(title) {
+	return "Reopened " + (title ? displayName(title) : "session");
+}
+async function reopenFromList(ent, onFail) {
+	try {
+		const inst = await reopenEntry({
+			id: ent.id,
+			title: ent.title || ""
+		});
+		refreshRecentlyClosed();
+		refreshInstances();
+		if (inst?.title) selectSession(inst.title);
+		toast(reopenedText(inst?.title || ent.title || ""));
+		return inst;
+	} catch (err) {
+		refreshInstances();
+		errorPop("Reopen failed", errMsg(err));
+		onFail?.();
+		return null;
+	}
+}
 async function reopenClosed$1(titles) {
 	if (!titles.length || undoBusy) return;
 	undoBusy = true;
 	try {
+		await endsSettled();
 		let list;
 		try {
 			const data = await api("/api/recently-closed");
@@ -34545,7 +34994,7 @@ async function reopenClosed$1(titles) {
 		refreshRecentlyClosed();
 		await refreshInstances();
 		toast(reopenedManyText(ok, failed), failed ? { duration: 5e3 } : void 0);
-		if (errs.length) errorPop("Reopen failed for " + errs.length + " session(s)", errs.join("; "));
+		if (errs.length) errorPop("Reopen failed for " + sessionsWord(errs.length), errs.join("; "));
 	} finally {
 		undoBusy = false;
 	}
@@ -34554,6 +35003,7 @@ async function undoLastClose() {
 	if (undoBusy) return;
 	undoBusy = true;
 	try {
+		await endsSettled();
 		let list;
 		try {
 			const data = await api("/api/recently-closed");
@@ -34604,24 +35054,20 @@ async function cleanupMissing(title, confirmed = false) {
 		}]);
 		return;
 	}
-	const ui = useUi.getState();
-	ui.setHidden(title, false);
-	if (ui.focused === title) ui.setFocused(null);
-	queryClient.setQueryData(["instances"], (prev) => (prev || []).filter((i) => i.title !== title));
-	releaseTerms(title);
+	const before = beginEnd([title]);
 	let r = null;
 	try {
-		r = await instApi(title, "", { method: "DELETE" });
+		r = await trackEnd(instApi(title, "", { method: "DELETE" }));
 	} catch (err) {
+		await endRefused(before);
 		const held = folderInUse(err);
 		if (held) errorPop("Can't delete " + displayName(title), folderInUseText(held));
-		else errorPop("Delete failed", errMsg(err));
-		await refreshInstances();
+		else errorPop("Delete failed", closeFailedText(err, displayName(title)));
 		return;
 	}
 	const kept = keptRunningText(r);
 	toast("Session removed" + (kept ? " · " + kept : ""), kept ? { duration: 5e3 } : void 0);
-	await refreshInstances();
+	await endSettled([title]);
 }
 function clearStaleAlias(title) {
 	const ui = useUi.getState();
@@ -34863,8 +35309,26 @@ async function rebaseRemoteAndPush(title, remote, force = false, overrideRedZone
 	}
 	await pushSession(title, force, overrideRedZones);
 }
-async function pushSession(title, force = false, overrideRedZones = false) {
+var commitLaneHint = /* @__PURE__ */ new Map();
+async function pushSession(title, force = false, overrideRedZones = false, leaveUncommitted = false) {
 	if (!title || !requireGit()) return;
+	const warn = leaveUncommitted ? null : pushWarning(instances$2().find((i) => i.title === title), displayName(title));
+	if (warn) {
+		confirmPop(warn.title, warn.detail, [{
+			label: COMMIT_AND_PUSH,
+			primary: true,
+			title: "Write the commit message; it commits, then pushes",
+			run: () => {
+				commitLaneHint.set(title, "push");
+				commitSession(title);
+			}
+		}, {
+			label: PUSH_COMMITTED_ONLY,
+			title: "Push the commits there are; the uncommitted changes stay here",
+			run: () => void pushSession(title, force, overrideRedZones, true)
+		}], "Cancel");
+		return;
+	}
 	selectSession(title, { noKeyboard: true });
 	markStep(title, "push");
 	try {
@@ -34886,14 +35350,14 @@ async function pushSession(title, force = false, overrideRedZones = false) {
 			}], "Cancel");
 		} else if (rz) {
 			clearStep(title);
-			offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true));
+			offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true, true));
 		} else if (err.message === "checks haven't passed for this commit") {
 			clearStep(title);
 			errorPop("Push blocked — checks haven't passed", displayName(title) + "'s commit has no passing check run (see the ✗ checks chip on its row). Override for this push only?", [{
 				label: "Push anyway",
 				primary: true,
 				title: "Push " + displayName(title) + " past the check gate",
-				run: () => void (overrideRedZones ? pushSession(title, true, true) : pushSession(title, true))
+				run: () => void (overrideRedZones ? pushSession(title, true, true, true) : pushSession(title, true, false, true))
 			}]);
 			return;
 		} else {
@@ -34927,6 +35391,11 @@ async function ideSession(title, quiet = false) {
 }
 function makePrSession(title) {
 	if (!title || !requireGit()) return;
+	const block = prBlock(instances$2().find((i) => i.title === title), displayName(title));
+	if (block) {
+		errorPop(block.title, block.detail);
+		return;
+	}
 	useUi.getState().openDialogFor("make-pr", title);
 }
 async function submitMakePr(title, base, overrideRedZones = false) {
@@ -34938,9 +35407,14 @@ async function submitMakePr(title, base, overrideRedZones = false) {
 		if (overrideRedZones) body.override_red_zones = true;
 		const r = await instApi(title, "/make-pr", { json: body });
 		if (r && r.ok === false) {
+			clearStep(title);
 			const msg = r.message || PR_REMEDY;
 			if (r.compare_url) offerUrl(r.compare_url, "Opened GitHub’s compare page — " + msg);
-			else toast(msg, { duration: 9e3 });
+			else errorPop("Pull request not opened", displayName(title) + ": " + msg, [{
+				label: "Open Settings › Connections",
+				primary: true,
+				run: () => openSettings("connections")
+			}]);
 		} else {
 			const said = (r?.note ? "PR already open for " : "Opened PR for ") + displayName(title) + (r?.base_note ? ". " + r.base_note : "");
 			if (r?.url) offerUrl(r.url, said);
@@ -35021,9 +35495,11 @@ function hideSession(title) {
 }
 async function pauseSession(title) {
 	if (!title) return;
+	holdStatus(title, "paused");
 	try {
 		await instApi(title, "/pause", { method: "POST" });
 	} catch (err) {
+		releaseStatus(title);
 		errorPop("Pause failed", errMsg(err));
 	}
 	await refreshInstances();
@@ -35031,75 +35507,1131 @@ async function pauseSession(title) {
 async function resumeSession(title) {
 	if (!title) return;
 	try {
-		await withMemoryConfirm(displayName(title), (anyway) => instApi(title, "/resume", anyway ? { json: { start_anyway: true } } : { method: "POST" }));
+		await withMemoryConfirm(displayName(title), (anyway) => {
+			holdStatus(title, "loading", [
+				"loading",
+				"running",
+				"ready"
+			]);
+			return instApi(title, "/resume", anyway ? { json: { start_anyway: true } } : { method: "POST" });
+		});
 	} catch (err) {
+		releaseStatus(title);
 		if (!isMemoryCancel(err)) errorPop("Resume failed", errMsg(err));
 	}
 	await refreshInstances();
 }
 //#endregion
-//#region src/lib/windowName.ts
-function snapshot$2() {
-	const w = globalThis;
-	try {
-		const list = w.mindflock?.sessions?.();
-		return Array.isArray(list) ? list : [];
-	} catch {
-		return [];
+//#region src/lib/order.ts
+var obj$5 = (v) => v && typeof v === "object" ? v : {};
+var str$5 = (v) => typeof v === "string" ? v : "";
+var strs$1 = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+var num$9 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+function normFence(v) {
+	if (!v || typeof v !== "object") return null;
+	const o = obj$5(v);
+	const only = strs$1(o.only);
+	const keep_out = strs$1(o.keep_out);
+	if (!only.length && !keep_out.length) return null;
+	return {
+		only,
+		keep_out,
+		reason: str$5(o.reason),
+		by: str$5(o.by)
+	};
+}
+function normCard(v) {
+	const o = obj$5(v);
+	const title = str$5(o.title);
+	if (!title) return null;
+	const why = {};
+	for (const [k, w] of Object.entries(obj$5(o.why))) if (typeof w === "string") why[k] = w;
+	return {
+		title,
+		state: str$5(o.state) || "held",
+		word: str$5(o.word),
+		detail: str$5(o.detail),
+		after: strs$1(o.after),
+		why,
+		fence: normFence(o.fence),
+		released_at: num$9(o.released_at),
+		ended_at: num$9(o.ended_at),
+		planned: o.planned === true
+	};
+}
+function normOrder(v) {
+	if (!v || typeof v !== "object") return null;
+	const o = obj$5(v);
+	const steps = (Array.isArray(o.steps) ? o.steps : []).map((s, i) => {
+		const so = obj$5(s);
+		const workers = (Array.isArray(so.workers) ? so.workers : []).map(normCard).filter((c) => !!c);
+		return {
+			n: num$9(so.n) ?? i + 1,
+			workers
+		};
+	}).filter((s) => s.workers.length > 0);
+	if (!steps.length) return null;
+	return {
+		mode: str$5(o.mode) || "parallel",
+		max_parallel: num$9(o.max_parallel) ?? 0,
+		cap: num$9(o.cap) ?? 0,
+		steps
+	};
+}
+function modeLine(o) {
+	const parts = [];
+	if (o.mode === "serial") parts.push("One at a time");
+	else if (o.cap > 0) parts.push("Up to " + o.cap + " at a time");
+	if (o.steps.length > 1 && o.mode !== "serial") parts.push("in " + o.steps.length + " steps");
+	if (!parts.length) parts.push("All at once");
+	const s = parts.join(", ");
+	return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function cardTone(c) {
+	if (c.state === "done") return "ok";
+	if (c.state === "running") return "work";
+	if (c.state === "stopped") return "bad";
+	return "idle";
+}
+function overlapLines(c, nameOf = (t) => t) {
+	const out = [];
+	for (const [t, w] of Object.entries(c.why || {})) if (w.startsWith("overlap: ")) out.push("same files as " + nameOf(t) + " (" + w.slice(9) + ")");
+	return out;
+}
+function fenceChips(f) {
+	if (!f) return [];
+	return [...f.only.map((p) => ({
+		kind: "only",
+		text: "only " + p
+	})), ...f.keep_out.map((p) => ({
+		kind: "out",
+		text: "⛔ " + p
+	}))];
+}
+function stepCaption(i, cards, o) {
+	const base = "Step " + (i + 1);
+	if (cards < 2) return base;
+	if (o.cap > 0 && cards > o.cap) return base + " · " + o.cap + " at a time";
+	return base + " · together";
+}
+function orderWorthShowing(o) {
+	if (!o || !o.steps.length) return false;
+	if (o.steps.length > 1 || o.cap > 0 || o.mode === "serial") return true;
+	return o.steps.some((s) => s.workers.some((c) => !!c.fence || c.state === "held" || c.planned));
+}
+var TERMINAL_OK = /* @__PURE__ */ new Set(["shipped", "integrated"]);
+var TERMINAL = /* @__PURE__ */ new Set([
+	"shipped",
+	"integrated",
+	"failed",
+	"cancelled",
+	"skipped"
+]);
+function runStages(run) {
+	const tasks = (run.tasks || []).filter((t) => t.state !== "cancelled" || !!t.title);
+	const n = tasks.length;
+	const sf = run.mode === "same_folder";
+	const st = run.state;
+	const planning = st === "planning" || st === "plan_ready";
+	const out = [];
+	if (run.split) {
+		const pieces = run.plan?.pieces?.length || 0;
+		out.push({
+			key: "plan",
+			label: "Plan",
+			how: "the lead proposes, you approve",
+			state: st === "planning" ? "now" : st === "plan_ready" ? "now" : "done",
+			detail: st === "planning" ? "the lead is reading the code" : st === "plan_ready" ? pieces + " workers — needs you" : pieces ? pieces + " workers" : ""
+		});
 	}
+	const working = tasks.filter((t) => !TERMINAL.has(t.state) && t.state !== "queued" && t.state !== "integrating").length;
+	const queued = tasks.filter((t) => t.state === "queued").length;
+	const finishedWork = tasks.filter((t) => TERMINAL.has(t.state) || t.state === "integrating").length;
+	const failed = tasks.filter((t) => t.state === "failed").length;
+	const cap = Number(run.concurrency) || 0;
+	out.push({
+		key: "pieces",
+		label: run.split ? "Workers" : "Tasks",
+		how: sf ? "together, in this folder" : cap && n > cap ? "together, " + cap + " at a time" : "together",
+		state: planning ? "next" : failed ? "bad" : n && finishedWork === n ? "done" : n ? "now" : "next",
+		detail: n ? [
+			finishedWork + " of " + n + " done",
+			working ? working + " working" : "",
+			queued ? queued + " queued" : ""
+		].filter(Boolean).join(" · ") : ""
+	});
+	const merged = tasks.filter((t) => TERMINAL_OK.has(t.state)).length;
+	const merging = tasks.filter((t) => t.state === "integrating").length;
+	out.push({
+		key: "merge",
+		label: sf ? "Commit each" : "Merge back",
+		how: "one at a time",
+		state: planning || !n ? "next" : merged === n ? "done" : merging || merged ? "now" : "next",
+		detail: n && !planning ? merged + " of " + n + (sf ? " committed" : " merged") : ""
+	});
+	const check = run.check?.state || "none";
+	out.push({
+		key: "check",
+		label: "Check",
+		how: "the whole branch",
+		state: check === "ok" || check === "skipped" ? "done" : check === "failed" ? "bad" : check === "running" || check === "pending" ? "now" : "next",
+		detail: check === "ok" ? run.check?.summary || "passed" : check === "failed" ? run.check?.summary || "failed" : check === "skipped" ? "no check command" : ""
+	});
+	const rel = run.release?.state || "none";
+	out.push({
+		key: "release",
+		label: "One PR",
+		how: "you release it",
+		state: rel === "done" || rel === "handoff" ? "done" : rel === "failed" ? "bad" : rel === "releasing" || st === "release_ready" ? "now" : "next",
+		detail: rel === "done" ? run.release?.pr_url ? "opened" : "released" : st === "release_ready" ? "needs you" : ""
+	});
+	return out;
 }
-function windowName(title) {
-	const raw = String(title || "");
-	if (!raw) return "";
-	const alias = useUi.getState().aliases[raw];
-	if (alias) return alias;
-	const inst = snapshot$2().find((i) => i && (i.title === raw || i.display_title === raw));
-	if (!inst) return raw;
-	return sessionLabel$1(inst.display_title || inst.title || raw, inst.branch || "").text || raw;
+//#endregion
+//#region src/lib/thread.ts
+var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+var num$8 = (v) => {
+	const n = Number(v);
+	return Number.isFinite(n) ? n : 0;
+};
+var strOrNull$1 = (v) => {
+	const s = typeof v === "string" ? v.trim() : "";
+	return s ? s : null;
+};
+function normReport(v) {
+	const o = obj$4(v);
+	if (!Object.keys(o).length) return null;
+	return {
+		id: str$4(o.id),
+		status: str$4(o.status),
+		summary: str$4(o.summary),
+		ts: num$8(o.ts)
+	};
 }
-function slotNumber(title) {
-	const raw = String(title || "");
-	if (!raw) return "";
-	try {
-		const ui = useUi.getState();
-		const rail = ui.railOrder;
-		if (rail.length) {
-			let idx = rail.indexOf(raw);
-			if (idx < 0) {
-				const inst = snapshot$2().find((i) => i && i.display_title === raw);
-				if (inst) idx = rail.indexOf(inst.title);
+function normDiffStat(v) {
+	if (!v || typeof v !== "object") return null;
+	return v;
+}
+function normMember(v) {
+	const o = obj$4(v);
+	const title = str$4(o.title).trim();
+	if (!title) return null;
+	return {
+		title,
+		role: str$4(o.role, "child"),
+		status: str$4(o.status),
+		activity: str$4(o.activity, "idle"),
+		activity_since: num$8(o.activity_since),
+		branch: str$4(o.branch),
+		diff_stat: normDiffStat(o.diff_stat),
+		created_at: num$8(o.created_at),
+		last_report: normReport(o.last_report),
+		base_sha: strOrNull$1(o.base_sha)
+	};
+}
+function normFinished(v) {
+	const o = obj$4(v);
+	const title = str$4(o.title).trim();
+	if (!title) return null;
+	return {
+		title,
+		branch: str$4(o.branch),
+		created_at: num$8(o.created_at),
+		ended_at: num$8(o.ended_at),
+		how: str$4(o.how, "deleted"),
+		stage: str$4(o.stage),
+		pr_url: str$4(o.pr_url),
+		diff_stat: normDiffStat(o.diff_stat),
+		last_report: normReport(o.last_report)
+	};
+}
+function normItem(v) {
+	const o = obj$4(v);
+	const id = str$4(o.id);
+	const type = str$4(o.type);
+	if (!id || !type) return null;
+	return {
+		type,
+		id,
+		ts: num$8(o.ts),
+		from: str$4(o.from),
+		to: str$4(o.to),
+		text: str$4(o.text),
+		status: strOrNull$1(o.status),
+		state: strOrNull$1(o.state),
+		base_sha: strOrNull$1(o.base_sha)
+	};
+}
+function normThread(v, title = "") {
+	const o = obj$4(v);
+	const members = Array.isArray(o.members) ? o.members.map(normMember).filter((m) => !!m) : [];
+	const items = Array.isArray(o.items) ? o.items.map(normItem).filter((i) => !!i) : [];
+	const finished = Array.isArray(o.finished) ? o.finished.map(normFinished).filter((f) => !!f) : [];
+	return {
+		title: str$4(o.title, title) || title,
+		parent: str$4(o.parent),
+		members,
+		finished,
+		items,
+		more: o.more === true,
+		order: normOrder(o.order)
+	};
+}
+function mergeOlder(older, current) {
+	const seen = new Set(current.map((i) => i.id));
+	return older.filter((i) => !seen.has(i.id)).concat(current);
+}
+function familyOf(title, rows) {
+	const me = rows.find((r) => r.title === title && !r.device);
+	const live = new Set(rows.filter((r) => !r.device).map((r) => r.title));
+	const p = String(me?.parent || "");
+	return {
+		parent: p && p !== title && live.has(p) ? p : "",
+		children: childrenOf(title, rows)
+	};
+}
+var TEAM_RUN_LABEL = "Team run";
+function leadsTeamRun(inst) {
+	return inst?.run?.role === "lead";
+}
+function threadBadge(children, lastSeenMs, actOf) {
+	let needs = 0;
+	let fresh = 0;
+	for (const c of children) {
+		if (actOf(c) === "clarify") needs++;
+		const r = c.last_report;
+		if (r && String(r.status || "").trim() && Number(r.ts) * 1e3 > (lastSeenMs || 0)) fresh++;
+	}
+	return {
+		count: needs + fresh,
+		needs,
+		fresh
+	};
+}
+function newestReportTs(children) {
+	let best = 0;
+	for (const c of children) best = Math.max(best, Number(c.last_report?.ts) || 0);
+	return best;
+}
+var RANK$1 = {
+	ask: 0,
+	failed: 1,
+	blocked: 1,
+	done: 2,
+	limit: 3,
+	working: 4,
+	waiting: 5,
+	idle: 6
+};
+function workerRows(children, members, actOf) {
+	const byTitle = new Map(members.map((m) => [m.title, m]));
+	return children.map((c) => {
+		const m = byTitle.get(c.title);
+		const act = actOf(c);
+		const merged = {
+			...c,
+			last_report: c.last_report !== void 0 ? c.last_report : m?.last_report ?? null,
+			activity_since: c.activity_since ?? m?.activity_since
+		};
+		return {
+			title: c.title,
+			state: workerState(merged, act),
+			activity: act,
+			activitySince: Number(merged.activity_since) || 0,
+			report: merged.last_report ?? null,
+			diff: c.diff_stat ?? m?.diff_stat ?? null,
+			baseSha: m?.base_sha ?? null,
+			stage: c.stage || "",
+			waitDetail: c.order?.state === "held" ? String(c.order.detail || "") : ""
+		};
+	}).map((r, i) => ({
+		r,
+		i
+	})).sort((a, b) => RANK$1[a.r.state] - RANK$1[b.r.state] || a.i - b.i).map((x) => x.r);
+}
+var isReported = (s) => s === "done" || s === "blocked" || s === "failed";
+function reportedCount(rows) {
+	return rows.filter((r) => isReported(r.state)).length;
+}
+function forkPoint(rows) {
+	const shas = new Set(rows.map((r) => r.baseSha).filter((s) => !!s));
+	if (shas.size !== 1) return "";
+	return [...shas][0].slice(0, 7);
+}
+var plural$10 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+function headerSummary(rows, finished = 0) {
+	if (!rows.length) return finished ? [{
+		text: "All " + plural$10(finished, "worker") + " finished",
+		cls: "ok"
+	}] : [];
+	const n = (s) => rows.filter((r) => r.state === s).length;
+	const sha = forkPoint(rows);
+	const parts = [{
+		text: plural$10(rows.length, "worker") + (sha ? " forked from " : ""),
+		cls: ""
+	}];
+	if (sha) parts.push({
+		text: sha,
+		cls: "sha"
+	});
+	const ask = n("ask");
+	if (ask) parts.push({
+		text: ask + (ask === 1 ? " needs" : " need") + " you",
+		cls: "needs"
+	});
+	const bad = n("failed") + n("blocked");
+	if (n("failed")) parts.push({
+		text: n("failed") + " failed",
+		cls: "bad"
+	});
+	if (n("blocked")) parts.push({
+		text: n("blocked") + " blocked",
+		cls: "bad"
+	});
+	const done = n("done");
+	if (done) parts.push({
+		text: done + " reported",
+		cls: bad ? "" : "ok"
+	});
+	if (n("limit")) parts.push({
+		text: n("limit") + " at the usage limit",
+		cls: ""
+	});
+	if (n("working")) parts.push({
+		text: n("working") + " working",
+		cls: ""
+	});
+	if (n("waiting")) parts.push({
+		text: n("waiting") + " waiting their turn",
+		cls: ""
+	});
+	if (n("idle")) parts.push({
+		text: n("idle") + " idle without a report",
+		cls: ""
+	});
+	if (finished) parts.push({
+		text: finished + " finished",
+		cls: "ok"
+	});
+	return parts;
+}
+function progressOf(rows, finished) {
+	const n = (...states) => rows.filter((r) => states.includes(r.state)).length;
+	const finBad = finished.filter((f) => f.last_report?.status === "failed" || f.last_report?.status === "blocked").length;
+	const done = n("done") + finished.length - finBad;
+	const total = rows.length + finished.length;
+	return {
+		total,
+		done,
+		segs: [
+			{
+				key: "done",
+				n: done,
+				label: "done"
+			},
+			{
+				key: "bad",
+				n: n("failed", "blocked") + finBad,
+				label: "failed or blocked"
+			},
+			{
+				key: "needs",
+				n: n("ask"),
+				label: "need you"
+			},
+			{
+				key: "working",
+				n: n("working", "limit"),
+				label: "working"
+			},
+			{
+				key: "idle",
+				n: n("idle", "waiting"),
+				label: "idle or waiting their turn"
 			}
-			return idx >= 0 && idx < 9 ? String(idx + 1) : "";
-		}
-		const { rows } = orderedInstances(snapshot$2().filter((i) => i && !isVerifySession(i) && !i.quiet), ui.order);
-		const local = rows.filter((i) => !i.device);
-		const remote = rows.filter((i) => i.device);
-		const idx = [...local, ...remote].findIndex((i) => i.title === raw || i.display_title === raw);
-		return idx >= 0 && idx < 9 ? String(idx + 1) : "";
-	} catch {
-		return "";
+		].filter((s) => s.n > 0),
+		text: total ? `${done} of ${total} done` : ""
+	};
+}
+function finishedStatus(f) {
+	const st = f.last_report?.status || "";
+	if (st === "failed" || st === "blocked") return {
+		word: "reported " + st,
+		cls: "bad"
+	};
+	if (f.last_report) return {
+		word: "reported " + (st || "done"),
+		cls: "ok"
+	};
+	return {
+		word: "no report",
+		cls: ""
+	};
+}
+var since = (ts, now) => relTime(ts, {
+	suffix: "",
+	now
+});
+function workerStatus(row, parentName, now = Date.now() / 1e3) {
+	const t = row.activitySince;
+	switch (row.state) {
+		case "ask": return {
+			word: "needs you · question",
+			cls: "needs",
+			detail: [t ? "asking for " + since(t, now) : "", parentName ? parentName + " is waiting on it" : ""].filter(Boolean).join(" · ")
+		};
+		case "done":
+		case "blocked":
+		case "failed": return {
+			word: "reported " + row.state,
+			cls: row.state === "done" ? "ok" : "bad",
+			detail: row.report?.ts ? since(row.report.ts, now) + " ago" : ""
+		};
+		case "limit": return {
+			word: "usage limit",
+			cls: "bad",
+			detail: "its queue resumes when the window resets"
+		};
+		case "working": return {
+			word: "working",
+			cls: "work",
+			detail: [t ? since(t, now) : "", "no report yet"].filter(Boolean).join(" · ")
+		};
+		case "waiting": return {
+			word: "waiting its turn",
+			cls: "idle",
+			detail: row.waitDetail || "MindFlock starts it when its turn comes"
+		};
+		default: return {
+			word: "idle",
+			cls: "idle",
+			detail: "stopped without a report"
+		};
 	}
 }
-function nameTakenBy(title, name) {
-	const n = String(name || "").trim();
-	if (!n) return "";
-	for (const i of snapshot$2()) {
-		const t = i?.title;
-		if (!t || t === title || i.device) continue;
-		if (n === t || n === windowName(t)) return t;
+function diffText(ds) {
+	if (!ds) return "";
+	const f = ds.files || 0;
+	const a = ds.additions || 0;
+	const d = ds.deletions || 0;
+	if (!f && !a && !d) return "";
+	return `+${a} −${d} · ${f} file${f === 1 ? "" : "s"}`;
+}
+var SPAWN_GROUP_S = 120;
+function logEntries(items, filter) {
+	const out = [];
+	for (const it of items) {
+		if (filter === "reports" && it.type !== "result") continue;
+		const kind = it.type === "spawn" ? "spawn" : it.type === "result" ? "result" : "message";
+		const last = out[out.length - 1];
+		if (kind === "spawn" && last && last.kind === "spawn" && last.from === it.from && it.ts - last.items[last.items.length - 1].ts <= SPAWN_GROUP_S) {
+			last.items.push(it);
+			last.to.push(it.to);
+			continue;
+		}
+		out.push({
+			key: it.id,
+			kind,
+			ts: it.ts,
+			from: it.from,
+			to: [it.to],
+			items: [it]
+		});
 	}
+	return out;
+}
+function deliveryText(state, to) {
+	switch (state) {
+		case "read": return "read by " + to;
+		case "delivered": return "delivered to " + to;
+		case "pending": return "waiting for " + to;
+		case "held": return "held for " + to + " — it reads it when it checks its messages";
+		default: return "";
+	}
+}
+function clockTime$1(ts, now = /* @__PURE__ */ new Date()) {
+	if (!ts) return "";
+	const d = /* @__PURE__ */ new Date(ts * 1e3);
+	const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+	if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return hm;
+	return d.toLocaleString("en-US", { month: "short" }) + " " + d.getDate() + " " + hm;
+}
+function codeSpans(text) {
+	const out = [];
+	const re = /`([^`\n]+)`/g;
+	let at = 0;
+	let m;
+	while (m = re.exec(text)) {
+		if (m.index > at) out.push({
+			code: false,
+			text: text.slice(at, m.index)
+		});
+		out.push({
+			code: true,
+			text: m[1]
+		});
+		at = m.index + m[0].length;
+	}
+	if (at < text.length) out.push({
+		code: false,
+		text: text.slice(at)
+	});
+	return out;
+}
+var ALL_WORKERS = "*workers";
+function composeChips(title, parent, workers, nameOf) {
+	const chips = [{
+		key: title,
+		label: nameOf(title),
+		titles: [title]
+	}];
+	if (parent) chips.push({
+		key: parent,
+		label: nameOf(parent),
+		titles: [parent]
+	});
+	for (const w of workers) chips.push({
+		key: w,
+		label: nameOf(w),
+		titles: [w]
+	});
+	if (workers.length > 1) chips.push({
+		key: ALL_WORKERS,
+		label: "all workers",
+		titles: [...workers]
+	});
+	return chips;
+}
+function chipFor(chips, to) {
+	return chips.find((c) => c.key === to) || chips[0];
+}
+var NOT_FREE = /* @__PURE__ */ new Set(["clarify", "limit"]);
+function sendPlan(titles, actOf) {
+	const now = [];
+	const later = [];
+	for (const t of titles) (NOT_FREE.has(actOf(t)) ? later : now).push(t);
+	return {
+		now,
+		later,
+		label: now.length ? "Send now" : "When it's free"
+	};
+}
+var composeHandled = /* @__PURE__ */ new Map();
+function claimComposeRequest(title, seq) {
+	if (!seq || (composeHandled.get(title) ?? 0) >= seq) return false;
+	composeHandled.set(title, seq);
+	return true;
+}
+function composePlaceholder(chip) {
+	if (chip.key === ALL_WORKERS) return `Message all ${chip.titles.length} workers — typed into each prompt as you`;
+	return `Message ${chip.label} — typed into its prompt as you`;
+}
+function toolName(tool, provider) {
+	return (provider || "").trim().toLowerCase() === "claude" ? "mcp__mindflock__" + tool : tool;
+}
+function oneLine$1(text, max) {
+	const s = String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+	return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
+}
+function quoteTitle(title) {
+	let t = String(title || "").replace(/[\t\n]/g, " ").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").replace(/"/g, "'");
+	if (t.length > 120) t = t.slice(0, 119).trimEnd() + "…";
+	return "\"" + t + "\"";
+}
+function decidePrompt(worker, dialog, provider) {
+	const q = dialog ? oneLine$1([dialog.command, dialog.question].filter(Boolean).join(" — "), 160) : "";
+	return `Your MindFlock worker ${quoteTitle(worker)} is waiting on a prompt` + (q ? `: “${q}”.` : ".") + ` Look at it with ${toolName("read_output", provider)} (view screen) and answer it with ${toolName("answer_prompt", provider)} if you are sure that is safe for this task; otherwise leave it and tell me why.`;
+}
+//#endregion
+//#region src/lib/playbooks.ts
+var NO_TOOLS_REASON = "This CLI doesn't get the MindFlock tools";
+var RESTART_REASON = "Restart this agent to give it the MindFlock tools";
+var ANSWER_FIRST_REASON = "Answer its prompt first — pasting now would answer the dialog";
+function isRemote(inst) {
+	return !!inst.device || String(inst.title || "").includes("::");
+}
+function forkBlockReason(inst) {
+	if (inst.mcp_attached === false) return RESTART_REASON;
+	if (inst.activity === "clarify" || inst.activity === "limit") return ANSWER_FIRST_REASON;
 	return "";
 }
-function publishWindowName() {
-	const w = globalThis;
-	w.mindflock = w.mindflock || {};
-	w.mindflock.displayName = windowName;
-	w.mindflock.slotNumber = slotNumber;
-	w.mindflock.openSession = openSession$2;
+function splitGate(caps, provider) {
+	const m = caps?.agent_mcp;
+	if (!m) return {
+		ok: true,
+		reason: ""
+	};
+	if (!m.enabled) return {
+		ok: false,
+		reason: "MindFlock tools are switched off for new sessions — Settings → Agent orchestration"
+	};
+	if (!(m.providers || []).includes(provider)) {
+		const names = (m.providers || []).map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+		return {
+			ok: false,
+			reason: names.length ? `Needs a CLI that gets the MindFlock tools — ${names.join(" or ")}` : NO_TOOLS_REASON
+		};
+	}
+	return {
+		ok: true,
+		reason: ""
+	};
 }
-function openSession$2(title) {
-	if (!title) return;
+var LIST_RE = /\b([a-z][\w-]*)((?:\s*,\s*(?:the\s+)?[a-z][\w-]*)+),?\s+(?:and|&)\s+(?:the\s+|an?\s+)?([a-z][\w-]*)/i;
+var CUE_RE = /\b(?:in parallel|split (?:it |this |the work )?(?:across|into|between)|fan(?:ning)? (?:it )?out|one (?:worker|session|agent) (?:per|for each)|across (?:\w+ )?workers)\b/i;
+var NOT_A_PIECE = /* @__PURE__ */ new Set([
+	"it",
+	"them",
+	"then",
+	"also",
+	"this",
+	"that"
+]);
+function splitSuggestion(text) {
+	const s = String(text || "");
+	const m = LIST_RE.exec(s);
+	if (m) {
+		const middle = m[2].split(",").map((x) => x.trim().replace(/^the\s+/i, "")).filter(Boolean);
+		const all = [
+			m[1],
+			...middle,
+			m[3]
+		].map((x) => x.toLowerCase());
+		const pieces = all.filter((x, i) => !NOT_A_PIECE.has(x) && all.indexOf(x) === i);
+		if (pieces.length >= 3) return { pieces: pieces.slice(0, 5) };
+	}
+	if (CUE_RE.test(s)) return { pieces: [] };
+	return null;
+}
+function suggestionPill(sug) {
+	return ["suggested", ...sug.pieces].join(" · ");
+}
+async function fetchPlaybooks(title) {
+	return (await api("/api/playbooks" + (title ? "?title=" + encodeURIComponent(title) : "")))?.playbooks || [];
+}
+var pasting = /* @__PURE__ */ new Set();
+async function pastePlaybook(title, pb, args = {}) {
+	if (pasting.has(title)) return false;
+	pasting.add(title);
+	try {
+		return await pasteNow(title, pb, args);
+	} finally {
+		pasting.delete(title);
+	}
+}
+async function pasteNow(title, pb, args) {
+	const name = displayName(title);
+	try {
+		const { text } = await api("/api/playbooks/" + encodeURIComponent(pb.id) + "/render", { json: {
+			title,
+			args
+		} });
+		if (!text) throw new Error("the server rendered an empty prompt");
+		await api("/api/instances/" + encodeURIComponent(title) + "/send", { json: {
+			text,
+			submit: false,
+			dialog_safe: true
+		} });
+		const ui = useUi.getState();
+		if (ui.lastTab[title] !== "agent") ui.setLastTab(title, "agent");
+		selectSession(title);
+		setTimeout(() => focusTerm(title), 60);
+		const label = pb.label.replace(/…$/, "");
+		toast(/:\s*$/.test(text) ? `Typed “${label}” into ${name} — add the task, then press Enter` : `Typed “${label}” into ${name} — press Enter to run it`, { duration: 4e3 });
+		return true;
+	} catch (err) {
+		if (isHeldRefusal(err)) {
+			toast(heldQueuedText(name, heldWasQueued(err)), { duration: 5e3 });
+			return true;
+		}
+		toast(`Couldn't type “${pb.label}” into ${name}: ${errMsg(err)}`, { duration: 6e3 });
+		return false;
+	}
+}
+async function runPlaybook(title, id, args = {}, label) {
+	let list;
+	try {
+		list = await fetchPlaybooks(title);
+	} catch (err) {
+		toast("Couldn't load the playbooks: " + errMsg(err), { duration: 6e3 });
+		return false;
+	}
+	const pb = list.find((p) => p.id === id);
+	if (!pb) {
+		toast(`That isn't available for ${displayName(title)} right now`);
+		return false;
+	}
+	if (!pb.available) {
+		toast(pb.disabled_reason || `That isn't available for ${displayName(title)} right now`, { duration: 5e3 });
+		return false;
+	}
+	return pastePlaybook(title, label ? {
+		id: pb.id,
+		label
+	} : pb, args);
+}
+function focusQueueInput(title) {
 	selectSession(title, { noKeyboard: true });
+	useUi.getState().setLastTab(title, "queue");
+	let tries = 0;
+	const tick = () => {
+		const box = document.querySelector(`.pane[data-title="${CSS.escape(title)}"]`)?.querySelector(".pane-queue .queue-input");
+		if (box) {
+			box.focus();
+			return;
+		}
+		if (++tries < 40) setTimeout(tick, 50);
+	};
+	setTimeout(tick, 0);
+}
+//#endregion
+//#region src/lib/flockActions.ts
+var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var str$3 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
+function normOption(v) {
+	const o = obj$3(v);
+	const key = str$3(o.key).trim();
+	if (!/^[1-9]$/.test(key)) return null;
+	const keys = Array.isArray(o.keys) ? o.keys.map((k) => str$3(k).trim()).filter(Boolean) : [];
+	const opt = {
+		key,
+		label: str$3(o.label).trim() || key,
+		kind: str$3(o.kind, "other")
+	};
+	if (keys.length) opt.keys = keys;
+	const desc = typeof o.desc === "string" ? o.desc.trim() : "";
+	if (desc) opt.desc = desc;
+	if (typeof o.checked === "boolean") opt.checked = o.checked;
+	return opt;
+}
+var keyList = (v) => Array.isArray(v) ? v.map((k) => str$3(k).trim()).filter(Boolean) : [];
+function normSelect(d, o) {
+	d.multi = o.multi === true;
+	d.steps = (Array.isArray(o.steps) ? o.steps : []).map((v) => {
+		const s = obj$3(v);
+		return s.submit === true ? {
+			label: str$3(s.label).trim(),
+			done: s.done === true,
+			submit: true
+		} : {
+			label: str$3(s.label).trim(),
+			done: s.done === true
+		};
+	});
+	const step = Math.trunc(Number(o.step));
+	d.step = Number.isFinite(step) && step >= 0 && step < d.steps.length ? step : 0;
+	if (Array.isArray(o.review)) d.review = o.review.map((v) => ({
+		question: str$3(obj$3(v).question).trim(),
+		answer: str$3(obj$3(v).answer).trim()
+	}));
+	const nav = obj$3(o.nav);
+	const or = (keys, dflt) => keys.length ? keys : [dflt];
+	d.nav = {
+		next: or(keyList(nav.next), "Right"),
+		prev: or(keyList(nav.prev), "Left"),
+		submit: or(keyList(nav.submit), "Enter")
+	};
+	const cursor = str$3(o.cursor).trim();
+	d.cursor = /^[1-9]$/.test(cursor) ? cursor : null;
+	d.button = str$3(o.button).trim() || null;
+}
+function normDialog(v) {
+	const o = obj$3(v);
+	const parsed = o.parsed === true;
+	const command = o.command == null ? null : str$3(o.command).trim() || null;
+	const options = parsed && Array.isArray(o.options) ? o.options.map(normOption).filter((x) => !!x) : [];
+	const d = {
+		id: str$3(o.id),
+		parsed: parsed && options.length > 0,
+		question: str$3(o.question).trim(),
+		command,
+		options
+	};
+	if (typeof o.seq === "number" && Number.isFinite(o.seq)) d.seq = o.seq;
+	if (o.kind === "question" || o.kind === "dialog" || o.kind === "select") d.kind = o.kind;
+	if (d.kind === "question") {
+		d.parsed = false;
+		d.options = [];
+	}
+	if (d.kind === "select") normSelect(d, o);
+	const heading = str$3(o.heading).trim();
+	if (heading) d.heading = heading;
+	const source = str$3(o.source).trim();
+	if (source) d.source = source;
+	return d;
+}
+async function fetchDialog(title, signal) {
+	try {
+		const body = await instApi(title, "/dialog?quiet=1", { signal });
+		return body == null ? null : normDialog(body);
+	} catch (err) {
+		if (err.status === 409) return null;
+		throw err;
+	}
+}
+var DIALOG_FRESH_MS = 3e3;
+var LABEL_PREFIX = 24;
+var squash$2 = (s) => (s ?? "").replace(/\s+/g, "");
+var labelKey = (label) => squash$2(label.split("…")[0]).slice(0, LABEL_PREFIX);
+function sameDialogShape(a, b) {
+	if (!a.parsed || !b.parsed || a.options.length !== b.options.length) return false;
+	if (a.seq !== void 0 && b.seq !== void 0 && a.seq !== b.seq) return false;
+	if (squash$2(a.command) !== squash$2(b.command)) return false;
+	return a.options.every((o, i) => {
+		const p = b.options[i];
+		if (o.key !== p.key) return false;
+		const x = labelKey(o.label);
+		const y = labelKey(p.label);
+		return !!x && !!y && (x.startsWith(y) || y.startsWith(x));
+	});
+}
+var NOTHING_PRESSED = " Nothing was pressed.";
+var short = (text, max = 60) => {
+	const t = text.replace(/\s+/g, " ").trim();
+	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
+};
+function whatChanged(was, now) {
+	if (!now) return "That prompt is no longer on screen: it was answered somewhere else, or the agent moved on." + NOTHING_PRESSED;
+	const wasCmd = squash$2(was.command);
+	const nowCmd = squash$2(now.command);
+	if (nowCmd && nowCmd !== wasCmd) return "It now asks about another command: " + short(now.command || "") + (wasCmd ? " (you answered " + short(was.command || "", 40) + ")." : ".") + NOTHING_PRESSED;
+	if (squash$2(now.question) !== squash$2(was.question) && now.question) return "It now asks something else: “" + short(now.question) + "” Nothing was pressed.";
+	if (sameDialogShape({
+		...was,
+		seq: void 0
+	}, {
+		...now,
+		seq: void 0
+	})) return "It asked the same thing again before your answer arrived." + NOTHING_PRESSED;
+	return "Its answers changed before yours arrived." + NOTHING_PRESSED;
+}
+function sameKindOption(was, key, now) {
+	const picked = was.options.find((o) => o.key === key);
+	if (!picked || !now || !now.parsed || (was.kind || "dialog") !== (now.kind || "dialog")) return null;
+	if (picked.kind === "yes" || picked.kind === "no" || picked.kind === "always") return now.options.find((o) => o.kind === picked.kind) || null;
+	const same = now.options.find((o) => o.key === picked.key);
+	return same && labelKey(same.label) === labelKey(picked.label) ? same : null;
+}
+async function answerFresh(title, key, shown, fetchedAt, now = Date.now()) {
+	let target = shown;
+	if (!shown.id && now - fetchedAt > DIALOG_FRESH_MS) {
+		let fresh;
+		try {
+			fresh = await fetchDialog(title);
+		} catch {
+			fresh = void 0;
+		}
+		if (fresh === null) return {
+			kind: "changed",
+			dialog: null
+		};
+		if (fresh) {
+			if (!sameDialogShape(shown, fresh)) return {
+				kind: "changed",
+				dialog: fresh
+			};
+			target = fresh;
+		}
+	}
+	for (let attempt = 0;; attempt++) try {
+		await answerDialog(title, key, target.id, target.options.find((o) => o.key === key)?.keys, target.seq);
+		return {
+			kind: "answered",
+			dialog: target
+		};
+	} catch (err) {
+		if (isDialogAnswered(err)) return { kind: "already" };
+		if (!isDialogChanged(err)) return {
+			kind: "failed",
+			error: err
+		};
+		const fresh = await fetchDialog(title).catch(() => null);
+		if (attempt > 0 || !fresh || !sameDialogShape(shown, fresh)) return {
+			kind: "changed",
+			dialog: fresh
+		};
+		target = fresh;
+	}
+}
+function answerDialog(title, key, dialogId, keys, seq) {
+	const json = {
+		keys: keys?.length ? keys : [key],
+		dialog_id: dialogId,
+		by: "user"
+	};
+	if (seq !== void 0) json.seq = seq;
+	return instApi(title, "/answer", {
+		json,
+		keepalive: true
+	});
+}
+function isDialogAnswered(err) {
+	const e = err;
+	return e?.status === 409 && obj$3(e.body).dialog_answered === true;
+}
+function isDialogChanged(err) {
+	const e = err;
+	return e?.status === 409 && obj$3(e.body).dialog_changed === true;
+}
+var wrapping = /* @__PURE__ */ new Set();
+async function pasteWrapup(title) {
+	if (!title || wrapping.has(title)) return false;
+	wrapping.add(title);
+	try {
+		return await pastePlaybook(title, {
+			id: "wrapup",
+			label: "Wrap up workers"
+		});
+	} finally {
+		wrapping.delete(title);
+	}
+}
+function openTeamRun(lead, composeTo) {
+	if (leadsTeamRun(instances$2().find((r) => r.title === lead))) useUi.getState().threadOpen(lead, composeTo ? { composeTo } : void 0);
+	else selectSession(composeTo || lead);
+}
+//#endregion
+//#region src/lib/askPush.ts
+function answersRow(row, data) {
+	const a = row.asking;
+	if (!a || a.kind !== "dialog") return false;
+	if (typeof data.seq === "number" && typeof a.seq === "number") return data.seq === a.seq;
+	if (data.dialog_id && a.dialog_id) return data.dialog_id === a.dialog_id;
+	return true;
+}
+function rowsAnswered(rows, title, data) {
+	const at = rows.findIndex((r) => r.title === title);
+	if (at < 0 || !answersRow(rows[at], data)) return rows;
+	const out = rows.slice();
+	out[at] = {
+		...rows[at],
+		asking: null,
+		activity: "working"
+	};
+	return out;
+}
+function rowsAsking(rows, title, asking, ts) {
+	const a = asking && typeof asking === "object" ? asking : null;
+	if (!a || a.kind !== "dialog") return rows;
+	const at = rows.findIndex((r) => r.title === title);
+	if (at < 0) return rows;
+	const was = rows[at].asking;
+	if (rows[at].activity === "clarify" && was && was.dialog_id === a.dialog_id && was.seq === a.seq && !!was.dialog === !!a.dialog) return rows;
+	const out = rows.slice();
+	out[at] = {
+		...rows[at],
+		asking: a,
+		activity: "clarify",
+		activity_since: a.ts || ts || rows[at].activity_since
+	};
+	return out;
+}
+function pushedDialog(asking) {
+	const raw = asking?.dialog;
+	if (!raw || typeof raw !== "object") return void 0;
+	const d = normDialog(raw);
+	if (!d.id || !d.parsed || d.kind === "select" || d.kind === "question") return void 0;
+	return d;
+}
+//#endregion
+//#region src/components/tidy/tidyModel.ts
+function leftoverCount(list) {
+	return (list?.count ?? 0) + (list?.teardowns?.length ?? 0);
+}
+function teardownHead(t, name = t.title) {
+	return t.wipe ? `“${name}” was deleted, but not everything was removed` : `“${name}” was closed, but not everything was stopped`;
+}
+function teardownLeft(t) {
+	const error = String(t.error || "");
+	return (t.step === "agent" && t.folder && error.includes(t.folder) ? "Its folder is still on disk: " + t.folder + "." : t.step === "agent" ? "Its agent could not be stopped." : t.step === "shell" ? "Its terminal could not be stopped." : "Some of its saved state could not be cleared.") + (error ? " Reason: " + error : "");
+}
+var TIDY_TODO_TARGET = "leftovers";
+var KIND_LABEL$2 = {
+	finished: "finished",
+	ticket_done: "ticket done",
+	unmerged: "unmerged commits",
+	pushed_orphan: "pushed, parent gone",
+	dirty: "uncommitted changes",
+	job: "background job"
+};
+var ACTION_LABEL = {
+	close: "Safe to close",
+	close_keep_branch: "Close, keep branch",
+	open: "Needs a look"
+};
+function groupByParent(items) {
+	const by = /* @__PURE__ */ new Map();
+	for (const it of items) {
+		const key = (it.parent_gone ? "gone:" : "live:") + (it.parent || "");
+		let g = by.get(key);
+		if (!g) {
+			g = {
+				parent: it.parent || "",
+				gone: !!it.parent_gone,
+				items: []
+			};
+			by.set(key, g);
+		}
+		g.items.push(it);
+	}
+	const groups = Array.from(by.values());
+	for (const g of groups) g.items.sort((a, b) => a.since - b.since || a.title.localeCompare(b.title));
+	const oldest = (g) => Math.min(...g.items.map((i) => i.since));
+	groups.sort((a, b) => Number(a.gone) - Number(b.gone) || oldest(a) - oldest(b) || a.parent.localeCompare(b.parent));
+	return groups;
+}
+function groupLabel(g) {
+	if (!g.parent) return "No parent";
+	return g.gone ? `${g.parent} (parent gone)` : `Under ${g.parent}`;
+}
+function tickable(it) {
+	return it.action === "close" || it.action === "close_keep_branch";
+}
+function selectAllSafe(items, keepBranch) {
+	return new Set(items.filter((i) => i.action === "close" || keepBranch && i.action === "close_keep_branch").map((i) => i.title));
+}
+function toggle(sel, it) {
+	const next = new Set(sel);
+	if (next.has(it.title)) next.delete(it.title);
+	else if (tickable(it)) next.add(it.title);
+	return next;
+}
+function toClose(items, sel) {
+	return items.filter((i) => sel.has(i.title) && tickable(i)).map((i) => i.title);
+}
+function closeLabel(n) {
+	if (n <= 0) return "Close finished sessions";
+	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
+}
+function closeTitle(n, busy = false) {
+	if (busy) return "Closing…";
+	if (n <= 0) return "Tick the sessions to close";
+	return "Closes the ticked sessions — their folder and branch stay; reopen any from Recently closed";
+}
+function tallyLine(items) {
+	const safe = items.filter((i) => i.action === "close").length;
+	const keep = items.filter((i) => i.action === "close_keep_branch").length;
+	const look = items.filter((i) => i.action === "open").length;
+	return [
+		safe ? `${safe} can close safely` : "",
+		keep ? `${keep} hold${keep === 1 ? "s" : ""} unmerged work` : "",
+		look ? `${look} need${look === 1 ? "s" : ""} a look` : ""
+	].filter(Boolean).join(" · ");
+}
+function ageText$2(s) {
+	return relTime(0, {
+		suffix: "",
+		now: Math.max(0, s || 0)
+	});
+}
+function resultLine(r) {
+	const parts = [];
+	if (r.closed.length) parts.push(`Closed ${r.closed.length} — reopen any from Recently closed.`);
+	const refused = Object.entries(r.refused || {});
+	if (refused.length) parts.push("Not closed: " + refused.map(([t, why]) => `${t} (${why})`).join("; "));
+	if (!parts.length) parts.push("Nothing was closed.");
+	return parts.join(" ");
 }
 //#endregion
 //#region src/lib/verifyStop.ts
@@ -35347,7 +36879,7 @@ function useInstances() {
 			const fetched = normalizeFlightRows(splitLockedRows(await api("/api/instances")));
 			window.mindflock?.__setSessions?.(fetched);
 			noteGateRows(fetched);
-			return mergePending(withMoving(fetched, Date.now()), queryClient.getQueryData(["instances"]), Date.now());
+			return mergePending(withHeldWorking(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), Date.now()), queryClient.getQueryData(["instances"]), Date.now());
 		},
 		refetchInterval: pollInterval,
 		refetchIntervalInBackground: true,
@@ -35460,6 +36992,9 @@ function useMindflockStatus() {
 function refreshMemory() {
 	return queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 }
+function gateMoved(e) {
+	return e?.data?.cause === "launch_gate";
+}
 var memoryBridged = false;
 function bridgeMemoryEvents() {
 	const ev = window.mindflock?.events;
@@ -35470,6 +37005,9 @@ function bridgeMemoryEvents() {
 		queryClient.invalidateQueries({ queryKey: ["memory-detail"] });
 	};
 	for (const name of ["system.memory_changed", "system.sessions_slept"]) ev.subscribe(name, bump);
+	ev.subscribe("system.memory_changed", (e) => {
+		if (gateMoved(e)) refreshInstancesSoon();
+	});
 	ev.onStatus((status) => {
 		if (status === "connected") refreshMemory();
 	});
@@ -35742,13 +37280,65 @@ function onSessionMoveFailed(env, replay = false) {
 	refreshInstances();
 	if (!replay) errorPop(`Moving “${windowName(title)}” failed`, String(env.data?.error || "no reason recorded"));
 }
+var ENDING_TTL_MS = 6e4;
+var endingSince = /* @__PURE__ */ new Map();
+function withoutEnding(rows, now, since = endingSince, ttl = ENDING_TTL_MS) {
+	for (const [t, at] of since) if (now - at > ttl) since.delete(t);
+	if (!since.size) return rows;
+	return rows.some((r) => since.has(r.title) && !isPendingRow(r)) ? rows.filter((r) => !since.has(r.title) || isPendingRow(r)) : rows;
+}
+function markEnding(titles, now = Date.now()) {
+	for (const t of titles) if (t) endingSince.set(t, now);
+	queryClient.setQueryData(["instances"], (rows) => rows ? withoutEnding(rows, now) : rows);
+}
+async function endSettled(titles) {
+	try {
+		await refreshInstances();
+	} finally {
+		for (const t of titles) endingSince.delete(t);
+	}
+}
+async function endFailed(titles) {
+	for (const t of titles) endingSince.delete(t);
+	await refreshInstances();
+}
+function clearEnding(title) {
+	endingSince.delete(title);
+}
+function onSessionTeardownFailed(env, replay = false) {
+	if (replay) return;
+	const d = env?.data || {};
+	const title = String(env?.session || d.title || "");
+	const id = String(d.id || "");
+	if (!title) return;
+	queryClient.invalidateQueries({ queryKey: ["leftovers"] });
+	errorPop(teardownFailedTitle(windowName(title), d.wipe === true), teardownFailedText(String(d.step || ""), String(d.error || ""), String(d.folder || "")), id ? [{
+		label: "Try again",
+		primary: true,
+		run: () => void api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" }).catch((err) => errorPop("Couldn't try again", err instanceof Error ? err.message : String(err)))
+	}] : void 0);
+}
+function teardownFailedTitle(name, wiped) {
+	return teardownHead({
+		title: name,
+		wipe: wiped
+	});
+}
+function teardownFailedText(step, error, folder) {
+	return teardownLeft({
+		step,
+		error,
+		folder
+	});
+}
 var instancesTimer = null;
+var INSTANCES_COALESCE_MS = 150;
 function refreshInstancesSoon() {
-	if (instancesTimer) clearTimeout(instancesTimer);
+	if (instancesTimer) return;
 	instancesTimer = setTimeout(() => {
 		instancesTimer = null;
 		refreshInstances();
-	}, 150);
+	}, INSTANCES_COALESCE_MS);
 }
 var sessionSetBridged = false;
 function bridgeSessionSetEvents() {
@@ -35768,11 +37358,37 @@ function bridgeSessionSetEvents() {
 	});
 	ev.subscribe("session.moved", (env) => onSessionMoved(env, replay(env)));
 	ev.subscribe("session.move_failed", (env) => onSessionMoveFailed(env, replay(env)));
+	ev.subscribe("session.teardown_failed", (env) => onSessionTeardownFailed(env, replay(env)));
 	for (const name of [
 		"session.deleted",
 		"session.renamed",
-		"session.quiet_changed"
+		"session.quiet_changed",
+		"session.sleep_changed",
+		"session.paused",
+		"session.resumed"
 	]) ev.subscribe(name, refreshInstancesSoon);
+	ev.subscribe("session.answered", (env) => {
+		const title = String(env?.session || "");
+		if (title && !replay(env)) {
+			const before = queryClient.getQueryData(["instances"]);
+			const after = before ? rowsAnswered(before, title, env.data || {}) : before;
+			if (after && after !== before) {
+				queryClient.setQueryData(["instances"], after);
+				forceActivity(title, "working");
+			}
+		}
+		refreshInstancesSoon();
+	});
+	ev.subscribe("session.activity_changed", (env) => {
+		const title = String(env?.session || "");
+		if (!title || replay(env) || env.new !== "clarify" || !env.data?.asking) return;
+		const before = queryClient.getQueryData(["instances"]);
+		const after = before ? rowsAsking(before, title, env.data.asking, env.ts) : before;
+		if (after && after !== before) {
+			queryClient.setQueryData(["instances"], after);
+			forceActivity(title, "clarify");
+		}
+	});
 }
 function refreshRecentlyClosed() {
 	return queryClient.invalidateQueries({ queryKey: ["recently-closed"] });
@@ -35794,6 +37410,79 @@ function refreshTraffic(days = 90) {
 		staleTime: 0,
 		retry: false
 	});
+}
+var STATUS_HOLD_MS = 2e4;
+var heldStatus = /* @__PURE__ */ new Map();
+function withHeldStatus(rows, now, held = heldStatus) {
+	for (const [t, h] of held) if (now > h.until) held.delete(t);
+	if (!held.size) return rows;
+	let changed = false;
+	const out = rows.map((r) => {
+		const h = held.get(r.title);
+		if (!h) return r;
+		if (h.settle.includes(r.status)) {
+			held.delete(r.title);
+			return r;
+		}
+		changed = true;
+		return {
+			...r,
+			status: h.status
+		};
+	});
+	return changed ? out : rows;
+}
+function holdStatus(title, status, settle = [status], now = Date.now()) {
+	if (!title) return;
+	heldStatus.set(title, {
+		status,
+		settle,
+		until: now + STATUS_HOLD_MS
+	});
+	patchInstance(title, { status });
+}
+function releaseStatus(title) {
+	heldStatus.delete(title);
+}
+var SEND_HOLD_MS = 4e3;
+var heldWorking = /* @__PURE__ */ new Map();
+function withHeldWorking(rows, now, held = heldWorking, show = forceActivity) {
+	if (!held.size) return rows;
+	let changed = false;
+	const out = rows.map((r) => {
+		const h = held.get(r.title);
+		if (!h) return r;
+		if (now > h.until || r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
+			held.delete(r.title);
+			show(r.title, r.activity || "idle");
+			return r;
+		}
+		changed = true;
+		return {
+			...r,
+			activity: "working"
+		};
+	});
+	for (const [t, h] of held) if (now > h.until) held.delete(t);
+	return changed ? out : rows;
+}
+function holdWorking(title, now = Date.now()) {
+	const row = queryClient.getQueryData(["instances"])?.find((r) => r.title === title);
+	if (!row || row.activity !== "idle" || row.status !== "running") return;
+	heldWorking.set(title, {
+		since: Number(row.activity_since) || 0,
+		until: now + SEND_HOLD_MS
+	});
+	forceActivity(title, "working");
+	patchInstance(title, { activity: "working" });
+	setTimeout(refreshInstancesSoon, 700);
+	setTimeout(refreshInstancesSoon, 1800);
+}
+function releaseWorking(title) {
+	if (!heldWorking.delete(title)) return;
+	const row = queryClient.getQueryData(["instances"])?.find((r) => r.title === title);
+	if (row) forceActivity(title, row.activity || "idle");
+	refreshInstancesSoon();
 }
 function patchInstance(title, patch) {
 	queryClient.setQueryData(["instances"], (rows) => rows?.map((r) => r.title === title ? {
@@ -36817,768 +38506,74 @@ function IdleFlockRow() {
 	});
 }
 //#endregion
-//#region src/lib/playbooks.ts
-var NO_TOOLS_REASON = "This CLI doesn't get the MindFlock tools";
-var RESTART_REASON = "Restart this agent to give it the MindFlock tools";
-var ANSWER_FIRST_REASON = "Answer its prompt first — pasting now would answer the dialog";
-function isRemote(inst) {
-	return !!inst.device || String(inst.title || "").includes("::");
-}
-function forkBlockReason(inst) {
-	if (inst.mcp_attached === false) return RESTART_REASON;
-	if (inst.activity === "clarify" || inst.activity === "limit") return ANSWER_FIRST_REASON;
-	return "";
-}
-function splitGate(caps, provider) {
-	const m = caps?.agent_mcp;
-	if (!m) return {
-		ok: true,
-		reason: ""
-	};
-	if (!m.enabled) return {
-		ok: false,
-		reason: "MindFlock tools are switched off for new sessions — Settings → Agent orchestration"
-	};
-	if (!(m.providers || []).includes(provider)) {
-		const names = (m.providers || []).map((p) => p.charAt(0).toUpperCase() + p.slice(1));
-		return {
-			ok: false,
-			reason: names.length ? `Needs a CLI that gets the MindFlock tools — ${names.join(" or ")}` : NO_TOOLS_REASON
-		};
-	}
-	return {
-		ok: true,
-		reason: ""
-	};
-}
-var LIST_RE = /\b([a-z][\w-]*)((?:\s*,\s*(?:the\s+)?[a-z][\w-]*)+),?\s+(?:and|&)\s+(?:the\s+|an?\s+)?([a-z][\w-]*)/i;
-var CUE_RE = /\b(?:in parallel|split (?:it |this |the work )?(?:across|into|between)|fan(?:ning)? (?:it )?out|one (?:worker|session|agent) (?:per|for each)|across (?:\w+ )?workers)\b/i;
-var NOT_A_PIECE = /* @__PURE__ */ new Set([
-	"it",
-	"them",
-	"then",
-	"also",
-	"this",
-	"that"
-]);
-function splitSuggestion(text) {
-	const s = String(text || "");
-	const m = LIST_RE.exec(s);
-	if (m) {
-		const middle = m[2].split(",").map((x) => x.trim().replace(/^the\s+/i, "")).filter(Boolean);
-		const all = [
-			m[1],
-			...middle,
-			m[3]
-		].map((x) => x.toLowerCase());
-		const pieces = all.filter((x, i) => !NOT_A_PIECE.has(x) && all.indexOf(x) === i);
-		if (pieces.length >= 3) return { pieces: pieces.slice(0, 5) };
-	}
-	if (CUE_RE.test(s)) return { pieces: [] };
-	return null;
-}
-function suggestionPill(sug) {
-	return ["suggested", ...sug.pieces].join(" · ");
-}
-async function fetchPlaybooks(title) {
-	return (await api("/api/playbooks" + (title ? "?title=" + encodeURIComponent(title) : "")))?.playbooks || [];
-}
-var pasting = /* @__PURE__ */ new Set();
-async function pastePlaybook(title, pb, args = {}) {
-	if (pasting.has(title)) return false;
-	pasting.add(title);
+//#region src/lib/wake.ts
+async function wakeSession(title) {
+	const before = (queryClient.getQueryData(["instances"]) || []).find((r) => r.title === title)?.sleeping ?? null;
 	try {
-		return await pasteNow(title, pb, args);
-	} finally {
-		pasting.delete(title);
-	}
-}
-async function pasteNow(title, pb, args) {
-	const name = displayName(title);
-	try {
-		const { text } = await api("/api/playbooks/" + encodeURIComponent(pb.id) + "/render", { json: {
-			title,
-			args
-		} });
-		if (!text) throw new Error("the server rendered an empty prompt");
-		await api("/api/instances/" + encodeURIComponent(title) + "/send", { json: {
-			text,
-			submit: false,
-			dialog_safe: true
-		} });
-		const ui = useUi.getState();
-		if (ui.lastTab[title] !== "agent") ui.setLastTab(title, "agent");
-		selectSession(title);
-		setTimeout(() => focusTerm(title), 60);
-		const label = pb.label.replace(/…$/, "");
-		toast(/:\s*$/.test(text) ? `Typed “${label}” into ${name} — add the task, then press Enter` : `Typed “${label}” into ${name} — press Enter to run it`, { duration: 4e3 });
-		return true;
-	} catch (err) {
-		if (isHeldRefusal(err)) {
-			toast(heldQueuedText(name, heldWasQueued(err)), { duration: 5e3 });
-			return true;
-		}
-		toast(`Couldn't type “${pb.label}” into ${name}: ${errMsg(err)}`, { duration: 6e3 });
+		await withMemoryConfirm(displayName(title), (anyway) => {
+			if (before) patchInstance(title, { sleeping: null });
+			return instApi(title, "/wake", anyway ? { json: { start_anyway: true } } : { method: "POST" });
+		}, (a) => toast(sleptLine(a)));
+	} catch (e) {
+		if (before) patchInstance(title, { sleeping: before });
+		if (isMemoryCancel(e)) return false;
+		toast("Couldn't wake " + displayName(title) + " — " + errMsg(e));
 		return false;
 	}
-}
-async function runPlaybook(title, id, args = {}, label) {
-	let list;
-	try {
-		list = await fetchPlaybooks(title);
-	} catch (err) {
-		toast("Couldn't load the playbooks: " + errMsg(err), { duration: 6e3 });
-		return false;
-	}
-	const pb = list.find((p) => p.id === id);
-	if (!pb) {
-		toast(`That isn't available for ${displayName(title)} right now`);
-		return false;
-	}
-	if (!pb.available) {
-		toast(pb.disabled_reason || `That isn't available for ${displayName(title)} right now`, { duration: 5e3 });
-		return false;
-	}
-	return pastePlaybook(title, label ? {
-		id: pb.id,
-		label
-	} : pb, args);
-}
-function focusQueueInput(title) {
-	selectSession(title, { noKeyboard: true });
-	useUi.getState().setLastTab(title, "queue");
-	let tries = 0;
-	const tick = () => {
-		const box = document.querySelector(`.pane[data-title="${CSS.escape(title)}"]`)?.querySelector(".pane-queue .queue-input");
-		if (box) {
-			box.focus();
-			return;
-		}
-		if (++tries < 40) setTimeout(tick, 50);
-	};
-	setTimeout(tick, 0);
-}
-//#endregion
-//#region src/lib/order.ts
-var obj$5 = (v) => v && typeof v === "object" ? v : {};
-var str$5 = (v) => typeof v === "string" ? v : "";
-var strs$1 = (v) => Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-var num$9 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
-function normFence(v) {
-	if (!v || typeof v !== "object") return null;
-	const o = obj$5(v);
-	const only = strs$1(o.only);
-	const keep_out = strs$1(o.keep_out);
-	if (!only.length && !keep_out.length) return null;
-	return {
-		only,
-		keep_out,
-		reason: str$5(o.reason),
-		by: str$5(o.by)
-	};
-}
-function normCard(v) {
-	const o = obj$5(v);
-	const title = str$5(o.title);
-	if (!title) return null;
-	const why = {};
-	for (const [k, w] of Object.entries(obj$5(o.why))) if (typeof w === "string") why[k] = w;
-	return {
-		title,
-		state: str$5(o.state) || "held",
-		word: str$5(o.word),
-		detail: str$5(o.detail),
-		after: strs$1(o.after),
-		why,
-		fence: normFence(o.fence),
-		released_at: num$9(o.released_at),
-		ended_at: num$9(o.ended_at),
-		planned: o.planned === true
-	};
-}
-function normOrder(v) {
-	if (!v || typeof v !== "object") return null;
-	const o = obj$5(v);
-	const steps = (Array.isArray(o.steps) ? o.steps : []).map((s, i) => {
-		const so = obj$5(s);
-		const workers = (Array.isArray(so.workers) ? so.workers : []).map(normCard).filter((c) => !!c);
-		return {
-			n: num$9(so.n) ?? i + 1,
-			workers
-		};
-	}).filter((s) => s.workers.length > 0);
-	if (!steps.length) return null;
-	return {
-		mode: str$5(o.mode) || "parallel",
-		max_parallel: num$9(o.max_parallel) ?? 0,
-		cap: num$9(o.cap) ?? 0,
-		steps
-	};
-}
-function modeLine(o) {
-	const parts = [];
-	if (o.mode === "serial") parts.push("One at a time");
-	else if (o.cap > 0) parts.push("Up to " + o.cap + " at a time");
-	if (o.steps.length > 1 && o.mode !== "serial") parts.push("in " + o.steps.length + " steps");
-	if (!parts.length) parts.push("All at once");
-	const s = parts.join(", ");
-	return s.charAt(0).toUpperCase() + s.slice(1);
-}
-function cardTone(c) {
-	if (c.state === "done") return "ok";
-	if (c.state === "running") return "work";
-	if (c.state === "stopped") return "bad";
-	return "idle";
-}
-function overlapLines(c, nameOf = (t) => t) {
-	const out = [];
-	for (const [t, w] of Object.entries(c.why || {})) if (w.startsWith("overlap: ")) out.push("same files as " + nameOf(t) + " (" + w.slice(9) + ")");
-	return out;
-}
-function fenceChips(f) {
-	if (!f) return [];
-	return [...f.only.map((p) => ({
-		kind: "only",
-		text: "only " + p
-	})), ...f.keep_out.map((p) => ({
-		kind: "out",
-		text: "⛔ " + p
-	}))];
-}
-function stepCaption(i, cards, o) {
-	const base = "Step " + (i + 1);
-	if (cards < 2) return base;
-	if (o.cap > 0 && cards > o.cap) return base + " · " + o.cap + " at a time";
-	return base + " · together";
-}
-function orderWorthShowing(o) {
-	if (!o || !o.steps.length) return false;
-	if (o.steps.length > 1 || o.cap > 0 || o.mode === "serial") return true;
-	return o.steps.some((s) => s.workers.some((c) => !!c.fence || c.state === "held" || c.planned));
-}
-var TERMINAL_OK = /* @__PURE__ */ new Set(["shipped", "integrated"]);
-var TERMINAL = /* @__PURE__ */ new Set([
-	"shipped",
-	"integrated",
-	"failed",
-	"cancelled",
-	"skipped"
-]);
-function runStages(run) {
-	const tasks = (run.tasks || []).filter((t) => t.state !== "cancelled" || !!t.title);
-	const n = tasks.length;
-	const sf = run.mode === "same_folder";
-	const st = run.state;
-	const planning = st === "planning" || st === "plan_ready";
-	const out = [];
-	if (run.split) {
-		const pieces = run.plan?.pieces?.length || 0;
-		out.push({
-			key: "plan",
-			label: "Plan",
-			how: "the lead proposes, you approve",
-			state: st === "planning" ? "now" : st === "plan_ready" ? "now" : "done",
-			detail: st === "planning" ? "the lead is reading the code" : st === "plan_ready" ? pieces + " workers — needs you" : pieces ? pieces + " workers" : ""
-		});
-	}
-	const working = tasks.filter((t) => !TERMINAL.has(t.state) && t.state !== "queued" && t.state !== "integrating").length;
-	const queued = tasks.filter((t) => t.state === "queued").length;
-	const finishedWork = tasks.filter((t) => TERMINAL.has(t.state) || t.state === "integrating").length;
-	const failed = tasks.filter((t) => t.state === "failed").length;
-	const cap = Number(run.concurrency) || 0;
-	out.push({
-		key: "pieces",
-		label: run.split ? "Workers" : "Tasks",
-		how: sf ? "together, in this folder" : cap && n > cap ? "together, " + cap + " at a time" : "together",
-		state: planning ? "next" : failed ? "bad" : n && finishedWork === n ? "done" : n ? "now" : "next",
-		detail: n ? [
-			finishedWork + " of " + n + " done",
-			working ? working + " working" : "",
-			queued ? queued + " queued" : ""
-		].filter(Boolean).join(" · ") : ""
-	});
-	const merged = tasks.filter((t) => TERMINAL_OK.has(t.state)).length;
-	const merging = tasks.filter((t) => t.state === "integrating").length;
-	out.push({
-		key: "merge",
-		label: sf ? "Commit each" : "Merge back",
-		how: "one at a time",
-		state: planning || !n ? "next" : merged === n ? "done" : merging || merged ? "now" : "next",
-		detail: n && !planning ? merged + " of " + n + (sf ? " committed" : " merged") : ""
-	});
-	const check = run.check?.state || "none";
-	out.push({
-		key: "check",
-		label: "Check",
-		how: "the whole branch",
-		state: check === "ok" || check === "skipped" ? "done" : check === "failed" ? "bad" : check === "running" || check === "pending" ? "now" : "next",
-		detail: check === "ok" ? run.check?.summary || "passed" : check === "failed" ? run.check?.summary || "failed" : check === "skipped" ? "no check command" : ""
-	});
-	const rel = run.release?.state || "none";
-	out.push({
-		key: "release",
-		label: "One PR",
-		how: "you release it",
-		state: rel === "done" || rel === "handoff" ? "done" : rel === "failed" ? "bad" : rel === "releasing" || st === "release_ready" ? "now" : "next",
-		detail: rel === "done" ? run.release?.pr_url ? "opened" : "released" : st === "release_ready" ? "needs you" : ""
-	});
-	return out;
-}
-//#endregion
-//#region src/lib/thread.ts
-var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
-var num$8 = (v) => {
-	const n = Number(v);
-	return Number.isFinite(n) ? n : 0;
-};
-var strOrNull$1 = (v) => {
-	const s = typeof v === "string" ? v.trim() : "";
-	return s ? s : null;
-};
-function normReport(v) {
-	const o = obj$4(v);
-	if (!Object.keys(o).length) return null;
-	return {
-		id: str$4(o.id),
-		status: str$4(o.status),
-		summary: str$4(o.summary),
-		ts: num$8(o.ts)
-	};
-}
-function normDiffStat(v) {
-	if (!v || typeof v !== "object") return null;
-	return v;
-}
-function normMember(v) {
-	const o = obj$4(v);
-	const title = str$4(o.title).trim();
-	if (!title) return null;
-	return {
-		title,
-		role: str$4(o.role, "child"),
-		status: str$4(o.status),
-		activity: str$4(o.activity, "idle"),
-		activity_since: num$8(o.activity_since),
-		branch: str$4(o.branch),
-		diff_stat: normDiffStat(o.diff_stat),
-		created_at: num$8(o.created_at),
-		last_report: normReport(o.last_report),
-		base_sha: strOrNull$1(o.base_sha)
-	};
-}
-function normFinished(v) {
-	const o = obj$4(v);
-	const title = str$4(o.title).trim();
-	if (!title) return null;
-	return {
-		title,
-		branch: str$4(o.branch),
-		created_at: num$8(o.created_at),
-		ended_at: num$8(o.ended_at),
-		how: str$4(o.how, "deleted"),
-		stage: str$4(o.stage),
-		pr_url: str$4(o.pr_url),
-		diff_stat: normDiffStat(o.diff_stat),
-		last_report: normReport(o.last_report)
-	};
-}
-function normItem(v) {
-	const o = obj$4(v);
-	const id = str$4(o.id);
-	const type = str$4(o.type);
-	if (!id || !type) return null;
-	return {
-		type,
-		id,
-		ts: num$8(o.ts),
-		from: str$4(o.from),
-		to: str$4(o.to),
-		text: str$4(o.text),
-		status: strOrNull$1(o.status),
-		state: strOrNull$1(o.state),
-		base_sha: strOrNull$1(o.base_sha)
-	};
-}
-function normThread(v, title = "") {
-	const o = obj$4(v);
-	const members = Array.isArray(o.members) ? o.members.map(normMember).filter((m) => !!m) : [];
-	const items = Array.isArray(o.items) ? o.items.map(normItem).filter((i) => !!i) : [];
-	const finished = Array.isArray(o.finished) ? o.finished.map(normFinished).filter((f) => !!f) : [];
-	return {
-		title: str$4(o.title, title) || title,
-		parent: str$4(o.parent),
-		members,
-		finished,
-		items,
-		more: o.more === true,
-		order: normOrder(o.order)
-	};
-}
-function mergeOlder(older, current) {
-	const seen = new Set(current.map((i) => i.id));
-	return older.filter((i) => !seen.has(i.id)).concat(current);
-}
-function familyOf(title, rows) {
-	const me = rows.find((r) => r.title === title && !r.device);
-	const live = new Set(rows.filter((r) => !r.device).map((r) => r.title));
-	const p = String(me?.parent || "");
-	return {
-		parent: p && p !== title && live.has(p) ? p : "",
-		children: childrenOf(title, rows)
-	};
-}
-var TEAM_RUN_LABEL = "Team run";
-function leadsTeamRun(inst) {
-	return inst?.run?.role === "lead";
-}
-function threadBadge(children, lastSeenMs, actOf) {
-	let needs = 0;
-	let fresh = 0;
-	for (const c of children) {
-		if (actOf(c) === "clarify") needs++;
-		const r = c.last_report;
-		if (r && String(r.status || "").trim() && Number(r.ts) * 1e3 > (lastSeenMs || 0)) fresh++;
-	}
-	return {
-		count: needs + fresh,
-		needs,
-		fresh
-	};
-}
-function newestReportTs(children) {
-	let best = 0;
-	for (const c of children) best = Math.max(best, Number(c.last_report?.ts) || 0);
-	return best;
-}
-var RANK$1 = {
-	ask: 0,
-	failed: 1,
-	blocked: 1,
-	done: 2,
-	limit: 3,
-	working: 4,
-	waiting: 5,
-	idle: 6
-};
-function workerRows(children, members, actOf) {
-	const byTitle = new Map(members.map((m) => [m.title, m]));
-	return children.map((c) => {
-		const m = byTitle.get(c.title);
-		const act = actOf(c);
-		const merged = {
-			...c,
-			last_report: c.last_report !== void 0 ? c.last_report : m?.last_report ?? null,
-			activity_since: c.activity_since ?? m?.activity_since
-		};
-		return {
-			title: c.title,
-			state: workerState(merged, act),
-			activity: act,
-			activitySince: Number(merged.activity_since) || 0,
-			report: merged.last_report ?? null,
-			diff: c.diff_stat ?? m?.diff_stat ?? null,
-			baseSha: m?.base_sha ?? null,
-			stage: c.stage || "",
-			waitDetail: c.order?.state === "held" ? String(c.order.detail || "") : ""
-		};
-	}).map((r, i) => ({
-		r,
-		i
-	})).sort((a, b) => RANK$1[a.r.state] - RANK$1[b.r.state] || a.i - b.i).map((x) => x.r);
-}
-var isReported = (s) => s === "done" || s === "blocked" || s === "failed";
-function reportedCount(rows) {
-	return rows.filter((r) => isReported(r.state)).length;
-}
-function forkPoint(rows) {
-	const shas = new Set(rows.map((r) => r.baseSha).filter((s) => !!s));
-	if (shas.size !== 1) return "";
-	return [...shas][0].slice(0, 7);
-}
-var plural$10 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-function headerSummary(rows, finished = 0) {
-	if (!rows.length) return finished ? [{
-		text: "All " + plural$10(finished, "worker") + " finished",
-		cls: "ok"
-	}] : [];
-	const n = (s) => rows.filter((r) => r.state === s).length;
-	const sha = forkPoint(rows);
-	const parts = [{
-		text: plural$10(rows.length, "worker") + (sha ? " forked from " : ""),
-		cls: ""
-	}];
-	if (sha) parts.push({
-		text: sha,
-		cls: "sha"
-	});
-	const ask = n("ask");
-	if (ask) parts.push({
-		text: ask + (ask === 1 ? " needs" : " need") + " you",
-		cls: "needs"
-	});
-	const bad = n("failed") + n("blocked");
-	if (n("failed")) parts.push({
-		text: n("failed") + " failed",
-		cls: "bad"
-	});
-	if (n("blocked")) parts.push({
-		text: n("blocked") + " blocked",
-		cls: "bad"
-	});
-	const done = n("done");
-	if (done) parts.push({
-		text: done + " reported",
-		cls: bad ? "" : "ok"
-	});
-	if (n("limit")) parts.push({
-		text: n("limit") + " at the usage limit",
-		cls: ""
-	});
-	if (n("working")) parts.push({
-		text: n("working") + " working",
-		cls: ""
-	});
-	if (n("waiting")) parts.push({
-		text: n("waiting") + " waiting their turn",
-		cls: ""
-	});
-	if (n("idle")) parts.push({
-		text: n("idle") + " idle without a report",
-		cls: ""
-	});
-	if (finished) parts.push({
-		text: finished + " finished",
-		cls: "ok"
-	});
-	return parts;
-}
-function progressOf(rows, finished) {
-	const n = (...states) => rows.filter((r) => states.includes(r.state)).length;
-	const finBad = finished.filter((f) => f.last_report?.status === "failed" || f.last_report?.status === "blocked").length;
-	const done = n("done") + finished.length - finBad;
-	const total = rows.length + finished.length;
-	return {
-		total,
-		done,
-		segs: [
-			{
-				key: "done",
-				n: done,
-				label: "done"
-			},
-			{
-				key: "bad",
-				n: n("failed", "blocked") + finBad,
-				label: "failed or blocked"
-			},
-			{
-				key: "needs",
-				n: n("ask"),
-				label: "need you"
-			},
-			{
-				key: "working",
-				n: n("working", "limit"),
-				label: "working"
-			},
-			{
-				key: "idle",
-				n: n("idle", "waiting"),
-				label: "idle or waiting their turn"
-			}
-		].filter((s) => s.n > 0),
-		text: total ? `${done} of ${total} done` : ""
-	};
-}
-function finishedStatus(f) {
-	const st = f.last_report?.status || "";
-	if (st === "failed" || st === "blocked") return {
-		word: "reported " + st,
-		cls: "bad"
-	};
-	if (f.last_report) return {
-		word: "reported " + (st || "done"),
-		cls: "ok"
-	};
-	return {
-		word: "no report",
-		cls: ""
-	};
-}
-var since = (ts, now) => relTime(ts, {
-	suffix: "",
-	now
-});
-function workerStatus(row, parentName, now = Date.now() / 1e3) {
-	const t = row.activitySince;
-	switch (row.state) {
-		case "ask": return {
-			word: "needs you · question",
-			cls: "needs",
-			detail: [t ? "asking for " + since(t, now) : "", parentName ? parentName + " is waiting on it" : ""].filter(Boolean).join(" · ")
-		};
-		case "done":
-		case "blocked":
-		case "failed": return {
-			word: "reported " + row.state,
-			cls: row.state === "done" ? "ok" : "bad",
-			detail: row.report?.ts ? since(row.report.ts, now) + " ago" : ""
-		};
-		case "limit": return {
-			word: "usage limit",
-			cls: "bad",
-			detail: "its queue resumes when the window resets"
-		};
-		case "working": return {
-			word: "working",
-			cls: "work",
-			detail: [t ? since(t, now) : "", "no report yet"].filter(Boolean).join(" · ")
-		};
-		case "waiting": return {
-			word: "waiting its turn",
-			cls: "idle",
-			detail: row.waitDetail || "MindFlock starts it when its turn comes"
-		};
-		default: return {
-			word: "idle",
-			cls: "idle",
-			detail: "stopped without a report"
-		};
-	}
-}
-function diffText(ds) {
-	if (!ds) return "";
-	const f = ds.files || 0;
-	const a = ds.additions || 0;
-	const d = ds.deletions || 0;
-	if (!f && !a && !d) return "";
-	return `+${a} −${d} · ${f} file${f === 1 ? "" : "s"}`;
-}
-var SPAWN_GROUP_S = 120;
-function logEntries(items, filter) {
-	const out = [];
-	for (const it of items) {
-		if (filter === "reports" && it.type !== "result") continue;
-		const kind = it.type === "spawn" ? "spawn" : it.type === "result" ? "result" : "message";
-		const last = out[out.length - 1];
-		if (kind === "spawn" && last && last.kind === "spawn" && last.from === it.from && it.ts - last.items[last.items.length - 1].ts <= SPAWN_GROUP_S) {
-			last.items.push(it);
-			last.to.push(it.to);
-			continue;
-		}
-		out.push({
-			key: it.id,
-			kind,
-			ts: it.ts,
-			from: it.from,
-			to: [it.to],
-			items: [it]
-		});
-	}
-	return out;
-}
-function deliveryText(state, to) {
-	switch (state) {
-		case "read": return "read by " + to;
-		case "delivered": return "delivered to " + to;
-		case "pending": return "waiting for " + to;
-		case "held": return "held for " + to + " — it reads it when it checks its messages";
-		default: return "";
-	}
-}
-function clockTime$1(ts, now = /* @__PURE__ */ new Date()) {
-	if (!ts) return "";
-	const d = /* @__PURE__ */ new Date(ts * 1e3);
-	const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-	if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return hm;
-	return d.toLocaleString("en-US", { month: "short" }) + " " + d.getDate() + " " + hm;
-}
-function codeSpans(text) {
-	const out = [];
-	const re = /`([^`\n]+)`/g;
-	let at = 0;
-	let m;
-	while (m = re.exec(text)) {
-		if (m.index > at) out.push({
-			code: false,
-			text: text.slice(at, m.index)
-		});
-		out.push({
-			code: true,
-			text: m[1]
-		});
-		at = m.index + m[0].length;
-	}
-	if (at < text.length) out.push({
-		code: false,
-		text: text.slice(at)
-	});
-	return out;
-}
-var ALL_WORKERS = "*workers";
-function composeChips(title, parent, workers, nameOf) {
-	const chips = [{
-		key: title,
-		label: nameOf(title),
-		titles: [title]
-	}];
-	if (parent) chips.push({
-		key: parent,
-		label: nameOf(parent),
-		titles: [parent]
-	});
-	for (const w of workers) chips.push({
-		key: w,
-		label: nameOf(w),
-		titles: [w]
-	});
-	if (workers.length > 1) chips.push({
-		key: ALL_WORKERS,
-		label: "all workers",
-		titles: [...workers]
-	});
-	return chips;
-}
-function chipFor(chips, to) {
-	return chips.find((c) => c.key === to) || chips[0];
-}
-var NOT_FREE = /* @__PURE__ */ new Set(["clarify", "limit"]);
-function sendPlan(titles, actOf) {
-	const now = [];
-	const later = [];
-	for (const t of titles) (NOT_FREE.has(actOf(t)) ? later : now).push(t);
-	return {
-		now,
-		later,
-		label: now.length ? "Send now" : "When it's free"
-	};
-}
-var composeHandled = /* @__PURE__ */ new Map();
-function claimComposeRequest(title, seq) {
-	if (!seq || (composeHandled.get(title) ?? 0) >= seq) return false;
-	composeHandled.set(title, seq);
+	forceActivity(title, "idle");
+	toast("Waking " + displayName(title) + "…");
+	refreshInstances();
 	return true;
 }
-function composePlaceholder(chip) {
-	if (chip.key === ALL_WORKERS) return `Message all ${chip.titles.length} workers — typed into each prompt as you`;
-	return `Message ${chip.label} — typed into its prompt as you`;
+function sleepWhy(title) {
+	if (peekTerm(title, "agent") && !parkedTitles().includes(title)) return SLEEP_ON_SCREEN;
+	return "";
 }
-function toolName(tool, provider) {
-	return (provider || "").trim().toLowerCase() === "claude" ? "mcp__mindflock__" + tool : tool;
+var SLEEP_ON_SCREEN = "It is on screen here. Sleep is for a session you are not looking at";
+function sleepRefusedText(name, veto) {
+	return "Couldn't put " + name + " to sleep: " + ({
+		"open in a terminal": "it is open in a terminal",
+		"not idle": "it is still working",
+		"turn not ended": "it is still working",
+		"dialog on screen": "it is asking something",
+		"prompts queued": "prompts are queued for it",
+		"agent not running": "its agent is not running"
+	}[veto] || veto || "the server refused");
 }
-function oneLine$1(text, max) {
-	const s = String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-	return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
+async function sleepSession(title) {
+	if (!title) return false;
+	const before = (queryClient.getQueryData(["instances"]) || []).find((r) => r.title === title)?.sleeping ?? null;
+	const hadTerm = !!peekTerm(title, "agent");
+	if (hadTerm && parkedTitles().includes(title)) releaseTerms(title, true);
+	patchInstance(title, { sleeping: {
+		since: Math.floor(Date.now() / 1e3),
+		reason: "manual",
+		freed_mb: 0
+	} });
+	const post = () => instApi(title, "/sleep", { method: "POST" });
+	try {
+		let r;
+		try {
+			r = await post();
+		} catch (e) {
+			if (!(hadTerm && vetoOf(e) === "open in a terminal")) throw e;
+			await new Promise((res) => setTimeout(res, SLEEP_RETRY_MS));
+			r = await post();
+		}
+		if (r?.sleeping) patchInstance(title, { sleeping: r.sleeping });
+		refreshInstances();
+		return true;
+	} catch (e) {
+		patchInstance(title, { sleeping: before });
+		toast(sleepRefusedText(displayName(title), vetoOf(e) || errMsg(e)), { duration: 5e3 });
+		refreshInstances();
+		return false;
+	}
 }
-function quoteTitle(title) {
-	let t = String(title || "").replace(/[\t\n]/g, " ").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").replace(/"/g, "'");
-	if (t.length > 120) t = t.slice(0, 119).trimEnd() + "…";
-	return "\"" + t + "\"";
-}
-function decidePrompt(worker, dialog, provider) {
-	const q = dialog ? oneLine$1([dialog.command, dialog.question].filter(Boolean).join(" — "), 160) : "";
-	return `Your MindFlock worker ${quoteTitle(worker)} is waiting on a prompt` + (q ? `: “${q}”.` : ".") + ` Look at it with ${toolName("read_output", provider)} (view screen) and answer it with ${toolName("answer_prompt", provider)} if you are sure that is safe for this task; otherwise leave it and tell me why.`;
+var SLEEP_RETRY_MS = 300;
+function vetoOf(e) {
+	const body = e instanceof ApiError ? e.body : null;
+	return body && typeof body.veto === "string" ? body.veto : "";
 }
 //#endregion
 //#region src/lib/workersRequest.ts
@@ -37710,6 +38705,7 @@ var general = (c) => !!c.inst?.general;
 var git = (c) => c.caps.git !== false && !general(c);
 var gitHere = (c) => git(c) && !c.shared;
 var settled = (c) => !!c.inst && !c.inst.pending;
+var sleepable = (c) => settled(c) && c.inst.status === "running" && !c.inst.sleeping && !c.shared && !isRemote(c.inst);
 var prNote = (c) => c.prSupport ? "" : "opens GitHub";
 var branchWhy = (c) => {
 	if (!c.inst || c.shared || isRemote(c.inst) || c.inst.general) return "";
@@ -37915,6 +38911,19 @@ var SESSION_ACTIONS = {
 		note: "starts the agent again in the same worktree",
 		enabled: (c) => settled(c) && c.inst.status === "paused" && !c.inst.remote_peer,
 		run: (t) => void resumeSession(t)
+	},
+	sleep: {
+		label: "Sleep",
+		note: "stops the agent to free its memory; it wakes when you open it",
+		enabled: (c) => sleepable(c) && !sleepWhy(c.title),
+		why: (c) => sleepable(c) ? sleepWhy(c.title) : "",
+		run: (t) => void sleepSession(t)
+	},
+	wake: {
+		label: "Wake",
+		note: "starts the agent again, with its conversation",
+		enabled: (c) => settled(c) && !!c.inst.sleeping && !isRemote(c.inst) && c.inst.status !== "paused",
+		run: (t) => void wakeSession(t)
 	},
 	couldntDo: {
 		label: "Couldn’t do this…",
@@ -38678,6 +39687,15 @@ function waitingActions(w, can) {
 			label: "Change the allowance",
 			primary: false,
 			title: "Set how much this server may hold"
+		});
+		return out;
+	}
+	if (w.kind === "todo") {
+		out.push({
+			key: "open_list",
+			label: "Open Your list",
+			primary: true,
+			title: "Its answers are on the to-do, in Your list"
 		});
 		return out;
 	}
@@ -39596,6 +40614,7 @@ function stopAskOf(step, rec) {
 	if (d.failed_reason) return "";
 	const ask = String(d.ask ?? "");
 	if (ask === "unresolved" && step.kind === "review") return "unresolved";
+	if (ask === "unread") return "unread";
 	if (ask === "owed" && step.kind === "you") return "owed";
 	return "";
 }
@@ -39606,6 +40625,19 @@ function flightAsk(flight) {
 }
 function findingsOf(detail) {
 	return String(detail?.findings ?? "").trim();
+}
+function saidOf(detail) {
+	return String(detail?.said ?? "").trim();
+}
+function canSendSaid(flight) {
+	if (!flight || !flight.session || flightAsk(flight) !== "unread") return false;
+	return !!saidOf(flight.step_states?.[flight.steps[flight.cursor].id]?.detail);
+}
+function askTextOf(ask, detail) {
+	return ask === "unresolved" ? findingsOf(detail) : ask === "unread" ? saidOf(detail) : "";
+}
+function askRetries(ask) {
+	return ask === "unresolved" || ask === "unread";
 }
 function owedGroups(raw) {
 	if (!Array.isArray(raw)) return [];
@@ -39656,13 +40688,20 @@ var UNRESOLVED_RETRY = "Give it another round";
 var UNRESOLVED_RETRY_TITLE = "The agent gets another set of fix rounds — the reviewer checks these findings first";
 var UNRESOLVED_DONE = "Carry on";
 var UNRESOLVED_DONE_TITLE = "The route goes on — the open findings stay on record";
+var UNREAD_RETRY = "Run it again";
+var UNREAD_RETRY_TITLE = "The stop runs again from the start";
+var UNREAD_FIX = "Send it to the agent";
+var UNREAD_FIX_TITLE = "The agent gets what it said as findings to fix — that counts as a round, and the stop runs again after";
+var UNREAD_DONE = "Count it as passed";
+var UNREAD_DONE_TITLE = "The route goes on — the stop is recorded as counted as passed by you";
+var UNREAD_SAID = "What it said";
 var OWED_DONE = "Done — they all work";
 var OWED_DONE_TITLE = "Confirms every check listed here as working — the route moves on";
 var OWED_FAILED = "This one didn't work";
 var OWED_FAILED_TITLE = "Say what you saw — the route goes back to this Verify stop";
 var OWED_OPEN = "One didn't work…";
 var OWED_OPEN_TITLE = "Open the Route tab — the stop lists each check with “This one didn't work”";
-function askOffers(ask) {
+function askOffers(ask, opts = {}) {
 	if (ask === "unresolved") return [{
 		key: "retry",
 		label: UNRESOLVED_RETRY,
@@ -39674,6 +40713,26 @@ function askOffers(ask) {
 		title: UNRESOLVED_DONE_TITLE,
 		primary: false
 	}];
+	if (ask === "unread") return [
+		{
+			key: "retry",
+			label: UNREAD_RETRY,
+			title: UNREAD_RETRY_TITLE,
+			primary: true
+		},
+		{
+			key: "done",
+			label: UNREAD_DONE,
+			title: UNREAD_DONE_TITLE,
+			primary: false
+		},
+		...opts.send ? [{
+			key: "fix",
+			label: UNREAD_FIX,
+			title: UNREAD_FIX_TITLE,
+			primary: false
+		}] : []
+	];
 	if (ask === "owed") return [{
 		key: "done",
 		label: OWED_DONE,
@@ -39687,10 +40746,17 @@ function askSentence(rec, fallback = "") {
 	return n ? n.charAt(0).toUpperCase() + n.slice(1) : fallback;
 }
 function askRoom(ask, detail) {
-	if (ask === "unresolved") return Math.min(160, findingsOf(detail).split("\n").length * 16 + 12) + 6;
+	if (askRetries(ask)) {
+		const text = askTextOf(ask, detail);
+		if (!text) return 0;
+		const lines = text.split("\n");
+		const rows = ask === "unread" ? lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.length / SAID_COLS)), 0) : lines.length;
+		return Math.min(160, rows * 16 + 12) + 6;
+	}
 	if (ask === "owed") return owedGroups(detail?.owed).reduce((h, g) => h + 46 + Math.max(1, g.items.length) * 22, 0);
 	return 0;
 }
+var SAID_COLS = 38;
 var ASK_TILE_W = 300;
 //#endregion
 //#region src/lib/lineTime.ts
@@ -43837,8 +44903,14 @@ function popoutKeyAllowed() {
 	if (!ui.openDialog && overlayOpen()) return false;
 	return terminalFocused() || !isEditingTarget(document.activeElement);
 }
+function closeTarget(selected, railRow) {
+	return railRow || selected;
+}
+function railRowFocused() {
+	return document.activeElement?.closest?.("li.inst[data-title]")?.getAttribute("data-title") || "";
+}
 function closeFocused() {
-	const f = useUi.getState().focused;
+	const f = closeTarget(useUi.getState().focused, railRowFocused());
 	if (f) sessionAction("close").run(f);
 }
 function backToMainWindow() {
@@ -43922,7 +44994,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+J",
-			"Decisions — everything waiting on you, starting at the session you are on (cards: → approve, ← reject, ↑ steer, ↓ later)"
+			"Decisions — everything waiting on you, starting at the session you are on (cards: Y yes · N no · J not now · K back · Z undo; a button that commits or pushes takes a click)"
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions")
@@ -44377,7 +45449,7 @@ function storage$2() {
 function cleanList(raw) {
 	return Array.isArray(raw) ? raw.filter((t) => t && typeof t.name === "string" && t.name.trim()).map((t) => ({ ...t })) : [];
 }
-var cache$2 = null;
+var cache$3 = null;
 var loading$1 = null;
 var runsStatus = {
 	runs: {},
@@ -44394,15 +45466,15 @@ function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
 function setTemplates(list, kv = storage$2()) {
-	cache$2 = cleanList(list);
+	cache$3 = cleanList(list);
 	try {
-		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$2));
+		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$3));
 	} catch {}
 	notify$2();
-	return cache$2;
+	return cache$3;
 }
 function templatesNow(kv = storage$2()) {
-	if (cache$2) return cache$2;
+	if (cache$3) return cache$3;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
 	} catch {
@@ -44410,10 +45482,10 @@ function templatesNow(kv = storage$2()) {
 	}
 }
 function templatesLoaded() {
-	return cache$2 !== null;
+	return cache$3 !== null;
 }
 function ensureTemplates(force = false) {
-	if (cache$2 && !force) return Promise.resolve(cache$2);
+	if (cache$3 && !force) return Promise.resolve(cache$3);
 	if (loading$1) return loading$1;
 	loading$1 = (async () => {
 		try {
@@ -45426,12 +46498,6 @@ function syncedText(ok, r, peerName) {
 	return r && r.synced === false ? ok + " — will sync when " + peerName + " reconnects" : ok;
 }
 //#endregion
-//#region src/lib/openSettings.ts
-var DEFAULT_SETTINGS_SCREEN = "connections";
-function openSettings(screen) {
-	useUi.getState().openDialogFor("settings", screen ?? null);
-}
-//#endregion
 //#region src/lib/peerActions.ts
 var PEER_JOIN_EVENT = "mf-peer-join";
 var pending$3 = null;
@@ -45539,28 +46605,28 @@ function installPopoutWindow() {
 //#region src/lib/codemapSeen.ts
 var KEY$3 = "mf_codemap_seen";
 var MAX_TITLES = 200;
-var cache$1 = null;
+var cache$2 = null;
 var listeners$11 = /* @__PURE__ */ new Set();
-function load() {
-	if (cache$1) return cache$1;
+function load$1() {
+	if (cache$2) return cache$2;
 	try {
 		const raw = localStorage.getItem(KEY$3);
 		const v = raw ? JSON.parse(raw) : null;
-		cache$1 = v && typeof v === "object" ? v : {};
+		cache$2 = v && typeof v === "object" ? v : {};
 	} catch {
-		cache$1 = {};
+		cache$2 = {};
 	}
-	return cache$1;
+	return cache$2;
 }
 function codemapSeenAt(title) {
-	return Number(load()[title]) || 0;
+	return Number(load$1()[title]) || 0;
 }
 function serverNow(skew, clientNowS = Date.now() / 1e3) {
 	return clientNowS + (Number.isFinite(skew) ? skew : 0);
 }
 function markCodemapSeen(title, ts) {
 	if (!Number.isFinite(ts) || ts <= 0) return;
-	const cur = load();
+	const cur = load$1();
 	if ((cur[title] || 0) >= ts - 1) return;
 	const next = {
 		...cur,
@@ -45571,19 +46637,19 @@ function markCodemapSeen(title, ts) {
 		keys.sort((a, b) => next[a] - next[b]);
 		for (const k of keys.slice(0, keys.length - MAX_TITLES)) delete next[k];
 	}
-	cache$1 = next;
+	cache$2 = next;
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
 	listeners$11.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
-	const cur = load();
+	const cur = load$1();
 	if (!from || !to || from === to || !(from in cur)) return;
 	const next = { ...cur };
 	next[to] = Math.max(Number(next[from]) || 0, Number(next[to]) || 0);
 	delete next[from];
-	cache$1 = next;
+	cache$2 = next;
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
@@ -45951,10 +47017,27 @@ async function renameSession(title, name, opts = {}) {
 	}
 	if (next === title) return "";
 	let spot = focusSpot(title);
+	const before = ui.aliases[title];
+	const shown = () => useUi.getState().aliases;
+	useUi.setState({ aliases: {
+		...shown(),
+		[title]: next
+	} });
+	const putBack = () => {
+		const cur = shown();
+		if (cur[title] !== next) return;
+		const aliases = { ...cur };
+		if (before) aliases[title] = before;
+		else delete aliases[title];
+		useUi.setState({ aliases });
+	};
 	try {
 		const r = await instApi(title, "/rename", { json: { to: next } });
 		const now = r && typeof r.title === "string" && r.title || next;
-		if (r?.unchanged || now === title) return "";
+		if (r?.unchanged || now === title) {
+			putBack();
+			return "";
+		}
 		const sel = useUi.getState().focused;
 		spot = spot || focusSpot(title) || focusSpot(now) || (sel === title || sel === now ? PANE_TERMINAL : null);
 		moveSessionTitle(title, now);
@@ -45963,6 +47046,7 @@ async function renameSession(title, name, opts = {}) {
 		refreshInstances();
 		return now;
 	} catch (err) {
+		putBack();
 		if (err instanceof ApiError && err.status >= 400 && err.status < 500) toast(err.message || `Couldn't rename it to “${next}”`);
 		else errorPop("Rename failed", errMsg(err));
 		return "";
@@ -47269,177 +48353,35 @@ function runHeadline(by, name, f) {
 	return w.charAt(0).toUpperCase() + w.slice(1) + " run" + (name ? " of “" + name + "”" : "") + (f?.code === "missed" || f?.code === "device_offline" ? " didn't start" : " didn't succeed");
 }
 //#endregion
-//#region src/lib/flockActions.ts
-var obj$3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var str$3 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
-function normOption(v) {
-	const o = obj$3(v);
-	const key = str$3(o.key).trim();
-	if (!/^[1-9]$/.test(key)) return null;
-	const keys = Array.isArray(o.keys) ? o.keys.map((k) => str$3(k).trim()).filter(Boolean) : [];
-	const opt = {
-		key,
-		label: str$3(o.label).trim() || key,
-		kind: str$3(o.kind, "other")
-	};
-	if (keys.length) opt.keys = keys;
-	const desc = typeof o.desc === "string" ? o.desc.trim() : "";
-	if (desc) opt.desc = desc;
-	if (typeof o.checked === "boolean") opt.checked = o.checked;
-	return opt;
+//#region src/lib/askGuard.ts
+var ANSWER_GUARD_MS = 500;
+function guarded(shownAt, now = Date.now()) {
+	return !shownAt || now - shownAt < ANSWER_GUARD_MS;
 }
-var keyList = (v) => Array.isArray(v) ? v.map((k) => str$3(k).trim()).filter(Boolean) : [];
-function normSelect(d, o) {
-	d.multi = o.multi === true;
-	d.steps = (Array.isArray(o.steps) ? o.steps : []).map((v) => {
-		const s = obj$3(v);
-		return s.submit === true ? {
-			label: str$3(s.label).trim(),
-			done: s.done === true,
-			submit: true
-		} : {
-			label: str$3(s.label).trim(),
-			done: s.done === true
+function keysLive(armed, shownAt, now = Date.now()) {
+	return armed && !guarded(shownAt, now);
+}
+function isGoToAsk(e) {
+	if (!e.altKey || e.ctrlKey || e.metaKey) return false;
+	return e.code === "KeyA" || !e.code && (e.key === "a" || e.key === "A");
+}
+var ARM_HINT = "Click here or press Alt+A to answer with keys";
+var armed = true;
+var subs$1 = /* @__PURE__ */ new Set();
+var askArm = {
+	get: () => armed,
+	set(v) {
+		if (armed === v) return;
+		armed = v;
+		subs$1.forEach((f) => f());
+	},
+	subscribe(f) {
+		subs$1.add(f);
+		return () => {
+			subs$1.delete(f);
 		};
-	});
-	const step = Math.trunc(Number(o.step));
-	d.step = Number.isFinite(step) && step >= 0 && step < d.steps.length ? step : 0;
-	if (Array.isArray(o.review)) d.review = o.review.map((v) => ({
-		question: str$3(obj$3(v).question).trim(),
-		answer: str$3(obj$3(v).answer).trim()
-	}));
-	const nav = obj$3(o.nav);
-	const or = (keys, dflt) => keys.length ? keys : [dflt];
-	d.nav = {
-		next: or(keyList(nav.next), "Right"),
-		prev: or(keyList(nav.prev), "Left"),
-		submit: or(keyList(nav.submit), "Enter")
-	};
-	const cursor = str$3(o.cursor).trim();
-	d.cursor = /^[1-9]$/.test(cursor) ? cursor : null;
-	d.button = str$3(o.button).trim() || null;
-}
-function normDialog(v) {
-	const o = obj$3(v);
-	const parsed = o.parsed === true;
-	const command = o.command == null ? null : str$3(o.command).trim() || null;
-	const options = parsed && Array.isArray(o.options) ? o.options.map(normOption).filter((x) => !!x) : [];
-	const d = {
-		id: str$3(o.id),
-		parsed: parsed && options.length > 0,
-		question: str$3(o.question).trim(),
-		command,
-		options
-	};
-	if (o.kind === "question" || o.kind === "dialog" || o.kind === "select") d.kind = o.kind;
-	if (d.kind === "question") {
-		d.parsed = false;
-		d.options = [];
 	}
-	if (d.kind === "select") normSelect(d, o);
-	const heading = str$3(o.heading).trim();
-	if (heading) d.heading = heading;
-	const source = str$3(o.source).trim();
-	if (source) d.source = source;
-	return d;
-}
-async function fetchDialog(title, signal) {
-	try {
-		const body = await instApi(title, "/dialog?quiet=1", { signal });
-		return body == null ? null : normDialog(body);
-	} catch (err) {
-		if (err.status === 409) return null;
-		throw err;
-	}
-}
-var DIALOG_FRESH_MS = 3e3;
-var LABEL_PREFIX = 24;
-var squash$2 = (s) => (s ?? "").replace(/\s+/g, "");
-var labelKey = (label) => squash$2(label.split("…")[0]).slice(0, LABEL_PREFIX);
-function sameDialogShape(a, b) {
-	if (!a.parsed || !b.parsed || a.options.length !== b.options.length) return false;
-	if (squash$2(a.command) !== squash$2(b.command)) return false;
-	return a.options.every((o, i) => {
-		const p = b.options[i];
-		if (o.key !== p.key) return false;
-		const x = labelKey(o.label);
-		const y = labelKey(p.label);
-		return !!x && !!y && (x.startsWith(y) || y.startsWith(x));
-	});
-}
-async function answerFresh(title, key, shown, fetchedAt, now = Date.now()) {
-	let target = shown;
-	if (now - fetchedAt > DIALOG_FRESH_MS) {
-		let fresh;
-		try {
-			fresh = await fetchDialog(title);
-		} catch {
-			fresh = void 0;
-		}
-		if (fresh === null) return {
-			kind: "changed",
-			dialog: null
-		};
-		if (fresh && fresh.id !== shown.id) {
-			if (!sameDialogShape(shown, fresh)) return {
-				kind: "changed",
-				dialog: fresh
-			};
-			target = fresh;
-		}
-	}
-	for (let attempt = 0;; attempt++) try {
-		await answerDialog(title, key, target.id, target.options.find((o) => o.key === key)?.keys);
-		return {
-			kind: "answered",
-			dialog: target
-		};
-	} catch (err) {
-		if (isDialogAnswered(err)) return { kind: "already" };
-		if (!isDialogChanged(err)) return {
-			kind: "failed",
-			error: err
-		};
-		const fresh = await fetchDialog(title).catch(() => null);
-		if (attempt > 0 || !fresh || !sameDialogShape(shown, fresh)) return {
-			kind: "changed",
-			dialog: fresh
-		};
-		target = fresh;
-	}
-}
-function answerDialog(title, key, dialogId, keys) {
-	return instApi(title, "/answer", { json: {
-		keys: keys?.length ? keys : [key],
-		dialog_id: dialogId,
-		by: "user"
-	} });
-}
-function isDialogAnswered(err) {
-	const e = err;
-	return e?.status === 409 && obj$3(e.body).dialog_answered === true;
-}
-function isDialogChanged(err) {
-	const e = err;
-	return e?.status === 409 && obj$3(e.body).dialog_changed === true;
-}
-var wrapping = /* @__PURE__ */ new Set();
-async function pasteWrapup(title) {
-	if (!title || wrapping.has(title)) return false;
-	wrapping.add(title);
-	try {
-		return await pastePlaybook(title, {
-			id: "wrapup",
-			label: "Wrap up workers"
-		});
-	} finally {
-		wrapping.delete(title);
-	}
-}
-function openTeamRun(lead, composeTo) {
-	if (leadsTeamRun(instances$2().find((r) => r.title === lead))) useUi.getState().threadOpen(lead, composeTo ? { composeTo } : void 0);
-	else selectSession(composeTo || lead);
-}
+};
 //#endregion
 //#region src/lib/ask.ts
 var TYPED_RECENTLY_MS = 1e4;
@@ -47457,7 +48399,9 @@ function normAsking(v) {
 		ts: num$5(o.ts),
 		dialog_id: strOrNull(o.dialog_id),
 		parsed: o.parsed === true,
-		source: strOrNull(o.source)
+		source: strOrNull(o.source),
+		...typeof o.seq === "number" && Number.isFinite(o.seq) ? { seq: o.seq } : {},
+		...o.dialog && typeof o.dialog === "object" ? { dialog: o.dialog } : {}
 	};
 }
 function askingOf(inst, activity = effectiveActivity(inst)) {
@@ -47677,25 +48621,114 @@ function dismissQuestion(title) {
 	return instApi(title, "/asking/dismiss", { json: {} });
 }
 function sendAnswer(title, text, say = false) {
-	return instApi(title, "/send", { json: say ? {
-		text,
-		dialog_safe: true,
-		say: true
-	} : {
-		text,
-		dialog_safe: true
-	} });
+	return instApi(title, "/send", {
+		json: say ? {
+			text,
+			dialog_safe: true,
+			say: true
+		} : {
+			text,
+			dialog_safe: true
+		},
+		keepalive: true
+	});
 }
 function openAsk(title) {
 	if (!title) return;
 	askMemory.forget(title);
 	askMemory.invite(title);
+	askArm.set(true);
 	useUi.getState().openDialogFor("ask", title);
 }
 //#endregion
 //#region src/components/ui/Button.tsx
 function btnClass(variant = "secondary", size = "md") {
 	return "btn btn-" + variant + (size === "sm" ? " btn-sm" : "");
+}
+//#endregion
+//#region src/lib/answerLog.ts
+var LOG_MAX = 300;
+var LOG_KEEP_MS = 12096e5;
+var DONE_KEEP_MS = 432e5;
+var STORE$1 = "mf-answer-log";
+function withAnswer(list, a, now = a.at) {
+	return [a, ...list.filter((x) => now - x.at < LOG_KEEP_MS)].slice(0, LOG_MAX);
+}
+function withUndone(list, key) {
+	const at = list.findIndex((x) => x.key === key && !x.undone);
+	return at < 0 ? [...list] : list.map((x, i) => i === at ? {
+		...x,
+		undone: true
+	} : x);
+}
+function parseLog(raw) {
+	try {
+		const v = JSON.parse(raw || "[]");
+		if (!Array.isArray(v)) return [];
+		return v.filter((x) => !!x && typeof x === "object" && typeof x.at === "number" && typeof x.answer === "string" && typeof x.key === "string");
+	} catch {
+		return [];
+	}
+}
+function doneFromLog(list, now) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const a of list) {
+		if (a.undone || now - a.at > DONE_KEEP_MS || seen.has(a.key)) continue;
+		seen.add(a.key);
+		out.push(a);
+	}
+	return out.reverse();
+}
+function answeredWhen(at, now) {
+	const d = new Date(at);
+	const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+	if (new Date(now).toDateString() === d.toDateString()) return hm;
+	if (now - at < 5184e5) return [
+		"Sun",
+		"Mon",
+		"Tue",
+		"Wed",
+		"Thu",
+		"Fri",
+		"Sat"
+	][d.getDay()] + " " + hm;
+	return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + hm;
+}
+var cache$1 = null;
+var subs = /* @__PURE__ */ new Set();
+function load() {
+	if (cache$1) return cache$1;
+	try {
+		cache$1 = parseLog(typeof localStorage === "undefined" ? null : localStorage.getItem(STORE$1));
+	} catch {
+		cache$1 = [];
+	}
+	return cache$1;
+}
+function save(next) {
+	cache$1 = next;
+	try {
+		localStorage.setItem(STORE$1, JSON.stringify(next));
+	} catch {}
+	subs.forEach((f) => f());
+}
+function answerLog() {
+	return load();
+}
+function logAnswer(a) {
+	const at = a.at ?? Date.now();
+	save(withAnswer(load(), {
+		...a,
+		at
+	}, at));
+}
+function markUndone(key) {
+	save(withUndone(load(), key));
+}
+function subscribeAnswers(f) {
+	subs.add(f);
+	return () => void subs.delete(f);
 }
 //#endregion
 //#region src/lib/askSelect.ts
@@ -47778,9 +48811,17 @@ var inDialog = (err) => {
 	const e = err;
 	return e?.status === 409 && !!e.body?.in_dialog;
 };
+var squashAll = (s) => (s ?? "").replace(/\s+/g, "");
+function sameAsk(was, now) {
+	if (!now) return false;
+	if (was.seq !== void 0 && now.seq !== void 0 && was.seq !== now.seq) return false;
+	if (!isSelect(was)) return sameDialogShape(was, now);
+	return isSelect(now) && squashAll(was.question) === squashAll(now.question) && (was.step ?? 0) === (now.step ?? 0);
+}
 async function runSelect(d, posts, deps) {
 	const read = () => deps.fetch().catch(() => void 0);
 	let first = true;
+	let pin = d;
 	for (const p of posts) {
 		if (p.to === "settle") {
 			await deps.sleep(SELECT_SETTLE_MS);
@@ -47789,10 +48830,17 @@ async function runSelect(d, posts, deps) {
 		if (!first) await deps.sleep(SELECT_KEY_GAP_MS);
 		try {
 			if (p.to === "answer") try {
-				await deps.answer(p.keys, d.id, p.text);
+				await deps.answer(p.keys, pin.id, p.text, pin.seq);
 			} catch (err) {
-				if (first || !(isDialogChanged(err) || isDialogAnswered(err))) throw err;
-				await deps.answer(p.keys, null, p.text);
+				if (first || !isDialogChanged(err)) throw err;
+				const now = await read();
+				if (!sameAsk(d, now)) return {
+					kind: "changed",
+					dialog: now,
+					partial: true
+				};
+				pin = now;
+				await deps.answer(p.keys, pin.id, p.text, pin.seq);
 			}
 			else for (let tries = 0;; tries++) try {
 				await deps.send(p.text);
@@ -47824,14 +48872,18 @@ async function runSelect(d, posts, deps) {
 		dialog: await read()
 	};
 }
-function answerSelect(title, keys, dialogId, text) {
+function answerSelect(title, keys, dialogId, text, seq) {
 	const json = {
 		keys,
 		by: "user"
 	};
 	if (dialogId) json.dialog_id = dialogId;
+	if (seq !== void 0) json.seq = seq;
 	if (text) json.text = text;
-	return instApi(title, "/answer", { json });
+	return instApi(title, "/answer", {
+		json,
+		keepalive: true
+	});
 }
 function selectKey(d, e, typing) {
 	if (!d || !isSelect(d) || typing || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return null;
@@ -48011,6 +49063,9 @@ var SelectFlows = class {
 		const f = this.map.get(title);
 		return !!f && !f.ended && !f.sent && (f.busy || now - f.at < SELECT_GRACE_MS);
 	}
+	drop(title) {
+		if (this.map.delete(title)) this.subs.forEach((s) => s());
+	}
 	prune(asking) {
 		let gone = false;
 		for (const t of [...this.map.keys()]) if (!asking.has(t) && !this.active(t)) {
@@ -48021,6 +49076,2579 @@ var SelectFlows = class {
 	}
 };
 var selectFlows = new SelectFlows();
+//#endregion
+//#region src/components/todo/review/model.ts
+var CHECK_LIVE = /* @__PURE__ */ new Set([
+	"working",
+	"checking",
+	"running",
+	"starting",
+	"queued",
+	"pending"
+]);
+function checkInFlight(card) {
+	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
+}
+function isListed(card) {
+	const v = card.verdict?.state || "open";
+	if (v === "open") return true;
+	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
+	return false;
+}
+function listedCards(cards) {
+	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
+}
+var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
+function proofCount(claims) {
+	return {
+		proved: claims.filter((c) => hasProof(c.evidence)).length,
+		total: claims.length
+	};
+}
+function failCount(card) {
+	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
+}
+function cardStatus(card) {
+	if (checkInFlight(card)) return {
+		kind: "checking",
+		label: "Agent checking…"
+	};
+	if (card.verdict?.state === "sent_back") return {
+		kind: "sent_back",
+		label: "sent back"
+	};
+	const fails = failCount(card);
+	if (fails) return {
+		kind: "failed",
+		label: fails + " failed"
+	};
+	const { proved, total } = proofCount(card.claims);
+	const stepped = card.steps.some((s) => s.result !== null);
+	if (!proved && !stepped) return {
+		kind: "no_proof",
+		label: "claims, no proof"
+	};
+	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
+		kind: "all_checked",
+		label: "all checked"
+	};
+	return {
+		kind: "unchecked",
+		label: total - proved + " of " + total + " unchecked"
+	};
+}
+function byLabel(by) {
+	if (by === "independent") return "independent check";
+	if (by === "you") return "you";
+	if (by === "agent") return "agent";
+	return "";
+}
+function looksLikeCommand(how) {
+	const s = String(how || "").trim();
+	if (!s || s.includes("\n") || s.length > 200) return false;
+	if (s.startsWith("$ ") || s.startsWith("`")) return true;
+	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
+}
+function filesLabel(n) {
+	return n + (n === 1 ? " file" : " files");
+}
+function looksGoodNote(lane) {
+	return "Looks good " + {
+		leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
+		commit: "commits it — as far as this session's Fast-track (Commit) goes",
+		push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
+		pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
+		merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge"
+	}[normalizeLane(lane) || "leave"] + ".";
+}
+function verdictToast(verdict, card, reply) {
+	if (reply && typeof reply === "object") {
+		const r = reply;
+		for (const k of [
+			"message",
+			"summary",
+			"did"
+		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
+	}
+	const name = card.title || card.session;
+	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
+	if (verdict === "dismiss") return "Dismissed “" + name + "”";
+	return "Marked “" + name + "” as checked. Nothing is committed or pushed";
+}
+function verdictWord(verdict) {
+	return verdict === "send_back" ? "Send back" : verdict === "dismiss" ? "Dismiss" : verdict === "reopen" ? "Reopen" : "Looks good";
+}
+function verdictUndoable(verdict, reply) {
+	if (verdict === "dismiss") return true;
+	if (verdict !== "looks_good") return false;
+	return !(reply && typeof reply === "object" && reply.shipping);
+}
+function sendBackDefault(card) {
+	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
+}
+//#endregion
+//#region src/components/todo/review/data.ts
+var REVIEW_KEY = ["todo-review"];
+var REVIEW_POLL_MS = 6e4;
+var missing$1 = (e) => !!e && typeof e === "object" && "status" in e && [404, 405].includes(e.status);
+async function fetchCards() {
+	try {
+		const r = await api("/api/todo/review");
+		return Array.isArray(r?.cards) ? r.cards : [];
+	} catch (e) {
+		if (missing$1(e)) return [];
+		throw e;
+	}
+}
+function refreshReviewCards() {
+	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
+}
+var bridged$3 = false;
+function bridgeReviewEvents() {
+	const ev = window.mindflock?.events;
+	if (bridged$3 || !ev) return;
+	bridged$3 = true;
+	ev.subscribe("todo.review", () => void refreshReviewCards());
+	ev.onStatus?.((s) => {
+		if (s === "connected") refreshReviewCards();
+	});
+}
+function useReviewQuery() {
+	(0, import_react.useEffect)(bridgeReviewEvents, []);
+	return useQuery({
+		queryKey: REVIEW_KEY,
+		queryFn: fetchCards,
+		refetchInterval: REVIEW_POLL_MS
+	});
+}
+function patchCard(id, fn) {
+	const prev = queryClient.getQueryData(REVIEW_KEY);
+	if (prev) queryClient.setQueryData(REVIEW_KEY, prev.map((c) => c.id === id ? fn(c) : c));
+	return () => {
+		if (prev) queryClient.setQueryData(REVIEW_KEY, prev);
+	};
+}
+var cardPath = (id, what) => "/api/todo/review/" + encodeURIComponent(id) + "/" + what;
+async function postStep(id, index, result) {
+	const undo = patchCard(id, (c) => ({
+		...c,
+		steps: c.steps.map((s, i) => i === index ? {
+			...s,
+			result
+		} : s)
+	}));
+	try {
+		await api(cardPath(id, "step"), {
+			method: "POST",
+			json: {
+				index,
+				result
+			}
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+async function postVerdict(id, verdict, note) {
+	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
+	const at = Date.now() / 1e3;
+	const undo = patchCard(id, (c) => ({
+		...c,
+		verdict: {
+			state,
+			at,
+			note
+		}
+	}));
+	try {
+		const json = { verdict };
+		if (note) json.note = note;
+		return await api(cardPath(id, "verdict"), {
+			method: "POST",
+			json,
+			keepalive: true
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+async function postCheck(id) {
+	const undo = patchCard(id, (c) => ({
+		...c,
+		check: {
+			session: c.check?.session || "",
+			state: "starting"
+		}
+	}));
+	try {
+		return await api(cardPath(id, "check"), {
+			method: "POST",
+			json: {}
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+//#endregion
+//#region src/lib/waiting.ts
+var checkKey = (id) => "check:" + id;
+function waitingList(rows, cards) {
+	const needs = byUrgency(rows.filter((r) => countsAsNeedsYou(r)));
+	const ready = rows.filter((r) => r.kind === "ready");
+	const busy = new Set(rows.filter((r) => r.title && (countsAsNeedsYou(r) || r.kind === "broken")).map((r) => r.title));
+	const checks = listedCards(cards).filter((c) => !c.session || !busy.has(c.session));
+	return {
+		items: [
+			...needs.map((r) => ({
+				key: r.key,
+				group: "needs",
+				title: r.title || "",
+				row: r
+			})),
+			...checks.map((c) => ({
+				key: checkKey(c.id),
+				group: "check",
+				title: c.session || "",
+				card: c
+			})),
+			...ready.map((r) => ({
+				key: r.key,
+				group: "pr",
+				title: r.title || "",
+				row: r
+			}))
+		],
+		needs,
+		checks,
+		ready,
+		count: needsYouCount(needs)
+	};
+}
+function useWaiting$1() {
+	const rows = useAttentionRows();
+	const { data } = useReviewQuery();
+	return (0, import_react.useMemo)(() => waitingList(rows, data), [rows, data]);
+}
+function itemMatches(it, target) {
+	const t = String(target || "");
+	if (!t) return false;
+	if (it.key === t || !!it.title && it.title === t) return true;
+	const run = it.run || it.row?.waiting?.run?.id || "";
+	return t.startsWith("run:") && !!run && run === t.slice(4);
+}
+function startIndex(items, target) {
+	const t = String(target || "");
+	if (!t) return -1;
+	const byKey = items.findIndex((it) => it.key === t);
+	return byKey >= 0 ? byKey : items.findIndex((it) => itemMatches(it, t));
+}
+function startAt(items, at) {
+	if (at <= 0 || at >= items.length) return items.slice();
+	return [
+		items[at],
+		...items.slice(0, at),
+		...items.slice(at + 1)
+	];
+}
+function repoName$1(inst) {
+	if (!inst || inst.general) return "";
+	return String(inst.repo || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || inst.folder_label || "";
+}
+function inScope(title, scope, byTitle) {
+	if (!scope || scope.device === void 0 && !scope.repo) return true;
+	if (scope.device !== void 0 && deviceOfTitle(title) !== scope.device) return false;
+	if (scope.repo) return !!title && repoName$1(byTitle?.get(title)) === scope.repo;
+	return true;
+}
+function scopeWords(scope) {
+	if (!scope) return "";
+	const dev = scope.device === void 0 ? "" : scope.device || "this device";
+	if (scope.repo && dev) return "Only " + scope.repo + " on " + dev;
+	if (scope.repo) return "Only " + scope.repo;
+	return dev ? "Only " + dev : "";
+}
+function scoped(list, scope, instances) {
+	if (!scope || scope.device === void 0 && !scope.repo) return list;
+	const byTitle = new Map(instances.map((i) => [i.title, i]));
+	const keep = (t) => inScope(t, scope, byTitle);
+	const needs = list.needs.filter((r) => keep(r.title || ""));
+	return {
+		items: list.items.filter((it) => keep(it.title)),
+		needs,
+		checks: list.checks.filter((c) => keep(c.session || "")),
+		ready: list.ready.filter((r) => keep(r.title || "")),
+		count: needsYouCount(needs)
+	};
+}
+function useScopedWaiting(scope) {
+	const list = useWaiting$1();
+	const { data: instances } = useInstances();
+	return (0, import_react.useMemo)(() => scoped(list, scope, instances || []), [
+		list,
+		scope,
+		instances
+	]);
+}
+function focusLead(at, total) {
+	const of = total > 1 && at >= 0 ? at + 1 + " of " + total + " that need you" : "";
+	return {
+		label: at <= 0 ? "Start here" : "Needs you",
+		of
+	};
+}
+//#endregion
+//#region src/lib/decisions.ts
+var TROUBLE_KINDS = [
+	"agent_stopped",
+	"usage_limit",
+	"checks_failed",
+	"verify"
+];
+function agentWords(text, max = 180) {
+	const s = String(text || "").replace(/\s+/g, " ").trim();
+	if (!s) return "";
+	if (s.length <= max) return s;
+	const tail = s.slice(-max);
+	const at = tail.search(/[.!?]\s+[A-Z]/);
+	return "…" + (at >= 0 && at < max / 2 ? tail.slice(at + 2) : tail.replace(/^\S*\s/, ""));
+}
+function dialogWant(d) {
+	if (!d) return "Wants your permission";
+	if (d.kind === "select") return "Asks you to choose";
+	const q = ((d.heading || "") + " " + (d.question || "")).toLowerCase();
+	if (/\btrust\b/.test(q)) return "Wants your OK to work in this folder";
+	if (/\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))/.test(q)) return "Wants to change a file";
+	if (/\bcreate\b/.test(q)) return "Wants to create a file";
+	if (/\b(fetch|web ?search|url|website|browse)\b/.test(q)) return "Wants to look something up on the web";
+	if (/\bdelete|remove\b/.test(q)) return "Wants to delete something";
+	if (d.command) return "Wants to run a command";
+	return "Wants your permission";
+}
+var chipOfKey = (k) => ({
+	label: STATE_WORDS[k].label,
+	tone: STATE_WORDS[k].tone
+});
+var off = (label, why) => ({
+	label,
+	op: null,
+	why
+});
+function steerSend(title, opts = {}) {
+	if (!title) return {
+		label: "Steer",
+		op: null,
+		why: "No session to tell — this one is about the whole group",
+		placeholder: ""
+	};
+	return {
+		label: opts.label || "Steer",
+		op: { op: "send" },
+		why: opts.why || "Type a line — it goes to the agent as guidance",
+		placeholder: opts.placeholder || "Tell it what to do instead…"
+	};
+}
+function diffOf(inst) {
+	const d = inst?.diff_stat;
+	if (!d || !(d.files || d.additions || d.deletions)) return void 0;
+	return {
+		files: d.files,
+		add: d.additions,
+		del: d.deletions
+	};
+}
+function diffWords(d) {
+	if (!d) return "";
+	return statText({
+		files: d.files,
+		add: d.add,
+		del: d.del
+	});
+}
+function hasDiffHere(inst) {
+	return !!inst && !inst.general && !inst.title.includes("::") && !inst.device && inst.git_repo !== false;
+}
+function dialogCard(inst, d, since) {
+	const title = inst.title;
+	const seq = d?.seq ?? askingOf(inst)?.seq;
+	const askKey = seq !== void 0 ? "ask:" + title + "#" + seq : "";
+	const base = {
+		title,
+		device: deviceOfTitle(title),
+		reason: agentWords(inst.last_turn),
+		hasDiff: hasDiffHere(inst),
+		since
+	};
+	if (d === void 0) {
+		const wait = off("Approve", "Reading the prompt…");
+		return {
+			...base,
+			key: askKey || "ask:" + title + "@" + since,
+			kind: "permission",
+			chip: chipOfKey("permission"),
+			want: "Wants your permission",
+			prep: { diff: diffOf(inst) },
+			approve: wait,
+			reject: {
+				...wait,
+				label: "Reject"
+			},
+			steer: {
+				...wait,
+				label: "Steer",
+				placeholder: ""
+			},
+			loading: true
+		};
+	}
+	const key = askKey || "ask:" + title + "@" + (d?.id || since);
+	if (d && isSelect(d)) {
+		const stage = selectStage(d);
+		const words = d.options.find((o) => o.kind === "chat") || d.options.find((o) => o.kind === "text");
+		const single = stage === "single";
+		return {
+			...base,
+			key,
+			kind: "choice",
+			chip: chipOfKey("question"),
+			want: d.question ? "Asks you to choose: " + d.question : "Asks you to choose",
+			prep: {
+				question: d.question,
+				options: single ? d.options.filter((o) => o.kind !== "text" && o.kind !== "chat") : void 0,
+				diff: diffOf(inst)
+			},
+			approve: single ? off("Approve", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer") : off("Approve", "It asks several things at once — answer them in its pop-up (Open)"),
+			reject: {
+				label: "Cancel",
+				op: {
+					op: "select",
+					act: "cancel"
+				},
+				why: "Close the question without an answer (Esc)"
+			},
+			steer: words ? {
+				label: words.kind === "chat" ? "Chat about this" : "Type an answer",
+				op: {
+					op: "select",
+					act: words.kind === "chat" ? "chat" : "text",
+					key: words.key
+				},
+				why: words.label,
+				placeholder: words.kind === "chat" ? "What to talk about…" : "Your answer…"
+			} : {
+				label: "Steer",
+				op: null,
+				why: "This question takes no typed answer",
+				placeholder: ""
+			}
+		};
+	}
+	if (!d || !d.parsed) {
+		const why = "MindFlock couldn't read this prompt's buttons — open the session to answer it";
+		return {
+			...base,
+			key,
+			kind: "permission",
+			chip: chipOfKey("permission"),
+			want: dialogWant(d),
+			prep: {
+				question: d?.question || "",
+				command: d?.command || void 0,
+				diff: diffOf(inst)
+			},
+			approve: off("Approve", why),
+			reject: off("Reject", why),
+			steer: {
+				label: "Steer",
+				op: null,
+				why,
+				placeholder: ""
+			}
+		};
+	}
+	const yes = d.options.find((o) => o.kind === "yes");
+	const no = d.options.find((o) => o.kind === "no");
+	return {
+		...base,
+		key,
+		kind: "permission",
+		chip: chipOfKey("permission"),
+		want: dialogWant(d),
+		prep: {
+			command: d.command || void 0,
+			question: d.question,
+			options: d.options,
+			diff: diffOf(inst)
+		},
+		approve: yes ? {
+			label: "Approve",
+			op: {
+				op: "answer",
+				key: yes.key
+			},
+			why: "Press " + yes.key + ": " + yes.label
+		} : off("Approve", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+		reject: no ? {
+			label: "Reject",
+			op: {
+				op: "answer",
+				key: no.key
+			},
+			why: "Press " + no.key + ": " + no.label
+		} : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+		steer: no ? {
+			label: "Steer",
+			op: {
+				op: "answer_then_send",
+				key: no.key
+			},
+			why: "Say no, then tell it what to do instead",
+			placeholder: "No — instead…"
+		} : {
+			label: "Steer",
+			op: null,
+			why: "This prompt has no No to answer before your words",
+			placeholder: ""
+		}
+	};
+}
+function questionCard(inst, text, since) {
+	return {
+		key: "q:" + inst.title + "@" + since,
+		kind: "question",
+		title: inst.title,
+		device: deviceOfTitle(inst.title),
+		chip: chipOfKey("question"),
+		want: "Asks you a question",
+		reason: "",
+		prep: {
+			question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply",
+			diff: diffOf(inst)
+		},
+		approve: off("Approve", "It asked in words — answer it with Steer (↑)"),
+		reject: {
+			label: "Not now",
+			op: { op: "dismiss_question" },
+			why: "Stop asking — the question leaves the list"
+		},
+		steer: {
+			label: "Reply",
+			op: { op: "send" },
+			why: "Type the answer — it goes to the agent",
+			placeholder: "Your answer…"
+		},
+		hasDiff: hasDiffHere(inst),
+		since
+	};
+}
+function shipCard(w, inst) {
+	const verb = shipVerb(w.step);
+	const p = w.preview || {};
+	return {
+		key: "ship:" + w.title + "@" + String(w.armed_at || w.since || ""),
+		kind: "ship",
+		title: w.title,
+		device: deviceOfTitle(w.title),
+		chip: {
+			label: "Ready to " + verb.toLowerCase().replace("open pr", "open a PR"),
+			tone: "attention"
+		},
+		want: verb === "Commit" ? "Wants to save its work (commit)" : verb === "Push" ? "Wants to send its work to the remote (push)" : verb === "Open PR" ? "Wants to open a pull request" : "Wants to merge its pull request",
+		reason: agentWords(inst?.last_report?.summary || inst?.last_turn),
+		prep: {
+			message: (p.commit_message || p.pr_title || "").trim() || void 0,
+			diff: p.files || p.add || p.del ? {
+				files: p.files || 0,
+				add: p.add || 0,
+				del: p.del || 0
+			} : diffOf(inst)
+		},
+		approve: {
+			label: verb,
+			op: { op: "ship_now" },
+			why: verb + " now, with the message shown — you asked to see it first"
+		},
+		reject: off("Reject", "There's no \"don't ship\" here — it waits until you ship. Later (↓) puts it at the back"),
+		steer: steerSend(w.title, { placeholder: "Change something first…" }),
+		hasDiff: hasDiffHere(inst),
+		since: w.since || 0
+	};
+}
+function unattendedCard(w, inst) {
+	const u = w.unattended;
+	const failure = u?.reason?.text ? u.reason : void 0;
+	const acts = waitingActions(w, {
+		row: !!inst,
+		run: false,
+		task: false
+	});
+	const run = acts.find((a) => a.key === "run_now");
+	const sched = acts.find((a) => a.key === "schedule");
+	const dismiss = acts.find((a) => a.key === "dismiss");
+	const missed = failure?.code === "missed" || failure?.code === "device_offline";
+	return {
+		key: "unattended:" + (u?.key || w.key || w.title) + "@" + String(w.since || ""),
+		kind: "unattended",
+		title: w.title || "",
+		device: deviceOfTitle(w.title) || "",
+		chip: {
+			label: missed ? "Didn't start" : "Didn't succeed",
+			tone: "failed"
+		},
+		want: w.text || failure?.text || "A scheduled run didn't succeed",
+		reason: failure ? failureLine(failure) : w.reason || "",
+		prep: { diff: diffOf(inst) },
+		approve: run ? {
+			label: run.label,
+			op: {
+				op: "wait",
+				key: "run_now"
+			},
+			why: run.title
+		} : sched ? {
+			label: sched.label,
+			op: {
+				op: "wait",
+				key: "schedule"
+			},
+			why: sched.title
+		} : inst ? {
+			label: "Open",
+			op: null,
+			why: "Open the session it left to see what happened",
+			opens: true
+		} : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
+		reject: dismiss ? {
+			label: "Dismiss",
+			op: {
+				op: "wait",
+				key: "dismiss"
+			},
+			why: dismiss.title
+		} : off("Dismiss", "Nothing to dismiss"),
+		steer: inst ? steerSend(w.title, { placeholder: "Tell its agent what to do…" }) : {
+			label: "Steer",
+			op: null,
+			why: "No session to tell — this run never got one",
+			placeholder: ""
+		},
+		hasDiff: hasDiffHere(inst),
+		since: failure?.at || w.since || 0,
+		failure,
+		runName: u?.name || ""
+	};
+}
+var LEAVE = {
+	label: "Dismiss",
+	op: { op: "dismiss" },
+	why: "Takes it off this list. Nothing else changes"
+};
+function agentStoppedCard(inst, why, verb = "") {
+	return {
+		key: "stopped:" + inst.title + "@" + String(inst.activity_since || 0),
+		kind: "agent_stopped",
+		title: inst.title,
+		device: deviceOfTitle(inst.title) || "",
+		chip: {
+			label: STATE_WORDS.offline?.label || "Agent closed",
+			tone: "failed"
+		},
+		want: "Its agent stopped — nothing runs until it is restarted",
+		reason: why,
+		prep: { diff: diffOf(inst) },
+		approve: {
+			label: verb && verb !== "Restart" ? verb : "Restart it",
+			op: { op: "restart" },
+			why: "Starts the agent again, with its conversation"
+		},
+		reject: {
+			...LEAVE,
+			why: "Takes it off this list. The agent stays stopped"
+		},
+		steer: {
+			label: "Restart it with a note",
+			op: { op: "revive_send" },
+			why: "Restarts it. Your note goes in when it is ready",
+			placeholder: "What should it do when it's back?"
+		},
+		hasDiff: hasDiffHere(inst),
+		since: inst.activity_since || 0
+	};
+}
+var STOPPED_TOGETHER = 2;
+function namesLine$1(names, max = 3) {
+	const shown = names.slice(0, max);
+	const rest = names.length - shown.length;
+	if (rest > 0) return shown.join(", ") + " and " + rest + " more";
+	return shown.length > 1 ? shown.slice(0, -1).join(", ") + " and " + shown[shown.length - 1] : shown.join("");
+}
+function agentsStoppedCard(cards) {
+	const titles = cards.map((c) => c.title);
+	const since = Math.min(...cards.map((c) => c.since || Infinity));
+	return {
+		key: "stopped-all:" + [...titles].sort().join("|"),
+		kind: "agent_stopped",
+		title: "",
+		device: "",
+		chip: cards[0].chip,
+		want: titles.length + " agents stopped. Nothing runs in them until they are restarted",
+		reason: namesLine$1(titles),
+		prep: {},
+		approve: {
+			label: "Restart all",
+			op: {
+				op: "restart_all",
+				titles
+			},
+			why: "Starts each agent again, two at a time, with its conversation"
+		},
+		reject: {
+			...LEAVE,
+			why: "Takes it off this list. The agents stay stopped"
+		},
+		steer: {
+			label: "Steer",
+			op: null,
+			why: "Open a session to restart it with a note",
+			placeholder: ""
+		},
+		hasDiff: false,
+		since: Number.isFinite(since) ? since : 0,
+		group: { titles }
+	};
+}
+function usageLimitCard(inst, resumeAt) {
+	return {
+		key: "limit:" + inst.title + "@" + String(resumeAt || inst.activity_since || 0),
+		kind: "usage_limit",
+		title: inst.title,
+		device: deviceOfTitle(inst.title) || "",
+		chip: {
+			label: "Usage limit",
+			tone: "attention"
+		},
+		want: resumeAt ? "Hit its usage limit — it carries on at " + fmtClock(resumeAt) : "Hit its usage limit — it carries on when the limit resets",
+		reason: "Nothing is lost: what it was doing waits in its queue.",
+		prep: {},
+		approve: {
+			label: "OK, let it wait",
+			op: { op: "dismiss" },
+			why: "Takes it off this list. It carries on when the limit resets"
+		},
+		reject: off("", ""),
+		steer: {
+			label: "Steer",
+			op: null,
+			why: "It can't read a note until the limit resets",
+			placeholder: ""
+		},
+		hasDiff: false,
+		since: inst.activity_since || 0
+	};
+}
+function checksFailedCard(inst, precommit) {
+	const step = String(inst.failed_step || inst.check?.failed_step || "").trim();
+	const what = precommit ? "pre-commit" : "checks";
+	return {
+		key: "checks:" + inst.title + "@" + String(inst.activity_since || 0) + ":" + step,
+		kind: "checks_failed",
+		title: inst.title,
+		device: deviceOfTitle(inst.title) || "",
+		chip: {
+			label: precommit ? "Pre-commit failed" : "Checks failing",
+			tone: "failed"
+		},
+		want: (precommit ? "Its pre-commit failed" : "Its checks failed") + (step ? " at “" + step + "”" : ""),
+		reason: precommit ? "The commit did not happen." : "Pushing waits until they pass.",
+		prep: { diff: diffOf(inst) },
+		approve: {
+			label: "Please fix it",
+			op: {
+				op: "revive_send",
+				text: "The " + what + " failed" + (step ? " at “" + step + "”" : "") + ". Find out why, fix it, and run " + (precommit ? "the commit" : "the checks") + " again."
+			},
+			why: "Tells the agent to find out why, fix it and run " + (precommit ? "the commit" : "them") + " again"
+		},
+		reject: LEAVE,
+		steer: steerSend(inst.title, { placeholder: "Tell it what to do about it…" }),
+		hasDiff: hasDiffHere(inst),
+		since: inst.activity_since || 0
+	};
+}
+function verifyCard(inst) {
+	const v = verifyOf(inst);
+	if (!v || !v.plan || v.state !== "needs_you" && v.state !== "failed" && v.state !== "blocked") return null;
+	const base = {
+		key: "verify:" + v.plan + "@" + String(v.at || 0) + ":" + v.state,
+		kind: "verify",
+		title: inst.title,
+		device: deviceOfTitle(inst.title) || "",
+		hasDiff: hasDiffHere(inst),
+		since: v.at || inst.activity_since || 0
+	};
+	const open = {
+		label: "Open the checks",
+		op: {
+			op: "verify",
+			act: "open",
+			plan: v.plan
+		},
+		why: "Shows every step of this Verify",
+		opens: true
+	};
+	if (v.state === "needs_you") {
+		const n = v.human_steps?.length || Number(v.steps?.human) || 0;
+		return {
+			...base,
+			chip: {
+				label: "Confirm verified",
+				tone: "attention"
+			},
+			want: n ? "Verify left " + n + (n === 1 ? " step" : " steps") + " for you to try" : "Verify waits for you to confirm",
+			reason: v.detail || "",
+			prep: {
+				steps: (v.human_steps || []).map((x) => ({
+					text: x.text,
+					expect: x.expect || ""
+				})),
+				diff: diffOf(inst)
+			},
+			approve: {
+				label: "Verified",
+				op: {
+					op: "verify",
+					act: "verified",
+					plan: v.plan
+				},
+				why: "Marks it verified: you tried the steps and they worked"
+			},
+			reject: off("", ""),
+			steer: {
+				label: "Not verified",
+				op: {
+					op: "verify",
+					act: "not_verified",
+					plan: v.plan
+				},
+				why: "The agent gets what you saw and fixes it",
+				placeholder: "What did you see?"
+			},
+			verifyOpen: open
+		};
+	}
+	const failed = v.failed_steps?.[0];
+	return {
+		...base,
+		chip: {
+			label: v.state === "blocked" ? "Verify blocked" : "Verify failed",
+			tone: "failed"
+		},
+		want: v.state === "blocked" ? "Its Verify could not finish" : "Its Verify failed" + (v.failed_steps?.length > 1 ? " on " + v.failed_steps.length + " steps" : ""),
+		reason: failed ? failed.text + (failed.note ? " — " + failed.note : "") : v.detail || "",
+		prep: { diff: diffOf(inst) },
+		approve: {
+			label: "Please fix it",
+			op: {
+				op: "verify",
+				act: "fix",
+				plan: v.plan
+			},
+			why: "Its agent gets what failed, fixes it, then Verify runs again"
+		},
+		reject: {
+			label: "Dismiss",
+			op: {
+				op: "verify",
+				act: "dismiss",
+				plan: v.plan
+			},
+			why: "Takes it off the list. You have seen it"
+		},
+		steer: steerSend(inst.title, { placeholder: "Tell it what to do about it…" }),
+		verifyOpen: open
+	};
+}
+function behaviorsCard(p, failing) {
+	return {
+		key: "verify:" + p.id + "@" + (failing ? "failed" : "you"),
+		kind: "verify",
+		title: "",
+		device: "",
+		chip: {
+			label: failing ? "Verify failed" : "Confirm verified",
+			tone: failing ? "failed" : "attention"
+		},
+		want: (failing ? "Verify failed: " : "Verify waits on you: ") + (p.title || p.branch || p.id),
+		reason: p.branch ? "On " + p.branch : "",
+		prep: {},
+		approve: {
+			label: "Open the checks",
+			op: {
+				op: "verify",
+				act: "open",
+				plan: p.id
+			},
+			why: failing ? "Shows what failed, and the ways to fix it" : "Shows the steps it left for you to try",
+			opens: true
+		},
+		reject: LEAVE,
+		steer: {
+			label: "Steer",
+			op: null,
+			why: "No session to tell — answer it in its checks",
+			placeholder: ""
+		},
+		hasDiff: false,
+		since: 0,
+		runName: p.title || p.branch || ""
+	};
+}
+function cardSubject(card, windowName) {
+	if (card.title) return windowName(card.title);
+	if (card.group) return card.group.titles.length + " agents";
+	if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
+	if (card.kind === "verify") return card.runName ? "“" + card.runName + "”" : "this Verify";
+	if (card.todo) return "Your list";
+	return "the team run";
+}
+function todoCard(w) {
+	const approval = w.todo?.why !== "trouble";
+	return {
+		key: "wait:" + (w.key || "todo") + "@" + String(w.since || ""),
+		kind: "team",
+		title: "",
+		device: "",
+		chip: {
+			label: approval ? "Approval" : "Your list",
+			tone: "attention"
+		},
+		want: "On your list: " + (w.text || "a to-do"),
+		reason: w.reason || "",
+		prep: {},
+		approve: {
+			label: "Open Your list",
+			op: null,
+			opens: true,
+			why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do"
+		},
+		reject: off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+		steer: {
+			...off("Steer", "Its answers are on the to-do, in Your list"),
+			placeholder: ""
+		},
+		hasDiff: false,
+		since: w.since || 0,
+		todo: { id: w.todo?.id || "" }
+	};
+}
+function teamCard(w, inst) {
+	const runId = w.run?.id || "";
+	const task = w.run?.task || inst?.run?.task || "";
+	const acts = waitingActions(w, {
+		row: !!inst,
+		run: !!runId,
+		task: !!task
+	}).filter((a) => a.key !== "open");
+	const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip" && a.key !== "leave_helper" && a.key !== "keep_helper");
+	const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group" || a.key === "leave_helper" || a.key === "keep_helper");
+	const name = w.run?.name || "";
+	const plan = w.kind === "plan" ? w.preview?.pieces : void 0;
+	let want = w.reason || "Needs your call";
+	if (w.kind === "plan") want = "Wants to start " + (plan?.length || "its") + (plan?.length === 1 ? " worker" : " workers") + " on a plan";
+	else if (w.kind === "release") want = "Has one pull request ready to open for the group";
+	else if (w.kind === "check_failed") want = "The check failed on the merged branch";
+	else if (w.kind === "budget") want = "Stopped: the team run's budget is used up";
+	else if (w.kind === "conflict") want = "Hit a merge conflict and stopped";
+	else if (w.kind === "lead_gone") want = "Its lead session is gone — nothing can carry on";
+	else if (w.kind === "helper_memory") want = (w.helper?.label || "A MindFlock helper") + " holds too much memory";
+	const budget = w.kind === "budget";
+	return {
+		key: "wait:" + (w.key || w.kind + ":" + w.title) + "@" + String(w.since || ""),
+		kind: "team",
+		title: w.title,
+		device: deviceOfTitle(w.title),
+		chip: {
+			label: budget ? "Budget" : w.kind === "plan" ? "Plan" : w.kind === "helper_memory" ? "Memory" : "Needs you",
+			tone: w.kind === "check_failed" || w.kind === "conflict" ? "failed" : "attention"
+		},
+		want,
+		reason: w.kind === "plan" || w.kind === "release" || w.kind === "helper_memory" ? w.reason || "" : agentWords(inst?.last_turn),
+		prep: {
+			plan: plan?.map((p) => ({
+				title: p.title,
+				paths: p.paths || []
+			})),
+			message: w.kind === "release" ? w.preview?.pr_title || void 0 : void 0,
+			diff: diffOf(inst)
+		},
+		approve: budget ? off("Approve", "Choose the new budget in the bell — it resumes the run") : primary ? {
+			label: primary.label,
+			op: {
+				op: "wait",
+				key: primary.key
+			},
+			why: primary.title
+		} : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
+		reject: budget ? (w.actions || []).includes("stop") && runId ? {
+			label: "Stop the run",
+			op: { op: "cancel_run" },
+			why: "Cancel the team run — nothing new starts or ships; sessions and branches stay"
+		} : off("Reject", "Nothing to turn down here") : skip ? {
+			label: skip.label,
+			op: {
+				op: "wait",
+				key: skip.key
+			},
+			why: skip.title
+		} : off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+		steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
+		hasDiff: hasDiffHere(inst),
+		since: w.since || 0,
+		run: runId ? {
+			id: runId,
+			task,
+			name
+		} : void 0
+	};
+}
+function routeOf(r, inst) {
+	const w = r.waiting;
+	const fl = inst?.flight;
+	const id = w?.flight?.id || fl?.id || r.flight?.id || "";
+	if (!id) return null;
+	const full = r.flight;
+	const step = full?.steps?.[full.cursor];
+	const wStep = waitingStepId(w);
+	const at = wStep ? {
+		id: wStep,
+		title: w?.flight?.step_title || "",
+		kind: w?.flight?.kind || ""
+	} : step?.id ? {
+		id: step.id,
+		title: step.title || "",
+		kind: step.kind || ""
+	} : {
+		id: fl?.step?.id || "",
+		title: fl?.step?.title || "",
+		kind: fl?.step?.kind || ""
+	};
+	return {
+		id,
+		step_id: at.id,
+		step_title: at.title || fl?.step?.title || step?.title || "",
+		step_kind: at.kind || fl?.step?.kind || step?.kind || "",
+		plan: fl?.plan_name || full?.plan_name || w?.text || "",
+		reason: full?.reason || w?.reason || fl?.reason || ""
+	};
+}
+var peerRoute = (inst) => "This session is shared with you from " + (deviceOfTitle(inst?.title) || "a peer") + "'s machine — only they can move its route on";
+function routeCard(r, inst) {
+	const fl = routeOf(r, inst);
+	const title = r.title;
+	const peer = !!inst?.remote_peer;
+	const failure = rowFailure(inst) || void 0;
+	const wk = r.waiting?.kind || "";
+	const state = inst?.flight?.state || r.flight?.state || "";
+	const paused = wk === "flight_paused" || r.kind === "wait_for_me" && state === "paused";
+	const halted = r.kind === "halted";
+	const verify = fl?.step_kind === "verify";
+	const stepWords = fl?.step_title ? "“" + fl.step_title + "”" : "a stop";
+	const routeName = fl?.plan ? " on " + fl.plan : "";
+	const base = {
+		key: (halted ? "halt:" : paused ? "pause:" : "step:") + (fl?.id || title) + ":" + (fl?.step_id || ""),
+		title,
+		device: deviceOfTitle(title),
+		reason: failure ? failureLine(failure) : halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
+		prep: { diff: diffOf(inst) },
+		hasDiff: hasDiffHere(inst),
+		since: failure?.at || r.waiting?.since || inst?.activity_since || 0,
+		flight: fl ? {
+			id: fl.id,
+			step_id: fl.step_id,
+			verify,
+			stepKind: fl.step_kind,
+			stepTitle: fl.step_title
+		} : void 0,
+		failure
+	};
+	const can = (label, op, why) => peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
+		label,
+		op,
+		why
+	};
+	if (halted) return {
+		...base,
+		kind: "halted",
+		chip: chipOfKey("halted"),
+		want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
+		approve: can("Retry", {
+			op: "flight",
+			verb: "retry"
+		}, failure?.retry || "Run the stop again"),
+		reject: can("Skip", {
+			op: "flight",
+			verb: "skip"
+		}, "Skip this stop — the route moves on"),
+		steer: steerSend(title, {
+			label: "Ask agent to fix",
+			placeholder: "What should it fix?",
+			why: "Tell the agent what to fix — then Retry once it's done"
+		})
+	};
+	if (paused) return {
+		...base,
+		kind: "route_paused",
+		chip: chipOfKey("paused"),
+		want: "Paused before " + stepWords + routeName + " — carry on?",
+		approve: can("Carry on", {
+			op: "flight",
+			verb: "resume"
+		}, "Run " + stepWords),
+		reject: can("Skip", {
+			op: "flight",
+			verb: "skip_paused"
+		}, "Skip " + stepWords + " and carry on"),
+		steer: steerSend(title)
+	};
+	const rowStep = inst?.flight?.id === fl?.id && inst?.flight?.step?.id === fl?.step_id ? inst?.flight?.step : void 0;
+	if (fl && state === "waiting_you" && rowStep?.ask === "unread") {
+		const said = String(rowStep.said || "").trim();
+		return {
+			...base,
+			kind: "route_step",
+			chip: chipOfKey("your_step"),
+			want: String(rowStep.note || "").trim() || (fl.step_title || "A stop") + " finished but its result could not be read",
+			flight: {
+				id: fl.id,
+				step_id: fl.step_id,
+				unread: true,
+				said
+			},
+			approve: can(UNREAD_RETRY, {
+				op: "flight",
+				verb: "retry"
+			}, UNREAD_RETRY_TITLE),
+			reject: can("Skip", {
+				op: "flight",
+				verb: "skip"
+			}, "Skip this stop — the route moves on"),
+			steer: steerSend(title)
+		};
+	}
+	return {
+		...base,
+		kind: "route_step",
+		chip: chipOfKey("your_step"),
+		want: verify ? "Wants you to check its work (" + (fl?.step_title || "Verify") + ")" : "Waiting for you at " + stepWords + routeName,
+		approve: can("Done", {
+			op: "flight",
+			verb: "done"
+		}, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Mark this stop done — the route moves on"),
+		reject: can("Skip", {
+			op: "flight",
+			verb: "skip"
+		}, "Skip this stop — the route moves on"),
+		steer: steerSend(title, verify ? {
+			label: "Ask agent to fix",
+			placeholder: "What's wrong?",
+			why: "Tell the agent what to fix"
+		} : {})
+	};
+}
+function planCard(r, inst) {
+	const n = r.plan || 0;
+	return {
+		key: "plan:" + r.title + "@" + String(inst?.activity_since || ""),
+		kind: "plan",
+		title: r.title,
+		device: deviceOfTitle(r.title),
+		chip: {
+			label: "Plan",
+			tone: "attention"
+		},
+		want: "Has a plan for " + n + (n === 1 ? " file" : " files") + " and waits for your Go",
+		reason: agentWords(inst?.last_turn),
+		prep: { diff: diffOf(inst) },
+		approve: {
+			label: "Approve",
+			op: null,
+			why: "Go is on the session's Map, where the plan's files and zones are — open it there",
+			opens: true
+		},
+		reject: off("Reject", "There's no \"no\" to a plan — Steer it, or leave it waiting"),
+		steer: steerSend(r.title, { placeholder: "Change the plan…" }),
+		hasDiff: hasDiffHere(inst),
+		since: inst?.activity_since || 0
+	};
+}
+function readyForPrCard(inst) {
+	return {
+		key: "pr:" + inst.title + "@" + String(inst.branch || ""),
+		kind: "ready_for_pr",
+		title: inst.title,
+		device: deviceOfTitle(inst.title),
+		chip: {
+			label: "Pushed",
+			tone: "quiet"
+		},
+		want: "Its work is pushed — open a pull request?",
+		reason: agentWords(inst.last_report?.summary || inst.last_turn),
+		prep: { diff: diffOf(inst) },
+		approve: inst.title.includes("::") ? off("Open PR…", "This session is on " + deviceOfTitle(inst.title) + " — open its PR there") : {
+			label: "Open PR…",
+			op: { op: "make_pr" },
+			why: "Opens the PR dialog, where you pick the base and confirm",
+			opens: true
+		},
+		reject: off("Reject", "Nothing to turn down — it's pushed. Later (↓) puts it at the back"),
+		steer: steerSend(inst.title, { placeholder: "Change something first…" }),
+		hasDiff: hasDiffHere(inst),
+		since: inst.activity_since || 0
+	};
+}
+function reviewCard(c, inst) {
+	const live = !!inst;
+	return {
+		key: "check:" + c.id,
+		kind: "ready_to_check",
+		title: c.session,
+		device: deviceOfTitle(c.session),
+		chip: {
+			label: STATE_WORDS.ready_to_check.label,
+			tone: STATE_WORDS.ready_to_check.tone
+		},
+		want: "Finished" + (c.title ? ": " + c.title : "") + " — does it look right?",
+		reason: agentWords(inst?.last_report?.summary),
+		prep: {
+			diff: c.diff && (c.diff.files || c.diff.added || c.diff.removed) ? {
+				files: c.diff.files,
+				add: c.diff.added,
+				del: c.diff.removed
+			} : diffOf(inst),
+			claims: (c.claims || []).map((x) => x.text).filter(Boolean),
+			checks: (c.claims || []).filter((x) => x.text).map((x) => ({
+				text: x.text,
+				result: x.evidence?.result === "pass" || x.evidence?.result === "fail" ? x.evidence.result : "none"
+			})),
+			steps: (c.steps || []).map((s) => ({
+				text: s.text,
+				expect: s.expect
+			}))
+		},
+		approve: {
+			label: "Looks good",
+			op: {
+				op: "verdict",
+				verdict: "looks_good"
+			},
+			why: reviewEffect(shipsOf(inst))
+		},
+		reject: live ? {
+			label: "Send back",
+			op: {
+				op: "verdict",
+				verdict: "send_back"
+			},
+			why: "Send it back to the agent to fix"
+		} : off("Send back", "Its session is closed, so it can't take it back"),
+		steer: live ? {
+			label: "Send back with a note",
+			op: {
+				op: "verdict",
+				verdict: "send_back"
+			},
+			why: "Your note goes to the agent with the card",
+			placeholder: "What's wrong?"
+		} : {
+			label: "Steer",
+			op: null,
+			why: "Its session is closed — nothing to tell",
+			placeholder: ""
+		},
+		hasDiff: hasDiffHere(inst),
+		since: c.finished_at || 0,
+		review: c.id,
+		ships: shipsOf(inst)
+	};
+}
+function shipsOf(inst) {
+	const d = String(inst?.autopilot?.depth || "");
+	return d === "commit" || d === "push" || d === "pr" || d === "merge" ? d : "";
+}
+function reviewEffect(ships) {
+	if (ships === "commit") return "Marks it checked, then commits the work";
+	if (ships === "push") return "Marks it checked, then commits and pushes it";
+	if (ships === "pr") return "Marks it checked, then pushes it and opens a pull request";
+	if (ships === "merge") return "Marks it checked, then opens a pull request and merges it";
+	return "Marks it checked. Nothing is committed or pushed";
+}
+var baseName$1 = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+function presenceOf(title, inst, closed, gone) {
+	const none = {
+		repo: "",
+		repoPath: "",
+		branch: "",
+		provider: ""
+	};
+	if (!title) return {
+		presence: "up",
+		where: none
+	};
+	if (inst && !gone?.has(title)) {
+		const where = {
+			repo: inst.general ? "" : baseName$1(inst.repo) || inst.folder_label,
+			repoPath: inst.general ? "" : inst.repo || inst.folder || "",
+			branch: inst.general ? "" : inst.branch || "",
+			provider: inst.provider || inst.program || ""
+		};
+		if (inst.workspace_missing) return {
+			presence: "gone",
+			where: {
+				...where,
+				state: "its folder is gone"
+			}
+		};
+		if (inst.status === "paused") return {
+			presence: "down",
+			where: {
+				...where,
+				revive: "Resume",
+				state: "paused"
+			}
+		};
+		if (inst.held_offline && !inst.device) return {
+			presence: "down",
+			where: {
+				...where,
+				revive: "Start",
+				state: "offline"
+			}
+		};
+		if (inst.activity === "offline" && !inst.sleeping && inst.status !== "loading" && !inst.pending) return {
+			presence: "down",
+			where: {
+				...where,
+				revive: "Restart",
+				state: "offline"
+			}
+		};
+		return {
+			presence: "up",
+			where
+		};
+	}
+	if (title.includes("::") && !gone?.has(title)) return {
+		presence: "away",
+		where: none
+	};
+	const entries = (closed || []).filter((e) => e.title === title);
+	const ent = entries.find((e) => e.exists !== false) || entries[0];
+	const where = ent ? {
+		repo: ent.general ? "" : baseName$1(ent.repo),
+		repoPath: ent.general ? "" : ent.repo || "",
+		branch: ent.branch || "",
+		provider: ent.program || ""
+	} : none;
+	if (ent && ent.exists !== false && !gone?.has(title)) return {
+		presence: "closed",
+		where: {
+			...where,
+			revive: "Reopen",
+			state: "closed"
+		}
+	};
+	return {
+		presence: "gone",
+		where: {
+			...where,
+			state: ent ? "deleted" : "gone"
+		}
+	};
+}
+function promptWords(card, yes) {
+	const what = card.prep.command ? " (" + card.prep.command.split("\n")[0].slice(0, 160) + ")" : "";
+	return yes ? "Yes, go ahead with what you asked me about" + what + "." : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
+}
+var needsAgent = (op) => !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
+var needsSession = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back");
+function withPresence(card, presence, where) {
+	const out = {
+		...card,
+		presence,
+		where: {
+			...where,
+			branch: where.branch || card.where?.branch || ""
+		}
+	};
+	if (!card.title || presence === "up" || card.loading) return out;
+	if (TROUBLE_KINDS.includes(card.kind) && presence !== "gone") return out;
+	const verb = where.revive || "Restart";
+	if (presence === "down" || presence === "closed") {
+		const back = (label, text) => ({
+			label,
+			op: {
+				op: "revive_send",
+				text
+			},
+			why: verb + "s it first. Your words go in when it is ready"
+		});
+		const steerPlaceholder = card.steer.placeholder || "Tell it what to do…";
+		if (card.kind === "ready_to_check") {
+			out.reject = {
+				label: "Send back",
+				op: {
+					op: "verdict",
+					verdict: "send_back"
+				},
+				why: verb + " it, then send it back to fix",
+				revive: true
+			};
+			out.steer = {
+				label: "Send back with a note",
+				op: {
+					op: "verdict",
+					verdict: "send_back"
+				},
+				why: verb + " it, then your note goes with the card",
+				placeholder: "What's wrong?",
+				revive: true
+			};
+			return out;
+		}
+		out.steer = {
+			label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer",
+			op: { op: "revive_send" },
+			why: verb + "s it. Your note goes in when it is ready",
+			placeholder: steerPlaceholder
+		};
+		if (card.kind === "permission" || card.kind === "choice") {
+			out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+			out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
+			if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
+		}
+		if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
+			...out.approve,
+			revive: true
+		};
+		return out;
+	}
+	if (presence === "away") {
+		const dev = deviceOfTitle(card.title) || "another device";
+		const why = dev + " isn't answering — open it on " + dev;
+		const offIfNeeded = (a) => needsSession(a.op) ? off(a.label, why) : a;
+		out.approve = offIfNeeded(card.approve);
+		out.reject = offIfNeeded(card.reject);
+		out.steer = {
+			label: card.steer.label,
+			op: null,
+			why,
+			placeholder: ""
+		};
+		return out;
+	}
+	const fresh = {
+		label: "Start a new session",
+		op: { op: "fresh" },
+		why: "Starts one " + (where.repo ? "in " + where.repo : "as a General session") + " with what this one was doing"
+	};
+	out.steer = {
+		label: "Start a new session with a note",
+		op: { op: "fresh" },
+		why: "The new session gets what this one was doing, and your note",
+		placeholder: "What should the new session do?"
+	};
+	if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
+	if (needsSession(card.reject.op) || !card.reject.op) out.reject = {
+		label: "Dismiss",
+		op: { op: "dismiss" },
+		why: "Takes it off this list. Nothing else changes"
+	};
+	return out;
+}
+function freshPrompt(card, note) {
+	const lines = [];
+	const old = card.title.includes("::") ? card.title.split("::").slice(1).join("::") : card.title;
+	lines.push("You're taking over from an earlier session, \"" + old + "\", which is gone now" + (card.where?.branch ? " (it worked on branch " + card.where.branch + ")" : "") + ".");
+	lines.push("It was waiting on me: " + card.want.replace(/[.\s]+$/, "") + ".");
+	const p = card.prep;
+	if (p.command) lines.push("The command it wanted to run: " + p.command.split("\n")[0].slice(0, 300));
+	if (p.message) lines.push("Its commit message: " + p.message);
+	if (card.kind === "question" && p.question) lines.push("Its question: " + p.question.slice(0, 600));
+	if (p.checks?.length) lines.push("What it said it did:\n" + p.checks.slice(0, 8).map((c) => "- " + c.text).join("\n"));
+	else if (p.claims?.length) lines.push("What it said it did:\n" + p.claims.slice(0, 8).map((c) => "- " + c).join("\n"));
+	if (p.plan?.length) lines.push("Its plan:\n" + p.plan.slice(0, 8).map((x) => "- " + x.title).join("\n"));
+	if (card.reason) lines.push("Its last words: \"" + card.reason.replace(/^…/, "") + "\"");
+	const t = note.trim();
+	lines.push(t ? "My note: " + t : "Pick up where it left off.");
+	return lines.join("\n\n");
+}
+function shellTokens(cmd) {
+	const out = [];
+	const re = /(\s+)|('(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(&&|\|\||[|;&<>]+)|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|([^\s'"|;&<>$]+|\$)/g;
+	let atCmd = true;
+	let m;
+	while (m = re.exec(cmd)) {
+		const [t, sp, str, op, v, word] = m;
+		if (sp) {
+			out.push({
+				t,
+				k: "space"
+			});
+			if (sp.includes("\n")) atCmd = true;
+		} else if (str) out.push({
+			t,
+			k: "str"
+		});
+		else if (op) {
+			out.push({
+				t,
+				k: "op"
+			});
+			atCmd = op !== ">" && op !== "<" && op !== ">>";
+		} else if (v) out.push({
+			t,
+			k: "var"
+		});
+		else if (word) {
+			if (atCmd && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) out.push({
+				t,
+				k: "var"
+			});
+			else if (atCmd) {
+				out.push({
+					t,
+					k: "cmd"
+				});
+				atCmd = /^(sudo|env|time|exec|nohup|uv|npx|bunx)$/.test(word);
+			} else if (/^--?[A-Za-z0-9]/.test(word)) out.push({
+				t,
+				k: "flag"
+			});
+			else if (/[/.]/.test(word) && !/^\d/.test(word)) out.push({
+				t,
+				k: "path"
+			});
+			else out.push({
+				t,
+				k: "text"
+			});
+		}
+	}
+	return out;
+}
+function diffFiles(text) {
+	const files = [];
+	let cur = null;
+	for (const line of String(text || "").split("\n")) {
+		const head = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+		if (head) {
+			cur = {
+				path: head[2],
+				add: 0,
+				del: 0
+			};
+			files.push(cur);
+			continue;
+		}
+		if (!cur) continue;
+		if (line.startsWith("+++ ") || line.startsWith("--- ")) {
+			const p = line.slice(4).replace(/^[ab]\//, "");
+			if (line.startsWith("+++ ") && p !== "/dev/null") cur.path = p;
+			continue;
+		}
+		if (line.startsWith("+")) cur.add++;
+		else if (line.startsWith("-")) cur.del++;
+	}
+	return files.sort((a, b) => b.add + b.del - (a.add + a.del));
+}
+function questionChips(text) {
+	const s = String(text || "").trim();
+	if (!s) return [];
+	const listed = s.split("\n").map((l) => /^\s*(?:\d+[.)]|[-*•]|\(?[a-e]\))\s+(.{1,60})$/.exec(l)?.[1]?.trim() || "").filter(Boolean);
+	if (listed.length >= 2 && listed.length <= 6) return listed;
+	const last = (s.split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
+	if (!last) return [];
+	const or = /(?:^|,\s*|\b(?:use|keep|go with|prefer|want|choose|pick)\s+)([^,?]{1,40}?)\s+or\s+([^,?]{1,40})\?$/i.exec(last);
+	if (or && or[1].split(" ").length <= 5 && or[2].split(" ").length <= 5) {
+		const a = or[1].replace(/^(?:(?:should|shall|can|could|would|do)\s+(?:i|we|you)\s+|(?:do you want|would you like)(?:\s+me)?(?:\s+to)?\s+)?(?:use|keep|go with|try|pick|choose|prefer|add)?\s*/i, "").trim();
+		const b = or[2].trim();
+		if (a && b) return [a.charAt(0).toUpperCase() + a.slice(1), b.charAt(0).toUpperCase() + b.slice(1)];
+	}
+	if (/^(should|shall|do|does|can|could|is|are|will|would|may|want)\b/i.test(last)) return ["Yes", "No"];
+	return [];
+}
+var FAMILY_OF = {
+	permission: "permission",
+	choice: "question",
+	question: "question",
+	ship: "ship",
+	team: "team",
+	route_step: "route",
+	route_paused: "route",
+	halted: "halted",
+	plan: "plan",
+	ready_to_check: "check",
+	ready_for_pr: "ship",
+	unattended: "halted",
+	agent_stopped: "halted",
+	usage_limit: "route",
+	checks_failed: "halted",
+	verify: "check"
+};
+var FAMILY_WORDS = {
+	permission: "Permission",
+	question: "Question",
+	check: "Ready to check",
+	route: "Route stop",
+	halted: "Route stopped",
+	ship: "Ship",
+	plan: "Plan",
+	team: "Team run"
+};
+function stackTally(cards) {
+	let check = 0;
+	let trouble = 0;
+	for (const c of cards) if (c.kind === "ready_to_check" || c.kind === "ready_for_pr") check++;
+	else if (TROUBLE_KINDS.includes(c.kind)) trouble++;
+	return {
+		needs: cards.length - check - trouble,
+		check,
+		trouble
+	};
+}
+function bandOf(card) {
+	if (card.kind === "ready_to_check" || card.kind === "ready_for_pr") return "check";
+	return TROUBLE_KINDS.includes(card.kind) ? "trouble" : "needs";
+}
+var BAND_WORDS = {
+	needs: "Needs you",
+	trouble: "Stopped or failing",
+	check: "To check"
+};
+function cardName(card, windowName) {
+	if (card.title) return windowName(card.title);
+	if (card.todo) return "Your list";
+	if (card.group) return card.group.titles.length + " agents";
+	return card.kind === "unattended" ? "Automatic run" : "Team run";
+}
+function tallyWords(t) {
+	const parts = [];
+	if (t.needs > 0) parts.push(t.needs + (t.needs === 1 ? " needs you" : " need you"));
+	if (t.trouble) parts.push(t.trouble + " stopped or failing");
+	if (t.check > 0) parts.push(t.check + " to check");
+	return parts.join(" · ");
+}
+function decisionCards(src) {
+	const instances = src.instances || [];
+	const byTitle = new Map(instances.map((i) => [i.title, i]));
+	const all = attentionRows({
+		instances,
+		waiting: src.waiting,
+		flights: src.flights,
+		testPlans: src.testPlans
+	});
+	const list = waitingList(all, src.reviews);
+	const rows = [...list.needs, ...list.ready];
+	const out = [];
+	const trouble = [];
+	const later = [];
+	const seen = /* @__PURE__ */ new Set();
+	let rowKey = "";
+	const push = (c, to = out) => {
+		if (!c || seen.has(c.key)) return;
+		seen.add(c.key);
+		to.push(rowKey ? {
+			...c,
+			rowKey
+		} : c);
+	};
+	const dialogs = src.dialogs || {};
+	for (const r of rows) {
+		const inst = byTitle.get(r.title);
+		rowKey = r.key;
+		switch (r.kind) {
+			case "asking":
+			case "approval": {
+				const w = r.waiting;
+				if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
+					push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : w.kind === "todo" ? todoCard(w) : teamCard(w, inst));
+					break;
+				}
+				if (!inst) break;
+				const a = askingOf(inst);
+				const since = a?.ts || inst.activity_since || 0;
+				if ((r.attn?.question !== void 0 || w?.kind === "question" || a?.kind === "question") && a?.kind !== "dialog") push(questionCard(inst, r.attn?.question || w?.text || a?.text || "", since));
+				else push(dialogCard(inst, dialogs[inst.title], since));
+				break;
+			}
+			case "wait_for_me":
+			case "halted":
+				push(routeCard(r, inst));
+				break;
+			case "plan":
+				push(planCard(r, inst));
+				break;
+			case "ready": if (inst) push(readyForPrCard(inst), later);
+		}
+	}
+	for (const r of all) {
+		rowKey = r.key;
+		if (r.kind === "behaviors" && r.behaviors) {
+			push(behaviorsCard(r.behaviors, isFailing(r.behaviors)), trouble);
+			continue;
+		}
+		if (r.kind !== "broken" && r.kind !== "checks") continue;
+		const inst = byTitle.get(r.title);
+		if (!inst) continue;
+		const ss = deriveSessionState(inst);
+		if (ss.reason === "checks_failing" || ss.reason === "precommit_failed") push(checksFailedCard(inst, ss.reason === "precommit_failed"), trouble);
+		else if (ss.reason === "verify_confirm" || ss.reason === "verify_failed" || ss.reason === "verify_blocked") push(verifyCard(inst), trouble);
+	}
+	rowKey = "";
+	const stopped = [];
+	const asked = new Set(out.map((c) => c.title));
+	for (const inst of instances) {
+		if (inst.workspace_missing || inst.status === "paused" || inst.device || isVerifySession(inst) || asked.has(inst.title)) continue;
+		const ss = deriveSessionState(inst);
+		if (ss.state === "offline" && ss.restartable && inst.auto_revive?.state !== "pending") push(agentStoppedCard(inst, ss.hint || "", ss.restartLabel), stopped);
+		else if (ss.state === "limit") push(usageLimitCard(inst, ss.resumeAt), trouble);
+	}
+	if (stopped.length >= STOPPED_TOGETHER) trouble.unshift(agentsStoppedCard(stopped));
+	else trouble.unshift(...stopped);
+	const down = troubleTitles(trouble);
+	for (const c of list.checks) {
+		if (c.session && down.has(c.session)) continue;
+		rowKey = checkKey(c.id);
+		push({
+			...reviewCard(c, byTitle.get(c.session)),
+			where: {
+				repo: "",
+				repoPath: "",
+				branch: c.branch || "",
+				provider: ""
+			}
+		});
+	}
+	const firstCheck = out.findIndex((c) => c.kind === "ready_to_check");
+	return (firstCheck < 0 ? out.concat(trouble) : [
+		...out.slice(0, firstCheck),
+		...trouble,
+		...out.slice(firstCheck)
+	]).concat(later).map((c) => {
+		const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
+		return withPresence(c, p.presence, p.where);
+	});
+}
+function troubleTitles(cards) {
+	const out = /* @__PURE__ */ new Set();
+	for (const c of cards) {
+		if (c.title) out.add(c.title);
+		for (const t of c.group?.titles || []) out.add(t);
+	}
+	return out;
+}
+function troubleCards(src) {
+	return decisionCards(src).filter((c) => bandOf(c) === "trouble");
+}
+function deckOrder(cards, later, done = /* @__PURE__ */ new Set(), start = "") {
+	const live = cards.filter((c) => !done.has(c.key));
+	const back = new Map(later.map((k, i) => [k, i]));
+	const front = live.filter((c) => !back.has(c.key));
+	const rear = live.filter((c) => back.has(c.key)).sort((a, b) => back.get(a.key) - back.get(b.key));
+	return startAt(front, start ? front.findIndex((c) => c.key === start) : -1).concat(rear);
+}
+function cardFor(cards, target) {
+	const t = String(target || "");
+	if (!t) return null;
+	const items = cards.map((c) => ({
+		key: c.rowKey || c.key,
+		title: c.title,
+		run: c.run?.id
+	}));
+	const own = cards.findIndex((c) => c.key === t);
+	const at = own >= 0 ? own : startIndex(items, t);
+	return at >= 0 ? cards[at] : null;
+}
+function followStartKey(cards, start, acted) {
+	if (!start || !start.key || acted(start.key)) return "";
+	if (cards.some((c) => c.key === start.key)) return start.key;
+	const next = cards.find((c) => c.title === start.title && !acted(c.key));
+	return next ? next.key : "";
+}
+function titlesToRead(src) {
+	const byTitle = new Map((src.instances || []).map((i) => [i.title, i]));
+	const out = [];
+	for (const r of attentionRows(src)) {
+		if (r.kind !== "asking" && !(r.kind === "approval" && r.waiting?.kind === "prompt")) continue;
+		const inst = byTitle.get(r.title);
+		const a = inst ? askingOf(inst) : null;
+		if (inst && a?.kind === "dialog" && !out.includes(inst.title)) out.push(inst.title);
+	}
+	return out;
+}
+function deckKey(e, editing = false) {
+	if (editing || e.altKey) return null;
+	const mod = !!(e.ctrlKey || e.metaKey);
+	const k = e.key;
+	if (mod) return k === "z" || k === "Z" ? { cmd: "undo" } : null;
+	if (e.repeat) return null;
+	switch (k) {
+		case "y":
+		case "Y": return { cmd: "approve" };
+		case "n":
+		case "N": return { cmd: "reject" };
+		case "j":
+		case "J":
+		case "ArrowDown": return { cmd: "later" };
+		case "k":
+		case "K":
+		case "ArrowUp": return { cmd: "back" };
+		case "z":
+		case "Z": return { cmd: "undo" };
+		case "e":
+		case "E": return { cmd: "details" };
+		case "o":
+		case "O": return { cmd: "open" };
+		case "d":
+		case "D": return { cmd: "diff" };
+		case "r":
+		case "R": return { cmd: "again" };
+	}
+	if (/^[1-9]$/.test(k) && !e.shiftKey) return {
+		cmd: "pick",
+		key: k
+	};
+	return null;
+}
+function actionOf(card, cmd) {
+	return cmd === "approve" ? card.approve : cmd === "reject" ? card.reject : card.steer;
+}
+function pickOption(card, key) {
+	if (card.kind !== "permission" && card.kind !== "choice") return null;
+	return card.prep.options?.find((o) => o.key === key) || null;
+}
+var KIND_WORDS = {
+	permission: "A permission prompt",
+	choice: "A question with choices",
+	question: "A question in words",
+	ship: "A ship you asked to see first",
+	team: "A team run's call",
+	route_step: "A route stop waiting for you",
+	route_paused: "A route paused before a stop",
+	halted: "A route stopped on a failure",
+	plan: "A plan waiting for Go",
+	ready_to_check: "Finished work to check",
+	ready_for_pr: "Pushed work, ready for a PR",
+	unattended: "A scheduled or automatic run that didn't succeed",
+	agent_stopped: "An agent that exited or crashed",
+	usage_limit: "A session waiting out its usage limit",
+	checks_failed: "Checks or a pre-commit that failed",
+	verify: "A Verify that failed, or waits on you"
+};
+function leftWords(n) {
+	return n === 0 ? "Nothing left" : n === 1 ? "1 left" : n + " left";
+}
+//#endregion
+//#region src/lib/cardFace.ts
+var WORD_SETS = [
+	"plain",
+	"friendly",
+	"casual"
+];
+var WORDS_KEY = "mf-card-words";
+var PERMISSION_NO_DOES = "Answers No and tells it why";
+var CARD_WORDS = {
+	review: {
+		plain: ["Looks good", "Send back…"],
+		friendly: ["Looks great", "Not quite…"],
+		casual: ["Nice", "Nah, fix it…"]
+	},
+	review_ships: {
+		plain: ["Looks good", "Send back…"],
+		friendly: ["Looks great", "Not quite…"],
+		casual: ["Nice", "Nah, fix it…"]
+	},
+	permission: {
+		plain: ["Allow once", "Don't allow…"],
+		friendly: ["Sure, just this once", "No thanks…"],
+		casual: ["Sure, once", "Nah…"]
+	},
+	failed: {
+		plain: ["Let the agent fix it", "Stop the route…"],
+		friendly: ["Please fix it", "Stop here…"],
+		casual: ["Intern, please fix", "Stop, I'll look…"]
+	},
+	paused: {
+		plain: ["Carry on", "Hold it…"],
+		friendly: ["Carry on", "Wait a bit…"],
+		casual: ["Carry on", "Hold up…"]
+	},
+	stop: {
+		plain: ["Done", "Not right…"],
+		friendly: ["All good", "Not quite…"],
+		casual: ["Nice", "Nah, redo it…"]
+	},
+	plan: {
+		plain: ["Go", "Change the plan…"],
+		friendly: ["Sounds good", "Let's change it…"],
+		casual: ["Go for it", "Nah, re-plan…"]
+	},
+	scheduled: {
+		plain: ["Run it again", "Leave it"],
+		friendly: ["Try again", "Leave it"],
+		casual: ["Run it again", "Leave it"]
+	}
+};
+function cardWordSet() {
+	try {
+		const v = localStorage.getItem(WORDS_KEY);
+		return v === "plain" || v === "casual" || v === "friendly" ? v : "friendly";
+	} catch {
+		return "friendly";
+	}
+}
+var wordListeners = /* @__PURE__ */ new Set();
+function setCardWordSet(set) {
+	try {
+		localStorage.setItem(WORDS_KEY, set);
+	} catch {}
+	for (const fn of [...wordListeners]) fn();
+}
+function subscribeCardWords(fn) {
+	wordListeners.add(fn);
+	return () => void wordListeners.delete(fn);
+}
+var WORD_SET_LABELS = {
+	plain: "Plain (Looks good / Send back…)",
+	friendly: "Friendly (Looks great / Not quite…)",
+	casual: "Casual (Nice / Nah, fix it…)"
+};
+var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
+var ROWS_MAX = 5;
+var clean = (label) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
+var lastQuestion = (text) => (String(text || "").split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
+function asksYesOrNo(text) {
+	const q = lastQuestion(text);
+	if (!q || /\bor\b/i.test(q)) return false;
+	return /^(?:so,?\s+|and\s+|ok,?\s+)?(?:should|shall|can|could|would|will|do|does|did|is|are|was|may|have|has|want me to|ready to|ok to|okay to)\b/i.test(q);
+}
+var LEAVE_IT = "Leave it";
+var OPEN = {
+	label: "Open the session",
+	effect: "Shows its terminal",
+	key: "O",
+	run: { do: "open" }
+};
+var DIFF = {
+	label: "Open the diff",
+	effect: "Shows what it changed",
+	key: "D",
+	run: { do: "diff" }
+};
+var TONE$1 = {
+	permission: "attention",
+	choice: "attention",
+	question: "attention",
+	ship: "attention",
+	team: "attention",
+	route_step: "attention",
+	route_paused: "attention",
+	halted: "failed",
+	plan: "attention",
+	ready_to_check: "done",
+	ready_for_pr: "done",
+	unattended: "failed",
+	agent_stopped: "failed",
+	usage_limit: "attention",
+	checks_failed: "failed",
+	verify: "attention"
+};
+function shipEffect(label) {
+	const l = label.toLowerCase();
+	if (l.includes("merge")) return {
+		effect: "Merges the pull request. This can't be undone from here",
+		confirm: {
+			ask: "Merge it now? A merge can't be undone from here.",
+			go: "Merge"
+		}
+	};
+	if (l.includes("pr")) return { effect: "Opens a pull request with the title shown" };
+	if (l.includes("push")) return { effect: "Pushes the branch to the remote" };
+	return { effect: "Commits the work with the message shown" };
+}
+function own(card, which, key) {
+	const a = card[which];
+	if (!a.op && !a.opens) return a.why ? {
+		label: a.label,
+		effect: a.why,
+		key,
+		run: { do: which },
+		off: a.why
+	} : null;
+	return {
+		label: a.label,
+		effect: a.why || "",
+		key,
+		run: { do: which }
+	};
+}
+function noteNo(card, label, effect, ask, note = {}) {
+	if (!card.steer.op) return null;
+	return {
+		label,
+		effect,
+		key: "N",
+		run: {
+			do: "say",
+			text: ""
+		},
+		note: {
+			ask,
+			send: "Send",
+			...note
+		}
+	};
+}
+var name = (card) => card.title || "the agent";
+var wordsLabel = (card) => (card.steer.label === "Steer" ? "Tell it something" : clean(card.steer.label).replace(/…$/, "")) + "…";
+var SHIPS_ACT = {
+	commit: "commit it",
+	push: "commit and push",
+	pr: "push and open a PR",
+	merge: "open a PR and merge"
+};
+function shipsLabel(word, ships) {
+	const act = SHIPS_ACT[ships];
+	return act ? word + ", " + act : word;
+}
+var OUTWARD_WORDS = /\b(commit|commits|push|pushes|merge|merges|publish|publishes|delete|deletes|deploy|deploys|release|releases|ship|ships)\b|\bpull request\b|\bPRs?\b/i;
+var OUTWARD_STOPS = /* @__PURE__ */ new Set([
+	"ship",
+	"join",
+	"ticket"
+]);
+function outwardWords(label) {
+	return OUTWARD_WORDS.test(label);
+}
+function isOutward(b) {
+	if (b.outward) return true;
+	if (b.note || /…$/.test(b.label)) return false;
+	if (b.run.do !== "approve" && b.run.do !== "reject" && b.run.do !== "route" && b.run.do !== "end_route") return false;
+	return outwardWords(b.label);
+}
+function guardOutward(face) {
+	for (const b of [
+		face.yes,
+		face.no,
+		...face.quiet,
+		...face.extras
+	]) {
+		if (!b || !isOutward(b)) continue;
+		b.outward = true;
+		b.key = "";
+	}
+	return face;
+}
+function outwardKeyLine(b) {
+	return "“" + b.label.replace(/…$/, "") + "” sends work out. Click the button to do it — no key does.";
+}
+function cardFace(card, set = "friendly") {
+	return guardOutward(buildFace(card, set));
+}
+function buildFace(card, set) {
+	const w = (k) => CARD_WORDS[k][set];
+	const face = {
+		headline: card.want,
+		lookAt: null,
+		yes: null,
+		no: null,
+		quiet: [],
+		rows: [],
+		more: false,
+		extras: [],
+		tone: TONE$1[card.kind] || "attention"
+	};
+	const presence = card.presence || "up";
+	const words = card.steer.op ? {
+		label: wordsLabel(card),
+		effect: card.steer.why || "Your words go to the agent",
+		key: "",
+		run: {
+			do: "say",
+			text: ""
+		},
+		note: {
+			ask: card.steer.placeholder || "Tell it what to do",
+			send: "Send"
+		}
+	} : null;
+	const openIf = card.title && presence !== "gone" ? [OPEN] : [];
+	const diffIf = card.hasDiff ? [DIFF] : [];
+	if (card.loading) {
+		face.headline = "Wants your permission";
+		face.yes = {
+			label: w("permission")[0],
+			effect: "Reading the prompt…",
+			key: "Y",
+			run: { do: "approve" },
+			off: "Reading the prompt…"
+		};
+		face.no = {
+			label: w("permission")[1],
+			effect: "Reading the prompt…",
+			key: "N",
+			run: { do: "reject" },
+			off: "Reading the prompt…"
+		};
+		face.extras = [...openIf];
+		return face;
+	}
+	if (presence === "gone") {
+		face.yes = own(card, "approve", "Y");
+		face.no = card.reject.op ? {
+			label: card.reject.op.op === "dismiss" ? LEAVE_IT : card.reject.label,
+			effect: card.reject.why || "",
+			key: "N",
+			run: { do: "reject" }
+		} : null;
+		if (words) face.extras.push({
+			...words,
+			note: {
+				ask: card.steer.placeholder || "What should the new session do?",
+				send: "Start it"
+			}
+		});
+		return face;
+	}
+	if (presence !== "up" && !TROUBLE_KINDS.includes(card.kind)) {
+		face.yes = own(card, "approve", "Y");
+		face.no = noteNo(card, wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do") || own(card, "reject", "N");
+		if (face.no && face.no.note && card.reject.op) face.extras.push({
+			label: card.reject.label,
+			effect: card.reject.why || "",
+			key: "",
+			run: { do: "reject" }
+		});
+		face.extras.push(...diffIf, ...openIf);
+		return face;
+	}
+	switch (card.kind) {
+		case "permission": {
+			const options = card.prep.options || [];
+			if (card.prep.command) face.lookAt = {
+				text: card.prep.command,
+				code: true
+			};
+			if (!card.approve.op) {
+				if (options.length) return asRows(face, card, options.map((o) => ({
+					key: o.key,
+					label: clean(o.label),
+					desc: o.desc || "",
+					run: {
+						do: "pick",
+						key: o.key
+					}
+				})), openIf);
+				face.yes = {
+					...OPEN,
+					key: "Y",
+					effect: card.approve.why || OPEN.effect
+				};
+				return face;
+			}
+			const yesKey = card.approve.op.op === "answer" ? card.approve.op.key : "";
+			const noKey = card.reject.op && card.reject.op.op === "answer" ? card.reject.op.key : "";
+			face.yes = {
+				label: w("permission")[0],
+				effect: card.prep.command ? "Runs this one command" : "Answers Yes, this once",
+				key: "Y",
+				run: { do: "approve" }
+			};
+			face.no = noteNo(card, w("permission")[1], PERMISSION_NO_DOES, "Why not? " + name(card) + " reads this and carries on without it.");
+			for (const o of options) {
+				if (o.key === yesKey || o.key === noKey) continue;
+				face.extras.push({
+					label: clean(o.label),
+					effect: o.kind === "always" ? "It won't ask for this again" : o.desc || "Answers with this",
+					key: "",
+					run: {
+						do: "pick",
+						key: o.key
+					}
+				});
+			}
+			if (card.reject.op) face.extras.push({
+				label: "No, with no note",
+				effect: "Answers No and says nothing more",
+				key: "",
+				run: { do: "reject" }
+			});
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		}
+		case "choice": {
+			const options = card.prep.options || [];
+			if (!options.length) face.yes = {
+				label: "Answer it…",
+				effect: "Opens its questions, one after the other",
+				key: "Y",
+				run: { do: "popup" }
+			};
+			const extras = [];
+			if (words) extras.push({
+				...words,
+				label: clean(card.steer.label) + "…",
+				note: {
+					ask: card.prep.question || "Your answer",
+					send: "Send"
+				}
+			});
+			if (card.reject.op) extras.push({
+				label: "Close the question",
+				effect: "Leaves it without an answer",
+				key: "",
+				run: { do: "reject" }
+			});
+			return asRows(face, card, options.map((o) => ({
+				key: o.key,
+				label: clean(o.label),
+				desc: o.desc || "",
+				run: {
+					do: "pick",
+					key: o.key
+				}
+			})), [...extras, ...openIf]);
+		}
+		case "question": {
+			const q = card.prep.question || "";
+			face.headline = lastQuestion(q) || card.want;
+			const stop = {
+				label: "Stop asking",
+				effect: "Takes the question off the list. Nothing is sent",
+				key: "",
+				run: { do: "reject" }
+			};
+			const chips = questionChips(q);
+			const yesNo = asksYesOrNo(q) || chips.length === 2 && chips[0] === "Yes" && chips[1] === "No";
+			if (chips.length >= 2 && !yesNo) {
+				const reply = words ? [{
+					...words,
+					label: "Type an answer…",
+					note: {
+						ask: face.headline,
+						send: "Send"
+					}
+				}] : [];
+				return asRows(face, card, chips.map((c, i) => ({
+					key: String(i + 1),
+					label: c,
+					desc: "",
+					run: {
+						do: "say",
+						text: c
+					}
+				})), [
+					...reply,
+					stop,
+					...openIf
+				]);
+			}
+			if (yesNo) {
+				face.yes = {
+					label: "Yes",
+					effect: "Sends “Yes”",
+					key: "Y",
+					run: {
+						do: "say",
+						text: "Yes"
+					}
+				};
+				face.no = noteNo(card, "No…", "Sends No and your why", "Why not? " + name(card) + " reads this.", { prefix: "No. " });
+				if (words) face.extras.push({
+					...words,
+					label: "Type an answer…",
+					note: {
+						ask: face.headline,
+						send: "Send"
+					}
+				});
+			} else if (words) face.yes = {
+				...words,
+				label: "Reply…",
+				effect: "Your answer goes to " + name(card),
+				key: "Y",
+				note: {
+					ask: face.headline,
+					send: "Send"
+				}
+			};
+			face.extras.push(stop, ...openIf);
+			return face;
+		}
+		case "ready_to_check": {
+			const step = card.prep.steps?.[0];
+			const failed = card.prep.checks?.find((c) => c.result === "fail");
+			if (failed) face.lookAt = {
+				text: failed.text + " Its own check of that failed.",
+				code: false
+			};
+			else if (step) face.lookAt = {
+				text: step.text + (step.expect ? " " + step.expect : ""),
+				code: false
+			};
+			const review = card.ships ? "review_ships" : "review";
+			face.yes = {
+				label: shipsLabel(w(review)[0], card.ships || ""),
+				effect: reviewEffect(card.ships || ""),
+				key: "Y",
+				run: { do: "approve" },
+				outward: !!card.ships
+			};
+			face.no = noteNo(card, w(review)[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		}
+		case "route_step": {
+			if (card.flight?.unread) {
+				const here = !card.device;
+				const said = card.flight.said || "";
+				if (said) face.lookAt = {
+					text: said,
+					code: false
+				};
+				face.yes = {
+					label: UNREAD_RETRY,
+					effect: "Runs the stop again from the start",
+					key: "Y",
+					run: { do: "approve" },
+					off: card.approve.op ? void 0 : card.approve.why
+				};
+				face.no = here ? {
+					label: "Stop the route…",
+					effect: "Ends the route here. The work and the branch stay",
+					key: "N",
+					run: { do: "end_route" },
+					note: {
+						ask: "Why stop here? " + name(card) + " reads this. The route ends; the work and the branch stay.",
+						send: "Stop the route",
+						then: "end_route"
+					}
+				} : null;
+				if (card.approve.op) face.quiet.push({
+					label: UNREAD_DONE,
+					effect: "The route goes on. The stop is recorded as passed by you",
+					key: "",
+					run: {
+						do: "route",
+						verb: "done"
+					}
+				});
+				if (card.approve.op && here && said) face.quiet.push({
+					label: UNREAD_FIX,
+					effect: "The agent gets what it said as findings to fix. That counts as a round",
+					key: "",
+					run: {
+						do: "route",
+						verb: "fix"
+					}
+				});
+				face.extras.push(...diffIf, ...openIf);
+				return face;
+			}
+			const verify = !!card.flight?.verify;
+			face.yes = {
+				label: verify ? "Verified" : w("stop")[0],
+				effect: verify ? "Marks the stop done. Its checks open if they still need answers" : "Marks this stop done. The route goes on",
+				key: "Y",
+				run: { do: "approve" },
+				off: card.approve.op ? void 0 : card.approve.why
+			};
+			face.no = noteNo(card, verify ? "Not verified…" : w("stop")[1], "The agent gets your why and fixes it", "What's wrong? " + name(card) + " reads this and fixes it.");
+			if (card.reject.op) face.extras.push({
+				label: "Skip this stop",
+				effect: "The route goes on without it",
+				key: "",
+				run: { do: "reject" }
+			});
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		}
+		case "route_paused": {
+			const out = !!card.approve.op && (OUTWARD_STOPS.has(card.flight?.stepKind || "") || outwardWords(card.flight?.stepTitle || ""));
+			const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+			face.yes = {
+				label: out ? w("paused")[0] + ": run " + stop : w("paused")[0],
+				effect: out ? "Runs " + stop + " now. It sends work out of this machine" : card.approve.why || "The route carries on",
+				key: "Y",
+				run: { do: "approve" },
+				off: card.approve.op ? void 0 : card.approve.why,
+				outward: out
+			};
+			face.no = noteNo(card, w("paused")[1], "Stays paused. The agent gets your why", "What should " + name(card) + " know? The route stays paused.");
+			if (card.reject.op) face.extras.push({
+				label: "Skip this stop",
+				effect: card.reject.why || "The route goes on without it",
+				key: "",
+				run: { do: "reject" }
+			});
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		}
+		case "halted": {
+			const here = !card.device && !!card.flight;
+			face.headline = card.want.replace(/\s+—\s+it needs you to retry or skip$/i, "");
+			if (card.reason && !card.failure) face.lookAt = {
+				text: card.reason,
+				code: false
+			};
+			face.yes = card.steer.op ? {
+				label: w("failed")[0],
+				effect: "Tells the agent to fix what failed. You run the stop again after",
+				key: "Y",
+				run: {
+					do: "say",
+					text: "This route stop failed: " + card.want + ". Please fix what made it fail and tell me when it is ready to run again."
+				}
+			} : null;
+			face.no = here ? {
+				label: w("failed")[1],
+				effect: "Ends the route here. The work and the branch stay",
+				key: "N",
+				run: { do: "end_route" },
+				note: {
+					ask: "Why stop here? " + name(card) + " reads this. The route ends; the work and the branch stay.",
+					send: "Stop the route",
+					then: "end_route"
+				}
+			} : null;
+			if (card.approve.op) face.quiet.push({
+				label: "Run it again",
+				effect: card.approve.why || "Runs the stop again as it is, with no fix",
+				key: "R",
+				run: { do: "approve" }
+			});
+			if (card.reject.op) face.quiet.push({
+				label: "Skip this stop",
+				effect: "The route goes on without it",
+				key: "",
+				run: { do: "reject" }
+			});
+			if (!face.yes && face.quiet.length) face.yes = {
+				...face.quiet.shift(),
+				key: "Y"
+			};
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		}
+		case "plan":
+			face.yes = {
+				label: w("plan")[0] + "…",
+				effect: "Opens the plan. You press Go there",
+				key: "Y",
+				run: { do: "open" }
+			};
+			face.no = noteNo(card, w("plan")[1], "It re-plans with your note", "What should change? " + name(card) + " re-plans with this.");
+			return face;
+		case "ship": {
+			const label = card.approve.label;
+			const said = shipEffect(label);
+			if (card.prep.message) face.lookAt = {
+				text: card.prep.message,
+				code: false
+			};
+			face.yes = {
+				label,
+				effect: said.effect,
+				key: "Y",
+				run: { do: "approve" },
+				confirm: said.confirm,
+				off: card.approve.op ? void 0 : card.approve.why
+			};
+			face.no = noteNo(card, "Not yet…", "Nothing ships. The agent gets your why", "What should change first? " + name(card) + " reads this. Nothing ships.");
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		}
+		case "ready_for_pr":
+			face.headline = "Its work is pushed. Open a pull request?";
+			face.yes = card.approve.op ? {
+				label: "Open a PR…",
+				effect: "Opens the form. You pick the base and confirm",
+				key: "Y",
+				run: { do: "approve" }
+			} : own(card, "approve", "Y");
+			face.no = noteNo(card, "Not yet…", "The agent gets your why", "What should change first? " + name(card) + " reads this.");
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+		case "unattended":
+			face.yes = card.approve.op ? {
+				label: card.approve.label.toLowerCase().includes("run") ? w("scheduled")[0] : card.approve.label,
+				effect: card.approve.why || "Starts it now",
+				key: "Y",
+				run: { do: "approve" }
+			} : card.title ? {
+				...OPEN,
+				key: "Y"
+			} : own(card, "approve", "Y");
+			face.no = card.reject.op ? {
+				label: w("scheduled")[1],
+				effect: "Takes it off the list. Nothing runs",
+				key: "N",
+				run: { do: "reject" }
+			} : null;
+			if (words) face.extras.push(words);
+			if (card.approve.op) face.extras.push(...openIf);
+			return face;
+		default:
+			if (card.chip.tone === "failed") face.tone = "failed";
+			if (card.kind !== "team" && card.reason && !card.group) face.lookAt = {
+				text: card.reason,
+				code: false
+			};
+			face.yes = own(card, "approve", "Y");
+			face.no = card.reject.op ? {
+				label: card.reject.op.op === "dismiss" || card.reject.op.op === "verify" && card.reject.op.act === "dismiss" ? LEAVE_IT : card.reject.label,
+				effect: card.reject.why || "",
+				key: "N",
+				run: { do: "reject" }
+			} : noteNo(card, card.kind === "team" ? "Not this…" : wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do");
+			if (card.reject.op && words) face.extras.push(words);
+			if (card.verifyOpen && card.approve.op !== card.verifyOpen.op) face.extras.push({
+				label: card.verifyOpen.label,
+				effect: card.verifyOpen.why || "",
+				key: "",
+				run: { do: "verify_open" }
+			});
+			face.extras.push(...diffIf, ...openIf);
+			return face;
+	}
+}
+function asRows(face, card, rows, extras) {
+	face.rows = rows.slice(0, ROWS_MAX);
+	face.more = rows.length > ROWS_MAX;
+	face.no = null;
+	if (rows.length) face.yes = null;
+	if (card.prep.question && card.kind === "choice") face.headline = card.prep.question;
+	face.extras = extras;
+	return face;
+}
+function agoWords(since, nowMs = Date.now()) {
+	if (!since || !Number.isFinite(since)) return "";
+	const s = Math.max(0, Math.round(nowMs / 1e3 - since));
+	if (s < 60) return "just now";
+	const m = Math.floor(s / 60);
+	if (m < 60) return m + " min ago";
+	const h = Math.floor(m / 60);
+	if (h < 48) return h + " h ago";
+	return Math.floor(h / 24) + " days ago";
+}
 //#endregion
 //#region src/components/grid/visiblePoll.ts
 function pollWhileVisible(run, ms, doc = typeof document === "undefined" ? void 0 : document) {
@@ -48076,7 +51704,8 @@ function stripReducer(s, a) {
 				dialog: a.dialog,
 				phase: a.dialog ? "ready" : "idle",
 				note: a.note || "",
-				loadedAt: a.dialog ? a.now ?? Date.now() : 0
+				loadedAt: a.dialog ? a.now ?? Date.now() : 0,
+				retry: a.dialog ? a.retry : void 0
 			};
 		case "refreshed":
 			if (s.phase !== "ready") return s;
@@ -48085,13 +51714,15 @@ function stripReducer(s, a) {
 				...s,
 				dialog: a.dialog,
 				note: s.dialog && a.dialog.id === s.dialog.id ? s.note : "",
+				retry: s.dialog && a.dialog.id === s.dialog.id ? s.retry : void 0,
 				loadedAt: a.now ?? Date.now()
 			};
 		case "sending": return s.phase === "ready" ? {
 			...s,
 			phase: "sending",
 			picked: a.key,
-			note: ""
+			note: "",
+			retry: void 0
 		} : s;
 		case "answered": return s.phase === "sending" ? {
 			...s,
@@ -48126,10 +51757,33 @@ function optionLabel(o, variant, d) {
 	const max = variant === "thread" ? 28 : 10;
 	return words.length > max ? words.slice(0, max - 1).trimEnd() + "…" : words;
 }
+function yesNoPair(d) {
+	if (!d.parsed || d.kind === "select") return null;
+	const yes = d.options.find((o) => o.kind === "yes");
+	const no = d.options.find((o) => o.kind === "no");
+	if (!yes || !no) return null;
+	return {
+		yes,
+		no,
+		rest: d.options.filter((o) => o !== yes && o !== no)
+	};
+}
+function pairWords(d, set = cardWordSet()) {
+	const [yes, no] = CARD_WORDS.permission[set];
+	return {
+		yes,
+		yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
+		no,
+		noDoes: PERMISSION_NO_DOES
+	};
+}
 function questionText(d, variant) {
 	const q = d.question.trim();
 	if (variant !== "rail") return q;
 	return q.replace(/^(do you want to|would you like to)\s+/i, "") || q;
+}
+function retryWords(label) {
+	return "Send “" + label.replace(/\s*\(esc\)\s*$/i, "").trim() + "” to this one";
 }
 function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, children }) {
 	const d = state.dialog;
@@ -48138,7 +51792,11 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 	if (!q && !d.command && !(d.parsed && d.options.length) && !state.note && !hint && !children) return null;
 	const busy = state.phase === "sending" || state.phase === "answered";
 	const prim = primaryIndex(d.options);
-	const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : d.options;
+	const pair = yesNoPair(d);
+	const words = pair ? pairWords(d) : null;
+	const options = pair ? [pair.no, pair.yes] : d.options;
+	const shown = state.phase === "answered" ? d.options.filter((o) => o.key === state.picked) : options;
+	const label = (o) => pair && words ? o === pair.yes ? words.yes : o === pair.no ? words.no : optionLabel(o, variant, d) : optionLabel(o, variant, d);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: rootRef,
 		className: "flock-answer fa-" + variant + (busy ? " is-busy" : "") + (d.parsed ? "" : " is-unparsed"),
@@ -48165,17 +51823,44 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 					children: [
 						d.parsed && shown.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							className: "fa-opt" + (d.options.indexOf(o) === prim ? " is-default" : "") + (state.picked === o.key ? " picked" : ""),
+							className: "fa-opt" + (pair ? o === pair.yes ? " is-default fa-yes" : o === pair.no ? " fa-no" : "" : d.options.indexOf(o) === prim ? " is-default" : "") + (state.picked === o.key ? " picked" : ""),
 							"data-key": o.key,
 							"data-kind": o.kind,
 							disabled: busy,
-							title: "Press " + o.key + ": " + o.label,
+							title: pair && words ? (o === pair.yes ? words.yesDoes : o === pair.no ? words.noDoes : o.label) + " (the prompt's “" + o.label.replace(/\s*\(esc\)\s*$/i, "") + "”)" : "Press " + o.key + ": " + o.label,
 							onClick: () => onPick(o.key),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							children: [pair ? o === pair.no && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "fa-pencil",
+								"aria-hidden": "true",
+								children: "✎"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "k",
 								children: o.key
-							}), optionLabel(o, variant, d)]
+							}), label(o)]
 						}, o.key)),
+						d.parsed && pair && pair.rest.length > 0 && state.phase !== "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+							className: "fa-more",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+								className: "fa-more-btn",
+								title: "More answers",
+								"aria-label": "More answers",
+								children: "⋯"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "fa-more-pop",
+								role: "group",
+								"aria-label": "More answers",
+								children: pair.rest.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "fa-opt fa-more-opt",
+									"data-key": o.key,
+									"data-kind": o.kind,
+									disabled: busy,
+									title: o.kind === "always" ? "It won't ask for this again" : o.label,
+									onClick: () => onPick(o.key),
+									children: o.label.replace(/\s*\(esc\)\s*$/i, "")
+								}, o.key))
+							})]
+						}),
 						state.phase === "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "fa-state",
 							children: "answered"
@@ -48200,9 +51885,15 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 					className: "fa-hint",
 					children: hint
 				}),
-				state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "fa-note",
-					children: state.note
+					children: [state.note, state.retry && state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike fa-retry",
+						"data-key": state.retry.key,
+						onClick: () => onPick(state.retry.key),
+						children: retryWords(state.retry.label)
+					})]
 				})
 			]
 		})]
@@ -48247,7 +51938,7 @@ function AskedInWordsView({ question, variant, onReply, onOpen, asking = "questi
 }
 var mounted$1 = /* @__PURE__ */ new Map();
 function useAnswerStrip(title, waiting, opts = {}) {
-	const { activity = "", onRedirect, onAnswered } = opts;
+	const { activity = "", onRedirect, onAnswered, from = "row" } = opts;
 	const [state, dispatch] = (0, import_react.useReducer)(stripReducer, STRIP_INITIAL);
 	const live = (0, import_react.useRef)(state);
 	live.current = state;
@@ -48259,7 +51950,12 @@ function useAnswerStrip(title, waiting, opts = {}) {
 		dispatch({ type: "reset" });
 		if (!waiting) return;
 		const ctl = new AbortController();
-		dispatch({ type: "loading" });
+		const pushed = pushedDialog(instances$2().find((i) => i.title === title)?.asking);
+		if (pushed) dispatch({
+			type: "loaded",
+			dialog: pushed
+		});
+		else dispatch({ type: "loading" });
 		fetchDialog(title, ctl.signal).then((dialog) => !ctl.signal.aborted && dispatch({
 			type: "loaded",
 			dialog
@@ -48337,6 +52033,13 @@ function useAnswerStrip(title, waiting, opts = {}) {
 		});
 		answerFresh(title, key, d, s.loadedAt).then((out) => {
 			if (out.kind === "answered") {
+				logAnswer({
+					title,
+					want: d.command || d.question || "A prompt",
+					answer: opt.label || key,
+					key: "ask:" + title + ":" + d.id,
+					from
+				});
 				dispatch({
 					type: "answered",
 					dialog: out.dialog
@@ -48346,12 +52049,18 @@ function useAnswerStrip(title, waiting, opts = {}) {
 			} else if (out.kind === "already") {
 				dispatch({ type: "answered" });
 				answeredCb.current?.(key, "already");
-			} else if (out.kind === "changed") dispatch({
-				type: "loaded",
-				dialog: out.dialog,
-				note: out.dialog ? "The prompt changed — this is the new one" : ""
-			});
-			else dispatch({
+			} else if (out.kind === "changed") {
+				const again = sameKindOption(d, key, out.dialog);
+				dispatch({
+					type: "loaded",
+					dialog: out.dialog,
+					note: out.dialog ? whatChanged(d, out.dialog) : "",
+					retry: again ? {
+						key: again.key,
+						label: again.label
+					} : void 0
+				});
+			} else dispatch({
 				type: "failed",
 				note: "Couldn't answer: " + errMsg(out.error)
 			});
@@ -48380,9 +52089,19 @@ function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRe
 		activity,
 		onRedirect
 	});
-	(0, import_react.useImperativeHandle)(ref, () => ({ answerKey: pick }));
-	const pickNow = (0, import_react.useRef)(pick);
-	pickNow.current = pick;
+	const shownAt = (0, import_react.useRef)({
+		id: "",
+		at: 0
+	});
+	const shownId = state.dialog?.id ?? "";
+	if (shownAt.current.id !== shownId) shownAt.current = {
+		id: shownId,
+		at: shownId ? Date.now() : 0
+	};
+	const keyPick = (key) => !guarded(shownAt.current.at) && pick(key);
+	(0, import_react.useImperativeHandle)(ref, () => ({ answerKey: keyPick }));
+	const pickNow = (0, import_react.useRef)(keyPick);
+	pickNow.current = keyPick;
 	(0, import_react.useEffect)(() => {
 		const h = { answerKey: (k) => pickNow.current(k) };
 		let set = mounted$1.get(title);
@@ -49670,11 +53389,11 @@ function pickAgainStop(flight, el) {
 //#endregion
 //#region src/components/flights/PerchAsks.tsx
 var stop$1 = (e) => e.stopPropagation();
-function ReviewFindings({ findings }) {
+function ReviewFindings({ findings, label }) {
 	if (!findings) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-		className: "fl-findings",
-		"aria-label": "Findings still open",
+		className: "fl-findings" + (label ? " fl-said" : ""),
+		"aria-label": label || "Findings still open",
 		tabIndex: 0,
 		children: findings
 	});
@@ -49921,6 +53640,9 @@ function approveShip(title, message) {
 }
 function doWaitAction(key, w, runId, taskId) {
 	switch (key) {
+		case "open_list":
+			useUi.getState().openDecisions({ tab: "todo" });
+			return Promise.resolve(true);
 		case "retry": return runAction$1("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
 		case "retry_fresh": return runAction$1("Retry fresh", taskPath(runId, taskId, "retry"), { fresh: true }, "Retrying " + w.title + " on a fresh branch");
 		case "skip": return runAction$1("Skip", taskPath(runId, taskId, "skip"), {}, "Skipped " + w.title);
@@ -50403,13 +54125,13 @@ function useRoute(w, row) {
 async function skipPausedStop(fl, full) {
 	return await stepSkip(fl.id, fl.step.id) && !!full && skipCarriesOn(full) && controlFlight(fl.id, "resume");
 }
-function StopRouteButton({ id, busy, run }) {
+function StopRouteButton({ id, busy, run, title = "Its session is closed — end this route" }) {
 	const [asking, setAsking] = (0, import_react.useState)(false);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: "test-btn",
 		disabled: busy,
-		title: "Its session is closed — end this route",
+		title,
 		onClick: () => setAsking(true),
 		children: "Stop the route"
 	}), asking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
@@ -50440,10 +54162,10 @@ function FlightYouRow({ w, row, shown }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const { full, gone, fl } = useRoute(w, row);
 	const ask = full && full.steps[full.cursor]?.id === fl?.step.id ? flightAsk(full) : "";
-	const offers = askOffers(ask);
+	const offers = askOffers(ask, { send: !gone && canSendSaid(full) });
 	const rec = full && fl ? full.step_states?.[fl.step.id] : void 0;
 	const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
-	const findings = ask === "unresolved" ? findingsOf(rec?.detail) : "";
+	const findings = askTextOf(ask, rec?.detail);
 	const run = async (fn) => {
 		setBusy(true);
 		try {
@@ -50481,7 +54203,7 @@ function FlightYouRow({ w, row, shown }) {
 							className: o.primary ? "btn-primary pr-review-btn" : "test-btn",
 							disabled: busy,
 							title: o.title,
-							onClick: () => void run(() => o.key === "retry" ? stepRetry(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)),
+							onClick: () => void run(() => o.key === "retry" ? stepRetry(fl.id, fl.step.id) : o.key === "fix" ? stepFix(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)),
 							children: o.label
 						}, o.key)), ask === "owed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -50516,6 +54238,12 @@ function FlightYouRow({ w, row, shown }) {
 							busy,
 							run
 						}),
+						fl && !gone && ask === "unread" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopRouteButton, {
+							id: fl.id,
+							busy,
+							run,
+							title: "End this route here — its session stays"
+						}),
 						row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "test-btn",
@@ -50527,7 +54255,10 @@ function FlightYouRow({ w, row, shown }) {
 			}),
 			(findings || owed.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ik-item-drawer",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, { findings }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedChecks, {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, {
+					findings,
+					label: ask === "unread" ? UNREAD_SAID : void 0
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedChecks, {
 					groups: owed,
 					session: w.title || full?.session
 				})]
@@ -53579,9 +57310,9 @@ function NotificationsBell() {
 					}),
 					newsRows.map(renderRow)
 				]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "notif-empty muted",
-				children: "All caught up. A finished turn, a question or a pull request that changes shows up here."
+				children: [attn.length > 0 ? "No other news. " : "All caught up. ", "A finished turn, a question or a pull request that changes shows up here."]
 			})
 		]
 	}), document.body)] });
@@ -57951,7 +61682,7 @@ function WhatsNew() {
 }
 //#endregion
 //#region src/lib/feedback.ts
-var KIND_LABEL$2 = {
+var KIND_LABEL$1 = {
 	bug: "Something is broken",
 	idea: "An idea",
 	feedback: "Other feedback"
@@ -58021,12 +61752,12 @@ function pickDraft(drafts, want) {
 	}
 	return drafts[0] || null;
 }
-var bridged$3 = false;
+var bridged$2 = false;
 function bridgeFeedbackEvents() {
-	if (bridged$3) return;
+	if (bridged$2) return;
 	const ev = typeof window !== "undefined" ? window.mindflock?.events : void 0;
 	if (!ev) return;
-	bridged$3 = true;
+	bridged$2 = true;
 	ev.subscribe("feedback.draft", (env) => {
 		const d = env.data || {};
 		if (useFeedbackUi.getState().open) return;
@@ -58118,7 +61849,7 @@ function atRiskLine(it) {
 	const shown = r.files.slice(0, 5).join(", ") + (r.count > 5 ? ", …" : "");
 	return (r.count === 1 ? "1 gitignored file exists" : r.count + " gitignored files exist") + " only here: " + shown + ". " + (it.blockers?.includes("ignored_files") ? "Too large to save first, so it is kept." : "Removing it copies them to the kept-work folder first.");
 }
-var KIND_LABEL$1 = {
+var KIND_LABEL = {
 	worktree: "Session worktrees",
 	agent_worktree: "Agents' worktrees",
 	clone: "Session clones",
@@ -58144,7 +61875,7 @@ var KIND_ONE = {
 	gitnexus: "code index"
 };
 function kindLabel(key) {
-	return KIND_LABEL$1[key] || key;
+	return KIND_LABEL[key] || key;
 }
 function isLedgerKind(it) {
 	return it.kind === "scratch" || it.kind === "preview" || it.kind === "tmp_clone" || it.kind === "gitnexus";
@@ -58389,7 +62120,7 @@ function searchStatusText(st) {
 	if (st.error) parts.push("last pass failed: " + st.error);
 	return parts.join(" · ");
 }
-function ageText$2(iso, now = Date.now()) {
+function ageText$1(iso, now = Date.now()) {
 	if (!iso) return "";
 	const t = Date.parse(iso);
 	if (!Number.isFinite(t)) return "";
@@ -58411,7 +62142,7 @@ var STATE_WORD$2 = {
 function hitHint(h, now = Date.now()) {
 	return [
 		h.repo,
-		ageText$2(h.updated_at, now),
+		ageText$1(h.updated_at, now),
 		STATE_WORD$2[h.state] || ""
 	].filter(Boolean).join(" · ");
 }
@@ -58534,20 +62265,12 @@ function PastSessionDialog() {
 	const hit = view.hit;
 	const title = hit?.title || handoff?.source.title || view.title || "Past session";
 	const src = handoff?.source;
-	const reopen = async (closedId) => {
-		setBusy(true);
-		try {
-			const inst = await api(`/api/recently-closed/${encodeURIComponent(closedId)}/reopen`, { method: "POST" });
-			closePastSession();
-			await refreshInstances();
-			refreshRecentlyClosed();
-			if (inst?.title) selectSession(inst.title);
-			toast("Reopened " + (inst?.title || title));
-		} catch (err) {
-			errorPop("Reopen failed", err.message);
-		} finally {
-			setBusy(false);
-		}
+	const reopen = (closedId) => {
+		closePastSession();
+		reopenFromList({
+			id: closedId,
+			title: hit?.title || handoff?.source.title || view.title || ""
+		});
 	};
 	const start = async (anyway = false) => {
 		if (!src) return;
@@ -58590,7 +62313,7 @@ function PastSessionDialog() {
 						hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
 						hit?.branch || src?.branch,
 						hit?.provider || src?.provider,
-						hit ? ageText$2(hit.updated_at) : ""
+						hit ? ageText$1(hit.updated_at) : ""
 					].filter(Boolean).join(" · ")
 				}),
 				hit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -58812,7 +62535,9 @@ var PALETTE_ACTIONS = [
 	"showWindow",
 	"dock",
 	"resume",
+	"wake",
 	"pause",
+	"sleep",
 	"couldntDo",
 	"close",
 	"delete",
@@ -70320,7 +74045,7 @@ function allowableBlock(event, data) {
 	const paths = Array.isArray(d.paths) ? d.paths.filter(Boolean) : [];
 	return paths.length === 1 ? String(paths[0]) : null;
 }
-function baseName$1(path) {
+function baseName(path) {
 	const parts = path.split("/").filter(Boolean);
 	return parts[parts.length - 1] || path;
 }
@@ -70565,7 +74290,7 @@ function MainWindowToasts() {
 		const unsubs = [];
 		unsubs.push(ev.subscribe("session.activity_changed", (env) => {
 			forceActivity(env.session, env.new || "idle");
-			refreshInstances();
+			refreshInstancesSoon();
 			updateTitleBadge();
 			if (isReplay(env)) return;
 			const inst = instByTitle(env.session);
@@ -70589,7 +74314,7 @@ function MainWindowToasts() {
 			}
 		}));
 		unsubs.push(ev.subscribe("session.question", (env) => {
-			refreshInstances();
+			refreshInstancesSoon();
 			updateTitleBadge();
 			if (isReplay(env) || !env.session) return;
 			const ss = deriveSessionState({
@@ -70639,7 +74364,7 @@ function MainWindowToasts() {
 			if (!ruleOn(notifyRuleFor(ss))) return;
 			notifyOnce(env.session, "checkfail", attentionToast(namedSlot(env.session), ss), { onClick: () => selectSession(env.session) });
 		}));
-		unsubs.push(ev.subscribe("session.presence_changed", () => refreshInstances()), ev.subscribe("session.driver_changed", (env) => {
+		unsubs.push(ev.subscribe("session.presence_changed", () => refreshInstancesSoon()), ev.subscribe("session.driver_changed", (env) => {
 			refreshInstances();
 			if (isReplay(env)) return;
 			const text = lostKeyboardNote(env, queryClient.getQueryData(["person"])?.id || "", namedSlot(env.session));
@@ -70648,6 +74373,8 @@ function MainWindowToasts() {
 		}));
 		unsubs.push(ev.subscribe("session.push_failed", (env) => {
 			if (isReplay(env)) return;
+			clearStep(env.session);
+			refreshInstancesSoon();
 			const n = pushFailedNote(namedSlot(env.session), env.data);
 			notifyOnce(env.session, "pushfail", n.text, {
 				onClick: () => n.setup ? useUi.getState().openDialogFor("setup") : selectSession(env.session),
@@ -70737,7 +74464,7 @@ function MainWindowToasts() {
 			notifyOnce(env.session || "*", name, msg, {
 				onClick: () => openMap(env),
 				action: allow ? {
-					label: "Allow " + baseName$1(allow),
+					label: "Allow " + baseName(allow),
 					ariaLabel: "Allow " + allow + " for " + displayName(env.session) + " (outside its only-here zone)",
 					onClick: () => void allowFromToast(env.session, allow)
 				} : void 0,
@@ -70992,6 +74719,24 @@ function MainWindowToasts() {
 				duration: 8e3
 			});
 		}));
+		unsubs.push(ev.subscribe("session.pushed", (env) => {
+			if (isReplay(env)) return;
+			const mine = stepInFlight(env.session) === "push";
+			clearStep(env.session);
+			refreshInstancesSoon();
+			if (mine) toast("Pushed " + namedSlot(env.session) + pushedTail(instances().find((i) => i.title === env.session)));
+		}));
+		const sweep = setInterval(() => {
+			sweepSteps();
+			for (const t of takePushNoWord()) {
+				refreshInstancesSoon();
+				toast(pushNoWord(namedSlot(t)), {
+					duration: 1e4,
+					onClick: () => selectSession(t)
+				});
+			}
+		}, 5e3);
+		unsubs.push(() => clearInterval(sweep));
 		return () => unsubs.forEach((u) => u());
 	}, []);
 	return null;
@@ -73778,6 +77523,14 @@ async function fetchFresh() {
 	const r = await api("/api/leftovers?fresh=true");
 	return r && Array.isArray(r.items) ? r : EMPTY$3;
 }
+async function retryTeardown(id) {
+	await api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" });
+	for (const ms of [800, 4e3]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
+}
+async function dismissTeardown(id) {
+	await api("/api/teardowns/" + encodeURIComponent(id) + "/dismiss", { method: "POST" });
+	await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
+}
 async function closeLeftovers(titles) {
 	const r = await api("/api/leftovers/close", { json: { titles } });
 	refreshLeftovers().catch(() => void 0);
@@ -73786,95 +77539,6 @@ async function closeLeftovers(titles) {
 		refused: r?.refused ?? {},
 		left: r?.left ?? []
 	};
-}
-//#endregion
-//#region src/components/tidy/tidyModel.ts
-var TIDY_TODO_TARGET = "leftovers";
-var KIND_LABEL = {
-	finished: "finished",
-	ticket_done: "ticket done",
-	unmerged: "unmerged commits",
-	pushed_orphan: "pushed, parent gone",
-	dirty: "uncommitted changes",
-	job: "background job"
-};
-var ACTION_LABEL = {
-	close: "Safe to close",
-	close_keep_branch: "Close, keep branch",
-	open: "Needs a look"
-};
-function groupByParent(items) {
-	const by = /* @__PURE__ */ new Map();
-	for (const it of items) {
-		const key = (it.parent_gone ? "gone:" : "live:") + (it.parent || "");
-		let g = by.get(key);
-		if (!g) {
-			g = {
-				parent: it.parent || "",
-				gone: !!it.parent_gone,
-				items: []
-			};
-			by.set(key, g);
-		}
-		g.items.push(it);
-	}
-	const groups = Array.from(by.values());
-	for (const g of groups) g.items.sort((a, b) => a.since - b.since || a.title.localeCompare(b.title));
-	const oldest = (g) => Math.min(...g.items.map((i) => i.since));
-	groups.sort((a, b) => Number(a.gone) - Number(b.gone) || oldest(a) - oldest(b) || a.parent.localeCompare(b.parent));
-	return groups;
-}
-function groupLabel(g) {
-	if (!g.parent) return "No parent";
-	return g.gone ? `${g.parent} (parent gone)` : `Under ${g.parent}`;
-}
-function tickable(it) {
-	return it.action === "close" || it.action === "close_keep_branch";
-}
-function selectAllSafe(items, keepBranch) {
-	return new Set(items.filter((i) => i.action === "close" || keepBranch && i.action === "close_keep_branch").map((i) => i.title));
-}
-function toggle(sel, it) {
-	const next = new Set(sel);
-	if (next.has(it.title)) next.delete(it.title);
-	else if (tickable(it)) next.add(it.title);
-	return next;
-}
-function toClose(items, sel) {
-	return items.filter((i) => sel.has(i.title) && tickable(i)).map((i) => i.title);
-}
-function closeLabel(n) {
-	if (n <= 0) return "Close finished sessions";
-	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
-}
-function closeTitle(n, busy = false) {
-	if (busy) return "Closing…";
-	if (n <= 0) return "Tick the sessions to close";
-	return "Closes the ticked sessions — their folder and branch stay; reopen any from Recently closed";
-}
-function tallyLine(items) {
-	const safe = items.filter((i) => i.action === "close").length;
-	const keep = items.filter((i) => i.action === "close_keep_branch").length;
-	const look = items.filter((i) => i.action === "open").length;
-	return [
-		safe ? `${safe} can close safely` : "",
-		keep ? `${keep} hold${keep === 1 ? "s" : ""} unmerged work` : "",
-		look ? `${look} need${look === 1 ? "s" : ""} a look` : ""
-	].filter(Boolean).join(" · ");
-}
-function ageText$1(s) {
-	return relTime(0, {
-		suffix: "",
-		now: Math.max(0, s || 0)
-	});
-}
-function resultLine(r) {
-	const parts = [];
-	if (r.closed.length) parts.push(`Closed ${r.closed.length} — reopen any from Recently closed.`);
-	const refused = Object.entries(r.refused || {});
-	if (refused.length) parts.push("Not closed: " + refused.map(([t, why]) => `${t} (${why})`).join("; "));
-	if (!parts.length) parts.push("Nothing was closed.");
-	return parts.join(" ");
 }
 //#endregion
 //#region src/components/TopBar.tsx
@@ -73896,6 +77560,10 @@ function fitTopBar({ room, fixed, brand, items, more }) {
 		brand: false,
 		shown
 	};
+}
+function barTight(w, fit) {
+	if (fit.brand) return false;
+	return w.items.slice(0, fit.shown).reduce((a, b) => a + b, w.fixed) + (fit.shown < w.items.length ? w.more : 0) > w.room + .5;
 }
 function TopBar() {
 	const ui = useUi(useShallow((s) => ({
@@ -74006,8 +77674,9 @@ function TopBar() {
 		brand: true,
 		shown: Infinity
 	});
+	const [tight, setTight] = (0, import_react.useState)(false);
 	const folded = foldable.slice(fit.shown);
-	const leftovers = useLeftovers().data?.count ?? 0;
+	const leftovers = leftoverCount(useLeftovers().data);
 	const tidyItem = leftovers > 0 ? {
 		key: "leftovers",
 		label: "Left over — tidy up",
@@ -74018,7 +77687,28 @@ function TopBar() {
 		open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET)
 	} : null;
 	const hasFolded = folded.length > 0;
-	const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
+	const tightItems = tight ? [{
+		key: "find",
+		label: "Find a session",
+		title: "Find a session by name, branch, task or device",
+		count: 0,
+		failing: false,
+		need: false,
+		open: () => openSessionFinder()
+	}, {
+		key: "theme",
+		label: light ? "Dark mode" : "Light mode",
+		title: light ? "Switch to dark mode" : "Switch to light mode",
+		count: 0,
+		failing: false,
+		need: false,
+		open: () => toggleTheme()
+	}] : [];
+	const menuItems = [
+		...folded,
+		...hasFolded && tidyItem ? [tidyItem] : [],
+		...tightItems
+	];
 	const isFolded = (key) => folded.some((f) => f.key === key);
 	const barRef = (0, import_react.useRef)(null);
 	const startRef = (0, import_react.useRef)(null);
@@ -74036,12 +77726,18 @@ function TopBar() {
 		const gap = (el) => parseFloat(getComputedStyle(el).columnGap) || 0;
 		const seen = widths.current;
 		const menuGap = gap(menu);
+		const tightNow = bar.classList.contains("tb-tight");
+		const full = (key, now) => {
+			if (!tightNow && now > 0) seen[key] = now;
+			return tightNow ? seen[key] || now : now;
+		};
 		let fixed = 0;
 		for (const el of Array.from(menu.children)) {
 			const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
-			const width = w(el);
+			let width = w(el);
+			if (el.id === "palette-btn") width = full("palette", width);
 			if (!key) fixed += width + menuGap;
-			else if (width > 0) seen[key] = width;
+			else if (width > 0 && !(tightNow && key === "more")) seen[key] = width;
 		}
 		const brandW = w(brandRef.current);
 		if (brandW > 0) seen.brand = brandW;
@@ -74051,17 +77747,25 @@ function TopBar() {
 		const winctlW = w(document.getElementById("mf-winctl"));
 		const winctlVar = winctlW > 0 ? Math.ceil(winctlW) + "px" : "";
 		if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
-		const next = fitTopBar({
-			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW,
-			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
+		const room = bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW;
+		const gaugesW = full("gauges", w(gaugesRef.current));
+		const bw = {
+			room,
+			fixed: full("left", w(start.firstElementChild)) + gap(start) + fixed - menuGap + barGap + gaugesW + (end ? barGap + full("end", w(end)) : 0),
 			brand: (seen.brand || 0) + barGap,
 			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
-			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
-		});
+			more: (seen.more || seen.palette || 0) + menuGap
+		};
+		const next = fitTopBar(bw);
 		setFit((prev) => {
 			if (prev.brand === next.brand && prev.shown === next.shown) return prev;
 			return next;
 		});
+		const nextTight = barTight({
+			...bw,
+			fixed: bw.fixed - gaugesW
+		}, next);
+		setTight((prev) => prev === nextTight ? prev : nextTight);
 	};
 	(0, import_react.useLayoutEffect)(() => measure.current());
 	(0, import_react.useEffect)(() => {
@@ -74109,6 +77813,7 @@ function TopBar() {
 	}, [moreOpen]);
 	const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
 	const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
+	const foldedNeed = !foldedFailing && menuItems.some((f) => f.count > 0 && f.need);
 	const aboutLine = "MindFlock" + (version ? " v" + version : "") + " — What's new";
 	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
@@ -74152,6 +77857,7 @@ function TopBar() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "topbar",
 		ref: barRef,
+		className: tight ? "tb-tight" : void 0,
 		"data-mac": mac ? "" : void 0,
 		"data-mac-lights": mac && !fullScreen ? "" : void 0,
 		children: [
@@ -74339,7 +78045,7 @@ function TopBar() {
 										})
 									]
 								}), foldedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-count" + (foldedFailing ? " is-failing" : ""),
+									className: "tb-count" + (foldedFailing ? " is-failing" : foldedNeed ? " " + NEED_YOU_COUNT_CLASS : ""),
 									children: foldedCount
 								})]
 							}), moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -75280,17 +78986,19 @@ function subscribeRailFit(cb) {
 async function sendPrompt(title, text) {
 	const t = text.trim();
 	if (!t) return false;
+	holdWorking(title);
 	try {
-		await api("/api/instances/" + encodeURIComponent(title) + "/send", {
+		if ((await api("/api/instances/" + encodeURIComponent(title) + "/send", {
 			method: "POST",
 			json: {
 				text: t,
 				dialog_safe: true
 			}
-		});
+		}))?.queued) releaseWorking(title);
 		toast("Sent to " + windowName(title));
 		return true;
 	} catch (err) {
+		releaseWorking(title);
 		if (isHeldRefusal(err)) {
 			toast(heldQueuedText(windowName(title), heldWasQueued(err)));
 			return true;
@@ -77037,7 +80745,7 @@ function SessionsAtOnce({ gotoScreen }) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-hint",
-			children: "Sessions you start yourself have no limit. Start as many as you like."
+			children: SESSIONS_AT_ONCE_HINT
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
 			id: "coding-ticket-sessions-at-once",
@@ -77359,21 +81067,6 @@ function Banner({ block, title }) {
 			signIn.window_
 		]
 	});
-}
-//#endregion
-//#region src/lib/wake.ts
-async function wakeSession(title) {
-	try {
-		await withMemoryConfirm(displayName(title), (anyway) => instApi(title, "/wake", anyway ? { json: { start_anyway: true } } : { method: "POST" }), (a) => toast(sleptLine(a)));
-	} catch (e) {
-		if (isMemoryCancel(e)) return false;
-		toast("Couldn't wake " + displayName(title) + " — " + errMsg(e));
-		return false;
-	}
-	forceActivity(title, "idle");
-	toast("Waking " + displayName(title) + "…");
-	refreshInstances();
-	return true;
 }
 //#endregion
 //#region src/lib/stopBackgroundJob.ts
@@ -77859,6 +81552,9 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
 		fromTable("resume", { note: actionNote("resume", ctx) }),
+		fromTable("wake", { note: actionNote("wake", ctx) }),
+		fromTable("pause", { note: actionNote("pause", ctx) }),
+		fromTable("sleep", { note: actionNote("sleep", ctx) }),
 		fromTable("workers", {
 			note: inst.flock ? "on every prompt" : void 0,
 			title: "Sessions this one starts: let the agent split this now, ask for workers once, or on every prompt"
@@ -78437,7 +82133,7 @@ function DriveButton({ inst, me }) {
 var focus = {};
 var following = null;
 var listeners$3 = /* @__PURE__ */ new Set();
-var bridged$2 = false;
+var bridged$1 = false;
 function notify$1() {
 	for (const l of listeners$3) l();
 }
@@ -78503,8 +82199,8 @@ function applyFocusEvent(env, opts = {}) {
 }
 function installGuestFocusEvents() {
 	const ev = window.mindflock?.events;
-	if (bridged$2 || !ev) return;
-	bridged$2 = true;
+	if (bridged$1 || !ev) return;
+	bridged$1 = true;
 	ev.subscribe("guest.focus_changed", (env) => {
 		if (typeof ev.isReplay === "function" && ev.isReplay(env)) {
 			if (isPeerFocus(String(env.data?.link || ""))) applyFocusEvent(env, { replay: true });
@@ -78659,7 +82355,7 @@ var state = EMPTY_CHAT;
 var msgs = {};
 var me = null;
 var isGuest = false;
-var bridged$1 = false;
+var bridged = false;
 var loading = /* @__PURE__ */ new Map();
 var listeners$2 = /* @__PURE__ */ new Set();
 function notify() {
@@ -78766,9 +82462,9 @@ function applyJoinEvent(env) {
 function installChatEvents(guest) {
 	isGuest = guest;
 	const ev = window.mindflock?.events;
-	if (bridged$1) return true;
+	if (bridged) return true;
 	if (!ev) return false;
-	bridged$1 = true;
+	bridged = true;
 	const live = (env) => !(typeof ev.isReplay === "function" && ev.isReplay(env));
 	ev.subscribe("session.chat", (env) => {
 		if (live(env)) applyChatEvent(env);
@@ -79729,6 +83425,8 @@ function metaOf(title, row) {
 	while (m.parentElement && m.parentElement !== row) m = m.parentElement;
 	return m;
 }
+var selectRowFocused = (title) => (s) => s.focused === title;
+var selectFirstTabStop = (idx) => (s) => idx === 0 && !s.focused;
 var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbered = true, onScreen: onScreenHere, dropCue, onDragState, onDropCue, onDropRow, nest = FLAT, kids = NO_KIDS, fold, parentLive = false, runTask = null, leadRun = null }) {
 	const [menuAt, setMenuAt] = (0, import_react.useState)(null);
 	const expanded = !!menuAt;
@@ -79787,7 +83485,8 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const [renameTaken, setRenameTaken] = (0, import_react.useState)("");
 	const editEndedAt = (0, import_react.useRef)(0);
 	const { data: config } = useConfig();
-	const focused = useUi((s) => s.focused);
+	const isFocused = useUi(selectRowFocused(inst.title));
+	const firstTabStop = useUi(selectFirstTabStop(idx));
 	const hidden = useUi((s) => s.hidden.has(inst.title));
 	const popped = usePopouts((s) => s.titles.has(inst.title));
 	const aliases = useUi((s) => s.aliases);
@@ -80032,7 +83731,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		const next = verdict.name;
 		renameSession(title, next, { plain: label.text });
 	};
-	const rowCls = "inst" + (nested ? " nest-" + nest.depth : "") + (nest.stem ? " has-stem" : "") + (focused === title ? " active" : "") + (hidden ? " is-hidden" : "") + (popped ? " is-popped" : "") + (missing ? " ws-missing" : "") + (pending ? " is-pending" : "") + (offlinePeer ? " peer-gone" : "") + (picked ? " bulk-picked" : "") + (menuAt ? " menu-open" : "") + (dropCue ? ` drop-${dropCue}` : "");
+	const rowCls = "inst" + (nested ? " nest-" + nest.depth : "") + (nest.stem ? " has-stem" : "") + (isFocused ? " active" : "") + (hidden ? " is-hidden" : "") + (popped ? " is-popped" : "") + (missing ? " ws-missing" : "") + (pending ? " is-pending" : "") + (offlinePeer ? " peer-gone" : "") + (picked ? " bulk-picked" : "") + (menuAt ? " menu-open" : "") + (dropCue ? ` drop-${dropCue}` : "");
 	const rollEl = roll ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "roll-line",
 		children: [foldBtn, rollParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -80040,7 +83739,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			title: roll.title,
 			role: "button",
 			tabIndex: 0,
-			"aria-label": rollParts.map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first),
+			"aria-label": (rollParts.filter((p) => !p.open || p.open === roll.first).map((p) => p.text).join(" · ") || "Workers") + " — open " + nameOf(roll.first),
 			onClick: (e) => act(() => selectSession(roll.first), e),
 			onDoubleClick: (e) => e.stopPropagation(),
 			onKeyDown: (e) => {
@@ -80051,14 +83750,30 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			},
 			children: rollParts.map((p, i) => {
 				const tone = p.cls === "needs" ? "attention" : p.cls === "bad" ? "failed" : null;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [i > 0 && !tone && " · ", tone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-					label: rollChipWords(p.text),
-					tone,
-					className: "roll-chip"
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: p.cls || void 0,
-					children: p.text
-				})] }, i);
+				const own = tone && p.open && p.open !== roll.first ? p.open : "";
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					...own ? {
+						role: "button",
+						tabIndex: 0,
+						title: "Open " + nameOf(own),
+						"aria-label": p.text + " — open " + nameOf(own),
+						onClick: (e) => act(() => selectSession(own), e),
+						onKeyDown(e) {
+							if (e.key !== "Enter" && e.key !== " ") return;
+							e.preventDefault();
+							e.stopPropagation();
+							selectSession(own);
+						}
+					} : {},
+					children: [i > 0 && !tone && " · ", tone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						label: rollChipWords(p.text),
+						tone,
+						className: "roll-chip"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: p.cls || void 0,
+						children: p.text
+					})]
+				}, i);
 			})
 		})]
 	}) : null;
@@ -80207,8 +83922,8 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 			className: rowCls,
 			"data-title": title,
-			tabIndex: pending ? void 0 : answering || focused === title || idx === 0 && !focused ? 0 : -1,
-			"aria-current": focused === title ? "true" : void 0,
+			tabIndex: pending ? void 0 : answering || isFocused || firstTabStop ? 0 : -1,
+			"aria-current": isFocused ? "true" : void 0,
 			onKeyDown: (e) => {
 				if (e.target === e.currentTarget && !editing) {
 					const k = railRowKey(e);
@@ -80249,7 +83964,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				tearLabel: shown
 			}, !editing), !pending && !offlinePeer),
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "inst-row" + (wideTask ? " has-wide-task" : "") + (actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : ""),
+				className: "inst-row" + (wideTask ? " has-wide-task" : "") + (actionsMode(railNarrow, isFocused) === "over" ? " acts-over" : ""),
 				onMouseDown: (e) => {
 					if (e.shiftKey) e.preventDefault();
 				},
@@ -82024,7 +85739,7 @@ function bulkFailText(failed) {
 	return failed.map((f) => f.name + " — " + shortReason$1(f.why)).join("; ");
 }
 function bulkEndText(verb, done, total, keptText) {
-	return `${verb} ${done}/${total} session(s)` + (keptText ? " · " + keptText : "");
+	return `${verb} ${done === total ? String(total) : `${done} of ${total}`} ${total === 1 ? "session" : "sessions"}` + (keptText ? " · " + keptText : "");
 }
 function BulkBar() {
 	const { data: instances = [] } = useInstances();
@@ -82052,71 +85767,54 @@ function BulkBar() {
 	const n = selected.length;
 	const missingN = rows.filter((i) => selected.includes(i.title) && i.workspace_missing).length;
 	const anyMissing = missingN > 0;
-	const finish = (titles) => {
-		const s = useUi.getState();
-		s.setBulk(titles, false);
-		for (const t of titles) {
-			s.setHidden(t, false);
-			if (s.focused === t) s.setFocused(null);
-			releaseTerms(t);
-		}
-	};
 	const run = async (kind) => {
 		let titles = selected.slice();
-		let suffix = "";
-		let opts = { method: "POST" };
-		let verb = "Closed";
-		if (kind === "close") suffix = "/close";
-		else if (kind === "delete") {
-			suffix = "/cleanup";
-			verb = "Deleted";
-		} else {
+		if (kind === "cleanmissing") {
 			titles = titles.filter((t) => rows.some((i) => i.title === t && i.workspace_missing));
 			if (!titles.length) return;
-			opts = { method: "DELETE" };
-			verb = "Deleted";
-			queryClient.setQueryData(["instances"], (prev) => (prev || []).filter((i) => !titles.includes(i.title)));
 		}
+		const verb = kind === "close" ? "Closed" : "Deleted";
 		setAsk(null);
+		setHeld([]);
 		setBusy(true);
-		const inUse = [];
-		const failed = [];
-		let kept = 0;
-		const done = [];
-		await Promise.all(titles.map(async (t) => {
-			try {
-				const r = await instApi(t, suffix, opts);
-				done.push(t);
-				kept += r?.children?.length || 0;
-			} catch (err) {
-				const h = folderInUse(err);
-				if (h) inUse.push(...h.filter((x) => !inUse.includes(x)));
-				else failed.push({
-					name: displayName(t),
-					why: errMsg(err)
-				});
-			}
-		}));
+		const before = beginEnd(titles);
+		const request = endMany(kind, titles);
+		let closed = titles.slice();
+		const closedToast = (text) => toast(text, {
+			action: {
+				label: "Undo",
+				onClick: () => void request.then(() => reopenClosed$1(closed)),
+				ariaLabel: "Undo closing " + sessionsWord(closed.length)
+			},
+			title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
+			duration: 7e3
+		});
+		const said = bulkEndText(verb, titles.length, titles.length, null);
+		if (kind === "close") {
+			for (const t of titles) rememberClosed(t);
+			closedToast(said);
+		} else toast(said);
+		const res = await request;
 		setBusy(false);
-		finish(done);
-		setHeld(inUse);
-		const keptText = keptRunningText({ children: new Array(kept).fill("") });
-		const text = bulkEndText(verb, done.length, titles.length, keptText);
-		if (kind === "close" && done.length) {
-			for (const t of done) rememberClosed(t);
-			const closed = done.slice();
-			toast(text, {
-				action: {
-					label: "Undo",
-					onClick: () => void reopenClosed$1(closed),
-					ariaLabel: `Undo closing ${closed.length} session(s)`
-				},
-				title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
-				duration: 7e3
-			});
-		} else toast(text, { duration: keptText ? 5e3 : void 0 });
-		if (failed.length) errorPop(`${verb === "Closed" ? "Close" : "Delete"} failed for ${failed.length} session(s)`, bulkFailText(failed));
-		await refreshInstances();
+		const done = new Set(res.done);
+		closed = titles.filter((t) => done.has(t));
+		useUi.getState().setBulk(res.done, false);
+		setHeld(res.inUse);
+		const refused = before.filter((b) => !done.has(b.title));
+		if (kind === "close") for (const b of refused) forgetClosed(b.title);
+		const keptText = keptRunningText({ children: new Array(res.kept).fill("") });
+		if (refused.length || keptText) {
+			retractToast(said);
+			const text = bulkEndText(verb, res.done.length, titles.length, keptText);
+			if (kind === "close" && res.done.length) closedToast(text);
+			else toast(text, { duration: keptText ? 5e3 : void 0 });
+		}
+		const failed = res.failed.filter((f) => !/^Folder in use by /.test(f.why));
+		if (failed.length) errorPop((kind === "close" ? "Close" : "Delete") + " failed for " + sessionsWord(failed.length), bulkFailText(failed.map((f) => ({
+			name: displayName(f.title),
+			why: f.why
+		}))));
+		await Promise.all([endRefused(refused), endSettled(res.done)]);
 	};
 	const hide = () => {
 		const hid = selected.slice();
@@ -82126,14 +85824,14 @@ function BulkBar() {
 			if (s.focused === t) s.setFocused(null);
 		}
 		s.clearBulk();
-		toast(`Hid ${hid.length} session(s)`, {
+		toast("Hid " + sessionsWord(hid.length), {
 			action: {
 				label: "Undo",
 				onClick: () => {
 					const st = useUi.getState();
 					for (const t of hid) st.setHidden(t, false);
 				},
-				ariaLabel: `Undo hiding ${hid.length} session(s)`
+				ariaLabel: "Undo hiding " + sessionsWord(hid.length)
 			},
 			duration: 5e3
 		});
@@ -82173,7 +85871,7 @@ function BulkBar() {
 				"aria-label": ask === "close" ? "Close selected?" : "Delete selected?",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "bulk-q",
-					children: ask === "close" ? `Close ${n} session(s)? Keeps their worktrees — reopen from Recently closed.` : ask === "cleanmissing" ? `Delete ${missingN} session(s) whose folder is gone? This removes the dead sessions.` : `Delete ${n} session(s)? ` + deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))
+					children: ask === "close" ? `Close ${sessionsWord(n)}? ${n === 1 ? "Its worktree stays" : "Their worktrees stay"}. Reopen from Recently closed.` : ask === "cleanmissing" ? `Delete ${sessionsWord(missingN)} whose folder is gone? ${missingN === 1 ? "It is" : "They are"} removed from the list.` : `Delete ${sessionsWord(n)}? ` + deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "bulk-acts",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -86152,6 +89850,34 @@ function diffModeFor(picked, width) {
 	return width > 0 && width < SPLIT_MIN_PX ? "unified" : "split";
 }
 //#endregion
+//#region src/lib/diffLive.ts
+var DIFF_LIVE_MS = 1200;
+function watchDiff(w) {
+	const every = w.every ?? DIFF_LIVE_MS;
+	let off = false;
+	let last = "";
+	let timer;
+	const again = () => {
+		if (!off) timer = setTimeout(tick, every);
+	};
+	const tick = () => {
+		if (off) return;
+		if (!w.shown()) return again();
+		w.read().then((stamp) => {
+			if (off) return;
+			if (!stamp) return;
+			if (last && stamp !== last) w.onChange();
+			last = stamp;
+			again();
+		}, () => {});
+	};
+	tick();
+	return () => {
+		off = true;
+		if (timer !== void 0) clearTimeout(timer);
+	};
+}
+//#endregion
 //#region src/components/grid/TabIcon.tsx
 var TAB_ICONS = {
 	agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" }),
@@ -86435,14 +90161,14 @@ function numberUnified(lines) {
 }
 //#endregion
 //#region src/state/reviewNotes.ts
-var missing$1 = (e) => e instanceof ApiError && (e.status === 404 || e.status === 405);
+var missing = (e) => e instanceof ApiError && (e.status === 404 || e.status === 405);
 var COUNTS_KEY = ["review-notes-counts"];
 var notesKey = (title) => ["review-notes", title];
 async function fetchCounts() {
 	try {
 		return (await api("/api/review-notes/counts")).counts || {};
 	} catch (e) {
-		if (missing$1(e)) return null;
+		if (missing(e)) return null;
 		throw e;
 	}
 }
@@ -86462,7 +90188,7 @@ function useReviewNotes(title, enabled, stamp = "") {
 			try {
 				return (await instApi(title, "/review-notes")).notes || [];
 			} catch (e) {
-				if (missing$1(e)) return null;
+				if (missing(e)) return null;
 				throw e;
 			}
 		},
@@ -87219,6 +90945,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 	const [shown, setShown] = (0, import_react.useState)(null);
 	const reqSeq = (0, import_react.useRef)(0);
 	const [collapsed, setCollapsed] = (0, import_react.useState)(/* @__PURE__ */ new Set());
+	const [pinned, setPinned] = (0, import_react.useState)(null);
 	const [reloading, setReloading] = (0, import_react.useState)(false);
 	const [rootEl, setRootEl] = (0, import_react.useState)(null);
 	(0, import_react.useEffect)(() => {
@@ -87277,12 +91004,24 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		base,
 		file
 	]);
+	const [live, setLive] = (0, import_react.useState)(0);
+	const rootNow = (0, import_react.useRef)(null);
+	rootNow.current = rootEl;
+	(0, import_react.useEffect)(() => {
+		if (!active) return;
+		return watchDiff({
+			read: async () => (await instApi(title, "/diff-stamp")).stamp || "",
+			shown: () => !document.hidden && !!rootNow.current && rootNow.current.getClientRects().length > 0,
+			onChange: () => setLive((n) => n + 1)
+		});
+	}, [active, title]);
 	(0, import_react.useEffect)(() => {
 		if (active) load();
 	}, [
 		active,
 		load,
-		stamp
+		stamp,
+		live
 	]);
 	const reload = () => {
 		setReloading(true);
@@ -87307,6 +91046,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		segments
 	]);
 	const showFile = (0, import_react.useCallback)((f) => {
+		setPinned(f);
 		setFile((cur) => cur && cur !== f ? null : cur);
 		setCollapsed((prev) => {
 			if (!prev.has(f)) return prev;
@@ -87319,7 +91059,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		title,
 		base,
 		active,
-		stamp,
+		stamp: stamp + " " + live,
 		files: noteFiles,
 		onShowFile: showFile,
 		children: body
@@ -87477,6 +91217,7 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		] }))
 	});
 	const anyOpen = segments.some((s) => !collapsed.has(s.file));
+	const long = diffIsLong(segments);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "pane-diff-inner",
 		ref: setRootEl,
@@ -87553,7 +91294,15 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileSlot, { file: seg.file }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					long ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LazyBody, {
+						lines: seg.lines.length,
+						keep: pinned === seg.file,
+						children: () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OneDiff, {
+							content: seg.lines.join("\n"),
+							mode,
+							file: seg.file
+						})
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "diff-file-body",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OneDiff, {
 							content: seg.lines.join("\n"),
@@ -87564,6 +91313,51 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 				]
 			}, seg.file))
 		] }))
+	});
+}
+var DIFF_LAZY_LINES = 2500;
+var DIFF_LINE_PX = 18;
+var DIFF_LAZY_MARGIN = "1200px 0px";
+function diffIsLong(segments) {
+	let n = 0;
+	for (const s of segments) {
+		n += s.lines.length;
+		if (n > DIFF_LAZY_LINES) return true;
+	}
+	return false;
+}
+function lazyBodyHeight(measured, lines) {
+	return measured > 0 ? measured : Math.max(1, lines) * DIFF_LINE_PX;
+}
+function LazyBody({ lines, keep, children }) {
+	const ref = (0, import_react.useRef)(null);
+	const measured = (0, import_react.useRef)(0);
+	const [near, setNear] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		const el = ref.current;
+		if (!el) return;
+		if (typeof IntersectionObserver === "undefined") {
+			setNear(true);
+			return;
+		}
+		const io = new IntersectionObserver((entries) => {
+			const hit = entries[entries.length - 1].isIntersecting;
+			if (!hit && el.dataset.drawn === "1" && el.offsetHeight > 0) measured.current = el.offsetHeight;
+			setNear(hit);
+		}, {
+			root: el.closest(".pane-diff"),
+			rootMargin: DIFF_LAZY_MARGIN
+		});
+		io.observe(el);
+		return () => io.disconnect();
+	}, []);
+	const drawn = near || keep;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "diff-file-body",
+		ref,
+		"data-drawn": drawn ? "1" : "0",
+		style: drawn ? void 0 : { height: lazyBodyHeight(measured.current, lines) },
+		children: drawn ? children() : null
 	});
 }
 function diffFailure(payload, error) {
@@ -88862,6 +92656,13 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 	});
 }
 //#endregion
+//#region src/lib/capMap.ts
+function setCapped(m, key, value, max) {
+	m.delete(key);
+	m.set(key, value);
+	while (m.size > max) m.delete(m.keys().next().value);
+}
+//#endregion
 //#region src/lib/sendOutcome.ts
 var CHECK_SESSION_LABEL = "Check the session";
 var VIA = {
@@ -89456,6 +93257,7 @@ function HubAttachButton(props) {
 //#endregion
 //#region src/components/grid/QueueTab.tsx
 var queueCache = /* @__PURE__ */ new Map();
+var QUEUE_CACHE_MAX = 48;
 function composerKey(e) {
 	if (e.key !== "Enter" || e.shiftKey) return null;
 	if ((e.ctrlKey || e.metaKey) && !e.altKey) return "send";
@@ -89488,7 +93290,7 @@ function QueueTab$1({ title, active }) {
 		if (draggingRef.current) return;
 		try {
 			const st = await qApi(title, "/queue");
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setState((prev) => JSON.stringify(prev) === JSON.stringify(st) ? prev : st);
 			setLoadFailed(false);
 		} catch {
@@ -89498,7 +93300,7 @@ function QueueTab$1({ title, active }) {
 	const mutate = (0, import_react.useCallback)(async (path, opts) => {
 		try {
 			const st = await qApi(title, path, opts);
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setState(st);
 			return true;
 		} catch (err) {
@@ -89590,7 +93392,7 @@ function QueueTab$1({ title, active }) {
 		if (!text) return;
 		try {
 			const st = await qApi(title, "/queue", { json: { text } });
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setDraft("");
 			setState(st);
 			if (st.hub_note) toast(st.hub_note);
@@ -89643,7 +93445,7 @@ function QueueTab$1({ title, active }) {
 		}
 		try {
 			const st = await qApi(title, "/queue", { json: { texts } });
-			queueCache.set(title, st);
+			setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 			setState(st);
 			const added = st.added ?? texts.length;
 			toast("Queued " + added + (added === 1 ? " prompt" : " prompts") + (st.skipped ? " — " + st.skipped + " skipped (queue full)" : ""));
@@ -89669,7 +93471,7 @@ function QueueTab$1({ title, active }) {
 			...state,
 			items: reorderItems(items, from, to)
 		};
-		queueCache.set(title, optimistic);
+		setCapped(queueCache, title, optimistic, QUEUE_CACHE_MAX);
 		setState(optimistic);
 		mutate("/queue/reorder", { json: {
 			id,
@@ -89938,7 +93740,7 @@ function QueueTab$1({ title, active }) {
 										onClick: async () => {
 											try {
 												const st = await qApi(title, "/queue/send_now", { json: { id: it.id } });
-												queueCache.set(title, st);
+												setCapped(queueCache, title, st, QUEUE_CACHE_MAX);
 												setState(st);
 												const sentAt = Date.now() / 1e3 - 30;
 												const unc = st?.unconfirmed;
@@ -90774,6 +94576,7 @@ function RunLeadPanel({ title, me, run, rows }) {
 //#region src/components/grid/ThreadTab.tsx
 var THREAD_POLL_MS = 8e3;
 var threadCache = /* @__PURE__ */ new Map();
+var THREAD_CACHE_MAX = 24;
 var drafts = /* @__PURE__ */ new Map();
 var toKeys = /* @__PURE__ */ new Map();
 onSessionRenamed((from, to) => {
@@ -90820,7 +94623,7 @@ function ThreadTab({ title, active }) {
 				items: prev.items.slice(0, idx).concat(body.items),
 				more: prev.more
 			} : body;
-			threadCache.set(title, next);
+			setCapped(threadCache, title, next, THREAD_CACHE_MAX);
 			setData((cur) => JSON.stringify(cur) === JSON.stringify(next) ? cur : next);
 			setLoadErr("");
 		} catch (err) {
@@ -90838,7 +94641,7 @@ function ThreadTab({ title, active }) {
 				items: mergeOlder(body.items, cur.items),
 				more: body.more
 			};
-			threadCache.set(title, next);
+			setCapped(threadCache, title, next, THREAD_CACHE_MAX);
 			setData(next);
 		} catch (err) {
 			toast("Couldn't load older messages: " + errMsg(err));
@@ -90957,7 +94760,12 @@ function ThreadTab({ title, active }) {
 			text,
 			dialog_safe: true
 		};
+		plannedNow.forEach((t) => holdWorking(t));
 		const results = await Promise.allSettled([...plannedNow.map((t) => instApi(t, "/send", { json: body })), ...plannedLater.map((t) => instApi(t, "/queue", { json: { text } }))]);
+		plannedNow.forEach((t, i) => {
+			const r = results[i];
+			if (r.status === "rejected" || r.value?.queued) releaseWorking(t);
+		});
 		if (!live.current) return;
 		setSending(false);
 		setTimeout(() => box.current?.focus(), 0);
@@ -106817,8 +110625,7 @@ async function prefetchCodeMap(title) {
 			r = rawFromSnapshot(snap, label);
 			RAW.set(snap, r);
 		}
-		const M = cachedModel(repoKey, r) || await layoutModel(repoKey, r);
-		MODEL_OF.set(title, M);
+		setCapped(MODEL_OF, title, cachedModel(repoKey, r) || await layoutModel(repoKey, r), ENTRY_MAX);
 	} catch {} finally {
 		PREFETCHING.delete(title);
 	}
@@ -107008,7 +110815,7 @@ function CodeMap({ title, active }) {
 		if (!raw || !active) return;
 		const hit = cachedModel(repoKey, raw);
 		if (hit) {
-			MODEL_OF.set(title, hit);
+			setCapped(MODEL_OF, title, hit, ENTRY_MAX);
 			setModel(hit);
 			setGrowing(null);
 			return;
@@ -107018,7 +110825,7 @@ function CodeMap({ title, active }) {
 		setGrowErr("");
 		layoutModel(repoKey, raw, (k) => !dead && setGrowing(k)).then((M) => {
 			if (dead) return;
-			MODEL_OF.set(title, M);
+			setCapped(MODEL_OF, title, M, ENTRY_MAX);
 			setModel(M);
 			setGrowing(null);
 		}).catch((x) => {
@@ -111677,10 +115484,11 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 	};
 	const ask = flightAsk(flight);
 	const rec = flight.step_states?.[step.id];
-	const offers = askOffers(ask) || [];
+	const offers = askOffers(ask, { send: !gone && canSendSaid(flight) }) || [];
 	const owed = ask === "owed" ? owedGroups(rec?.detail?.owed) : [];
-	if (ask === "unresolved") {
-		const findings = findingsOf(rec?.detail);
+	if (askRetries(ask)) {
+		const unread = ask === "unread";
+		const findings = askTextOf(ask, rec?.detail);
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "fl-you fl-you-unresolved" + (compact ? " fl-you-compact" : "") + (inTile ? " fl-you-tile" : ""),
 			onClick: stop,
@@ -111688,20 +115496,31 @@ function YouStepActions({ flight, compact = false, inTile = false, gone = false 
 			children: [
 				!compact && !inTile && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "fl-you-text",
-					children: askSentence(rec, "Findings are still open after the last round")
+					children: askSentence(rec, unread ? step.title + " finished but its result could not be read" : "Findings are still open after the last round")
 				}),
-				!compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, { findings }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				!compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, {
+					findings,
+					label: unread ? UNREAD_SAID : void 0
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "fl-you-acts",
-					children: offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : "carry"),
+						className: (o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : o.key === "fix" ? "send" : "carry"),
 						disabled: busy,
 						title: o.title + (compact && findings ? "\n\n" + findings : ""),
-						onClick: () => void run(() => o.key === "retry" ? stepRetry(flight.id, step.id) : stepDone(flight.id, step.id)),
+						onClick: () => void run(() => o.key === "retry" ? stepRetry(flight.id, step.id) : o.key === "fix" ? stepFix(flight.id, step.id) : stepDone(flight.id, step.id)),
 						children: o.label
-					}, o.key))
-				})
+					}, o.key)), unread && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-secondary btn-sm fl-btn",
+						disabled: busy,
+						title: "End this route here — its session stays",
+						onClick: cancel.ask,
+						children: "Stop the route"
+					})]
+				}),
+				cancel.node
 			]
 		});
 	}
@@ -114611,7 +118430,7 @@ function unitOf(f) {
 	if (/rounds/.test(f.name)) return "rounds";
 	return "";
 }
-function cleanLabel(f) {
+function cleanLabel$1(f) {
 	return f.label.replace(/\s*\((minutes|one per line)\)\s*$/i, "");
 }
 var boardDynamic = (f) => {
@@ -114647,7 +118466,7 @@ function boardChoices(d) {
 }
 function StopField({ f, value, onChange, readOnly, choices, kind = "", hint: hintIn, dim }) {
 	const v = value === void 0 ? f.default : value;
-	const label = cleanLabel(f);
+	const label = cleanLabel$1(f);
 	const hint = hintIn ?? (kind ? fieldHint(kind, f.name) : "") ?? "";
 	const range = kind ? FIELD_RANGE[kind + "." + f.name] : void 0;
 	const num = (x) => kind ? clampField(kind, f.name, x) : x;
@@ -114909,7 +118728,7 @@ function StopForm({ step, def, onChange, readOnly, lineSteps, errors }) {
 				onChange: (config) => onChange({ config }),
 				renderField: (f) => field(f)
 			}) : (def?.fields || []).map((f) => step.kind === "loop" && f.name === "until" && f.type !== "select" && f.type !== "bool" && f.type !== "int" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhenField, {
-				label: cleanLabel(f),
+				label: cleanLabel$1(f),
 				placeholder: f.placeholder,
 				hint: fieldHint("loop", "until") || "Empty: only the count stops it. ⓘ lists the conditions.",
 				value: String(step.config?.[f.name] ?? ""),
@@ -122579,7 +126398,7 @@ function remedies(p) {
 		retry: [p.retryLabel || "Retry", p.retryTitle || "Run this stop again"],
 		resume: ["Carry on", "The route goes on from here"],
 		done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-		fix: [ASK_FIX, "The agent gets the failure, then the stop runs again"],
+		fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],
 		skip: ["Skip", "Skip this stop — the route goes on without it"]
 	};
 	const lead = p.primary && has[p.primary] ? p.primary : null;
@@ -122830,6 +126649,16 @@ function StepDialog(p) {
 						className: "stop-dialog-chip fl-st-" + n.state,
 						children: state
 					}), p.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: p.note })]
+				}),
+				!!p.repeats?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "stop-dialog-repeats",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "Why it ran again"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "stop-dialog-asks",
+						children: p.repeats.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, i))
+					})]
 				}),
 				parked && !!p.asks?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "stop-dialog-asks",
@@ -123208,10 +127037,10 @@ function hereStop(flight, n) {
 	const ask = n.state === "perched" && n.step.kind === "verify" ? String(d.ask || "") : "";
 	const stuck = ask === "blocked" || ask === "memory";
 	out.ask = n.state === "perched" ? stopAskOf(n.step, rec) : "";
-	out.retry = failed || stuck || out.ask === "unresolved";
-	if (out.ask === "unresolved") out.findings = findingsOf(d);
+	out.retry = failed || stuck || askRetries(out.ask);
+	out.findings = askTextOf(out.ask, d);
 	if (out.ask === "owed") out.owed = owedGroups(d.owed);
-	for (const o of askOffers(out.ask) || []) out.words[o.key] = [o.label, o.title];
+	for (const o of askOffers(out.ask, { send: canSendSaid(flight) }) || []) out.words[o.key] = [o.label, o.title];
 	if (n.state === "perched" && !stuck) out.done = n.step.kind === "verify" ? failedReason ? "" : "confirm" : "done";
 	if (failed && (rec?.state === "failed" || !!failedReason)) out.editNow = "retry";
 	else if (haltPoint && (rec?.state || "pending") === "pending") out.editNow = "resume";
@@ -123763,6 +127592,7 @@ function useSessionLine(title, src, opts) {
 				here ? "" : open.reason || rec?.note || ""
 			].filter(Boolean).join(" "),
 			asks: h.asks,
+			repeats: repeatLines(rec),
 			askBody: h.findings || h.owed.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviewFindings, { findings: h.findings }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedChecks, {
 				groups: h.owed,
 				session: flight?.session || title
@@ -123793,7 +127623,9 @@ function useSessionLine(title, src, opts) {
 			retryTitle: h.words.retry?.[1],
 			onRetry: h.retry ? () => actClose(() => stepRetry(flight.id, open.step.id)) : void 0,
 			onResume: h.resume ? () => actClose(() => controlFlight(flight.id, "resume")) : void 0,
-			onFix: here && canFixStep(flight) ? () => actClose(() => stepFix(flight.id, open.step.id)) : void 0,
+			fixLabel: h.words.fix?.[0],
+			fixTitle: h.words.fix?.[1],
+			onFix: here && (canFixStep(flight) || !!h.words.fix) ? () => actClose(() => stepFix(flight.id, open.step.id)) : void 0,
 			onSkip: here ? () => actClose(() => stepSkip(flight.id, open.step.id)) : void 0,
 			extra: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				!editable && stopLog(open, flight, rec, row),
@@ -127382,7 +131214,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							title,
 							kind: "agent",
 							state: wsState,
-							booted
+							booted,
+							wait: inst.waiting_for_memory
 						})]
 					}, "agent-term"),
 					shellStarted ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -127392,7 +131225,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							title,
 							kind: "shell",
 							state: shellState,
-							booted: shellBooted
+							booted: shellBooted,
+							wait: inst.waiting_for_memory
 						})
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "pane-term shell-term" + (tab !== "shell" ? " hidden" : "") }),
 					gitHere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -127526,7 +131360,7 @@ function textWidth(text, font) {
 	measureCtx.font = font;
 	return measureCtx.measureText(text).width;
 }
-function TermCover({ title, kind, state, booted }) {
+function TermCover({ title, kind, state, booted, wait }) {
 	const [, redraw] = (0, import_react.useState)(0);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const h = peekTerm(title, kind);
@@ -127563,9 +131397,9 @@ function TermCover({ title, kind, state, booted }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "term-cover-head",
-				children: "Waiting for memory"
+				children: gateCover(wait).head
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "It wakes by itself once there is room — other agents start first, one at a time." }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: gateCover(wait).body }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				className: "btn btn-primary",
 				type: "button",
@@ -135153,7 +138987,7 @@ function byGroup(items) {
 }
 //#endregion
 //#region src/components/flights/useWaiting.ts
-function useWaiting$1(fetch = true) {
+function useWaiting(fetch = true) {
 	const tickets = usePanelQuery("tickets", { enabled: fetch });
 	const prs = usePanelQuery("github-prs", { enabled: fetch });
 	const issues = usePanelQuery("github-issues", { enabled: fetch });
@@ -135420,7 +139254,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 	const settings = useSettingsDoc(true).data;
 	const status = useMindflockStatus().data;
 	const providers = useTicketingCatalog(true).data;
-	const { waiting } = useWaiting$1(true);
+	const { waiting } = useWaiting(true);
 	const tickets = usePanelQuery("tickets").data;
 	const prs = usePanelQuery("github-prs").data;
 	const issues = usePanelQuery("github-issues").data;
@@ -141505,12 +145339,18 @@ function SessionSearchSetting() {
 	});
 }
 //#endregion
+//#region src/lib/cardWords.ts
+function useCardWordSet() {
+	return (0, import_react.useSyncExternalStore)(subscribeCardWords, cardWordSet, () => "friendly");
+}
+//#endregion
 //#region src/components/settings/screens/General.tsx
 var GENERAL_FOLD_SUMMARY = "Cost, restarts, memory and sleep";
 function General(_) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScrollSpeedRow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionSearchSetting, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardWordsRow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(AdvancedFold, {
 			id: "general-advanced",
 			summary: GENERAL_FOLD_SUMMARY,
@@ -142006,6 +145846,35 @@ var TOUR_HINT = {
 	people: "Working with another person: invite, share a folder, a joint task.",
 	voice: "Talking to sessions: the mic, the words that send and stop, the wake word."
 };
+function CardWordsRow() {
+	const set = useCardWordSet();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "set-row",
+		title: "The words on a decision card's two buttons. The line under each button, which says what it will do, stays the same. Kept in this browser; the phone page follows its own browser.",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: "Card buttons"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+				id: "card-words",
+				value: set,
+				onChange: (e) => {
+					setCardWordSet(e.target.value);
+					flashSaved(document.getElementById("card-words"));
+				},
+				children: WORD_SETS.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: k,
+					children: WORD_SET_LABELS[k]
+				}, k))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-hint",
+				children: "The words on a Needs you card's Yes and No."
+			})
+		]
+	});
+}
 function ScrollSpeedRow() {
 	const [pos, setPos] = (0, import_react.useState)(3);
 	const fmt = (v) => String(Math.round(v * 100) / 100);
@@ -149038,7 +152907,7 @@ function RuleRow({ rule }) {
 	});
 }
 //#endregion
-//#region src/components/accounts/accountHome.ts
+//#region src/components/accounts/accountHomeText.ts
 var SHARED = /* @__PURE__ */ new Set([
 	"linked",
 	"copied",
@@ -159883,7 +163752,9 @@ function CommitDialog() {
 		if (!open) return;
 		setError("");
 		setMsg(target && lastCommitMsg.get(target) || "");
-		setLane("leave");
+		const hint = target ? commitLaneHint.get(target) : void 0;
+		if (target) commitLaneHint.delete(target);
+		setLane(hint || "leave");
 		setAskFirst(false);
 		setWriting(false);
 		msgRef.current?.focus();
@@ -160807,6 +164678,7 @@ function MakePrDialog() {
 }
 //#endregion
 //#region src/components/dialogs/AskDialog.tsx
+var cleanLabel = (label) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
 var KEYS_QUIET_MS = 1200;
 var RECHECK_MS = 1500;
 function letterOption(options, key) {
@@ -160988,6 +164860,7 @@ function AskDialog() {
 			cancelIdle = onIdle(() => {
 				const item = pick();
 				if (!item || useUi.getState().openDialog) return;
+				askArm.set(false);
 				useUi.getState().openDialogFor("ask", item.title);
 			});
 		};
@@ -161013,6 +164886,27 @@ function AskDialog() {
 		wnStage,
 		touring
 	]);
+	const armed = (0, import_react.useSyncExternalStore)(askArm.subscribe, askArm.get, () => true);
+	(0, import_react.useEffect)(() => {
+		if (!open) askArm.set(true);
+	}, [open]);
+	const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";
+	(0, import_react.useEffect)(() => {
+		if (!firstAsk && !open) return;
+		const onKey = (e) => {
+			if (!isGoToAsk(e)) return;
+			const ui = useUi.getState();
+			if (ui.openDialog === "ask") {
+				if (askArm.get()) return;
+				askArm.set(true);
+			} else if (!ui.openDialog && firstAsk) openAsk(firstAsk);
+			else return;
+			e.preventDefault();
+			e.stopPropagation();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [firstAsk, open]);
 	const shown = (0, import_react.useRef)([]);
 	const flowing = !!target && selectFlows.active(target);
 	const current = open && target ? queue.find((q) => q.title === target) || (flowing ? flowItem(target) : null) : null;
@@ -161046,6 +164940,7 @@ function AskDialog() {
 	const at = queue.findIndex((q) => q.title === current.title);
 	const done = (how, dialogId) => {
 		askMemory.handle(current, how, dialogId);
+		if (how !== "answered") selectFlows.drop(current.title);
 		bump();
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
@@ -161055,6 +164950,8 @@ function AskDialog() {
 		"aria-modal": "true",
 		"aria-labelledby": "ask-title",
 		escapeCapture: true,
+		keepFocus: !armed,
+		"data-armed": armed ? "1" : "0",
 		closeOnBackdrop: false,
 		onEscape: () => askMic()?.cancel() === true,
 		onClose: () => laterRef.current?.(),
@@ -161067,7 +164964,8 @@ function AskDialog() {
 				if (t) useUi.getState().openDialogFor("ask", t);
 			},
 			onDone: done,
-			laterRef
+			laterRef,
+			armed
 		}, current.title + "|" + current.key)
 	});
 }
@@ -161084,11 +164982,12 @@ function flowItem(title) {
 	};
 }
 var laterRef = { current: null };
-function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
+function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	const { title } = item;
 	const { slot, name } = slotName(title);
 	const isDialog = item.kind === "dialog";
 	const strip = useAnswerStrip(title, isDialog, {
+		from: "popup",
 		activity: item.key,
 		onAnswered: (_key, kind, answered) => {
 			if (kind === "already") toast("Already answered — " + name);
@@ -161199,7 +165098,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 		onDone
 	]);
 	const act = (0, import_react.useCallback)((a, say) => selectFlows.act(title, a, {
-		answer: (keys, id, text) => answerSelect(title, keys, id, text),
+		answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
 		send: (text) => sendAnswer(title, text, say ?? sayOnSend(false)),
 		fetch: () => fetchDialog(title),
 		sleep: (ms) => new Promise((r) => setTimeout(r, ms))
@@ -161282,18 +165181,36 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 		dialogReady,
 		title
 	]);
+	const shownAt = (0, import_react.useRef)({
+		id: "\0",
+		at: 0
+	});
+	const shownId = d ? d.id || "?" : isDialog ? "" : "q";
+	if (shownAt.current.id !== shownId) shownAt.current = {
+		id: shownId,
+		at: shownId ? Date.now() : 0
+	};
+	const armedRef = (0, import_react.useRef)(armed);
+	armedRef.current = armed;
+	const mayAnswer = (e) => {
+		if (guarded(shownAt.current.at)) return false;
+		return armedRef.current || !e || e.detail !== 0;
+	};
 	const pickRef = (0, import_react.useRef)(strip.pick);
 	pickRef.current = strip.pick;
 	(0, import_react.useEffect)(() => {
 		if (!d?.parsed) return;
 		const onKey = (e) => {
+			if (!armedRef.current) return;
 			const el = document.activeElement;
 			const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
+			const live = keysLive(true, shownAt.current.at);
 			if (isSelect(d)) {
 				const k = selectKey(d, e, typing);
 				if (!k) return;
 				e.preventDefault();
 				e.stopPropagation();
+				if (!live) return;
 				byHand();
 				if (k.type === "toggle") selectFlows.toggle(title, k.key);
 				else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -161307,6 +165224,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 			if (!key) return;
 			e.preventDefault();
 			e.stopPropagation();
+			if (!live) return;
 			byHand();
 			pickRef.current(key);
 		};
@@ -161320,11 +165238,24 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 	]);
 	const primaryBtn = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
-		if (d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
-	}, [d?.id, d?.parsed]);
+		if (armed && d?.parsed) primaryBtn.current?.focus({ preventScroll: true });
+	}, [
+		armed,
+		d?.id,
+		d?.parsed
+	]);
 	(0, import_react.useEffect)(() => {
-		if (!isDialog) setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
-	}, [isDialog]);
+		if (armed && !isDialog) setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
+	}, [armed, isDialog]);
+	const cardRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!armed) return;
+		const t = setTimeout(() => {
+			const el = cardRef.current;
+			if (el && !el.closest(".modal")?.contains(document.activeElement)) el.focus({ preventScroll: true });
+		}, 0);
+		return () => clearTimeout(t);
+	}, [armed]);
 	const openField = sel?.field || "";
 	(0, import_react.useEffect)(() => {
 		if (openField) setTimeout(() => selField.current?.focus({ preventScroll: true }), 0);
@@ -161334,12 +165265,26 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 	const question = isDialog ? (d ? questionText(d, "thread") : "") || item.text : item.text || "It asked you a question in its reply";
 	const busy = strip.state.phase === "sending" || strip.state.phase === "answered";
 	const prim = d ? primaryIndex(d.options) : -1;
+	const wordSet = useCardWordSet();
+	const pair = d && !isSelect(d) ? yesNoPair(d) : null;
+	const words = pair && d ? pairWords(d, wordSet) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: cardRef,
+		tabIndex: -1,
 		className: "ask-card",
 		"data-ask": item.kind,
 		"data-title": title,
+		"data-armed": armed ? "1" : "0",
 		onPointerDownCapture: (e) => {
+			askArm.set(true);
 			if (handTarget(e.target)) byHand();
+		},
+		onFocusCapture: () => askArm.set(true),
+		onClickCapture: (e) => {
+			if (!e.target?.closest?.("[data-key], #ask-select-submit, #ask-select-next, #ask-select-cancel, #ask-send, #ask-select-send")) return;
+			if (mayAnswer(e)) return;
+			e.preventDefault();
+			e.stopPropagation();
 		},
 		onKeyDownCapture: (e) => {
 			if (handKey(e) && !e.target?.closest?.(".ask-voice")) byHand();
@@ -161426,7 +165371,75 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 				onCloseField: () => selectFlows.closeField(title),
 				onSendField: () => void sendField()
 			}),
-			d?.parsed && !isSelect(d) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			d?.parsed && !isSelect(d) && pair && words && strip.state.phase !== "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ask-pair-wrap",
+				role: "group",
+				"aria-label": "Answers",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ask-pair",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: btnClass("secondary") + " ask-pair-btn ask-pair-no" + (strip.state.picked === pair.no.key ? " picked" : ""),
+							"data-key": pair.no.key,
+							"data-kind": "no",
+							disabled: busy,
+							title: "The prompt's “" + cleanLabel(pair.no.label) + "”",
+							onClick: () => strip.pick(pair.no.key),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "ask-pair-top",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ask-pair-label",
+									children: words.no
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "N" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ask-pair-effect",
+								children: words.noDoes
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							ref: primaryBtn,
+							type: "button",
+							className: btnClass("primary") + " ask-pair-btn ask-pair-yes" + (strip.state.picked === pair.yes.key ? " picked" : ""),
+							"data-key": pair.yes.key,
+							"data-kind": "yes",
+							disabled: busy,
+							title: "The prompt's “" + cleanLabel(pair.yes.label) + "”",
+							onClick: () => strip.pick(pair.yes.key),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "ask-pair-top",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ask-pair-label",
+									children: words.yes
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Y" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ask-pair-effect",
+								children: words.yesDoes
+							})]
+						})]
+					}),
+					pair.rest.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "ask-opt ask-pair-rest" + (strip.state.picked === o.key ? " picked" : ""),
+						"data-key": o.key,
+						"data-kind": o.kind,
+						disabled: busy,
+						title: o.kind === "always" ? "It won't ask for this again" : "Press " + o.key + ": " + o.label,
+						onClick: () => strip.pick(o.key),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "k",
+							children: o.kind === "always" ? "A" : o.key
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "ask-opt-label",
+							children: cleanLabel(o.label)
+						})]
+					}, o.key)),
+					strip.state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ask-state",
+						children: "sending…"
+					})
+				]
+			}),
+			d?.parsed && !isSelect(d) && !(pair && words && strip.state.phase !== "answered") && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ask-opts",
 				role: "group",
 				"aria-label": "Answers",
@@ -161471,12 +165484,23 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 					send(false);
 				}
 			}),
-			(strip.state.note || note || sel?.note) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			(strip.state.note || note || sel?.note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ask-note",
 				role: "status",
-				children: note || sel?.note || strip.state.note
+				children: [note || sel?.note || strip.state.note, !note && !sel?.note && strip.state.retry && strip.state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike ask-retry",
+					"data-key": strip.state.retry.key,
+					onClick: () => strip.pick(strip.state.retry.key),
+					children: retryWords(strip.state.retry.label)
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskMicRow, { title }),
+			!armed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ask-arm",
+				role: "note",
+				children: ARM_HINT
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "modal-actions",
 				children: [
@@ -162400,6 +166424,7 @@ function MoveDeviceDialog() {
 		id: "move-device-dialog",
 		onClose: closeDialog,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			id: "move-device-form",
 			onSubmit: (e) => {
 				e.preventDefault();
 				submit();
@@ -162418,7 +166443,10 @@ function MoveDeviceDialog() {
 					className: "muted",
 					children: "Asking your devices…"
 				}),
-				decision && others.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "There is no other device to move it to." }),
+				decision && others.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					id: "move-device-none",
+					children: "There is no other device to move it to. Pair one in Settings › Your devices, then try again."
+				}),
 				others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "move-device-list",
 					id: "move-device-list",
@@ -163095,8 +167123,9 @@ function reasonText(e) {
 	}
 	return reason.charAt(0).toUpperCase() + reason.slice(1) + ".";
 }
-function reopenedText(title) {
-	return "Reopened " + (title ? displayName(title) : "session");
+function bulkDoneText(verb, done, total) {
+	if (done === total) return verb + " " + total + (total === 1 ? " item" : " items");
+	return verb + " " + done + " of " + total + " items";
 }
 function deletable(e) {
 	return e.exists && !e.in_place && !!e.path && !e.active_session;
@@ -163193,7 +167222,7 @@ function RecentDialog() {
 		setBusy(false);
 		const failed = results.filter(Boolean);
 		if (failed.length) setError(`${failed.length} ${verb} failed: ${failed[0]}`);
-		toast(`${verb} ${results.length - failed.length}/${results.length} item(s)`);
+		toast(bulkDoneText(verb, results.length - failed.length, results.length));
 		sel.clear();
 		await load(failed.length > 0);
 		refreshInstances();
@@ -163543,18 +167572,12 @@ function RecentDialog() {
 										e.source === "closed" && !isPeerShareRow(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											className: "btn btn-primary btn-sm recent-reopen",
 											disabled: gone || busy,
-											onClick: async () => {
-												try {
-													const inst = await api(`/api/recently-closed/${encodeURIComponent(e.id)}/reopen`, { method: "POST" });
-													closeDialog();
-													await refreshInstances();
-													refreshRecentlyClosed();
-													if (inst?.title) selectSession(inst.title);
-													toast(reopenedText(inst?.title || e.title || ""));
-												} catch (err) {
-													errorPop("Reopen failed", err.message);
-													load();
-												}
+											onClick: () => {
+												closeDialog();
+												reopenFromList({
+													id: e.id,
+													title: e.title || ""
+												});
 											},
 											children: "Reopen"
 										}),
@@ -163639,19 +167662,14 @@ function FavoritesDialog() {
 		closeDialog();
 		selectSession(title);
 	};
-	const reopen = async (r) => {
-		try {
-			const inst = await api(`/api/recently-closed/${encodeURIComponent(r.entry_id || "")}/reopen`, { method: "POST" });
-			closeDialog();
-			await refreshInstances();
-			refreshRecentlyClosed();
-			refreshFavorites();
-			if (inst?.title) selectSession(inst.title);
-			toast("Reopened " + displayName(inst?.title || r.title));
-		} catch (err) {
-			errorPop("Reopen failed", err.message);
-			refreshFavorites();
-		}
+	const reopen = (r) => {
+		closeDialog();
+		reopenFromList({
+			id: r.entry_id || "",
+			title: r.title
+		}, () => void refreshFavorites()).then((inst) => {
+			if (inst) refreshFavorites();
+		});
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "favorites-dialog",
@@ -164185,7 +168203,7 @@ function connectLayout(st) {
 		ghFolded: !device && gh
 	};
 }
-function repoName$1(path) {
+function repoName(path) {
 	const p = (path || "").replace(/[\\/]+$/, "");
 	return p.split(/[\\/]/).pop() || p;
 }
@@ -164752,7 +168770,7 @@ function ConnectGitHub({ onChange, onDone }) {
 						id: "gh-push-result",
 						role: "status",
 						children: [
-							(push.ok ? "✓ " : push.ok === false ? "✗ " : "") + (push.ok === false && push.repo && push.id !== "no_origin" ? repoName$1(push.repo) + ": " : "") + (push.message || ""),
+							(push.ok ? "✓ " : push.ok === false ? "✗ " : "") + (push.ok === false && push.repo && push.id !== "no_origin" ? repoName(push.repo) + ": " : "") + (push.message || ""),
 							push.ok === false && push.remote ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "muted",
 								children: [
@@ -170268,7 +174286,7 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 	const plans = useFlightPlans().data || [];
 	const kinds = useFlightKinds().data;
 	const settings = useSettingsDoc(true).data;
-	const { waiting, refresh } = useWaiting$1(true);
+	const { waiting, refresh } = useWaiting(true);
 	const [landedOpen, setLandedOpen] = (0, import_react.useState)(false);
 	const flights = flightsQ.data || [];
 	const needs = useNeedsYou();
@@ -170886,7 +174904,7 @@ function freeStopRemedies(flight, n) {
 	return {
 		note,
 		done,
-		retry: halted || ask === "unresolved",
+		retry: halted || askRetries(ask),
 		fix: canFixStep(flight),
 		skip: halted || halt || flight.state === "waiting_you",
 		...ask ? { ask } : {}
@@ -173001,7 +177019,7 @@ function skyEmptyShows(o) {
 var SKY_EMPTY_TITLE = "Nothing in the Overview yet";
 var ADD_TICKET_SOURCE = "Add a ticket source";
 function SkyEmpty({ blank, className, children, newSession = false }) {
-	const { waiting } = useWaiting$1(false);
+	const { waiting } = useWaiting(false);
 	const open = (d, target) => useUi.getState().openDialogFor(d, target);
 	if (!skyEmptyShows({
 		blank,
@@ -176167,1463 +180185,71 @@ function SkyView() {
 	});
 }
 //#endregion
-//#region src/components/todo/review/model.ts
-var CHECK_LIVE = /* @__PURE__ */ new Set([
-	"working",
-	"checking",
-	"running",
-	"starting",
-	"queued",
-	"pending"
-]);
-function checkInFlight(card) {
-	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
-}
-function isListed(card) {
-	const v = card.verdict?.state || "open";
-	if (v === "open") return true;
-	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
-	return false;
-}
-function listedCards(cards) {
-	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
-}
-var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
-function proofCount(claims) {
-	return {
-		proved: claims.filter((c) => hasProof(c.evidence)).length,
-		total: claims.length
-	};
-}
-function failCount(card) {
-	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
-}
-function cardStatus(card) {
-	if (checkInFlight(card)) return {
-		kind: "checking",
-		label: "Agent checking…"
-	};
-	if (card.verdict?.state === "sent_back") return {
-		kind: "sent_back",
-		label: "sent back"
-	};
-	const fails = failCount(card);
-	if (fails) return {
-		kind: "failed",
-		label: fails + " failed"
-	};
-	const { proved, total } = proofCount(card.claims);
-	const stepped = card.steps.some((s) => s.result !== null);
-	if (!proved && !stepped) return {
-		kind: "no_proof",
-		label: "claims, no proof"
-	};
-	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
-		kind: "all_checked",
-		label: "all checked"
-	};
-	return {
-		kind: "unchecked",
-		label: total - proved + " of " + total + " unchecked"
-	};
-}
-function byLabel(by) {
-	if (by === "independent") return "independent check";
-	if (by === "you") return "you";
-	if (by === "agent") return "agent";
-	return "";
-}
-function looksLikeCommand(how) {
-	const s = String(how || "").trim();
-	if (!s || s.includes("\n") || s.length > 200) return false;
-	if (s.startsWith("$ ") || s.startsWith("`")) return true;
-	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
-}
-function filesLabel(n) {
-	return n + (n === 1 ? " file" : " files");
-}
-function looksGoodNote(lane) {
-	return "Looks good " + {
-		leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
-		commit: "commits it — as far as this session's Fast-track (Commit) goes",
-		push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
-		pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
-		merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge"
-	}[normalizeLane(lane) || "leave"] + ".";
-}
-function verdictToast(verdict, card, reply) {
-	if (reply && typeof reply === "object") {
-		const r = reply;
-		for (const k of [
-			"message",
-			"summary",
-			"did"
-		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
-	}
-	const name = card.title || card.session;
-	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
-	if (verdict === "dismiss") return "Dismissed “" + name + "”";
-	return "Looks good — “" + name + "” is on its way";
-}
-function sendBackDefault(card) {
-	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
-}
-//#endregion
-//#region src/components/todo/review/data.ts
-var REVIEW_KEY = ["todo-review"];
-var REVIEW_POLL_MS = 6e4;
-var missing = (e) => !!e && typeof e === "object" && "status" in e && [404, 405].includes(e.status);
-async function fetchCards() {
-	try {
-		const r = await api("/api/todo/review");
-		return Array.isArray(r?.cards) ? r.cards : [];
-	} catch (e) {
-		if (missing(e)) return [];
-		throw e;
-	}
-}
-function refreshReviewCards() {
-	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
-}
-var bridged = false;
-function bridgeReviewEvents() {
-	const ev = window.mindflock?.events;
-	if (bridged || !ev) return;
-	bridged = true;
-	ev.subscribe("todo.review", () => void refreshReviewCards());
-	ev.onStatus?.((s) => {
-		if (s === "connected") refreshReviewCards();
+//#region src/components/decisions/AnswerHistory.tsx
+var ANSWERS_HEAD = "What you answered";
+var ANSWERS_NOTE = "Kept in this browser. An answer already sent cannot be taken back here: open the session to put it right.";
+var ANSWERS_EMPTY = "Nothing answered yet. Each answer you give in Decisions, the ask pop-up or a row is listed here.";
+function AnswerRows({ rows, now, nameOf, onOpen }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "ans-list",
+		children: rows.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "ans-row" + (a.undone ? " is-undone" : ""),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ans-when",
+					children: answeredWhen(a.at, now)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ans-who",
+					children: a.title ? nameOf(a.title) : "Your list"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ans-want",
+					title: a.want,
+					children: a.want || "A card"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "ans-said",
+					children: [a.answer, a.undone ? " (undone)" : ""]
+				}),
+				a.title && onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("ghost", "sm"),
+					onClick: () => onOpen(a.title),
+					title: "Open " + nameOf(a.title),
+					children: "Open"
+				})
+			]
+		}, a.at + ":" + i))
 	});
 }
-function useReviewQuery() {
-	(0, import_react.useEffect)(bridgeReviewEvents, []);
-	return useQuery({
-		queryKey: REVIEW_KEY,
-		queryFn: fetchCards,
-		refetchInterval: REVIEW_POLL_MS
+function AnswerHistory({ nameOf, onOpen }) {
+	const rows = (0, import_react.useSyncExternalStore)(subscribeAnswers, answerLog, answerLog);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "ans-history",
+		id: "answer-history",
+		"aria-labelledby": "answer-history-h",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+				className: "todo-group-head mf-section-label",
+				id: "answer-history-h",
+				children: [ANSWERS_HEAD, rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "todo-count is-quiet",
+					children: rows.length
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "ans-note",
+				children: rows.length ? ANSWERS_NOTE : ANSWERS_EMPTY
+			}),
+			rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerRows, {
+				rows,
+				now: Date.now(),
+				nameOf,
+				onOpen
+			})
+		]
 	});
-}
-function patchCard(id, fn) {
-	const prev = queryClient.getQueryData(REVIEW_KEY);
-	if (prev) queryClient.setQueryData(REVIEW_KEY, prev.map((c) => c.id === id ? fn(c) : c));
-	return () => {
-		if (prev) queryClient.setQueryData(REVIEW_KEY, prev);
-	};
-}
-var cardPath = (id, what) => "/api/todo/review/" + encodeURIComponent(id) + "/" + what;
-async function postStep(id, index, result) {
-	const undo = patchCard(id, (c) => ({
-		...c,
-		steps: c.steps.map((s, i) => i === index ? {
-			...s,
-			result
-		} : s)
-	}));
-	try {
-		await api(cardPath(id, "step"), {
-			method: "POST",
-			json: {
-				index,
-				result
-			}
-		});
-	} catch (e) {
-		undo();
-		throw e;
-	} finally {
-		refreshReviewCards();
-	}
-}
-async function postVerdict(id, verdict, note) {
-	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : "dismissed";
-	const at = Date.now() / 1e3;
-	const undo = patchCard(id, (c) => ({
-		...c,
-		verdict: {
-			state,
-			at,
-			note
-		}
-	}));
-	try {
-		const json = { verdict };
-		if (note) json.note = note;
-		return await api(cardPath(id, "verdict"), {
-			method: "POST",
-			json
-		});
-	} catch (e) {
-		undo();
-		throw e;
-	} finally {
-		refreshReviewCards();
-	}
-}
-async function postCheck(id) {
-	const undo = patchCard(id, (c) => ({
-		...c,
-		check: {
-			session: c.check?.session || "",
-			state: "starting"
-		}
-	}));
-	try {
-		return await api(cardPath(id, "check"), {
-			method: "POST",
-			json: {}
-		});
-	} catch (e) {
-		undo();
-		throw e;
-	} finally {
-		refreshReviewCards();
-	}
-}
-//#endregion
-//#region src/lib/waiting.ts
-var checkKey = (id) => "check:" + id;
-function waitingList(rows, cards) {
-	const needs = byUrgency(rows.filter((r) => countsAsNeedsYou(r)));
-	const ready = rows.filter((r) => r.kind === "ready");
-	const checks = listedCards(cards);
-	return {
-		items: [
-			...needs.map((r) => ({
-				key: r.key,
-				group: "needs",
-				title: r.title || "",
-				row: r
-			})),
-			...checks.map((c) => ({
-				key: checkKey(c.id),
-				group: "check",
-				title: c.session || "",
-				card: c
-			})),
-			...ready.map((r) => ({
-				key: r.key,
-				group: "pr",
-				title: r.title || "",
-				row: r
-			}))
-		],
-		needs,
-		checks,
-		ready,
-		count: needsYouCount(needs)
-	};
-}
-function useWaiting() {
-	const rows = useAttentionRows();
-	const { data } = useReviewQuery();
-	return (0, import_react.useMemo)(() => waitingList(rows, data), [rows, data]);
-}
-function itemMatches(it, target) {
-	const t = String(target || "");
-	if (!t) return false;
-	if (it.key === t || !!it.title && it.title === t) return true;
-	const run = it.run || it.row?.waiting?.run?.id || "";
-	return t.startsWith("run:") && !!run && run === t.slice(4);
-}
-function startIndex(items, target) {
-	const t = String(target || "");
-	if (!t) return -1;
-	const byKey = items.findIndex((it) => it.key === t);
-	return byKey >= 0 ? byKey : items.findIndex((it) => itemMatches(it, t));
-}
-function startAt(items, at) {
-	if (at <= 0 || at >= items.length) return items.slice();
-	return [
-		items[at],
-		...items.slice(0, at),
-		...items.slice(at + 1)
-	];
-}
-function repoName(inst) {
-	if (!inst || inst.general) return "";
-	return String(inst.repo || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || inst.folder_label || "";
-}
-function inScope(title, scope, byTitle) {
-	if (!scope || scope.device === void 0 && !scope.repo) return true;
-	if (scope.device !== void 0 && deviceOfTitle(title) !== scope.device) return false;
-	if (scope.repo) return !!title && repoName(byTitle?.get(title)) === scope.repo;
-	return true;
-}
-function scopeWords(scope) {
-	if (!scope) return "";
-	const dev = scope.device === void 0 ? "" : scope.device || "this device";
-	if (scope.repo && dev) return "Only " + scope.repo + " on " + dev;
-	if (scope.repo) return "Only " + scope.repo;
-	return dev ? "Only " + dev : "";
-}
-function scoped(list, scope, instances) {
-	if (!scope || scope.device === void 0 && !scope.repo) return list;
-	const byTitle = new Map(instances.map((i) => [i.title, i]));
-	const keep = (t) => inScope(t, scope, byTitle);
-	const needs = list.needs.filter((r) => keep(r.title || ""));
-	return {
-		items: list.items.filter((it) => keep(it.title)),
-		needs,
-		checks: list.checks.filter((c) => keep(c.session || "")),
-		ready: list.ready.filter((r) => keep(r.title || "")),
-		count: needsYouCount(needs)
-	};
-}
-function useScopedWaiting(scope) {
-	const list = useWaiting();
-	const { data: instances } = useInstances();
-	return (0, import_react.useMemo)(() => scoped(list, scope, instances || []), [
-		list,
-		scope,
-		instances
-	]);
-}
-function focusLead(at, total) {
-	const of = total > 1 && at >= 0 ? at + 1 + " of " + total + " that need you" : "";
-	return {
-		label: at <= 0 ? "Start here" : "Needs you",
-		of
-	};
-}
-//#endregion
-//#region src/lib/decisions.ts
-function agentWords(text, max = 180) {
-	const s = String(text || "").replace(/\s+/g, " ").trim();
-	if (!s) return "";
-	if (s.length <= max) return s;
-	const tail = s.slice(-max);
-	const at = tail.search(/[.!?]\s+[A-Z]/);
-	return "…" + (at >= 0 && at < max / 2 ? tail.slice(at + 2) : tail.replace(/^\S*\s/, ""));
-}
-function dialogWant(d) {
-	if (!d) return "Wants your permission";
-	if (d.kind === "select") return "Asks you to choose";
-	const q = ((d.heading || "") + " " + (d.question || "")).toLowerCase();
-	if (/\btrust\b/.test(q)) return "Wants your OK to work in this folder";
-	if (/\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))/.test(q)) return "Wants to change a file";
-	if (/\bcreate\b/.test(q)) return "Wants to create a file";
-	if (/\b(fetch|web ?search|url|website|browse)\b/.test(q)) return "Wants to look something up on the web";
-	if (/\bdelete|remove\b/.test(q)) return "Wants to delete something";
-	if (d.command) return "Wants to run a command";
-	return "Wants your permission";
-}
-var chipOfKey = (k) => ({
-	label: STATE_WORDS[k].label,
-	tone: STATE_WORDS[k].tone
-});
-var off = (label, why) => ({
-	label,
-	op: null,
-	why
-});
-function steerSend(title, opts = {}) {
-	if (!title) return {
-		label: "Steer",
-		op: null,
-		why: "No session to tell — this one is about the whole group",
-		placeholder: ""
-	};
-	return {
-		label: opts.label || "Steer",
-		op: { op: "send" },
-		why: opts.why || "Type a line — it goes to the agent as guidance",
-		placeholder: opts.placeholder || "Tell it what to do instead…"
-	};
-}
-function diffOf(inst) {
-	const d = inst?.diff_stat;
-	if (!d || !(d.files || d.additions || d.deletions)) return void 0;
-	return {
-		files: d.files,
-		add: d.additions,
-		del: d.deletions
-	};
-}
-function diffWords(d) {
-	if (!d) return "";
-	return statText({
-		files: d.files,
-		add: d.add,
-		del: d.del
-	});
-}
-function hasDiffHere(inst) {
-	return !!inst && !inst.general && !inst.title.includes("::") && !inst.device && inst.git_repo !== false;
-}
-function dialogCard(inst, d, since) {
-	const title = inst.title;
-	const base = {
-		title,
-		device: deviceOfTitle(title),
-		reason: agentWords(inst.last_turn),
-		hasDiff: hasDiffHere(inst),
-		since
-	};
-	if (d === void 0) {
-		const wait = off("Approve", "Reading the prompt…");
-		return {
-			...base,
-			key: "ask:" + title + "@" + since,
-			kind: "permission",
-			chip: chipOfKey("permission"),
-			want: "Wants your permission",
-			prep: { diff: diffOf(inst) },
-			approve: wait,
-			reject: {
-				...wait,
-				label: "Reject"
-			},
-			steer: {
-				...wait,
-				label: "Steer",
-				placeholder: ""
-			},
-			loading: true
-		};
-	}
-	const key = "ask:" + title + "@" + (d?.id || since);
-	if (d && isSelect(d)) {
-		const stage = selectStage(d);
-		const words = d.options.find((o) => o.kind === "chat") || d.options.find((o) => o.kind === "text");
-		const single = stage === "single";
-		return {
-			...base,
-			key,
-			kind: "choice",
-			chip: chipOfKey("question"),
-			want: d.question ? "Asks you to choose: " + d.question : "Asks you to choose",
-			prep: {
-				question: d.question,
-				options: single ? d.options.filter((o) => o.kind !== "text" && o.kind !== "chat") : void 0,
-				diff: diffOf(inst)
-			},
-			approve: single ? off("Approve", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer") : off("Approve", "It asks several things at once — answer them in its pop-up (Open)"),
-			reject: {
-				label: "Cancel",
-				op: {
-					op: "select",
-					act: "cancel"
-				},
-				why: "Close the question without an answer (Esc)"
-			},
-			steer: words ? {
-				label: words.kind === "chat" ? "Chat about this" : "Type an answer",
-				op: {
-					op: "select",
-					act: words.kind === "chat" ? "chat" : "text",
-					key: words.key
-				},
-				why: words.label,
-				placeholder: words.kind === "chat" ? "What to talk about…" : "Your answer…"
-			} : {
-				label: "Steer",
-				op: null,
-				why: "This question takes no typed answer",
-				placeholder: ""
-			}
-		};
-	}
-	if (!d || !d.parsed) {
-		const why = "MindFlock couldn't read this prompt's buttons — open the session to answer it";
-		return {
-			...base,
-			key,
-			kind: "permission",
-			chip: chipOfKey("permission"),
-			want: dialogWant(d),
-			prep: {
-				question: d?.question || "",
-				command: d?.command || void 0,
-				diff: diffOf(inst)
-			},
-			approve: off("Approve", why),
-			reject: off("Reject", why),
-			steer: {
-				label: "Steer",
-				op: null,
-				why,
-				placeholder: ""
-			}
-		};
-	}
-	const yes = d.options.find((o) => o.kind === "yes");
-	const no = d.options.find((o) => o.kind === "no");
-	return {
-		...base,
-		key,
-		kind: "permission",
-		chip: chipOfKey("permission"),
-		want: dialogWant(d),
-		prep: {
-			command: d.command || void 0,
-			question: d.question,
-			options: d.options,
-			diff: diffOf(inst)
-		},
-		approve: yes ? {
-			label: "Approve",
-			op: {
-				op: "answer",
-				key: yes.key
-			},
-			why: "Press " + yes.key + ": " + yes.label
-		} : off("Approve", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
-		reject: no ? {
-			label: "Reject",
-			op: {
-				op: "answer",
-				key: no.key
-			},
-			why: "Press " + no.key + ": " + no.label
-		} : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
-		steer: no ? {
-			label: "Steer",
-			op: {
-				op: "answer_then_send",
-				key: no.key
-			},
-			why: "Say no, then tell it what to do instead",
-			placeholder: "No — instead…"
-		} : {
-			label: "Steer",
-			op: null,
-			why: "This prompt has no No to answer before your words",
-			placeholder: ""
-		}
-	};
-}
-function questionCard(inst, text, since) {
-	return {
-		key: "q:" + inst.title + "@" + since,
-		kind: "question",
-		title: inst.title,
-		device: deviceOfTitle(inst.title),
-		chip: chipOfKey("question"),
-		want: "Asks you a question",
-		reason: "",
-		prep: {
-			question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply",
-			diff: diffOf(inst)
-		},
-		approve: off("Approve", "It asked in words — answer it with Steer (↑)"),
-		reject: {
-			label: "Not now",
-			op: { op: "dismiss_question" },
-			why: "Stop asking — the question leaves the list"
-		},
-		steer: {
-			label: "Reply",
-			op: { op: "send" },
-			why: "Type the answer — it goes to the agent",
-			placeholder: "Your answer…"
-		},
-		hasDiff: hasDiffHere(inst),
-		since
-	};
-}
-function shipCard(w, inst) {
-	const verb = shipVerb(w.step);
-	const p = w.preview || {};
-	return {
-		key: "ship:" + w.title + "@" + String(w.armed_at || w.since || ""),
-		kind: "ship",
-		title: w.title,
-		device: deviceOfTitle(w.title),
-		chip: {
-			label: "Ready to " + verb.toLowerCase().replace("open pr", "open a PR"),
-			tone: "attention"
-		},
-		want: verb === "Commit" ? "Wants to save its work (commit)" : verb === "Push" ? "Wants to send its work to the remote (push)" : verb === "Open PR" ? "Wants to open a pull request" : "Wants to merge its pull request",
-		reason: agentWords(inst?.last_report?.summary || inst?.last_turn),
-		prep: {
-			message: (p.commit_message || p.pr_title || "").trim() || void 0,
-			diff: p.files || p.add || p.del ? {
-				files: p.files || 0,
-				add: p.add || 0,
-				del: p.del || 0
-			} : diffOf(inst)
-		},
-		approve: {
-			label: verb,
-			op: { op: "ship_now" },
-			why: verb + " now, with the message shown — you asked to see it first"
-		},
-		reject: off("Reject", "There's no \"don't ship\" here — it waits until you ship. Later (↓) puts it at the back"),
-		steer: steerSend(w.title, { placeholder: "Change something first…" }),
-		hasDiff: hasDiffHere(inst),
-		since: w.since || 0
-	};
-}
-function unattendedCard(w, inst) {
-	const u = w.unattended;
-	const failure = u?.reason?.text ? u.reason : void 0;
-	const acts = waitingActions(w, {
-		row: !!inst,
-		run: false,
-		task: false
-	});
-	const run = acts.find((a) => a.key === "run_now");
-	const sched = acts.find((a) => a.key === "schedule");
-	const dismiss = acts.find((a) => a.key === "dismiss");
-	const missed = failure?.code === "missed" || failure?.code === "device_offline";
-	return {
-		key: "unattended:" + (u?.key || w.key || w.title) + "@" + String(w.since || ""),
-		kind: "unattended",
-		title: w.title || "",
-		device: deviceOfTitle(w.title) || "",
-		chip: {
-			label: missed ? "Didn't start" : "Didn't succeed",
-			tone: "failed"
-		},
-		want: w.text || failure?.text || "A scheduled run didn't succeed",
-		reason: failure ? failureLine(failure) : w.reason || "",
-		prep: { diff: diffOf(inst) },
-		approve: run ? {
-			label: run.label,
-			op: {
-				op: "wait",
-				key: "run_now"
-			},
-			why: run.title
-		} : sched ? {
-			label: sched.label,
-			op: {
-				op: "wait",
-				key: "schedule"
-			},
-			why: sched.title
-		} : inst ? {
-			label: "Open",
-			op: null,
-			why: "Open the session it left to see what happened",
-			opens: true
-		} : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
-		reject: dismiss ? {
-			label: "Dismiss",
-			op: {
-				op: "wait",
-				key: "dismiss"
-			},
-			why: dismiss.title
-		} : off("Dismiss", "Nothing to dismiss"),
-		steer: inst ? steerSend(w.title, { placeholder: "Tell its agent what to do…" }) : {
-			label: "Steer",
-			op: null,
-			why: "No session to tell — this run never got one",
-			placeholder: ""
-		},
-		hasDiff: hasDiffHere(inst),
-		since: failure?.at || w.since || 0,
-		failure,
-		runName: u?.name || ""
-	};
-}
-function cardSubject(card, windowName) {
-	if (card.title) return windowName(card.title);
-	if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
-	return "the team run";
-}
-function teamCard(w, inst) {
-	const runId = w.run?.id || "";
-	const task = w.run?.task || inst?.run?.task || "";
-	const acts = waitingActions(w, {
-		row: !!inst,
-		run: !!runId,
-		task: !!task
-	}).filter((a) => a.key !== "open");
-	const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip" && a.key !== "leave_helper" && a.key !== "keep_helper");
-	const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group" || a.key === "leave_helper" || a.key === "keep_helper");
-	const name = w.run?.name || "";
-	const plan = w.kind === "plan" ? w.preview?.pieces : void 0;
-	let want = w.reason || "Needs your call";
-	if (w.kind === "plan") want = "Wants to start " + (plan?.length || "its") + (plan?.length === 1 ? " worker" : " workers") + " on a plan";
-	else if (w.kind === "release") want = "Has one pull request ready to open for the group";
-	else if (w.kind === "check_failed") want = "The check failed on the merged branch";
-	else if (w.kind === "budget") want = "Stopped: the team run's budget is used up";
-	else if (w.kind === "conflict") want = "Hit a merge conflict and stopped";
-	else if (w.kind === "lead_gone") want = "Its lead session is gone — nothing can carry on";
-	else if (w.kind === "helper_memory") want = (w.helper?.label || "A MindFlock helper") + " holds too much memory";
-	const budget = w.kind === "budget";
-	return {
-		key: "wait:" + (w.key || w.kind + ":" + w.title) + "@" + String(w.since || ""),
-		kind: "team",
-		title: w.title,
-		device: deviceOfTitle(w.title),
-		chip: {
-			label: budget ? "Budget" : w.kind === "plan" ? "Plan" : w.kind === "helper_memory" ? "Memory" : "Needs you",
-			tone: w.kind === "check_failed" || w.kind === "conflict" ? "failed" : "attention"
-		},
-		want,
-		reason: w.kind === "plan" || w.kind === "release" || w.kind === "helper_memory" ? w.reason || "" : agentWords(inst?.last_turn),
-		prep: {
-			plan: plan?.map((p) => ({
-				title: p.title,
-				paths: p.paths || []
-			})),
-			message: w.kind === "release" ? w.preview?.pr_title || void 0 : void 0,
-			diff: diffOf(inst)
-		},
-		approve: budget ? off("Approve", "Choose the new budget in the bell — it resumes the run") : primary ? {
-			label: primary.label,
-			op: {
-				op: "wait",
-				key: primary.key
-			},
-			why: primary.title
-		} : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
-		reject: budget ? (w.actions || []).includes("stop") && runId ? {
-			label: "Stop the run",
-			op: { op: "cancel_run" },
-			why: "Cancel the team run — nothing new starts or ships; sessions and branches stay"
-		} : off("Reject", "Nothing to turn down here") : skip ? {
-			label: skip.label,
-			op: {
-				op: "wait",
-				key: skip.key
-			},
-			why: skip.title
-		} : off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
-		steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
-		hasDiff: hasDiffHere(inst),
-		since: w.since || 0,
-		run: runId ? {
-			id: runId,
-			task,
-			name
-		} : void 0
-	};
-}
-function routeOf(r, inst) {
-	const w = r.waiting;
-	const fl = inst?.flight;
-	const id = w?.flight?.id || fl?.id || r.flight?.id || "";
-	if (!id) return null;
-	const full = r.flight;
-	const step = full?.steps?.[full.cursor];
-	const wStep = waitingStepId(w);
-	const at = wStep ? {
-		id: wStep,
-		title: w?.flight?.step_title || "",
-		kind: w?.flight?.kind || ""
-	} : step?.id ? {
-		id: step.id,
-		title: step.title || "",
-		kind: step.kind || ""
-	} : {
-		id: fl?.step?.id || "",
-		title: fl?.step?.title || "",
-		kind: fl?.step?.kind || ""
-	};
-	return {
-		id,
-		step_id: at.id,
-		step_title: at.title || fl?.step?.title || step?.title || "",
-		step_kind: at.kind || fl?.step?.kind || step?.kind || "",
-		plan: fl?.plan_name || full?.plan_name || w?.text || "",
-		reason: full?.reason || w?.reason || fl?.reason || ""
-	};
-}
-var peerRoute = (inst) => "This session is shared with you from " + (deviceOfTitle(inst?.title) || "a peer") + "'s machine — only they can move its route on";
-function routeCard(r, inst) {
-	const fl = routeOf(r, inst);
-	const title = r.title;
-	const peer = !!inst?.remote_peer;
-	const failure = rowFailure(inst) || void 0;
-	const wk = r.waiting?.kind || "";
-	const state = inst?.flight?.state || r.flight?.state || "";
-	const paused = wk === "flight_paused" || r.kind === "wait_for_me" && state === "paused";
-	const halted = r.kind === "halted";
-	const verify = fl?.step_kind === "verify";
-	const stepWords = fl?.step_title ? "“" + fl.step_title + "”" : "a stop";
-	const routeName = fl?.plan ? " on " + fl.plan : "";
-	const base = {
-		key: (halted ? "halt:" : paused ? "pause:" : "step:") + (fl?.id || title) + ":" + (fl?.step_id || ""),
-		title,
-		device: deviceOfTitle(title),
-		reason: failure ? failureLine(failure) : halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
-		prep: { diff: diffOf(inst) },
-		hasDiff: hasDiffHere(inst),
-		since: failure?.at || r.waiting?.since || inst?.activity_since || 0,
-		flight: fl ? {
-			id: fl.id,
-			step_id: fl.step_id,
-			verify
-		} : void 0,
-		failure
-	};
-	const can = (label, op, why) => peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
-		label,
-		op,
-		why
-	};
-	if (halted) return {
-		...base,
-		kind: "halted",
-		chip: chipOfKey("halted"),
-		want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
-		approve: can("Retry", {
-			op: "flight",
-			verb: "retry"
-		}, failure?.retry || "Run the stop again"),
-		reject: can("Skip", {
-			op: "flight",
-			verb: "skip"
-		}, "Skip this stop — the route moves on"),
-		steer: steerSend(title, {
-			label: "Ask agent to fix",
-			placeholder: "What should it fix?",
-			why: "Tell the agent what to fix — then Retry once it's done"
-		})
-	};
-	if (paused) return {
-		...base,
-		kind: "route_paused",
-		chip: chipOfKey("paused"),
-		want: "Paused before " + stepWords + routeName + " — carry on?",
-		approve: can("Carry on", {
-			op: "flight",
-			verb: "resume"
-		}, "Run " + stepWords),
-		reject: can("Skip", {
-			op: "flight",
-			verb: "skip_paused"
-		}, "Skip " + stepWords + " and carry on"),
-		steer: steerSend(title)
-	};
-	return {
-		...base,
-		kind: "route_step",
-		chip: chipOfKey("your_step"),
-		want: verify ? "Wants you to check its work (" + (fl?.step_title || "Verify") + ")" : "Waiting for you at " + stepWords + routeName,
-		approve: can("Done", {
-			op: "flight",
-			verb: "done"
-		}, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Mark this stop done — the route moves on"),
-		reject: can("Skip", {
-			op: "flight",
-			verb: "skip"
-		}, "Skip this stop — the route moves on"),
-		steer: steerSend(title, verify ? {
-			label: "Ask agent to fix",
-			placeholder: "What's wrong?",
-			why: "Tell the agent what to fix"
-		} : {})
-	};
-}
-function planCard(r, inst) {
-	const n = r.plan || 0;
-	return {
-		key: "plan:" + r.title + "@" + String(inst?.activity_since || ""),
-		kind: "plan",
-		title: r.title,
-		device: deviceOfTitle(r.title),
-		chip: {
-			label: "Plan",
-			tone: "attention"
-		},
-		want: "Has a plan for " + n + (n === 1 ? " file" : " files") + " and waits for your Go",
-		reason: agentWords(inst?.last_turn),
-		prep: { diff: diffOf(inst) },
-		approve: {
-			label: "Approve",
-			op: null,
-			why: "Go is on the session's Map, where the plan's files and zones are — open it there",
-			opens: true
-		},
-		reject: off("Reject", "There's no \"no\" to a plan — Steer it, or leave it waiting"),
-		steer: steerSend(r.title, { placeholder: "Change the plan…" }),
-		hasDiff: hasDiffHere(inst),
-		since: inst?.activity_since || 0
-	};
-}
-function readyForPrCard(inst) {
-	return {
-		key: "pr:" + inst.title + "@" + String(inst.branch || ""),
-		kind: "ready_for_pr",
-		title: inst.title,
-		device: deviceOfTitle(inst.title),
-		chip: {
-			label: "Pushed",
-			tone: "quiet"
-		},
-		want: "Its work is pushed — open a pull request?",
-		reason: agentWords(inst.last_report?.summary || inst.last_turn),
-		prep: { diff: diffOf(inst) },
-		approve: inst.title.includes("::") ? off("Open PR…", "This session is on " + deviceOfTitle(inst.title) + " — open its PR there") : {
-			label: "Open PR…",
-			op: { op: "make_pr" },
-			why: "Opens the PR dialog, where you pick the base and confirm",
-			opens: true
-		},
-		reject: off("Reject", "Nothing to turn down — it's pushed. Later (↓) puts it at the back"),
-		steer: steerSend(inst.title, { placeholder: "Change something first…" }),
-		hasDiff: hasDiffHere(inst),
-		since: inst.activity_since || 0
-	};
-}
-function reviewCard(c, inst) {
-	const live = !!inst;
-	return {
-		key: "check:" + c.id,
-		kind: "ready_to_check",
-		title: c.session,
-		device: deviceOfTitle(c.session),
-		chip: {
-			label: STATE_WORDS.ready_to_check.label,
-			tone: STATE_WORDS.ready_to_check.tone
-		},
-		want: "Finished" + (c.title ? ": " + c.title : "") + " — does it look right?",
-		reason: agentWords(inst?.last_report?.summary),
-		prep: {
-			diff: c.diff && (c.diff.files || c.diff.added || c.diff.removed) ? {
-				files: c.diff.files,
-				add: c.diff.added,
-				del: c.diff.removed
-			} : diffOf(inst),
-			claims: (c.claims || []).map((x) => x.text).filter(Boolean),
-			checks: (c.claims || []).filter((x) => x.text).map((x) => ({
-				text: x.text,
-				result: x.evidence?.result === "pass" || x.evidence?.result === "fail" ? x.evidence.result : "none"
-			})),
-			steps: (c.steps || []).map((s) => ({
-				text: s.text,
-				expect: s.expect
-			}))
-		},
-		approve: {
-			label: "Looks good",
-			op: {
-				op: "verdict",
-				verdict: "looks_good"
-			},
-			why: "Mark it checked — its Fast-track (if on) carries it on"
-		},
-		reject: live ? {
-			label: "Send back",
-			op: {
-				op: "verdict",
-				verdict: "send_back"
-			},
-			why: "Send it back to the agent to fix"
-		} : off("Send back", "Its session is closed, so it can't take it back"),
-		steer: live ? {
-			label: "Send back with a note",
-			op: {
-				op: "verdict",
-				verdict: "send_back"
-			},
-			why: "Your note goes to the agent with the card",
-			placeholder: "What's wrong?"
-		} : {
-			label: "Steer",
-			op: null,
-			why: "Its session is closed — nothing to tell",
-			placeholder: ""
-		},
-		hasDiff: hasDiffHere(inst),
-		since: c.finished_at || 0,
-		review: c.id
-	};
-}
-var baseName = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
-function presenceOf(title, inst, closed, gone) {
-	const none = {
-		repo: "",
-		repoPath: "",
-		branch: "",
-		provider: ""
-	};
-	if (!title) return {
-		presence: "up",
-		where: none
-	};
-	if (inst && !gone?.has(title)) {
-		const where = {
-			repo: inst.general ? "" : baseName(inst.repo) || inst.folder_label,
-			repoPath: inst.general ? "" : inst.repo || inst.folder || "",
-			branch: inst.general ? "" : inst.branch || "",
-			provider: inst.provider || inst.program || ""
-		};
-		if (inst.workspace_missing) return {
-			presence: "gone",
-			where: {
-				...where,
-				state: "its folder is gone"
-			}
-		};
-		if (inst.status === "paused") return {
-			presence: "down",
-			where: {
-				...where,
-				revive: "Resume",
-				state: "paused"
-			}
-		};
-		if (inst.held_offline && !inst.device) return {
-			presence: "down",
-			where: {
-				...where,
-				revive: "Start",
-				state: "offline"
-			}
-		};
-		if (inst.activity === "offline" && !inst.sleeping && inst.status !== "loading" && !inst.pending) return {
-			presence: "down",
-			where: {
-				...where,
-				revive: "Restart",
-				state: "offline"
-			}
-		};
-		return {
-			presence: "up",
-			where
-		};
-	}
-	if (title.includes("::") && !gone?.has(title)) return {
-		presence: "away",
-		where: none
-	};
-	const entries = (closed || []).filter((e) => e.title === title);
-	const ent = entries.find((e) => e.exists !== false) || entries[0];
-	const where = ent ? {
-		repo: ent.general ? "" : baseName(ent.repo),
-		repoPath: ent.general ? "" : ent.repo || "",
-		branch: ent.branch || "",
-		provider: ent.program || ""
-	} : none;
-	if (ent && ent.exists !== false && !gone?.has(title)) return {
-		presence: "closed",
-		where: {
-			...where,
-			revive: "Reopen",
-			state: "closed"
-		}
-	};
-	return {
-		presence: "gone",
-		where: {
-			...where,
-			state: ent ? "deleted" : "gone"
-		}
-	};
-}
-function promptWords(card, yes) {
-	const what = card.prep.command ? " (" + card.prep.command.split("\n")[0].slice(0, 160) + ")" : "";
-	return yes ? "Yes, go ahead with what you asked me about" + what + "." : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
-}
-var needsAgent = (op) => !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
-var needsSession = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back");
-function withPresence(card, presence, where) {
-	const out = {
-		...card,
-		presence,
-		where: {
-			...where,
-			branch: where.branch || card.where?.branch || ""
-		}
-	};
-	if (!card.title || presence === "up" || card.loading) return out;
-	const verb = where.revive || "Restart";
-	const ing = verb === "Reopen" ? "Reopening" : verb === "Resume" ? "Resuming" : verb === "Start" ? "Starting" : "Restarting";
-	if (presence === "down" || presence === "closed") {
-		const back = (label, text) => ({
-			label,
-			op: {
-				op: "revive_send",
-				text
-			},
-			why: ing + " it first — the words go in when it's ready"
-		});
-		const steerPlaceholder = card.steer.placeholder || "Tell it what to do…";
-		if (card.kind === "ready_to_check") {
-			out.reject = {
-				label: "Send back",
-				op: {
-					op: "verdict",
-					verdict: "send_back"
-				},
-				why: verb + " it, then send it back to fix",
-				revive: true
-			};
-			out.steer = {
-				label: "Send back with a note",
-				op: {
-					op: "verdict",
-					verdict: "send_back"
-				},
-				why: verb + " it, then your note goes with the card",
-				placeholder: "What's wrong?",
-				revive: true
-			};
-			return out;
-		}
-		out.steer = {
-			label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer",
-			op: { op: "revive_send" },
-			why: ing + " it — your note goes in when it's ready",
-			placeholder: steerPlaceholder
-		};
-		if (card.kind === "permission" || card.kind === "choice") {
-			out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
-			out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
-			if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
-		}
-		if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
-			...out.approve,
-			revive: true
-		};
-		return out;
-	}
-	if (presence === "away") {
-		const dev = deviceOfTitle(card.title) || "another device";
-		const why = dev + " isn't answering — open it on " + dev;
-		const offIfNeeded = (a) => needsSession(a.op) ? off(a.label, why) : a;
-		out.approve = offIfNeeded(card.approve);
-		out.reject = offIfNeeded(card.reject);
-		out.steer = {
-			label: card.steer.label,
-			op: null,
-			why,
-			placeholder: ""
-		};
-		return out;
-	}
-	const place = where.repo ? "in " + where.repo : "as a General session";
-	const fresh = {
-		label: "Start fresh",
-		op: { op: "fresh" },
-		why: "Start a new session " + place + " with what this one was doing and its last words"
-	};
-	out.steer = {
-		label: "Start a new session with this",
-		op: { op: "fresh" },
-		why: "A new session " + place + " gets what this one was doing, its last words and your note",
-		placeholder: "What should the new session do?"
-	};
-	if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
-	if (needsSession(card.reject.op) || !card.reject.op) out.reject = {
-		label: "Dismiss",
-		op: { op: "dismiss" },
-		why: "Take the card away — its session is gone"
-	};
-	return out;
-}
-function freshPrompt(card, note) {
-	const lines = [];
-	const old = card.title.includes("::") ? card.title.split("::").slice(1).join("::") : card.title;
-	lines.push("You're taking over from an earlier session, \"" + old + "\", which is gone now" + (card.where?.branch ? " (it worked on branch " + card.where.branch + ")" : "") + ".");
-	lines.push("It was waiting on me: " + card.want.replace(/[.\s]+$/, "") + ".");
-	const p = card.prep;
-	if (p.command) lines.push("The command it wanted to run: " + p.command.split("\n")[0].slice(0, 300));
-	if (p.message) lines.push("Its commit message: " + p.message);
-	if (card.kind === "question" && p.question) lines.push("Its question: " + p.question.slice(0, 600));
-	if (p.checks?.length) lines.push("What it said it did:\n" + p.checks.slice(0, 8).map((c) => "- " + c.text).join("\n"));
-	else if (p.claims?.length) lines.push("What it said it did:\n" + p.claims.slice(0, 8).map((c) => "- " + c).join("\n"));
-	if (p.plan?.length) lines.push("Its plan:\n" + p.plan.slice(0, 8).map((x) => "- " + x.title).join("\n"));
-	if (card.reason) lines.push("Its last words: \"" + card.reason.replace(/^…/, "") + "\"");
-	const t = note.trim();
-	lines.push(t ? "My note: " + t : "Pick up where it left off.");
-	return lines.join("\n\n");
-}
-function waitingWords(since, nowMs = Date.now()) {
-	if (!since || !Number.isFinite(since)) return "";
-	const s = Math.max(0, Math.round(nowMs / 1e3 - since));
-	if (s < 60) return "waiting just now";
-	const m = Math.floor(s / 60);
-	if (m < 60) return "waiting " + m + " min";
-	const h = Math.floor(m / 60);
-	if (h < 48) return "waiting " + h + " h";
-	return "waiting " + Math.floor(h / 24) + " days";
-}
-function shellTokens(cmd) {
-	const out = [];
-	const re = /(\s+)|('(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(&&|\|\||[|;&<>]+)|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|([^\s'"|;&<>$]+|\$)/g;
-	let atCmd = true;
-	let m;
-	while (m = re.exec(cmd)) {
-		const [t, sp, str, op, v, word] = m;
-		if (sp) {
-			out.push({
-				t,
-				k: "space"
-			});
-			if (sp.includes("\n")) atCmd = true;
-		} else if (str) out.push({
-			t,
-			k: "str"
-		});
-		else if (op) {
-			out.push({
-				t,
-				k: "op"
-			});
-			atCmd = op !== ">" && op !== "<" && op !== ">>";
-		} else if (v) out.push({
-			t,
-			k: "var"
-		});
-		else if (word) {
-			if (atCmd && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) out.push({
-				t,
-				k: "var"
-			});
-			else if (atCmd) {
-				out.push({
-					t,
-					k: "cmd"
-				});
-				atCmd = /^(sudo|env|time|exec|nohup|uv|npx|bunx)$/.test(word);
-			} else if (/^--?[A-Za-z0-9]/.test(word)) out.push({
-				t,
-				k: "flag"
-			});
-			else if (/[/.]/.test(word) && !/^\d/.test(word)) out.push({
-				t,
-				k: "path"
-			});
-			else out.push({
-				t,
-				k: "text"
-			});
-		}
-	}
-	return out;
-}
-function diffFiles(text) {
-	const files = [];
-	let cur = null;
-	for (const line of String(text || "").split("\n")) {
-		const head = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-		if (head) {
-			cur = {
-				path: head[2],
-				add: 0,
-				del: 0
-			};
-			files.push(cur);
-			continue;
-		}
-		if (!cur) continue;
-		if (line.startsWith("+++ ") || line.startsWith("--- ")) {
-			const p = line.slice(4).replace(/^[ab]\//, "");
-			if (line.startsWith("+++ ") && p !== "/dev/null") cur.path = p;
-			continue;
-		}
-		if (line.startsWith("+")) cur.add++;
-		else if (line.startsWith("-")) cur.del++;
-	}
-	return files.sort((a, b) => b.add + b.del - (a.add + a.del));
-}
-function questionChips(text) {
-	const s = String(text || "").trim();
-	if (!s) return [];
-	const listed = s.split("\n").map((l) => /^\s*(?:\d+[.)]|[-*•]|\(?[a-e]\))\s+(.{1,60})$/.exec(l)?.[1]?.trim() || "").filter(Boolean);
-	if (listed.length >= 2 && listed.length <= 6) return listed;
-	const last = (s.split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
-	if (!last) return [];
-	const or = /(?:^|,\s*|\b(?:use|keep|go with|prefer|want|choose|pick)\s+)([^,?]{1,40}?)\s+or\s+([^,?]{1,40})\?$/i.exec(last);
-	if (or && or[1].split(" ").length <= 5 && or[2].split(" ").length <= 5) {
-		const a = or[1].replace(/^(?:(?:should|shall|can|could|would|do)\s+(?:i|we|you)\s+|(?:do you want|would you like)(?:\s+me)?(?:\s+to)?\s+)?(?:use|keep|go with|try|pick|choose|prefer|add)?\s*/i, "").trim();
-		const b = or[2].trim();
-		if (a && b) return [a.charAt(0).toUpperCase() + a.slice(1), b.charAt(0).toUpperCase() + b.slice(1)];
-	}
-	if (/^(should|shall|do|does|can|could|is|are|will|would|may|want)\b/i.test(last)) return ["Yes", "No"];
-	return [];
-}
-var FAMILY_OF = {
-	permission: "permission",
-	choice: "question",
-	question: "question",
-	ship: "ship",
-	team: "team",
-	route_step: "route",
-	route_paused: "route",
-	halted: "halted",
-	plan: "plan",
-	ready_to_check: "check",
-	ready_for_pr: "ship",
-	unattended: "halted"
-};
-function typeWords(card, family) {
-	return card.kind === "unattended" ? "Automatic run" : FAMILY_WORDS[family];
-}
-var FAMILY_WORDS = {
-	permission: "Permission",
-	question: "Question",
-	check: "Ready to check",
-	route: "Route stop",
-	halted: "Route stopped",
-	ship: "Ship",
-	plan: "Plan",
-	team: "Team run"
-};
-function progressWords(decided, left) {
-	if (!left) return decided ? "All " + decided + " done" : "";
-	return decided + 1 + " of " + (decided + left);
-}
-function decisionCards(src) {
-	const instances = src.instances || [];
-	const byTitle = new Map(instances.map((i) => [i.title, i]));
-	const list = waitingList(attentionRows({
-		instances,
-		waiting: src.waiting,
-		flights: src.flights,
-		testPlans: src.testPlans
-	}), src.reviews);
-	const rows = [...list.needs, ...list.ready];
-	const out = [];
-	const later = [];
-	const seen = /* @__PURE__ */ new Set();
-	let rowKey = "";
-	const push = (c, to = out) => {
-		if (!c || seen.has(c.key)) return;
-		seen.add(c.key);
-		to.push(rowKey ? {
-			...c,
-			rowKey
-		} : c);
-	};
-	const dialogs = src.dialogs || {};
-	for (const r of rows) {
-		const inst = byTitle.get(r.title);
-		rowKey = r.key;
-		switch (r.kind) {
-			case "asking":
-			case "approval": {
-				const w = r.waiting;
-				if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
-					push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : teamCard(w, inst));
-					break;
-				}
-				if (!inst) break;
-				const a = askingOf(inst);
-				const since = a?.ts || inst.activity_since || 0;
-				if ((r.attn?.question !== void 0 || w?.kind === "question" || a?.kind === "question") && a?.kind !== "dialog") push(questionCard(inst, r.attn?.question || w?.text || a?.text || "", since));
-				else push(dialogCard(inst, dialogs[inst.title], since));
-				break;
-			}
-			case "wait_for_me":
-			case "halted":
-				push(routeCard(r, inst));
-				break;
-			case "plan":
-				push(planCard(r, inst));
-				break;
-			case "ready": if (inst) push(readyForPrCard(inst), later);
-		}
-	}
-	for (const c of list.checks) {
-		rowKey = checkKey(c.id);
-		push({
-			...reviewCard(c, byTitle.get(c.session)),
-			where: {
-				repo: "",
-				repoPath: "",
-				branch: c.branch || "",
-				provider: ""
-			}
-		});
-	}
-	return out.concat(later).map((c) => {
-		const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
-		return withPresence(c, p.presence, p.where);
-	});
-}
-function deckOrder(cards, later, done = /* @__PURE__ */ new Set(), start = "") {
-	const live = cards.filter((c) => !done.has(c.key));
-	const back = new Map(later.map((k, i) => [k, i]));
-	const front = live.filter((c) => !back.has(c.key));
-	const rear = live.filter((c) => back.has(c.key)).sort((a, b) => back.get(a.key) - back.get(b.key));
-	return startAt(front, start ? front.findIndex((c) => c.key === start) : -1).concat(rear);
-}
-function cardFor(cards, target) {
-	const t = String(target || "");
-	if (!t) return null;
-	const items = cards.map((c) => ({
-		key: c.rowKey || c.key,
-		title: c.title,
-		run: c.run?.id
-	}));
-	const own = cards.findIndex((c) => c.key === t);
-	const at = own >= 0 ? own : startIndex(items, t);
-	return at >= 0 ? cards[at] : null;
-}
-function followStartKey(cards, start, acted) {
-	if (!start || !start.key || acted(start.key)) return "";
-	if (cards.some((c) => c.key === start.key)) return start.key;
-	const next = cards.find((c) => c.title === start.title && !acted(c.key));
-	return next ? next.key : "";
-}
-function titlesToRead(src) {
-	const byTitle = new Map((src.instances || []).map((i) => [i.title, i]));
-	const out = [];
-	for (const r of attentionRows(src)) {
-		if (r.kind !== "asking" && !(r.kind === "approval" && r.waiting?.kind === "prompt")) continue;
-		const inst = byTitle.get(r.title);
-		const a = inst ? askingOf(inst) : null;
-		if (inst && a?.kind === "dialog" && !out.includes(inst.title)) out.push(inst.title);
-	}
-	return out;
-}
-function deckKey(e, editing = false) {
-	if (editing || e.altKey) return null;
-	const mod = !!(e.ctrlKey || e.metaKey);
-	const k = e.key;
-	if (mod) return k === "z" || k === "Z" ? { cmd: "undo" } : null;
-	if (e.repeat) return null;
-	switch (k) {
-		case "ArrowRight": return { cmd: "approve" };
-		case "ArrowLeft": return { cmd: "reject" };
-		case "ArrowUp":
-		case "s":
-		case "S": return { cmd: "steer" };
-		case "ArrowDown": return { cmd: "later" };
-		case "z":
-		case "Z":
-		case "u":
-		case "U": return { cmd: "undo" };
-		case "d":
-		case "D": return { cmd: "details" };
-		case "o":
-		case "O": return { cmd: "open" };
-	}
-	if (/^[1-9]$/.test(k) && !e.shiftKey) return {
-		cmd: "pick",
-		key: k
-	};
-	return null;
-}
-function swipeCommand(dx, dy, threshold = 90) {
-	const ax = Math.abs(dx);
-	const ay = Math.abs(dy);
-	if (ax < threshold && ay < threshold) return null;
-	if (ax >= ay) return dx > 0 ? { cmd: "approve" } : { cmd: "reject" };
-	return dy < 0 ? { cmd: "steer" } : { cmd: "later" };
-}
-function actionOf(card, cmd) {
-	return cmd === "approve" ? card.approve : cmd === "reject" ? card.reject : card.steer;
-}
-function pickOption(card, key) {
-	if (card.kind !== "permission" && card.kind !== "choice") return null;
-	return card.prep.options?.find((o) => o.key === key) || null;
-}
-var KIND_WORDS = {
-	permission: "A permission prompt",
-	choice: "A question with choices",
-	question: "A question in words",
-	ship: "A ship you asked to see first",
-	team: "A team run's call",
-	route_step: "A route stop waiting for you",
-	route_paused: "A route paused before a stop",
-	halted: "A route stopped on a failure",
-	plan: "A plan waiting for Go",
-	ready_to_check: "Finished work to check",
-	ready_for_pr: "Pushed work, ready for a PR",
-	unattended: "A scheduled or automatic run that didn't succeed"
-};
-function leftWords(n) {
-	return n === 0 ? "Nothing left" : n === 1 ? "1 left" : n + " left";
 }
 //#endregion
 //#region src/lib/routeRemote.ts
@@ -177654,6 +180280,14 @@ function remoteDoneWords(verb, name) {
 }
 //#endregion
 //#region src/lib/decisionsRun.ts
+var PROMPT_CHANGED = "The prompt changed before your answer arrived, so nothing was pressed. This is the one on screen now.";
+var PROMPT_GONE = "That prompt is no longer on screen (it was answered somewhere else, or the agent moved on), so nothing was pressed.";
+var PROMPT_INTERRUPTED = "Only the first key went in: another prompt came up before the rest, so your words were not typed into it. Open the session to see where it stands.";
+function fail(ctx, title, why) {
+	if (ctx.onFail) ctx.onFail(why);
+	else errorPop(title, why);
+	return false;
+}
 var HOW_ING = {
 	resumed: "Resuming",
 	woke: "Waking",
@@ -177739,17 +180373,21 @@ function waitingRow(card) {
 	if (card.kind === "unattended") return rows.find((w) => w.kind === "unattended" && card.key.startsWith("unattended:" + (w.unattended?.key || w.key || w.title) + "@")) || null;
 	return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
-async function viaSelect(title, d, posts) {
+async function viaSelect(title, d, posts, ctx = {}) {
 	const out = await runSelect(d, posts, {
-		answer: (keys, id, text) => answerSelect(title, keys, id, text),
+		answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
 		send: (text) => sendAnswer(title, text),
 		fetch: () => fetchDialog(title),
 		sleep
 	});
 	if (out.kind === "done" || out.kind === "already") return true;
-	if (out.kind === "changed") toast("The prompt changed — here's the new one");
-	else errorPop("Couldn't answer " + windowName(title), errMsg(out.error));
-	return false;
+	if (out.kind === "changed") {
+		const why = out.partial ? PROMPT_INTERRUPTED : out.dialog ? PROMPT_CHANGED : PROMPT_GONE;
+		if (ctx.onFail) ctx.onFail(why);
+		else toast(out.partial ? why : "The prompt changed — here's the new one");
+		return false;
+	}
+	return fail(ctx, "Couldn't answer " + windowName(title), errMsg(out.error));
 }
 async function runDecision(card, op, ctx = {}) {
 	const title = card.title;
@@ -177766,17 +180404,23 @@ async function runDecision(card, op, ctx = {}) {
 				return await reviveSend(card, words, ctx);
 			}
 			case "fresh": return await startFresh(card, text);
-			case "dismiss":
-				if (card.review) await postVerdict(card.review, "dismiss");
+			case "dismiss": {
+				const id = card.review;
+				if (id) await postVerdict(id, "dismiss");
+				ctx.onDone?.({ undo: id ? async () => void await postVerdict(id, "reopen") : void 0 });
 				return true;
+			}
 			case "answer": {
 				const d = ctx.dialog;
 				if (!d) return false;
 				const out = await answerFresh(title, op.key, d, ctx.loadedAt || 0);
 				if (out.kind === "answered" || out.kind === "already") return true;
-				if (out.kind === "changed") toast("The prompt changed — here's the new one");
-				else errorPop("Couldn't answer " + name, errMsg(out.error));
-				return false;
+				if (out.kind === "changed") {
+					if (ctx.onFail) ctx.onFail(out.dialog ? whatChanged(d, out.dialog) + " Its card shows the prompt as it is now: answer again if you still mean it." : PROMPT_GONE);
+					else toast(out.dialog ? whatChanged(d, out.dialog) : PROMPT_GONE);
+					return false;
+				}
+				return fail(ctx, "Couldn't answer " + name, errMsg(out.error));
 			}
 			case "answer_then_send": {
 				const d = ctx.dialog;
@@ -177793,23 +180437,26 @@ async function runDecision(card, op, ctx = {}) {
 						to: "send",
 						text
 					}
-				]);
+				], ctx);
 			}
 			case "select": {
 				const d = ctx.dialog;
 				if (!d) return false;
-				if (op.act === "cancel") return viaSelect(title, d, selectPosts(d, { type: "cancel" }));
+				if (op.act === "cancel") return viaSelect(title, d, selectPosts(d, { type: "cancel" }), ctx);
 				if (!text || !op.key) return false;
 				return viaSelect(title, d, selectPosts(d, {
 					type: op.act,
 					key: op.key,
 					text
-				}));
+				}), ctx);
 			}
-			case "send":
+			case "send": {
 				if (!text) return false;
-				toast(((await sendAnswer(title, text))?.queued ? "Queued for " : "Sent to ") + name);
+				const line = ((await sendAnswer(title, text))?.queued ? "Queued for " : "Sent to ") + name;
+				if (ctx.onDone) ctx.onDone({ line });
+				else toast(line);
 				return true;
+			}
 			case "dismiss_question":
 				await dismissQuestion(title);
 				return true;
@@ -177828,11 +180475,16 @@ async function runDecision(card, op, ctx = {}) {
 			case "flight": {
 				const f = card.flight;
 				if (!f) return false;
-				if (card.device) return await remoteRouteAct(card, op.verb);
+				if (card.device) return op.verb === "cancel" || op.verb === "fix" ? false : await remoteRouteAct(card, op.verb);
+				if (op.verb === "fix") return await stepFix(f.id, f.step_id);
 				if (op.verb === "done") return await stepDone(f.id, f.step_id);
 				if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
 				if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
 				if (op.verb === "resume") return await controlFlight(f.id, "resume");
+				if (op.verb === "cancel") {
+					if (text && title) await sendAnswer(title, text).catch(() => void 0);
+					return await controlFlight(f.id, "cancel");
+				}
 				const full = (queryClient.getQueryData(["flights"]) || []).find((x) => x.id === f.id);
 				return !!await skipPausedStop({
 					id: f.id,
@@ -177841,11 +180493,50 @@ async function runDecision(card, op, ctx = {}) {
 			}
 			case "verdict":
 				if (!card.review) return false;
-				await postVerdict(card.review, op.verdict, op.verdict === "send_back" && text ? text : void 0);
+				{
+					const id = card.review;
+					const r = await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : void 0);
+					const reversible = op.verdict === "looks_good" && !r?.shipping;
+					ctx.onDone?.({
+						line: r?.detail || void 0,
+						undo: reversible ? async () => void await postVerdict(id, "reopen") : void 0
+					});
+				}
 				return true;
 			case "make_pr":
 				makePrSession(title);
 				return true;
+			case "restart": return await reviveSend(card, "", ctx);
+			case "restart_all": {
+				const titles = op.titles;
+				let r;
+				try {
+					r = await withMemoryConfirm(titles.length + " stopped agents", (anyway) => api("/api/server/revive-all", {
+						method: "POST",
+						json: anyway ? {
+							titles,
+							start_anyway: true
+						} : { titles }
+					}), (a) => toast(sleptLine(a)));
+				} catch (e) {
+					if (isMemoryCancel(e)) return false;
+					throw e;
+				}
+				for (const t of r.revived || []) forceActivity(t, "idle");
+				ctx.onDone?.({ line: sweepToast(r, titles) });
+				return true;
+			}
+			case "verify": switch (op.act) {
+				case "verified": return await confirmVerified(op.plan, true, "", { session: name });
+				case "not_verified":
+					if (!text) return false;
+					return await confirmVerified(op.plan, false, text, { session: name });
+				case "fix": return await fixInSession(op.plan, title);
+				case "dismiss": return await dismissVerify(op.plan, name);
+				case "open":
+					openBehaviors({ planId: op.plan });
+					return true;
+			}
 		}
 	} catch (err) {
 		if (title && isGoneError(err)) {
@@ -177853,13 +180544,92 @@ async function runDecision(card, op, ctx = {}) {
 			toast(name + " is gone — start a new session with this, or dismiss it");
 			return false;
 		}
-		errorPop("Couldn't do it — " + (name || "MindFlock"), errMsg(err));
-		return false;
+		return fail(ctx, "Couldn't do it — " + (name || "MindFlock"), errMsg(err));
 	} finally {
 		refreshInstances();
 	}
 	return false;
 }
+//#endregion
+//#region src/lib/deckSend.ts
+var UNDO_MS$1 = 8e3;
+var NOT_SENT = "That did not go through, so nothing changed. The card is back.";
+var RETURNED_MS = 9e4;
+function returnedLine(list, card, now = Date.now()) {
+	for (let i = list.length - 1; i >= 0; i--) {
+		const r = list[i];
+		if (now - r.at > RETURNED_MS) continue;
+		if (r.key === card.key || !!r.title && r.title === card.title) return r.why;
+	}
+	return "";
+}
+function withReturned(list, r) {
+	return [...list.filter((x) => x.key !== r.key && (!r.title || x.title !== r.title)), r];
+}
+function withoutReturned(list, card) {
+	const next = list.filter((x) => x.key !== card.key && (!card.title || x.title !== card.title));
+	return next.length === list.length ? list : next;
+}
+function notSentToast(name, why) {
+	return "Not sent" + (name ? " to " + name : "") + ": " + why;
+}
+//#endregion
+//#region src/lib/deckHold.ts
+var TOP_SETTLE_MS = ANSWER_GUARD_MS;
+function heldKey(cards, held) {
+	if (!held || !held.key) return "";
+	if (cards.some((c) => c.key === held.key)) return held.key;
+	if (!held.title) return "";
+	const same = cards.find((c) => c.title === held.title && c.kind === held.kind);
+	return same ? same.key : "";
+}
+function holdTop(deck, key) {
+	const at = key ? deck.findIndex((c) => c.key === key) : -1;
+	if (at <= 0) return deck.slice();
+	return [
+		deck[at],
+		...deck.slice(0, at),
+		...deck.slice(at + 1)
+	];
+}
+function sameCard(c) {
+	return c.title ? "\0" + c.title + "\0" + (c.kind || "") : "";
+}
+function seenNow(cards) {
+	const seen = /* @__PURE__ */ new Set();
+	for (const c of cards) {
+		seen.add(c.key);
+		const same = sameCard(c);
+		if (same) seen.add(same);
+	}
+	return seen;
+}
+function newAhead(natural, key, seen) {
+	const at = key ? natural.findIndex((c) => c.key === key) : -1;
+	if (at <= 0) return [];
+	return natural.slice(0, at).filter((c) => !seen.has(c.key) && !(sameCard(c) && seen.has(sameCard(c))));
+}
+var OPEN_SETTLE_MS = 1500;
+function yields(autoAt, openedAt, now = Date.now()) {
+	if (autoAt <= 0) return false;
+	return now - autoAt < TOP_SETTLE_MS || now - openedAt < OPEN_SETTLE_MS;
+}
+function newAheadWords(n) {
+	if (n <= 0) return "";
+	return n === 1 ? "1 new, more urgent. It is next." : n + " new, more urgent. They are next.";
+}
+function tooSoon(changedAt, now = Date.now()) {
+	return changedAt > 0 && now - changedAt < TOP_SETTLE_MS;
+}
+function decides(cmd) {
+	return cmd === "approve" || cmd === "reject" || cmd === "pick" || cmd === "extra";
+}
+function keepsNote(was, now, typed) {
+	if (!was || !now || !typed.trim()) return false;
+	const a = sameCard(was);
+	return !!a && a === sameCard(now);
+}
+var NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";
 //#endregion
 //#region src/components/decisions/DecisionIcons.tsx
 var PATHS = {
@@ -178741,7 +181511,26 @@ function CheckCardView(p) {
 		}
 	};
 	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text), (r) => {
-		toast(verdictToast(v, card, r));
+		const key = "review:" + card.id;
+		logAnswer({
+			title: card.session || "",
+			want: card.title || "Work to check",
+			answer: verdictWord(v),
+			key,
+			from: "list"
+		});
+		const back = verdictUndoable(v, r) ? {
+			duration: UNDO_MS$1,
+			action: {
+				label: "Undo",
+				ariaLabel: "Undo " + verdictWord(v),
+				onClick: () => void postVerdict(card.id, "reopen").then(() => {
+					markUndone(key);
+					toast("Undone. It is back on your list.");
+				}, (e) => toast("Couldn't undo it: " + (e?.message || "try again"), { error: true }))
+			}
+		} : void 0;
+		toast(verdictToast(v, card, r), back);
 		setSending(false);
 		p.onClose?.();
 	});
@@ -179335,6 +182124,7 @@ function TidyView({ onLeave, target = "", nonce = 0 }) {
 	const q = useLeftovers();
 	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
 	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
+	const teardowns = (0, import_react.useMemo)(() => q.data?.teardowns ?? [], [q.data]);
 	const [keepBranch, setKeepBranch] = (0, import_react.useState)(false);
 	const [sel, setSel] = (0, import_react.useState)(/* @__PURE__ */ new Set());
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -179397,6 +182187,21 @@ function TidyView({ onLeave, target = "", nonce = 0 }) {
 					children: tally
 				})]
 			}),
+			teardowns.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "tidy-failed",
+				id: "tidy-failed",
+				"aria-label": "Not fully cleaned up",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
+					className: "tidy-group-head",
+					children: ["Not fully cleaned up", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "muted",
+						children: [" · ", teardowns.length]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "tidy-rows",
+					children: teardowns.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TeardownRow, { t }) }, t.id))
+				})]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "tidy-list",
 				"aria-label": "Left over sessions",
@@ -179406,7 +182211,7 @@ function TidyView({ onLeave, target = "", nonce = 0 }) {
 				}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 					className: "tidy-empty muted",
 					children: ["Couldn’t load the list: ", errMsg(q.error)]
-				}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				}) : !items.length && teardowns.length ? null : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "tidy-empty todo-empty-line muted",
 					id: "tidy-empty",
 					children: "Nothing left over. Finished agent sessions that can’t close by themselves (unmerged commits, uncommitted changes, a job still running) show up here."
@@ -179476,6 +182281,72 @@ function TidyView({ onLeave, target = "", nonce = 0 }) {
 		]
 	});
 }
+function TeardownRow({ t }) {
+	const [state, setState] = (0, import_react.useState)("");
+	const [err, setErr] = (0, import_react.useState)("");
+	const act = async (what) => {
+		if (state) return;
+		setState(what);
+		setErr("");
+		try {
+			await (what === "trying" ? retryTeardown(t.id) : dismissTeardown(t.id));
+		} catch (e) {
+			setErr((what === "trying" ? "Couldn’t try again: " : "Couldn’t dismiss it: ") + errMsg(e));
+			setState("");
+			return;
+		}
+		if (what === "trying") setTimeout(() => setState(""), 5e3);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tidy-row tidy-failed-row",
+		"data-teardown": t.id,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tidy-tick tidy-tick-none",
+				"aria-hidden": "true"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-main",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "tidy-top",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "tidy-title",
+							children: teardownHead(t, displayName(t.title))
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "tidy-reason",
+						children: teardownLeft(t)
+					}),
+					err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "tidy-reason tidy-failed-err",
+						role: "alert",
+						children: err
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("secondary", "sm"),
+					disabled: !!state,
+					title: "Stop listing it. Nothing more is removed",
+					onClick: () => void act("dismissing"),
+					children: "Dismiss"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("primary", "sm") + " tidy-retry",
+					disabled: !!state,
+					title: "Finish cleaning up after this session",
+					onClick: () => void act("trying"),
+					children: state === "trying" ? "Trying…" : "Try again"
+				})]
+			})
+		]
+	});
+}
 function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
 	const can = tickable(it);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -179506,7 +182377,7 @@ function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: stateChipClass("quiet") + " tidy-chip tidy-chip-" + it.kind,
-								children: KIND_LABEL[it.kind]
+								children: KIND_LABEL$2[it.kind]
 							}),
 							!can && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: stateChipClass("attention") + " tidy-look",
@@ -179516,7 +182387,7 @@ function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "tidy-age muted",
 								title: it.asleep ? "Asleep" : "Idle",
-								children: ["quiet ", ageText$1(it.age_s)]
+								children: ["quiet ", ageText$2(it.age_s)]
 							})
 						]
 					}),
@@ -179546,7 +182417,7 @@ function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: (j.command.split("\n")[0] || "").slice(0, 100) }),
 								j.state ? ` · ${j.state}` : "",
-								j.age_s != null ? ` · started ${ageText$1(j.age_s)} ago` : ""
+								j.age_s != null ? ` · started ${ageText$2(j.age_s)} ago` : ""
 							]
 						}, j.id || j.command))
 					})
@@ -179611,8 +182482,8 @@ function focusAddBox(root) {
 		box?.focus();
 	}, 30);
 }
-function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront }) {
-	const all = useWaiting();
+function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront, middle, middleCount = 0 }) {
+	const all = useWaiting$1();
 	const list = given || all;
 	const rows = parts.needs ? list.needs : NO_ROWS;
 	const cards = parts.check ? list.checks : NO_CARDS;
@@ -179671,7 +182542,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 	(0, import_react.useEffect)(() => {
 		onFront?.(frontTitle);
 	}, [frontTitle, onFront]);
-	const empty = rows.length === 0 && cards.length === 0;
+	const empty = rows.length === 0 && cards.length === 0 && middleCount === 0;
 	const at = selRow ? rows.indexOf(selRow) : -1;
 	const lead = selRow ? focusLead(at, rows.length) : null;
 	if (parts.needs && !parts.yours && empty) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -179712,6 +182583,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 						leave
 					}, r.key))]
 				}),
+				parts.needs && middle,
 				parts.check && cards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "todo-group",
 					id: "todo-group-ready",
@@ -179790,7 +182662,7 @@ function useListTabs() {
 	const extOn = extensionEnabled(TODO_EXT_ID);
 	const open = todoTally(0, useTodoBadge()).open;
 	const couldntCount = useCouldntDo().data?.open ?? 0;
-	const leftoverCount = useLeftovers().data?.count ?? 0;
+	const leftoverCount$1 = leftoverCount(useLeftovers().data);
 	return [
 		{
 			key: "todo",
@@ -179810,7 +182682,7 @@ function useListTabs() {
 		{
 			key: "leftovers",
 			label: LEFT_OVER,
-			count: leftoverCount,
+			count: leftoverCount$1,
 			id: "todo-leftovers",
 			title: TIDY_INTRO
 		},
@@ -179855,10 +182727,23 @@ function AddDoor({ onAdd, id = "todo-add-door" }) {
 }
 //#endregion
 //#region src/components/decisions/DecisionsView.tsx
-var UNDO_MS$1 = 4e3;
-var DONE_HIDE_MS = 2e4;
+var DONE_BAND = "Done";
+function queueDone(decided, deck) {
+	const live = new Set(deck.map((c) => c.key));
+	return decided.filter((x) => !live.has(x.key)).reverse();
+}
+var FRONT_BAND = "Open now";
+function queueHead(bands, i) {
+	if (i > 0) return bands[i - 1] !== bands[i] ? "band" : null;
+	if (!bands.length) return null;
+	let left = false;
+	for (let k = 1; k < bands.length; k++) if (bands[k] !== bands[0]) left = true;
+	else if (left) return "front";
+	return "band";
+}
+var DONE_HIDE_MS = 8e3;
 var DIALOG_REREAD_MS = 5e3;
-var EXIT_MS = 220;
+var EXIT_MS = 140;
 var DISMISSED_KEY = "mf.decisions.dismissed";
 function loadDismissed() {
 	try {
@@ -179904,7 +182789,7 @@ function useDeckSources(gone) {
 		const byTitle = new Map((instances || []).map((i) => [i.title, i]));
 		return toRead.map((t) => {
 			const a = askingOf(byTitle.get(t) || {});
-			return [t, String(a?.ts || "") + ":" + String(a?.dialog_id || "")];
+			return [t, String(a?.ts || "") + ":" + String(a?.dialog_id || "") + ":" + String(a?.seq ?? "")];
 		});
 	}, [toRead, instances]);
 	const read = (0, import_react.useCallback)((title, sig) => {
@@ -179927,11 +182812,29 @@ function useDeckSources(gone) {
 	(0, import_react.useEffect)(() => {
 		for (const [t, sig] of sigs) if (dialogs[t]?.sig !== sig) read(t, sig);
 	}, [sigs]);
+	const known = (0, import_react.useMemo)(() => {
+		const byTitle = new Map((instances || []).map((i) => [i.title, i]));
+		const out = {};
+		for (const [t, sig] of sigs) if (dialogs[t]?.sig === sig) out[t] = dialogs[t];
+		else {
+			const pushed = pushedDialog(askingOf(byTitle.get(t) || {}));
+			if (pushed) out[t] = {
+				d: pushed,
+				at: Date.now(),
+				sig
+			};
+		}
+		return out;
+	}, [
+		sigs,
+		dialogs,
+		instances
+	]);
 	const shown = (0, import_react.useMemo)(() => {
 		const out = {};
-		for (const [t, sig] of sigs) out[t] = dialogs[t]?.sig === sig ? dialogs[t].d : void 0;
+		for (const [t] of sigs) out[t] = known[t] ? known[t].d : void 0;
 		return out;
-	}, [sigs, dialogs]);
+	}, [sigs, known]);
 	return {
 		cards: (0, import_react.useMemo)(() => decisionCards({
 			...base,
@@ -179947,16 +182850,18 @@ function useDeckSources(gone) {
 			gone
 		]),
 		instances: instances || [],
-		dialogs,
+		dialogs: known,
 		read,
 		sigs
 	};
 }
 var START_WINDOW_MS = 4e3;
 var PICK_SETTLE_MS = 1500;
-function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
+function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 	const [gone, setGone] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
 	const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
+	const dialogsRef = (0, import_react.useRef)(dialogs);
+	dialogsRef.current = dialogs;
 	const cards = (0, import_react.useMemo)(() => {
 		if (!scope) return allCards;
 		const byTitle = new Map(instances.map((i) => [i.title, i]));
@@ -179991,6 +182896,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 				key: hit.key,
 				title: hit.title
 			};
+			hold(hit);
 			asked.current = {
 				target: "",
 				at: 0
@@ -179998,18 +182904,44 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		}
 	}, [cards, nonce]);
 	const [dismissed, setDismissed] = (0, import_react.useState)(loadDismissed);
-	const [decided, setDecided] = (0, import_react.useState)([]);
+	const [decided, setDecided] = (0, import_react.useState)(() => doneFromLog(answerLog(), Date.now()).map((a) => ({
+		key: a.key,
+		family: "check",
+		title: a.title,
+		words: a.answer
+	})));
 	const [reviving, setReviving] = (0, import_react.useState)([]);
 	const [now, setNow] = (0, import_react.useState)(() => Date.now());
 	const narrow = useUi((s) => s.narrow);
 	const [later, setLater] = (0, import_react.useState)([]);
 	const [done, setDone] = (0, import_react.useState)(/* @__PURE__ */ new Map());
 	const [exit, setExit] = (0, import_react.useState)(null);
+	const [held, setHeld] = (0, import_react.useState)(null);
+	const seenAtHold = (0, import_react.useRef)(/* @__PURE__ */ new Set());
+	const cardsRef = (0, import_react.useRef)(cards);
+	cardsRef.current = cards;
+	const hold = (card) => {
+		seenAtHold.current = seenNow(cardsRef.current);
+		heldAuto.current = 0;
+		setHeld({
+			key: card.key,
+			title: card.title,
+			kind: card.kind
+		});
+	};
+	const heldAuto = (0, import_react.useRef)(0);
+	const openedAt = (0, import_react.useRef)(Date.now());
+	const topChange = (0, import_react.useRef)({
+		key: "",
+		at: 0
+	});
 	const [steering, setSteering] = (0, import_react.useState)(false);
 	const [steerText, setSteerText] = (0, import_react.useState)("");
+	const [noteBtn, setNoteBtn] = (0, import_react.useState)(null);
+	const [confirming, setConfirming] = (0, import_react.useState)(null);
 	const [details, setDetails] = (0, import_react.useState)(false);
 	const [shake, setShake] = (0, import_react.useState)(0);
-	const pending = (0, import_react.useRef)(null);
+	const [returned, setReturned] = (0, import_react.useState)([]);
 	const undoStack = (0, import_react.useRef)([]);
 	const doneSet = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...done.keys(), ...dismissed]), [done, dismissed]);
 	(0, import_react.useEffect)(() => {
@@ -180028,7 +182960,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		later,
 		decided
 	]);
-	const deck = (0, import_react.useMemo)(() => {
+	const natural = (0, import_react.useMemo)(() => {
 		const s = startCard.current;
 		const at = s && s.key === startKey ? followStartKey(cards, s, (k) => doneSet.has(k) || later.includes(k)) || startKey : startKey;
 		return deckOrder(cards, later, doneSet, at);
@@ -180038,8 +182970,37 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		doneSet,
 		startKey
 	]);
+	const heldNow = heldKey(natural, held);
+	const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
+	const deck = (0, import_react.useMemo)(() => holdTop(natural, holdKey), [natural, holdKey]);
 	const top = deck[0] || null;
 	const topKey = top?.key || "";
+	if (topChange.current.key !== topKey) topChange.current = {
+		key: topKey,
+		at: topKey ? Date.now() : 0
+	};
+	(0, import_react.useEffect)(() => {
+		if (!top) {
+			if (held) setHeld(null);
+			return;
+		}
+		if (held && holdKey === top.key) {
+			if (held.key !== top.key) setHeld({
+				key: top.key,
+				title: top.title,
+				kind: top.kind
+			});
+			return;
+		}
+		seenAtHold.current = seenNow(natural);
+		heldAuto.current = Date.now();
+		setHeld({
+			key: top.key,
+			title: top.title,
+			kind: top.kind
+		});
+	}, [topKey, holdKey]);
+	const ahead = (0, import_react.useMemo)(() => newAhead(natural, topKey, seenAtHold.current), [natural, topKey]);
 	const liveSig = deck.map((c) => c.title).join("\n");
 	(0, import_react.useEffect)(() => {
 		onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
@@ -180048,11 +183009,41 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		top?.title,
 		onDeck
 	]);
+	const noteCard = (0, import_react.useRef)(null);
+	const sentNote = (0, import_react.useRef)(null);
+	const noteBack = (0, import_react.useRef)(null);
+	const [noteBackTick, setNoteBackTick] = (0, import_react.useState)(0);
+	const restoredFor = (0, import_react.useRef)("");
 	(0, import_react.useEffect)(() => {
+		const n = noteBack.current;
+		if (!n || !top || top.title !== n.title || top.kind !== n.kind || steerTextRef.current.trim()) return;
+		noteBack.current = null;
+		restoredFor.current = topKey;
+		setNoteBtn(n.btn);
+		setSteerText(n.text);
+		setSteering(true);
+	}, [topKey, noteBackTick]);
+	const steerTextRef = (0, import_react.useRef)(steerText);
+	steerTextRef.current = steerText;
+	(0, import_react.useEffect)(() => {
+		const was = noteCard.current;
+		noteCard.current = top ? {
+			title: top.title,
+			kind: top.kind
+		} : null;
+		setConfirming(null);
+		if (steering && keepsNote(was, top, steerTextRef.current)) {
+			toast(NOTE_KEPT);
+			return;
+		}
+		if (restoredFor.current === topKey) return;
 		setSteering(false);
 		setSteerText("");
+		setNoteBtn(null);
 		setDetails(false);
 	}, [topKey]);
+	const wordSet = useCardWordSet();
+	const face = (0, import_react.useMemo)(() => top ? cardFace(top, wordSet) : null, [top, wordSet]);
 	(0, import_react.useEffect)(() => {
 		const t = window.setInterval(() => setNow(Date.now()), 15e3);
 		return () => clearInterval(t);
@@ -180096,47 +183087,84 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		sigs,
 		read
 	]);
-	const commit = (0, import_react.useCallback)((p) => {
-		clearTimeout(p.timer);
-		if (pending.current === p) pending.current = null;
-		runDecision(p.card, p.op, {
-			text: p.text,
-			dialog: p.dialog,
-			loadedAt: p.loadedAt,
-			revive: p.revive,
-			onGone: (t) => setGone((g) => new Set(g).add(t)),
-			onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), {
-				title: r.title,
-				how: r.how,
-				queued: r.queued,
-				at: Date.now()
-			}])
-		}).then((ok) => {
-			if (ok && p.op.op === "dismiss") setDismissed((d) => {
-				const next = [...d.filter((k) => k !== p.card.key), p.card.key];
-				saveDismissed(next);
-				return next;
-			});
-			setDecided((l) => ok ? l : l.filter((x) => x.key !== p.card.key));
-			setDone((m) => {
-				const next = new Map(m);
-				if (ok) next.set(p.card.key, Date.now());
-				else next.delete(p.card.key);
-				return next;
-			});
-		});
-	}, []);
-	const flush = (0, import_react.useCallback)(() => {
-		if (pending.current) commit(pending.current);
-	}, [commit]);
-	(0, import_react.useEffect)(() => {
-		const bye = () => flush();
-		window.addEventListener("pagehide", bye);
-		return () => {
-			window.removeEventListener("pagehide", bye);
-			flush();
+	const send = (0, import_react.useCallback)((card, op, text, revive, line, word) => {
+		const d = dialogsRef.current[card.title];
+		let why = "";
+		let outcome = null;
+		const state = { failed: false };
+		setReturned((l) => withoutReturned(l, card));
+		return {
+			sent: runDecision(card, op, {
+				text,
+				dialog: d?.d,
+				loadedAt: d?.at,
+				revive,
+				onGone: (t) => setGone((g) => new Set(g).add(t)),
+				onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), {
+					title: r.title,
+					how: r.how,
+					queued: r.queued,
+					at: Date.now()
+				}]),
+				onFail: (w) => why = w,
+				onDone: (o) => outcome = o
+			}).then((ok) => {
+				if (ok) {
+					logAnswer({
+						title: card.title || "",
+						want: card.want || "",
+						answer: word,
+						key: card.key,
+						from: "deck"
+					});
+					if (sentNote.current?.title === card.title) sentNote.current = null;
+					if (op.op === "dismiss") setDismissed((l) => {
+						const next = [...l.filter((k) => k !== card.key), card.key];
+						saveDismissed(next);
+						return next;
+					});
+					const o = outcome;
+					if (o?.undo) {
+						const undoIt = o.undo;
+						undoStack.current.push({
+							kind: "decided",
+							key: card.key,
+							undo: undoIt
+						});
+						toast(o.line || line, {
+							duration: UNDO_MS$1,
+							action: {
+								label: "Undo",
+								ariaLabel: "Undo " + word,
+								onClick: () => void undo()
+							}
+						});
+					} else if (o?.line) toast(o.line);
+					return;
+				}
+				state.failed = true;
+				const n = sentNote.current;
+				if (n && n.title === card.title && text.trim()) {
+					noteBack.current = n;
+					setNoteBackTick((x) => x + 1);
+				}
+				setDecided((l) => l.filter((x) => x.key !== card.key));
+				setDone((m) => {
+					const next = new Map(m);
+					next.delete(card.key);
+					return next;
+				});
+				setReturned((l) => withReturned(l, {
+					key: card.key,
+					title: card.title,
+					why: why || NOT_SENT,
+					at: Date.now()
+				}));
+				if (why) toast(notSentToast(cardSubject(card, windowName), why), { error: true });
+			}),
+			state
 		};
-	}, [flush]);
+	}, []);
 	const undo = (0, import_react.useCallback)(() => {
 		const last = undoStack.current.pop();
 		if (!last) return false;
@@ -180145,21 +183173,16 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 			toast("Back on top");
 			return true;
 		}
-		const p = pending.current;
-		if (!p || p.card.key !== last.key) {
-			toast("Already sent — it can't be taken back");
-			return false;
-		}
-		clearTimeout(p.timer);
-		pending.current = null;
-		setDone((m) => {
-			const next = new Map(m);
-			next.delete(last.key);
-			return next;
-		});
-		setLater((l) => l.filter((k) => k !== last.key));
-		setDecided((l) => l.filter((x) => x.key !== last.key));
-		toast("Undone — nothing was sent");
+		last.undo().then(() => {
+			setDone((m) => {
+				const next = new Map(m);
+				next.delete(last.key);
+				return next;
+			});
+			setDecided((l) => l.filter((x) => x.key !== last.key));
+			markUndone(last.key);
+			toast("Undone. It is back on your list.");
+		}, (e) => toast("Couldn't undo it: " + errMsg(e), { error: true }));
 		return true;
 	}, []);
 	const flyOff = (card, dir, then) => {
@@ -180173,7 +183196,7 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 			then();
 		}, EXIT_MS);
 	};
-	const decide = (0, import_react.useCallback)((card, cmd, text = "", dir, opOverride, label) => {
+	const decide = (0, import_react.useCallback)((card, cmd, text = "", dir, opOverride, label, keep = false) => {
 		const a = actionOf(card, cmd);
 		const op = opOverride || a.op;
 		if (!op) {
@@ -180189,56 +183212,35 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 			setSteering(true);
 			return;
 		}
-		flush();
-		const d = dialogs[card.title];
-		const p = {
-			card,
-			op,
-			text,
-			dialog: d?.d,
-			loadedAt: d?.at,
-			revive: !opOverride && a.revive,
-			timer: 0
-		};
+		const revive = !opOverride && !!a.revive;
 		const word = label || a.label;
 		const name = cardSubject(card, windowName);
 		const reviveWord = card.where?.revive || "Restart";
-		const line = op.op === "revive_send" || p.revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
+		const line = op.op === "revive_send" || revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
+		const { state } = send(card, op, text, revive, line, word);
+		toast(line);
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
-			setDone((m) => new Map(m).set(card.key, 0));
+			if (state.failed) return;
+			setHeld(null);
+			if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
+			setDone((m) => new Map(m).set(card.key, Date.now()));
 			setDecided((l) => [...l.filter((x) => x.key !== card.key), {
 				key: card.key,
-				family: FAMILY_OF[card.kind]
+				family: FAMILY_OF[card.kind],
+				title: card.title,
+				words: word
 			}]);
-			p.timer = window.setTimeout(() => commit(p), UNDO_MS$1);
-			pending.current = p;
-			undoStack.current.push({
-				kind: "decided",
-				key: card.key
-			});
-			toast(line, {
-				duration: UNDO_MS$1,
-				action: {
-					label: "Undo",
-					ariaLabel: "Undo " + word,
-					onClick: () => void undo()
-				}
-			});
 		});
-	}, [
-		commit,
-		dialogs,
-		flush,
-		undo
-	]);
+	}, [send]);
 	const putLater = (0, import_react.useCallback)((card) => {
 		flyOff(card, "down", () => {
+			setHeld(null);
 			setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
 			undoStack.current.push({
 				kind: "later",
 				key: card.key
 			});
-			toast("Moved to the back", {
+			toast("Not now. It is at the back", {
 				duration: UNDO_MS$1,
 				action: {
 					label: "Undo",
@@ -180248,16 +183250,108 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		});
 	}, [undo]);
 	const openCard = (card) => {
+		if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });
 		if (!card.title) return toast("This one is about a whole team run — open it from the bell");
 		openSession(card.title, card.kind === "plan" ? "map" : void 0);
 		if (!windowed) setView("grid");
 	};
+	const openDiff = (card) => {
+		if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one");
+		openSession(card.title, "diff");
+		if (!windowed) setView("grid");
+	};
+	const exec = (card, r, text, word) => {
+		switch (r.do) {
+			case "approve":
+				if (!card.approve.op && card.approve.opens) return openCard(card);
+				if (card.approve.op?.op === "verify" && card.approve.op.act === "open") return openBehaviors({ planId: card.approve.op.plan });
+				return decide(card, "approve", text, "right", void 0, word);
+			case "reject": return decide(card, "reject", text, "left", void 0, word);
+			case "say": return decide(card, "steer", text || r.text, "up", void 0, word, card.kind === "halted");
+			case "pick": return run({
+				cmd: "pick",
+				key: r.key
+			});
+			case "open": return openCard(card);
+			case "diff": return openDiff(card);
+			case "popup": return card.title ? openAsk(card.title) : void 0;
+			case "verify_open": return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : void 0;
+			case "end_route": return decide(card, "reject", text, "left", {
+				op: "flight",
+				verb: "cancel"
+			}, word);
+			case "route": return decide(card, "approve", text, "right", {
+				op: "flight",
+				verb: r.verb
+			}, word);
+		}
+	};
+	const press = (b, confirmed = false) => {
+		if (!top || exit) return;
+		const btn = b;
+		if (btn.off) {
+			setShake((n) => n + 1);
+			toast(btn.off);
+			return;
+		}
+		if (!(btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup") && !btn.note && tooSoon(topChange.current.at)) return;
+		if (btn.note) {
+			setConfirming(null);
+			setNoteBtn(btn);
+			return setSteering(true);
+		}
+		if (btn.confirm && !confirmed) return setConfirming(btn);
+		setConfirming(null);
+		exec(top, b.run, "", b.label.replace(/…$/, ""));
+	};
+	const sendNote = () => {
+		const t = steerText.trim();
+		if (!t || !top) return;
+		const b = noteBtn;
+		sentNote.current = {
+			title: top.title,
+			kind: top.kind,
+			text: steerText,
+			btn: b
+		};
+		setSteering(false);
+		setSteerText("");
+		setNoteBtn(null);
+		if (!b) return decide(top, "steer", t, "up");
+		const text = (b.note?.prefix || "") + t;
+		const word = b.label.replace(/…$/, "");
+		if (b.note?.then === "end_route") return exec(top, { do: "end_route" }, text, word);
+		exec(top, b.run, text, word);
+	};
 	const run = (0, import_react.useCallback)((c) => {
 		if (c.cmd === "undo") return void undo();
 		if (!top || exit) return;
+		if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
 		switch (c.cmd) {
 			case "approve":
-			case "reject": return decide(top, c.cmd);
+				if (confirming) return void setShake((n) => n + 1);
+				if (face?.yes?.outward && !face.yes.off) {
+					setShake((n) => n + 1);
+					toast(outwardKeyLine(face.yes));
+					return;
+				}
+				return face?.yes ? press(face.yes) : void 0;
+			case "reject":
+				if (confirming) return setConfirming(null);
+				return face?.no ? press(face.no) : void 0;
+			case "again": {
+				const again = face?.quiet.find((b) => b.key === "R");
+				return again ? press(again) : void 0;
+			}
+			case "diff": return openDiff(top);
+			case "back": {
+				const last = later[later.length - 1];
+				if (!last) return;
+				setLater((l) => l.filter((k) => k !== last));
+				const card = cards.find((x) => x.key === last);
+				if (card) hold(card);
+				return;
+			}
 			case "steer":
 				if (!top.steer.op) {
 					setShake((n) => n + 1);
@@ -180269,6 +183363,8 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 			case "details": return setDetails((v) => !v);
 			case "open": return openCard(top);
 			case "pick": {
+				const row = face?.rows.find((r) => r.key === c.key);
+				if (row && row.run.do !== "pick") return press(row);
 				const o = pickOption(top, c.key);
 				if (!o) return;
 				const word = o.label.replace(/\s*\(esc\)\s*$/i, "");
@@ -180289,7 +183385,11 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		exit,
 		decide,
 		putLater,
-		undo
+		undo,
+		face,
+		confirming,
+		later,
+		cards
 	]);
 	(0, import_react.useEffect)(() => {
 		const onKey = (e) => {
@@ -180305,6 +183405,11 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, [run]);
 	const left = deck.length;
+	const tally = (0, import_react.useMemo)(() => stackTally(deck), [deck]);
+	(0, import_react.useEffect)(() => {
+		onTally?.(tally.needs);
+	}, [tally.needs, onTally]);
+	(0, import_react.useEffect)(() => () => onTally?.(null), [onTally]);
 	const strip = (0, import_react.useMemo)(() => [...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({
 		key: x.key,
 		family: x.family,
@@ -180314,79 +183419,186 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 		family: FAMILY_OF[c.kind],
 		done: false
 	}))], [decided, deck]);
-	const doneN = strip.filter((x) => x.done).length;
+	const doneRows = (0, import_react.useMemo)(() => queueDone(decided, deck), [decided, deck]);
+	const queueBands = (0, import_react.useMemo)(() => natural.map((c) => bandOf(c)), [natural]);
 	return frame(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "dc-count",
+		className: "dc-count" + (narrow || !left ? "" : " sr-only"),
 		"aria-live": "polite",
-		children: left ? progressWords(doneN, left) : leftWords(0)
-	}), top && !narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "dc-keys",
-		"aria-hidden": "true",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "←" }),
-			" reject ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "→" }),
-			" approve ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↑" }),
-			" steer ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↓" }),
-			" later ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Z" }),
-			" undo"
-		]
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [strip.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressStrip, {
+		children: left ? tallyWords(tally) : leftWords(0)
+	}), null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [narrow && strip.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressStrip, {
 		items: strip,
 		current: top?.key || ""
 	}), top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "dc-stage",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-stack" + (exit ? " dc-advancing" : ""),
-				children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "dc-ghost dc-ghost-" + (i + 1),
-					"data-tone": c.chip.tone,
-					"data-family": FAMILY_OF[c.kind],
-					"aria-hidden": "true"
-				}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
-					card: top,
-					instances,
-					now,
-					exit: exit && exit.key === top.key ? exit.dir : null,
-					shake,
-					details,
-					onDetails: () => setDetails((v) => !v),
-					steering,
-					steerText,
-					onSteerText: setSteerText,
-					onSteerClose: () => setSteering(false),
-					onSteerSend: () => {
-						const t = steerText.trim();
-						if (!t) return;
-						decide(top, "steer", t, "up");
-					},
-					onReply: (t) => decide(top, "steer", t, "up"),
-					onCommand: run,
-					onOpen: () => openCard(top)
-				}, top.key)]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }),
-			deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-next",
-				title: "The next card",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
-					family: FAMILY_OF[deck[1].kind],
-					size: 13
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "dc-next-text",
+		className: "dc-split",
+		children: [!narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ol", {
+			className: "dc-queue",
+			id: "dc-queue",
+			"aria-label": "Everything waiting on you",
+			children: [
+				natural.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+					queueHead(queueBands, i) === "front" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "dc-q-band dc-q-band-front",
+						"data-band": "front",
+						children: FRONT_BAND
+					}),
+					queueHead(queueBands, i) === "band" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "dc-q-band",
+						"data-band": bandOf(c),
+						children: [BAND_WORDS[bandOf(c)], /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-q-band-n",
+							children: [" · ", natural.filter((x) => bandOf(x) === bandOf(c)).length]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "dc-q" + (c.key === top.key ? " dc-q-now" : ""),
+						"data-tone": cardFace(c).tone,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "dc-q-btn",
+							"aria-current": c.key === top.key ? "true" : void 0,
+							title: cardName(c, windowName) + ": " + c.want,
+							onClick: () => hold(c),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-mark",
+									"aria-hidden": "true",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+										family: FAMILY_OF[c.kind],
+										size: 14
+									})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-name",
+									children: cardName(c, windowName)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-words",
+									children: c.want
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-q-age",
+									children: queueAge(c.since, now)
+								})
+							]
+						})
+					})
+				] }, c.key)),
+				doneRows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "dc-q-band dc-q-band-done",
+					"data-band": "done",
+					children: [DONE_BAND, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-q-band-n",
+						children: [" · ", doneRows.length]
+					})]
+				}),
+				doneRows.map((x) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "dc-q dc-q-done",
 					children: [
-						"Next: ",
-						deck[1].title ? windowName(deck[1].title) + " — " : "",
-						deck[1].want
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-mark",
+							"aria-hidden": "true",
+							children: "✓"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-name",
+							children: x.title ? windowName(x.title) : "Done"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-q-words",
+							children: x.words || ""
+						})
 					]
-				})]
-			})
-		]
+				}, x.key))
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "dc-stage",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dc-stack" + (exit ? " dc-advancing" : ""),
+					children: [deck.slice(1, 3).map((_, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "dc-ghost dc-ghost-" + (i + 1),
+						"aria-hidden": "true"
+					}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
+						card: top,
+						face: face || cardFace(top),
+						instances,
+						now,
+						exit: exit && exit.key === top.key ? exit.dir : null,
+						returned: returnedLine(returned, top, now),
+						shake,
+						details,
+						onDetails: () => setDetails((v) => !v),
+						steering,
+						note: noteBtn,
+						steerText,
+						onSteerText: setSteerText,
+						onSteerClose: () => {
+							setSteering(false);
+							setNoteBtn(null);
+						},
+						onSteerSend: sendNote,
+						confirming,
+						onConfirm: (go) => go && confirming ? press(confirming, true) : setConfirming(null),
+						onPress: (b) => press(b),
+						onLater: () => run({ cmd: "later" }),
+						onOpen: () => openCard(top)
+					}, top.key)]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dc-under",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("ghost") + " dc-later",
+						id: "dc-later",
+						title: "The next card. Nothing is decided (J)",
+						onClick: () => run({ cmd: "later" }),
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								"aria-hidden": "true",
+								children: "⌄"
+							}),
+							" Not now ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "J" })
+						]
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }),
+				ahead.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dc-new-ahead",
+					id: "dc-new-ahead",
+					role: "status",
+					"aria-live": "polite",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+						family: FAMILY_OF[ahead[0].kind],
+						size: 13
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						newAheadWords(ahead.length),
+						" ",
+						ahead[0].title ? windowName(ahead[0].title) + ": " : "",
+						ahead[0].want
+					] })]
+				}),
+				deck.length > 1 && ahead.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dc-next",
+					title: "The next card",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+						family: FAMILY_OF[deck[1].kind],
+						size: 13
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-next-text",
+						children: [
+							"Next: ",
+							deck[1].title ? windowName(deck[1].title) + " — " : "",
+							deck[1].want
+						]
+					})]
+				})
+			]
+		})]
 	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })] })] }));
+}
+function queueAge(since, nowMs) {
+	return agoWords(since, nowMs).replace(/ ago$/, "").replace(/^just now$/, "now");
 }
 var WAITING_TAB = "waiting";
 function DecisionsView({ windowed = false }) {
@@ -180403,8 +183615,17 @@ function DecisionsView({ windowed = false }) {
 	};
 	const deckStart = useUi((s) => s.deckStart);
 	const scope = useUi((s) => s.deckScope);
+	const trouble = useTroubleCards(scope);
 	const list = useScopedWaiting(scope);
-	const all = useWaiting();
+	const listNoDown = (0, import_react.useMemo)(() => {
+		const down = troubleTitles(trouble);
+		return down.size ? {
+			...list,
+			checks: list.checks.filter((c) => !c.session || !down.has(c.session))
+		} : list;
+	}, [list, trouble]);
+	const all = useWaiting$1();
+	const [deckNeeds, setDeckNeeds] = (0, import_react.useState)(null);
 	const couldnt = useCouldntDo().data;
 	const leftovers = useLeftovers().data;
 	const doorAt = (d) => doorStart({
@@ -180619,7 +183840,7 @@ function DecisionsView({ windowed = false }) {
 		tabs: [{
 			key: WAITING_TAB,
 			label: "Needs you",
-			count: list.count,
+			count: deckNeeds ?? list.count,
 			tone: "attention",
 			id: "dc-tab-waiting",
 			title: "Agents stopped until you act, and finished work to check"
@@ -180658,7 +183879,7 @@ function DecisionsView({ windowed = false }) {
 				title: "Decisions",
 				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
 					id: "dc-help",
-					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " + DECISIONS_PICK_HELP
+					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card with two answers and what each will do; List shows them all, most urgent first. " + DECK_KEYS_HELP + " Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " + DECISIONS_PICK_HELP
 				}),
 				meta: (meta || hint) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [meta, hint] }),
 				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -180676,21 +183897,32 @@ function DecisionsView({ windowed = false }) {
 			body
 		]
 	});
-	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
+	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [tab === "history" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerHistory, {
+		nameOf: windowName,
+		onOpen: (t) => openSession(t)
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
 		view: tab,
 		leave,
 		target: shownOn?.tab === tab ? shownOn.title : "",
 		nonce
-	}));
+	})] }));
 	if (mode === "list") return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
 		parts: {
 			needs: true,
 			check: true
 		},
-		list,
+		list: listNoDown,
 		target: start,
 		nonce,
 		leave,
+		middleCount: trouble.length,
+		middle: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TroubleGroup, {
+			cards: trouble,
+			onShow: (c) => {
+				chooseMode("cards");
+				useUi.getState().openDecisions({ target: c.title || "" });
+			}
+		}),
 		emptyWords: scope ? "Nothing here needs you." : void 0,
 		onFront: reportFront
 	}));
@@ -180700,7 +183932,72 @@ function DecisionsView({ windowed = false }) {
 		nonce,
 		scope,
 		windowed,
-		onDeck
+		onDeck,
+		onTally: setDeckNeeds
+	});
+}
+function useTroubleCards(scope) {
+	const { data: instances } = useInstances();
+	const { data: outbox } = useOutbox();
+	const { data: flights } = useFlights();
+	const { data: plans } = useTestPlans();
+	return (0, import_react.useMemo)(() => {
+		const list = instances || [];
+		const cards = troubleCards({
+			instances: list,
+			waiting: outbox?.groups?.waiting,
+			flights,
+			testPlans: plans?.plans
+		});
+		if (!scope) return cards;
+		const byTitle = new Map(list.map((i) => [i.title, i]));
+		return cards.filter((c) => inScope(c.title, scope, byTitle));
+	}, [
+		instances,
+		outbox,
+		flights,
+		plans,
+		scope
+	]);
+}
+function TroubleGroup({ cards, onShow }) {
+	if (!cards.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "todo-group todo-trouble",
+		id: "todo-group-trouble",
+		"aria-labelledby": "todo-group-trouble-h",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+			className: "todo-group-head mf-section-label",
+			id: "todo-group-trouble-h",
+			children: [BAND_WORDS.trouble, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "todo-count is-quiet",
+				children: cards.length
+			})]
+		}), cards.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-row todo-trouble-row",
+			"data-kind": c.kind,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-trouble-line",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-trouble-name",
+						children: cardSubject(c, windowName)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-trouble-want",
+						title: c.want,
+						children: c.want
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("secondary", "sm"),
+						title: "Open its card, with what you can do about it",
+						onClick: () => onShow(c),
+						children: "Show"
+					})
+				]
+			})
+		}, c.key))]
 	});
 }
 function ProgressStrip({ items, current }) {
@@ -180744,28 +184041,32 @@ function RevivingLines({ items }) {
 		] }, r.title))
 	});
 }
-var HINT_WORD = {
-	approve: "Approve",
-	reject: "Reject",
-	steer: "Steer",
-	later: "Later"
-};
-var EXIT_HINT = {
-	right: "approve",
-	left: "reject",
-	up: "steer",
-	down: "later"
-};
-var swipeThreshold = () => Math.min(110, Math.max(70, (window.innerWidth || 800) * .18));
-var pullOf = (d) => Math.min(1, Math.max(Math.abs(d.x), Math.abs(d.y)) / swipeThreshold());
-var INTERACTIVE = "button, a, input, textarea, select, summary, pre, .dc-diff";
 function DecisionCardView(p) {
-	const { card } = p;
-	const [drag, setDrag] = (0, import_react.useState)(null);
-	const start = (0, import_react.useRef)(null);
-	const steerRef = (0, import_react.useRef)(null);
+	const { card, face } = p;
+	const noteRef = (0, import_react.useRef)(null);
 	const shakeAt = (0, import_react.useRef)(p.shake);
 	const [shaking, setShaking] = (0, import_react.useState)(false);
+	const [fold, setFold] = (0, import_react.useState)("");
+	const [menu, setMenu] = (0, import_react.useState)(false);
+	const menuRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!menu) return;
+		const out = (e) => {
+			if (!menuRef.current?.contains(e.target)) setMenu(false);
+		};
+		const esc = (e) => {
+			if (e.key !== "Escape") return;
+			e.stopPropagation();
+			setMenu(false);
+		};
+		document.addEventListener("pointerdown", out, true);
+		document.addEventListener("keydown", esc, true);
+		return () => {
+			document.removeEventListener("pointerdown", out, true);
+			document.removeEventListener("keydown", esc, true);
+		};
+	}, [menu]);
+	(0, import_react.useEffect)(() => setMenu(false), [card.key]);
 	(0, import_react.useEffect)(() => {
 		if (p.shake === shakeAt.current) return;
 		shakeAt.current = p.shake;
@@ -180774,342 +184075,430 @@ function DecisionCardView(p) {
 		return () => clearTimeout(t);
 	}, [p.shake]);
 	(0, import_react.useEffect)(() => {
-		if (p.steering) steerRef.current?.focus();
+		if (p.steering) noteRef.current?.focus();
 	}, [p.steering]);
-	const onDown = (e) => {
-		if (e.button !== 0 || e.target.closest(INTERACTIVE)) return;
-		start.current = {
-			x: e.clientX,
-			y: e.clientY,
-			id: e.pointerId
-		};
-		e.currentTarget.setPointerCapture?.(e.pointerId);
-	};
-	const onMove = (e) => {
-		const s = start.current;
-		if (!s || s.id !== e.pointerId) return;
-		const d = {
-			x: e.clientX - s.x,
-			y: e.clientY - s.y
-		};
-		setDrag(d);
-		e.currentTarget.parentElement?.style.setProperty("--dc-pull", String(pullOf(d)));
-	};
-	const onUp = (e) => {
-		const s = start.current;
-		start.current = null;
-		if (!s || s.id !== e.pointerId) return;
-		const dx = e.clientX - s.x;
-		const dy = e.clientY - s.y;
-		setDrag(null);
-		e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
-		const c = swipeCommand(dx, dy, swipeThreshold());
-		if (c) p.onCommand(c);
-	};
-	const hint = p.exit ? EXIT_HINT[p.exit] : drag ? swipeCommand(drag.x, drag.y, 24)?.cmd ?? null : null;
-	const progress = p.exit ? 1 : drag ? pullOf(drag) : 0;
-	const style = {
-		...drag ? {
-			transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`,
-			transition: "none"
-		} : {},
-		["--dc-p"]: String(progress)
-	};
-	const hintAction = hint === "approve" ? card.approve : hint === "reject" ? card.reject : hint === "steer" ? card.steer : null;
-	const inst = p.instances.find((i) => i.title === card.title);
-	const disabled = [
-		"approve",
-		"reject",
-		"steer"
-	].map((k) => card[k]).filter((a) => !a.op && a.why && !card.loading);
-	const options = card.prep.options || [];
-	const family = FAMILY_OF[card.kind];
 	const presence = card.presence || "up";
-	const waiting = waitingWords(card.since, p.now);
-	const where = card.where;
-	const provider = inst?.provider || where?.provider || "";
-	const chips = card.kind === "question" && presence !== "away" ? questionChips(card.prep.question || "") : [];
-	const liveState = inst && presence === "up" && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship" ? deriveSessionState(inst) : null;
-	const showOptions = options.length > 0 && (card.kind === "choice" || !card.approve.op || presence !== "up" || p.details);
+	const ago = agoWords(card.since, p.now);
+	const asked = (card.prep.question || "").trim();
+	const question = card.kind === "question" || card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked) ? asked : "";
+	const checks = card.prep.checks || [];
+	const pass = checks.filter((c) => c.result === "pass").length;
+	const fail = checks.filter((c) => c.result === "fail").length;
+	const d = card.prep.diff;
+	const folds = [];
+	if (checks.length || (card.prep.claims || []).length) folds.push({
+		id: "did",
+		title: "What it did",
+		counts: checks.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [pass > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "dc-fold-ok",
+			children: [pass, "✓"]
+		}), fail > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "dc-fold-bad",
+			children: [fail, "✗"]
+		})] }) : void 0,
+		body: checks.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "dc-checks",
+			"aria-label": "What it says it did",
+			children: checks.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				"data-result": c.result,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckMark, { result: c.result }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: c.text })]
+			}, i))
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "dc-claims",
+			children: (card.prep.claims || []).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c }, i))
+		})
+	});
+	if (d) folds.push({
+		id: "files",
+		title: "Files",
+		counts: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			d.files,
+			" · ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-add",
+				children: ["+", d.add]
+			}),
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-del",
+				children: ["−", d.del]
+			})
+		] }),
+		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DiffSummary, { card })
+	});
+	if (card.prep.steps && card.prep.steps.length > 0) folds.push({
+		id: "check",
+		title: "How to check",
+		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "dc-steps",
+			children: card.prep.steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [s.text, s.expect && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-muted",
+				children: [" — expect: ", s.expect]
+			})] }, i))
+		})
+	});
+	if (card.prep.plan && card.prep.plan.length > 0) folds.push({
+		id: "plan",
+		title: "The plan",
+		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "dc-plan",
+			children: card.prep.plan.slice(0, 12).map((x, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dc-plan-n",
+				children: i + 1
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [x.title, x.paths.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-muted",
+				children: [" — ", x.paths.slice(0, 3).join(", ")]
+			})] })] }, i))
+		})
+	});
+	folds.push({
+		id: "details",
+		title: "Details",
+		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardDetails, { card })
+	});
+	const isOpen = (id) => p.details || fold === id;
+	const button = (b, yes) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: yes ? btnClass("primary") + " dc-btn dc-yes dc-approve" : btnClass("secondary") + " dc-btn dc-no",
+		disabled: !!b.off,
+		"aria-disabled": b.off ? true : void 0,
+		title: b.off || b.effect,
+		"data-key": b.key || void 0,
+		onClick: () => p.onPress(b),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "dc-btn-top",
+			children: [
+				!yes && b.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NoteIcon, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-btn-label",
+					children: b.label
+				}),
+				b.key ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key }) : b.outward && yes ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-btn-click",
+					children: "click"
+				}) : null
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "dc-btn-effect",
+			children: b.off || b.effect
+		})]
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-		className: "dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : "") + (hint ? " dc-hint-" + hint : "") + (drag ? " dc-dragging" : ""),
-		style,
+		className: "dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : ""),
 		"data-kind": card.kind,
-		"data-family": family,
+		"data-tone": face.tone,
 		"data-presence": presence,
 		"data-key": card.key,
-		"aria-label": (card.title ? windowName(card.title) + ": " : "") + card.want,
-		onPointerDown: onDown,
-		onPointerMove: onMove,
-		onPointerUp: onUp,
-		onPointerCancel: (e) => {
-			start.current = null;
-			setDrag(null);
-			e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
-		},
+		"aria-label": (card.title ? windowName(card.title) + ": " : "") + face.headline,
 		children: [
-			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-stamp",
-				"aria-hidden": "true",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dc-stamp-word",
-					children: HINT_WORD[hint]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dc-stamp-sub",
-					children: hint === "later" ? "To the back of the deck" : hintAction?.op ? hintAction.label : "Not here — let go to keep it"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-type",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-type-badge",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, { family }), typeWords(card, family)]
-					}),
-					waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dc-wait",
-						title: card.since ? (/* @__PURE__ */ new Date(card.since * 1e3)).toLocaleString() : "",
-						children: waiting
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
-					liveState ? liveState.label.toLowerCase() !== typeWords(card, family).toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-						state: liveState,
-						inst
-					}) : card.chip.label.toLowerCase() !== typeWords(card, family).toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-						label: card.chip.label,
-						tone: card.chip.tone
-					})
-				]
-			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "dc-who",
+				className: "dc-head-row",
 				children: [
-					card.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dc-dot",
-						style: { background: chainColor(card.title) },
-						"aria-hidden": "true"
-					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "dc-session",
-						title: card.title ? "Open " + windowName(card.title) : "",
+						title: card.title ? "Open " + windowName(card.title) + " (O)" : "",
 						onClick: p.onOpen,
-						disabled: !card.title || presence === "gone",
-						children: card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"
+						disabled: !card.title && !card.todo || presence === "gone",
+						children: card.todo ? "Your list" : card.title ? windowName(card.title) : card.group ? card.group.titles.length + " agents" : card.kind === "unattended" ? "No session" : "Team run"
 					}),
-					(where?.repo || where?.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-where",
-						title: where?.repoPath || "",
-						children: [
-							where?.repo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-repo",
-								children: where.repo
-							}),
-							where?.repo && where?.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-sep",
-								children: " · "
-							}),
-							where?.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-								className: "dc-branch",
-								children: where.branch
-							})
-						]
+					ago && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-ago",
+						title: card.since ? (/* @__PURE__ */ new Date(card.since * 1e3)).toLocaleString() : "",
+						children: ["· ", ago]
 					}),
-					card.device && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "dc-device",
-						title: "The device it runs on",
-						children: ["on ", card.device]
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
+					face.extras.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "dc-more-wrap",
+						ref: menuRef,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("ghost") + " dc-more-btn",
+							"aria-label": "More answers",
+							"aria-haspopup": "menu",
+							"aria-expanded": menu,
+							title: "More answers",
+							onClick: () => setMenu((v) => !v),
+							children: "⋯"
+						}), menu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "dc-more-pop",
+							role: "menu",
+							"aria-label": "More answers",
+							children: face.extras.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								role: "menuitem",
+								className: "dc-more-item",
+								disabled: !!b.off,
+								onClick: () => {
+									setMenu(false);
+									p.onPress(b);
+								},
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "dc-more-label",
+									children: [b.label, b.key && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key })]
+								}), b.effect && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "dc-more-effect",
+									children: b.effect
+								})]
+							}, i))
+						})]
 					})
 				]
 			}),
-			presence !== "up" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceBanner, { card }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-				className: "dc-want",
-				children: card.want
-			}),
-			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: card.failure }) : card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
-				className: "dc-quote",
-				title: "The agent's own words",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: card.reason }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("cite", { children: ["— ", provider ? agentName(provider) : "the agent"] })]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-prep",
+			p.returned && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "dc-returned",
+				role: "alert",
 				children: [
-					card.loading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "dc-muted",
-						children: "Reading the prompt…"
-					}),
-					card.prep.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommandBlock, { command: card.prep.command }),
-					card.prep.message && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "dc-message",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-label",
-								children: "Message"
-							}),
-							" ",
-							card.prep.message
-						]
-					}),
-					card.kind === "question" && card.prep.question && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "dc-question",
-						children: card.prep.question
-					}),
-					chips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "dc-chips",
-						role: "group",
-						"aria-label": "Quick answers",
-						children: chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "dc-chip",
-							title: "Reply “" + c + "”",
-							onClick: () => p.onReply(c),
-							children: c
-						}, c))
-					}),
-					card.prep.plan && card.prep.plan.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-						className: "dc-plan",
-						children: card.prep.plan.slice(0, 6).map((x, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dc-plan-n",
-							children: i + 1
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [x.title, x.paths.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "dc-muted",
-							children: [" — ", x.paths.slice(0, 3).join(", ")]
-						})] })] }, i))
-					}),
-					card.prep.checks && card.prep.checks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
-						className: "dc-checks",
-						"aria-label": "What it says it did",
-						children: [card.prep.checks.slice(0, 4).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-							"data-result": c.result,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckMark, { result: c.result }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: c.text })]
-						}, i)), card.prep.checks.length > 4 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-							className: "dc-muted dc-more",
-							children: [
-								"+",
-								card.prep.checks.length - 4,
-								" more under Details"
-							]
-						})]
-					}) : card.prep.claims && card.prep.claims.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-						className: "dc-claims",
-						children: card.prep.claims.slice(0, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c }, i))
-					}),
-					showOptions && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "dc-options dc-chips",
-						role: "group",
-						"aria-label": "Its options",
-						children: options.slice(0, 9).map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							className: "dc-chip" + (o.kind === "yes" ? " dc-chip-yes" : o.kind === "no" ? " dc-chip-no" : ""),
-							title: "Press " + o.key + ": " + o.label + (o.desc ? "\n" + o.desc : ""),
-							onClick: () => p.onCommand({
-								cmd: "pick",
-								key: o.key
-							}),
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: o.key }),
-								" ",
-								o.label.replace(/\s*\(esc\)\s*$/i, "")
-							]
-						}, o.key))
-					}),
-					card.prep.diff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DiffSummary, { card })
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Not sent." }),
+					" ",
+					p.returned
 				]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-				className: "dc-details",
-				open: p.details,
-				onToggle: (e) => e.currentTarget.open !== p.details ? p.onDetails() : void 0,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Details" }), p.details && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardDetails, { card })]
+			presence !== "up" && card.kind !== "agent_stopped" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceBanner, { card }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "dc-want",
+				children: face.headline
 			}),
+			question && question !== face.headline && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "dc-question",
+				children: question
+			}),
+			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: card.failure }) : card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "dc-reason",
+				children: card.group ? namesLine$1(card.group.titles.map((t) => windowName(t))) : card.reason
+			}),
+			face.lookAt && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-look" + (face.lookAt.code ? " dc-look-code" : ""),
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LookIcon, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-look-label",
+						children: "Look at:"
+					}),
+					face.lookAt.code ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommandBlock, { command: face.lookAt.text }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-look-text",
+						children: face.lookAt.text
+					}),
+					card.hasDiff && !face.lookAt.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "dc-look-open linklike",
+						onClick: () => p.onPress({
+							label: "Open the diff",
+							effect: "",
+							key: "D",
+							run: { do: "diff" }
+						}),
+						children: "Open ↗"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "dc-folds",
+				role: "group",
+				"aria-label": "More about it",
+				children: folds.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "dc-fold" + (isOpen(f.id) ? " is-open" : ""),
+					"aria-expanded": isOpen(f.id),
+					onClick: () => setFold((v) => v === f.id ? "" : f.id),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-fold-mark",
+							"aria-hidden": "true",
+							children: "›"
+						}),
+						f.title,
+						f.counts && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-fold-counts",
+							children: f.counts
+						})
+					]
+				}, f.id))
+			}),
+			folds.filter((f) => isOpen(f.id)).map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-fold-body",
+				"data-fold": f.id,
+				children: [p.details && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dc-label",
+					children: f.title
+				}), f.body]
+			}, f.id)),
 			p.steering ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-				className: "dc-steer",
+				className: "dc-note",
 				onSubmit: (e) => {
 					e.preventDefault();
 					p.onSteerSend();
 				},
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "dc-steer-row",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							ref: steerRef,
-							type: "text",
-							value: p.steerText,
-							placeholder: card.steer.placeholder || "Tell it what to do…",
-							"aria-label": card.steer.label,
-							onChange: (e) => p.onSteerText(e.target.value),
-							onKeyDown: (e) => {
-								if (e.key === "Escape") {
-									e.preventDefault();
-									e.stopPropagation();
-									p.onSteerClose();
-								}
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+						className: "dc-note-ask",
+						htmlFor: "dc-note-box",
+						children: p.note?.note?.ask || card.steer.placeholder || "Tell it what to do"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+						id: "dc-note-box",
+						ref: noteRef,
+						rows: 3,
+						value: p.steerText,
+						onChange: (e) => p.onSteerText(e.target.value),
+						onKeyDown: (e) => {
+							if (e.key === "Escape") {
+								e.preventDefault();
+								e.stopPropagation();
+								p.onSteerClose();
+							} else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+								e.preventDefault();
+								p.onSteerSend();
 							}
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "submit",
-							className: btnClass("primary"),
-							disabled: !p.steerText.trim(),
-							children: card.steer.op?.op === "fresh" ? "Start" : "Send"
+						}
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "dc-note-row",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dc-note-keys",
+								children: "Enter sends · Shift+Enter new line · Esc cancels"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: btnClass("ghost"),
+								onClick: p.onSteerClose,
+								children: "Cancel"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "submit",
+								className: btnClass("primary"),
+								disabled: !p.steerText.trim(),
+								title: p.steerText.trim() ? "" : "Say why first: a few words are enough",
+								children: p.note?.note?.send || (card.steer.op?.op === "fresh" ? "Start" : "Send")
+							})
+						]
+					}),
+					presence !== "up" && card.steer.why && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "dc-steer-hint",
+						children: card.steer.why
+					})
+				]
+			}) : p.confirming ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-confirm",
+				role: "alertdialog",
+				"aria-label": p.confirming.confirm?.ask,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "dc-confirm-ask",
+					children: p.confirming.confirm?.ask
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dc-note-row",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: btnClass("secondary"),
+							onClick: () => p.onConfirm(false),
+							children: ["Keep it ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "N" })]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: btnClass("ghost"),
-							onClick: p.onSteerClose,
-							children: "Cancel"
+							className: btnClass("primary") + " dc-confirm-go",
+							onClick: () => p.onConfirm(true),
+							children: p.confirming.confirm?.go
 						})
 					]
-				}), presence !== "up" && card.steer.why && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "dc-steer-hint",
-					children: card.steer.why
+				})]
+			}) : face.rows.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-rows",
+				role: "group",
+				"aria-label": "Its answers",
+				children: [face.rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "dc-row" + (i === 0 ? " dc-row-first" : ""),
+					title: r.desc || r.label,
+					"data-key": r.key,
+					onClick: () => p.onPress(r),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: r.key }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-row-text",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-row-label",
+							children: r.label
+						}), r.desc && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-row-desc",
+							children: r.desc
+						})]
+					})]
+				}, r.key)), face.more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "dc-row dc-row-more",
+					onClick: () => p.onPress({
+						label: "More",
+						effect: "",
+						key: "",
+						run: { do: "popup" }
+					}),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-row-text",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-row-label",
+							children: "More…"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-row-desc",
+							children: "Every answer, in its own window"
+						})]
+					})
 				})]
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-actions",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					face.quiet.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						className: btnClass("secondary") + " dc-reject",
-						disabled: !card.reject.op,
-						title: (card.reject.why || "") + " (←)",
-						onClick: () => p.onCommand({ cmd: "reject" }),
-						children: ["← ", card.reject.label]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: btnClass("secondary") + " dc-steer-btn",
-						disabled: !card.steer.op,
-						title: (card.steer.why || "") + " (↑ or S)",
-						onClick: () => p.onCommand({ cmd: "steer" }),
-						children: ["↑ ", card.steer.label]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("ghost") + " dc-later",
-						title: "Put it at the back of the deck (↓)",
-						onClick: () => p.onCommand({ cmd: "later" }),
-						children: "↓ Later"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: btnClass("primary") + " dc-approve",
-						disabled: !card.approve.op,
-						title: (card.approve.why || "") + " (→)",
-						onClick: () => p.onCommand({ cmd: "approve" }),
-						children: [card.approve.label, " →"]
-					})
+						className: btnClass("ghost") + " dc-quiet",
+						disabled: !!b.off,
+						title: b.effect,
+						"data-key": b.key || void 0,
+						onClick: () => p.onPress(b),
+						children: [b.label, b.key && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: b.key })]
+					}, i)),
+					face.quiet.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
+					face.no && button(face.no, false),
+					face.yes && button(face.yes, true)
 				]
-			}),
-			disabled.length > 0 && !p.steering && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-				className: "dc-why",
-				children: disabled.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [a.label, ":"] }),
-					" ",
-					a.why
-				] }, i))
 			})
 		]
+	});
+}
+function NoteIcon() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "dc-pencil",
+		width: "13",
+		height: "13",
+		viewBox: "0 0 20 20",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: "1.7",
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		"aria-hidden": "true",
+		focusable: "false",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M13.6 3.6 16.4 6.4 7 15.8l-3.6.8.8-3.6z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m11.8 5.4 2.8 2.8" })]
+	});
+}
+function LookIcon() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "dc-eye",
+		width: "15",
+		height: "15",
+		viewBox: "0 0 20 20",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: "1.6",
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		"aria-hidden": "true",
+		focusable: "false",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M1.8 10S4.8 4.5 10 4.5 18.2 10 18.2 10 15.2 15.5 10 15.5 1.8 10 1.8 10z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "10",
+			cy: "10",
+			r: "2.4"
+		})]
 	});
 }
 var REVIVE_VERB = {
@@ -181134,9 +184523,9 @@ function PresenceBanner({ card }) {
 				"."
 			] }),
 			" ",
-			"Steer ",
+			"A note ",
 			REVIVE_VERB[verb] || "restarts",
-			" it — your note goes in when it's ready."
+			" it and goes in when it's ready."
 		]
 	});
 	if (presence === "away") {
@@ -181158,21 +184547,15 @@ function PresenceBanner({ card }) {
 			]
 		});
 	}
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "dc-banner",
 		"data-presence": "gone",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
-				name,
-				" is gone",
-				card.where?.state === "deleted" ? " — it was deleted" : card.where?.state === "its folder is gone" ? " — its folder was deleted" : "",
-				"."
-			] }),
-			" ",
-			"Start a new session ",
-			card.where?.repo ? "in " + card.where.repo : "as a General session",
-			" with what it was doing, or dismiss this card."
-		]
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
+			name,
+			" is gone",
+			card.where?.state === "deleted" ? " — it was deleted" : card.where?.state === "its folder is gone" ? " — its folder was deleted" : "",
+			"."
+		] })
 	});
 }
 function devicePageUrl(device) {
@@ -181218,6 +184601,7 @@ function CheckMark({ result }) {
 	});
 }
 var FILES_CACHE = /* @__PURE__ */ new Map();
+var FILES_CACHE_MAX = 64;
 function useTopFiles(card) {
 	const d = card.prep.diff;
 	const key = card.hasDiff && d && card.presence !== "gone" ? card.title + "@" + d.files + ":" + d.add + ":" + d.del : "";
@@ -181228,7 +184612,7 @@ function useTopFiles(card) {
 		let live = true;
 		api("/api/instances/" + encodeURIComponent(card.title) + "/diff").then((r) => {
 			const f = diffFiles(String(r?.content || ""));
-			FILES_CACHE.set(key, f);
+			setCapped(FILES_CACHE, key, f, FILES_CACHE_MAX);
 			if (live) setFiles(f);
 		}, () => void 0);
 		return () => {
@@ -183439,14 +186823,14 @@ function Box({ want, onClose }) {
 					className: "feedback-kinds",
 					role: "radiogroup",
 					"aria-label": "What kind of report",
-					children: Object.keys(KIND_LABEL$2).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					children: Object.keys(KIND_LABEL$1).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 						className: "feedback-kind" + (k === kind ? " on" : ""),
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 							type: "radio",
 							name: "feedback-kind",
 							checked: k === kind,
 							onChange: () => edit(setKind)(k)
-						}), KIND_LABEL$2[k]]
+						}), KIND_LABEL$1[k]]
 					}, k))
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -184563,6 +187947,7 @@ function toPick(raw, typed) {
 	const how = str(r.how);
 	return {
 		target: str(r.target) || null,
+		targets: strs(r.targets).length > 1 ? strs(r.targets) : [],
 		new: r.new === true,
 		confidence: r.confidence === "high" ? "high" : "low",
 		reason: str(r.reason),
@@ -184616,6 +188001,14 @@ function choiceButtons(pick, without = "") {
 	for (const t of [...pick.new ? [] : [pick.target || ""], ...pick.choices]) if (t && t !== without && !out.includes(t)) out.push(t);
 	return out.slice(0, 3);
 }
+function pickTargets(pick) {
+	if (pick.targets.length > 1) return pick.targets;
+	return pick.target ? [pick.target] : [];
+}
+function namesLine(names) {
+	if (names.length <= 1) return names[0] || "";
+	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
 function whyLine(item) {
 	return [{
 		name: "You named it",
@@ -184623,7 +188016,7 @@ function whyLine(item) {
 		words: "Matched on its task's words",
 		picked: "You picked it",
 		corrected: "You picked it after a wrong one"
-	}[item.how] || "", item.reason && item.reason !== "You named it." ? item.reason : ""].filter(Boolean).join(" — ");
+	}[item.how] || "", item.reason && item.reason !== "You named it." && item.reason !== "You named them." ? item.reason : ""].filter(Boolean).join(" — ");
 }
 function statusWord(item) {
 	if (item.status === "queued") return "waiting its turn";
@@ -184761,6 +188154,9 @@ function RouterWindow() {
 		confidence: pick.confidence,
 		...corrects ? { corrects: corrects.id } : {}
 	}, typed);
+	const sendAll = async (pick, typed, how) => {
+		for (const t of pickTargets(pick)) await sendTo(pick, typed, t, how);
+	};
 	const submit = async () => {
 		const typed = draft.trim().slice(0, TEXT_MAX);
 		if (!typed || pending) return;
@@ -184794,7 +188190,7 @@ function RouterWindow() {
 		});
 		timer.current = setTimeout(() => {
 			timer.current = null;
-			sendTo(pick, typed, pick.target, pick.how);
+			sendAll(pick, typed, pick.how);
 		}, UNDO_MS);
 	};
 	const undo = () => {
@@ -184912,6 +188308,9 @@ function RouterWindow() {
 						onPick: (target) => {
 							if (pending.phase === "ask") sendTo(pending.pick, pending.typed, target, pending.corrects ? "corrected" : "picked", pending.corrects);
 						},
+						onAll: () => {
+							if (pending.phase === "ask") sendAll(pending.pick, pending.typed, pending.pick.how);
+						},
 						onCancel: () => {
 							if (pending.phase === "ask" && !pending.corrects) setDraft(pending.typed);
 							setPending(null);
@@ -184996,7 +188395,7 @@ function Bubble({ item, onOpen, onWrong }) {
 		]
 	});
 }
-function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
+function PendingBubble({ p, onUndo, onPick, onAll, onCancel, onStartAnyway }) {
 	const corrects = p.phase === "ask" ? p.corrects : void 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "router-msg is-pending",
@@ -185020,7 +188419,7 @@ function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
 			p.phase === "countdown" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "router-to",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["→ ", windowName(p.pick.target || "")] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["→ ", namesLine(pickTargets(p.pick).map(windowName))] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: btnClass("secondary", "sm"),
 						onClick: onUndo,
@@ -185046,6 +188445,13 @@ function PendingBubble({ p, onUndo, onPick, onCancel, onStartAnyway }) {
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "router-choices",
 					children: [
+						!corrects && p.pick.targets.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("primary", "sm"),
+							title: "Each of them gets it",
+							onClick: onAll,
+							children: "All " + p.pick.targets.length + ": " + namesLine(p.pick.targets.map(windowName))
+						}),
 						choiceButtons(p.pick, corrects?.target).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: btnClass("secondary", "sm"),

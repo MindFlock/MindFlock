@@ -477,8 +477,17 @@ export interface Instance {
     text: string | null;
     ts: number;
     dialog_id: string | null;
+    /** A dialog of choices to pick from (the question tool), not a permission prompt. */
+    select?: boolean;
     parsed: boolean;
     source: string | null;
+    /** Which ask this is, counted per session: the same prompt asked again
+     * is the next number (backend core/agent_io ask_seq). */
+    seq?: number;
+    /** The prompt itself, in GET /dialog's shape, when the server could
+     * parse it off the screen it already had: a card paints from it
+     * (lib/askPush pushedDialog). Never a question-tool prompt. */
+    dialog?: unknown;
   } | null;
   /** Jobs the agent backgrounded and left running after its turn ended
    * (lib/backgroundJobs). Optional: an older server doesn't send it. */
@@ -742,6 +751,11 @@ export interface DialogStep {
  * waiting on. `parsed` false = only the best-effort question line. */
 export interface Dialog {
   id: string;
+  /** Which ask this is, counted per session (the same prompt asked again is
+   * the next number): posted back with the answer, so a click meant for one
+   * ask never answers an identical one asked after it. Absent from an older
+   * server. */
+  seq?: number;
   parsed: boolean;
   question: string;
   command: string | null;
@@ -2471,6 +2485,10 @@ export interface OutboxWaiting {
    * with no route to Retry (a missed schedule, a refused start, a ticket the
    * pipeline gave up on) — lib/unattended. */
   unattended?: UnattendedWaiting | null;
+  /** kind `todo`: a to-do of Your list that is stopped until the person
+   * acts — its action waits for Approve (`why: "approval"`, `what` it
+   * would do), or its wait or check came back to them (`"trouble"`). */
+  todo?: { id: string; why: "approval" | "trouble"; what?: string } | null;
 }
 
 export interface OutboxShipping {

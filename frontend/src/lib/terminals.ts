@@ -18,6 +18,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { toast } from "./toast";
+import { noteTyped } from "./typedPrompt";
 import { attachFileDrop, copyText, pasteClipboard } from "./clipboard";
 import { agentCopyText, runsClaudeCode } from "./agentCopy";
 import { quoteBarCol } from "./claudeCopy";
@@ -33,7 +34,9 @@ export interface TermHandle {
   container: HTMLDivElement;
   connect(): void;
   doFit(): void;
-  dispose(): void;
+  /** `keep`: its screen is kept as the session's last screen (a terminal
+   * let go only to make room; see keepScreen). */
+  dispose(keep?: boolean): void;
   /** Send raw data straight to the PTY (voice dictation etc.); false when
    * the socket isn't open. */
   send(data: string): boolean;
@@ -547,6 +550,65 @@ export function lastTypedAt(title: string): number {
   return typedAt.get(title) || 0;
 }
 
+// ---------------------------------------------------------------------------
+// The last screen: a terminal attached afresh is not blank while it attaches
+// ---------------------------------------------------------------------------
+//
+// A session further back than the parked ones (PARKED_MAX) gets a new xterm
+// and a new socket when it is shown again, and the server's attach takes a
+// moment (about 170 ms measured): the pane was a spinner on an empty
+// background on every such switch. When a terminal that has drawn something
+// is disposed, a still copy of its screen is kept (the DOM clone freezeTerm
+// uses: it looks the same); the next terminal made for that session shows
+// the copy until its own first bytes are painted. A copy is a few rows of
+// DOM, and only the most recent KEEPSAKE_MAX are kept.
+
+/** How many disposed terminals' last screens are kept. */
+export const KEEPSAKE_MAX = 6;
+/** The longest a last screen stands in for a terminal that has not drawn:
+ * past it the pane's own "Loading session…" cover says what is happening. */
+export const KEEPSAKE_MS = 3000;
+
+const keepsakes = new Map<string, HTMLElement>();
+const keepsakeKey = (title: string, wsPath: string) => title + "\u0000" + wsPath;
+
+/** `order` (oldest first) after `key` is kept: it is the newest, and the
+ * oldest beyond `max` are dropped. Pure, for the node tests. */
+export function keepsakePlan(order: readonly string[], key: string, max: number = KEEPSAKE_MAX): { order: string[]; drop: string[] } {
+  const next = order.filter((k) => k !== key).concat(key);
+  const over = Math.max(0, next.length - Math.max(0, max));
+  return { order: next.slice(over), drop: next.slice(0, over) };
+}
+
+function keepScreen(title: string, wsPath: string, el: HTMLElement | undefined) {
+  if (!el) return;
+  let snap: HTMLElement;
+  try {
+    snap = el.cloneNode(true) as HTMLElement;
+  } catch {
+    return;
+  }
+  snap.querySelectorAll("textarea").forEach((t) => t.remove());
+  snap.setAttribute("aria-hidden", "true");
+  snap.classList.add("term-keepsake");
+  const key = keepsakeKey(title, wsPath);
+  const { drop } = keepsakePlan([...keepsakes.keys()], key);
+  keepsakes.delete(key);
+  keepsakes.set(key, snap);
+  for (const k of drop) keepsakes.delete(k);
+}
+
+/** Forget a session's last screens: it was closed, and a new session under
+ * the same name must not open on the old one's screen. */
+export function forgetScreens(title: string) {
+  for (const k of [...keepsakes.keys()]) if (k.startsWith(title + "\u0000")) keepsakes.delete(k);
+}
+
+/** The titles|kinds with a last screen kept, oldest first (tests). */
+export function keptScreens(): readonly string[] {
+  return [...keepsakes.keys()];
+}
+
 function makeTerm(
   title: string,
   wsPath: string,
@@ -568,6 +630,28 @@ function makeTerm(
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(container);
+  // This session's last screen, until this terminal has drawn its own.
+  // It sits in a box of no height at the top of the container, so it lies
+  // over the terminal without moving it (FitAddon measures the container).
+  const keptScreen = keepsakes.get(keepsakeKey(title, wsPath)) || null;
+  let keepsake: HTMLElement | null = null;
+  if (keptScreen) {
+    keepsake = document.createElement("div");
+    keepsake.className = "term-keepsake-box";
+    keepsake.appendChild(keptScreen);
+  }
+  let keepsakeTimer: ReturnType<typeof setTimeout> | undefined;
+  const dropKeepsake = () => {
+    if (keepsakeTimer) clearTimeout(keepsakeTimer);
+    keepsakeTimer = undefined;
+    keepsake?.remove();
+    keepsake = null;
+  };
+  if (keepsake) {
+    keepsakes.delete(keepsakeKey(title, wsPath));
+    container.insertBefore(keepsake, container.firstChild);
+    keepsakeTimer = setTimeout(dropKeepsake, KEEPSAKE_MS);
+  }
   attachCopyOnSelect(container, term, {
     session: title,
     agent: wsPath === "/terminal",
@@ -798,6 +882,16 @@ function makeTerm(
           markAttached();
           term.write(new Uint8Array(ev.data));
         }
+        // Its own screen is here: once xterm has parsed it and a frame has
+        // painted it, the last screen goes (one change, no blank between).
+        if (keepsake && attached) {
+          const mine = keepsake;
+          term.write("", () =>
+            requestAnimationFrame(() => {
+              if (keepsake === mine) dropKeepsake();
+            })
+          );
+        }
       };
       sock.onclose = (ev) => {
         setTermStall(container, ""); // the next socket says so again if it holds
@@ -808,6 +902,7 @@ function makeTerm(
         if (closeAction(code) !== "waiting") handle._setState("disconnected");
         if (closed) return;
         if (closeAction(code) === "waiting") {
+          dropKeepsake();
           waitingFor = memoryHere ? "memory" : "turn";
           handle._setState("waiting");
           reconnectTimer = setTimeout(() => {
@@ -824,6 +919,7 @@ function makeTerm(
         // agent Pause had just stopped (or a crash had just taken down).
         const action = closeAction(ev?.code);
         if (action !== "retry") {
+          dropKeepsake(); // the pane's own placeholder says what happened
           closed = true;
           handle._setState(action);
           if (!booted) {
@@ -867,10 +963,15 @@ function makeTerm(
       }
       handle.connect();
     },
-    dispose() {
+    dispose(keep = false) {
       disposed = true;
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      // What it showed is kept for the next terminal made for this session.
+      // One that never drew (or still shows an older keepsake) keeps nothing.
+      const hadKeepsake = !!keepsake;
+      dropKeepsake();
+      if (keep && booted && !hadKeepsake && state === "connected") keepScreen(title, wsPath, term.element);
       try {
         ws?.close();
       } catch {
@@ -889,6 +990,9 @@ function makeTerm(
     term.onData((data) => {
       typedAt.set(title, Date.now());
       if (canSend()) ws!.send(data);
+      else return;
+      // Sent, and to the agent: a typed prompt's Enter marks the row Working.
+      if (wsPath === "/terminal") noteTyped(title, data);
     });
     attachWheelScroll(container, term, () => ws);
   }
@@ -918,7 +1022,9 @@ const NOT_SENT_THROTTLE_MS = 1500;
 /** The notice over a terminal when typed or pasted input was dropped because
  * its socket isn't open, by the terminal's state. Pure, for the node tests. */
 export function notSentLine(state: string, waitingFor: string = ""): string {
-  if (state === "waiting") return (waitingFor === "memory" ? "Waiting for memory" : "Waiting its turn") + " — that wasn't sent";
+  // "memory" is the socket's word for any launch-gate wait (memory, the
+  // agent limit, spacing): the notice does not guess which.
+  if (state === "waiting") return (waitingFor === "memory" ? "Waiting to start" : "Waiting its turn") + " — that wasn't sent";
   if (state === "failed" || state === "gone") return "Not connected — that wasn't sent";
   return "Reconnecting — that wasn't sent";
 }
@@ -1045,17 +1151,20 @@ export function releaseTerm(title: string, kind: TermKind) {
 }
 
 /** Dispose a session's terminals (pane closed / session killed). */
-export function releaseTerms(title: string) {
+export function releaseTerms(title: string, keepScreens = false) {
   unpark(title);
   const h = handoffs.get(title);
   if (h) {
     clearTimeout(h);
     handoffs.delete(title);
   }
+  // Closed, hidden, gone: nothing of it is shown again (a new session under
+  // the same name must not open on the old one's screen).
+  if (!keepScreens) forgetScreens(title);
   const entry = registry.get(title);
   if (!entry) return;
-  entry.agent?.dispose();
-  entry.shell?.dispose();
+  entry.agent?.dispose(keepScreens);
+  entry.shell?.dispose(keepScreens);
   registry.delete(title);
   notifyTermStates();
 }
@@ -1077,9 +1186,13 @@ export function releaseTerms(title: string) {
 // pane re-adopts the very same xterm when the session comes back.
 
 /** How many sessions switched out of the grid keep their terminals attached
- * (the most recently shown ones). Each is up to two xterms and two sockets,
- * so the list is short; the oldest is released when a new one is parked. */
-export const PARKED_MAX = 6;
+ * (the most recently shown ones). Each is up to two xterms and two sockets —
+ * and each socket a tmux client on the server that tmux keeps drawing every
+ * line of output to — so the list is short; the oldest is released when a new
+ * one is parked. Three (it was six) covers going back and forth between a
+ * few sessions; a session further back than that re-attaches like any pane
+ * opened fresh (its tmux window reflows once, the scroll position goes). */
+export const PARKED_MAX = 3;
 
 /** Parked session titles, oldest first. */
 const parked: string[] = [];
@@ -1206,7 +1319,8 @@ export function parkTerms(title: string) {
   if (!registry.has(title)) return;
   const { order, evict } = parkPlan(parked, title);
   parked.splice(0, parked.length, ...order);
-  for (const t of evict) releaseTerms(t);
+  // Let go only to make room: its screen is kept for when it is shown again.
+  for (const t of evict) releaseTerms(t, true);
 }
 
 /** The parked sessions, oldest first (a gone or popped-out one is released
@@ -1282,4 +1396,52 @@ export function freezeTerm(title: string, kind: TermKind): () => void {
 /** Focus the logical terminal for a session (agent pane by default). */
 export function focusTerm(title: string, kind: TermKind = "agent") {
   peekTerm(title, kind)?.term.focus();
+}
+
+/** What a jump to a session does with the keyboard, given where it is now.
+ * "done": the session's terminal has it. "blur": another session's terminal
+ * still has it — typing there would go to the wrong session, so it lets go.
+ * "retry": the terminal is not on screen yet (not attached, or its pane is
+ * still coming into the grid). "stop": the person is typing somewhere else
+ * (a field, a dialog), which is never taken from them. Pure. */
+export function jumpFocusStep(at: { inTarget: boolean; inOtherTerm: boolean; editingElsewhere: boolean; targetShown: boolean }): "done" | "blur" | "retry" | "stop" {
+  if (at.inTarget) return "done";
+  if (at.editingElsewhere) return "stop";
+  if (at.inOtherTerm) return "blur";
+  return at.targetShown ? "done" : "retry";
+}
+
+/** How long a jump keeps trying to hand the keyboard over, in ms. */
+export const JUMP_FOCUS_MS = 2000;
+let jumpSeq = 0;
+
+/** Give the keyboard to `title`'s agent terminal after a jump (Alt+N, the
+ * palette's Focus, Ctrl+K N), and never leave it in another session's.
+ * `focusTerm` alone did nothing when the terminal was not attached or not
+ * on screen yet: the highlight moved and typing stayed in the old session.
+ * The old terminal lets go at once; the new one is focused as soon as it is
+ * on screen (tried for JUMP_FOCUS_MS). A newer jump replaces this one. */
+export function focusTermAfterJump(title: string, kind: TermKind = "agent"): void {
+  if (typeof document === "undefined") return;
+  const seq = ++jumpSeq;
+  const started = Date.now();
+  const step = (first: boolean) => {
+    if (seq !== jumpSeq) return;
+    const el = peekTerm(title, kind)?.term.element || null;
+    const active = document.activeElement as HTMLElement | null;
+    const inTerm = !!active?.closest?.(".xterm");
+    const inTarget = !!(el && active && el.contains(active));
+    const tag = active?.tagName || "";
+    // The jump itself may come from a field (the palette's box): only a
+    // field the person is in on a LATER try is theirs to keep.
+    const editingElsewhere = !first && !inTerm && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !!active?.isContentEditable);
+    const targetShown = !!(el && el.isConnected && el.getClientRects().length);
+    const next = jumpFocusStep({ inTarget, inOtherTerm: inTerm && !inTarget, editingElsewhere, targetShown });
+    if (next === "stop") return;
+    if (next === "blur") active?.blur();
+    if (first || targetShown) peekTerm(title, kind)?.term.focus();
+    if (targetShown || inTarget) return;
+    if (Date.now() - started < JUMP_FOCUS_MS) setTimeout(() => step(false), 80);
+  };
+  step(true);
 }

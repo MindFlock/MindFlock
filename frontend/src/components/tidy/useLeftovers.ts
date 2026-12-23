@@ -39,6 +39,20 @@ async function fetchFresh(): Promise<LeftoverList> {
   return r && Array.isArray(r.items) ? r : EMPTY;
 }
 
+/** Try a failed cleanup again (POST /api/teardowns/{id}/retry). The server
+ * answers at once and works behind the answer: the list is read again a
+ * moment later, and again after its retries would have run out. */
+export async function retryTeardown(id: string): Promise<void> {
+  await api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" });
+  for (const ms of [800, 4000]) setTimeout(() => void queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY }), ms);
+}
+
+/** Stop listing a failed cleanup: what was left was dealt with by hand. */
+export async function dismissTeardown(id: string): Promise<void> {
+  await api("/api/teardowns/" + encodeURIComponent(id) + "/dismiss", { method: "POST" });
+  await queryClient.invalidateQueries({ queryKey: LEFTOVERS_KEY });
+}
+
 /** Close these leftovers; the server re-judges each and refuses what is no
  * longer safe. */
 export async function closeLeftovers(titles: string[]): Promise<CloseResult> {

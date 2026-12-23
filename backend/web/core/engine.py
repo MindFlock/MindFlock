@@ -112,13 +112,27 @@ def _is_tombstoned(title: str, last_seen: float, tombs: dict) -> bool:
     return ts is not None and float(ts) > last_seen
 
 
+#: title -> monotonic time until which "its tmux session exists" is taken as
+#: read. :meth:`Engine.save` asks this under the cross-process state lock for
+#: another server's session whose folder is gone; one that is alive was asked
+#: again by every save, a tmux process each time with every other save (and
+#: every co-running server) waiting behind it. Only "exists" is remembered: a
+#: session found gone is dropped from the file and never asked about again,
+#: so the worst a stale answer does is keep a dead row this much longer.
+_TMUX_ALIVE: Dict[str, float] = {}
+_TMUX_ALIVE_S = 30.0
+
+
 def _tmux_session_exists(title: str) -> bool:
     """Best-effort: does the mindflock tmux session for ``title`` exist?"""
+    now = time.monotonic()
+    if _TMUX_ALIVE.get(title, 0.0) > now:
+        return True
     try:
         from backend.session import tmux as _tmux
 
         name = _tmux.to_mindflock_tmux_name(title)
-        return (
+        alive = (
             mux.run(
                 ["tmux", "has-session", "-t", "=" + name],
                 stdout=subprocess.DEVNULL,
@@ -129,6 +143,13 @@ def _tmux_session_exists(title: str) -> bool:
         )
     except Exception:  # noqa: BLE001 — no tmux binary etc. = "doesn't exist"
         return False
+    if alive:
+        if len(_TMUX_ALIVE) > 256:
+            _TMUX_ALIVE.clear()
+        _TMUX_ALIVE[title] = now + _TMUX_ALIVE_S
+    else:
+        _TMUX_ALIVE.pop(title, None)
+    return alive
 
 
 def _data_looks_dead(data, now: float) -> bool:

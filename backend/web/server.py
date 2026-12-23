@@ -248,6 +248,7 @@ from backend.web.core import ownership as _ownership
 from backend.web.core import person as _person
 from backend.web.core import peer_guard as _peer_guard
 from backend.web.core import session_end as _session_end
+from backend.web.core import session_teardown as _session_teardown
 from backend.web.core import auth as _auth
 from backend.web.core import tailnet_bind as _tailnet_bind
 from backend.web.core import tailnet_trust as _tailnet_trust
@@ -291,6 +292,7 @@ from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
 from backend.web.core import pane_find as _pane_find
 from backend.web.core import pane_scroll_find as _pane_scroll_find
+from backend.web.core import pane_table as _pane_table
 from backend.web.core import session_plan as _session_plan
 from backend.web.core import session_branch as _session_branch
 from backend.web.core import session_create as _session_create
@@ -396,6 +398,7 @@ from backend.web.core.plain_repo import (
     _prepare_plain_repo,
     _raise_on_blocked_repo,
 )
+from backend.web.core import recently_closed as _recently_closed
 from backend.web.core.recently_closed import (
     _load_recently_closed,
     _record_closed,
@@ -451,6 +454,7 @@ from backend.web.core.session_stats import (
 )
 from backend.web.core.snapshot import (
     _DIFF_STAT_CACHE,
+    _worktree_fingerprint,
     _folder_label,
     _instance_json,
     _row_verify,
@@ -985,6 +989,8 @@ async def lifespan(app: FastAPI):
     # Ctrl+F ahead of time: keep agent panes' find indexes current, build
     # missing ones where nobody is looking (see _find_index_tick).
     _register_task(_find_index_loop())
+    # No tmux attach client outlives its terminal socket (core.terminal_ws).
+    _register_task(_terminal_ws.run_sweep_loop())
     # A turn's reply goes out the moment the Stop hook files it, not on the
     # next 4s instances tick (see _reply_watch_loop).
     _register_task(_reply_watch_loop())
@@ -1105,6 +1111,17 @@ async def lifespan(app: FastAPI):
     # so a pane reattaching right after boot is already refused (4424). One
     # notice after the quiet window says how many. Off under pytest — ENGINE
     # is the developer's real state there.
+    # Ends the last server answered but did not finish (core.
+    # session_teardown): the journal is replayed BEFORE anything looks at
+    # which agents are down, so their tmux names are marked as ending and
+    # nothing relaunches them. The work itself runs on the teardown pool.
+    # Off under pytest — it stops tmux sessions and removes folders.
+    if not _restart._under_pytest():
+        try:
+            await asyncio.to_thread(_session_teardown.replay, ENGINE)
+        except Exception as err:  # noqa: BLE001
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf("teardown replay failed: %v", err)
     if _hold_on_start_enabled():
         _boot_hold = await asyncio.to_thread(_revive.hold_on_boot)
         if _boot_hold.get("total"):
@@ -1674,6 +1691,7 @@ def _free_untitled() -> str:
         title in ENGINE.instances
         or _aliases.owner_of(title, branches)
         or _launch_gate.waiting(title) is not None
+        or _session_teardown.pending(title)
     ):
         title = "untitled-%d" % n
         n += 1
@@ -1720,6 +1738,18 @@ def _session_branch_name(title: str) -> str:
 ENGINE.add_removal_listener(_on_session_removed)
 # A removed session's saved scrollback goes with it (core.scrollback_store).
 _SESSION_REMOVED_HOOKS.append(_scrollback.drop_title)
+
+
+def _drop_find_index(title: str) -> None:
+    """A removed session's Ctrl+F index (a copy of its scrollback) goes with
+    it, its shell tab's too (core.pane_scroll_find)."""
+    name = tmux.to_mindflock_tmux_name(title)
+    _pane_scroll_find.drop(name)
+    _pane_scroll_find.drop(name + "_sh")
+    _FIND_INDEX_SEEN.pop(name, None)
+
+
+_SESSION_REMOVED_HOOKS.append(_drop_find_index)
 
 
 def _forget_probes(title: str) -> None:
@@ -1777,21 +1807,29 @@ def _session_stage_fresh(inst) -> dict:
     return _probe_seed("stage", inst, _session_stage(inst))
 
 
-# ---- The stage probe while memory is low ---------------------------------- #
+# ---- The stage probe for sessions nobody is looking at ------------------- #
 # The instances tick recomputes every session's stage each 4 s: ~10 git
 # children per session (rev-parse, status, rev-list, symbolic-ref, remote),
 # measured at 63 subprocesses and ~600 ms of child CPU per tick for 6 live
-# sessions on the owner's box (2026-11-19). While memory reads low or critical
-# (``_memory_low``), a session nobody has open in a terminal and nobody typed
-# into for :data:`_STAGE_HANDS_ON_S` reuses its stage for up to
-# :data:`_STAGE_LOW_TTL`: the stage pill (committed / pushed / PR) of a session
-# in the background can lag 20 s. The activity probe (tmux, what needs-input
-# rides on) is NOT stretched, nor the tick, and normal memory takes the
-# original path unchanged.
+# sessions on the owner's box (2026-11-19). A session nobody has open in a
+# terminal and nobody typed into for :data:`_STAGE_HANDS_ON_S` reuses its
+# stage for up to :data:`_STAGE_LOW_TTL` when either
+#   - memory reads low or critical (``_memory_low``), or
+#   - its agent has read idle or offline for :data:`_STAGE_QUIET_S` (an agent
+#     that commits is working while it does, so its own commit is always seen
+#     at once; only a change made outside MindFlock can lag).
+# A sleeping session (core.sleep: no agent, no tmux session) reuses its stage
+# for :data:`_STAGE_SLEEP_TTL`, watched or not. So the stage pill (committed /
+# pushed / PR) of a session in the background can lag 20 s, a sleeping one's
+# five minutes. The workflow verbs (commit, push, PR, merge) drop the kept
+# stage through ``_forget_probes``, so what they produce shows on the next
+# tick. The activity probe (tmux, what needs-input rides on) is NOT stretched,
+# nor the tick.
 _STAGE_LOW_TTL = 20.0
 _STAGE_HANDS_ON_S = 60.0
-#: title -> (computed monotonic, weakref(inst), stage dict); written only
-#: while memory reads low.
+_STAGE_QUIET_S = 60.0
+_STAGE_SLEEP_TTL = 300.0
+#: title -> (computed monotonic, weakref(inst), stage dict).
 _STAGE_LOW_MEMO: Dict[str, tuple] = {}
 
 
@@ -1809,16 +1847,35 @@ def _session_watched(title: str) -> bool:
     )
 
 
+def _stage_reuse_ttl(title: str) -> float:
+    """How old a kept stage ``title`` may be served at this tick; 0.0 = compute
+    it now (see the block comment above). Never raises."""
+    try:
+        if _sleep.is_sleeping(title):
+            return _STAGE_SLEEP_TTL
+    except Exception:  # noqa: BLE001
+        pass
+    if _session_watched(title):
+        return 0.0
+    if _memory_low():
+        return _STAGE_LOW_TTL
+    try:
+        if _agent_state.quiet_seconds(title) >= _STAGE_QUIET_S:
+            return _STAGE_LOW_TTL
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
 def _session_stage_for_tick(inst) -> dict:
-    """The publisher's stage: :func:`_session_stage_fresh`, except that while
-    memory reads low an unwatched session reuses one computed in the last
-    :data:`_STAGE_LOW_TTL` (see the block comment above)."""
-    if not _memory_low():
-        return _session_stage_fresh(inst)
+    """The publisher's stage: :func:`_session_stage_fresh`, except that a
+    session nobody is looking at reuses one computed in the last
+    :func:`_stage_reuse_ttl` seconds (see the block comment above)."""
     title = getattr(inst, "Title", "") or ""
-    if not _session_watched(title):
+    ttl = _stage_reuse_ttl(title)
+    if ttl > 0:
         hit = _STAGE_LOW_MEMO.get(title)
-        if hit and time.monotonic() - hit[0] < _STAGE_LOW_TTL and hit[1]() is inst:
+        if hit and time.monotonic() - hit[0] < ttl and hit[1]() is inst:
             # Donate the reused stage to the 2.5 s memo too, so any other
             # reader of the memo serves it instead of recomputing it.
             return _probe_seed("stage", inst, hit[2])
@@ -1831,8 +1888,17 @@ def _session_stage_for_tick(inst) -> dict:
 
 
 def _agent_activity_cached(inst, title: str) -> str:
-    """``_agent_activity(inst, title)`` memoized per session (working/idle/…)."""
-    return _probe_cached("activity", inst, lambda: _agent_activity(inst, title))
+    """``_agent_activity(inst, title)`` memoized per session (working/idle/…).
+    ``listed``: its readers probe every session together, so liveness and the
+    pane's facts come from one shared tmux listing (core.agent_state)."""
+
+    def probe() -> str:
+        if _agent_activity is not _agent_state._agent_activity:
+            # Replaced (a test's two-argument stand-in): called as it always was.
+            return _agent_activity(inst, title)
+        return _agent_activity(inst, title, listed=True)
+
+    return _probe_cached("activity", inst, probe)
 
 
 def _background_jobs(inst, title: str) -> Optional[list]:
@@ -1942,14 +2008,15 @@ def _flock_on(title: str) -> bool:
 
 
 def _flock_overlay(rows) -> None:
-    """Stamp the LIVE ``flock`` flag on this device's rows of a listing, in
-    place. The listing serves the tick's cached snapshot for seconds at a
-    time, and a flag the person just flipped must show on the very next poll
-    — not on the next tick — or the pane control snaps back to its old state
-    and looks slow. One stat per row; never raises."""
+    """Stamp the LIVE ``flock`` and ``voice`` flags on this device's rows of
+    a listing, in place. The listing serves the tick's cached snapshot for
+    seconds at a time, and a flag the person just flipped must show on the
+    very next poll — not on the next tick — or the pane control snaps back to
+    its old state and looks slow. One stat per flag per row; never raises."""
     for r in rows:
         if isinstance(r, dict) and r.get("title") and not r.get("device"):
             r["flock"] = _flock_on(str(r["title"]))
+            r["voice"] = _voice_on(str(r["title"]))
 
 
 def _session_last_prompt_cached(inst) -> Optional[str]:
@@ -2274,7 +2341,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     d = _instance_json(i)
     # The publisher COMPUTES the stage and donates it to the memo; it must not
     # serve one the other 4s ticker filled up to 2.5s ago (see _probe_seed).
-    # While memory reads low an unwatched session's may be up to 20 s old.
+    # An idle or low-memory unwatched session's may be up to 20 s old.
     d.update(_session_stage_for_tick(i))
     # Mergeability, ONLY at the PR rung: it is two network round trips, and every
     # other stage is indifferent to it. None = "could not find out", which the UI
@@ -2558,6 +2625,9 @@ def _build_instances_snapshot() -> list:
     # background Start tasks mutate ENGINE.instances on the event loop —
     # iterating the live dict races ("changed size during iteration").
     insts = list(ENGINE.instances.values())
+    # One tmux listing and one batched capture for all of them, instead of a
+    # has-session + display-message + capture-pane per session.
+    _agent_state.prefetch_screens(insts)
     if len(insts) <= 1:
         rows = [_session_snapshot(i, queues) for i in insts]
     else:
@@ -2622,19 +2692,34 @@ def list_instances(request: Request) -> JSONResponse:
             _fresh_lineage(cached)
             _ownership.overlay(cached)
             _quiet_sessions.overlay(cached)
+            _sleep.overlay(cached)
             _aliases.overlay(cached)
             _rename.overlay(cached)
             _flock_overlay(cached)
             return JSONResponse(_guest_rows(request, cached + remote + _pending_rows()))
     queues = _prompt_queue.snapshot()
     by_title = {d.get("title"): d for d in cached}
+    # The title set moved while the snapshot is still fresh (sessions ending
+    # or starting between two publishes): a session the snapshot has keeps
+    # its published row, exactly as the fresh path serves it, and only one
+    # it lacks is built here. Rebuilding every row in a burst of ends made
+    # this poll wait on each session in turn (0.2 to 0.5 s with 15 sessions,
+    # seconds before the ends answered at once).
+    reuse = time.time() - _SNAPSHOT_AT <= _INSTANCES_TICK_INTERVAL * 2.5
     snap = [
-        _session_snapshot_cheap(i, queues, by_title.get(i.Title))
+        (
+            by_title[i.Title]
+            if reuse and i.Title in by_title
+            else _session_snapshot_cheap(i, queues, by_title.get(i.Title))
+        )
         for i in list(ENGINE.instances.values())
     ]
+    if reuse:
+        _fresh_lineage(snap)
     _lanes.fill_duplicates(snap)
     _ownership.overlay(snap)
     _quiet_sessions.overlay(snap)
+    _sleep.overlay(snap)
     _aliases.overlay(snap)
     _rename.overlay(snap)
     _flock_overlay(snap)
@@ -2852,6 +2937,10 @@ def _republish_session(title: str):
         d = _session_snapshot(inst, _prompt_queue.snapshot())
         _events.patch_session_snapshot(title, d)
         _emit_state_changes(title, d["status"], d["activity"], d["stage"])
+        # A tick that began before this read the session as it was (still
+        # paused, still loading): it must not publish that row over this one
+        # (measured: one resume in eight read "paused" again for four seconds).
+        _REPLY_REPUBLISHED_AT[title] = time.monotonic()
         return d
     except Exception:  # noqa: BLE001 — a freshness nicety must never 500
         return None
@@ -3113,6 +3202,39 @@ def _dialog_watch_load() -> float:
         return 0.0
 
 
+#: title -> when (wall clock) an answer or settling input last went into its
+#: pane: until the watch has read the pane after that, it is not "still".
+_DIALOG_INPUT_AT: Dict[str, float] = {}
+
+
+def _note_dialog_input(title: str) -> None:
+    """Something was typed or pressed into ``title``'s prompt: the dialog
+    watch reads its pane on its next pass instead of trusting the listing."""
+    if len(_DIALOG_INPUT_AT) > 512:
+        _DIALOG_INPUT_AT.clear()
+    _DIALOG_INPUT_AT[title] = time.time()
+
+
+def _dialog_pane_still(row, since: float) -> bool:
+    """Whether ``row``'s pane has printed nothing since ``since`` (wall
+    clock, when the dialog watch last captured it), going by the listing the
+    instances tick already holds (core.pane_table.held: never a tmux call).
+    False whenever that cannot be said for sure: no listing held, the session
+    not in it, a listing read before the capture, output in the same second
+    or later, or input sent to the prompt since."""
+    if _DIALOG_INPUT_AT.get(row.title, 0.0) >= since:
+        return False
+    table = _pane_table.held(3.0)
+    if not table:
+        return False
+    pane = table.get(row.name)
+    if pane is None or pane.at <= since or not pane.activity:
+        return False
+    # tmux stamps output to the second: only output a whole second before
+    # the capture is certainly in it.
+    return pane.activity < since - 1.0
+
+
 def _new_dialog_watch():
     return _DialogWatch(
         _agent_state.capture_visible_many,
@@ -3120,6 +3242,7 @@ def _new_dialog_watch():
         marker_key=_dialog_marker_key,
         marker_state=_dialog_marker_state,
         load=_dialog_watch_load,
+        still=_dialog_pane_still,
     )
 
 
@@ -3192,6 +3315,12 @@ _FIND_INDEX_LOOP_ENABLED: Optional[bool] = None
 _FIND_INDEX_INTERVAL = 1.5
 _FIND_INDEX_QUIET_S = 20.0  # the pane's screen unchanged this long
 _FIND_INDEX_HANDS_OFF_S = 30.0  # no human input into it this long
+#: How often a pane with no index is looked for (the build itself is rare).
+_FIND_INDEX_SEARCH_INTERVAL = 20.0
+_FIND_INDEX_SEARCH_AT = 0.0  # monotonic of the last search
+#: tmux name -> ((window_activity, history_size, size), epoch looked at): an
+#: indexed pane is captured again only once it printed.
+_FIND_INDEX_SEEN: Dict[str, tuple] = {}
 
 
 def _find_index_loop_enabled() -> bool:
@@ -3200,8 +3329,107 @@ def _find_index_loop_enabled() -> bool:
     return not _restart._under_pytest()
 
 
+def _find_index_wanted() -> bool:
+    """Whether anyone could press Ctrl+F: a browser is connected (an
+    ``/api/events`` socket, or a terminal socket of a page that has none).
+    With neither, the loop does nothing at all — an index that falls behind
+    meanwhile is caught up or rebuilt when someone is back."""
+    if _EVENTS_WS_CLIENTS > 0:
+        return True
+    try:
+        return _terminal_ws.stats(os_count=False)["sockets"] > 0
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _find_index_tick() -> None:
-    """One pass: observe() every scroll-mode agent pane (one capture each —
+    """One pass, ONE tmux call for every pane (core.pane_table) — nothing at
+    all while no browser is connected or memory reads low:
+
+    * a pane that HAS an index and printed since the last look gets one
+      observe() (a capture: folds the new output into the index);
+    * every :data:`_FIND_INDEX_SEARCH_INTERVAL`, at most ONE missing index is
+      built, only where it can't disturb anyone: the app scrolls itself (it
+      grabbed the mouse), the agent idle (never while it waits on a question
+      — paging keys could move a dialog's selection), no input from a person
+      for a while, nothing printed for :data:`_FIND_INDEX_QUIET_S`, and NO
+      screen attached. One attached screen used to be allowed (the browser
+      freezes its view on the notify event), but the freeze reaches only a
+      browser of THIS server: the second server on the same sessions, or a
+      notify held up by a busy loop, left the pane on screen jittering
+      through the tall window and the PageUp/PageDown sweep until a scroll —
+      human input — cancelled it. A pane someone watches builds its index on
+      Ctrl+F (which freezes it from the asking browser);
+    * the kept state of a session tmux no longer has (closed, asleep) is
+      freed.
+
+    A sweep is dozens of tmux round trips per pane, and Ctrl+F still works
+    without an index (it builds one on demand), which is why low memory skips
+    the lot. This used to ask tmux two to four times per session every 1.5 s,
+    with nobody connected and for panes with no index to keep."""
+    global _FIND_INDEX_SEARCH_AT
+    if _memory_low():
+        return
+    if mux.IS_WINDOWS:
+        return _find_index_tick_each()
+    if not _find_index_wanted():
+        return
+    table = _pane_table.fresh(_FIND_INDEX_INTERVAL)
+    if table is None:
+        return
+    _pane_scroll_find.prune(table)
+    for gone in [n for n in _FIND_INDEX_SEEN if n not in table]:
+        _FIND_INDEX_SEEN.pop(gone, None)
+    search = time.monotonic() - _FIND_INDEX_SEARCH_AT >= _FIND_INDEX_SEARCH_INTERVAL
+    activity: Dict[str, str] = {}
+    if search:
+        _FIND_INDEX_SEARCH_AT = time.monotonic()
+        try:
+            for row in _events.sessions_snapshot():
+                if isinstance(row, dict) and row.get("title"):
+                    activity[row["title"]] = str(row.get("activity") or "")
+        except Exception:  # noqa: BLE001
+            pass
+    now = time.time()
+    pick = None
+    for title in list(ENGINE.instances):
+        name = tmux.to_mindflock_tmux_name(title)
+        pane = table.get(name)
+        if pane is None or not pane.mouse:
+            continue
+        if _pane_scroll_find.has_index(name):
+            # window_activity has one-second resolution: output in the second
+            # of the last look (or after it) is looked at again.
+            print_mark = (pane.activity, pane.history, pane.size)
+            seen = _FIND_INDEX_SEEN.get(name)
+            if seen is None or seen[0] != print_mark or pane.activity >= seen[1] - 1:
+                _pane_scroll_find.observe(name)
+                _FIND_INDEX_SEEN[name] = (print_mark, now)
+            continue
+        if (
+            search
+            and pick is None
+            and activity.get(title) == "idle"
+            and now - _HUMAN_INPUT_AT.get(title, 0.0) > _FIND_INDEX_HANDS_OFF_S
+            and pane.activity > 0
+            and now - pane.activity >= _FIND_INDEX_QUIET_S
+            and pane.attached == 0
+        ):
+            pick = (title, name)
+    if pick is not None:
+        title, name = pick
+        _pane_scroll_find.background_index(
+            name,
+            lambda on: _events.BUS.emit(
+                "pane.find_index", session=title, data={"active": bool(on)}
+            ),
+        )
+
+
+def _find_index_tick_each() -> None:
+    """:func:`_find_index_tick` where tmux cannot list every pane in one
+    call (native Windows' session host): asks about each session in turn.
+    One pass: observe() every scroll-mode agent pane (one capture each —
     folds new output into existing indexes), then build at most ONE missing
     index, only where it can't disturb anyone: the agent idle (never while
     it waits on a question — paging keys could move a dialog's selection),
@@ -3572,6 +3800,9 @@ def get_system_memory() -> JSONResponse:
     # The launch gate (core.launch_gate): what waits for memory, and why.
     snap["gate"] = _launch_gate.status()
     snap["capacity"] = _capacity_brief(_launch_gate.capacity())
+    # Open terminal sockets against the tmux clients the server holds
+    # (core.terminal_ws.stats): a difference is a leaked client.
+    snap["terminals"] = _terminal_ws.stats()
     return JSONResponse(snap)
 
 
@@ -5856,10 +6087,20 @@ def _session_gone(title: str) -> JSONResponse:
 
 async def _end_session_response(title: str, *, wipe: bool, scrub: bool = False):
     """Run :func:`core.session_end.end_session` off the event loop and shape
-    its answer for the DELETE / /close / /cleanup routes."""
+    its answer for the DELETE / /close / /cleanup routes.
+
+    ``wait=False``: the answer is the commit — the session is out of the
+    registry and in Recently closed. Stopping tmux and removing the folder
+    follow on the teardown pool (:mod:`core.session_teardown`); a teardown
+    that fails for good says so with ``session.teardown_failed``."""
     try:
         result = await asyncio.to_thread(
-            _session_end.end_session, ENGINE, title, wipe=wipe, scrub=scrub
+            _session_end.end_session,
+            ENGINE,
+            title,
+            wipe=wipe,
+            scrub=scrub,
+            wait=False,
         )
     except _session_end.FolderInUse as err:
         return JSONResponse(err.to_json(), status_code=409)
@@ -5966,6 +6207,35 @@ async def instance_diff(title: str, base: str = "fork") -> JSONResponse:
         return JSONResponse({"error": str(err)}, status_code=400)
 
 
+@app.get("/api/instances/{title}/diff-stamp")
+async def instance_diff_stamp(title: str) -> JSONResponse:
+    """``{"stamp"}``: a fingerprint of everything the session's diff depends
+    on (HEAD, the fork point, the changed paths with their mtime and size;
+    ``snapshot._worktree_fingerprint`` — two quick git reads, no diff), or
+    ``null`` when it cannot be told (not started, no folder, too many
+    changed paths). An open Diff tab asks every second or so and loads the
+    diff again when it moves (frontend ``lib/diffLive.ts``); nothing asks
+    while no Diff tab is on screen."""
+    if not git_available():
+        return _no_git_response()
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+
+    def _compute() -> Optional[str]:
+        if not inst.Started():
+            return None
+        wt = inst.GetWorktreePath()
+        if not wt or not os.path.isdir(wt):
+            return None
+        return _worktree_fingerprint(wt, _session_fork_point(inst, wt))
+
+    try:
+        return JSONResponse({"stamp": await asyncio.to_thread(_compute)})
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": str(err)}, status_code=400)
+
+
 @app.get("/api/instances/{title}/file-diff")
 async def instance_file_diff(
     title: str, path: str = "", base: str = "fork"
@@ -6051,12 +6321,22 @@ async def instance_pause(title: str) -> JSONResponse:
         await asyncio.to_thread(inst.Pause)
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
+
     # Paused outranks asleep: Resume relaunches through the engine, which
     # never reads a sleep record, so none may outlive the pause — nor a hold
     # (core.held): Resume is a person's start.
-    _sleep.drop(title)
-    _held.drop(title)
-    ENGINE.save()
+    # Off the event loop: two JSON stores and the engine's save (the state
+    # file lock, a read-merge-write) would hold every other request and
+    # every terminal socket for as long as they take.
+    def _persist_pause() -> None:
+        _sleep.drop(title)
+        _held.drop(title)
+        ENGINE.save()
+        # The published row says Paused now, for every window and the phone,
+        # not at the next tick.
+        _republish_session(title)
+
+    await asyncio.to_thread(_persist_pause)
     _events.BUS.emit(
         "session.paused",
         session=title,
@@ -6099,7 +6379,12 @@ async def instance_resume(title: str, request: Request) -> JSONResponse:
         await asyncio.to_thread(inst.Resume)
     except Exception as err:  # noqa: BLE001
         return JSONResponse({"error": str(err)}, status_code=400)
-    ENGINE.save()
+
+    def _persist_resume() -> None:
+        ENGINE.save()
+        _republish_session(title)  # the row leaves Paused now, as Pause's
+
+    await asyncio.to_thread(_persist_resume)  # off the loop, as Pause's
     _events.BUS.emit(
         "session.resumed",
         session=title,
@@ -9572,6 +9857,7 @@ async def instance_send(
         # off after its turn (docs/flights.md "Round 19"). A queued one does
         # when the drain types it.
         await asyncio.to_thread(_flight_driver.on_prompt, title)
+        _follow_send_soon(title)
     if enter:
         return JSONResponse({"sent": True, "submitted": True, "entered": True})
     if dictating:
@@ -9580,6 +9866,49 @@ async def instance_send(
     if guard.rewritten or guard.warnings:
         body["guard"] = guard.sent_body(original, text)
     return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
+
+
+#: After a submitted prompt the row is read again at these delays (seconds
+#: from the send) until it says the agent is working: the tick would
+#: otherwise leave "Awaiting task" on the row for up to its own interval.
+_SEND_FOLLOW_DELAYS = (0.2, 0.6, 1.5)
+#: None = on except under pytest (like the answer follow).
+_SEND_FOLLOW_ENABLED: Optional[bool] = None
+
+
+def _follow_send(title: str, sleep=time.sleep) -> int:
+    """Re-read ``title``'s row after a prompt went in
+    (:data:`_SEND_FOLLOW_DELAYS`) and publish it, so
+    ``session.activity_changed`` and the row follow the send within a moment.
+    Stops at the first read that is no longer ``idle`` (working, or asking).
+    Returns the reads made. Never raises."""
+    reads = 0
+    waited = 0.0
+    for at in _SEND_FOLLOW_DELAYS:
+        try:
+            sleep(max(0.0, at - waited))
+            waited = at
+            reads += 1
+            row = _republish_dialog(title)
+            if not isinstance(row, dict) or row.get("activity") != "idle":
+                break
+        except Exception:  # noqa: BLE001 — a freshness nicety must never raise
+            break
+    return reads
+
+
+def _follow_send_soon(title: str) -> None:
+    """Start :func:`_follow_send` behind the answer. Never raises."""
+    try:
+        on = _SEND_FOLLOW_ENABLED
+        if on is None:
+            on = not _restart._under_pytest()
+        if on:
+            threading.Thread(
+                target=_follow_send, args=(title,), name="send-follow", daemon=True
+            ).start()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _hub_changed() -> None:
@@ -10276,7 +10605,9 @@ async def _post_message(
         )
         if live is None:
             detail = detail or _MSG_NOT_RUNNING
-    msg = _mailbox.get(title, msg["id"]) or msg
+    # Off the loop: the mailbox lock can be held across another session's
+    # whole-store write, and every request and terminal frame shares this loop.
+    msg = await asyncio.to_thread(_mailbox.get, title, msg["id"]) or msg
     event_data = {
         "id": msg["id"],
         "from": sender,
@@ -10763,11 +11094,17 @@ def _gh_pr_info(wt: str, branch: str):
 
 
 def _unique_title(base: str) -> str:
-    """A title not currently in use (appends -2, -3, … on collision)."""
-    if base not in ENGINE.instances:
+    """A title not currently in use (appends -2, -3, … on collision). A
+    title whose last session is still being torn down counts as in use: its
+    tmux name is not free yet (core.session_teardown)."""
+
+    def _taken(name: str) -> bool:
+        return name in ENGINE.instances or _session_teardown.pending(name)
+
+    if not _taken(base):
         return base
     i = 2
-    while ("%s-%d" % (base, i)) in ENGINE.instances:
+    while _taken("%s-%d" % (base, i)):
         i += 1
     return "%s-%d" % (base, i)
 
@@ -10906,6 +11243,77 @@ async def close_instance(title: str) -> JSONResponse:
     return await _end_session_response(title, wipe=False)
 
 
+#: Most titles one ``POST /api/instances/end`` takes.
+END_MANY_MAX = 200
+
+
+@app.post("/api/instances/end")
+async def end_instances(request: Request) -> JSONResponse:
+    """End several sessions at once — the bulk bar's Close and Delete.
+
+    Body ``{"titles": [...], "wipe": false, "scrub": false}``: ``wipe:
+    false`` is Close (worktree kept, reopenable), ``wipe: true, scrub: true``
+    is Delete (``/cleanup``), ``wipe: true`` alone is the DELETE door (what
+    "clean up missing" uses). All of them are committed together
+    (:func:`core.session_end.end_sessions`): ONE Recently closed write and
+    one save, however many titles; the teardowns follow in the background.
+
+    → ``{"ended": [{title, wiped, children}], "in_use": {title: [sessions]},
+    "failed": {title: why}}``. Each title is judged as its single route
+    would judge it: an unknown one, one moving between devices and (for
+    Delete) a shared-folder session are in ``failed``; a wipe refused because
+    another live session works in the folder is in ``in_use``; neither has
+    changed anything. Titles are judged in order, each as if the ones before
+    it had ended. **400** for a bad body. Sessions on other devices
+    (``device::title``) are not taken here: end those one by one.
+    """
+    body = await _body_dict(request)
+    titles = body.get("titles")
+    if (
+        not isinstance(titles, list)
+        or not all(isinstance(t, str) and t for t in titles)
+        or len(titles) > END_MANY_MAX
+    ):
+        return JSONResponse(
+            {"error": "titles must be a list of at most %d names" % END_MANY_MAX},
+            status_code=400,
+        )
+    wipe = body.get("wipe") is True
+    scrub = wipe and body.get("scrub") is True
+    refused: Dict[str, str] = {}
+    go: List[str] = []
+    for title in dict.fromkeys(titles):
+        inst = ENGINE.instances.get(title)
+        if inst is None:
+            refused[title] = SESSION_GONE_DETAIL
+            continue
+        # The refusals of the single routes: /cleanup guards shared-folder
+        # sessions, /close and DELETE wait for a move between devices.
+        resp = (
+            _peer_guard.refusal(inst, "cleanup (unshare the folder instead)")
+            if scrub
+            else _moving_refusal(title)
+        )
+        if resp is not None:
+            try:
+                refused[title] = str(
+                    json.loads(bytes(resp.body)).get("error") or "refused"
+                )
+            except Exception:  # noqa: BLE001
+                refused[title] = "refused"
+            continue
+        go.append(title)
+    out = {"ended": [], "in_use": {}, "failed": {}}
+    if go:
+        out = await asyncio.to_thread(
+            _session_end.end_sessions, ENGINE, go, wipe=wipe, scrub=scrub, wait=False
+        )
+        for title in out["failed"]:
+            out["failed"][title] = SESSION_GONE_DETAIL
+    out["failed"].update(refused)
+    return JSONResponse({"ok": True, **out})
+
+
 @app.post("/api/instances/{title}/unquiet")
 async def post_unquiet(title: str) -> JSONResponse:
     """ "Open as session" on a quiet session (core.quiet_sessions: an agent
@@ -11015,8 +11423,13 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
     """Every finished sub-session auto-close keeps (core.leftovers), oldest
     first per parent: ``{"items": [{title, parent, parent_gone, kind,
     action, safe, reason, branch, repo, folder, age_s, since, asleep,
-    report, commits, jobs, intake, held_by}], "count", "safe"}``. Cached
-    ~20 s unless ``?fresh=1``."""
+    report, commits, jobs, intake, held_by}], "count", "safe",
+    "teardowns"}``. Cached ~20 s unless ``?fresh=1``.
+
+    ``teardowns`` (never cached) lists closed or deleted sessions whose
+    cleanup failed after its retries (core.session_teardown): ``[{id, title,
+    folder, wipe, step, error, at}]`` — finish one with ``POST
+    /api/teardowns/{id}/retry``."""
     from backend.web.core import leftovers as _leftovers
 
     items = await asyncio.to_thread(_leftovers.scan, None, None, fresh=fresh)
@@ -11025,8 +11438,30 @@ async def get_leftovers(fresh: bool = False) -> JSONResponse:
             "items": items,
             "count": len(items),
             "safe": sum(1 for i in items if i.get("safe")),
+            "teardowns": _session_teardown.failed(),
         }
     )
+
+
+@app.post("/api/teardowns/{record_id}/retry")
+async def post_teardown_retry(record_id: str) -> JSONResponse:
+    """Try again to finish cleaning up a closed or deleted session whose
+    teardown failed (``session.teardown_failed``; listed by ``GET
+    /api/leftovers`` as ``teardowns``). → **202** ``{"ok": true}``; the
+    outcome is silence (done) or another ``session.teardown_failed``.
+    **404** when there is no such record (it finished, or was dismissed)."""
+    if not _session_teardown.retry(record_id):
+        return JSONResponse({"error": "no such teardown"}, status_code=404)
+    return JSONResponse({"ok": True}, status_code=202)
+
+
+@app.post("/api/teardowns/{record_id}/dismiss")
+async def post_teardown_dismiss(record_id: str) -> JSONResponse:
+    """Stop listing a failed teardown without finishing it (what was left
+    was dealt with by hand). → ``{"ok": true}``; **404** for no such record."""
+    if not await asyncio.to_thread(_session_teardown.dismiss, record_id):
+        return JSONResponse({"error": "no such teardown"}, status_code=404)
+    return JSONResponse({"ok": True})
 
 
 @app.post("/api/leftovers/close")
@@ -11133,7 +11568,7 @@ async def copy_instance(title: str, request: Request) -> JSONResponse:
     async def _bg_start() -> None:
         try:
             await asyncio.to_thread(inst.Start, True)
-            ENGINE.save()
+            await asyncio.to_thread(ENGINE.save)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to copy instance %s: %v", new_title, err)
@@ -11226,7 +11661,7 @@ async def set_instance_parent(title: str, payload: dict = None) -> JSONResponse:
                 if lerr:
                     return JSONResponse({"error": lerr}, status_code=409)
         inst.Parent = parent
-    ENGINE.save()
+    await asyncio.to_thread(ENGINE.save)
     return JSONResponse(_instance_json(inst))
 
 
@@ -11292,7 +11727,7 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
 
     inst.ProfileId = profile_id
     inst.ProfileModel = profile_model
-    ENGINE.save()
+    await asyncio.to_thread(ENGINE.save)
 
     # A conversation belongs to the account that started it: its transcript
     # lives under that identity's config dir and the other one cannot open it.
@@ -11542,6 +11977,19 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
             status_code=410,
         )
     base_title = entry.get("title") or data_dict.get("title") or "session"
+    # An Undo pressed right after the close: the session comes back under its
+    # own name, once its teardown has let go of it (core.session_teardown).
+    if _session_teardown.pending(base_title):
+        if not await asyncio.to_thread(_session_teardown.wait, base_title):
+            return JSONResponse(
+                {
+                    "error": "%s is still closing" % base_title,
+                    "detail": "%s is still closing. Try again in a moment."
+                    % base_title,
+                    "closing": True,
+                },
+                status_code=409,
+            )
     title = _unique_title(base_title)
     data_dict["title"] = title
     data_dict["status"] = int(session.Running)
@@ -11600,8 +12048,10 @@ async def _reopen_closed_entry(entry_id: str) -> JSONResponse:
     _name, boot_err = await asyncio.to_thread(_ensure_agent_session, inst, title)
     if boot_err is not None and log.ErrorLog is not None:
         log.ErrorLog.Printf("reopen %s: agent boot deferred: %s", title, boot_err)
-    ENGINE.save()
-    _save_recently_closed([e for e in items if e.get("id") != entry_id])
+    await asyncio.to_thread(ENGINE.save)
+    # Drop THIS entry from the list as it is on disk now, not from the list
+    # read at the top: sessions closed while the agent booted keep theirs.
+    await asyncio.to_thread(_recently_closed.remove, entry_id)
     # The chain the close cancelled comes back with it (docs/flights-reopen.md).
     restored = None
     if isinstance(entry.get("flight"), dict):
@@ -11651,9 +12101,7 @@ async def forget_recently_closed(entry_id: str, payload: dict = None) -> JSONRes
     # several rows at once fires these concurrently — writing the stale snapshot
     # back would resurrect the sibling entries whose directories just went, each
     # then offering a Reopen that can only 410.
-    _save_recently_closed(
-        [e for e in _load_recently_closed() if e.get("id") != entry_id]
-    )
+    await asyncio.to_thread(_recently_closed.remove, entry_id)
     return JSONResponse({"ok": True})
 
 
@@ -12614,34 +13062,58 @@ async def instance_merge_pr(title: str, payload: Optional[dict] = None) -> JSONR
             {"error": (msg + ": " + out) if out else msg}, status_code=400
         )
 
-    def _post_merge():
+    def _post_merge() -> str:
         # The flow for this branch is done — reset it to the top. Clear any
-        # commit-status leftover, drop the branch's remote-SHA answer, and
-        # refresh origin/<base> so _commits_beyond_base stops counting the
-        # just-merged commits (otherwise the pill lands back on "pushed",
-        # offering Make PR again, until the user happens to fetch).
+        # commit-status leftover and drop the branch's remote-SHA answer.
         try:
             os.unlink(os.path.join(wt, _COMMIT_STATUS_FILE))
         except OSError:
             pass
         _ORIGIN_SHA_CACHE.pop((wt, branch), None)
-        base = _default_pr_base(wt, inst)
-        if base:
+        return _default_pr_base(wt, inst) or ""
+
+    def _fetch_base(base: str) -> None:
+        # Refresh origin/<base> so _commits_beyond_base stops counting the
+        # just-merged commits (otherwise the pill lands back on "pushed",
+        # offering Make PR again, until the user happens to fetch). Behind
+        # the answer: the merge has landed, and a fetch from a slow remote
+        # (up to 120 s) is not something the person waits for. The row is
+        # read again when it is done.
+        try:
             _run_capped(  # best-effort; a failure just leaves the old lag
                 ["git", "-C", wt, "fetch", "origin", base],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=120,
             )
-        return base
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            _forget_probes(title)
+            _republish_session(title)
+        except Exception:  # noqa: BLE001
+            pass
 
     base = await asyncio.to_thread(_post_merge)
     _forget_probes(title)
+    if base:
+        _run_behind(lambda: _fetch_base(base), "merge-fetch")
     # Shipped: the ticket's claim label comes off (tracker_claims; the
     # assignment stays). A no-op for a session that mirrored nothing.
     _release_tracker_claim(title)
     # `base` names where it landed, for the UI's "Merged x into main".
     return JSONResponse({"ok": True, "base": base or ""})
+
+
+def _run_behind(fn, name: str) -> None:
+    """Run ``fn`` after the answer, on a thread of its own (work a person
+    does not wait for: a post-merge fetch). Inline under pytest
+    (``session_teardown.INLINE``), where a test reads the result at once.
+    ``fn`` must not raise."""
+    if _session_teardown.INLINE:
+        fn()
+        return
+    threading.Thread(target=fn, name=name, daemon=True).start()
 
 
 @app.post("/api/instances/{title}/fast-track")
@@ -13915,7 +14387,7 @@ async def intake_reopen(payload: dict) -> JSONResponse:
     async def _bg_open() -> None:
         try:
             await asyncio.to_thread(inst.Start, True)
-            ENGINE.save()
+            await asyncio.to_thread(ENGINE.save)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to reopen %s: %v", open_title, err)
@@ -16048,6 +16520,8 @@ async def delete_workspace(payload: dict) -> JSONResponse:
     children: list = []
     if holders:
         try:
+            # Waits for the teardown (end_session's default): the directory
+            # is removed below, after its session is fully gone.
             ended = await asyncio.to_thread(
                 _session_end.end_session, ENGINE, holders[0], wipe=True
             )
@@ -16227,7 +16701,7 @@ def _create_inplace_session(abs_path: str):
             return
         try:
             await asyncio.to_thread(inst.Start, True)
-            ENGINE.save()
+            await asyncio.to_thread(ENGINE.save)
         except Exception as err:  # noqa: BLE001
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("failed to start in-place %s: %v", title, err)
@@ -16552,7 +17026,9 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
         return mux.attach(name, dimensions=(rows, cols))
 
     try:
-        return await _terminal_ws.attach_off_loop(spawn)
+        # socket=ws: this handler owns the client; it is reaped when the
+        # handler ends without detaching it, however it ends.
+        return await _terminal_ws.attach_off_loop(spawn, socket=ws)
     except _terminal_ws.AttachTimeout as err:
         frame, code = {"type": "error", "message": str(err)}, _terminal_ws.TIMEOUT_CLOSE
     except Exception as err:  # noqa: BLE001
@@ -17068,11 +17544,25 @@ async def instance_answer(
     dialog_id, by, perr = _agent_io.parse_answer_meta(payload)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
+    seq, perr = _agent_io.parse_answer_seq(payload)
+    if perr:
+        return JSONResponse({"error": perr}, status_code=400)
     if dialog_id is not None and dialog_id.startswith("q:"):
         # A question asked in prose (GET /dialog's ``kind: "question"``):
         # nothing on screen to press — the answer is a prompt, via /send.
         return JSONResponse(
             {"error": "not a dialog", "no_dialog": True}, status_code=409
+        )
+    if by == "user" and dialog_id is None and _agent_io.settles(keys):
+        # A person's answer that settles a prompt must say WHICH prompt:
+        # every client reads the dialog before it shows a button, so it has
+        # the id. Without it a click could land in a prompt nobody read.
+        return JSONResponse(
+            {
+                "error": "dialog_id is required: say which prompt this answers",
+                "pin_required": True,
+            },
+            status_code=400,
         )
     busy = _driven_elsewhere(request, title, payload)
     if busy is not None:
@@ -17086,7 +17576,7 @@ async def instance_answer(
             status_code=409,
         )
     body, status = await asyncio.to_thread(
-        _answer_dialog, inst, title, text, keys, dialog_id, by
+        _answer_dialog, inst, title, text, keys, dialog_id, by, seq
     )
     return JSONResponse(body, status_code=status)
 
@@ -17141,18 +17631,25 @@ def _note_pane_input(inst, title: str, data) -> None:
     try:
         if is_terminal_reply(data) or not _agent_io.settling_input(data):
             return
+        _note_dialog_input(title)
         if _agent_io.is_stop_input(data):
             # Escape / Ctrl+C on a working agent: its turn, if it ends now,
             # was stopped by the person (core.agent_io "Honest end states").
             _agent_io.note_stop_key(title, data, _agent_activity_cached(inst, title))
         if _pane_input_answers(inst, title):
             _voice_actions.note_answered(title)
+            _agent_io.note_ask_answered(title)
+            _announce_answered(title, None, None, "pane")
     except Exception:  # noqa: BLE001 — a stamp must never cost a keystroke
         pass
 
 
-def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str):
+def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str, seq=None):
     """``/answer``'s check-and-type → ``(body, status)``. Blocking.
+
+    ``seq`` (optional, the ask's number from ``/dialog`` or the row): the
+    prompt on screen must be that very ask, not an identical one asked
+    after it — else 409 ``dialog_changed`` and nothing is typed.
 
     Holds the session's answer lock from the activity probe through the
     keys, so two answers to one prompt can't both pass the dialog check
@@ -17206,7 +17703,19 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str):
                 if derr is None and body is not None:
                     _agent_io.note_dialog_seen(title, body.get("id"))
                 return {"error": "the prompt changed", "dialog_changed": True}, 409
-            if settles and _agent_io.answered_recently(title, dialog_id):
+            if seq is not None and _agent_io.ask_seq(title, body) != seq:
+                # The same-looking prompt, asked again since the card was
+                # drawn: the click was for the one before it.
+                return {
+                    "error": "the prompt changed",
+                    "dialog_changed": True,
+                    "asked_again": True,
+                }, 409
+            # Words typed into the field a key just opened (a select's "Type
+            # something", then the text + Enter, both pinned to the step)
+            # continue that answer: only a second answer WITHOUT words is a
+            # double click.
+            if settles and not text and _agent_io.answered_recently(title, dialog_id):
                 return {
                     "error": "that prompt was just answered",
                     "dialog_answered": True,
@@ -17221,11 +17730,81 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str):
             # The push's Yes/No buttons were for THIS dialog: spent with it.
             _voice_actions.forget(title, dialog_id)
         elif dialog_id is None and _agent_io.settles(keys):
-            # An unpinned settling answer (an ask-select's later steps, a
-            # typed answer) answered the dialog too: the voice router never
-            # counts a phrase begun before it for the next one.
+            # An unpinned settling answer (an agent's, without an id)
+            # answered the dialog too: the voice router never counts a
+            # phrase begun before it for the next one.
             _voice_actions.note_answered(title)
+            _agent_io.note_ask_answered(title)
+        if settles or (dialog_id is None and _agent_io.settles(keys)):
+            _announce_answered(title, dialog_id, seq, by)
         return {"ok": True, "activity_before": activity}, 200
+
+
+#: After an answer the row is read again at these delays (seconds from the
+#: answer), until it no longer shows the prompt that was answered: the CLI
+#: takes a moment to redraw, and the tick would otherwise say "asking" for
+#: up to its own interval.
+_ANSWER_FOLLOW_DELAYS = (0.15, 0.5, 1.2)
+#: None = on except under pytest (like the reply watch).
+_ANSWER_FOLLOW_ENABLED: Optional[bool] = None
+
+
+def _announce_answered(title: str, dialog_id, seq, by: str) -> None:
+    """A prompt was answered: say so on the bus at once (``session.answered``
+    — every window drops the card, the row's state and the count without
+    waiting for a poll), then follow the row until the screen agrees.
+    Never raises."""
+    _note_dialog_input(title)
+    try:
+        _events.BUS.emit(
+            "session.answered",
+            session=title,
+            data={"dialog_id": dialog_id, "seq": seq, "by": by},
+        )
+    except Exception:  # noqa: BLE001 — an event never costs an answer
+        pass
+    try:
+        on = _ANSWER_FOLLOW_ENABLED
+        if on is None:
+            on = not _restart._under_pytest()
+        if on:
+            threading.Thread(
+                target=_follow_answer,
+                args=(title, dialog_id, seq),
+                name="answer-follow",
+                daemon=True,
+            ).start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _follow_answer(title: str, dialog_id, seq, sleep=time.sleep) -> int:
+    """Re-read ``title``'s row after an answer (:data:`_ANSWER_FOLLOW_DELAYS`)
+    and publish it, so ``session.activity_changed`` and the row follow the
+    answer within a moment. Stops at the first read that no longer shows the
+    answered prompt (another activity, another dialog, or the same prompt
+    asked again under the next ``seq``). Returns the reads made."""
+    reads = 0
+    waited = 0.0
+    for at in _ANSWER_FOLLOW_DELAYS:
+        try:
+            sleep(max(0.0, at - waited))
+            waited = at
+            reads += 1
+            row = _republish_dialog(title)
+            if not isinstance(row, dict) or row.get("activity") != "clarify":
+                break
+            asking = row.get("asking") or {}
+            if dialog_id is not None and asking.get("dialog_id") not in (
+                None,
+                dialog_id,
+            ):
+                break
+            if seq is not None and asking.get("seq") not in (None, seq):
+                break
+        except Exception:  # noqa: BLE001 — a freshness nicety must never raise
+            break
+    return reads
 
 
 @app.get("/api/instances/{title}/dialog")
@@ -17311,8 +17890,13 @@ async def instance_dialog(title: str, quiet: Optional[str] = None):
         return JSONResponse({"error": derr}, status_code=500)
     _agent_io.note_dialog_seen(title, body.get("id"))
     # A parser may name its own kind (``select`` for Claude's question prompt);
-    # ``dialog`` is the default for a permission / choice prompt.
-    return JSONResponse({"kind": "dialog", **body})
+    # ``dialog`` is the default for a permission / choice prompt. ``seq``
+    # numbers the ask (agent_io.ask_seq): post it back with the answer.
+    out = {"kind": "dialog", **body}
+    seq = _agent_io.ask_seq(title, out)
+    if seq is not None:
+        out["seq"] = seq
+    return JSONResponse(out)
 
 
 @app.post("/api/instances/{title}/asking/dismiss")
@@ -17928,20 +18512,31 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        stall.close()
-        _ownership.detach(conn)
-        if typist is not None:
-            typist.close()
+        # The tmux client FIRST: nothing below may raise or hang ahead of
+        # it (a server was found holding 20 clients of one session whose
+        # sockets had closed days before). Detach this client only
+        # (terminate the attach process); the tmux session itself keeps
+        # running so the agent isn't interrupted. Off the loop: ptyprocess's
+        # terminate/close sleep (core.terminal_ws).
         try:
             stop_reader()
         except Exception:  # noqa: BLE001
             pass
         out_q.put_nowait(None)
         sender.cancel()
-        # Detach this client only (terminate the attach process); the tmux
-        # session itself keeps running so the agent isn't interrupted. Off
-        # the loop: ptyprocess's terminate/close sleep (core.terminal_ws).
         _terminal_ws.reap(proc, writer)
+        for step in (
+            stall.close,
+            lambda: _ownership.detach(conn),
+            typist.close if typist is not None else None,
+        ):
+            try:
+                if step is not None:
+                    step()
+            except Exception:  # noqa: BLE001 — one failed step never skips the rest
+                _terminal_ws._log.exception(
+                    "terminal: a teardown step failed for %s", title
+                )
 
 
 # --------------------------------------------------------------------------- #

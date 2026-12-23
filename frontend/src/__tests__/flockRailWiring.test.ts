@@ -109,7 +109,7 @@ describe("status line, roll-up, chip", () => {
     expect(has(ROW_CSS, ".inst .lineage .needs { color: var(--gold);")).toBe(true);
     // The roll-up opens the worker that needs you first — from the keyboard
     // too (review 2026-10-05); the Thread it used to open is gone (2026-12-15).
-    expect(has(ROW, 'role="button" tabIndex={0} aria-label={rollParts.map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first)} onClick={(e) => act(() => selectSession(roll.first), e)}')).toBe(true);
+    expect(has(ROW, 'role="button" tabIndex={0} aria-label={(rollParts.filter((p) => !p.open || p.open === roll.first).map((p) => p.text).join(" · ") || "Workers") + " — open " + nameOf(roll.first)} onClick={(e) => act(() => selectSession(roll.first), e)}')).toBe(true);
     expect(ROW).not.toContain("openThread");
     expect(has(ROW_CSS, ".inst .lineage.workers:focus-visible { outline:")).toBe(true);
   });
@@ -143,10 +143,15 @@ describe("the answer strip", () => {
     expect(
       has(
         fn("lib/flockActions.ts", "answerDialog"),
-        // The option's own tmux keys when it carries them, else its key.
-        'instApi(title, "/answer", { json: { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" } })'
+        // The option's own tmux keys when it carries them, else its key;
+        // always pinned to the dialog it showed.
+        'const json: Record<string, unknown> = { keys: keys?.length ? keys : [key], dialog_id: dialogId, by: "user" };'
       )
     ).toBe(true);
+    // The ask's own number rides along when the read carried it, and the
+    // request outlives a closing tab.
+    expect(has(fn("lib/flockActions.ts", "answerDialog"), "if (seq !== undefined) json.seq = seq;")).toBe(true);
+    expect(has(fn("lib/flockActions.ts", "answerDialog"), 'instApi(title, "/answer", { json, keepalive: true })')).toBe(true);
     // A 409 "the prompt changed" refetches instead of answering blind.
     expect(
       has(fn("lib/flockActions.ts", "isDialogChanged"), "e?.status === 409 && obj(e.body).dialog_changed === true")
@@ -182,7 +187,7 @@ describe("the answer strip", () => {
 
   it("takes rail keys only while the row is focused", () => {
     expect(
-      has(ROW, "tabIndex={pending ? undefined : answering || focused === title || (idx === 0 && !focused) ? 0 : -1}")
+      has(ROW, "tabIndex={pending ? undefined : answering || isFocused || firstTabStop ? 0 : -1}")
     ).toBe(true);
     expect(
       has(ROW, "if (!answering || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;")

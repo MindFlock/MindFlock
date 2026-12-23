@@ -414,13 +414,18 @@ def test_store_appends_lines_reads_them_sorted_and_skips_torn_ones(
 ):
     p = tmp_path / "uo.jsonl"
     monkeypatch.setenv("MINDFLOCK_OPTIMIZER_FILE", str(p))
-    store.append([{"t": 20.0, "p": "claude"}, {"t": 10.0, "p": "codex"}])
+    import time as _t
+
+    # Recent samples: ones from 1970 are past retention, and the store now
+    # drops those the first time it is used (tests/unit/test_jsonl_store.py).
+    t0 = float(int(_t.time()))
+    store.append([{"t": t0 + 20, "p": "claude"}, {"t": t0 + 10, "p": "codex"}])
     with open(p, "a", encoding="utf-8") as f:
-        f.write('{"t": 30.0, "p": "cla')  # a crash mid-write
+        f.write('{"t": %r, "p": "cla' % (t0 + 30))  # a crash mid-write
     rows = store.read()
-    assert [r["t"] for r in rows] == [10.0, 20.0]
+    assert [r["t"] for r in rows] == [t0 + 10, t0 + 20]
     assert [r["p"] for r in store.read(provider="codex")] == ["codex"]
-    assert [r["t"] for r in store.read(since=15.0)] == [20.0]
+    assert [r["t"] for r in store.read(since=t0 + 15)] == [t0 + 20]
     assert oct(os.stat(p).st_mode & 0o777) == oct(0o600)
 
 

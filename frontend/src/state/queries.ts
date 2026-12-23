@@ -11,9 +11,12 @@ import { api } from "../api/client";
 import { splitLockedRows } from "../lib/guest";
 import { nudgeUsage } from "../lib/usageRefresh";
 import { toast } from "../lib/toast";
+import { rowsAnswered, rowsAsking } from "../lib/askPush";
+import { forceActivity } from "../lib/sessionState";
 import { errorPop } from "../lib/errorPop";
 import { isVerifySession } from "../components/dialogs/verifySession";
 import { windowName } from "../lib/windowName";
+import { teardownHead, teardownLeft } from "../components/tidy/tidyModel";
 import { rememberEnvironments, type VerifyEnvsResponse } from "../lib/verifyStop";
 import type { EffortCap } from "../lib/effort";
 import type { MemoryDetail, MemoryHistory } from "../components/usage/memoryModel";
@@ -96,7 +99,12 @@ export function useInstances() {
       noteGateRows(fetched);
       // A session being moved keeps its "moving…" mark until the move's
       // event (`withMoving`).
-      const list = withMoving(fetched, Date.now());
+      // …and a session being closed or deleted stays out of the list: it
+      // left at the click, and a poll that started before the server heard
+      // of it must not bring it back (`withoutEnding`).
+      // …and a session just paused or resumed keeps the status the click
+      // gave it until the server's rows agree (`withHeldStatus`).
+      const list = withHeldWorking(withHeldStatus(withoutEnding(withMoving(fetched, Date.now()), Date.now()), Date.now()), Date.now());
       // A session being made is listed only once its snapshot catches up: its
       // optimistic row waits in the cache until then (`mergePending`).
       return mergePending(list, queryClient.getQueryData<Instance[]>(["instances"]), Date.now());
@@ -302,6 +310,12 @@ export function refreshMemory() {
   return queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 }
 
+/** True for the `system.memory_changed` the launch gate sends when its queue
+ * moves (backend core/launch_gate_push.py), not for a memory level step. Pure. */
+export function gateMoved(e: { data?: { cause?: string } } | null | undefined): boolean {
+  return e?.data?.cause === "launch_gate";
+}
+
 let memoryBridged = false;
 /** The memory reading used to catch up only on its 5–15 s poll: the notice,
  * the wait bar and the gauge lagged the server's own news. Refetch it at
@@ -318,6 +332,13 @@ function bridgeMemoryEvents() {
     void queryClient.invalidateQueries({ queryKey: ["memory-detail"] });
   };
   for (const name of ["system.memory_changed", "system.sessions_slept"]) ev.subscribe(name, bump);
+  // The launch queue moved (cause "launch_gate": a start or a wake joined the
+  // line, moved up or left it). The server has patched the rows already, so
+  // read them now: a row woken behind another start said "Sleeping" until
+  // the next 4 s poll, with its pane saying it was waiting.
+  ev.subscribe("system.memory_changed", (e) => {
+    if (gateMoved(e)) refreshInstancesSoon();
+  });
   ev.onStatus((status) => {
     if (status === "connected") void refreshMemory();
   });
@@ -725,14 +746,123 @@ export function onSessionMoveFailed(env: EventEnvelope, replay = false) {
   if (!replay) errorPop(`Moving “${windowName(title)}” failed`, String(env.data?.error || "no reason recorded"));
 }
 
+/* --------------------------------------------------------------------------
+ * Ending a session: the row leaves at the click.
+ *
+ * Close and Delete take the row out of the list before the request is sent
+ * (lib/sessionActions `beginEnd`). The 4 s poll, or a refetch some other
+ * event asked for, may land while the request is on its way and still list
+ * the session: `withoutEnding` filters it out of every read until the end
+ * settles — `endSettled` once the server has answered and a read that
+ * started after the answer is in, `endFailed` when it refused (the row comes
+ * back). A mark nobody cleared (the request never came back) lapses after
+ * `ENDING_TTL_MS`, so a row is never hidden for good.
+ * ------------------------------------------------------------------------ */
+
+/** How long a row stays out of the list with no word from the server. */
+export const ENDING_TTL_MS = 60_000;
+
+/** title → when its end was asked for. */
+const endingSince = new Map<string, number>();
+
+/** `rows` without the sessions that are being ended (and the lapsed marks
+ * forgotten). A row being MADE under an ended title (a reopen, a new session
+ * of the same name) is a different session and stays. Nothing ending: `rows`,
+ * as is. */
+export function withoutEnding(rows: Instance[], now: number, since: Map<string, number> = endingSince, ttl = ENDING_TTL_MS): Instance[] {
+  for (const [t, at] of since) if (now - at > ttl) since.delete(t);
+  if (!since.size) return rows;
+  return rows.some((r) => since.has(r.title) && !isPendingRow(r)) ? rows.filter((r) => !since.has(r.title) || isPendingRow(r)) : rows;
+}
+
+/** Whether `title` is being ended (its row is held out of the list). */
+export function isEnding(title: string): boolean {
+  return endingSince.has(title);
+}
+
+/** The click: these rows leave the list now, and no read brings them back
+ * until `endSettled` / `endFailed`. */
+export function markEnding(titles: string[], now = Date.now()) {
+  for (const t of titles) if (t) endingSince.set(t, now);
+  queryClient.setQueryData<Instance[]>(["instances"], (rows) => (rows ? withoutEnding(rows, now) : rows));
+}
+
+/** The server ended them: read the list once more (a read that started
+ * before the answer is dropped by the refetch), then stop filtering. */
+export async function endSettled(titles: string[]) {
+  try {
+    await refreshInstances();
+  } finally {
+    for (const t of titles) endingSince.delete(t);
+  }
+}
+
+/** The server refused, or the request failed: the rows come back. */
+export async function endFailed(titles: string[]) {
+  for (const t of titles) endingSince.delete(t);
+  await refreshInstances();
+}
+
+/** A reopen or a create under `title`: whatever was ending by that name is a
+ * different session, so its mark must not hide the new row. */
+export function clearEnding(title: string) {
+  endingSince.delete(title);
+}
+
+/** `session.teardown_failed`: a closed or deleted session could not be fully
+ * cleaned up behind the answer (backend core/session_teardown.py). The card
+ * says what is left and offers to try again. */
+export function onSessionTeardownFailed(env: EventEnvelope, replay = false) {
+  if (replay) return;
+  const d = (env?.data || {}) as Record<string, unknown>;
+  const title = String(env?.session || d.title || "");
+  const id = String(d.id || "");
+  if (!title) return;
+  // The Left over tab lists it too, with the same Try again.
+  void queryClient.invalidateQueries({ queryKey: ["leftovers"] });
+  errorPop(
+    teardownFailedTitle(windowName(title), d.wipe === true),
+    teardownFailedText(String(d.step || ""), String(d.error || ""), String(d.folder || "")),
+    id
+      ? [
+          {
+            label: "Try again",
+            primary: true,
+            run: () =>
+              void api("/api/teardowns/" + encodeURIComponent(id) + "/retry", { method: "POST" }).catch((err) =>
+                errorPop("Couldn't try again", err instanceof Error ? err.message : String(err))
+              ),
+          },
+        ]
+      : undefined
+  );
+}
+
+/** The card's title: the session is gone from the list either way; what
+ * failed is the cleaning up after it. (The words are tidyModel's: the Left
+ * over tab lists the same failures.) */
+export function teardownFailedTitle(name: string, wiped: boolean): string {
+  return teardownHead({ title: name, wipe: wiped });
+}
+
+/** The card's body: what is left, in plain words, then the reason. */
+export function teardownFailedText(step: string, error: string, folder: string): string {
+  return teardownLeft({ step, error, folder });
+}
+
 let instancesTimer: ReturnType<typeof setTimeout> | null = null;
-/** One refetch for a burst of session-set events. */
-function refreshInstancesSoon() {
-  if (instancesTimer) clearTimeout(instancesTimer);
+/** How long a burst of session events is gathered into one list refetch. */
+export const INSTANCES_COALESCE_MS = 150;
+/** One refetch for a burst of session events: the first event of a burst
+ * arms it and the rest ride along, so the list is at most this stale and a
+ * steady stream of events (30 sessions changing state, ~100 envelopes
+ * replayed after a reconnect) cannot hold it off or start a fetch each. */
+export function refreshInstancesSoon() {
+  if (instancesTimer) return;
   instancesTimer = setTimeout(() => {
     instancesTimer = null;
     void refreshInstances();
-  }, 150);
+  }, INSTANCES_COALESCE_MS);
 }
 
 let sessionSetBridged = false;
@@ -758,9 +888,38 @@ export function bridgeSessionSetEvents() {
   });
   ev.subscribe("session.moved", (env) => onSessionMoved(env, replay(env)));
   ev.subscribe("session.move_failed", (env) => onSessionMoveFailed(env, replay(env)));
+  ev.subscribe("session.teardown_failed", (env) => onSessionTeardownFailed(env, replay(env)));
   // session.quiet_changed: a quiet session was opened as an ordinary one
   // (lib/quietSession) — in another window too.
-  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed"]) ev.subscribe(name, refreshInstancesSoon);
+  // …and sleep_changed / paused / resumed: the row's activity does not
+  // change with them, so nothing else tells this window (another window, an
+  // agent or the server itself did it) before its next poll.
+  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed", "session.sleep_changed", "session.paused", "session.resumed"])
+    ev.subscribe(name, refreshInstancesSoon);
+  // Needs you, pushed (lib/askPush): an answer anywhere drops the row's ask
+  // at once, and a new ask arrives with its prompt. Replays only refetch.
+  ev.subscribe("session.answered", (env) => {
+    const title = String(env?.session || "");
+    if (title && !replay(env)) {
+      const before = queryClient.getQueryData<Instance[]>(["instances"]);
+      const after = before ? rowsAnswered(before, title, env.data || {}) : before;
+      if (after && after !== before) {
+        queryClient.setQueryData<Instance[]>(["instances"], after);
+        forceActivity(title, "working");
+      }
+    }
+    refreshInstancesSoon();
+  });
+  ev.subscribe("session.activity_changed", (env) => {
+    const title = String(env?.session || "");
+    if (!title || replay(env) || env.new !== "clarify" || !env.data?.asking) return;
+    const before = queryClient.getQueryData<Instance[]>(["instances"]);
+    const after = before ? rowsAsking(before, title, env.data.asking, env.ts) : before;
+    if (after && after !== before) {
+      queryClient.setQueryData<Instance[]>(["instances"], after);
+      forceActivity(title, "clarify");
+    }
+  });
 }
 
 /** After anything that changes the recently-closed store: a reopen, a forget, a
@@ -798,6 +957,125 @@ export function refreshTraffic(days = 90) {
     staleTime: 0,
     retry: false,
   });
+}
+
+/* --------------------------------------------------------------------------
+ * Pause and Resume: the row changes at the click.
+ *
+ * The request takes as long as stopping (or starting) the agent takes. The
+ * row says "paused" (or "loading") from the click; a read that started
+ * before the server had done it would put the old status back, so the
+ * clicked status is held over every read until a row agrees, the action
+ * fails (`releaseStatus`, the row goes back), or the hold lapses.
+ * ------------------------------------------------------------------------ */
+
+/** How long a clicked status is held with no agreeing row. */
+export const STATUS_HOLD_MS = 20_000;
+
+/** title → the status its click gave it, and until when. */
+const heldStatus = new Map<string, { status: string; settle: string[]; until: number }>();
+
+/** `rows` with each held status over its row. A row whose own status is one
+ * the hold was waiting for (`settle`) ends the hold. Nothing held: `rows`,
+ * as is. */
+export function withHeldStatus(rows: Instance[], now: number, held: Map<string, { status: string; settle: string[]; until: number }> = heldStatus): Instance[] {
+  for (const [t, h] of held) if (now > h.until) held.delete(t);
+  if (!held.size) return rows;
+  let changed = false;
+  const out = rows.map((r) => {
+    const h = held.get(r.title);
+    if (!h) return r;
+    if (h.settle.includes(r.status)) {
+      held.delete(r.title);
+      return r;
+    }
+    changed = true;
+    return { ...r, status: h.status };
+  });
+  return changed ? out : rows;
+}
+
+/** The click: `title`'s row shows `status` now and keeps it until a read
+ * reports one of `settle` (default: that same status). */
+export function holdStatus(title: string, status: string, settle: string[] = [status], now = Date.now()) {
+  if (!title) return;
+  heldStatus.set(title, { status, settle, until: now + STATUS_HOLD_MS });
+  patchInstance(title, { status });
+}
+
+/** The action failed or was cancelled: stop holding (the next read shows
+ * what the server has). */
+export function releaseStatus(title: string) {
+  heldStatus.delete(title);
+}
+
+/* --------------------------------------------------------------------------
+ * Send: the row says "Working" at the click.
+ *
+ * A prompt sent to an idle agent starts a turn; the server's row says so a
+ * moment later (it follows the send) and the event for it waits out a
+ * settle. The row is patched at the click and held over reads that still
+ * show the reading the click saw, until a read differs (working, asking, or
+ * a turn that already ended: `activity_since` moved), the send fails
+ * (`releaseWorking`), or the short hold lapses.
+ * ------------------------------------------------------------------------ */
+
+/** How long a sent row is held "working" with no read to agree. */
+export const SEND_HOLD_MS = 4_000;
+
+/** title → the `activity_since` its click saw, and until when. */
+const heldWorking = new Map<string, { since: number; until: number }>();
+
+/** `rows` with each held "working" over its still-idle row. A hold that ends
+ * here (it lapsed, or the row moved on) hands the chip back to the row's own
+ * reading at once: `holdWorking` put "working" on show itself, and a reading
+ * that only changes back would wait for a second read that may never differ. */
+export function withHeldWorking(
+  rows: Instance[],
+  now: number,
+  held: Map<string, { since: number; until: number }> = heldWorking,
+  show: (title: string, activity: string) => void = forceActivity
+): Instance[] {
+  if (!held.size) return rows;
+  let changed = false;
+  const out = rows.map((r) => {
+    const h = held.get(r.title);
+    if (!h) return r;
+    if (now > h.until || r.activity !== "idle" || (Number(r.activity_since) || 0) !== h.since || r.status !== "running") {
+      held.delete(r.title);
+      show(r.title, r.activity || "idle");
+      return r;
+    }
+    changed = true;
+    return { ...r, activity: "working" };
+  });
+  // Holds whose row is gone.
+  for (const [t, h] of held) if (now > h.until) held.delete(t);
+  return changed ? out : rows;
+}
+
+/** The click on Send: an idle, running row says "working" now. Rows in any
+ * other state are left alone (a busy agent's prompt is queued, a paused one
+ * refuses). The list is read again shortly, when the server has followed
+ * the send. */
+export function holdWorking(title: string, now = Date.now()) {
+  const row = queryClient.getQueryData<Instance[]>(["instances"])?.find((r) => r.title === title);
+  if (!row || row.activity !== "idle" || row.status !== "running") return;
+  heldWorking.set(title, { since: Number(row.activity_since) || 0, until: now + SEND_HOLD_MS });
+  // Shown now: a changed reading otherwise waits for a second read to agree
+  // (sessionState.noteActivity), which put the chip 0.7 s behind the click.
+  forceActivity(title, "working");
+  patchInstance(title, { activity: "working" });
+  setTimeout(refreshInstancesSoon, 700);
+  setTimeout(refreshInstancesSoon, 1_800);
+}
+
+/** The send failed, or was queued: stop holding and show the server's row. */
+export function releaseWorking(title: string) {
+  if (!heldWorking.delete(title)) return;
+  const row = queryClient.getQueryData<Instance[]>(["instances"])?.find((r) => r.title === title);
+  if (row) forceActivity(title, row.activity || "idle");
+  refreshInstancesSoon();
 }
 
 /** Merge new fields into ONE cached session row, with no round trip.

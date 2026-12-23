@@ -604,16 +604,31 @@ def _penalties(snap: dict) -> Tuple[int, int]:
         0.0, float(snap.get("swap_total") or 0) - float(snap.get("swap_free") or 0)
     )
     swap_pen = min(swap_used, SWAP_PENALTY_SHARE * total)
-    if snap.get("kernel_pressure") in (1, 2):
-        # macOS with its kernel at normal or warn pressure: it parks idle
-        # compressed memory in swap routinely, and there is no swap-in rate
-        # to tell a Mac paging hard from one that is not; its kernel says so
-        # (warn is routine on a busy Mac: memory_pressure's module docstring).
-        swap_pen = 0.0
     swap_in = snap.get("swap_in_mb_s")
+    if snap.get("kernel_pressure") in (1, 2) and swap_in is None:
+        # macOS with its kernel at normal or warn pressure and no swap-in
+        # rate yet (the first seconds after boot, or the counter unreadable):
+        # it parks idle compressed memory in swap routinely, so swap in use
+        # alone says nothing (warn is routine on a busy Mac: memory_pressure's
+        # module docstring). With a rate, the rule below is the same as on
+        # Linux: swap in use counts only while pages are coming back. A Mac's
+        # ``available`` is its kernel's generous estimate, which does not
+        # fall as it starts to swap; this is what makes the budget see it.
+        swap_pen = 0.0
     if swap_in is not None:
         try:
             if float(swap_in) < SWAP_PENALTY_FROM_MB_S:
+                swap_pen = 0.0
+        except (TypeError, ValueError):
+            pass
+    if swap_pen and swap_in is not None and "swap_in_steady_mb_s" in snap:
+        # macOS: the rate is a one-minute average, so a single burst (an
+        # idle app brought back from swap) reads 1 MB/s for the next minute.
+        # The swap counts only while both halves of that minute swapped in
+        # (memory_pressure._swapin_steady); unknown yet reads as a burst.
+        try:
+            steady = snap.get("swap_in_steady_mb_s")
+            if steady is None or float(steady) < SWAP_PENALTY_FROM_MB_S / 4.0:
                 swap_pen = 0.0
         except (TypeError, ValueError):
             pass
@@ -899,7 +914,7 @@ def _tmux_name(title: str) -> str:
 
         return _tmux.to_mindflock_tmux_name(title)
     except Exception:  # noqa: BLE001 — the pipeline may lack the engine path
-        return _TMUX_PREFIX + "".join(title.split()).replace(".", "_")
+        return _TMUX_PREFIX + "".join(title.split()).replace(".", "_").replace(":", "_")
 
 
 def note_start(title: str, *, auto: bool = False, now: Optional[float] = None) -> None:

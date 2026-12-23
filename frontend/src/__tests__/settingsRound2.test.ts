@@ -168,7 +168,7 @@ describe("Agents screen", () => {
     // engine.max_sessions lives once, in Intake › Auto-start (settingsScreens pins it).
     expect(codingSrc).not.toContain('field="max_sessions"');
     expect(codingSrc).toMatch(/<SetInIntake\s+id="coding-ticket-sessions-at-once"[\s\S]{0,300}selector="#ik-max-sessions-row"/);
-    expect(codingSrc).toContain("Sessions you start yourself have no limit.");
+    expect(codingSrc).toContain("{SESSIONS_AT_ONCE_HINT}"); // lib/waitWhy: true about the agent limit (waitReason.test)
   });
 
   it("General carries no internal event id", () => {

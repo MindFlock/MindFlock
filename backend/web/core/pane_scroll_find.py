@@ -328,6 +328,35 @@ def _state(name: str) -> _State:
         return st
 
 
+def drop(name: str) -> None:
+    """Forget everything kept for tmux session ``name`` (its index is a copy
+    of the pane's whole scrollback): the session closed, went to sleep, or
+    its tmux session is gone. A find or a background index running on it is
+    cancelled."""
+    with _states_lock:
+        st = _states.pop(name, None)
+    _keys_ok.pop(name, None)
+    if st is not None:
+        st.cancel.set()
+
+
+def prune(live) -> int:
+    """:func:`drop` every session not in ``live`` (the names tmux has now);
+    returns how many went."""
+    with _states_lock:
+        gone = {n for n in _states if n not in live}
+    gone.update(n for n in list(_keys_ok) if n not in live)
+    for name in gone:
+        drop(name)
+    return len(gone)
+
+
+def has_index(name: str) -> bool:
+    """Whether a current index is kept for ``name`` (the one
+    :func:`observe` keeps up to date)."""
+    return not needs_index(name)
+
+
 class _Cancelled(Exception):
     pass
 

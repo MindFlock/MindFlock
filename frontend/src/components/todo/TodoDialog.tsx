@@ -20,7 +20,7 @@
  * of your list's views ("todo:list", "couldnt-do", "leftovers",
  * "todo:history" — `viewForTarget`). */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { NeedsYouRow } from "../../lib/needsYou";
 import { NEED_YOU_COUNT_CLASS } from "../../lib/stateWords";
 import { todoTally, YOUR_LIST } from "../../lib/todoHub";
@@ -37,6 +37,7 @@ import { COULDNT_DO_TODO_TARGET as COULDNT_DO_VIEW, useCouldntDo } from "../../l
 import { TidyView, TIDY_INTRO } from "../tidy/TidyView";
 import { TIDY_TODO_TARGET as TIDY_VIEW } from "../tidy/tidyModel";
 import { useLeftovers } from "../tidy/useLeftovers";
+import { leftoverCount as countLeftovers } from "../tidy/tidyModel";
 import { focusLead, startIndex, useWaiting, checkKey, type WaitingList } from "../../lib/waiting";
 import { btnClass } from "../ui/Button";
 
@@ -125,10 +126,14 @@ export interface TodoBoardProps {
   /** Told the session of the picked Needs-you row or card to check ("" for
    * none): Decisions' rail follows it (lib/decisionsPick). */
   onFront?(title: string): void;
+  /** A group drawn between Needs you and Ready to check (Decisions' List:
+   * "Stopped or failing"), and how many rows it holds (for the empty line). */
+  middle?: ReactNode;
+  middleCount?: number;
 }
 
 /** The two panes: the groups on the left, the picked item on the right. */
-export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront }: TodoBoardProps) {
+export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront, middle, middleCount = 0 }: TodoBoardProps) {
   const all = useWaiting();
   const list = given || all;
   const rows = parts.needs ? list.needs : NO_ROWS;
@@ -190,7 +195,7 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
   useEffect(() => {
     onFront?.(frontTitle);
   }, [frontTitle, onFront]);
-  const empty = rows.length === 0 && cards.length === 0;
+  const empty = rows.length === 0 && cards.length === 0 && middleCount === 0;
   const at = selRow ? rows.indexOf(selRow) : -1;
   const lead = selRow ? focusLead(at, rows.length) : null;
   // Nothing waiting: ONE line, one column — not a "nothing" on each side.
@@ -225,6 +230,7 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
             ))}
           </section>
         )}
+        {parts.needs && middle}
         {parts.check && cards.length > 0 && (
           <section className="todo-group" id="todo-group-ready" aria-labelledby="todo-group-ready-h">
             <h3 className="todo-group-head mf-section-label" id="todo-group-ready-h">
@@ -279,7 +285,7 @@ export function useListTabs(): DialogTab[] {
   const extOn = extensionEnabled(TODO_EXT_ID);
   const open = todoTally(0, useTodoBadge()).open;
   const couldntCount = useCouldntDo().data?.open ?? 0;
-  const leftoverCount = useLeftovers().data?.count ?? 0;
+  const leftoverCount = countLeftovers(useLeftovers().data);
   return [
     {
       key: "todo",

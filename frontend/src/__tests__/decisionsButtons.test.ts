@@ -56,7 +56,10 @@ const OWN_LOOK = new Set([
   "dc-mode-btn", // the head's One at a time | List segmented control
   "dc-mode-hint-x", // the one-time hint's ×
   "dc-session", // the card's session name, a link to it
-  "dc-chip", // the card's quick answers and options (the deck's own look)
+  "dc-row", // a choice card's answer: a whole row with its key
+  "dc-fold", // a card's fold title: opens that fold
+  "dc-q-btn", // a row of the queue: shows that card
+  "dc-more-item", // an item of the card's ⋯ menu
   "linklike", // a link in a sentence ("Show all", "Turn it on in Settings")
   "cd-row", // a Couldn't do row: the whole row picks it
   "rv-row", // a Ready to check row: the whole row picks it
@@ -234,7 +237,7 @@ describe("every button in Decisions is the design system's", () => {
     storage.clear();
     const deck = render(undefined, true);
     expect(deck).toContain('class="dc-stage"');
-    expect(deck).toMatch(/class="btn btn-primary dc-approve"/);
+    expect(deck).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"/);
   });
 
   it("List · the picked Ready to check card, whole (its verdict bar and steps)", () => {
@@ -302,10 +305,14 @@ describe("the head: one aligned row that never clips", () => {
     expect(sheet).toMatch(/@container decisions \(max-width: 800px\) \{\s*\.dc-keys \{\s*display: none;/);
   });
 
-  it("the toggle shows on Needs you only, in both modes; the deck's keys sit left with its count", () => {
+  it("the toggle shows on Needs you only, in both modes; the deck's head is calm: its count is read out, its keys are in the help", () => {
     const html = render(undefined, true);
     expect(html).toMatch(/id="dc-head-acts"><span class="dc-mode-wrap"><span class="dc-mode"[^>]*id="dc-mode"/);
-    expect(html).toMatch(/<span class="dc-count"[^>]*>[^<]*<\/span><span class="dc-keys"[\s\S]*?<span class="dlg-head-sp"/);
+    // No key legend in the head, and the count only read out on the wide
+    // view (the queue's group headings show the numbers).
+    expect(html).not.toContain('class="dc-keys"');
+    expect(html).toMatch(/<span class="dc-count sr-only"[^>]*>[^<]*<\/span><span class="dlg-head-sp"/);
+    expect(html).toContain("Keys: Y yes · N no, with your why");
     storage.set("mf_decisions_mode_pick", "list");
     expect(render(undefined, true)).toContain('id="dc-mode"');
   });

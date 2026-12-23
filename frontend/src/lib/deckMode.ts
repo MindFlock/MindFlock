@@ -91,7 +91,7 @@ function safeStorage(): Storage | null {
 export const DECK_MODE_WORDS: Readonly<Record<DeckMode, { label: string; title: string }>> = {
   cards: {
     label: "One at a time",
-    title: "One card at a time: approve, reject, steer or later (→ ← ↑ ↓) — the session you were on first",
+    title: "One card at a time, with its two answers (Y / N) — the session you were on first",
   },
   list: {
     label: "List",

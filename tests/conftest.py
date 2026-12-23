@@ -194,6 +194,23 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         "MINDFLOCK_QUIET_SESSIONS_FILE",
         str(tmp_path / "mindflock" / "quiet_sessions.json"),
     )
+    # Ending a session (core.session_teardown): the journal goes to a
+    # per-test file, and every teardown runs in the caller's thread, so a
+    # test can look at what a close left as soon as the route answers. The
+    # teardown's own tests turn INLINE off again. Nothing pending or failed
+    # carries over from the test before.
+    monkeypatch.setenv(
+        "MINDFLOCK_TEARDOWNS_FILE", str(tmp_path / "mindflock" / "teardowns.json")
+    )
+    try:
+        from backend.web.core import session_teardown as _session_teardown
+
+        monkeypatch.setattr(_session_teardown, "INLINE", True)
+        monkeypatch.setattr(_session_teardown, "BACKOFF_S", (0.0, 0.0))
+        _session_teardown.ENDING.clear()
+        _session_teardown._FAILED.clear()
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
     # Peer links (``~/.mindflock/peer``): identity key, links, shared folders.
     # The engine and the shell pane consult the peer root on every launch.
     monkeypatch.setenv("MINDFLOCK_PEER_HOME", str(tmp_path / "mindflock" / "peer"))

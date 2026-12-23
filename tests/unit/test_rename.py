@@ -486,6 +486,7 @@ def test_a_failing_store_never_stops_the_rename(monkeypatch):
 NOT_SESSION_KEYED = {
     "heavy_gate.json": "the heavy-job gate's machine-wide config (run dir): no session in it",
     "state.json": "the engine itself — renamed by core.rename directly",
+    "teardowns.json": "sessions already out of the registry (core.session_teardown): nothing left to rename",
     "instances.json": "engine (legacy name)",
     "config.json": "engine config",
     "streaming_config.json": "a Moonshine model file in the voice dir (core.speech_moonshine.MODEL_FILES), not a store",

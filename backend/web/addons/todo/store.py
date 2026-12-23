@@ -515,6 +515,71 @@ def handled(item: dict, now: Optional[float] = None) -> bool:
     return wait.get("state") == "met" and check.get("state") in ("starting", "working")
 
 
+def waits_on_person(item: dict, now: Optional[float] = None) -> str:
+    """Why ``item`` is stopped until the person acts, or ``""``.
+
+    ``"approval"``: its wait happened and its one action still asks for the
+    person's Approve (neither approved nor declined). ``"trouble"``: its
+    wait or its agent check went wrong and came back to the person — a wait
+    the server flagged (a PR closed unmerged, a lookup failing), a check
+    that stopped, reported it needs the person, or never started. Never
+    while an agent is on it, and never for a plain to-do of the person's
+    own: nothing is stopped on those. This is what Needs you counts of Your
+    list (core.outbox's ``todo`` rows); extensions/todo/waits.js
+    ``wantsApproval`` / ``inTrouble`` say the same in the list itself."""
+    if not isinstance(item, dict) or item.get("done") or is_followup_mirror(item):
+        return ""
+    wait = item.get("wait")
+    if not isinstance(wait, dict) or check_running(item, now):
+        return ""
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    approval = item.get("approval") if isinstance(item.get("approval"), dict) else {}
+    asks = bool(approval.get("what")) and not approval.get("approved_at")
+    declined = asks and bool(approval.get("declined_at"))
+    if declined:
+        return ""  # "I'll do it myself": their own to-do now
+    if wait.get("state") == "met" and asks:
+        return "approval"
+    if stale_start(check, now):
+        return "trouble"
+    if wait.get("state") == "waiting":
+        return "trouble" if wait.get("flagged_at") else ""
+    if wait.get("state") == "met" and check.get("state") in CHECK_NEEDS_PERSON:
+        return "trouble"
+    return ""
+
+
+def for_person(now: Optional[float] = None) -> List[dict]:
+    """The to-dos that wait on the person (:func:`waits_on_person`), each
+    ``{"id", "text", "why", "what", "since"}`` — never raises (an unreadable
+    list reads as none)."""
+    out: List[dict] = []
+    try:
+        items = list_items()
+    except Exception:  # noqa: BLE001
+        return out
+    for item in items:
+        why = waits_on_person(item, now)
+        if not why:
+            continue
+        wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
+        approval = (
+            item.get("approval") if isinstance(item.get("approval"), dict) else {}
+        )
+        out.append(
+            {
+                "id": str(item.get("id") or ""),
+                "text": str(item.get("text") or ""),
+                "why": why,
+                "what": str(approval.get("what") or "") if why == "approval" else "",
+                "since": num(wait.get("met_at"))
+                or num(wait.get("flagged_at"))
+                or num(item.get("created_at")),
+            }
+        )
+    return out
+
+
 def checking(item: dict) -> str:
     """The session an agent check of ``item`` is in flight with, else ``""``."""
     check = item.get("check") if isinstance(item, dict) else None

@@ -10,12 +10,14 @@ import {
   patchInstance,
   queryClient,
   refreshInstances,
+  refreshInstancesSoon,
   type EventEnvelope,
 } from "../state/queries";
 import { displayName, effectiveViewMode, useUi } from "../state/store";
 import { slotNumber } from "../lib/windowName";
 import { fmtUsd } from "../lib/format";
-import { dropActivity, followAutopilot, forceActivity } from "../lib/stage";
+import { clearStep, dropActivity, followAutopilot, forceActivity, stepInFlight, sweepSteps, takePushNoWord } from "../lib/stage";
+import { pushNoWord, pushedTail } from "../lib/pushGuard";
 import { deriveSessionState, notifyRuleFor, type SessionState } from "../lib/sessionState";
 import { selectSession } from "../lib/sessionActions";
 import { toast, type ToastOpts } from "../lib/toast";
@@ -251,9 +253,11 @@ function MainWindowToasts() {
 
     unsubs.push(
       ev.subscribe("session.activity_changed", (env) => {
-        // Authoritative push — skip the 2-poll debounce.
+        // Authoritative push — skip the 2-poll debounce. The row's state is
+        // patched here and now; the full list refetch is gathered with the
+        // other events of the burst (queries.refreshInstancesSoon).
         forceActivity(env.session, env.new || "idle");
-        refreshInstances();
+        refreshInstancesSoon();
         updateTitleBadge();
         if (isReplay(env)) return;
         // The session state's word, behind the same Settings → Notifications
@@ -287,7 +291,7 @@ function MainWindowToasts() {
       // Question as a dialog, behind the same switch; the click opens the ask
       // pop-up on it. One per reply (the server says it once).
       ev.subscribe("session.question", (env) => {
-        refreshInstances();
+        refreshInstancesSoon();
         updateTitleBadge();
         if (isReplay(env) || !env.session) return;
         const ss = deriveSessionState({ title: env.session, asking: { kind: "question", text: null, ts: 0, dialog_id: null, parsed: false, source: null } });
@@ -343,7 +347,7 @@ function MainWindowToasts() {
       // Presence (lib/presence): the rail dots and the pane's drive control
       // follow the push, not the next poll — and the person who just LOST the
       // keyboard to someone else is told so.
-      ev.subscribe("session.presence_changed", () => refreshInstances()),
+      ev.subscribe("session.presence_changed", () => refreshInstancesSoon()),
       ev.subscribe("session.driver_changed", (env) => {
         refreshInstances();
         if (isReplay(env)) return;
@@ -359,6 +363,9 @@ function MainWindowToasts() {
       // point at the fix — Setup's Connect GitHub step for those two.
       ev.subscribe("session.push_failed", (env) => {
         if (isReplay(env)) return;
+        // The push is over: "pushing" leaves the header with this word.
+        clearStep(env.session);
+        refreshInstancesSoon();
         const n = pushFailedNote(namedSlot(env.session), env.data as Record<string, string>);
         notifyOnce(env.session, "pushfail", n.text, {
           onClick: () => (n.setup ? useUi.getState().openDialogFor("setup") : selectSession(env.session)),
@@ -910,6 +917,27 @@ function MainWindowToasts() {
         );
       })
     );
+    unsubs.push(
+      // The branch reached origin: "pushing" ends here, whatever the stage
+      // reads (with uncommitted files it never reads "pushed", and the word
+      // stood for two minutes). The pressed Push gets its answer in words.
+      ev.subscribe("session.pushed", (env) => {
+        if (isReplay(env)) return;
+        const mine = stepInFlight(env.session) === "push";
+        clearStep(env.session);
+        refreshInstancesSoon();
+        if (mine) toast("Pushed " + namedSlot(env.session) + pushedTail(instances().find((i) => i.title === env.session)));
+      })
+    );
+    // A push that never reported back ends with a plain line, not silently.
+    const sweep = setInterval(() => {
+      sweepSteps();
+      for (const t of takePushNoWord()) {
+        refreshInstancesSoon();
+        toast(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => selectSession(t) });
+      }
+    }, 5000);
+    unsubs.push(() => clearInterval(sweep));
     return () => unsubs.forEach((u) => u());
   }, []);
 

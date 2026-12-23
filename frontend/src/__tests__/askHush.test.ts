@@ -367,11 +367,11 @@ describe("a hand on the ask card", () => {
   it("the card wires it: a press (not its mic) or a key on the card, the digit keys, and the read-out effect", () => {
     const ASK = code("components/dialogs/AskDialog.tsx");
     expect(ASK).toMatch(/const byHand = useCallback\(\(\) => \{\s*handAt\.set\(title, Date\.now\(\)\);\s*askMic\(\)\?\.quiet\(title\);/);
-    expect(ASK).toMatch(/onPointerDownCapture=\{\(e\) => \{\s*if \(handTarget\(e\.target\)\) byHand\(\);/);
+    expect(ASK).toMatch(/onPointerDownCapture=\{\(e\) => \{\s*askArm\.set\(true\);\s*if \(handTarget\(e\.target\)\) byHand\(\);/);
     expect(ASK).toMatch(/onKeyDownCapture=\{\(e\) => \{\s*if \(handKey\(e\) && !\(e\.target as Element \| null\)\?\.closest\?\.\("\.ask-voice"\)\) byHand\(\);/);
     expect(ASK).toContain('t.closest(".ask-voice")) return false;');
     // The window's digit keys (focus anywhere) are a hand too.
-    expect(ASK.match(/e\.stopPropagation\(\);\s*byHand\(\);/g)).toHaveLength(2);
+    expect(ASK.match(/e\.stopPropagation\(\);\s*if \(!live\) return;\s*byHand\(\);/g)).toHaveLength(2); // past the key guard (lib/askGuard)
     // The read-out: never within 3 s of a hand.
     expect(ASK).toMatch(/if \(readOut\.has\(readKey\)\) return;\s*if \(!narrate\(handAt\.get\(title\), Date\.now\(\)\)\)/);
   });

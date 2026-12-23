@@ -318,6 +318,140 @@ def note_answered(title: str, dialog_id: str) -> None:
     if len(_ANSWERED) >= _ANSWERED_MAX:
         _ANSWERED.clear()
     _ANSWERED[title] = (dialog_id, time.monotonic())
+    note_ask_answered(title)
+
+
+# --------------------------------------------------------------------------- #
+# Which ask is this: a sequence number per session                             #
+# --------------------------------------------------------------------------- #
+# A dialog id is a digest of what the prompt looks like, so the same command
+# asked twice in a row is the same id. ``seq`` counts the asks themselves:
+# it goes up when another prompt comes up, and when a prompt that was
+# answered is still (or again) on screen after its answer had time to land.
+# ``/dialog`` and the row's ``asking`` carry it, a card is keyed on it, and
+# ``/answer`` refuses a ``seq`` that is not the current one: a click on the
+# card of ask N never answers an identical ask N+1.
+_ASKS_LOCK = threading.Lock()
+#: title -> {"seq", "shape", "answered"}: the ask last seen on its screen.
+_ASKS: Dict[str, dict] = {}
+#: How much of an option's label two reads of one prompt must share: a
+#: narrower pane cuts a long label, a redraw can leave a stray character.
+_SHAPE_LABEL_CHARS = 24
+
+
+def _squash_all(text) -> str:
+    return "".join(str(text or "").split())
+
+
+def _ask_shape(body: dict) -> tuple:
+    """What tells one prompt from another whatever width drew it: its kind,
+    its command and question without whitespace, its step, and each
+    option's key with the start of its label. An unparsed prompt has only
+    its id."""
+    opts = body.get("options") or []
+    if not body.get("parsed") or not opts:
+        return ("id", str(body.get("id") or ""))
+    return (
+        str(body.get("kind") or "dialog"),
+        _squash_all(body.get("command")),
+        _squash_all(body.get("question")),
+        body.get("step") if isinstance(body.get("step"), int) else 0,
+        tuple(
+            (
+                str(o.get("key") or ""),
+                _squash_all(str(o.get("label") or "").split("…")[0])[
+                    :_SHAPE_LABEL_CHARS
+                ],
+            )
+            for o in opts
+        ),
+    )
+
+
+def _same_shape(a: tuple, b: tuple) -> bool:
+    """Two reads of ONE prompt? Kind, command, question and step equal, the
+    same option keys, and (but for a select, whose typed-into row changes
+    its label while the question stays) labels that agree on their start."""
+    if a == b:
+        return True
+    if not a or not b or a[0] == "id" or b[0] == "id" or a[:4] != b[:4]:
+        return False
+    if len(a[4]) != len(b[4]):
+        return False
+    for (ka, la), (kb, lb) in zip(a[4], b[4]):
+        if ka != kb:
+            return False
+        if a[0] == "select":
+            continue
+        if not (la and lb and (la.startswith(lb) or lb.startswith(la))):
+            return False
+    return True
+
+
+def ask_seq(title: str, body: Optional[dict]) -> Optional[int]:
+    """The sequence number of the ask ``body`` (a ``/dialog`` body read off
+    ``title``'s screen just now) is, counting it as a NEW ask when it is
+    another prompt than the last one seen, or the same prompt still on
+    screen :data:`ANSWERED_HOLD_S` after it was answered (asked again, or
+    the key was lost: either way it waits on the person again). A redraw of
+    the same prompt (another width, another id) keeps its number, and so
+    does a read that could not parse the screen after one that could. Starts at
+    the clock, so numbers never repeat across a server restart. None when
+    there is nothing to number. Never raises."""
+    try:
+        if not isinstance(body, dict) or not body.get("id"):
+            return None
+        shape = _ask_shape(body)
+        now = time.monotonic()
+        with _ASKS_LOCK:
+            rec = _ASKS.get(title)
+            if rec is None:
+                if len(_ASKS) >= _ANSWERED_MAX:
+                    _ASKS.clear()
+                rec = _ASKS[title] = {
+                    "seq": int(time.time()),
+                    "shape": shape,
+                    "answered": 0.0,
+                }
+            elif shape[0] == "id" and rec["shape"][0] != "id":
+                # A read that could not PARSE the screen, after one that
+                # could: no new ask. The row's read (the probe's capture,
+                # wrapped lines not joined) fails on a prompt the pane's
+                # width wraps while ``/dialog``'s read of the same screen
+                # parses it; the two alternating took the number up every
+                # few seconds, and every card and answer keyed on it went
+                # stale ("the prompt changed"). ``/answer`` still compares
+                # the dialog id, so a click never lands on another prompt.
+                pass
+            elif not _same_shape(rec["shape"], shape):
+                rec.update(seq=rec["seq"] + 1, shape=shape, answered=0.0)
+            elif rec["answered"] and now - rec["answered"] >= ANSWERED_HOLD_S:
+                rec.update(seq=rec["seq"] + 1, shape=shape, answered=0.0)
+            return rec["seq"]
+    except Exception:  # noqa: BLE001 — a number is a nicety, never a failure
+        return None
+
+
+def note_ask_answered(title: str) -> None:
+    """``title``'s current ask got a settling answer (``/answer``, a key
+    typed into its terminal): the same prompt seen once the hold has passed
+    is the next ask."""
+    with _ASKS_LOCK:
+        rec = _ASKS.get(title)
+        if rec is not None and not rec["answered"]:
+            rec["answered"] = time.monotonic()
+
+
+def parse_answer_seq(payload) -> Tuple[Optional[int], Optional[str]]:
+    """``/answer``'s optional ``seq`` (the ask's number, from ``/dialog`` or
+    the row's ``asking``) → ``(seq, error)``."""
+    payload = payload if isinstance(payload, dict) else {}
+    seq = payload.get("seq")
+    if seq is None:
+        return None, None
+    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+        return None, "seq must be a non-negative integer"
+    return seq, None
 
 
 #: Scrollback rows :func:`current_dialog` reads above the screen when the

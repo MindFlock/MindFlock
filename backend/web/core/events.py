@@ -98,6 +98,14 @@ EVENT_NAMES = (
     # announcement (data: {"title", "text", "ts", "kind": "question",
     # "say"?}). A drawn dialog is still activity_changed new="clarify".
     "session.question",
+    # A prompt was ANSWERED through MindFlock (``POST /answer`` with a
+    # settling key, or keys typed into the pane while a dialog was up):
+    # every window drops that session's card, row state and count at once
+    # instead of on its next poll (data: {"dialog_id", "seq", "by":
+    # "user"|"agent"|"pane"}; ``dialog_id`` / ``seq`` are null when the
+    # answer named none). What the agent does next is the usual
+    # ``session.activity_changed``.
+    "session.answered",
     # Verify (test plans): a session's branch genuinely REACHED origin — emitted
     # by the live_stage push watcher at the instant the remote branch head equals
     # the local one (data: {"branch": str, "sha": str, "wt": str}). This is not
@@ -190,12 +198,24 @@ EVENT_NAMES = (
     # check, kept out of the grid and the rail) was opened as an ordinary
     # one — POST /api/instances/{title}/unquiet (data: {"quiet": false}).
     "session.quiet_changed",
+    # A session's agent was put to sleep, or woke (core.sleep): ``new`` is
+    # "asleep" or "awake" (data: {"sleeping": bool, "reason": str}). The
+    # row's activity does not change with it (a sleeping agent reads as
+    # idle), so nothing else tells an open page before its next poll.
+    "session.sleep_changed",
     # A session's workspace moved to a new folder (POST /api/instances/
     # {title}/move, core.move_session): ``old``/``new`` are the folders, data:
     # {"title", "from", "to"}. Or the move failed, data: {"title", "error",
     # "path"} (``path`` = where the workspace is now).
     "session.moved",
     "session.move_failed",
+    # A closed or deleted session could not be fully cleaned up behind the
+    # answer (core.session_teardown) after its retries: its tmux session is
+    # still running, or its folder could not be removed (data: {"id",
+    # "title", "step": "agent"|"shell"|"window"|"state", "error", "folder",
+    # "wipe"}). It stays listed (GET /api/leftovers ``teardowns``) until
+    # POST /api/teardowns/{id}/retry finishes it.
+    "session.teardown_failed",
     # A background job the agent left running first passed the duration it
     # was expected to take (a person's, the agent's, or the command's own
     # MINDFLOCK_EXPECT=; see providers.claude_background) — at 1×, not the
@@ -814,6 +834,24 @@ def patch_session_snapshot(title: str, row: dict) -> None:
                 _SESSIONS_SNAPSHOT[i] = dict(row)
                 return
         _SESSIONS_SNAPSHOT.append(dict(row))
+
+
+def drop_session_snapshot(titles) -> None:
+    """Take ended sessions' rows out of the published snapshot.
+
+    ``GET /api/instances`` serves the snapshot only while its titles match
+    the registry, and otherwise rebuilds every row for every poll until the
+    next tick. An end changes the registry by exactly these titles, so
+    dropping them here keeps the cheap path: the first read after a close
+    answers at once, without the closed session."""
+    gone = {titles} if isinstance(titles, str) else set(titles or ())
+    if not gone:
+        return
+    global _SESSIONS_SNAPSHOT
+    with _SESSIONS_LOCK:
+        _SESSIONS_SNAPSHOT = [
+            s for s in _SESSIONS_SNAPSHOT if s.get("title") not in gone
+        ]
 
 
 def sessions_snapshot() -> List[dict]:

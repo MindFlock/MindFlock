@@ -1,0 +1,120 @@
+/** What you answered: a record kept in this browser.
+ *
+ * Answers are sent at the click, so the record is what stands in for an
+ * undo of the ones that cannot be taken back (a permission Yes is already
+ * with the agent): each answer is written down — what was asked, what you
+ * said, to which session, when. Decisions' "Done" group is read from it,
+ * so it survives a reload and a change of tab, and its History tab lists
+ * it. Kept in localStorage (this browser only), newest first, at most
+ * LOG_MAX entries and LOG_KEEP_MS old. The pure part is tested in node. */
+
+export interface Answered {
+  /** When, ms. */
+  at: number;
+  /** The session it went to ("" for an answer about no session). */
+  title: string;
+  /** What was asked, in the card's words. */
+  want: string;
+  /** What you said: the button's words. */
+  answer: string;
+  /** The card's key, so Done can tell it from a card that came back. */
+  key: string;
+  /** Where it was given. */
+  from: "deck" | "list" | "popup" | "row";
+  /** Taken back with Undo (kept in the record, said so). */
+  undone?: boolean;
+}
+
+export const LOG_MAX = 300;
+export const LOG_KEEP_MS = 14 * 24 * 3600 * 1000;
+/** How far back Decisions' Done group reads the record. */
+export const DONE_KEEP_MS = 12 * 3600 * 1000;
+const STORE = "mf-answer-log";
+
+/** `list` with `a` first, old and extra entries dropped. Pure. */
+export function withAnswer(list: readonly Answered[], a: Answered, now = a.at): Answered[] {
+  return [a, ...list.filter((x) => now - x.at < LOG_KEEP_MS)].slice(0, LOG_MAX);
+}
+
+/** `list` with the newest entry for `key` marked undone. Pure. */
+export function withUndone(list: readonly Answered[], key: string): Answered[] {
+  const at = list.findIndex((x) => x.key === key && !x.undone);
+  return at < 0 ? [...list] : list.map((x, i) => (i === at ? { ...x, undone: true } : x));
+}
+
+/** What a stored value holds: only well-formed entries. Pure. */
+export function parseLog(raw: string | null | undefined): Answered[] {
+  try {
+    const v = JSON.parse(raw || "[]");
+    if (!Array.isArray(v)) return [];
+    return v.filter((x): x is Answered => !!x && typeof x === "object" && typeof x.at === "number" && typeof x.answer === "string" && typeof x.key === "string");
+  } catch {
+    return [];
+  }
+}
+
+/** The Done group after a reload: the answers of the last DONE_KEEP_MS that
+ * were not undone, newest last (the order they were given), one per card. */
+export function doneFromLog(list: readonly Answered[], now: number): Answered[] {
+  const seen = new Set<string>();
+  const out: Answered[] = [];
+  for (const a of list) {
+    if (a.undone || now - a.at > DONE_KEEP_MS || seen.has(a.key)) continue;
+    seen.add(a.key);
+    out.push(a);
+  }
+  return out.reverse();
+}
+
+/** "14:02" today, "Mon 14:02" this week, else the date. */
+export function answeredWhen(at: number, now: number): string {
+  const d = new Date(at);
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  if (sameDay) return hm;
+  if (now - at < 6 * 24 * 3600 * 1000) return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] + " " + hm;
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + hm;
+}
+
+// --- The stored record --------------------------------------------------------
+
+let cache: Answered[] | null = null;
+const subs = new Set<() => void>();
+
+function load(): Answered[] {
+  if (cache) return cache;
+  try {
+    cache = parseLog(typeof localStorage === "undefined" ? null : localStorage.getItem(STORE));
+  } catch {
+    cache = [];
+  }
+  return cache;
+}
+
+function save(next: Answered[]): void {
+  cache = next;
+  try {
+    localStorage.setItem(STORE, JSON.stringify(next));
+  } catch {
+    // Private mode, a full store: the record lasts this page.
+  }
+  subs.forEach((f) => f());
+}
+
+export function answerLog(): readonly Answered[] {
+  return load();
+}
+
+export function logAnswer(a: Omit<Answered, "at"> & { at?: number }): void {
+  const at = a.at ?? Date.now();
+  save(withAnswer(load(), { ...a, at }, at));
+}
+
+export function markUndone(key: string): void {
+  save(withUndone(load(), key));
+}
+
+export function subscribeAnswers(f: () => void): () => void {
+  subs.add(f);
+  return () => void subs.delete(f);
+}

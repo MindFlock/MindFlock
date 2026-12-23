@@ -29,6 +29,16 @@ the loop:
   signal it tries and ``close`` another 0.1 s, so a reload closing ten panes
   stalled the loop for seconds. :func:`detaching` wraps a client for code
   that terminates it itself (``core.terminal.pump_pty``).
+* **No client outlives its socket.** A server up 13 days was found holding
+  27 ``tmux attach-session`` children for 6 open connections, 20 of them on
+  one session and idle for days: each a process, a PTY, a reader on the
+  loop and one more screen tmux redraws that session to. Every client a
+  socket takes is therefore tracked here from the spawn to the reap
+  (:func:`stats`); a socket handler that ends, however it ends (an error
+  before its ``try``, a teardown step that raised ahead of the detach, a
+  cancellation), has its client reaped by a done-callback on the handler's
+  task; and :func:`sweep` (every :data:`SWEEP_EVERY_S`) reaps one whose
+  handler is done or whose websocket has been disconnected for two passes.
 
 Reads stay on the loop: ``add_reader`` fires only when the fd is readable,
 so its ``os.read`` returns at once. A resize is one ``ioctl``.
@@ -43,10 +53,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import queue
 import threading
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Dict, Optional
 
 from backend.web.core.terminal import pty_write
 
@@ -60,6 +71,9 @@ __all__ = [
     "detaching",
     "initial_dims",
     "reap",
+    "run_sweep_loop",
+    "stats",
+    "sweep",
 ]
 
 _log = logging.getLogger("mindflock.terminal")
@@ -108,20 +122,191 @@ def initial_dims(ws: Any) -> "tuple[int, int]":
     return DEFAULT_DIMS
 
 
+# ---- Every client a socket holds, from spawn to reap ----------------------- #
+#: How often :func:`sweep` looks for a client whose socket is gone.
+SWEEP_EVERY_S = 60.0
+_CLIENTS_LOCK = threading.Lock()
+#: id(client) -> {"proc", "pid", "since", "task", "ws", "writer", "gone"}.
+_CLIENTS: Dict[int, dict] = {}
+#: Clients reaped because their socket ended without detaching them
+#: ("late": the handler's task finished; "swept": found by :func:`sweep`).
+_COUNTS = {"attached": 0, "late": 0, "swept": 0}
+
+
+def _raw(proc: Any) -> Any:
+    return proc._proc if isinstance(proc, detaching) else proc
+
+
+def _track(proc: Any) -> None:
+    with _CLIENTS_LOCK:
+        _COUNTS["attached"] += 1
+        _CLIENTS[id(proc)] = {
+            "proc": proc,
+            "pid": getattr(proc, "pid", None),
+            "since": time.time(),
+            "task": None,
+            "ws": None,
+            "writer": None,
+            "gone": 0,
+        }
+
+
+def _untrack(proc: Any) -> Optional[dict]:
+    with _CLIENTS_LOCK:
+        return _CLIENTS.pop(id(_raw(proc)), None)
+
+
+def _owned(proc: Any, ws: Any = None) -> None:
+    """The running task (a websocket handler) took ``proc``: when that task
+    ends with the client still tracked, the client is reaped."""
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:
+        task = None
+    with _CLIENTS_LOCK:
+        entry = _CLIENTS.get(id(proc))
+        if entry is None:
+            return
+        entry["task"], entry["ws"] = task, ws
+    if task is not None:
+        task.add_done_callback(lambda _t, key=id(proc): _owner_done(key))
+
+
+def _owner_done(key: int) -> None:
+    with _CLIENTS_LOCK:
+        entry = _CLIENTS.get(key)
+    if entry is None:
+        return  # detached by its handler, as it should be
+    _COUNTS["late"] += 1
+    _log.warning(
+        "terminal: a socket ended without detaching its tmux client (pid %s); reaped",
+        entry.get("pid"),
+    )
+    reap(entry["proc"], entry.get("writer"))
+
+
+def _ws_gone(ws: Any) -> bool:
+    """Whether a Starlette websocket has seen its disconnect (either side)."""
+    if ws is None:
+        return False
+    for attr in ("client_state", "application_state"):
+        state = getattr(ws, attr, None)
+        if getattr(state, "name", "") == "DISCONNECTED":
+            return True
+    return False
+
+
+def sweep() -> int:
+    """Reap every tracked client whose socket is gone: its handler's task is
+    done, or its websocket has read as disconnected on two passes in a row
+    (a handler stuck on its way out). Returns how many. Never raises."""
+    doomed = []
+    with _CLIENTS_LOCK:
+        for entry in _CLIENTS.values():
+            task = entry.get("task")
+            if task is None:
+                # Not handed to a handler (yet): attach_off_loop reaps a
+                # client nobody took. One long past any attach is a stray.
+                gone = time.time() - entry["since"] > 4 * ATTACH_TIMEOUT_S
+            else:
+                gone = task.done() or _ws_gone(entry.get("ws"))
+            entry["gone"] = entry["gone"] + 1 if gone else 0
+            if entry["gone"] >= 2:
+                doomed.append(entry)
+    for entry in doomed:
+        _COUNTS["swept"] += 1
+        _log.warning(
+            "terminal: tmux client pid %s outlived its socket; swept",
+            entry.get("pid"),
+        )
+        reap(entry["proc"], entry.get("writer"))
+    return len(doomed)
+
+
+def _attach_children() -> Optional[int]:
+    """How many ``tmux attach-session`` processes are children of this
+    server, asked of the OS; None when it cannot say."""
+    try:
+        import psutil
+
+        n = 0
+        for child in psutil.Process(os.getpid()).children():
+            try:
+                argv = child.cmdline()
+            except Exception:  # noqa: BLE001 — gone, or a zombie
+                continue
+            if any(a in ("attach-session", "attach") for a in argv[:6]):
+                n += 1
+        return n
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def stats(os_count: bool = True) -> dict:
+    """The diagnostics line (``GET /api/system/memory`` → ``terminals``):
+
+    * ``sockets`` — terminal sockets open now that hold a tmux client;
+    * ``clients`` — tmux clients tracked (``sockets`` plus any being started);
+    * ``attach_children`` — ``tmux attach-session`` children of the server
+      by the OS's count (None: unknown). More than ``clients`` for longer
+      than a moment is a client nothing tracks;
+    * ``untracked`` — that difference, never below 0 (None: unknown);
+    * ``attached`` / ``reaped_late`` / ``swept`` — since the server started:
+      clients handed to a socket, clients reaped because their handler ended
+      without detaching them, and clients :func:`sweep` found."""
+    with _CLIENTS_LOCK:
+        clients = len(_CLIENTS)
+        sockets = sum(
+            1
+            for e in _CLIENTS.values()
+            if e.get("task") is not None and not e["task"].done()
+        )
+    children = _attach_children() if os_count else None
+    return {
+        "sockets": sockets,
+        "clients": clients,
+        "attach_children": children,
+        "untracked": None if children is None else max(0, children - clients),
+        "attached": _COUNTS["attached"],
+        "reaped_late": _COUNTS["late"],
+        "swept": _COUNTS["swept"],
+    }
+
+
+async def run_sweep_loop(interval: Optional[float] = None) -> None:
+    """Drive :func:`sweep` forever (started by the server's lifespan)."""
+    while True:
+        await asyncio.sleep(SWEEP_EVERY_S if interval is None else interval)
+        try:
+            sweep()
+        except Exception:  # noqa: BLE001 — the loop must never die
+            pass
+
+
 class AttachTimeout(Exception):
     """The PTY client did not start in time; ``str()`` is the reason the
     socket closes with."""
 
 
 async def attach_off_loop(
-    spawn: Callable[[], Any], *, timeout: Optional[float] = None
+    spawn: Callable[[], Any],
+    *,
+    timeout: Optional[float] = None,
+    socket: Any = None,
+    owned: bool = False,
 ) -> Any:
     """``spawn()`` (a ``mux.attach`` call) on a daemon thread, at most
     :data:`MAX_CONCURRENT_ATTACHES` at once, within ``timeout`` seconds
     (default :data:`ATTACH_TIMEOUT_S`) from now — waiting for a slot
     included. Returns the client; re-raises the spawn's own error; raises
     :class:`AttachTimeout` past the deadline. Cancelled or timed out, the
-    client is reaped whenever the spawn returns (never handed to anyone)."""
+    client is reaped whenever the spawn returns (never handed to anyone).
+
+    ``owned`` (or a ``socket``): the calling task is the websocket handler
+    the client is for. When that task ends, the client is reaped if its
+    handler did not detach it; ``socket`` (the websocket) also lets
+    :func:`sweep` see a disconnect the handler never acted on. Await it from
+    the handler itself, never through ``create_task`` / ``gather``."""
     limit = ATTACH_TIMEOUT_S if timeout is None else float(timeout)
     loop = asyncio.get_running_loop()
     fut: "asyncio.Future" = loop.create_future()
@@ -160,6 +345,7 @@ async def attach_off_loop(
             except BaseException as err:  # noqa: BLE001 — handed to the waiter
                 _post(False, err)
                 return
+            _track(proc)
             with lock:
                 state["phase"] = "done"
                 late = state["gave_up"]
@@ -175,7 +361,10 @@ async def attach_off_loop(
 
     threading.Thread(target=_work, name="pty-attach", daemon=True).start()
     try:
-        return await asyncio.wait_for(fut, max(0.0, deadline - time.monotonic()))
+        proc = await asyncio.wait_for(fut, max(0.0, deadline - time.monotonic()))
+        if owned or socket is not None:
+            _owned(proc, socket)
+        return proc
     except BaseException as err:
         with lock:
             state["gave_up"] = True
@@ -202,7 +391,7 @@ async def attach_or_close(
     ``ws`` got an ``{"type": "error"}`` frame and was closed — code
     :data:`TIMEOUT_CLOSE` for a timeout, 4500 for the spawn's own error."""
     try:
-        return await attach_off_loop(spawn, timeout=timeout)
+        return await attach_off_loop(spawn, timeout=timeout, socket=ws)
     except AttachTimeout as err:
         frame, code = {"type": "error", "message": str(err)}, TIMEOUT_CLOSE
     except Exception as err:  # noqa: BLE001
@@ -223,6 +412,7 @@ def _terminate(proc: Any, writer: "Optional[PtyWriter]" = None) -> None:
     The fd is closed only once the writer is done with it: a closed fd
     number can be reused, and a late write would land in someone else's
     file."""
+    _untrack(proc)
     try:
         proc.terminate(force=True)
     except Exception:  # noqa: BLE001
@@ -241,7 +431,11 @@ def _terminate(proc: Any, writer: "Optional[PtyWriter]" = None) -> None:
 
 
 def reap(proc: Any, writer: "Optional[PtyWriter]" = None) -> None:
-    """:func:`_terminate` on a daemon thread: returns at once."""
+    """:func:`_terminate` on a daemon thread: returns at once. The client
+    stops counting as attached here and now (not when the thread gets to
+    it), so nothing reaps it a second time."""
+    proc = _raw(proc)
+    _untrack(proc)
     threading.Thread(
         target=_terminate, args=(proc, writer), name="pty-reap", daemon=True
     ).start()
@@ -270,6 +464,12 @@ class PtyWriter:
 
     def __init__(self, proc: Any) -> None:
         self._proc = proc
+        # Whoever reaps this client for a socket that never detached it must
+        # let this writer finish before the fd closes.
+        with _CLIENTS_LOCK:
+            entry = _CLIENTS.get(id(_raw(proc)))
+            if entry is not None:
+                entry["writer"] = self
         self._q: "queue.SimpleQueue[Optional[bytes]]" = queue.SimpleQueue()
         self._thread: Optional[threading.Thread] = None
         self._closed = False

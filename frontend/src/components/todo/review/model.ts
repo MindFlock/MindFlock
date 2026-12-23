@@ -119,7 +119,23 @@ export function verdictToast(verdict: ReviewVerdict, card: Pick<ReviewCard, "tit
   const name = card.title || card.session;
   if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
   if (verdict === "dismiss") return "Dismissed “" + name + "”";
-  return "Looks good — “" + name + "” is on its way";
+  // Nothing in the reply says it shipped: it is marked, and that is all
+  // ("is on its way" read as pushed).
+  return "Marked “" + name + "” as checked. Nothing is committed or pushed";
+}
+
+/** The answer's word in the record and on Undo's label. */
+export function verdictWord(verdict: ReviewVerdict): string {
+  return verdict === "send_back" ? "Send back" : verdict === "dismiss" ? "Dismiss" : verdict === "reopen" ? "Reopen" : "Looks good";
+}
+
+/** Whether the server can take `verdict` back (POST verdict "reopen"): a
+ * Looks good that shipped nothing, or a dismissal. A Send back has typed
+ * its note into the agent, and a ship has started: neither comes back. */
+export function verdictUndoable(verdict: ReviewVerdict, reply?: unknown): boolean {
+  if (verdict === "dismiss") return true;
+  if (verdict !== "looks_good") return false;
+  return !(reply && typeof reply === "object" && (reply as { shipping?: unknown }).shipping);
 }
 
 /** The note a Send back carries when the person typed none: the failed

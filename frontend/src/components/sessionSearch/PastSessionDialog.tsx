@@ -14,7 +14,7 @@ import { api, ApiError } from "../../api/client";
 import type { Instance } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { errorPop } from "../../lib/errorPop";
-import { selectSession } from "../../lib/sessionActions";
+import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import {
   ageText,
   closePastSession,
@@ -29,7 +29,7 @@ import {
   type SearchHit,
 } from "../../lib/sessionSearch";
 import { toast } from "../../lib/toast";
-import { refreshInstances, refreshRecentlyClosed } from "../../state/queries";
+import { refreshInstances } from "../../state/queries";
 import { Modal } from "../Modal";
 import "./PastSessionDialog.css";
 
@@ -117,20 +117,10 @@ export function PastSessionDialog() {
   const title = hit?.title || handoff?.source.title || view.title || "Past session";
   const src = handoff?.source;
 
-  const reopen = async (closedId: string) => {
-    setBusy(true);
-    try {
-      const inst = await api<Instance>(`/api/recently-closed/${encodeURIComponent(closedId)}/reopen`, { method: "POST" });
-      closePastSession();
-      await refreshInstances();
-      refreshRecentlyClosed();
-      if (inst?.title) selectSession(inst.title);
-      toast("Reopened " + (inst?.title || title));
-    } catch (err) {
-      errorPop("Reopen failed", (err as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  const reopen = (closedId: string) => {
+    // At the click: the pop-up goes and the row shows (reopenFromList).
+    closePastSession();
+    void reopenFromList({ id: closedId, title: hit?.title || handoff?.source.title || view.title || "" });
   };
 
   const start = async (anyway = false) => {

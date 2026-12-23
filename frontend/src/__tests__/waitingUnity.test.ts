@@ -160,9 +160,15 @@ describe("ONE list: one order everywhere", () => {
   it("one filter for work to check: a card sent back and finished again is in the list AND the deck", () => {
     const src = sources();
     const list = waitingList(attentionRows(src), src.reviews);
-    expect(list.checks.map((c) => c.id).sort()).toEqual(["c1", "c2"]);
+    // c2's session ("halt") has a halted route: that card is its one card,
+    // and its check card waits until the halt is settled — in both.
+    expect(list.checks.map((c) => c.id).sort()).toEqual(["c1"]);
     const deckChecks = decisionCards(src).filter((c) => c.kind === "ready_to_check").map((c) => c.review);
-    expect(deckChecks.sort()).toEqual(["c1", "c2"]);
+    expect(deckChecks.sort()).toEqual(["c1"]);
+    // Once nothing else is open on that session, its card is in both.
+    const calm = { ...src, instances: src.instances.filter((i) => i.title !== "halt").concat([inst("halt")]) };
+    expect(waitingList(attentionRows(calm), calm.reviews).checks.map((c) => c.id).sort()).toEqual(["c1", "c2"]);
+    expect(decisionCards(calm).filter((c) => c.kind === "ready_to_check").map((c) => c.review).sort()).toEqual(["c1", "c2"]);
     // Looked at and kept as it is: out of both.
     const done = { ...src, reviews: [review("c3", "z", { state: "looks_good", at: NOW })] };
     expect(waitingList(attentionRows(done), done.reviews).checks).toEqual([]);
