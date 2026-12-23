@@ -28,6 +28,7 @@ def _clean(monkeypatch):
     W._reset_for_tests()
     drive_watch._BAD.clear()
     drive_watch._OPEN.clear()
+    drive_watch._HELPER_SAID = None
     monkeypatch.setattr(osenv, "os_kind", lambda: "wsl")
     yield
     W._reset_for_tests()
@@ -48,6 +49,13 @@ def test_nothing_happens_off_wsl(monkeypatch):
         assert doctor.check_windows_drive_repair() is None
         start_guard.before_launch()
         assert drive_watch.tick() == []
+        # The helper is never looked at, asked for or announced either.
+        monkeypatch.setattr(W, "helper_state", lambda: pytest.fail("looked"))
+        monkeypatch.setattr(W, "_sudo", lambda *a, **k: pytest.fail("sudo"))
+        assert W.helper_problem(fresh=True) == "" and W.notice_lines() == []
+        assert drive_watch.check_helper() == ""
+        assert drive_watch._HELPER_SAID is None
+        assert W.main(["notice"]) == 0
 
 
 def _drive(monkeypatch, answers, helper=None, installed=True):
@@ -225,16 +233,27 @@ needs_sh = pytest.mark.skipif(
 )
 
 
-def _fake_host(tmp_path, mounts, stat_says):
+def _fake_host(tmp_path, mounts, stat_says, dead=False, script=None):
     """The helper with its fixed paths pointed into ``tmp_path`` and
     ``id``/``stat``/``umount``/``mount``/``flock``/``chown``/``timeout`` faked.
-    ``stat_says``: lines of what stat answers, one per call (the last repeats)."""
+    ``stat_says``: lines of what stat answers, one per call (the last repeats).
+
+    ``dead``: the mount point itself cannot be looked at while the drive is
+    mounted, as on a mount that has gone completely bad (every ``stat`` of
+    ``/mnt/c`` answers EIO, so the shell's own ``[ -d /mnt/c ]`` is false).
+    Here it is a link to itself (a ``stat`` of it fails with ELOOP, for root
+    too); the fake ``umount`` puts a plain directory back once the last mount
+    of it is gone from the mounts file."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (tmp_path / "mounts").write_text(mounts)
     (tmp_path / "osrelease").write_text("6.6.87.2-microsoft-standard-WSL2\n")
     (tmp_path / "stat_says").write_text("\n".join(stat_says) + "\n")
     (tmp_path / "mnt" / "c").mkdir(parents=True)
+    if dead:
+        (tmp_path / "mnt" / "c").rmdir()
+        os.symlink("c", tmp_path / "mnt" / "c")
+        assert not os.path.isdir(tmp_path / "mnt" / "c")
     fakes = {
         "id": "echo 0",
         "flock": "exit 0",
@@ -249,7 +268,14 @@ def _fake_host(tmp_path, mounts, stat_says):
               hang) exit 137 ;;
             esac
             """),
-        "umount": 'echo "umount $*" >> "$T/calls"; grep -v " $2 9p " "$T/mounts" > "$T/m2"; mv "$T/m2" "$T/mounts"',
+        # Takes the top (last) mount of the mount point off, like the real one.
+        "umount": textwrap.dedent("""\
+            echo "umount $*" >> "$T/calls"
+            awk -v mp="$2" '{ l[NR] = $0; if ($2 == mp && $3 == "9p") top = NR }
+              END { for (i = 1; i <= NR; i++) if (i != top) print l[i] }' "$T/mounts" > "$T/m2"
+            mv "$T/m2" "$T/mounts"
+            if [ -L "$2" ] && ! grep -q " $2 9p " "$T/mounts"; then rm "$2"; mkdir "$2"; fi
+            """),
         "mount": 'echo "mount $*" >> "$T/calls"; [ ! -e "$T/mount_fails" ]',
     }
     for name, body in fakes.items():
@@ -257,9 +283,8 @@ def _fake_host(tmp_path, mounts, stat_says):
         p.write_text("#!/bin/sh\nT=%s\n%s\n" % (tmp_path, body))
         p.chmod(0o755)
     script = (
-        W.HELPER_SCRIPT.replace(
-            "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PATH=%s:/usr/bin:/bin" % bin_
-        )
+        (script or W.HELPER_SCRIPT)
+        .replace("PATH=/usr/sbin:/usr/bin:/sbin:/bin", "PATH=%s:/usr/bin:/bin" % bin_)
         .replace("/proc/sys/kernel/osrelease", str(tmp_path / "osrelease"))
         .replace("/proc/mounts", str(tmp_path / "mounts"))
         .replace("state=/run/mindflock-drvfs", "state=%s" % (tmp_path / "state"))
@@ -309,6 +334,73 @@ def test_helper_remounts_a_drive_answering_eio_with_the_options_it_had(tmp_path)
 
 
 @needs_sh
+def test_helper_remounts_a_dead_drive_whose_mount_point_cannot_be_looked_at(tmp_path):
+    # The 17-hour outage: /mnt/c answered EIO to everything, `[ -d /mnt/c ]`
+    # was false, and helper version 1 gave up with "/mnt/c is not a
+    # directory" before it ever unmounted.
+    run = _fake_host(tmp_path, _mounts_for(tmp_path), ["eio", "enoent"], dead=True)
+    code, out, calls = run("c")
+    mp = "%s/mnt/c" % tmp_path
+    assert "is not a directory" not in out
+    assert calls == [
+        "umount -l %s" % mp,
+        "mount -t drvfs C:\\ %s -o metadata,uid=1000,gid=1000" % mp,
+    ]
+    assert code == 0 and out == "remounted %s metadata,uid=1000,gid=1000" % mp
+
+
+@needs_sh
+def test_helper_version_1_could_not_repair_a_dead_drive(tmp_path):
+    # The fake shows the fault: the old order (look at the mount point, then
+    # unmount) never reaches umount.
+    new = (
+        '[ "$mounted" -eq 1 ] || [ -d "$mp" ] || '
+        '{ echo "$mp is not a directory"; exit 1; }'
+    )
+    assert new in W.HELPER_SCRIPT
+    old = W.HELPER_SCRIPT.replace(
+        new, '[ -d "$mp" ] || { echo "$mp is not a directory"; exit 1; }'
+    )
+    run = _fake_host(
+        tmp_path, _mounts_for(tmp_path), ["eio", "enoent"], dead=True, script=old
+    )
+    code, out, calls = run("c")
+    assert code == 1 and calls == [] and out.endswith("/mnt/c is not a directory")
+
+
+@needs_sh
+def test_helper_takes_every_dead_mount_of_the_drive_off_before_mounting(tmp_path):
+    # Someone mounted the drive over the dead mount, and that one died too.
+    run = _fake_host(tmp_path, _mounts_for(tmp_path) * 2, ["eio", "enoent"], dead=True)
+    code, out, calls = run("c")
+    mp = "%s/mnt/c" % tmp_path
+    assert code == 0 and out.startswith("remounted")
+    assert calls == ["umount -l %s" % mp] * 2 + [
+        "mount -t drvfs C:\\ %s -o metadata,uid=1000,gid=1000" % mp
+    ]
+
+
+@needs_sh
+def test_helper_leaves_a_dead_drive_that_does_not_answer_at_all_alone(tmp_path):
+    run = _fake_host(tmp_path, _mounts_for(tmp_path), ["hang"], dead=True)
+    code, out, calls = run("c")
+    assert code == 2 and calls == [] and out.startswith("stalled")
+
+
+@needs_sh
+def test_helper_will_not_mount_on_something_that_is_not_a_directory(tmp_path):
+    run = _fake_host(tmp_path, _mounts_for(tmp_path), ["eio", "enoent"])
+    (tmp_path / "mnt" / "c").rmdir()
+    (tmp_path / "mnt" / "c").write_text("a file")
+    code, out, calls = run("c")
+    mp = "%s/mnt/c" % tmp_path
+    assert code == 1 and out == "%s is not a directory" % mp
+    assert calls == ["umount -l %s" % mp]  # looked at only once it was off
+    code, out, calls = run("c")  # its own record now: still refused
+    assert code == 1 and not any(c.startswith("mount") for c in calls)
+
+
+@needs_sh
 def test_helper_keeps_only_drvfs_options_it_knows(tmp_path):
     odd = "uid=1000;gid=1000;umask=22;case=off;evil=1;exec=/bin/sh;uid=x"
     run = _fake_host(tmp_path, _mounts_for(tmp_path, odd), ["eio", "enoent"])
@@ -352,3 +444,216 @@ def test_helper_ignores_a_drive_that_is_not_mounted(tmp_path):
     run = _fake_host(tmp_path, _mounts_for(tmp_path), ["eio"])
     code, out, calls = run("z")
     assert code == 3 and calls == [] and "not mounted" in out
+
+
+# --- a dead mount, as the server sees it ---------------------------------------
+
+
+def test_a_dead_mount_probes_as_broken_not_healthy_or_stalled(monkeypatch):
+    import errno
+
+    def stat(path, *a, **k):
+        raise OSError(errno.EIO, "Input/output error", path)
+
+    monkeypatch.setattr(os, "stat", stat)
+    assert W.probe("/mnt/c") == (W.BROKEN, "EIO")
+
+
+# --- the helper's version ------------------------------------------------------
+
+
+def _installed(monkeypatch, tmp_path, text, state="outdated", sudo_ok=True):
+    helper = tmp_path / "installed-helper"
+    helper.write_text(text)
+    monkeypatch.setattr(W, "HELPER_PATH", str(helper))
+    monkeypatch.setattr(W, "helper_state", lambda: state)
+    monkeypatch.setattr(W, "can_repair", lambda fresh=False: sudo_ok)
+    monkeypatch.setattr(W, "ensure", lambda **k: [])
+
+
+def test_the_bundled_helper_says_its_version():
+    assert W.HELPER_VERSION == 2
+    assert "\n# helper-version: %d\n" % W.HELPER_VERSION in W.HELPER_SCRIPT
+
+
+def test_an_older_installed_helper_is_said_plainly_with_the_command(
+    monkeypatch, tmp_path
+):
+    v1 = W.HELPER_SCRIPT.replace("# helper-version: 2", "# helper-version: 1")
+    _installed(monkeypatch, tmp_path, v1)
+    assert W.installed_version() == 1 and W.helper_problem() == W.OUTDATED
+    status = "\n".join(W.status_lines())
+    c = doctor.check_windows_drive_repair()
+    for text in (status, c.detail + " " + c.fix):
+        assert "older than the one this MindFlock comes with" in text
+        assert "version 1" in text and "version 2" in text
+        assert "mindflock wsl-drive install" in text
+        assert "real terminal on this computer" in text and "password once" in text
+    assert status.startswith("Repair: NOT READY.") and c.status == "warn"
+    # A remount the old helper failed at says to update it, not to restart WSL.
+    said = W.repair_sentence(W.Drive("c", "/mnt/c", W.BROKEN, "no", W.FAILED))
+    assert "mindflock wsl-drive install" in said and "wsl --shutdown" not in said
+
+
+def test_a_current_helper_is_ready(monkeypatch, tmp_path):
+    _installed(monkeypatch, tmp_path, W.HELPER_SCRIPT, state="current")
+    assert W.installed_version() == 2 and W.helper_problem() == ""
+    assert W.status_lines()[0] == "Repair: installed (version 2)."
+    assert W.notice_lines() == []
+    _installed(monkeypatch, tmp_path, W.HELPER_SCRIPT, state="current", sudo_ok=False)
+    assert W.helper_problem() == W.PASSWORD
+    assert W.installed_version() == 2
+    monkeypatch.setattr(W, "HELPER_PATH", str(tmp_path / "nope"))
+    assert W.installed_version() == 0
+
+
+# --- a helper that is not ready is a To-do, and said at install and update -----
+
+
+class _Todos:
+    def __init__(self):
+        self.items = []
+
+    def add_items(self, entries):
+        for e in entries:
+            hit = [i for i in self.items if not i["done"] and i["key"] == e["key"]]
+            if hit:
+                hit[0].update(e)
+            else:
+                self.items.append(dict(e, id="t%d" % len(self.items), done=False))
+        return [], []
+
+    def list_items(self):
+        return self.items
+
+    def patch_item(self, item_id, changes):
+        for i in self.items:
+            if i["id"] == item_id:
+                i.update(changes)
+
+    def open(self):
+        return [i for i in self.items if not i["done"]]
+
+
+def test_a_helper_that_is_not_ready_is_one_needs_you_todo_until_it_is(monkeypatch):
+    from backend.web.addons import todo
+
+    store = _Todos()
+    monkeypatch.setattr(todo, "store", store, raising=False)
+    problem = {"now": W.MISSING}
+    monkeypatch.setattr(W, "helper_problem", lambda fresh=False: problem["now"])
+    monkeypatch.setattr(W, "installed_version", lambda: 1)
+    assert drive_watch.check_helper() == W.MISSING
+    (item,) = store.open()
+    assert item["key"] == "wsl-drive:helper" and item["kind"] == "needs_you"
+    assert item["text"] == "Install MindFlock's Windows drive repair (WSL)"
+    for words in (
+        "`mindflock wsl-drive install`",
+        "real terminal on this computer",
+        "password once",
+    ):
+        assert words in item["details"]
+    # Closed by hand: it is not raised again every minute.
+    store.patch_item(item["id"], {"done": True})
+    drive_watch.check_helper()
+    assert store.open() == []
+    # A different problem is a new To-do; a restarted server says it again.
+    problem["now"] = W.OUTDATED
+    drive_watch.check_helper()
+    (item,) = store.open()
+    assert item["text"] == "Update MindFlock's Windows drive repair (WSL)"
+    assert "version 1" in item["details"] and "version 2" in item["details"]
+    drive_watch._HELPER_SAID = None
+    drive_watch.check_helper()
+    assert len(store.open()) == 1
+    # Installed: closed by itself, also one left open by an earlier server run.
+    problem["now"] = ""
+    drive_watch._HELPER_SAID = None
+    assert drive_watch.check_helper() == ""
+    assert store.open() == []
+
+
+def test_an_install_and_an_update_say_it(monkeypatch, capsys):
+    import io
+
+    from backend import init_wizard
+
+    monkeypatch.setattr(W, "helper_state", lambda: "missing")
+    lines = W.notice_lines()
+    text = "\n".join(lines)
+    assert lines[0].startswith("ACTION NEEDED (WSL): ")
+    assert "password once" in text and "real terminal on this computer" in text
+    assert lines[-1].strip() == "mindflock wsl-drive install"
+    # install.sh ends on `mindflock init --steps`.
+    monkeypatch.setattr(init_wizard, "_doctor_checks", lambda group="": [])
+    out = io.StringIO()
+    assert init_wizard.print_steps("install", out) == 0
+    assert text in out.getvalue()
+    # `mindflock update` asks the new engine: `python -m backend.wsl_drvfs notice`.
+    assert W.main(["notice"]) == 0
+    assert text in capsys.readouterr().out
+
+
+def test_the_update_notice_is_asked_of_the_new_engine_on_wsl_only(monkeypatch, capsys):
+    from backend import cli_update
+
+    ran = []
+
+    def run(argv, **kw):
+        ran.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "\nACTION NEEDED (WSL): x\n", "")
+
+    monkeypatch.setattr(cli_update.subprocess, "run", run)
+    cli_update._wsl_drive_notice()
+    assert ran[0][1:] == ["-m", "backend.wsl_drvfs", "notice"]
+    assert "ACTION NEEDED (WSL): x" in capsys.readouterr().out
+    monkeypatch.setattr(osenv, "os_kind", lambda: "linux")
+    cli_update._wsl_drive_notice()
+    assert len(ran) == 1 and capsys.readouterr().out == ""
+
+
+# --- install without a terminal ------------------------------------------------
+
+
+def _no_root(monkeypatch, terminal, sudo_n):
+    ran = []
+    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(os, "getuid", lambda: 1000)
+    monkeypatch.setattr(W.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(W, "_has_terminal", lambda: terminal)
+
+    def sudo(args, timeout):
+        assert args == ["true"]
+        return (0 if sudo_n else 1), "" if sudo_n else "sudo: a password is required"
+
+    monkeypatch.setattr(W, "_sudo", sudo)
+
+    def run(argv, **kw):
+        ran.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(W.subprocess, "run", run)
+    monkeypatch.setattr(W, "can_repair", lambda fresh=False: True)
+    return ran
+
+
+def test_install_without_a_terminal_says_where_to_run_it(monkeypatch, capsys):
+    ran = _no_root(monkeypatch, terminal=False, sudo_n=False)
+    assert W.main(["install"]) == 1
+    out = capsys.readouterr().out
+    assert ran == []  # sudo was never asked to prompt
+    assert "no terminal here" in out and "a real terminal on this computer" in out
+    assert "\n    mindflock wsl-drive install\n" in out
+    assert "password once" in out and "Nothing was changed." in out
+    assert W.main(["remove"]) == 1
+    assert "\n    mindflock wsl-drive remove\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("terminal,sudo_n", [(True, False), (False, True)])
+def test_install_goes_ahead_with_a_terminal_or_sudo_that_does_not_ask(
+    monkeypatch, capsys, terminal, sudo_n
+):
+    ran = _no_root(monkeypatch, terminal=terminal, sudo_n=sudo_n)
+    assert W.main(["install"]) == 0
+    assert len(ran) == 1 and ran[0][:3] == ["sudo", "sh", "-c"]
+    assert "Installed (version 2)." in capsys.readouterr().out

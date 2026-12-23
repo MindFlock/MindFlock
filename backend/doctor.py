@@ -2025,8 +2025,8 @@ def check_windows_drive_repair() -> Optional[Check]:
     from backend import wsl_drvfs
 
     cid, label = "windows-drive-repair", "Windows drive repair"
-    state = wsl_drvfs.helper_state()
-    if state == "current" and wsl_drvfs.can_repair(fresh=True):
+    problem = wsl_drvfs.helper_problem(fresh=True)
+    if not problem:
         return Check(
             cid,
             label,
@@ -2035,22 +2035,13 @@ def check_windows_drive_repair() -> Optional[Check]:
             "remounted by itself",
             group=GROUP_RUN,
         )
-    detail = {
-        "missing": "not installed. After WSL has been up a long time a Windows "
-        "drive can stop answering (every path returns EIO), and Claude Code "
-        "refuses to start until the drive is remounted. With this installed "
-        "MindFlock remounts it by itself.",
-        "outdated": "an older version is installed.",
-        "unsafe": "%s is not owned by root or is writable by others, so "
-        "MindFlock will not run it." % wsl_drvfs.HELPER_PATH,
-        "current": "installed, but sudo asks for a password to run it.",
-    }[state]
     return Check(
         cid,
         label,
         "warn",
-        detail,
-        fix="mindflock wsl-drive install  (asks for your password once)",
+        "NOT READY. " + wsl_drvfs.helper_sentence(problem),
+        fix="%s  (in a real terminal on this computer; asks for your "
+        "password once)" % wsl_drvfs.INSTALL_HINT,
         cmd=wsl_drvfs.install_command(),
         install=True,
         group=GROUP_RUN,

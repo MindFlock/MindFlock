@@ -85,9 +85,18 @@ NOT_INSTALLED = "not_installed"
 FAILED = "failed"
 WAITING = "waiting"  # a repair failed moments ago; not tried again yet
 
+#: The version of :data:`HELPER_SCRIPT` (its ``# helper-version:`` line). An
+#: installed helper with a lower number is stale: version 1 checked that the
+#: mount point was a directory BEFORE unmounting, which fails on a mount that
+#: has gone completely dead (every ``stat`` answers EIO, the mount point's own
+#: included), so it could never repair that case.
+HELPER_VERSION = 2
+#: What a person runs, in a terminal, to install or update the helper.
+INSTALL_HINT = "mindflock wsl-drive install"
+
 HELPER_SCRIPT = r"""#!/bin/sh
 # mindflock-drvfs-remount: installed by MindFlock (mindflock wsl-drive install).
-# helper-version: 1
+# helper-version: 2
 #
 # Remounts a WSL Windows-drive mount (/mnt/c) that has stopped answering:
 # after a long uptime every path under it can return EIO. Takes ONE argument,
@@ -137,12 +146,15 @@ probe() {
 
 # The drive's mount, as WSL made it: "<mountpoint> <options>" for the 9p
 # drvfs mount of this drive whose mountpoint ends in the drive letter.
-found=$(awk -v d="$upper" -v l="$letter" '
-  $3 == "9p" && index($4, "aname=drvfs;path=" d ":") {
-    n = split($2, parts, "/")
-    if (parts[n] == l) { mp = $2; o = $4 }
-  }
-  END { if (mp != "") print mp " " o }' /proc/mounts)
+find_mount() {
+  awk -v d="$upper" -v l="$letter" '
+    $3 == "9p" && index($4, "aname=drvfs;path=" d ":") {
+      n = split($2, parts, "/")
+      if (parts[n] == l) { mp = $2; o = $4 }
+    }
+    END { if (mp != "") print mp " " o }' /proc/mounts
+}
+found=$(find_mount)
 
 if [ -n "$found" ]; then
   mp=${found%% *}
@@ -172,7 +184,10 @@ fi
 
 printf '%s' "$mp" | grep -Eq '^/[A-Za-z0-9_./-]+$' || { echo "unexpected mount point"; exit 1; }
 printf '%s' "$opts" | grep -Eq '^[a-z0-9=,]*$' || { echo "unexpected mount options"; exit 1; }
-[ -d "$mp" ] || { echo "$mp is not a directory"; exit 1; }
+# While the drive is mounted its mount point is NOT looked at: on a mount
+# that has gone bad every stat fails, the mount point's own included, so
+# "is it a directory" has no answer until the mount is off it.
+[ "$mounted" -eq 1 ] || [ -d "$mp" ] || { echo "$mp is not a directory"; exit 1; }
 
 if [ "$mounted" -eq 1 ]; then
   probe "$mp"
@@ -181,7 +196,18 @@ if [ "$mounted" -eq 1 ]; then
     2) echo "stalled $mp"; exit 2 ;;
   esac
   printf '%s\n%s\n' "$mp" "$opts" > "$state/$letter"
-  umount -l "$mp" 9>&- || { echo "could not unmount $mp"; exit 1; }
+  # A lazy unmount needs no answer from the drive. The same drive can be
+  # mounted there more than once (someone mounted over the dead one): take
+  # each off, so the fresh mount does not sit on a dead one.
+  n=0
+  while :; do
+    umount -l "$mp" 9>&- || { echo "could not unmount $mp"; exit 1; }
+    n=$((n + 1))
+    [ "$n" -lt 4 ] || break
+    again=$(find_mount)
+    [ "${again%% *}" = "$mp" ] || break
+  done
+  [ -d "$mp" ] || { echo "$mp is not a directory"; exit 1; }
 fi
 
 domount() {
@@ -350,6 +376,20 @@ def helper_state() -> str:
         return "outdated"
 
 
+_VERSION_RE = re.compile(r"^# helper-version:\s*(\d+)\s*$", re.M)
+
+
+def installed_version() -> int:
+    """The ``# helper-version:`` of the installed helper; 0 when there is no
+    helper, it can't be read, or it has no such line."""
+    try:
+        with open(HELPER_PATH, encoding="utf-8", errors="replace") as fh:
+            m = _VERSION_RE.search(fh.read(4096))
+    except OSError:
+        return 0
+    return int(m.group(1)) if m else 0
+
+
 def _sudo(args: List[str], timeout: float) -> Tuple[Optional[int], str]:
     """Run ``sudo -n <args>`` (never asks) → ``(exit code or None, output)``."""
     sudo = shutil.which("sudo")
@@ -391,6 +431,92 @@ def can_repair(fresh: bool = False) -> bool:
     with _LOCK:
         _CAN = (now, ok)
     return ok
+
+
+#: What :func:`helper_problem` answers.
+MISSING = "missing"
+OUTDATED = "outdated"
+UNSAFE = "unsafe"
+PASSWORD = "password"  # installed, but sudo asks for a password to run it
+
+
+def helper_problem(fresh: bool = False) -> str:
+    """Why this WSL machine's repair is not ready: :data:`MISSING`,
+    :data:`UNSAFE`, :data:`PASSWORD` or :data:`OUTDATED`; ``""`` when it is
+    ready, and always off WSL. ``fresh`` asks sudo again
+    (:func:`can_repair`)."""
+    if not applies():
+        return ""
+    state = helper_state()
+    if state in (MISSING, UNSAFE):
+        return state
+    if not can_repair(fresh=fresh):
+        return PASSWORD
+    return OUTDATED if state == "outdated" else ""
+
+
+def _versions() -> str:
+    have = installed_version()
+    return "version %s; this MindFlock comes with version %d" % (
+        have or "unknown",
+        HELPER_VERSION,
+    )
+
+
+def helper_sentence(problem: str) -> str:
+    """What is wrong with the repair helper, for a person (no command)."""
+    if problem == MISSING:
+        return (
+            "MindFlock's Windows drive repair is not installed on this WSL "
+            "machine. When a Windows drive stops answering here (every path "
+            "returns an I/O error after WSL has been up a long time), no "
+            "Claude Code session starts until the drive is remounted, and "
+            "MindFlock cannot remount it without this."
+        )
+    if problem == OUTDATED:
+        return (
+            "The installed Windows drive repair is older than the one this "
+            "MindFlock comes with (%s). The old one can fail to remount a "
+            "drive that has stopped answering, so the drive stays broken." % _versions()
+        )
+    if problem == UNSAFE:
+        return (
+            "%s is not owned by root or is writable by others, so MindFlock "
+            "will not run it and cannot remount a Windows drive that stops "
+            "answering." % HELPER_PATH
+        )
+    if problem == PASSWORD:
+        return (
+            "The Windows drive repair is installed, but sudo asks for a "
+            "password to run it, so MindFlock cannot remount a Windows drive "
+            "that stops answering."
+        )
+    return ""
+
+
+def install_ask() -> str:
+    """Where and how to install or update the helper, in one sentence."""
+    return (
+        "Run `%s` once in a real terminal on this computer. It needs your "
+        "password once." % INSTALL_HINT
+    )
+
+
+def notice_lines() -> List[str]:
+    """What an install or an update prints on a WSL machine whose repair is
+    missing or stale; ``[]`` when it is ready, and always off WSL."""
+    try:
+        problem = helper_problem(fresh=True)
+    except Exception:  # noqa: BLE001 — an installer's last lines must not crash
+        return []
+    if not problem:
+        return []
+    return [
+        "ACTION NEEDED (WSL): " + helper_sentence(problem),
+        "It needs your password once. In a real terminal on this computer, run:",
+        "",
+        "    " + INSTALL_HINT,
+    ]
 
 
 def remount(letter: str) -> Tuple[str, str]:
@@ -512,10 +638,25 @@ def repair_sentence(drive: Optional[Drive]) -> str:
     if drive.why == NOT_INSTALLED:
         return (
             "MindFlock can remount the drive by itself when this happens: run "
-            "`mindflock wsl-drive install` once in a terminal (it asks for your "
-            "password)."
+            "`mindflock wsl-drive install` once in a real terminal on this "
+            "computer (it asks for your password once)."
         )
     if drive.why in (FAILED, WAITING):
+        if helper_state() == "outdated":
+            return (
+                "MindFlock tried to remount drive %s and it still isn't "
+                "answering (%s). The installed repair is older than the one "
+                "this MindFlock comes with (%s) and can fail on a drive in "
+                "this state: run `%s` in a real terminal on this computer (it "
+                "asks for your password once), then `mindflock wsl-drive "
+                "repair`."
+                % (
+                    name,
+                    drive.detail or "the remount failed",
+                    _versions(),
+                    INSTALL_HINT,
+                )
+            )
         return (
             "MindFlock tried to remount drive %s and it still isn't answering "
             "(%s). Run `wsl --shutdown` from Windows and reopen MindFlock."
@@ -541,11 +682,46 @@ def install_command() -> str:
     return "%s -m backend.wsl_drvfs install" % shlex.quote(sys.executable)
 
 
-def _as_root(script: str) -> int:
+def _has_terminal() -> bool:
+    """Whether this process has a terminal sudo can ask for a password on
+    (sudo reads it from ``/dev/tty``, not from stdin)."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    except OSError:
+        return False
+    os.close(fd)
+    return True
+
+
+def _sudo_needs_no_password() -> bool:
+    """``sudo -n true``: passwordless sudo, or a password it still remembers."""
+    code, _out = _sudo(["true"], 10.0)
+    return code == 0
+
+
+def no_terminal_lines(action: str = "install") -> List[str]:
+    """What ``install`` / ``remove`` print when sudo could not ask for the
+    password here."""
+    return [
+        "This needs your password, and there is no terminal here to type it in.",
+        "Open a real terminal on this computer and run:",
+        "",
+        "    mindflock wsl-drive %s" % action,
+        "",
+        "It asks for your password once. Nothing was changed.",
+    ]
+
+
+def _as_root(script: str, action: str = "install") -> int:
     argv = ["sh", "-c", script]
     if os.geteuid() != 0:
         if not shutil.which("sudo"):
             print("sudo is not installed; run this as root")
+            return 1
+        # sudo without a terminal fails with "a terminal is required to read
+        # the password": say where to run it instead.
+        if not _has_terminal() and not _sudo_needs_no_password():
+            print("\n".join(no_terminal_lines(action)))
             return 1
         argv = ["sudo"] + argv
     return subprocess.run(argv).returncode
@@ -595,8 +771,8 @@ def install() -> int:
         return code
     if can_repair(fresh=True):
         print(
-            "Installed. MindFlock now remounts a Windows drive that stops "
-            "answering inside WSL."
+            "Installed (version %d). MindFlock now remounts a Windows drive "
+            "that stops answering inside WSL." % HELPER_VERSION
         )
         return 0
     print(
@@ -609,7 +785,7 @@ def install() -> int:
 def remove() -> int:
     """Remove the helper and its sudoers rule (asks for the password)."""
     global _CAN
-    code = _as_root("rm -f %s %s" % (SUDOERS_PATH, HELPER_PATH))
+    code = _as_root("rm -f %s %s" % (SUDOERS_PATH, HELPER_PATH), "remove")
     with _LOCK:
         _CAN = None
     print("Removed." if code == 0 else "Not removed (exit %d)." % code)
@@ -620,26 +796,14 @@ def status_lines() -> List[str]:
     """What ``mindflock wsl-drive`` prints."""
     if not applies():
         return ["Not WSL: nothing to do on this machine."]
-    state = helper_state()
-    if state == "missing":
-        lines = ["Repair: not installed. Run `mindflock wsl-drive install`."]
-    elif state == "unsafe":
+    problem = helper_problem(fresh=True)
+    if problem:
         lines = [
-            "Repair: %s is not owned by root or is writable by others; MindFlock "
-            "will not run it. Run `mindflock wsl-drive install`." % HELPER_PATH
-        ]
-    elif not can_repair(fresh=True):
-        lines = [
-            "Repair: the helper is installed, but sudo asks for a password to "
-            "run it. Run `mindflock wsl-drive install`."
-        ]
-    elif state == "outdated":
-        lines = [
-            "Repair: installed, an older version. Run `mindflock wsl-drive "
-            "install` to update it."
+            "Repair: NOT READY. " + helper_sentence(problem),
+            install_ask(),
         ]
     else:
-        lines = ["Repair: installed."]
+        lines = ["Repair: installed (version %d)." % HELPER_VERSION]
     drives = ensure(force=True, repair=False)
     if not drives:
         lines.append("No Windows drive is mounted.")
@@ -654,9 +818,15 @@ def status_lines() -> List[str]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    """``python -m backend.wsl_drvfs [status|install|remove|repair]``."""
+    """``python -m backend.wsl_drvfs [status|install|remove|repair|notice]``
+    (``notice``: what an update prints, :func:`notice_lines`)."""
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else "status"
+    if cmd == "notice":
+        lines = notice_lines()
+        if lines:
+            print("\n".join([""] + lines))
+        return 0
     if cmd == "install":
         return install()
     if cmd == "remove":
