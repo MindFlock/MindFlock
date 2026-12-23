@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **WSL: the drive repair now works on a drive that has gone completely
+  dead.** On one machine a `/mnt/c` mount answered an I/O error to every
+  request, a look at `/mnt/c` itself included, and no Claude Code session
+  started for 17 hours. The repair script checked that `/mnt/c` was a
+  directory before it unmounted; on a dead mount that check fails, so it
+  stopped with "/mnt/c is not a directory" and never remounted. It now
+  unmounts first and checks after. It also takes off a second dead mount of
+  the same drive left under the first. **On a WSL machine, run `mindflock
+  wsl-drive install` once in a real terminal on that computer to get the
+  new script (version 2); it asks for your password once.**
+- **WSL: a missing or old drive repair is said loudly.** Before, it was one
+  `!` line in `mindflock doctor`. Now it is a To-do in the app until it is
+  done, it is printed at the end of an install and of `mindflock update`,
+  and `mindflock doctor` and `mindflock wsl-drive status` say "NOT READY"
+  with the installed and the bundled version. Each one gives the command
+  and says it needs your password once, in a real terminal. Nothing changes
+  on a machine that is not WSL.
+- **`mindflock wsl-drive install` without a terminal says where to run it.**
+  Before, it failed with "sudo: a terminal is required to read the
+  password". Now, when there is no terminal to type the password in and
+  sudo would ask for one, it changes nothing, prints the exact command to
+  run in a real terminal on that computer, and exits 1.
 - **`mindflock slot` no longer runs a job when its wait runs out.** Before,
   a job that waited past `--timeout`, or past 10 minutes of low memory, ran
   anyway. On 2026-12-21 four post-commit code-graph re-indexes that had
