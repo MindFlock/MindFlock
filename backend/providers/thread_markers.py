@@ -36,6 +36,22 @@ which of the conversation files in a shared cwd were this window's; the usage
 reader attributes per-session cost from this history (:func:`history`). Its
 suffix keeps it out of every ``*.thread`` glob, so :func:`claimed` is unchanged.
 
+``<session>.thread-prev`` is the id the current marker held before it last
+changed (a new conversation replaced it, or a fresh launch cleared it): one
+step back, kept so a marker that ends up naming a conversation that never
+came to exist can be put back (:func:`previous`, and the Claude provider's
+``repair_resume_thread``). Its suffix keeps it out of every ``*.thread`` glob
+too.
+
+**A marker only ever names a real conversation.** A CLI mints a session id
+the moment it starts, before it has a conversation: one that dies on an error
+screen, or is closed at its first dialog, still reports that id as it exits.
+Recorded, it replaced the window's real conversation with one that has no
+transcript, and the next start resumed nothing (2026-12-22: three such ids in
+a row on one window). The Claude hooks therefore record an id only from an
+event that belongs to a turn, or when its transcript file exists
+(:func:`backend.providers.activity_markers.hook_command`).
+
 ``@`` cannot occur in a sanitized session name (the sanitizer keeps only
 ``[A-Za-z0-9_.-]``), so it is unambiguous as the separator.
 """
@@ -76,6 +92,69 @@ def _safe(name: str) -> str:
 def _path(session_name: str) -> Path:
     """The CURRENT-thread marker — what every reader resolves."""
     return marker_dir() / (_safe(session_name) + ".thread")
+
+
+def _prev_path(session_name: str) -> Path:
+    """The id the current marker held before it last changed."""
+    return marker_dir() / (_safe(session_name) + ".thread-prev")
+
+
+def _keep_previous(session_name: str, new_tid: str = "") -> None:
+    """File the current id as the previous one, before ``new_tid`` replaces
+    it (``""``: before it is cleared). Nothing is written when there is no
+    current id or it is ``new_tid`` already."""
+    cur = read(session_name)
+    if cur and cur != new_tid:
+        _prev_path(session_name).write_text(cur, encoding="utf-8")
+
+
+def previous(session_name: str) -> str:
+    """The thread id ``session_name``'s marker held before it last changed,
+    or ``""``. Never raises."""
+    try:
+        tid = _prev_path(session_name).read_text(encoding="utf-8").strip()
+        if _valid(tid):
+            return tid
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def ordered_history(session_name: str) -> list:
+    """This window's recorded thread ids, newest first: the previous id, then
+    the history file from its end. The current id is left out. Never raises."""
+    out: list = []
+    if not session_name:
+        return out
+    cur = read(session_name)
+    prev = previous(session_name)
+    if prev and prev != cur:
+        out.append(prev)
+    try:
+        ids = _history_path(session_name).read_text(encoding="utf-8").split()
+    except Exception:  # noqa: BLE001
+        ids = []
+    for tid in reversed(ids):
+        if _valid(tid) and tid != cur and tid not in out:
+            out.append(tid)
+    return out
+
+
+def restore(session_name: str, thread_id: str) -> bool:
+    """Make ``thread_id`` — one of this window's own earlier ids — its
+    current thread again (the id it replaces becomes the previous one).
+    False for an id the window never had. Never raises."""
+    try:
+        tid = (thread_id or "").strip()
+        if not session_name or not _valid(tid):
+            return False
+        if tid not in ordered_history(session_name):
+            return False
+        _keep_previous(session_name, tid)
+        _path(session_name).write_text(tid, encoding="utf-8")
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 #: Most thread ids one window's history keeps (oldest dropped first).
@@ -153,6 +232,7 @@ def record(session_name: str, thread_id: str, profile_id: str = "") -> None:
         d = marker_dir()
         d.mkdir(parents=True, exist_ok=True)
         tid = thread_id.strip()
+        _keep_previous(session_name, tid)
         _path(session_name).write_text(tid, encoding="utf-8")
         # Only a PROFILED record files a memory here. An ambient one would
         # otherwise create a second file for every window on every machine
@@ -201,6 +281,7 @@ def switch_profile(session_name: str, old_profile_id: str, new_profile_id: str) 
             old_acc.parent.mkdir(parents=True, exist_ok=True)
             old_acc.write_text(current, encoding="utf-8")
         restored = remembered(session_name, new_profile_id)
+        _keep_previous(session_name, restored)
         if restored:
             _path(session_name).write_text(restored, encoding="utf-8")
             _append_history(session_name, restored)
@@ -239,11 +320,17 @@ def record_shell(session_name: str, tid: str) -> str:
     def q(p) -> str:
         return shlex.quote(shell_path(str(p)))
 
+    # The id it replaces is filed as the previous one first (``cp`` fails
+    # quietly when there is none): this launch has no conversation yet, and
+    # the one before it must stay findable.
     return (
-        '{ mkdir -p %s && printf "%%s" %s > %s && printf "%%s\\n" %s >> %s; }'
+        "{ mkdir -p %s && { cp %s %s || :; } && "
+        'printf "%%s" %s > %s && printf "%%s\\n" %s >> %s; }'
         " 2>/dev/null"
         % (
             q(marker_dir()),
+            q(_path(session_name)),
+            q(_prev_path(session_name)),
             shlex.quote(tid),
             q(_path(session_name)),
             shlex.quote(tid),
@@ -266,18 +353,22 @@ def read(session_name: str) -> str:
 def clear(session_name: str, forget_accounts: bool = False) -> None:
     """Drop the current marker (fresh launches must not resume a stale thread).
 
-    The per-account memories and the thread history are kept by default: a
+    The id it held stays as the previous one (:func:`previous`). The
+    per-account memories and the thread history are kept by default: a
     fresh start under one identity says nothing about the thread another
     identity still owns, and the window's earlier conversations are still its
     own (their cost stays attributed to it). ``forget_accounts=True`` drops
     both too, for a window that is going away.
     """
     try:
+        if not forget_accounts:
+            _keep_previous(session_name)
         _path(session_name).unlink(missing_ok=True)
         if forget_accounts:
             for f in marker_dir().glob(_safe(session_name) + "@*.thread"):
                 f.unlink(missing_ok=True)
             _history_path(session_name).unlink(missing_ok=True)
+            _prev_path(session_name).unlink(missing_ok=True)
     except Exception:  # noqa: BLE001
         pass
 

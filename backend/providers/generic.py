@@ -23,7 +23,12 @@ from .base import (
 )
 from .config import ProviderConfig
 from . import thread_markers
-from .launch_script import program_word, runtime_env_assignments, unless_killed
+from .launch_script import (
+    program_word,
+    runtime_env_assignments,
+    unless_killed,
+    unless_start_failed,
+)
 
 
 class GenericProvider(BaseProvider):
@@ -113,6 +118,10 @@ class GenericProvider(BaseProvider):
         if expr:
             fresh = "%s %s" % (fresh, template.format(prompt=expr))
         if ctx.resume:
+            # The fresh fallback of a CLI that declares start failures asks
+            # first whether the resume failed for a reason outside the task,
+            # and starts nothing when it did (unless_start_failed).
+            last = unless_start_failed(fresh) if cfg.start_failures else fresh
             # Resume THIS window's own conversation when one was recorded —
             # the bulk resume flag (`resume --last` / `--continue`) picks the
             # directory's newest thread, wrong when several windows share the
@@ -127,14 +136,14 @@ class GenericProvider(BaseProvider):
                         base,
                         cfg.resume_id_flag.format(id=shlex.quote(tid)),
                     )
-                    return "%s || %s" % (by_id, unless_killed(fresh))
+                    return "%s || %s" % (by_id, unless_killed(last))
             if cfg.resume_flag:
                 resume_cmd = "%s %s" % (base, cfg.resume_flag)
                 if cfg.resume_fallback:
                     # Not after a SIGKILL: an OOM-killed CLI is not a resume
                     # that failed, and ``fresh`` may re-seed the whole task
                     # (see launch_script.unless_killed).
-                    return "%s || %s" % (resume_cmd, unless_killed(fresh))
+                    return "%s || %s" % (resume_cmd, unless_killed(last))
                 return resume_cmd
             # No resume flag -> relaunch fresh.
             return fresh
@@ -176,6 +185,7 @@ class GenericProvider(BaseProvider):
             fixed_args=tuple(cfg.no_update_args) + tuple(cfg.launch_args),
             ready_pattern=cfg.ready_pattern,
             prompt_subcommand=tuple(cfg.prompt_subcommand),
+            start_check=bool(cfg.start_failures),
         )
 
     def record_thread(

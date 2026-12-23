@@ -1674,11 +1674,17 @@ def _resume_chain(prog: str, spec: LauncherSpec) -> str:
     # Neither fallback runs after a SIGKILL (launch_script.unless_killed): an
     # OOM-killed CLI is not a resume that failed.
     retry = launch_script.unless_killed(f"sleep 3; {resume}")
-    fresh = launch_script.unless_killed(
+    fresh = (
         'echo "[mindflock] resume failed twice; starting a fresh session'
         " WITHOUT re-sending the ticket prompt (kept in "
         f'{PROMPT_BASENAME})"; {prog}'
     )
+    if spec.start_check:
+        # Not when the resume failed for a reason outside the task (a file
+        # the CLI needs on a drive that is not answering): a fresh session
+        # fails the same way and takes the conversation's place.
+        fresh = launch_script.unless_start_failed(fresh)
+    fresh = launch_script.unless_killed(fresh)
     return f"{resume} || {retry} || {fresh}"
 
 

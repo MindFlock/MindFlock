@@ -204,9 +204,13 @@ class LauncherSpec:
       first launch is ``hermes chat --tui … --query=<p>``). ``()`` = none.
     * ``env`` values may hold ``{session}`` / ``{worktree}``: the launcher
       fills them at run time (the pane's tmux session, the launch folder).
+    * ``start_check`` — the CLI declares start failures
+      (``start_failure_patterns``), so the resume chain asks before its fresh
+      fallback whether the resume failed for a reason outside the task
+      (``launch_script.unless_start_failed``) and starts nothing when it did.
     Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern``/
-    ``prompt_subcommand`` leave every generated script byte-identical to
-    before they existed.
+    ``prompt_subcommand`` and a false ``start_check`` leave every generated
+    script byte-identical to before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -220,6 +224,7 @@ class LauncherSpec:
     fixed_args: Sequence[str] = ()
     ready_pattern: str = ""
     prompt_subcommand: Sequence[str] = ()
+    start_check: bool = False
 
 
 @dataclass(frozen=True)
@@ -912,6 +917,14 @@ class BaseProvider:
         from . import thread_markers
 
         return thread_markers.read(session_name)
+
+    def repair_resume_thread(self, session_name: str, workdir: str) -> str:
+        """Before a resume: when the conversation recorded for this window
+        cannot be resumed (it never came to exist) and an earlier one of the
+        window's own can, make that one current again → the id restored, or
+        ``""``. Default: nothing (the provider cannot tell). Claude checks
+        the transcript files. Must be cheap and never raise."""
+        return ""
 
     def record_thread(
         self,

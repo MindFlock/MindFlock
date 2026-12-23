@@ -23,6 +23,7 @@ import pytest
 
 from backend import providers
 from backend.providers import LaunchContext
+from backend.providers.launch_script import unless_start_failed
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +63,9 @@ _LAUNCH = [
         # picker takes a typed Enter as "install").
         "codex -c check_for_update_on_startup=false",
         "codex -c check_for_update_on_startup=false resume --last || if [ $? -eq 137 ]; then (exit 137); "
-        "else codex -c check_for_update_on_startup=false; fi",
+        "else "
+        + unless_start_failed("codex -c check_for_update_on_startup=false")
+        + "; fi",
         "codex -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox",
     ),
     (
@@ -84,7 +87,9 @@ _LAUNCH = [
         # The updater switch rides every launch (an "Update now?" dialog took
         # the first typed Enter and installed an update).
         "OPENCODE_DISABLE_AUTOUPDATE=true opencode --continue || if [ $? -eq 137 ]; then (exit 137); "
-        "else OPENCODE_DISABLE_AUTOUPDATE=true opencode; fi",
+        "else "
+        + unless_start_failed("OPENCODE_DISABLE_AUTOUPDATE=true opencode")
+        + "; fi",
         "OPENCODE_DISABLE_AUTOUPDATE=true opencode --auto",
     ),
     # cline resume needs a session id, so it relaunches fresh; no skip flag.
@@ -130,7 +135,9 @@ def test_claude_launch_is_distinct_from_generic():
         (
             "codex",
             "codex -c check_for_update_on_startup=false resume conv-7 || if [ $? -eq 137 ]; then (exit 137); "
-            "else codex -c check_for_update_on_startup=false; fi",
+            "else "
+            + unless_start_failed("codex -c check_for_update_on_startup=false")
+            + "; fi",
         ),
         (
             "agy",

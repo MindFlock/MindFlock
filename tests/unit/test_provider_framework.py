@@ -13,6 +13,7 @@ import pytest
 from backend import providers
 from backend.providers import LaunchContext
 from backend.providers.claude import claude_launch_command
+from backend.providers.launch_script import unless_start_failed
 from backend.session import provisioned
 
 
@@ -33,7 +34,8 @@ def test_build_launch_command_fresh():
 
 
 def test_build_launch_command_resume():
-    ctx = LaunchContext(program="claude", resume=True, session_name="mindflock_x")
+    # No window identity: the folder's newest conversation (--continue).
+    ctx = LaunchContext(program="claude", resume=True)
     got = providers.resolve("claude").build_launch_command(ctx)
     assert got == claude_launch_command("claude", resume=True)
     # Neither fallback runs after a SIGKILL (137): the server revives an
@@ -41,9 +43,12 @@ def test_build_launch_command_resume():
     assert got == (
         "claude --continue || if [ $? -eq 137 ]; then (exit 137); "
         "else sleep 3; claude --continue; fi || "
-        "if [ $? -eq 137 ]; then (exit 137); "
-        "else echo '[mindflock] resume failed twice; starting a fresh session"
-        " WITHOUT re-sending the task prompt'; claude; fi"
+        "if [ $? -eq 137 ]; then (exit 137); else "
+        + unless_start_failed(
+            "echo '[mindflock] resume failed twice; starting a fresh session"
+            " WITHOUT re-sending the task prompt'; claude"
+        )
+        + "; fi"
     )
 
 
@@ -115,7 +120,9 @@ def test_generic_launch_command():
     assert (
         codex.build_launch_command(LaunchContext(program="codex", resume=True))
         == "codex -c check_for_update_on_startup=false resume --last || if [ $? -eq 137 ]; then (exit 137); "
-        "else codex -c check_for_update_on_startup=false; fi"
+        "else "
+        + unless_start_failed("codex -c check_for_update_on_startup=false")
+        + "; fi"
     )
     # skip_permissions applies the configured flag.
     assert (

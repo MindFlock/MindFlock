@@ -2,7 +2,7 @@
 cd /WORKDIR
 exec bash -ilc 'export TESTMON_ENV=shared
 if [ -f .mindflock_started ]; then
-  claude --continue || if [ $? -eq 137 ]; then (exit 137); else sleep 3; claude --continue; fi || if [ $? -eq 137 ]; then (exit 137); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; claude; fi
+  claude --continue || if [ $? -eq 137 ]; then (exit 137); else sleep 3; claude --continue; fi || if [ $? -eq 137 ]; then (exit 137); else if [ -n "$MINDFLOCK_START_CHECK" ] && sh "$MINDFLOCK_START_CHECK"; then echo "[mindflock] could not start for a reason outside the task; no fresh session started"; (exit 1); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; claude; fi; fi
 else
   : > .mindflock_started
   claude "$(cat .mindflock_prompt.md)"
@@ -13,7 +13,7 @@ while true; do
   case "$cs_code" in 0|130) break;; esac
   echo "[agent died (code $cs_code) — resuming in 3s; press Ctrl-C for a shell]"
   sleep 3 || break
-  claude --continue || if [ $? -eq 137 ]; then (exit 137); else sleep 3; claude --continue; fi || if [ $? -eq 137 ]; then (exit 137); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; claude; fi
+  claude --continue || if [ $? -eq 137 ]; then (exit 137); else sleep 3; claude --continue; fi || if [ $? -eq 137 ]; then (exit 137); else if [ -n "$MINDFLOCK_START_CHECK" ] && sh "$MINDFLOCK_START_CHECK"; then echo "[mindflock] could not start for a reason outside the task; no fresh session started"; (exit 1); else echo "[mindflock] resume failed twice; starting a fresh session WITHOUT re-sending the ticket prompt (kept in .mindflock_prompt.md)"; claude; fi; fi
 done
 exec bash -i
 '

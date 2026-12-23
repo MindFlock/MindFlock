@@ -30,7 +30,7 @@ from .base import (
 from . import claude_background
 from . import claude_timers
 from ._timeparse import ts_epoch
-from .launch_script import program_word, unless_killed
+from .launch_script import program_word, unless_killed, unless_start_failed
 from .start_failures import StartFailurePattern
 
 # Activity markers live in the shared, provider-agnostic module (Codex reuses
@@ -57,7 +57,9 @@ def claude_launch_command(
     With ``resume`` the prior conversation is continued; a failed resume is
     retried once after a short pause (transient failures — network not up yet
     right after boot — exit non-zero exactly like "nothing to continue"), then
-    falls back to a PLAIN unseeded launch. The seed is never re-sent on a
+    falls back to a PLAIN unseeded launch — unless the screen shows that it
+    could not start for a reason outside the task, when nothing more is
+    started. The seed is never re-sent on a
     resume: a non-zero exit can't distinguish "no conversation" from a hiccup,
     and re-seeding while the conversation still exists silently restarts the
     whole task in a fresh thread. When ``thread_id`` names THIS window's
@@ -86,10 +88,14 @@ def claude_launch_command(
             " WITHOUT re-sending the task prompt'; " + base
         )
         # Neither fallback runs after a SIGKILL: a CLI the OOM killer took is
-        # not a resume that failed (see launch_script.unless_killed).
+        # not a resume that failed (see launch_script.unless_killed). And the
+        # fresh one does not run when the resume failed for a reason outside
+        # the task — a settings file it could not read on a drive that is
+        # not answering: a fresh session fails the same way and would take
+        # the conversation's place (launch_script.unless_start_failed).
         return (
             f"{rcmd} || {unless_killed(f'sleep 3; {rcmd}')} || "
-            f"{unless_killed(plain)}"
+            f"{unless_killed(unless_start_failed(plain))}"
         )
     return fresh
 
@@ -500,20 +506,40 @@ class ClaudeProvider(BaseProvider):
             # claude_launch_command only uses the seed on a fresh launch, so an
             # existing conversation is never re-seeded.
             seed = seed_prompt_expr(ctx.session_name, ctx.prompt)
-            return claude_launch_command(
-                ctx.program or "claude",
-                resume=ctx.resume,
-                skip_permissions=ctx.skip_permissions,
-                seed=(" " + seed) if seed else "",
-                launch_args=ctx.launch_args,
+            resume = ctx.resume
+            thread_id = ""
+            if resume and ctx.session_name:
                 # Resume THIS window's own conversation (recorded by the
                 # activity hooks) — --continue alone grabs the directory's
                 # newest thread, wrong when siblings share the workdir.
-                thread_id=self.resume_thread_id(ctx.session_name) if ctx.resume else "",
+                if ctx.workdir:
+                    self.repair_resume_thread(ctx.session_name, ctx.workdir)
+                thread_id = self.resume_thread_id(ctx.session_name)
+                if not thread_id:
+                    # A window with no conversation of its own has nothing to
+                    # resume, and ``--continue`` would not fail there: it
+                    # opens the FOLDER's newest conversation — an older,
+                    # unrelated one, when the window's first launch died
+                    # before its first turn (2026-12-22: a session started in
+                    # a repo came up inside a weeks-old conversation of that
+                    # folder). It starts fresh instead. The hooks record the
+                    # id on the first turn, so only a window that never had
+                    # one, or was started fresh since, gets here.
+                    resume = False
+            return claude_launch_command(
+                ctx.program or "claude",
+                resume=resume,
+                skip_permissions=ctx.skip_permissions,
+                seed=(" " + seed) if seed else "",
+                launch_args=ctx.launch_args,
+                thread_id=thread_id,
             )
         # A genuinely custom program slipped through to this provider — run it
         # as the generic base does (bare, resume with --continue).
         return super().build_launch_command(ctx)
+
+    def repair_resume_thread(self, session_name: str, workdir: str) -> str:
+        return repair_thread_marker(session_name, workdir)
 
     # --- peer shared sessions (backend/peer) ------------------------------ #
     def sandbox_profile(self) -> Optional[SandboxProfile]:
@@ -626,6 +652,7 @@ class ClaudeProvider(BaseProvider):
             prompt_arg="{prompt}",  # claude accepts the prompt positionally
             resume_flag="--continue",
             resume_fallback=True,
+            start_check=True,
         )
 
     def write_launcher(self, ctx: LaunchContext) -> str:
@@ -1735,6 +1762,53 @@ def _session_transcript(workdir: str, session_name: str = "") -> Optional[tuple]
                 return (st.st_mtime, st.st_size, p)
         return None
     return _newest_transcript(workdir)
+
+
+def _thread_transcript(workdir: str, tid: str) -> Optional[str]:
+    """The transcript file of conversation ``tid`` for ``workdir``, or None."""
+    import os
+
+    for proj in _claude_project_dirs(workdir):
+        p = os.path.join(proj, tid + ".jsonl")
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def repair_thread_marker(session_name: str, workdir: str) -> str:
+    """Point ``session_name``'s thread marker back at a conversation that
+    exists, when the one it names does not → the id restored, or ``""`` when
+    nothing was changed.
+
+    Claude Code names a conversation's transcript after its session id. A
+    marker whose id has no transcript names a conversation that never came to
+    exist (a CLI that only reached an error screen still reports its id as it
+    exits; markers written before the hooks refused those ids can hold one),
+    and ``--resume <id>`` on it fails. The window's own earlier ids are tried
+    newest first (``thread_markers.ordered_history``) and the first one with
+    a transcript becomes current again.
+
+    Careful by design: nothing changes when the marker is empty (a fresh
+    start cleared it on purpose), when its transcript is there, when no
+    transcript folder for ``workdir`` can be seen at all (a drive not
+    answering proves nothing), or when none of the earlier ids has a
+    transcript either. Never raises."""
+    try:
+        from . import thread_markers
+
+        cur = thread_markers.read(session_name) if session_name else ""
+        if not cur or not workdir:
+            return ""
+        if not _claude_project_dirs(workdir) or _thread_transcript(workdir, cur):
+            return ""
+        for tid in thread_markers.ordered_history(session_name):
+            if _thread_transcript(workdir, tid) and thread_markers.restore(
+                session_name, tid
+            ):
+                return tid
+    except Exception:  # noqa: BLE001 — markers are enrichment only
+        pass
+    return ""
 
 
 def _snippet_from_transcript(

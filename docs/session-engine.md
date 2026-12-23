@@ -922,6 +922,40 @@ meanwhile (terminal attach, queue drain, revive) are refused with "couldn't
 start — trying again by itself". Retries skip the launch gate: they replace
 a start the gate already let through.
 
+**No fresh session in its place.** A relaunch after an unclean exit resumes:
+`<resume> || <resume again> || <fresh>`. The fresh launch is there for a
+resume with nothing to continue. When the resume failed because the CLI
+could not start, a fresh session fails the same way or stops on the same
+error dialog, and it would take the place of the conversation the session
+had. So for a CLI that declares start failures the chain asks first
+(`launch_script.unless_start_failed`): it runs the script named by
+`$MINDFLOCK_START_CHECK`, which the relaunch writes beside the exit marker
+(`<name>.startcheck`, `backend/providers/start_check.py`). The script pipes
+the pane's screen to `python -m backend.providers.start_check <program>`,
+which exits 0 when the provider's own patterns find a start failure at the
+end of it. Then the chain prints one line, starts nothing and ends with
+status 1; the screen stays, and the guard reads it as above. With no
+variable set, or a check that fails for any reason, the chain starts fresh
+as before. A provisioned launcher written before this is rewritten on its
+next relaunch.
+
+**The conversation pointer is kept.** A session's thread marker
+(`.thread-markers/<name>.thread`) names the conversation a resume targets.
+A CLI mints a session id the moment it starts and reports it from every
+hook, `SessionEnd` included, even when it only ever showed an error screen.
+The Claude hook therefore records an id only when the conversation is real:
+the event belongs to a turn, or its transcript file exists. The id a new one
+replaces is kept one step back in `<name>.thread-prev` (also when a fresh
+launch clears the marker), and the full list stays in `<name>.threads`. A
+marker that already names a conversation with no transcript is pointed back
+at the session's newest earlier id that has one, before a resume
+(`BaseProvider.repair_resume_thread`; Claude: `repair_thread_marker`).
+Nothing is changed on no evidence: an empty marker, a transcript folder that
+can't be seen, or no earlier id with a transcript all leave it alone. A
+Claude session with no recorded conversation of its own never runs
+`--continue`, which opens the folder's newest conversation whoever it
+belongs to; it starts fresh.
+
 **The task is kept.** The engine notes a fresh launch's first prompt as a
 seed (`Instance._configure_launch_command` → `note_seed`) when that launch
 carries it (a provisioned launcher, or a CLI with a prompt argument), in
@@ -929,9 +963,15 @@ carries it (a provisioned launcher, or a CLI with a prompt argument), in
 its own process, so every read-modify-write holds a `flock` on
 `start_seeds.json.lock`. A seed is bound to its session's creation time: a
 later session reusing the title never gets it. It is cleared when the agent
-is proven started: a working reading, the CLI's own hooks reporting since the
-launch, or idle/limit 15 s after it (`IDLE_PROOF_S`) with an agent, not a
-launcher's bare shell, in the pane. It is cleared on every such reading, not
+is proven started: a working reading, the CLI's own hooks reporting a turn
+since the launch, or idle/limit 15 s after it (`IDLE_PROOF_S`) with an agent,
+not a launcher's bare shell, in the pane. Only a hook that belongs to a turn
+counts (a prompt taken, a tool call, a reply finished:
+`activity_markers.TURN_EVENTS`; the marker says which event wrote it). A CLI
+closed on its error dialog still fires `SessionEnd` as it goes, a moment
+after its relaunch was noted; that used to read as proof that the relaunch
+had started, the seed was dropped, and the next start resumed at an empty
+prompt. It is cleared on every such reading, not
 only the first. A seed older than 7 days is dropped, and the tick's prune
 drops seeds and records of sessions gone without a route (a workspace deleted
 from Settings, a tombstone, a failed create) after a 10-minute grace.

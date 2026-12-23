@@ -190,8 +190,9 @@ def match(
     error message a person pasted into a prompt — echoed in the transcript,
     above the CLI's input box — never reads as a start failure.
 
-    A pattern whose regex does not compile is skipped (TOML patterns are
-    validated at load; this is the backstop)."""
+    A pattern is read at its last match on the screen (a CLI that was run
+    twice printed its error twice). A pattern whose regex does not compile is
+    skipped (TOML patterns are validated at load; this is the backstop)."""
     screen = tail(text, lines)
     if not screen:
         return None
@@ -200,8 +201,13 @@ def match(
     for pat in patterns or ():
         if (pat.on or EXIT) != want:
             continue
+        # The LAST place the pattern matches: a resume chain runs the CLI
+        # twice, so the same error is on the screen twice, and the first
+        # copy is never the end of the screen.
+        m = None
         try:
-            m = re.search(pat.pattern, screen, re.MULTILINE)
+            for m in re.finditer(pat.pattern, screen, re.MULTILINE):
+                pass
         except re.error:
             continue
         if m is None or _lines_after(screen, m.end()) > after_max:

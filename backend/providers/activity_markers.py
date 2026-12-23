@@ -188,6 +188,54 @@ def _read_entry(session_name: str, now: Optional[float] = None):
     return state, ts
 
 
+#: The hook events that belong to a TURN of the conversation (Claude Code's
+#: names; a CLI whose hooks send other names proves nothing by them). An
+#: event outside this set — ``SessionEnd``, ``Notification``, a start event —
+#: also fires for a CLI that never had a conversation: it mints its session id
+#: at start and reports it as it exits from an error screen.
+TURN_EVENTS = (
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "PermissionRequest",
+    "Stop",
+)
+
+
+def read_activity_marker_event(session_name: str) -> Optional[tuple]:
+    """``(state, age_seconds, event)`` of the session's (fresh) marker, or
+    None. ``event`` is the hook event that wrote it (``"Stop"``,
+    ``"SessionEnd"``…), ``""`` when its writer did not say (an older hook,
+    the Notification and StopFailure hooks, a CLI without the field). Never
+    raises."""
+    import json
+    import time
+
+    entry = _read_entry(session_name)
+    if entry is None:
+        return None
+    try:
+        ev = json.loads(marker_path(session_name).read_text(encoding="utf-8")).get("ev")
+    except Exception:  # noqa: BLE001
+        ev = ""
+    return entry[0], max(0.0, time.time() - entry[1]), str(ev or "")
+
+
+def marker_proves_turn(session_name: str) -> Optional[float]:
+    """Seconds since the session's hooks last reported something that only
+    happens in a TURN (a prompt taken, a tool call, a reply finished), or
+    None. A marker that names its event proves it by :data:`TURN_EVENTS`;
+    one that does not, only by reading ``working``."""
+    entry = read_activity_marker_event(session_name)
+    if entry is None:
+        return None
+    state, age, ev = entry
+    if ev in TURN_EVENTS or (not ev and state == "working"):
+        return age
+    return None
+
+
 def read_activity_marker(
     session_name: str, now: Optional[float] = None
 ) -> Optional[str]:
@@ -351,6 +399,7 @@ def hook_command(
         "    p={}",
         "if not isinstance(p,dict):",
         "    p={}",
+        "e=str(p.get('hook_event_name') or '')",
         "s=os.environ.get('MINDFLOCK_SESSION_NAME') or ''",
         "tp=os.environ.get('TMUX_PANE') or ''",
         "if not s and tp:",
@@ -366,20 +415,42 @@ def hook_command(
         "os.path.join(os.path.expanduser('~'),"
         "'.mindflock-assistant','.activity-markers')",
         "os.makedirs(d,exist_ok=True)",
+        # 'ev': which event wrote the marker (read_activity_marker_event): a
+        # reader that needs proof of a TURN must tell a Stop from the
+        # SessionEnd of a CLI that never got past an error screen.
         "open(os.path.join(d,s+'.json'),'w').write("
-        "json.dumps({'state':%s,'ts':int(time.time())}))" % json.dumps(state),
+        "json.dumps({'state':%s,'ts':int(time.time()),'ev':e}))" % json.dumps(state),
     ]
     if record_thread:
         from . import auth_profiles
 
         lines += [
+            # The id is recorded only for a conversation that is REAL: this
+            # event belongs to a turn (TURN_EVENTS), or its transcript file
+            # exists. A CLI mints a session id before it has a conversation,
+            # and reports it from SessionEnd even when it only ever showed an
+            # error screen; recorded, that id replaced the window's real
+            # conversation with one nothing can resume (thread_markers).
             "sid=str(p.get('session_id') or '')",
+            "c=''",
             "if sid:",
             "    td=os.environ.get('MINDFLOCK_THREAD_MARKER_DIR') or "
             "os.path.join(os.path.expanduser('~'),"
             "'.mindflock-assistant','.thread-markers')",
+            "    tf=os.path.join(td,s+'.thread')",
+            "    try:",
+            "        c=open(tf).read().strip()",
+            "    except Exception:",
+            "        c=''",
+            "    if c!=sid and e not in %s and not os.path.isfile("
+            "str(p.get('transcript_path') or '')):" % repr(tuple(TURN_EVENTS)),
+            "        sid=''",
+            "if sid:",
             "    os.makedirs(td,exist_ok=True)",
-            "    open(os.path.join(td,s+'.thread'),'w').write(sid)",
+            # The id it replaces stays one step back (thread_markers.previous).
+            "    if c and c!=sid:",
+            "        open(os.path.join(td,s+'.thread-prev'),'w').write(c)",
+            "    open(tf,'w').write(sid)",
             # Every conversation this window has had, one id per line (the
             # current marker above is overwritten on /clear): per-session cost
             # attributes exactly these conversations (thread_markers.history).
@@ -407,7 +478,6 @@ def hook_command(
     # event name at FIRE time (one script serves every event), both wrapped so
     # they can never raise past the marker write above.
     lines += [
-        "e=str(p.get('hook_event_name') or '')",
         "if e=='Stop':",
         "    try:",
         "        rp=os.path.join(d,s+'.reply.json')",

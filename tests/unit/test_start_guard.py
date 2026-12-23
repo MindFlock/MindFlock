@@ -831,14 +831,17 @@ def test_the_phone_reads_agent_start_like_the_rail():
 # --------------------------------------------------------------------------- #
 # Review round (PR #546): each finding's pin
 # --------------------------------------------------------------------------- #
-def _write_marker(title, state="clarify", ts=None):
+def _write_marker(title, state="clarify", ts=None, ev="PermissionRequest"):
     import json
 
     from backend.providers import activity_markers
 
     p = activity_markers.marker_path(_name(title))
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"state": state, "ts": time.time() if ts is None else ts}))
+    doc = {"state": state, "ts": time.time() if ts is None else ts}
+    if ev:
+        doc["ev"] = ev
+    p.write_text(json.dumps(doc))
 
 
 def _capture(monkeypatch, screen):
@@ -875,8 +878,9 @@ def test_an_exit_failure_on_a_live_pane_is_not_read(monkeypatch):
 
 
 def test_its_own_hooks_prove_a_live_question_real(monkeypatch):
-    # Even the real dialog's words: a CLI whose hooks reported since the
-    # launch started, and its question is a question.
+    # Even the real dialog's words: a CLI whose hooks reported a TURN since
+    # the launch (here: it asked for a permission) started, and its question
+    # is a question.
     name = _name("q3")
     start_guard.note_launch(name, now=time.time() - 2)
     _write_marker("q3")

@@ -111,7 +111,9 @@ def test_hook_command_records_state_and_thread_id(marker_dir, thread_dir):
     cmd = am.hook_command("working", str(marker_dir), record_thread=True)
     subprocess.run(
         ["sh", "-c", cmd],
-        input=json.dumps({"session_id": "abc-123"}).encode(),
+        input=json.dumps(
+            {"session_id": "abc-123", "hook_event_name": "UserPromptSubmit"}
+        ).encode(),
         check=True,
         env={**os.environ, "MINDFLOCK_SESSION_NAME": "sess_a"},
     )
@@ -235,7 +237,11 @@ def test_hooks_resolve_only_their_own_pane(marker_dir, thread_dir, tmp_path, pan
     if pane:
         env["TMUX_PANE"] = pane
     payload = json.dumps(
-        {"session_id": "dying-convo", "notification_type": "permission_prompt"}
+        {
+            "session_id": "dying-convo",
+            "notification_type": "permission_prompt",
+            "hook_event_name": "Stop",
+        }
     ).encode()
     for cmd in (
         am.hook_command("idle", record_thread=True),

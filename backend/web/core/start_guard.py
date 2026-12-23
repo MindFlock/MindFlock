@@ -221,19 +221,27 @@ def _young(title: str, name: str, now: float) -> bool:
 
 
 def _hooked_since(name: str, at: Optional[float]) -> bool:
-    """Whether the CLI's own hooks reported in (any activity marker) since
-    launch ``at``: proof it started — a CLI that fails to start never runs
-    a hook, and the marker outlives a burst of work too short for a 4 s
-    tick to see."""
+    """Whether the CLI's own hooks reported a TURN since launch ``at`` (a
+    prompt taken, a tool call, a reply finished —
+    ``activity_markers.marker_proves_turn``): proof it started and has its
+    prompt, and the marker outlives a burst of work too short for a 4 s tick
+    to see.
+
+    Any marker at all used to count, "a CLI that fails to start never runs a
+    hook". It does: a CLI closed on its error dialog fires ``SessionEnd`` as
+    it goes, and that marker — written a moment after the relaunch was noted
+    — read as proof that the relaunch had started. The kept first prompt was
+    dropped, and the next start resumed at an empty prompt (2026-12-22). The
+    marker's time is in whole seconds, so ``at`` is compared rounded down."""
     if at is None:
         return False
     try:
         from backend.providers import activity_markers
 
-        age = activity_markers.read_activity_marker_age(name)
+        age = activity_markers.marker_proves_turn(name)
     except Exception:  # noqa: BLE001
         return False
-    return age is not None and time.time() - age >= at - 1.0
+    return age is not None and time.time() - age >= int(at)
 
 
 def _foreground_is_shell(srv, name: str) -> bool:
