@@ -444,3 +444,25 @@ def test_listing_stamps_the_live_flag_over_a_cached_snapshot(monkeypatch, tmp_pa
     flock_mode.set_on(name, False)
     server._flock_overlay(rows)
     assert rows[0]["flock"] is False
+
+
+def test_listing_stamps_the_live_voice_flag_too(monkeypatch, tmp_path):
+    """Voice is the same kind of flag (one file, flipped from the pane): a
+    listing that served the snapshot's row said "off" right after the person
+    turned it on (the voice journey in CI, 2026-12)."""
+    from backend.web import server
+    from backend.web.core import voice
+
+    monkeypatch.setenv("MINDFLOCK_VOICE_FLAG_DIR", str(tmp_path))
+    rows = [
+        {"title": "alpha", "voice": False},
+        {"title": "mac::beta", "device": "mac", "voice": False},
+    ]
+    name = server.tmux.to_mindflock_tmux_name("alpha")
+    voice.set_on(name, True)
+    server._flock_overlay(rows)
+    assert rows[0]["voice"] is True
+    assert rows[1]["voice"] is False  # another device's row is theirs to say
+    voice.set_on(name, False)
+    server._flock_overlay(rows)
+    assert rows[0]["voice"] is False

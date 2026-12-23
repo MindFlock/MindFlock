@@ -2008,14 +2008,15 @@ def _flock_on(title: str) -> bool:
 
 
 def _flock_overlay(rows) -> None:
-    """Stamp the LIVE ``flock`` flag on this device's rows of a listing, in
-    place. The listing serves the tick's cached snapshot for seconds at a
-    time, and a flag the person just flipped must show on the very next poll
-    — not on the next tick — or the pane control snaps back to its old state
-    and looks slow. One stat per row; never raises."""
+    """Stamp the LIVE ``flock`` and ``voice`` flags on this device's rows of
+    a listing, in place. The listing serves the tick's cached snapshot for
+    seconds at a time, and a flag the person just flipped must show on the
+    very next poll — not on the next tick — or the pane control snaps back to
+    its old state and looks slow. One stat per flag per row; never raises."""
     for r in rows:
         if isinstance(r, dict) and r.get("title") and not r.get("device"):
             r["flock"] = _flock_on(str(r["title"]))
+            r["voice"] = _voice_on(str(r["title"]))
 
 
 def _session_last_prompt_cached(inst) -> Optional[str]:
