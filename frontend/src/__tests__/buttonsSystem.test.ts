@@ -58,6 +58,7 @@ const ALLOWED: Record<string, string> = {
   "nf-general-door": "the New dialog's one-sentence door: a whole card you press",
   "nt-act": "a template chip's small icon actions (▶ run, ⏰ schedule)",
   "rt-x": "icon ×: takes a row out of a list",
+  "pl-hit": "a stop on the full route line (routes/ProgressLine): opens its popover",
   "rzd-x": "icon ×: removes a zone",
   "dlg-filter-clear": "icon ×: clears a filter box",
   "dlg-sort-dir": "icon ↑/↓: flips a sort",
