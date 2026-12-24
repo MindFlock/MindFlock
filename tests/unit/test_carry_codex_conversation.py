@@ -105,6 +105,52 @@ ASSISTANT = _line(
 TURN = _line({"type": "turn_context", "payload": {"cwd": "/old/device/acme-api"}})
 ROLLOUT = SESSION_META + USER + TURN + REASONING + ASSISTANT + b"not json\n"
 STRIPPED = SESSION_META + USER + TURN + ASSISTANT + b"not json\n"
+# Shapes the strip does not remove (codex-rs writes them for a compacted
+# conversation): a compaction item with encrypted content, and a compacted
+# record whose replacement history holds a reasoning item.
+COMPACTION = _line(
+    {
+        "type": "response_item",
+        "payload": {"type": "compaction", "encrypted_content": "ENC-COMPACTED-BY-A"},
+    }
+)
+COMPACTED_REASONING = _line(
+    {
+        "type": "compacted",
+        "payload": {
+            "message": "The user asked me to remember PELICAN-7.",
+            "replacement_history": [
+                {"type": "message", "role": "user", "content": []},
+                {"type": "reasoning", "summary": [], "encrypted_content": "ENC-A"},
+            ],
+        },
+    }
+)
+COMPACTED_PLAIN = _line(
+    {
+        "type": "compacted",
+        "payload": {
+            "message": "The user asked me to remember PELICAN-7.",
+            "replacement_history": [{"type": "message", "role": "user", "content": []}],
+        },
+    }
+)
+# Text that only MENTIONS the field names stays.
+MENTIONS = _line(
+    {
+        "type": "response_item",
+        "payload": {
+            "type": "message",
+            "role": "user",
+            "content": [
+                {
+                    "type": "input_text",
+                    "text": 'Why is "encrypted_content" in a "reasoning" item?',
+                }
+            ],
+        },
+    }
+)
 
 
 def _rollout(home, data: bytes = ROLLOUT, name: str = ROLLOUT_NAME, day="23") -> str:
@@ -222,6 +268,52 @@ class TestProvider:
         assert X.carried_bytes("todos", src, str(tmp_path / "x")) is False
         assert not os.path.exists(tmp_path / "x")
 
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            COMPACTION,
+            COMPACTED_REASONING,
+            b'{"type":"response_item","payload":{"type":"reasoning","encr\n',
+        ],
+        ids=["compaction", "compacted-with-reasoning", "unreadable"],
+    )
+    def test_reasoning_that_the_strip_leaves_keeps_it_here(self, tmp_path, extra):
+        """After the strip, encrypted content or a reasoning item at any
+        depth (or a line that may hold one and can't be read) means the
+        rollout does not travel: it could be refused on the other side after
+        the session here has closed."""
+        src = _write(str(tmp_path / "src.jsonl"), ROLLOUT + extra + ASSISTANT)
+        with pytest.raises(X.ConversationStays) as got:
+            X.carried_bytes("transcript", src, str(tmp_path / "dst.jsonl"))
+        assert got.value.carry_reason == X.REASONING_STAYS
+        assert X.carried_refusal("transcript", src) == X.REASONING_STAYS
+
+    def test_a_compacted_history_without_reasoning_travels(self, tmp_path):
+        data = ROLLOUT + COMPACTED_PLAIN + MENTIONS
+        src = _write(str(tmp_path / "src.jsonl"), data)
+        dst = str(tmp_path / "dst.jsonl")
+        assert X.carried_bytes("transcript", src, dst) is True
+        with open(dst, "rb") as f:
+            assert f.read() == STRIPPED + COMPACTED_PLAIN + MENTIONS
+        assert X.carried_refusal("transcript", dst) == ""
+        # The receiving side's check refuses what was not stripped.
+        assert X.carried_refusal("transcript", src) == X.REASONING_STAYS
+
+    @pytest.mark.parametrize(
+        "wire",
+        [
+            "transcript/2026\n/12/23/" + ROLLOUT_NAME,
+            "transcript/2026/12/23/" + ROLLOUT_NAME + "\n",
+            "transcript/2026/12/23/" + ROLLOUT_NAME + ".",
+        ],
+    )
+    def test_names_are_full_matches(self, tmp_path, wire):
+        assert X.conversation_dest(str(tmp_path), "/w", CID, wire) is None
+
+    @pytest.mark.parametrize("cid", [CID + "\n", "NUL", "com1", "Lpt9", "aux"])
+    def test_an_id_is_a_full_match_and_portable(self, cid):
+        assert not X.valid_conversation_id(cid)
+
     def test_the_codex_home_is_the_launchs(self, tmp_path, monkeypatch):
         from backend.providers import auth_profiles as AP
 
@@ -255,20 +347,62 @@ class TestProvider:
 # The launch: -C <new folder> resume <that id>, and nothing else changes
 # --------------------------------------------------------------------------- #
 class TestLaunch:
-    WT = "/there/wt/acme api"
+    @pytest.fixture
+    def wt(self, tmp_path):
+        path = tmp_path / "there" / "acme api"
+        os.makedirs(path)
+        return str(path)
 
-    def test_a_moved_session_resumes_that_id_in_its_new_folder(self):
+    def test_a_moved_session_resumes_that_id_in_its_new_folder(self, wt):
         TM.record(NAME, CID)
-        X.expect_moved_conversation(NAME, CID, self.WT)
-        cmd = _cmd(resume=False)
+        X.expect_moved_conversation(NAME, CID)
+        cmd = _cmd(resume=False, workdir=wt)
         assert cmd.startswith(
-            "codex -c check_for_update_on_startup=false -C '/there/wt/acme api' "
-            "resume %s || " % CID
+            "codex -c check_for_update_on_startup=false -C '%s' "
+            "resume %s || " % (wt, CID)
         ), cmd
         assert "--last" not in cmd
         # Every launch while that is its thread (a crash-resume, a restart).
-        assert _cmd(resume=True) == cmd
+        assert _cmd(resume=True, workdir=wt) == cmd
         assert X.moved_conversation(NAME) == CID
+
+    def test_the_folder_is_the_launchs_own(self, wt, tmp_path):
+        """A session whose folder changed after it arrived (a workspace
+        move, a new worktree) resumes where it is NOW."""
+        TM.record(NAME, CID)
+        X.expect_moved_conversation(NAME, CID)
+        assert "-C '%s' resume %s ||" % (wt, CID) in _cmd(workdir=wt)
+        later = str(tmp_path / "later-wt")
+        os.makedirs(later)
+        cmd = _cmd(resume=True, workdir=later)
+        assert "-C %s resume %s ||" % (later, CID) in cmd
+        assert wt not in cmd
+        # Only the id is kept: no folder to go stale.
+        rec = TM.marker_dir() / (NAME + ".codex-moved")
+        assert json.loads(rec.read_text())["id"] == CID
+        assert "cwd" not in json.loads(rec.read_text())
+
+    def test_a_launch_that_names_no_folder_passes_the_panes(self):
+        """The web relaunch names no folder; the pane starts in the session's
+        folder, so the shell fills it in."""
+        TM.record(NAME, CID)
+        X.expect_moved_conversation(NAME, CID)
+        cmd = _cmd(resume=True, workdir="")
+        assert ' -C "$PWD" resume %s || ' % CID in cmd, cmd
+        assert X._PANE_DIR not in cmd
+
+    def test_the_record_follows_a_rename(self):
+        """``core.rename`` moves every ``<tmux name>.*`` file of the
+        thread-marker folder: the record goes with the markers."""
+        from backend.web.core import rename
+
+        new = tmux.to_mindflock_tmux_name("renamed")
+        TM.record(NAME, CID)
+        X.expect_moved_conversation(NAME, CID)
+        rename._move_named_files(NAME, new, False)
+        assert X.moved_conversation(NAME) == ""
+        assert X.moved_conversation(new) == CID
+        assert "resume %s" % CID in _cmd(session_name=new)
 
     def test_a_normal_launch_is_the_generic_one_byte_for_byte(self):
         for kw in (
@@ -288,20 +422,18 @@ class TestLaunch:
 
     def test_a_new_conversation_ends_it(self):
         TM.record(NAME, CID)
-        X.expect_moved_conversation(NAME, CID, self.WT)
+        X.expect_moved_conversation(NAME, CID)
         TM.record(NAME, "22222222-aaaa-4bbb-8ccc-dddddddddddd")
         assert "-C" not in _cmd(resume=True)
-        assert X.moved_launch(NAME) is None
+        assert X.moved_conversation(NAME) == ""
         TM.record(NAME, CID)  # the record went with it
         assert "-C" not in _cmd(resume=True)
 
-    @pytest.mark.parametrize(
-        "tid,wt", [("../x", "/w"), (CID, "relative/wt"), (CID, "/w\nrm -rf /")]
-    )
-    def test_a_bad_record_is_never_written(self, tid, wt):
+    @pytest.mark.parametrize("tid", ["../x", CID + "\n", "NUL", ""])
+    def test_a_bad_record_is_never_written(self, tid):
         TM.record(NAME, CID)
-        X.expect_moved_conversation(NAME, tid, wt)
-        assert X.moved_launch(NAME) is None
+        X.expect_moved_conversation(NAME, tid)
+        assert X.moved_conversation(NAME) == ""
         assert "-C" not in _cmd(resume=True)
 
 
@@ -342,8 +474,8 @@ class TestCarry:
         assert b"ENC-ISSUED-TO" not in sent
         # The copy's launches there: -C <its folder> resume <that id>.
         assert TM.read(NAME) == CID
-        assert X.moved_launch(NAME) == (CID, c.there_wt)
-        cmd = _cmd(resume=False)
+        assert X.moved_conversation(NAME) == CID
+        cmd = _cmd(resume=False, workdir=c.there_wt)
         assert "-C %s resume %s ||" % (c.there_wt, CID) in cmd
         assert conv["prompt"].startswith("Conversation continued. You were moved")
         assert c.w.created[0]["prompt"].startswith("Continued from a summary.")
@@ -401,7 +533,7 @@ class TestCarry:
         assert c.placed["state"] == "continued"
         SH.unplace_conversation(c.placed)
         assert _tree(_scratch["dst"]) == {}
-        assert X.moved_launch(NAME) is None and TM.read(NAME) == ""
+        assert X.moved_conversation(NAME) == "" and TM.read(NAME) == ""
         assert "-C" not in _cmd(resume=True)
 
     @pytest.mark.parametrize(
@@ -430,5 +562,46 @@ class TestCarry:
         assert prompt.startswith("Continued from a summary")
         assert "PELICAN-7" in prompt  # the summary, read from the rollout
         assert _tree(_scratch["dst"]) == {}
-        assert X.moved_launch(tmux.to_mindflock_tmux_name("build")) is None
+        assert X.moved_conversation(tmux.to_mindflock_tmux_name("build")) == ""
         c.source_untouched()
+
+    @pytest.mark.parametrize("extra", [COMPACTION, COMPACTED_REASONING])
+    def test_a_compacted_conversation_continues_from_a_summary(
+        self, tmp_path, monkeypatch, _scratch, extra
+    ):
+        c = _codex_carry(tmp_path, monkeypatch, _scratch)
+        with open(c.rollout, "ab") as f:
+            f.write(extra)
+        c.before = _tree(_scratch["src"])
+        res = c.move()
+        assert res["state"] == "done" and res["conversation"] == "summary"
+        assert res["conversation_reason"] == X.REASONING_STAYS
+        assert "conversation" not in c.w.created[0]["handoff"]
+        assert c.w.created[0]["prompt"].startswith(
+            "Continued from a summary (%s)." % X.REASONING_STAYS
+        )
+        sent = b"".join(json.dumps(m).encode() for m in c.manifests)
+        assert b"ENC-" not in sent  # nothing of it left this device
+        assert _tree(_scratch["dst"]) == {}
+        c.source_untouched()
+
+    def test_the_receiver_refuses_a_rollout_with_reasoning(self, tmp_path, _scratch):
+        """A sender that did not strip it: the target places nothing, and
+        the copy keeps its summary."""
+        rec = _land({WIRE: ROLLOUT})
+        conv = {
+            "agent": "codex",
+            "id": CID,
+            "transfer": rec["id"],
+            "files": [{"path": WIRE, "size": len(ROLLOUT), "sha256": _sha(ROLLOUT)}],
+            "prompt": SH.continued_prompt("laptop", "rig"),
+        }
+        there = SimpleNamespace(Title="build", Program="codex", ProfileId="dst")
+        wt = str(tmp_path / "there-wt")
+        os.makedirs(wt)
+        got = SH.receive_conversation(there, "build", wt, conv)
+        assert got["state"] == "summary"
+        assert got["reason"] == X.REASONING_STAYS
+        assert _tree(_scratch["dst"]) == {}
+        assert X.moved_conversation(NAME) == "" and SH.continued_text(got) == ""
+        assert I.list_transfers() == []

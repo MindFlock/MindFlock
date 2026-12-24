@@ -571,14 +571,25 @@ and go, is `backend/providers/claude.py` and `backend/providers/codex.py`:
   (`invalid_encrypted_content`). Which account the other device signs in to
   can't be told from here, so the copy never carries them: the visible
   conversation, tool calls and results continue, the hidden reasoning of
-  earlier turns does not. The SHA-256 checks are of the bytes that travel;
-  the "changed while it moved" check below is of the original. It is placed
-  in the same date folder of the target account's `CODEX_HOME`, and the
-  copy launches `codex -C <new folder> resume <id>` (without `-C`, Codex
-  stops on a "Working directory" question that defaults to the old
-  device's folder) for as long as its thread is that conversation (a
-  `<session>.codex-moved` note beside the thread markers; a restart keeps
-  it).
+  earlier turns does not. Only that one record shape is removed (a
+  `response_item` whose `payload.type` is `reasoning`). If anything in the
+  copy still holds `encrypted_content` or an item of type `reasoning`, at
+  any depth, after that (a `compaction` item, a `compacted` record whose
+  history holds reasoning: what a compacted conversation writes), or a line
+  that might hold one can't be read, the conversation stays here and the
+  move continues from a summary: "its Codex history holds hidden reasoning
+  that can't be removed safely (a compacted conversation)…". The target
+  checks the same rule again before it places anything. The SHA-256
+  checks are of the bytes that travel; the "changed while it moved" check
+  below is of the original. It is placed in the same date folder of the
+  target account's `CODEX_HOME`, and the copy launches `codex -C <its
+  folder> resume <id>` (without `-C`, Codex stops on a "Working directory"
+  question that defaults to the old device's folder) for as long as its
+  thread is that conversation. The folder is the launch's own, so a session
+  whose folder changed after it arrived resumes where it is now; a relaunch
+  that names no folder passes the pane's (`"$PWD"`). The note that says so,
+  `<session>.codex-moved` beside the thread markers, holds only the id: a
+  restart keeps it, and a rename moves it with the markers.
 - **Size.** At most 64 MB together (`MINDFLOCK_CONVERSATION_MAX_MB`) and
   2,000 files. Above that the session moves with the summary.
 - **On the target**, once the work matched and before the copy's agent
@@ -586,21 +597,32 @@ and go, is `backend/providers/claude.py` and `backend/providers/codex.py`:
   again, and placed under the config dir of the account the copy runs as:
   the transcript at the **target worktree's** slug (the CLI tells the agent
   its new folder by itself). Names come from another device, so anything
-  that is not one of those shapes (`..`, an absolute path, another
-  conversation's files, a login file) is refused, and so is a link on the
-  way below a history folder (the history folder itself may be a link: a
-  shared history). A file of the same name already there is never
+  that is not one of those shapes in full (`..`, an absolute path, another
+  conversation's files, a login file, a trailing newline) is refused, and
+  so is a name some of the person's computers can't hold: a Windows device
+  name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, with or
+  without an extension, any case), a trailing dot or space, a control
+  character, or two names that differ only by case. A link on the way
+  below a history folder is refused too (the history folder itself may be
+  a link: a shared history). A file of the same name already there is never
   overwritten: an identical one is left as it is, a different one is kept
   beside it as `<name>.kept-N`. All or nothing: any doubt undoes what was
   placed. The inbox copy is removed either way. Then the session's thread
   marker names the id, and its first launch there is `claude --resume
-  <id>` (Codex: `codex -C <folder> resume <id>`).
+  <id>` (Codex: `codex -C <folder> resume <id>`). Which id that launch
+  resumes is kept on disk (`<session>.claude-moved` / `.codex-moved`
+  beside the thread markers), so a restart of the target between the
+  placement and the first launch still resumes it.
 - **What the copy is told.** The sender writes both lines; the target
   queues the one that applies. "Conversation continued. You were moved from
   ethan-laptop to mac-mini to free memory. Your files and branch are
   unchanged. Continue." (plus the files left behind as secrets and what
   waited for an asleep session), with the transcript's place named in case
-  the CLI could not resume it. Otherwise the brief starts "Continued from a
+  the CLI could not resume it. That line is queued only when the copy's
+  launch there really resumed the conversation; a copy that launched
+  without it keeps the summary brief, and the sender records "summary"
+  ("its first launch here did not resume the conversation"). Otherwise
+  the brief starts "Continued from a
   summary (why)." and carries, after the move's brief, the conversation's
   focused summary (`session_handoff.for_session`). The move's result says
   which: `conversation` (`continued` / `summary`), `conversation_label`,
@@ -608,7 +630,9 @@ and go, is `backend/providers/claude.py` and `backend/providers/codex.py`:
 - **Falls back to the summary** when: the agent is neither Claude Code nor
   Codex, no conversation is recorded, its transcript (rollout) is not
   found, it is too big, the send fails or a checksum differs, a name is
-  refused, or the copy there runs another agent or a provisioned launcher.
+  refused, a Codex rollout still holds hidden reasoning after the strip,
+  the copy there runs another agent or a provisioned launcher, or its
+  launch there did not resume it.
   An older target ignores the conversation and queues the summary.
 - **Nothing lost.** The original transcript is only read: it stays as it
   was. Right before the close here (step 8) every file sent must still be
@@ -616,12 +640,30 @@ and go, is `backend/providers/claude.py` and `backend/providers/codex.py`:
   while it moved"). A rollback (the target's abort, or a copy closed as an
   orphan) removes what was placed there, puts a kept-aside copy back, and
   clears the copy's thread marker.
-- **Not proven yet:** a real CLI resuming on a real second device (owner
-  experiment E2), and a target signed in to a different Claude account than
-  the source (E1; the vendor warns that can answer 403). For Codex (E3):
-  a real account resuming the copy without reasoning, and whether the trust
-  question Codex asks for the old device's folder (which does not exist
-  there) is answered like the usual trust question.
+- **What was proven, and what was not.** Spike T-008
+  (`docs/notes/spike-resume.md`) ran the real CLIs on ONE machine, with
+  scratch config dirs standing in for the second device and accounts, and
+  a stub model API in place of the real one. Proven there: Claude Code
+  resumes a transcript placed under another folder's slug (A0); Codex
+  resumes a rollout copied to another `CODEX_HOME` with `-C <new folder>`,
+  and a copy without its `reasoning` records resumes with the whole
+  visible conversation and resends no encrypted reasoning (B0b). Not
+  proven: any of it on a real second machine (owner experiment E2); a
+  target signed in to a different Claude account (E1; the vendor warns
+  that can answer 403); a real OpenAI account accepting the Codex copy
+  without its reasoning (E3); compacted Codex conversations (the spike's
+  rollouts had none; the shapes refused above come from reading Codex's
+  source, not from a rollout); and whether the trust question Codex asks
+  for the old device's folder is answered like the usual one.
+- **The same step, two answers.** The account switch (`limit_switch`,
+  docs/accounts.md) never continues a Codex conversation on another
+  account: it switches from a summary, because the copy without reasoning
+  is unproven with real accounts (E3). A move to another device sends that
+  same stripped copy and calls the result "Conversation continued." Until
+  E3 is run, a moved Codex conversation rests on that unproven step: if
+  the real service refused it there, the agent would meet the error after
+  the original here had closed. Its transcript stays on the target, and
+  the continued line names where it is.
 
 Logins never move. Without its conversation, the agent there gets a
 **brief**: the task, the last reply, what changed, and which files were left

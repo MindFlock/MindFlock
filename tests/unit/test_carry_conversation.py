@@ -144,13 +144,11 @@ def _scratch(tmp_path, monkeypatch):
     monkeypatch.setattr(
         C, "conversation_config_dir", lambda pid="": dirs.get(pid, dirs["src"])
     )
-    for name in list(C._MOVED_IN):
-        C.forget_moved_conversation(name)
+    # The moved-session records live beside the thread markers, in the
+    # per-test folder tests/conftest.py gives them.
     Hd._reset_for_tests()
     yield dirs
     Hd._reset_for_tests()
-    for name in list(C._MOVED_IN):
-        C.forget_moved_conversation(name)
 
 
 def _land(files: dict) -> dict:
@@ -274,6 +272,54 @@ class TestProvider:
         assert _REAL_CONFIG_DIR("work") == str(tmp_path / "work")
         assert _REAL_CONFIG_DIR("") == str(tmp_path / "mine")
 
+    @pytest.mark.parametrize(
+        "sid", [SID + "\n", "abc\n", "NUL", "con", "Com1", "lpt9", "AUX"]
+    )
+    def test_an_id_is_a_full_match_and_portable(self, sid):
+        assert not C.valid_conversation_id(sid)
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "abc123@v1\n",  # a trailing newline
+            "NUL",
+            "nul.txt",
+            "CON.tar.gz",
+            "Aux",
+            "COM1",
+            "lpt9.x",
+            "x.",
+            "a\x01b",
+        ],
+    )
+    def test_names_windows_cannot_hold_are_refused(self, tmp_path, name):
+        cfg = str(tmp_path)
+        assert (
+            C.conversation_dest(cfg, "/w", SID, "file-history/%s/%s" % (SID, name))
+            is None
+        )
+        assert (
+            C.conversation_dest(cfg, "/w", SID, "file-history/%s/%s/x" % (SID, name))
+            is None
+        )
+        assert C.conversation_dest(cfg, "/w", SID, "todos/%s-%s" % (SID, name)) is None
+
+    @pytest.mark.parametrize(
+        "name", ["abc123@v1", "CONFIG", "nullable", "COM10", "con-1"]
+    )
+    def test_ordinary_names_still_pass(self, tmp_path, name):
+        wire = "file-history/%s/%s" % (SID, name)
+        assert C.conversation_dest(str(tmp_path), "/w", SID, wire) is not None
+
+    def test_a_name_windows_cannot_hold_is_left_here(self, tmp_path):
+        cfg = str(tmp_path / "cfg")
+        files = _conversation(cfg, "/w")
+        _write(os.path.join(cfg, "file-history", SID, "NUL"), b"x")
+        _write(os.path.join(cfg, "file-history", SID, "x."), b"x")
+        got = {w for _k, w, _p in C.conversation_files(cfg, "/w", SID)}
+        assert "file-history/%s/abc123@v1" % SID in got and len(files) == 4
+        assert not any(w.endswith(("/NUL", "/x.")) for w in got)
+
     def test_the_first_launch_after_a_move_resumes_it(self):
         def cmd():
             # No workdir: no hooks and no trust record are written.
@@ -288,6 +334,7 @@ class TestProvider:
             )
 
         assert "--resume" not in cmd()
+        TM.record(NAME, SID)  # the placement records the marker first
         C.expect_moved_conversation(NAME, SID)
         assert cmd().startswith("claude --resume %s ||" % SID)
         C.forget_moved_conversation(NAME)
@@ -641,6 +688,42 @@ class TestCarry:
 # --------------------------------------------------------------------------- #
 # The receiving side: placement_handoff's hooks, path safety, rollback
 # --------------------------------------------------------------------------- #
+def _launch(name: str, resume: bool = False) -> str:
+    """The copy's launch command here (no workdir: no hooks or trust record
+    are written)."""
+    return C.ClaudeProvider().build_launch_command(
+        LaunchContext(
+            program="claude", workdir="", prompt="", resume=resume, session_name=name
+        )
+    )
+
+
+def _launch_in_a_new_process(name: str) -> str:
+    """The launch command a freshly started server builds for ``name`` (a
+    restart: nothing of this process's memory, the same marker folder)."""
+    import sys
+
+    code = (
+        "import sys\n"
+        "from backend.providers import claude as C\n"
+        "from backend.providers.base import LaunchContext\n"
+        "print(C.ClaudeProvider().build_launch_command(LaunchContext("
+        "program='claude', workdir='', prompt='', resume=False, "
+        "session_name=sys.argv[1])))\n"
+    )
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    out = subprocess.run(
+        [sys.executable, "-c", code, name],
+        cwd=root,
+        env=dict(os.environ),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    return out.stdout.strip().splitlines()[-1]
+
+
 def _git_wt(path) -> str:
     os.makedirs(path)
     for args in (
@@ -748,7 +831,11 @@ class TestReceiving:
         st = Hd.status_of(self.HID)
         assert st["conversation"] == "continued"
         assert I.list_transfers() == []  # the inbox copy is gone
-        # The release: the parked brief becomes the continued line.
+        # Its first launch resumes it…
+        assert "--resume %s" % SID in _launch(name)
+        there.inst.Started = lambda: True
+        assert Hd.status_of(self.HID)["conversation"] == "continued"
+        # … and the release: the parked brief becomes the continued line.
         Hd._received(self.HID, verified=True)
         assert Hd.release(self.HID)["ok"]
         text = there.queue["items"][0]["text"]
@@ -895,5 +982,50 @@ class TestReceiving:
         assert "conversation" not in Hd.status_of(self.HID)
         Hd._received(self.HID, verified=True)
         Hd.note_brief("moved", "Continued from a summary. BRIEF")
+        assert Hd.release(self.HID)["ok"]
+        assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
+
+    def test_names_that_differ_only_by_case_are_refused_whole(self, there):
+        """The inbox refuses them at the door; the placement refuses them
+        again if a conversation names both."""
+        files = _bundle_files({"file-history/%s/ABC123@v1" % SID: b"other\n"})
+        with pytest.raises(Exception, match="twice"):
+            _land(files)
+        rec = _land(_bundle_files())
+        self._arm(there, _conv(rec, files))
+        st = Hd.status_of(self.HID)
+        assert st["conversation"] == "summary"
+        assert "differ only by case" in st["conversation_reason"]
+        assert _tree(there.dst) == {}
+
+    def test_a_restart_before_the_first_launch_still_resumes_it(self, there):
+        """The record is on disk: a server started afresh (another process,
+        nothing in memory) builds the first launch as ``--resume <id>``,
+        and the release then queues the continued line."""
+        rec = _land(_bundle_files())
+        self._arm(there, _conv(rec))
+        name = tmux.to_mindflock_tmux_name("moved")
+        cmd = _launch_in_a_new_process(name)
+        assert cmd.startswith("claude --resume %s ||" % SID), cmd
+        there.inst.Started = lambda: True
+        assert Hd.status_of(self.HID)["conversation"] == "continued"
+        Hd._received(self.HID, verified=True)
+        assert Hd.release(self.HID)["ok"]
+        assert there.queue["items"][0]["text"].startswith("Conversation continued.")
+
+    def test_a_copy_that_launched_fresh_keeps_the_summary(self, there):
+        """Placed, but its launch did not resume it: the sender is told
+        "summary" and the copy keeps the summary brief, never the short
+        line."""
+        rec = _land(_bundle_files())
+        self._arm(there, _conv(rec))
+        name = tmux.to_mindflock_tmux_name("moved")
+        C.forget_moved_conversation(name)  # lost before its first launch
+        assert "--resume" not in _launch(name)
+        there.inst.Started = lambda: True
+        st = Hd.status_of(self.HID)
+        assert st["conversation"] == "summary"
+        assert st["conversation_reason"] == SH.NOT_RESUMED
+        Hd._received(self.HID, verified=True)
         assert Hd.release(self.HID)["ok"]
         assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
