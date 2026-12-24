@@ -230,12 +230,14 @@ describe("the small words", () => {
 
 describe("the deck carries it out", () => {
   const view = squash(code("components/decisions/DecisionsView.tsx"));
+  // The card itself (its note form) lives in DecisionCard.tsx since T-031.
+  const card = squash(code("components/decisions/DecisionCard.tsx"));
   it("a No with a note opens the form and sends nothing; a merge waits for its second press", () => {
     expect(view).toContain("if (btn.note) { setConfirming(null); setNoteBtn(btn); return setSteering(true); }");
     expect(view).toContain("if (btn.confirm && !confirmed) return setConfirming(btn);");
     // The form's Send stays off until there are words.
-    expect(view).toContain('<button type="submit" className={btnClass("primary")} disabled={!p.steerText.trim()}');
-    expect(view).toContain('} else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {');
+    expect(card).toContain('<button type="submit" className={btnClass("primary", compact ? "sm" : "md")} disabled={!f.text.trim()}');
+    expect(card).toContain('} else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {');
   });
   it("Y and N press the face's own two buttons; a digit answers a choice card only", () => {
     expect(view).toContain("return face?.yes ? press(face.yes) : undefined;");

@@ -40,7 +40,6 @@ const ALLOWED: Record<string, string> = {
   "dc-row": "a choice card's answer: a whole row with its key, the first one filled",
   "dc-fold": "a decision card's fold title: opens that fold",
   "dc-q-btn": "a row of the Needs you queue: shows that card",
-  "dc-more-item": "an item of a decision card's ⋯ menu",
   "cd-row": "a Couldn't do row: the whole row picks it",
   "rv-row": "a Ready to check row: the whole row picks it",
   "rv-x": "icon ×: the check card's close",

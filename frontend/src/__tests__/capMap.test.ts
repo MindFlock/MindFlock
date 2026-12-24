@@ -25,7 +25,7 @@ describe("the per-session caches go through it", () => {
     ["components/grid/ThreadTab.tsx", "threadCache", "THREAD_CACHE_MAX"],
     ["components/grid/QueueTab.tsx", "queueCache", "QUEUE_CACHE_MAX"],
     ["components/grid/CodeMapTab.tsx", "MODEL_OF", "ENTRY_MAX"],
-    ["components/decisions/DecisionsView.tsx", "FILES_CACHE", "FILES_CACHE_MAX"],
+    ["components/decisions/DecisionCard.tsx", "FILES_CACHE", "FILES_CACHE_MAX"],
   ];
   for (const [file, name, max] of cases) {
     it(name + " has no unbounded write", () => {
