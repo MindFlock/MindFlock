@@ -60,6 +60,7 @@ import { longSpan, longUse } from "../lib/longCommandWords";
 import { openBehaviors } from "../lib/behaviorsFocus";
 import { bellCount, bellOrder, notifClass } from "../lib/notifClass";
 import { Icon } from "../icons";
+import { quietBellRow, type QuietRow } from "../lib/quietNews";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
@@ -116,6 +117,8 @@ interface Notif {
   name?: string;
   /** A template.* row with no session: named "Schedule", opens Schedule. */
   template?: boolean;
+  /** The row's one button (lib/quietNews); null once pressed. */
+  action?: QuietRow["action"] | null;
   /** It needs you (lib/notifClass): counted on the badge, listed first.
    * Otherwise news: listed after, dimmed, never counted. */
   need: boolean;
@@ -159,6 +162,8 @@ export interface NotifRow {
   template?: boolean;
   /** Its click opens Decisions (on `session` when there is one). */
   decisions?: boolean;
+  /** The row's one button (lib/quietNews: "Bring it back"); null once pressed. */
+  action?: QuietRow["action"] | null;
 }
 
 /** A Verify event's plan: its id (what the click opens — the session's
@@ -190,6 +195,12 @@ function viewerIsOwner(): boolean {
 function askWord(title: string): string {
   const row = (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === title);
   return STATE_WORDS[askWordKey(row)].label;
+}
+
+/** An automatic event's row (lib/quietNews), as the bell's news. */
+function quietRow(env: EventEnvelope): NotifRow | null {
+  const q = quietBellRow(env);
+  return q ? { ...q, cls: "n-info" } : null;
 }
 
 export function notifFromEvent(env: EventEnvelope): NotifRow | null {
@@ -443,7 +454,8 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
       return row;
     }
     default:
-      return null;
+      // Automatic housekeeping (lib/quietNews): a row here, never a toast.
+      return quietRow(env);
   }
 }
 
@@ -737,7 +749,7 @@ export function NotificationsBell() {
           : n.verify
           ? verifyNotifTitle(n, n.name || windowName(n.session))
           : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") +
-            (n.session ? windowName(n.session) : "—")}
+            (n.session ? windowName(n.session) : n.name || "—")}
       </span>
       <span className="notif-text">{n.text}</span>
       {n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S && (
@@ -784,6 +796,20 @@ export function NotificationsBell() {
           }}
         >
           What’s new
+        </button>
+      )}
+      {n.action && (
+        <button
+          type="button"
+          className="test-btn notif-approve"
+          onClick={(e) => {
+            e.stopPropagation();
+            const act = n.action!;
+            setNotifs((prev) => prev.map((x) => (x.action === act ? { ...x, action: null } : x)));
+            act.run();
+          }}
+        >
+          {n.action.label}
         </button>
       )}
       <span className="notif-time">{relTime(n.ts)}</span>

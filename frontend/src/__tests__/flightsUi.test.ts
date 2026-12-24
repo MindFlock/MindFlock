@@ -166,9 +166,11 @@ describe("a flight's card", () => {
   const card = (f: Flight, expand = false) => withClient(createElement(FlightCard, { flight: f, kinds: KINDS, expand }), (c) => c.setQueryData(["flights"], [f]));
   const html = card(flight(), true);
 
-  it("leads with the subject and the bird's flyway, never a plane, and is the session's door", () => {
+  // No bird on a route line at any size (SPEC §3.2, OD-16; T-027).
+  it("leads with the subject and the route's name, never a bird or a plane, and is the session's door", () => {
     expect(html).toContain('class="fl-strip-title">Fix the login<');
-    expect(html).toMatch(/class="fl-strip-plan"><svg class="fl-bird"[^]*?<\/svg>Ticket to merge</);
+    expect(html).toContain('class="fl-strip-plan">Ticket to merge<');
+    expect(html).not.toContain("fl-bird");
     expect(html).not.toContain("✈");
     expect(html).toContain('data-tour="flights-strip"');
     expect(html).toContain('title="Open sc-12-fix-login"');
@@ -254,7 +256,9 @@ describe("the pane strip", () => {
     expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-at">Step 3 of 4: Approve the merge (5m)</span><span class="fl-strip-what">Look at the PR first</span>');
     expect(html).not.toContain("fl-strip-state");
     expect(html).not.toContain("fl-strip-dots");
-    expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><svg class="fl-bird"/);
+    // No bird at the line's head (SPEC §3.2, OD-16; T-027): the words start it.
+    expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><span class="fl-strip-text fl-strip-parts"/);
+    expect(html).not.toContain("fl-bird");
     expect(html).toContain('class="fl-strip fl-state-waiting_you fl-needs"');
     expect(html).toContain(">Done</button>");
     expect(html).toContain(">Skip</button>");

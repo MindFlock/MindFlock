@@ -175,7 +175,7 @@ describe("every Open map lands on the spot", () => {
     expect(t).toContain('label: "Allow " + baseName(allow),');
     expect(t).toContain("onClick: () => void allowFromToast(env.session, allow),");
     expect(t).toContain("await allowPath(session, path);");
-    expect(t).toContain('toast("Allowed " + path + " for " + displayName(session), {');
+    expect(t).toContain('say("Allowed " + path + " for " + displayName(session), {');
   });
 });
 

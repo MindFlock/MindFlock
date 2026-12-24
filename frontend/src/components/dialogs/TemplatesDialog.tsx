@@ -78,7 +78,6 @@ import type { FleetStatus } from "../../api/types";
 import { useConfig, useFlightPlans, useGithubConnected, useInstances } from "../../state/queries";
 import { scheduleOfWhen, whenFormOf, type FlightPlan, type FlightSchedule, type WhenForm } from "../../lib/flights";
 import { deletePlan, savePlan, takeOff } from "../../lib/flightsApi";
-import { Bird } from "../flights/Bird";
 import { TakeoffDialog } from "../flights/TakeoffDialog";
 import { PathField } from "../PathField";
 import { leafName, newSessionResume, type InstalledMap, type RepoSuggestion } from "./newSession";
@@ -966,7 +965,6 @@ export function TemplatesDialogView(p: ViewProps) {
         <div className="tpl-card-top">
           <div className="tpl-card-text">
             <div className="tpl-name">
-              <Bird size={12} className="sch-flyway-bird" />
               {f.name}
             </div>
             <div className="tpl-meta" title={f.session?.repo_path || undefined}>

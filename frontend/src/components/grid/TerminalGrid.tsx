@@ -30,6 +30,7 @@ import { useSetup } from "../setup/useSetup";
 import { isVerifySession } from "../dialogs/verifySession";
 import { isQuiet } from "../../lib/quietSession";
 import { GridEmpty } from "../onboarding/GridEmpty";
+import { Loading } from "../ui/Loading";
 
 export interface SpecialPaneDesc {
   key: string;
@@ -281,8 +282,7 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
     >
       {booting && (
         <div id="boot-loading">
-          <div className="spinner" />
-          <p>Restoring sessions…</p>
+          <Loading line="Restoring sessions…" />
         </div>
       )}
       {shownRows.map((row, ri) => (
