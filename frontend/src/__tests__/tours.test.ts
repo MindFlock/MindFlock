@@ -185,7 +185,7 @@ describe("the tours registry", () => {
     expect(steps.some((s) => /flights-tab|flights-plans/.test(s.target))).toBe(false);
     // what the Sky is for, each session's route, + adds a stop, the bird, Needs you
     const words = steps.map((s) => s.title + " " + s.body).join(" ");
-    for (const w of ["route", "agent", "+", "shelf", "moves the work, checks the work, or asks you", "▶ Run", "Needs you", "bird", "guide", "Ctrl+Y"]) expect(words, w).toContain(w);
+    for (const w of ["route", "agent", "+", "shelf", "moves the work, checks the work, or asks you", "Run sets the route going", "Needs you", "bird", "guide", "Ctrl+Y"]) expect(words, w).toContain(w);
     // the nouns the guide keeps out of the on-ramp, and the retired words
     for (const w of ["Perch", "frame", "socket", "stops-only", "Group into a stop", "intake", "Drag or Click", "chain", "flyway"]) expect(words, w).not.toContain(w);
   });

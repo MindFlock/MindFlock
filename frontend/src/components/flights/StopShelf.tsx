@@ -53,6 +53,7 @@ import { PlanNameField, StopCatalog, exportSavedRoutes, resetSavedRoute } from "
 import { TakeoffDialog } from "./TakeoffDialog";
 import "./StopMenu.css";
 import "./StopShelf.css";
+import { Icon } from "../../icons";
 
 /** The shelf's one line of help, beside its chips. */
 export const SHELF_HINT = "Click to add · drag to place";
@@ -515,7 +516,7 @@ export interface StopShelfProps {
 
 /** The shelf with no saved route at all: what one is, in one sentence, and
  * the one button that starts one (a first stop on the Sky to build from). */
-export const NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then ⋯ Save as a route.";
+export const NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then More › Save as a route.";
 
 export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }: StopShelfProps): JSX.Element {
   const kinds = useFlightKinds().data;
@@ -553,7 +554,7 @@ export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFol
           title={folded ? "Show the stops" : "Fold the stops away"}
           onClick={() => onFold?.(!folded)}
         >
-          Stops {folded ? "▴" : "▾"}
+          Stops <Icon name={folded ? "chev-u" : "chev-d"} size={12} />
         </button>
         {onFloat && (
           <button type="button" className="sky-shelf-fold sky-shelf-float" aria-label="Float the stops" title="Float the stops — a palette on the Overview you can move and size" onClick={onFloat}>

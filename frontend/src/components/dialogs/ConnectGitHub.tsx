@@ -54,6 +54,7 @@ import { HelpTip } from "../InfoTip";
 import { isCommand } from "../setup/DoctorList";
 import "../settings/connectGitHub.css";
 import "./ConnectGitHub.css";
+import { Icon } from "../../icons";
 
 interface PushCheck {
   ok: boolean | null;
@@ -192,7 +193,7 @@ function GhSignInWindow({ onClose }: { onClose(): void }) {
           meta={
             <span className={login !== null ? "signin-ok" : "muted"} id="gh-signin-status" role="status">
               {login !== null
-                ? "✓ Connected" + (login ? " as @" + login : "") + ". You can close this window."
+                ? <><Icon name="check" size={12} /> {"Connected" + (login ? " as @" + login : "") + ". You can close this window."}</>
                 : state === "streaming"
                   ? ""
                   : state}
@@ -399,7 +400,7 @@ export function ConnectGitHub({
             className="test-btn gh-token-link"
             onClick={(e) => e.stopPropagation()}
           >
-            Open GitHub ↗
+            Open GitHub <Icon name="external" size={12} />
           </a>
         </div>
       </li>
@@ -448,7 +449,7 @@ export function ConnectGitHub({
               role="status"
               className={"test-result " + (tokenResult.ok ? "ok" : "bad")}
             >
-              {(tokenResult.ok ? "✓ " : "✗ ") + tokenResult.msg}
+              <Icon name={tokenResult.ok ? "check" : "st-failed"} size={12} /> {tokenResult.msg}
             </span>
           )}
         </div>
@@ -462,7 +463,7 @@ export function ConnectGitHub({
         <>
           <div className="gh-connected-row">
             <p className="gh-connected" id="gh-connected" role="status">
-              ✓ Connected{st.login ? " as @" + st.login : ""}
+              <Icon name="check" size={12} /> Connected{st.login ? " as @" + st.login : ""}
               {githubSourceWords(st.source) && (
                 <span className="muted"> · via {githubSourceWords(st.source)}</span>
               )}
@@ -664,7 +665,7 @@ export function ConnectGitHub({
           </button>
           {test ? (
             <span className={"test-result " + (test.ok ? "ok" : "bad")} id="gh-connection-test-result">
-              {(test.ok ? "✓ " : "✗ ") + test.msg}
+              <Icon name={test.ok ? "check" : "st-failed"} size={12} /> {test.msg}
             </span>
           ) : (
             <span className="set-hint">Asks GitHub who you are, and whether it reaches your first repository.</span>
@@ -692,8 +693,8 @@ export function ConnectGitHub({
             id="gh-push-result"
             role="status"
           >
-            {(push.ok ? "✓ " : push.ok === false ? "✗ " : "") +
-              (push.ok === false && push.repo && push.id !== "no_origin" ? repoName(push.repo) + ": " : "") +
+            {push.ok !== undefined && push.ok !== null && <Icon name={push.ok ? "check" : "st-failed"} size={12} />}{" "}
+            {(push.ok === false && push.repo && push.id !== "no_origin" ? repoName(push.repo) + ": " : "") +
               (push.message || "")}
             {push.ok === false && push.remote ? <span className="muted"> ({push.remote})</span> : null}
             {push.fix && !isCommand(push.fix) ? " — " + push.fix : ""}

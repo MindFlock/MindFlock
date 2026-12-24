@@ -99,12 +99,12 @@ describe("the verdict where you open a PR (M6)", () => {
     }) as unknown as SessionMenuModel;
 
   it("rides on Open PR, and a failed Verify asks first", () => {
-    expect(verdictNote(failed)).toBe("Verify ✗ Verify failed");
+    expect(verdictNote(failed)).toBe("Verify: Verify failed");
     expect(prVerdictConfirm(failed)).toBe("Verify failed — open the PR anyway?");
     const m = withVerifyVerdict(menu(), { title: "p1" }, failed);
     const ship = m.groups.find((g) => g.id === "ship")!;
     const pr = ship.items.find((i) => i.key === "pr")!;
-    expect(pr.note).toBe("Verify ✗ Verify failed");
+    expect(pr.note).toBe("Verify: Verify failed");
     // Its own question card — never the menu's `confirm` strip, which is Delete's.
     expect(pr.confirm).toBeUndefined();
     pr.run();
@@ -119,7 +119,7 @@ describe("the verdict where you open a PR (M6)", () => {
     // ONE Verify entry: the steps item is "Verify" now, and shows the steps.
     expect(ship.items.filter((i) => /Verify|Behaviors|Checklist/.test(i.label)).map((i) => i.label)).toEqual(["Verify"]);
     const item = ship.items.find((i) => i.key === "verify")!;
-    expect(item.note).toBe("✗ Verify failed");
+    expect(item.note).toBe("Verify failed");
     // It flies the Sky to the steps on the route — no Verify dialog.
     openBehaviors.mockReset();
     void item.run();
@@ -149,7 +149,7 @@ describe("the verdict where you open a PR (M6)", () => {
       detail: "1 step failed: do s1.",
       at: 1,
     };
-    expect(verdictNote(null, verify)).toBe("Verify ✗ Verify failed");
+    expect(verdictNote(null, verify)).toBe("Verify: Verify failed");
     expect(prVerdictConfirm(null, verify)).toBe("Verify failed — open the PR anyway?");
     const m = withVerifyVerdict(menu(), { title: "p1", verify } as never, null);
     const item = m.groups[0].items.find((i) => i.key === "verify")!;

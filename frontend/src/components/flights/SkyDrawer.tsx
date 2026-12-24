@@ -55,6 +55,7 @@ import {
 import { flyWaiting, type WaitingTarget } from "../../lib/flightsApi";
 import { ChipRow } from "./controls";
 import "./Flights.css";
+import { Icon } from "../../icons";
 
 /** The saved stop a source names for its flights (`TicketingSource.plan`,
  * `github.repo_settings[repo].plan`, `issue_repo_settings[repo].plan`), "" =
@@ -83,7 +84,9 @@ export function ChecklistRow({ plan, onOpen }: { plan: TestPlan; onOpen(planId: 
       title={failing ? "Show the behaviors that failed" : "Show the behaviors that need you"}
       onClick={() => onOpen(plan.id)}
     >
-      <span className="fl-check-glyph" aria-hidden="true">{failing ? "✗" : "☐"}</span>
+      <span className="fl-check-glyph" aria-hidden="true">
+        <Icon name={failing ? "st-failed" : "st-asks"} size={14} />
+      </span>
       <span className="fl-check-name">{planName(plan)}</span>
       <span className="fl-check-state">{failing ? "Failed" : "Needs you"}</span>
       {plan.branch && <code className="fl-check-branch">{plan.branch}</code>}

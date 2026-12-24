@@ -36,7 +36,7 @@ export function AgentOrchestration(_: ScreenProps) {
       <h3 className="set-section-title">Workers</h3>
       <p className="set-hint orch-intro">
         Sessions a session starts. Ask for them from a session's Workers… (its pane
-        button or ⋯ menu): let the agent split it now, ask once, or on every prompt.
+        button or More menu): let the agent split it now, ask once, or on every prompt.
       </p>
       <WorkersRows />
       <AutoCloseRows />
@@ -192,7 +192,7 @@ function AutoCloseRows() {
           <span className="set-label">{AUTO_CLOSE_LABEL}</span>
           <span className="set-hint notif-rule-desc">
             {AUTO_CLOSE_NOTE} Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off
-            for one worker from its ⋯ menu: Keep open.
+            for one worker from its More menu: Keep open.
           </span>
         </span>
         <label className="ca-switch">

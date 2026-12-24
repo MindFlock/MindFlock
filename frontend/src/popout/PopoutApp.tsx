@@ -45,6 +45,7 @@ import { MemoryConfirm } from "../components/MemoryConfirm";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
 import { RouteStartMenu } from "../components/flights/RouteStartMenu";
 import "./PopoutApp.css";
+import { Icon } from "../icons";
 
 /** How long the "was closed" notice stays before the window closes itself. */
 export const GONE_CLOSE_MS = 5000;
@@ -196,7 +197,7 @@ export function PopoutBar({
         aria-label="Drag back to the main window"
         onDragStart={(e) => onHandleDragStart(e, title, dragMime)}
       >
-        ⠿
+        <Icon name="grip" size={14} />
       </span>
       {inst && <StatusDot inst={inst} />}
       <span className="popout-name" title={title}>

@@ -173,7 +173,7 @@ describe("#24 the keyboard opens a tile's menu", () => {
 describe("#25 Edit its stops in the catalog's ⋯", () => {
   const plan = { id: "p_1", builtin: false };
   it("offered when the host can edit, right after Rename", () => {
-    expect(cardMenu(plan, false, { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "☆ On the shelf", "Export to a file", "Delete"]);
+    expect(cardMenu(plan, false, { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "Put on the shelf", "Export to a file", "Delete"]);
     expect(cardMenu(plan, false).map((i) => i.key)).not.toContain("edit");
   });
 
@@ -204,7 +204,7 @@ describe("#26 one save, one name, one toast", () => {
 describe("#27 ▶ says Starting… while it starts", () => {
   it("a stops-only route's ▶ waits, disabled, titled Starting…, till attachGrounded settles", () => {
     const g = code("components/flights/GroundedLine.tsx");
-    expect(g).toContain('label: running ? "Stop this run" : starting ? "Starting…" : "Run these stops (⋯ Run on a session… to pick where)",');
+    expect(g).toContain('label: running ? "Stop this run" : starting ? "Starting…" : "Run these stops (More › Run on a session… to pick where)",');
     expect(g).toContain(".finally(() => setStarting(false));");
     const c = code("components/flights/SkyChain.tsx");
     expect(c).toContain("disabled={!r.running && !!r.starting}");

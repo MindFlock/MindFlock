@@ -28,6 +28,7 @@ import { BehaviorsSettings } from "../behaviors/BehaviorsSettings";
 import { planName } from "../dialogs/verify";
 import { TOUR_REVEAL } from "../onboarding/CoachTour";
 import "./BehaviorsBoard.css";
+import { Icon } from "../../icons";
 
 /** The board's layout key. */
 export const BEHAVIORS_KEY = "behaviors";
@@ -345,8 +346,8 @@ export function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, heigh
         <span className="sky-bh-tools">
           <BoardSettingsButton />
           {onHide && (
-            <button type="button" className="fl-icon-btn sky-bh-hide" aria-label="Hide the Verify board" title="Hide the Verify board — ⋯ › Show the Verify board brings it back" onClick={onHide}>
-              ×
+            <button type="button" className="fl-icon-btn sky-bh-hide" aria-label="Hide the Verify board" title="Hide the Verify board — More › Show the Verify board brings it back" onClick={onHide}>
+              <Icon name="x" size={14} />
             </button>
           )}
         </span>
@@ -460,7 +461,7 @@ function BoardSettingsButton() {
         title="Verify settings: write what to check on every push, watched repositories, check another branch"
         onClick={() => (open ? close(false) : setOpen(true))}
       >
-        ⋯
+        <Icon name="more" size={14} />
       </button>
       {open &&
         at &&

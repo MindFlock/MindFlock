@@ -4,6 +4,7 @@
  * count and the shortcuts link. */
 
 import { useUi } from "../../state/store";
+import { Icon } from "../../icons";
 
 export function FooterCustomize() {
   const openDialogFor = useUi((s) => s.openDialogFor);
@@ -16,7 +17,7 @@ export function FooterCustomize() {
         title="Choose which bars the sidebar shows (Prompts, Assistant, Tickets…) and what each pane's header holds"
         onClick={() => openDialogFor("customize")}
       >
-        ⚙ Customize
+        <Icon name="gear" size={12} /> Customize
       </button>
     </div>
   );

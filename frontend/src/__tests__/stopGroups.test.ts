@@ -142,7 +142,7 @@ describe("a group is one stop on the line", () => {
     expect(haltMark(g)).toBeNull();
     const g2 = node(at(2, { steps }), "group:g1");
     expect(groupHaltStep(g2)?.step?.id).toBe("s3");
-    expect(haltMark(g2)?.glyph).toBe("⏸");
+    expect(haltMark(g2)?.glyph).toBe("pause");
     expect(groupHaltStep(node(at(5), "group:g1"))).toBeNull();
   });
 

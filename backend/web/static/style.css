@@ -65,6 +65,48 @@
     transition: none;
   }
 }
+/* <Icon> (icons/Icon.tsx). The glyph keeps its box and sits on the text's
+   centre line; colour is currentColor except for the status glyphs, which
+   carry their state colour (SPEC §4.3). The 1.0 state tokens come with the
+   tokens ticket; until then each falls back to today's name for the same hue. */
+.mf-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  overflow: visible;
+}
+.mf-icon-text {
+  color: var(--text);
+}
+.mf-icon-muted {
+  color: var(--muted);
+}
+.mf-icon-attn {
+  color: var(--attn, var(--gold));
+}
+.mf-icon-danger {
+  color: var(--danger, var(--red));
+}
+.mf-icon-done {
+  color: var(--done, var(--green));
+}
+
+/* Working: the dashed ring turns once every 2 s (SPEC §4.4). */
+.mf-icon .i-turn {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: mf-icon-turn 2s linear infinite;
+}
+@keyframes mf-icon-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-icon .i-turn {
+    animation: none;
+  }
+}
 /* The Sky's birds: the ambient flock behind the plane (SkyFlock.tsx) and the
    sprite bird every glyph and marker draws (Bird.tsx). */
 
@@ -285,48 +327,6 @@
   background: transparent;
   color: var(--muted);
   box-shadow: inset 0 0 0 1px currentColor;
-}
-/* <Icon> (icons/Icon.tsx). The glyph keeps its box and sits on the text's
-   centre line; colour is currentColor except for the status glyphs, which
-   carry their state colour (SPEC §4.3). The 1.0 state tokens come with the
-   tokens ticket; until then each falls back to today's name for the same hue. */
-.mf-icon {
-  display: inline-block;
-  flex: none;
-  vertical-align: middle;
-  overflow: visible;
-}
-.mf-icon-text {
-  color: var(--text);
-}
-.mf-icon-muted {
-  color: var(--muted);
-}
-.mf-icon-attn {
-  color: var(--attn, var(--gold));
-}
-.mf-icon-danger {
-  color: var(--danger, var(--red));
-}
-.mf-icon-done {
-  color: var(--done, var(--green));
-}
-
-/* Working: the dashed ring turns once every 2 s (SPEC §4.4). */
-.mf-icon .i-turn {
-  transform-box: view-box;
-  transform-origin: 12px 12px;
-  animation: mf-icon-turn 2s linear infinite;
-}
-@keyframes mf-icon-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mf-icon .i-turn {
-    animation: none;
-  }
 }
 /* The form kit (SPEC §4.7): Button sizes, Segment, Switch, Chip, Field,
    Kbd, Empty, Card, Row, Picker and ChipPicker. Settings, New work and
@@ -8988,13 +8988,18 @@ a.conn-docs {
   border-style: dashed;
 }
 
-/* ★ / ☆ — on the shelf (and the floating palette) or not; the ★ in gold. */
+/* The star — on the shelf (and the floating palette) or not; on, it is
+   filled and gold, off an outline. */
 .sky-catalog-shelf.fl-icon-btn {
   flex: none;
 }
 
 .sky-catalog-shelf.on {
   color: var(--tone-attention);
+}
+
+.sky-catalog-shelf.on .mf-icon {
+  fill: currentColor;
 }
 
 .sky-catalog-card .vf-menu {
@@ -41417,6 +41422,18 @@ button.ct-chip:hover {
 .session-menu .sm-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The item's glyph (Close's x, the check of a switch that is on) and the
+   external glyph of an item that ends in the browser. */
+.session-menu .sm-icon {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.session-menu .sm-ext {
+  margin-left: 4px;
+  vertical-align: -1px;
 }
 
 .session-menu .kbd {

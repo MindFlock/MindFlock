@@ -32,7 +32,7 @@ import { Bird } from "./flights/Bird";
 import { PoppedOutMenu } from "./PoppedOutMenu";
 import { viewTearProps } from "./grid/viewTear";
 import { usePoppedViews } from "../lib/popout";
-import { DecisionsGlyph, GridGlyph } from "./ViewGlyphs";
+import { Icon } from "../icons";
 import { rethemeAll } from "../lib/terminals";
 import { NotificationsBell } from "./NotificationsBell";
 import { TopBarMic } from "./TopBarMic";
@@ -591,7 +591,7 @@ export function TopBar() {
                 onClick={() => setView(v)}
                 {...(v === "sky" ? viewTearProps("sky") : {})}
               >
-                {v === "sky" ? <Bird size={12} className="tb-view-icon" /> : v === "decisions" ? <DecisionsGlyph /> : <GridGlyph />}
+                {v === "sky" ? <Bird size={12} className="tb-view-icon" /> : v === "decisions" ? <Icon name="st-asks" size={12} className="tb-view-icon" /> : <Icon name="v-terminals" size={12} className="tb-view-icon" />}
                 <span className="tb-view-word">{viewLabel(v)}</span>
                 {v === "sky" && perch.count > 0 && (
                   <span className={"tb-count " + NEED_YOU_COUNT_CLASS} aria-label={needYouWords(perch.count)}>{perch.count}</span>

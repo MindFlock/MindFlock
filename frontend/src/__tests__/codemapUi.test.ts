@@ -142,7 +142,7 @@ describe("the Map pane tab", () => {
       "⚠ Could break",
       "What could break: show on the map which folders import the changed files, and rank the changed files",
       // only-here binds this worktree: this session's earlier changes are exempt, another session's are untouched
-      "already changed · exempt from ✓",
+      "already changed · exempt from only here",
       "other worktree · not affected",
       "⛔ kept out · agents may only read",
       "Collapse to the rail",

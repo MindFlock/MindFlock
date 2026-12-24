@@ -23,6 +23,7 @@ import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { agentName } from "../../lib/agentNames";
 import { SignInWindow, termStateText } from "./AgentSignIn";
 import "./ConnectGitHub.css";
+import { Icon } from "../../icons";
 
 export type { InstallStep };
 
@@ -118,7 +119,7 @@ export function installedAgent(steps: InstallStep[]): string {
  * agent was part of it. */
 export function installedMessage(steps: InstallStep[]): string {
   const agent = installedAgent(steps);
-  return agent ? "✓ " + agentName(agent) + " installed — Next: Sign in" : "✓ Everything is installed";
+  return agent ? agentName(agent) + " installed — Next: Sign in" : "Everything is installed";
 }
 
 /** The summary of what one click installs, by the names a person knows
@@ -253,7 +254,7 @@ function InstallWindow({
     exit === 0
       ? installedMessage(planned)
       : exit !== null
-        ? "✗ some steps failed — scroll up to see which"
+        ? "Some steps failed — scroll up to see which"
         : noTerm
           ? run
             ? "The terminal closed."
@@ -278,7 +279,8 @@ function InstallWindow({
           title="Install missing tools"
           meta={
             <span className={exit === 0 ? "signin-ok" : "muted"} id="install-status" role="status">
-              {status}
+              {exit === 0 && <Icon name="check" size={12} />}
+              {exit !== null && exit !== 0 && <><Icon name="st-failed" size={12} />{" "}</>}{status}
             </span>
           }
           onClose={() => void close()}

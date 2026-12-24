@@ -42,13 +42,13 @@ const STAGE_META: Record<string, { label: string }> = {
   provisioning: { label: "Provisioning" },
   agent: { label: "Agent" },
   precommit: { label: "Pre-commit" },
-  interrupt: { label: "Pre-commit ✗" },
+  interrupt: { label: "Pre-commit failed" },
   committed: { label: "Committed" },
   pushed: { label: "Pushed" },
   pr: { label: "PR open" },
   // F4: the server never emits "merged" (a merged PR moves the stage off
   // "pr"); kept as a harmless defensive default.
-  merged: { label: "Complete ✓" },
+  merged: { label: "Complete" },
 };
 
 export function stageMeta(stage: string) {
@@ -258,7 +258,7 @@ export function checkChip(
   if (c.state === "failed") {
     const rc = (c as { rc?: number | null }).rc;
     return {
-      label: "Checks ✗",
+      label: "Checks failed",
       cls: "s-interrupt",
       title:
         "Checks failed (exit " + (rc == null ? "?" : rc) + ") — push is gated until they pass (or push anyway)",
@@ -271,7 +271,7 @@ export function checkChip(
           cls: "s-idle",
           title: "Checks passed for an older commit — a fresh run starts after the next commit",
         }
-      : { label: "Checks ✓", cls: "s-committed", title: "Checks passed for this commit" };
+      : { label: "Checks pass", cls: "s-committed", title: "Checks passed for this commit" };
   }
   return null;
 }
@@ -300,6 +300,9 @@ export interface NextStep {
    * fast-track control while a chain is armed, so the button you pressed stays
    * visible, visibly on, and clickable to turn back off. */
   active?: boolean;
+  /** Ends in the browser (GitHub): drawn with the external glyph after the
+   * label. */
+  external?: boolean;
 }
 
 /* --- Live step indicator ----------------------------------------------------
@@ -464,7 +467,7 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
     return { label: "pre-commit", tone: "work", title: "Running the pre-commit hooks." };
   if (stage === "interrupt")
     return {
-      label: "pre-commit ✗",
+      label: "pre-commit failed",
       tone: "blocked",
       title:
         "A pre-commit hook blocked the commit" +
@@ -498,7 +501,7 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
     };
   if (check?.state === "failed")
     return {
-      label: "checks ✗",
+      label: "checks failed",
       tone: "blocked",
       title: "The verification check failed" + (check.failed_step ? " at " + check.failed_step : "") + ".",
     };
@@ -685,7 +688,9 @@ export function fastTrackStep(inst: Partial<Instance>): FastTrackButton | null {
   return {
     lane,
     askFirst: ask,
-    label: "⏩ " + LANE_SHORT[lane] + (halted ? " ✗" : ""),
+    // Words only: the pane draws the route glyph before them, and the
+    // failed glyph after them while shipping is halted (`halted`).
+    label: LANE_SHORT[lane],
     active: running,
     halted,
     title: tip,
@@ -742,7 +747,8 @@ export function nextStep(inst: Partial<Instance>): NextStep | null {
       return hasPrSupport(caps)
         ? { label: "Open PR", run: () => makePrSession(title) }
         : {
-            label: "Open PR ↗",
+            label: "Open PR",
+            external: true,
             hint: true,
             title: PR_FALLBACK_HINT,
             run: () => makePrSession(title),
@@ -752,12 +758,13 @@ export function nextStep(inst: Partial<Instance>): NextStep | null {
         // Merging is the one thing a browser does better than we can here.
         return inst.pr_url
           ? {
-              label: "Merge on GitHub ↗",
+              label: "Merge on GitHub",
+              external: true,
               hint: true,
               title: PR_FALLBACK_HINT,
               run: () => window.open(inst.pr_url!, "_blank"),
             }
-          : { label: "Merge ↗", hint: true, title: PR_FALLBACK_HINT, run: () => mergeSession(title) };
+          : { label: "Merge", external: true, hint: true, title: PR_FALLBACK_HINT, run: () => mergeSession(title) };
       // Only offer Merge when GitHub says it would actually go through. `merge_state`
       // absent means we could not find out (no token, no gh, a network fault) — in
       // that case leave the button alone rather than block on a guess.
@@ -765,11 +772,12 @@ export function nextStep(inst: Partial<Instance>): NextStep | null {
         const ms = inst.merge_state;
         if (ms && !ms.can_merge) {
           const why = "This PR cannot be merged yet:\n" + (ms.blockers || []).map((b) => "• " + b).join("\n");
-          // With a PR to go to, the step goes there (like "Merge on GitHub ↗"
+          // With a PR to go to, the step goes there (like "Merge on GitHub"
           // above): the blockers are resolved on the PR, not here.
           return inst.pr_url
             ? {
-                label: "Merge blocked ↗",
+                label: "Merge blocked",
+                external: true,
                 hint: true,
                 title: why + "\n\nOpens the PR to resolve it.",
                 run: () => window.open(inst.pr_url!, "_blank"),
@@ -780,7 +788,7 @@ export function nextStep(inst: Partial<Instance>): NextStep | null {
       return { label: "Merge", run: () => mergeSession(title) };
     case "merged":
       return inst.pr_url
-        ? { label: "View PR ↗", run: () => window.open(inst.pr_url!, "_blank") }
+        ? { label: "View PR", external: true, run: () => window.open(inst.pr_url!, "_blank") }
         : null;
     default:
       return null; // precommit (running), provisioning
@@ -794,16 +802,16 @@ export function nextStep(inst: Partial<Instance>): NextStep | null {
 // rides on the Open PR item as its note, a failed Verify asks first, and the
 // menu has ONE Verify entry (it shows the steps once a verify exists).
 
-/** "Verify ✗ Verify failed" — the verdict as a menu note, or "" with nothing
+/** "Verify: Verify failed" — the verdict as a menu note, or "" with nothing
  * verified. Reads the session row's `verify` first, the plan after. */
 export function verdictNote(plan: TestPlan | null | undefined, verify: SessionVerify | null = null): string {
   if (verify) {
     const w = verifyWords(verify);
-    return "Verify " + w.glyph + " " + w.label;
+    return "Verify: " + w.label;
   }
   if (!plan) return "";
   const v = planVerdict(plan);
-  return "Verify " + v.glyph + " " + v.short;
+  return "Verify: " + v.short;
 }
 
 /** The question Open PR asks first when Verify failed, or "". */
@@ -856,7 +864,7 @@ export function withVerifyVerdict(
                         ...item,
                         key: "verify",
                         label: "Verify",
-                        note: note.replace(/^Verify /, ""),
+                        note: note.replace(/^Verify: /, ""),
                         title: "See the steps its agent checked, and where they stand — on its route in the Overview",
                         run: show,
                       },

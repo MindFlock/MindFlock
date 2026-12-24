@@ -14,7 +14,8 @@ import { code } from "./sourceText";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { cardFace, isOutward, outwardWords, shipsLabel, outwardKeyLine, keyHints, faceKey } = await import("../lib/cardFace");
+const { cardFace, isOutward, outwardWords, outwardKeyLine, keyHints, faceKey } = await import("../lib/cardFace");
+const { reviewYes } = await import("../lib/buttonWords");
 
 const off = (label: string) => ({ label, op: null, why: "" });
 function card(over: Partial<DecisionCard>): DecisionCard {
@@ -39,25 +40,26 @@ function card(over: Partial<DecisionCard>): DecisionCard {
 describe("a finished card", () => {
   it("that ships nothing: Y marks it checked", () => {
     const f = cardFace(card({}));
-    expect(f.yes).toMatchObject({ label: "Looks great", key: "Y", effect: "Marks it checked. Nothing is committed or pushed" });
+    expect(f.yes).toMatchObject({ label: "Looks great: mark it reviewed", key: "Y", effect: "Marks it reviewed — nothing ships" });
     expect(f.yes?.outward).toBeFalsy();
     expect(faceKey(f, "y")).toBe(f.yes);
   });
   it.each([
-    ["commit", "Looks great, commit it"],
-    ["push", "Looks great, commit and push"],
-    ["pr", "Looks great, push and open a PR"],
-    ["merge", "Looks great, open a PR and merge"],
+    ["commit", "Looks great: commit"],
+    ["push", "Looks great: commit, push"],
+    ["pr", "Looks great: commit, push, open PR"],
+    ["merge", "Looks great: commit, push, open PR, merge when green"],
   ])("that ships as far as %s: the button says so and has no key", (ships, label) => {
     const f = cardFace(card({ ships }));
     expect(f.yes).toMatchObject({ label, key: "", outward: true });
     expect(faceKey(f, "y")).toBeNull();
     expect(keyHints(f).some((h) => h.key === "Y")).toBe(false);
   });
-  it("the label is the review word plus the act, in every word set", () => {
-    expect(shipsLabel("Looks good", "push")).toBe("Looks good, commit and push");
-    expect(shipsLabel("Nice", "")).toBe("Nice");
-    expect(cardFace(card({ ships: "push" }), "casual").yes?.label).toBe("Nice, commit and push");
+  it("the label is the set's review word, a colon and how far it goes (SPEC §6.2)", () => {
+    expect(reviewYes("plain", "push")).toBe("Looks good: commit, push");
+    // Nothing ships: no shipping word (OD-52).
+    expect(reviewYes("casual", "")).toBe("Nice: mark it reviewed");
+    expect(cardFace(card({ ships: "push" }), "casual").yes?.label).toBe("Ship it: commit, push");
   });
 });
 

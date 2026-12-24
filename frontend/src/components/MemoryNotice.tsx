@@ -20,6 +20,7 @@ import { useUi } from "../state/store";
 import { MemoryPopAt, memoryRowShown } from "./usage/OverallMemory";
 import type { MemoryReading, SlotJob, SlotsReading } from "../api/types";
 import { FREE_MEMORY_HINT, SLOW_SESSIONS_LINE } from "../lib/memorySlow";
+import { Icon } from "../icons";
 
 const GB = 1024 ** 3;
 const RANK: Record<string, number> = { ok: 0, unknown: 0, low: 1, critical: 2 };
@@ -127,7 +128,7 @@ export function MemoryNotice() {
   return (
     <div id="memory-notice" role="status" className={critical ? "critical" : ""}>
       <div className="mn-head">
-        ⚠ {windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")}
+        <Icon name="st-failed" size={14} /> {windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")}
       </div>
       <div className="mn-detail">{windows ? windowsDetail(data) : memoryDetail(data)}</div>
       {reason && <div className="mn-detail mn-why">{reason}</div>}

@@ -19,9 +19,9 @@ const ROW = "components/sidebar/SidebarRow.tsx";
 
 describe("the rail row renders the lineage sub-line", () => {
   it("marks a child with its parent and an orphaned spawn as the agent's", () => {
-    expect(lineageMark("orch", true, id)?.text).toBe("↳ orch");
+    expect(lineageMark("orch", true, id)?.text).toBe("from orch");
     expect(lineageMark("orch", false, id)?.spawned).toBe(false);
-    expect(lineageMark("", true, id)).toMatchObject({ text: "↳ agent", spawned: true });
+    expect(lineageMark("", true, id)).toMatchObject({ text: "from an agent", spawned: true });
     expect(lineageMark("", false, id)).toBeNull();
   });
 
@@ -34,13 +34,13 @@ describe("the rail row renders the lineage sub-line", () => {
       verified: true,
     };
     const m = lineageMark("", true, id, origin);
-    expect(m).toMatchObject({ text: "↳ from tripwire-send on EthanLaptop2026", spawned: true });
+    expect(m).toMatchObject({ text: "from tripwire-send on EthanLaptop2026", spawned: true });
     expect(m?.title).toContain("as that device reported it");
     const you = lineageMark("", false, id, { ...origin, by: "person", session: "", label: "you, from EthanLaptop2026" });
-    expect(you).toMatchObject({ text: "↳ you, from EthanLaptop2026", spawned: false });
+    expect(you).toMatchObject({ text: "you, from EthanLaptop2026", spawned: false });
     expect(lineageMark("", true, id, { ...origin, verified: false })?.title).toContain("only said so");
     // A local parent still wins.
-    expect(lineageMark("orch", true, id, origin)?.text).toBe("↳ orch");
+    expect(lineageMark("orch", true, id, origin)?.text).toBe("from orch");
   });
 
   it("SidebarRow wires the mark into the row's sub-line", () => {

@@ -216,7 +216,7 @@ describe("the tile's face (SkyChain)", () => {
     const html = render(graphWith(mark("you", "Needs you · 2", "Needs you")));
     expect(html).toContain("sky-node-behaviors");
     expect(html).toMatch(/class="[^"]*sky-behaviors is-you[^"]*"[^>]*data-node="behaviors"/);
-    expect(html).toContain('data-icon="behaviors"');
+    expect(html).toContain('data-icon="stop-checks"');
     expect(html).toContain('<div class="sky-node-title">Verify</div>');
     expect(html).toContain('<div class="sky-node-sub">Needs you · 2</div>');
     expect(html).toContain('aria-label="Verify — Needs you, Needs you · 2"');
@@ -245,7 +245,7 @@ describe("the tile's face (SkyChain)", () => {
     const html = render(chainGraph(d, { head, key: "lead", flightId: "f_live" }));
     expect(html).not.toContain('data-node="behaviors"');
     expect(html).toMatch(/class="[^"]*sky-node-stop[^"]*sky-behaviors is-you/);
-    expect(html).toContain('data-icon="behaviors"');
+    expect(html).toContain('data-icon="stop-checks"');
     expect(html).toContain('<div class="sky-node-sub">Needs you · 1</div>');
     expect(html).toContain("Verify — Needs you, Needs you · 1");
   });

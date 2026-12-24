@@ -226,7 +226,7 @@ describe("SidebarRow — the chip says the state, the sub-line doesn't repeat it
 
   it("a detail the chip doesn't say is kept: the parent's name stays", () => {
     const html = worker(row({ title: "w-flat", parent: "lead", activity: "working", activity_since: now - 6 * 60 } as never), false);
-    expect(subLines(html)).toEqual(["↳ lead · 6m"]);
+    expect(subLines(html)).toEqual(["from lead · 6m"]);
   });
 
   it("nothing left → no sub-line: a lane idle drops its · idle; a worker at the limit has no line at all", () => {

@@ -21,6 +21,7 @@ import { useWsTerm } from "../../lib/wsTerm";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { agentName } from "../../lib/agentNames";
 import "./ConnectGitHub.css";
+import { Icon } from "../../icons";
 
 /** The doctor row shape this needs (a subset of DoctorCheckItem). */
 export interface SignInCheck {
@@ -139,7 +140,7 @@ export function SignInWindow({
   };
 
   const status = signedIn
-    ? "✓ Signed in. You can close this window."
+    ? "Signed in. You can close this window."
     : state === "disconnected"
       ? "The terminal closed. If you didn't finish, close this and try again."
       : termStateText(state);
@@ -162,7 +163,7 @@ export function SignInWindow({
           title={"Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : "")}
           meta={
             <span className={signedIn ? "signin-ok" : "muted"} id="signin-status" role="status">
-              {status}
+              {signedIn && <><Icon name="check" size={12} />{" "}</>}{status}
             </span>
           }
           actions={

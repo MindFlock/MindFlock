@@ -187,8 +187,8 @@ describe("the arrows over the grids (gridMove)", () => {
 
 describe("a saved-stop card's ⋯ (cardMenu)", () => {
   it("Rename, What starts it…, On the shelf (★ / ☆), then Reset to default (built-in) or Delete (yours)", () => {
-    expect(cardMenu(TICKET, false).map((i) => i.label)).toEqual(["Rename", "What starts it…", "☆ On the shelf", "Export to a file", "Reset to default"]);
-    expect(cardMenu(MINE, true).map((i) => i.label)).toEqual(["Rename", "What starts it…", "★ On the shelf", "Export to a file", "Delete"]);
+    expect(cardMenu(TICKET, false).map((i) => i.label)).toEqual(["Rename", "What starts it…", "Put on the shelf", "Export to a file", "Reset to default"]);
+    expect(cardMenu(MINE, true).map((i) => i.label)).toEqual(["Rename", "What starts it…", "Take off the shelf", "Export to a file", "Delete"]);
     expect(cardMenu(MINE, true)[4].danger).toBe(true);
   });
   it("a built-in may be renamed (the server keeps it a built-in); a depth cut is virtual, so it can't", () => {
@@ -259,8 +259,8 @@ describe("StopCatalog", () => {
     expect(on.match(/sky-catalog-shelf/g)).toHaveLength(9);
     expect(on).toContain('<button type="button" class="fl-icon-btn sky-catalog-shelf on" tabindex="-1" aria-pressed="true" aria-label="Take “Agent” off the shelf"');
     expect(on).toContain('aria-label="Put “Ticket to merge” on the shelf"');
-    expect(on).toContain('<button type="button" class="vf-menu-item">☆ On the shelf</button>');
-    expect(on).toContain('<button type="button" class="vf-menu-item">★ On the shelf</button>');
+    expect(on).toContain('<button type="button" class="vf-menu-item">Put on the shelf</button>');
+    expect(on).toContain('<button type="button" class="vf-menu-item">Take off the shelf</button>');
   });
 
   it("each card draggable, the first picked, with an Add (the secondary tier)", () => {
@@ -393,8 +393,8 @@ describe("StopCatalogBody (round 14: the palette's body)", () => {
 
   it("the ★ sets the BOTTOM shelf's pick (the palette shows everything regardless)", () => {
     const html = body({ onAdd() {}, compact: true, shelf: (d: { kind?: string }) => d.kind === "ship", onShelfToggle() {} });
-    expect(html).toContain('<button type="button" class="fl-icon-btn sky-catalog-shelf on" tabindex="-1" aria-pressed="true" aria-label="Take “Ship” off the shelf" title="On the bottom shelf — click to take it off">★</button>');
-    expect(html).toContain('title="Put it on the bottom shelf">☆</button>');
+    expect(html).toContain('<button type="button" class="fl-icon-btn sky-catalog-shelf on" tabindex="-1" aria-pressed="true" aria-label="Take “Ship” off the shelf" title="On the bottom shelf — click to take it off"><svg class="mf-icon" data-icon="star"');
+    expect(html).toContain('title="Put it on the bottom shelf"><svg class="mf-icon" data-icon="star"');
     expect(html.match(/role="option"/g)).toHaveLength(9);
   });
 

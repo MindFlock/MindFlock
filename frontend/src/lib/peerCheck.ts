@@ -116,15 +116,15 @@ export function verdictLine(check: JointCheckView | null | undefined, peerName: 
 export function verdictTone(v: CheckVerdict): { tone: string; glyph: string; short: string } {
   switch (v) {
     case "verified":
-      return { tone: "ok", glyph: "✓", short: "Joint verified" };
+      return { tone: "ok", glyph: "check", short: "Joint verified" };
     case "failed":
-      return { tone: "bad", glyph: "✗", short: "Joint failed" };
+      return { tone: "bad", glyph: "st-failed", short: "Joint failed" };
     case "needs_you":
-      return { tone: "you", glyph: "●", short: "Joint: needs a person" };
+      return { tone: "you", glyph: "dot", short: "Joint: needs a person" };
     case "in_progress":
       return { tone: "busy", glyph: "…", short: "Joint checking" };
     default:
-      return { tone: "wait", glyph: "○", short: "Joint check" };
+      return { tone: "wait", glyph: "st-idle", short: "Joint check" };
   }
 }
 

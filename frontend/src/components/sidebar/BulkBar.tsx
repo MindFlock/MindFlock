@@ -32,6 +32,7 @@ import {
   type EndKind,
   sessionsWord,
 } from "../../lib/sessionActions";
+import { Icon } from "../../icons";
 
 type Ask = "close" | "delete" | "cleanmissing" | null;
 
@@ -196,7 +197,7 @@ export function BulkBar() {
             aria-label="Leave select mode"
             onClick={() => useUi.getState().setBulkMode(false)}
           >
-            ✕
+            <Icon name="x" size={14} />
           </button>
         </div>
       </div>
@@ -262,8 +263,8 @@ export function BulkBar() {
       {held.length > 0 && (
         <div className="bulk-held" role="status">
           <span>{folderInUseText(held)}</span>
-          <button type="button" className="bulk-held-x" aria-label="Dismiss" onClick={() => setHeld([])}>
-            ✕
+          <button type="button" className="bulk-held-x" aria-label="Dismiss" title="Dismiss" onClick={() => setHeld([])}>
+            <Icon name="x" size={14} />
           </button>
         </div>
       )}

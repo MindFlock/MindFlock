@@ -37,6 +37,7 @@ import { reprobeDoctor, useDoctor } from "../../../state/queries";
 import { refreshSetup } from "../../setup/useSetup";
 import { AdvancedFold } from "../settingsMode";
 import "./connections.css";
+import { Icon } from "../../../icons";
 
 /** Dispatch after anything that changes a connection (a sign-in, a saved
  * token, a test elsewhere) so an open Connections screen re-reads at once. */
@@ -470,7 +471,7 @@ export function ConnectionRowView({
         ) : null}
         {result && (
           <div className={"conn-test-result " + (result.ok ? "ok" : "bad")} role="status">
-            {result.ok ? "✓ " : "✗ "}
+            <Icon name={result.ok ? "check" : "st-failed"} size={12} />{" "}
             {/* A pass that says what the line above already says: just "checked". */}
             {result.ok && result.text === plainDetail(c) ? "Checked just now" : result.text}
           </div>
@@ -512,7 +513,7 @@ export function ConnectionRowView({
         )}
         {c.docs && status !== "connected" && (
           <a className="conn-docs" href={c.docs} target="_blank" rel="noopener noreferrer">
-            Docs ↗
+            Docs <Icon name="external" size={12} />
           </a>
         )}
       </div>

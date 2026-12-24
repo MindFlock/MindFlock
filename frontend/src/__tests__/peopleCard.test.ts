@@ -88,7 +88,7 @@ describe("Trust", () => {
 
   it("a confirmed number shows the tick and no buttons", () => {
     const html = card({ sas_verified: true });
-    expect(html).toContain("✓ checked with them.");
+    expect(html).toMatch(/data-icon="check"[^>]*>[\s\S]*?<\/svg> checked with them\./);
     expect(html).not.toContain("It doesn&#x27;t match");
   });
 

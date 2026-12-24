@@ -47,6 +47,7 @@ import { useWaiting } from "./useWaiting";
 import { laneFolded, laneHandAfter, type LaneHand } from "../../lib/skyLayout";
 import "./Flights.css";
 import "./IntakeLane.css";
+import { Icon } from "../../icons";
 
 export interface IntakeLaneProps {
   rows: Instance[];
@@ -223,7 +224,7 @@ function Block({
           title="Open this source in Incoming work"
           onClick={() => useUi.getState().openDialogFor("intake", block.target)}
         >
-          ⋯
+          <Icon name="more" size={14} />
         </button>
       </header>
       <div className="sky-lane-chips">
@@ -416,7 +417,7 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
             title={open ? "Fold: the first items of each source" : "Expand: every waiting item, in full"}
             onClick={onToggleOpen}
           >
-            {open ? "▾" : "▸"}
+            <Icon name={open ? "chev-d" : "chev-r"} size={12} />
           </button>
         )}
         <button type="button" className="sky-lane-toggle" aria-expanded={true} title="Fold the intake lane" onClick={() => fold(true)}>

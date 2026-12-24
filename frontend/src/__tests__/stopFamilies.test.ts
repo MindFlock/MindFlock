@@ -207,7 +207,7 @@ describe("the palette groups; the bottom shelf stays flat", () => {
     expect(labels(html)).toEqual(["Work", "Ship", "Outside", "People", "Saved routes"]);
     expect(html).toMatch(/data-family="work"><h3 class="sky-catalog-label">Work<\/h3><div class="sky-catalog-grid"><div role="option" aria-selected="false" class="sky-catalog-card sky-catalog-session"/);
     // The count is every block still.
-    expect(html).toContain('<span class="sky-palette-count" title="11 stops and saved routes — ★ puts one on the bottom shelf">11</span>');
+    expect(html).toContain('<span class="sky-palette-count" title="11 stops and saved routes — the star puts one on the bottom shelf">11</span>');
   });
 
   it("the shelf: the ★ pick, flat, exactly as an older server's", () => {

@@ -18,6 +18,7 @@ import {
   type FavoriteRow,
 } from "../../lib/favorites";
 import { DialogHead, Modal } from "../Modal";
+import { Icon } from "../../icons";
 
 export function FavoritesDialog() {
   const open = useUi((s) => s.openDialog === "favorites");
@@ -59,21 +60,21 @@ export function FavoritesDialog() {
           closeId="favorites-close"
         />
         <p className="set-hint" style={{ margin: 0 }}>
-          Sessions you come back to. Star one from its ⋯ menu. A closed favorite reopens with the same folder,
+          Sessions you come back to. Star one from its More menu. A closed favorite reopens with the same folder,
           branch and conversation, and a favorite never closes by itself.
         </p>
         {isLoading && <p className="muted">Loading…</p>}
         {error && <p className="error">{(error as Error).message}</p>}
         {!isLoading && !error && !rows.length && (
           <p className="muted" id="favorites-empty">
-            No favorites yet. Open a session's ⋯ menu and choose “Add to favorites”.
+            No favorites yet. Open a session's More menu and choose “Add to favorites”.
           </p>
         )}
         <ul id="favorites-list" className="favorites-list">
           {rows.map((r) => (
             <li key={r.title} className={"fav-row fav-" + r.state} data-title={r.title}>
               <span className="fav-star" aria-hidden="true">
-                ★
+                <Icon name="pin" size={14} />
               </span>
               <span className="fav-name" title={r.folder || r.title}>
                 {displayName(r.title)}

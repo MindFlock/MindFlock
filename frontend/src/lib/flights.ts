@@ -17,6 +17,7 @@ import { capSourceDepth, sourceRungLabel, type Lane } from "./autopilot";
 // Type only: lib/behaviorsFocus reads the store, which reads this module.
 import type { BehaviorsTarget } from "./behaviorsFocus";
 import type { OwedEntry, OwedGroup } from "./stopAsks";
+import type { IconName } from "../icons";
 
 // --- The contract's shapes ---------------------------------------------------
 
@@ -400,20 +401,22 @@ export function perchedOnYou(stepTitle: string | null | undefined): string {
   return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 
-/** A step's chip glyph: done ✓ · current ● · pending ○ · failed ✗ · skipped –. */
-export function stepGlyph(state: StepState): string {
+/** A step's chip glyph, a name of the icon set: done the check · current
+ * the dot · pending the open ring · failed the failed triangle · skipped the
+ * chevron past it. */
+export function stepGlyph(state: StepState): IconName {
   switch (state) {
     case "done":
-      return "✓";
+      return "check";
     case "running":
     case "waiting_you":
-      return "●";
+      return "dot";
     case "failed":
-      return "✗";
+      return "st-failed";
     case "skipped":
-      return "–";
+      return "chev-r";
     default:
-      return "○";
+      return "st-idle";
   }
 }
 
@@ -468,19 +471,15 @@ export function currentElapsed(f: Flight, now = Date.now()): string {
   return since > 0 ? relTime(since, { now: now / 1000, suffix: "" }) : "";
 }
 
-/** The dots of a strip: one per step, filled for done/current, ✗ for failed,
- * – skipped, hollow pending. From a row (no per-step records) the cursor
- * decides. */
+/** Where a strip is, in words: "Step 3 of 6" (the strip's state says when
+ * the stop it is on failed); a one-stop route has no position. The row of dots it once
+ * drew read as a cipher (tileStripParts says the same). From a row (no
+ * per-step records) the cursor decides. */
 export function stripDots(f: Flight | FlightRow): string {
-  if ("steps" in f) {
-    return flightProgress(f)
-      .states.map((s) => (s === "failed" ? "✗" : s === "skipped" ? "–" : s === "pending" ? "○" : "●"))
-      .join("");
-  }
-  const total = Math.max(0, Number(f.total) || 0);
-  let out = "";
-  for (let i = 0; i < total; i++) out += i <= f.cursor ? (i === f.cursor && f.step?.state === "failed" ? "✗" : "●") : "○";
-  return out;
+  const total = "steps" in f ? f.steps.length : Math.max(0, Number(f.total) || 0);
+  if (total <= 1) return "";
+  const n = Math.min(Math.max(1, (Number(f.cursor) || 0) + 1), total);
+  return "Step " + n + " of " + total;
 }
 
 /** Why a route halted, without the stop's own name in front — the words

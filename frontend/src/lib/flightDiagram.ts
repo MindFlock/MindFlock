@@ -603,13 +603,13 @@ export function findNode(d: Pick<Diagram, "nodes" | "edges">, id: string | null 
   return d.edges.find((e) => e.via?.id === id)?.via || null;
 }
 
-/** The pill on a Loop's wire before it runs: "↻ ×3", "↻ until checks
- * green", "↻ until stopped". */
+/** The pill on a Loop's wire before it runs: "repeat ×3", "until checks
+ * green", "until stopped" (the pill draws the loop glyph before it). */
 export function loopIdlePill(m: LoopMark, via?: Pick<DiagramNode, "step"> | null): string {
   const pace = loopPace(via);
-  if (m.times > 0) return "↻ repeat ×" + m.times + pace;
+  if (m.times > 0) return "repeat ×" + m.times + pace;
   const until = String(via?.step?.config?.until ?? "").trim();
-  return (until ? "↻ until " + clip(until, 18) : "↻ until stopped") + pace;
+  return (until ? "until " + clip(until, 18) : "until stopped") + pace;
 }
 
 /** " · every 30 min" for a paced Loop (`every_seconds`, else the older
@@ -1016,13 +1016,16 @@ export function ladderRungs(row: Pick<Instance, "stage"> & { autopilot?: Autopil
   });
 }
 
-/** A mini ladder for a child box: its flight's dots, else its fast-track's. */
+/** A child box's progress in words: its flight's "Step 2 of 5", else its
+ * fast-track's rungs done ("2 of 3"). Words, not a row of dots. */
 function miniDots(row: Instance): string {
   const fl = row.flight as FlightRow | null | undefined;
   if (fl && isShown(fl)) return stripDots(fl);
-  return ladderRungs(row)
-    .map((r) => (r.state === "done" || r.state === "current" ? "●" : r.state === "halted" ? "✗" : "○"))
-    .join("");
+  const rungs = ladderRungs(row);
+  if (!rungs.length) return "";
+  const done = rungs.filter((r) => r.state === "done").length;
+  const halted = rungs.some((r) => r.state === "halted");
+  return done + " of " + rungs.length + (halted ? " · halted" : "");
 }
 
 function sessionBox(row: Instance, kind: "parent" | "session" | "child", rowAt: DiagramRow): DiagramNode {

@@ -305,6 +305,7 @@ import { behaviorsOnARoute } from "../../lib/behaviors";
 import { SkyEmpty } from "../onboarding/SkyEmpty";
 import "./Sky.css";
 import "./SkyObjects.css";
+import { Icon } from "../../icons";
 
 /** A line's chrome around its canvas: the title bar and the card's padding. */
 const BAR_H = 34;
@@ -2704,7 +2705,7 @@ export function SkyView() {
         </span>
       )}
       {/* The weather word (docs/flights.md "As built: round 15 weather"):
-          "☁ usage 87 %" / "☾ quiet hours", nothing in clear weather. */}
+          a cloud and "usage 87 %" / a moon and "quiet hours", nothing in clear weather. */}
       {!narrow && <WeatherWord />}
       {!narrow && (
         <span className="sky-zoom" role="group" aria-label="Zoom" data-tour="sky-zoom">
@@ -2748,7 +2749,7 @@ export function SkyView() {
           onClick={() => popOutView("sky")}
           {...viewTearProps("sky")}
         >
-          ⧉
+          <Icon name="popout" size={14} />
         </button>
       )}
       {!narrow && (
@@ -2759,7 +2760,8 @@ export function SkyView() {
             // so they wait here rather than on the toolbar (UX unity pass).
             ...SKY_TOOLS.map((t) => ({
               key: "tool-" + t,
-              label: (tool === t ? "✓ " : "") + TOOL_CHIPS[t].label,
+              label: TOOL_CHIPS[t].label,
+              checked: tool === t,
               title: TOOL_CHIPS[t].title,
               className: "sky-tool-item",
               onSelect: () => setTool(t),
@@ -2769,14 +2771,16 @@ export function SkyView() {
             { key: "keys", label: "Keyboard shortcuts…", title: "Every key the Overview knows (?)", onSelect: () => setShortcutsOpen(true) },
             {
               key: "finished",
-              label: (finishedOn ? "✓ " : "") + "Show the Finished strip",
+              label: "Show the Finished strip",
+              checked: finishedOn,
               title: "Each repo's main branch — its CI and its last merge — and the routes merged today, in a strip right of the routes",
               className: "sky-finished-toggle",
               onSelect: () => setFinishedOn(!finishedOn),
             },
             {
               key: "behaviors",
-              label: (behaviors.on ? "✓ " : "") + "Show the Verify board",
+              label: "Show the Verify board",
+              checked: behaviors.on,
               title: BEHAVIORS_EXPLAIN + " — in a board right of the routes",
               className: "sky-behaviors-toggle",
               onSelect: behaviors.toggle,

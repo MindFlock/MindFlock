@@ -96,7 +96,7 @@ describe("the install window", () => {
     const agent = { id: "agent-cli", label: "agent CLI (claude)", cmd: "curl -fsSL https://claude.ai/install.sh | bash" };
     expect(installButtonLabel([agent])).toBe("Install Claude Code");
     expect(installProgress([agent], 12)).toBe("Downloading Claude Code… 0:12 — can take a few minutes");
-    expect(installedMessage([agent])).toBe("✓ Claude Code installed — Next: Sign in");
+    expect(installedMessage([agent])).toBe("Claude Code installed — Next: Sign in");
     const pkgs = { id: "packages", label: "system packages: tmux", cmd: "sudo apt-get install -y tmux" };
     expect(installProgress([pkgs, agent], 5)).toBe("Installing tmux, Claude Code… 0:05 — type your password if asked");
   });

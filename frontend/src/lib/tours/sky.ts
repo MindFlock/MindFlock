@@ -38,7 +38,7 @@ export const SKY_TOUR: TourDef = {
     {
       target: '[data-tour="flights-bird"]',
       title: "The bird shows where the work is",
-      body: "It stands on the stop the work is at; ▶ Run sets the route going and the bird moves along it.",
+      body: "It stands on the stop the work is at; Run sets the route going and the bird moves along it.",
     },
     {
       target: "#notif-btn",

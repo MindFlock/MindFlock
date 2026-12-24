@@ -1531,7 +1531,7 @@ export async function pushSession(title: string, force = false, overrideRedZones
       clearStep(title);
       errorPop(
         "Push blocked — checks haven't passed",
-        displayName(title) + "'s commit has no passing check run (see the ✗ checks chip on its row). Override for this push only?",
+        displayName(title) + "'s commit has no passing check run (see the Checks failed chip on its row). Override for this push only?",
         [
           {
             label: "Push anyway",

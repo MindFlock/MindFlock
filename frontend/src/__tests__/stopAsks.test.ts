@@ -116,7 +116,11 @@ function withClient(el: ReactElement, prime: (c: InstanceType<typeof QueryClient
   prime(c);
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, el));
 }
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+// A button's words; a leave-the-app icon after them (T-026) reads back as " ↗".
+const buttons = (html: string) =>
+  [...html.matchAll(/<button[^>]*>([^<]+)(?:<svg[^>]*data-icon="external"[^>]*>[\s\S]*?<\/svg>)?<\/button>/g)].map((m) =>
+    m[0].includes('data-icon="external"') ? m[1].trim() + " ↗" : m[1]
+  );
 
 describe("which ask a parked stop has", () => {
   it("unresolved only on a Review, owed only on a Wait for me, nothing on a failure handed to you", () => {
@@ -368,8 +372,8 @@ describe("follow-up: what the screenshot pass found", () => {
 
   it("5. the pane strip keeps the step and the stop's name; the plan name, then the sentence, take the cut (the tile's chip says Your step, never the strip)", () => {
     const p = stripParts(unresolved(), 0);
-    expect(p).toMatchObject({ plan: "Ticket to merge", dots: "●●○", state: "Your turn", what: "2 findings still open after 3 rounds", stop: expect.stringMatching(/^Second opinion/) });
-    expect(p.whole).toMatch(/^Ticket to merge · ●●○ · Your turn · 2 findings still open after 3 rounds · Second opinion/);
+    expect(p).toMatchObject({ plan: "Ticket to merge", dots: "Step 2 of 3", state: "Your turn", what: "2 findings still open after 3 rounds", stop: expect.stringMatching(/^Second opinion/) });
+    expect(p.whole).toMatch(/^Ticket to merge · Step 2 of 3 · Your turn · 2 findings still open after 3 rounds · Second opinion/);
     const long = "Before this route merges: 2 checks for you — open the page and check the banner, then run the Slack command";
     const o = stripParts(owedPerch({ step_states: { ...owedPerch().step_states, s4: rec("waiting_you", long, { ask: "owed", owed: OWED }) }, steps: [...owedPerch().steps.slice(0, 3), step("s4", "you", "Your checks")] }), 0);
     expect(o.what).toBe(long);

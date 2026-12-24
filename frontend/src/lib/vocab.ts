@@ -15,7 +15,7 @@ export const FAST_TRACK_LEVELS: ReadonlyArray<{ lane: Lane; label: string }> = L
 /** The launch-flag chip that turns off the agent's permission prompts
  * (`--dangerously-skip-permissions` and its kin), wherever it is offered —
  * the New form's Launch flags and Settings → Agents. */
-export const SKIP_PERMS_LABEL = "⚠ Skip permission prompts";
+export const SKIP_PERMS_LABEL = "Skip permission prompts";
 export const SKIP_PERMS_TITLE = "The agent runs commands and edits files without asking you";
 
 /** Why a SHIP item is greyed: nothing has changed yet. */

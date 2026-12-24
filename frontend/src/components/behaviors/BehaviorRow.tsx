@@ -14,6 +14,8 @@ import { stepResult } from "../dialogs/verify";
 import { relTime } from "../../lib/format";
 import { AGENT_FIX, byWords, rowChip, whoOf } from "./cardModel";
 import { PasteBox } from "./PasteBox";
+import { Icon } from "../../icons";
+import { Mark } from "../Mark";
 
 /** A result entry as the server may send it: `agent_note` is the agent's
  * evidence kept when a PERSON overrode its answer (optional — an older
@@ -66,7 +68,10 @@ export function BehaviorRow({ plan, step, index, onFix, allOpen }: BehaviorRowPr
       aria-label={"Step " + (index + 1) + ": " + step.text + " — " + chip.label + (ev.by ? ", by " + ev.by : "")}
     >
       <span className="bh-chip" data-check={chip.state} title={chip.label + (ev.by ? " — by " + ev.by : "")}>
-        <span aria-hidden="true">{chip.glyph}</span> {chip.label}
+        <span aria-hidden="true">
+          <Mark mark={chip.glyph} />
+        </span>{" "}
+        {chip.label}
       </span>
       <div className="bh-row-body">
         <div className="bh-text-line">
@@ -82,8 +87,8 @@ export function BehaviorRow({ plan, step, index, onFix, allOpen }: BehaviorRowPr
           <span className={"bh-who" + (who.you ? " is-you" : "")} title={who.title}>
             {who.label}
           </span>
-          <button type="button" className="bh-caret" aria-label={open ? "Collapse" : "Expand"} onClick={() => setOpen(!open)}>
-            {open ? "▾" : "▸"}
+          <button type="button" className="bh-caret" aria-label={open ? "Collapse" : "Expand"} title={open ? "Collapse" : "Expand"} onClick={() => setOpen(!open)}>
+            <Icon name={open ? "chev-d" : "chev-r"} size={12} />
           </button>
         </div>
         {ev.why && !open ? (

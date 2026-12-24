@@ -33,6 +33,7 @@ import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { DialogHead, Modal } from "../Modal";
 import { instances } from "../../lib/sessionActions";
+import { Icon } from "../../icons";
 
 interface RepoDoc {
   label: string;
@@ -189,7 +190,7 @@ export function RedZonesDialog() {
         />
         <p className="rzd-intro muted">
           <b>⛔ Keep out</b> — paths the agent may read but not change. These apply to every session on the repo: Claude
-          Code is stopped before the edit; other agents are detected, flagged and blocked at push. <b>✓ Only here</b>{" "}
+          Code is stopped before the edit; other agents are detected, flagged and blocked at push. <b>Only here</b>{" "}
           (scope a task to some paths), worktree-only zones and “allow here” are set from a session's <b>Map</b> tab.
         </p>
         {error && <p className="error">{error}</p>}
@@ -341,7 +342,7 @@ function RepoCard({ row, onRepos }: { row: RepoRow; onRepos: (r: Record<string, 
           {row.zones.map((z) => (
             <li key={z.id}>
               <span className={"rzd-kind " + (z.kind === "green" ? "green" : "red")} title={z.kind === "green" ? "Only here" : "Keep out"}>
-                {z.kind === "green" ? "✓" : "⛔"}
+                {z.kind === "green" ? <Icon name="check" size={12} /> : "⛔"}
               </span>
               <span className="rzd-zone-main">
                 <span className="rzd-zone-pattern">{z.pattern}</span>
@@ -519,7 +520,7 @@ export function SharedZonesView({
           {zones.map((z) => (
             <li key={z.id}>
               <span className={"rzd-kind " + (z.kind === "green" ? "green" : "red")} title={z.kind === "green" ? "Only here" : "Keep out"}>
-                {z.kind === "green" ? "✓" : "⛔"}
+                {z.kind === "green" ? <Icon name="check" size={12} /> : "⛔"}
               </span>
               <span className="rzd-zone-main">
                 <span className="rzd-zone-pattern">{z.pattern}</span>
@@ -590,7 +591,7 @@ function Companions({ repoId, label }: { repoId: string; label: string }) {
   return (
     <details className="rzd-comp" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>
-        Derived outputs <span className="muted">— files a scoped (✓ only here) agent may still write</span>
+        Derived outputs <span className="muted">— files a scoped (only here) agent may still write</span>
       </summary>
       {!doc && !err && <p className="muted rzd-none">Loading…</p>}
       {doc && (

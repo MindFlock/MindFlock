@@ -67,6 +67,18 @@
   text-overflow: ellipsis;
 }
 
+/* The item's glyph (Close's x, the check of a switch that is on) and the
+   external glyph of an item that ends in the browser. */
+.session-menu .sm-icon {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.session-menu .sm-ext {
+  margin-left: 4px;
+  vertical-align: -1px;
+}
+
 .session-menu .kbd {
   margin-left: auto;
   font-size: 10px;

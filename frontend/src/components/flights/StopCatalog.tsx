@@ -32,6 +32,7 @@ import { OverflowMenu } from "../OverflowMenu";
 import { StopIcon } from "./Bird";
 import { TakeoffDialog } from "./TakeoffDialog";
 import "./StopCatalog.css";
+import { Icon } from "../../icons";
 
 /** A saved stop's name as a field (Rename, on a shelf chip or a catalog card):
  * Enter saves (`checkRename`, then `savePlan` with the new name), Esc cancels,
@@ -414,7 +415,7 @@ export function StopCatalogBody({
         title={on ? "On the bottom shelf — click to take it off" : "Put it on the bottom shelf"}
         onClick={() => onShelfToggle(d)}
       >
-        {on ? "★" : "☆"}
+        <Icon name="star" size={14} />
       </button>
     );
   };

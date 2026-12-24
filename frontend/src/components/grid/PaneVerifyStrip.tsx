@@ -24,6 +24,7 @@ import { dismissVerify, fixInSession, openWalkingSession, stopVerifying } from "
 import { FailedSteps, VerifyConfirm } from "../behaviors/VerifyConfirm";
 import { closeVerifyForm, markVerifyRowMounted, openVerifyForm, useVerifyForm, VerifyStartForm } from "../behaviors/VerifyStartForm";
 import "./PaneVerifyStrip.css";
+import { Mark } from "../Mark";
 
 export type StripActionKey = "fix" | "again" | "stop" | "dismiss" | "steps" | "agent";
 
@@ -35,7 +36,7 @@ export interface StripAction {
 }
 
 export interface StripView {
-  /** lib/sessionState verifyGlyph: ✓ passed, ✗ failed, ! blocked, ? needs
+  /** lib/sessionState verifyGlyph: check passed, st-failed failed, ! blocked, ? needs
    * you, … verifying. */
   glyph: string;
   line: string;
@@ -155,7 +156,7 @@ export function PaneVerifyStrip({ inst }: { inst: Pick<Instance, "title" | "veri
     <div className={"pv-strip is-" + v.state} role="group" aria-label="Verify" data-no-drag onMouseDown={(e) => e.stopPropagation()}>
       <div className="pv-row" ref={rowRef}>
         <span className={"pv-glyph" + (v.state === "verifying" ? " is-live" : "")} aria-hidden="true">
-          {view.glyph}
+          <Mark mark={view.glyph} />
         </span>
         <span className="pv-text" title={view.line} aria-live="polite">
           {view.line}

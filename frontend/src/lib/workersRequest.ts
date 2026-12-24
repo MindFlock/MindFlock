@@ -85,10 +85,10 @@ export function flockAvailable(inst: Instance | undefined, config?: Pick<Config,
   return !isRemote(inst) || !!inst.device;
 }
 
-/** What the pane control says: "Workers", with a ✓ while "Workers on every
- * prompt" is on. */
-export function flockChipLabel(on = false): string {
-  return on ? "Workers ✓" : "Workers";
+/** What the pane control says: "Workers" (the pane draws the check glyph
+ * after it while "Workers on every prompt" is on). */
+export function flockChipLabel(_on = false): string {
+  return "Workers";
 }
 
 /** The pane control's tooltip, on or off. `keys`: the live combos for

@@ -141,7 +141,12 @@ describe("the toggle on the toolbar", () => {
   };
   // UX unity pass: the tools are the toolbar ⋯'s first items, the one in use
   // ticked; Pan on also shows a "Pan (H) ×" chip that goes back to Select.
-  const items = (html: string) => [...html.matchAll(/<button type="button" class="vf-menu-item sky-tool-item"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  // An item's words, "✓ " in front of the ticked one: the tick is the check
+  // icon (T-026), read back here as a mark so the order stays plain to see.
+  const items = (html: string) =>
+    [...html.matchAll(/<button type="button" class="vf-menu-item sky-tool-item"[^>]*>(.*?)<\/button>/g)].map((m) =>
+      (m[1].includes('data-icon="check"') ? "✓ " : "") + m[1].replace(/<svg[\s\S]*?<\/svg>/g, "").trim()
+    );
   const panChip = /<button type="button" class="fl-btn sky-tool-on" data-tour="sky-tool"[^>]*>Pan \(H\)/;
 
   it("Select (V) · Pan (H) in the toolbar's ⋯, the remembered one ticked; .sky carries it as data-tool", () => {

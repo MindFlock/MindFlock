@@ -136,13 +136,13 @@ describe("the intake lane", () => {
     };
     const draw = (open: boolean) => withClient(createElement(IntakeLane, { rows: [], plans: PLANS, onFly: () => {}, open, onToggleOpen: () => {}, width: open ? 420 : 240 }), prime);
     const folded = draw(false);
-    expect(folded).toMatch(/<button type="button" class="sky-lane-toggle sky-lane-expand" aria-expanded="false"[^>]*>▸</);
+    expect(folded).toMatch(/<button type="button" class="sky-lane-toggle sky-lane-expand" aria-expanded="false"[^>]*><svg class="mf-icon" data-icon="chev-r"/);
     expect(folded.match(/data-waiting="tickets:sc:/g)?.length).toBe(6);
     expect(folded).toContain(">3 more<");
     expect(folded).not.toContain("data-open");
     const open = draw(true);
     expect(open).toMatch(/<nav class="sky-lane" aria-label="Incoming work" data-open="" style="width:420px">/);
-    expect(open).toMatch(/aria-expanded="true"[^>]*>▾</);
+    expect(open).toMatch(/aria-expanded="true"[^>]*><svg class="mf-icon" data-icon="chev-d"/);
     expect(open.match(/data-waiting="tickets:sc:/g)?.length).toBe(9);
     expect(open).not.toContain("more<");
     const sheet = css("components/flights/IntakeLane.css");

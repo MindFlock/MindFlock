@@ -77,7 +77,7 @@ def test_the_footer_customize_is_one_plain_button():
     src = _code("components/sidebar/FooterCustomize.tsx")
     assert 'id="foot-customize-btn"' in src
     assert 'onClick={() => openDialogFor("customize")}' in src
-    assert "⚙ Customize" in src
+    assert '<Icon name="gear" size={12} /> Customize' in src
     assert "foot-customize-menu" not in src
     assert "foot-customize-menu" not in _src("styles/regions.css")
     picker = _src("components/customize/SidebarBarsPicker.tsx")
@@ -333,7 +333,8 @@ def test_prompts_bar_is_one_row_with_the_prompts_in_a_menu():
     prompts. Wrapping chips stacked one per line in the 260px sidebar (prompt
     names are phrases) and took ~150px of the session list."""
     bar = _code("components/sidebar/PromptsBar.tsx")
-    assert 'id="prompts-bar-menu"' in bar and "Paste ▾" in bar
+    assert 'id="prompts-bar-menu"' in bar
+    assert 'Paste <Icon name="chev-d" size={12} />' in bar
     assert 'aria-haspopup="menu"' in bar
     assert "<PromptsMenu" in bar
     # The old layout is gone, not just joined by the new one.
@@ -361,5 +362,22 @@ def test_new_page_two_templates_strip_says_what_a_template_is():
     # "Open Schedule…" — the dialog's own name — rather than an edit-only
     # "Manage…" (or the "All templates…" that opened a dialog titled Schedule).
     assert '<span title="Your templates — one list on every device">' in src
-    assert "— ▶ runs one now · ⏰ schedules it · its name fills the form" in src
+    # The marks are the play and schedule icons since T-026, the same two
+    # the chip's own buttons draw.
+    assert (
+        '— <Icon name="play" size={12} /> runs one now · '
+        '<Icon name="schedule" size={12} /> schedules it · its name fills the form'
+    ) in src
+    assert "onClick={() => onRun(t)}" in src and "onClick={() => onSchedule(t)}" in src
+    run_btn = src[src.index("onClick={() => onRun(t)}") :]
+    assert (
+        run_btn[: run_btn.index("</button>")]
+        .rstrip()
+        .endswith('<Icon name="play" size={12} />')
+    )
+    sched_btn = src[src.index("onClick={() => onSchedule(t)}") :]
+    assert (
+        '<Icon name="schedule" size={12} />'
+        in sched_btn[: sched_btn.index("</button>")]
+    )
     assert "Open Schedule…" in src

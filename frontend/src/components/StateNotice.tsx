@@ -14,6 +14,7 @@ import { api } from "../api/client";
 import { copyText } from "../lib/clipboard";
 import { toast } from "../lib/toast";
 import { useDoctor } from "../state/queries";
+import { Icon } from "../icons";
 
 /** The command that puts the moved-aside file back as state.json, in the
  * same folder: `mv '<backup>' '<dir>/state.json'` — or, for a Windows path,
@@ -45,7 +46,9 @@ export function StateNotice() {
 
   return (
     <div id="state-notice" role="alert">
-      <div className="sn-head">⚠ Your sessions aren’t gone</div>
+      <div className="sn-head">
+        <Icon name="st-failed" size={14} /> Your sessions aren’t gone
+      </div>
       <div className="sn-detail">
         This state file was written by a newer MindFlock (v{notice.file_version} — this
         build reads v{notice.supported_version}), so it started with an empty session list

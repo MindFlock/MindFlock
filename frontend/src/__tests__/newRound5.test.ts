@@ -96,7 +96,7 @@ describe("density (finding 6 and the can't-use-yet list)", () => {
   });
 
   it("labels the skip-permissions flags with what they do", () => {
-    expect(SKIP_PERMS_LABEL).toBe("⚠ Skip permission prompts");
+    expect(SKIP_PERMS_LABEL).toBe("Skip permission prompts");
     expect(SKIP_PERMS_TITLE).toBe("The agent runs commands and edits files without asking you");
     expect(skipsPermissions("--verbose --dangerously-skip-permissions")).toBe(true);
     expect(skipsPermissions("--verbose")).toBe(false);

@@ -53,7 +53,7 @@ function SafetyLine(props: { sas: string; verified: boolean; onMatch(): void }) 
     <div className="set-row" id="peer-joined-sas">
       <span className="set-hint">
         Safety number <code className="peer-sas">{props.sas}</code>
-        {props.verified ? " · ✓ checked with them." : " · read it to each other."}
+        {props.verified ? " · checked with them." : " · read it to each other."}
       </span>
       {!props.verified && (
         <button type="button" className="test-btn" id="peer-joined-match" onClick={props.onMatch}>

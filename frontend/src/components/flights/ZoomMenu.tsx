@@ -19,6 +19,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import "./ZoomMenu.css";
+import { Icon } from "../../icons";
 
 export interface ZoomMenuProps {
   zoom: number;
@@ -152,7 +153,7 @@ export function ZoomMenuList(p: ZoomMenuProps & { onPicked?(): void; onKeyDown?(
           }}
         >
           <span className="sky-zoom-menu-tick" aria-hidden="true">
-            {it.checked ? "✓" : ""}
+            {it.checked && <Icon name="check" size={14} />}
           </span>
           <span className="sky-zoom-menu-label">{it.label}</span>
           <Caps keys={it.keys} />
@@ -245,7 +246,7 @@ export function ZoomMenu(p: ZoomMenuProps): ReactElement {
       >
         {label}
         <span className="sky-zoom-menu-caret" aria-hidden="true">
-          ▾
+          <Icon name="chev-d" size={12} />
         </span>
       </button>
       {open &&

@@ -76,9 +76,9 @@ describe("SetupChecklist", () => {
     );
     expect(order.every((at, i) => at > -1 && (i === 0 || at > order[i - 1]))).toBe(true);
     expect(step(html, "operator")).toContain("sl-ok");
-    expect(step(html, "operator")).toContain("✓");
+    expect(step(html, "operator")).toContain('data-icon="check"');
     expect(step(html, "approval")).toContain("sl-fail");
-    expect(step(html, "approval")).toContain("✗");
+    expect(step(html, "approval")).toContain('data-icon="st-failed"');
     expect(step(html, "approval")).toContain("because approval");
     expect(html).toContain("Re-check");
   });

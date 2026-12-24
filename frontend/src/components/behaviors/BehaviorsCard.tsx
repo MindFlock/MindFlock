@@ -42,6 +42,7 @@ export function defaultFixInSession(plan: TestPlan, _stepIds?: string[]): Promis
 import { FailedSteps, VerifyConfirm } from "./VerifyConfirm";
 import { ASK_FIX } from "../flights/skyChip";
 import "./BehaviorsCard.css";
+import { Icon } from "../../icons";
 
 export interface BehaviorsCardProps {
   plan: TestPlan;
@@ -219,7 +220,7 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
                 setMenu(menu ? null : { x: Math.max(8, r.right - 220), y: r.bottom + 4 });
               }}
             >
-              ⋯
+              <Icon name="more" size={14} />
             </button>
             {onClose ? (
               <button type="button" className="fl-icon-btn bh-close" aria-label="Close" title="Fold back (Esc)" onClick={onClose}>

@@ -106,8 +106,8 @@ describe("checkChip (verification gate)", () => {
   it("maps the check state to its chip, or null", () => {
     expect(checkChip(inst({ check: null }))).toBeNull();
     expect(checkChip(inst({ check: { state: "running" } }))!.label).toBe("Checks…");
-    expect(checkChip(inst({ check: { state: "failed" } }))!.label).toBe("Checks ✗");
-    expect(checkChip(inst({ check: { state: "ok" } }))!.label).toBe("Checks ✓");
+    expect(checkChip(inst({ check: { state: "failed" } }))!.label).toBe("Checks failed");
+    expect(checkChip(inst({ check: { state: "ok" } }))!.label).toBe("Checks pass");
     expect(checkChip(inst({ check: { state: "ok", stale: true } as never }))!.label).toBe("Checks stale");
   });
 });
@@ -140,17 +140,17 @@ describe("nextStep (guided next action)", () => {
     const pr = step({ title: "g1", stage: "pushed" });
     // Still runnable — it degrades to GitHub's prefilled compare page — but
     // rendered as a hint that says where the click lands.
-    expect(pr?.label).toBe("Open PR ↗");
+    expect(pr?.label).toBe("Open PR");
     expect(pr?.hint).toBe(true);
     expect(typeof pr?.run).toBe("function");
     expect(pr?.title).toContain(
       "add a GitHub token in Settings → Connections → GitHub → Connect, or install the GitHub CLI"
     );
     const merge = step({ title: "g2", stage: "pr", pr_url: "https://github.com/o/r/pull/7" });
-    expect(merge?.label).toBe("Merge on GitHub ↗");
+    expect(merge?.label).toBe("Merge on GitHub");
     expect(merge?.hint).toBe(true);
     // No PR URL known yet: still offered, still a hint, never a dead end.
-    expect(step({ title: "g3", stage: "pr" })?.label).toBe("Merge ↗");
+    expect(step({ title: "g3", stage: "pr" })?.label).toBe("Merge");
   });
 
   it("uses the plain PR labels when the server can open PRs itself", () => {
@@ -289,7 +289,7 @@ describe("stageMeta", () => {
       expect(l[0], s).toBe(l[0].toUpperCase());
       expect(l, s).not.toMatch(/^[✓✗]/);
     }
-    expect(stageMeta("interrupt").label).toBe("Pre-commit ✗");
+    expect(stageMeta("interrupt").label).toBe("Pre-commit failed");
     expect(stageMeta("pushed").label).toBe("Pushed");
     for (const c of [{ state: "running" }, { state: "failed" }, { state: "ok" }, { state: "ok", stale: true }]) {
       const l = checkChip(inst({ check: c as never }))!.label;
