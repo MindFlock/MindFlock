@@ -243,13 +243,20 @@ def _dns_label(dns_name: str) -> str:
     return (dns_name or "").rstrip(".").split(".")[0].lower()
 
 
+#: A loopback address a status document may name for a peer's server
+#: (``MindFlockPreviewURL``): how a preview's fake devices are reached where
+#: only 127.0.0.1 exists (macOS). Real ``tailscale status`` output never
+#: carries the key, and nothing but a loopback URL is taken.
+_PREVIEW_URL = re.compile(r"^http://127\.0\.0\.1:\d{1,5}$")
+
+
 def _node_entry(node: dict) -> dict:
     ip4 = ""
     for a in node.get("TailscaleIPs") or []:
         if ":" not in a:
             ip4 = a
             break
-    return {
+    entry = {
         # Every tailnet address (v4 + v6): what a public join request claiming
         # to be this device must come from (backend.web.core.fleet).
         "ips": [str(a) for a in node.get("TailscaleIPs") or [] if a],
@@ -267,6 +274,10 @@ def _node_entry(node: dict) -> dict:
         # Tailscale last saw it 2 h ago" for a peer that is offline.
         "ts_last_seen": _ts_time(node.get("LastSeen")),
     }
+    url = str(node.get("MindFlockPreviewURL") or "")
+    if _PREVIEW_URL.match(url):
+        entry["base_url"] = url
+    return entry
 
 
 def _ts_time(raw) -> float:
