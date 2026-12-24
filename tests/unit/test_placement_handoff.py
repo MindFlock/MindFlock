@@ -583,7 +583,10 @@ class TestMove:
         monkeypatch.setattr(Hd, "_srv", lambda: srv)
         got = asyncio.run(
             Hd._rollback_remote(
-                {"key": "rig"}, "", hid="abc123def456", keep_into="build"
+                {"key": "rig"},
+                "",
+                hid="abc123def456",
+                keep_into="build",
             )
         )
         assert got == ""
@@ -624,7 +627,7 @@ class TestMove:
         }
         assert w.rolled_back == ["id:abc"]  # only the copy that never took over
         assert [p for p in w.released if "/def/" in p]
-        assert json.load(open(Hd.moves_path())) == {}
+        assert json.load(open(Hd.moves_path()))["running"] == {}
 
     def test_a_crash_between_close_and_record_keeps_the_copy(
         self, tmp_path, monkeypatch
@@ -673,7 +676,7 @@ class TestMove:
         end = w._end
 
         async def close(title, wipe=False):
-            seen.append(json.load(open(Hd.moves_path()))["build"])
+            seen.append(json.load(open(Hd.moves_path()))["running"]["build"])
             return await end(title, wipe)
 
         w.srv._end_session_response = close
@@ -693,7 +696,7 @@ class TestMove:
             json.dump({"old": {"id": "ccc", "device": "rig", "creating": True}}, f)
         Hd._reset_for_tests()
         Hd._set("other", step="x", state="running")  # any write
-        assert "old" in json.load(open(Hd.moves_path()))
+        assert "old" in json.load(open(Hd.moves_path()))["running"]
         res = w.move()
         assert res["state"] == "refused" and res["code"] == "recovering"
         with Hd._LOCK:
@@ -706,12 +709,12 @@ class TestMove:
         w = _World(
             tmp_path,
             monkeypatch,
-            during=lambda w: seen.append(json.load(open(Hd.moves_path()))),
+            during=lambda w: seen.append(json.load(open(Hd.moves_path()))["running"]),
         )
         assert w.move()["state"] == "done"
         assert seen and seen[0]["build"]["state"] == "running"
         assert seen[0]["build"]["remote_title"] == "build"
-        assert json.load(open(Hd.moves_path())) == {}
+        assert json.load(open(Hd.moves_path()))["running"] == {}
 
     def test_a_cancelled_move_never_stays_running(self, tmp_path, monkeypatch):
         """N6: cancelled mid-move (a shutdown, a dropped task): the hold ends,
@@ -1468,7 +1471,7 @@ class TestSenderSurvives:
             await asyncio.sleep(0.05)
 
         asyncio.run(go())
-        assert "build" in json.load(open(Hd.moves_path()))
+        assert "build" in json.load(open(Hd.moves_path()))["running"]
         assert "build" in Hd._pending()
 
 

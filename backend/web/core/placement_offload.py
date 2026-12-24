@@ -120,15 +120,26 @@ def _fallback_candidates(limit: int = 5) -> List[Dict[str, Any]]:
     return out[:limit] if limit else out
 
 
+def _moves():
+    """core.placement_moves: where the proposals and cooldowns are written
+    down, so a restart keeps them."""
+    from backend.web.core import placement_moves
+
+    return placement_moves
+
+
 def proposals() -> List[Dict[str, Any]]:
+    _moves().ensure_loaded()
     with _LOCK:
         return sorted((dict(p) for p in _PROPOSALS.values()), key=lambda p: -p["at"])
 
 
 def dismiss(pid: str) -> bool:
+    _moves().ensure_loaded()
     with _LOCK:
         p = _PROPOSALS.pop(pid, None)
     if p:
+        _moves().save_offload()
         from backend.web.core import placement_log as _log
 
         _log.record("move.dismissed", p["title"], p["device"], "you said no", id=pid)
@@ -142,6 +153,7 @@ def accept(pid: str, *, unchecked_ok: bool = False) -> Optional[Dict[str, Any]]:
     stays, so "Move anyway" (``unchecked_ok``) accepts it again."""
     from backend.web.core import placement_handoff as _h
 
+    _moves().ensure_loaded()
     with _LOCK:
         p = _PROPOSALS.get(pid)
     if not p:
@@ -157,6 +169,7 @@ def accept(pid: str, *, unchecked_ok: bool = False) -> Optional[Dict[str, Any]]:
     if not p:
         return None
     _STATE["last_move"] = time.time()
+    _moves().save_offload()
     return _h.start_background(
         p["title"],
         p["device"],
@@ -174,14 +187,36 @@ def consider(
 ) -> List[Dict[str, Any]]:
     """Decide for each candidate (see the module docstring). ``cause`` leads
     each reason ("this computer is short on memory"). Returns the
-    proposals/moves made: ``[{title, device, reason, mode, id?}]``."""
-    from backend.web.core import placement as _placement
-    from backend.web.core import placement_log as _log
+    proposals/moves made: ``[{title, device, reason, mode, id?}]``. The
+    proposals and cooldowns it sets are written down (core.placement_moves)."""
     from backend.web.core import placement_store as _store
 
     mode = mode or _store.load().get("auto_move") or "ask"
+    _moves().ensure_loaded()
     now = time.time()
     made: List[Dict[str, Any]] = []
+    try:
+        _consider(heavy, mode, cause, now, made)
+    finally:
+        touched = any(
+            _RECENT.get(str(c.get("title") or "")) == now for c in heavy or []
+        )
+        if made or touched:
+            _moves().save_offload()
+    return made
+
+
+def _consider(
+    heavy: List[Dict[str, Any]],
+    mode: str,
+    cause: str,
+    now: float,
+    made: List[Dict[str, Any]],
+) -> None:
+    """:func:`consider`'s loop: appends to ``made``."""
+    from backend.web.core import placement as _placement
+    from backend.web.core import placement_log as _log
+
     rows = {str(r.get("title")): r for r in _rows()}
     for c in heavy or []:
         title = str(c.get("title") or "")
@@ -245,7 +280,6 @@ def consider(
             pass
         made.append(dict(prop, mode="ask"))
         break  # one proposal at a time
-    return made
 
 
 def overloaded(h: Dict[str, Any]) -> bool:
@@ -602,3 +636,4 @@ def _reset_for_tests() -> None:
     _RECENT.clear()
     _STATE.update(over_since=0.0, last_move=0.0)
     _MEM.update(low_since=None, decision="", kind="", step=None, logged="")
+    _moves()._reset_for_tests()

@@ -658,6 +658,12 @@ def _received_moves(old: str, new: str) -> None:
     placement_handoff.rename_received(old, new)
 
 
+def _placement_moves(old: str, new: str) -> None:
+    from backend.web.core import placement_moves
+
+    placement_moves.rename(old, new)
+
+
 # --------------------------------------------------------------------------- #
 # The registry
 # --------------------------------------------------------------------------- #
@@ -730,6 +736,7 @@ def install() -> None:
         _received_moves,
         files=("placement_received.json", "placement_recent.json"),
     )
+    register("placement moves", _placement_moves, files=("placement_moves.json",))
     register("memory", _memory)
     register("memory (tmux)", _memory_tmux, keyed="tmux")
     # After "sleep" and "memory": a renamed queued launch is rebuilt through

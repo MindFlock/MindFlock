@@ -117,16 +117,11 @@ def max_patch_bytes() -> int:
 
 def moves_path() -> str:
     """``$MINDFLOCK_PLACEMENT_MOVES_FILE``, else ``<config dir>/placement_moves.json``:
-    the moves under way, so a restart mid-move resolves (:func:`recover`)."""
-    env = os.environ.get("MINDFLOCK_PLACEMENT_MOVES_FILE", "").strip()
-    if env:
-        return os.path.expanduser(env)
-    from backend.config import home_guard
-    from backend.config.config import GetConfigDir
+    the moves under way, so a restart mid-move resolves (:func:`recover`), and
+    the finished ones, so "Move it back" survives it (core.placement_moves)."""
+    from backend.web.core import placement_moves as _moves_store
 
-    return home_guard.guard(
-        os.path.join(GetConfigDir(), "placement_moves.json"), "placement moves"
-    )
+    return _moves_store.path()
 
 
 #: Moves a previous run left unresolved (read from the file before this
@@ -139,18 +134,9 @@ def _load_pending() -> Dict[str, Dict[str, Any]]:
     """(with _LOCK held) The file's moves, read once, before any write."""
     global _PENDING
     if _PENDING is None:
-        import json
+        from backend.web.core import placement_moves as _moves_store
 
-        try:
-            with open(moves_path(), encoding="utf-8") as f:
-                got = json.load(f)
-        except (OSError, ValueError):
-            got = {}
-        _PENDING = {
-            str(t): dict(m)
-            for t, m in (got.items() if isinstance(got, dict) else [])
-            if isinstance(m, dict)
-        }
+        _PENDING = _moves_store.read()["running"]
     return _PENDING
 
 
@@ -162,21 +148,33 @@ def _pending() -> Dict[str, Dict[str, Any]]:
 def _persist() -> None:
     """(with _LOCK held) Write this process's running moves AND the earlier
     ones still unresolved, so a write never drops what a restart left."""
-    import json
+    from backend.web.core import placement_moves as _moves_store
 
     try:
         pending = _load_pending()
         running = {t: m for t, m in _MOVES.items() if m.get("state") == "running"}
         out = dict(pending)
         out.update(running)
-        path = moves_path()
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(out, f)
-        os.replace(tmp, path)
+        _moves_store.save(running=out)
     except Exception:  # noqa: BLE001
         pass
+
+
+def _remember_done(res: Dict[str, Any]) -> None:
+    """(with _LOCK held) Keep a finished move for "Move it back" and the
+    moves list (the newest 100), written down so it survives a restart."""
+    from backend.web.core import placement_moves as _moves_store
+
+    mid = str(res.get("id") or "")
+    if not mid:
+        return
+    _DONE[mid] = dict(res, steps=list((res.get("steps") or [])))
+    if len(_DONE) > _moves_store.MAX_DONE:
+        for k in sorted(_DONE, key=lambda k: _DONE[k].get("started") or 0)[
+            : -_moves_store.MAX_DONE
+        ]:
+            _DONE.pop(k, None)
+    _moves_store.save(done=_DONE)
 
 
 # --------------------------------------------------------------------------- #
@@ -2496,6 +2494,9 @@ def _still_quiet(
 
 
 def moves() -> List[Dict[str, Any]]:
+    from backend.web.core import placement_moves as _moves_store
+
+    _moves_store.ensure_loaded()
     with _LOCK:
         live = [dict(m) for m in _MOVES.values()]
         done = [dict(m) for m in _DONE.values() if m.get("title") not in _MOVES]
@@ -2503,6 +2504,9 @@ def moves() -> List[Dict[str, Any]]:
 
 
 def move_by_id(mid: str) -> Optional[Dict[str, Any]]:
+    from backend.web.core import placement_moves as _moves_store
+
+    _moves_store.ensure_loaded()
     with _LOCK:
         m = _DONE.get(mid)
         if m:
@@ -2885,16 +2889,14 @@ async def move(
         raise
     finally:
         _input_hold.release(title)
+        from backend.web.core import placement_moves as _moves_store
+
+        _moves_store.ensure_loaded()
         with _LOCK:
             _MOVES.pop(title, None)
             _persist()
             if res is not None:
-                _DONE[mid] = dict(res, steps=list((res.get("steps") or [])))
-                if len(_DONE) > 100:
-                    for k in sorted(_DONE, key=lambda k: _DONE[k].get("started") or 0)[
-                        :-100
-                    ]:
-                        _DONE.pop(k, None)
+                _remember_done(res)
     return res
 
 
@@ -3157,13 +3159,28 @@ async def recover() -> List[Dict[str, Any]]:
     """After a restart: settle every move the file says was under way
     (:func:`_resolve_one`). New moves wait until this ran (checks refuse
     while any is pending). → what was resolved."""
+    from backend.web.core import placement_moves as _moves_store
+
+    _moves_store.ensure_loaded()
     out = []
     for title, m in sorted(_pending().items()):
         rec = dict(m, title=m.get("title") or title)
         try:
-            out.append(await _resolve_one(rec))
+            got = await _resolve_one(rec)
         except Exception as err:  # noqa: BLE001
-            out.append({"title": title, "state": "failed", "reason": str(err)})
+            got = {"title": title, "state": "failed", "reason": str(err)}
+        out.append(got)
+        if got.get("state") == "done" and rec.get("id") and rec.get("remote_title"):
+            # It lives there now: "Move it back" is offered as after any move.
+            with _LOCK:
+                _remember_done(
+                    dict(
+                        rec,
+                        state="done",
+                        reason=got.get("reason") or rec.get("reason") or "",
+                        finished=time.time(),
+                    )
+                )
         # Reached only once resolved: a cancel (shutdown) mid-resolve keeps
         # the record written down for the next start.
         with _LOCK:
@@ -3184,3 +3201,6 @@ def _reset_for_tests() -> None:
         _PENDING = None
         _RECEIVED_LOADED = False
     _input_hold._reset_for_tests()
+    from backend.web.core import placement_moves as _moves_store
+
+    _moves_store._reset_for_tests()

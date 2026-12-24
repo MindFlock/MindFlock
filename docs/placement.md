@@ -387,7 +387,13 @@ restart. A written-down move leaves the file only once it is **resolved**:
 a shutdown that cancels the resolve keeps it for the next start.
 
 Moves under way are written to `placement_moves.json`
-(`MINDFLOCK_PLACEMENT_MOVES_FILE`). The file is read before this process
+(`MINDFLOCK_PLACEMENT_MOVES_FILE`, `core.placement_moves`). The same file
+keeps the finished moves (the newest 100), the open proposals to move, and
+the cooldowns (not the same session again within 30 min, one automatic move
+per 5 min), so "Move it back", a proposal's card and the cooldowns survive a
+restart. A move a restart resolves as done is offered "Move it back" too.
+Cooldowns already over are dropped when the file is read; a missing or
+unreadable file reads as empty. The file is read before this process
 first writes it, so a move started soon after a restart never drops an
 older one, and new moves are refused until the older ones are resolved.
 After a restart mid-move each one resolves to:
