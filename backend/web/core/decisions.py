@@ -383,16 +383,10 @@ def _agent_of(row: dict) -> str:
 
 
 def _lineage(title: str, by_title: Dict[str, dict]) -> str:
-    """The root of ``title``'s family: the session at the top of its parents."""
-    seen = set()
-    cur = title
-    while cur and cur not in seen:
-        seen.add(cur)
-        parent = str((by_title.get(cur) or {}).get("parent") or "")
-        if not parent or parent not in by_title:
-            return cur
-        cur = parent
-    return title
+    """``title``'s identity across devices and accounts (its row's
+    ``lineage_id``, SPEC §13.1): a card follows the session when it moves.
+    The title when the row has none (a session that is gone)."""
+    return str((by_title.get(title) or {}).get("lineage_id") or "") or title
 
 
 def _session(title: str, by_title: Dict[str, dict]) -> Optional[dict]:

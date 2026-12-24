@@ -2251,7 +2251,11 @@ async def move(
             placed_by={
                 "from": str(_remote.self_identity().get("key") or ""),
                 "reason": reason or "moved by hand",
+                "auto": bool(auto),
+                "kind": _remote.move_kind(reason, auto),
             },
+            # The copy there is the same session (remote.carried_identity).
+            lineage_id=str(getattr(inst, "LineageId", "") or ""),
         )
         program = str(getattr(inst, "Program", "") or "")
         if program:
