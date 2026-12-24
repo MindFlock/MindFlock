@@ -32,6 +32,7 @@ import { useConfig } from "../../../state/queries";
 import type { ScreenProps } from "../SettingsDialog";
 import { PhonePairing, ticketRefreshDelayMs } from "./PhonePairing";
 import { TailscaleCard, type TailscaleHealth } from "./TailscaleCard";
+import { Icon, type IconName } from "../../../icons";
 
 interface MobilePayload {
   serve_mode?: string;
@@ -94,7 +95,7 @@ export function reachableRow(data: MobilePayload | null, opts: { caps: boolean }
   return data.local_only ? "fail" : "ok";
 }
 
-const GLYPH: Record<RowState, string> = { ok: "✓", fail: "✗", wait: "•" };
+const GLYPH: Record<RowState, IconName> = { ok: "check", fail: "st-failed", wait: "dot" };
 
 /** One command and its Copy button — the only place a command appears. */
 function CopyBox({ text }: { text: string }) {
@@ -133,7 +134,7 @@ function Row({
         </span>
         {state !== "none" && (
           <span className={"mobile-row-glyph st-" + state} aria-label={state === "ok" ? "done" : state === "fail" ? "not yet" : "checking"}>
-            {GLYPH[state]}
+            <Icon name={GLYPH[state]} size={14} />
           </span>
         )}
         <span className="mobile-row-title">{title}</span>
@@ -233,7 +234,7 @@ export function Mobile(p: ScreenProps) {
         <Row n={4} state="none" title="Scan to open MindFlock" id="mindflock">
           <div id="mobile-body" className="mobile-body">
             {!ready || !data ? (
-              <p id="mobile-waiting">The QR to open MindFlock appears here once 1 and 3 are ✓.</p>
+              <p id="mobile-waiting">The QR to open MindFlock appears here once 1 and 3 are done.</p>
             ) : (
               <>
                 {data.qr_svg && (

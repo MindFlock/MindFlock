@@ -47,6 +47,7 @@ import { MessageThread } from "./MessageThread";
 import { MirrorRow } from "./MirrorRow";
 import { ShareSessionsDialog, TheirSessions, usePeerSessions } from "./ShareSessions";
 import { errText, useAct } from "./useAct";
+import { Icon } from "../../../../icons";
 
 const PERM_LABELS: Array<[keyof PeerLink["perms"], string]> = [
   ["messages", "message me"],
@@ -169,7 +170,7 @@ export function PeerLinkCard(props: {
       <h5 className="peer-group-title">Trust</h5>
       {verified ? (
         <p className="set-hint" data-tour="people-safety">
-          Safety number <code className="peer-sas">{link.sas}</code> ✓ checked with them.
+          Safety number <code className="peer-sas">{link.sas}</code> <Icon name="check" size={12} /> checked with them.
         </p>
       ) : (
         <div className="peer-safety" data-tour="people-safety">

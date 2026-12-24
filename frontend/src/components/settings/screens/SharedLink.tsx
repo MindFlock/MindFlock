@@ -13,6 +13,7 @@ import { api } from "../../../api/client";
 import { copyText } from "../../../lib/clipboard";
 import { toast } from "../../../lib/toast";
 import { UrlList } from "./Mobile";
+import { Icon, type IconName } from "../../../icons";
 
 export type StepState = "ok" | "fail" | "unknown";
 
@@ -80,7 +81,7 @@ function AdminLink({ href, children }: { href?: string; children: ReactNode }) {
   if (!href) return null;
   return (
     <a className="sl-admin-link" href={href} target="_blank" rel="noopener noreferrer">
-      {children} ↗
+      {children} <Icon name="external" size={12} />
     </a>
   );
 }
@@ -241,7 +242,7 @@ export function SharedLink({
   );
 }
 
-const MARK: Record<StepState, string> = { ok: "✓", fail: "✗", unknown: "?" };
+const MARK: Record<StepState, IconName> = { ok: "check", fail: "st-failed", unknown: "help" };
 const MARK_LABEL: Record<StepState, string> = {
   ok: "done",
   fail: "needs fixing",
@@ -277,7 +278,7 @@ export function SetupChecklist({
           return (
             <li key={s.id} className={"sl-step sl-" + s.state} data-step={s.id}>
               <span className="sl-mark" title={MARK_LABEL[s.state]} aria-label={MARK_LABEL[s.state]}>
-                {MARK[s.state] || "?"}
+                <Icon name={MARK[s.state] || "help"} size={14} />
               </span>
               <div className="sl-body">
                 <div className="sl-title">
@@ -340,7 +341,7 @@ function StepFix({ step, shared, qrSvg }: { step: SharedLinkStep; shared: Shared
                 (<code>{m.ip}</code>)
               </>
             ) : null}{" "}
-            → ⋯ → Edit ACL tags → add <code>{tag}</code>. Then ⋯ → <strong>Disable key expiry</strong>:
+            → the device's menu → Edit ACL tags → add <code>{tag}</code>. Then its menu → <strong>Disable key expiry</strong>:
             tagging a device after it signed in keeps its key expiry, and when the key expires the
             device silently drops off the link.
           </p>
