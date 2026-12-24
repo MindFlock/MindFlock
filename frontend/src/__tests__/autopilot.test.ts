@@ -110,12 +110,12 @@ describe("chip tooltip", () => {
   });
 
   it("marks a finished run", () => {
-    expect(autopilotChipTitle(run({ state: "done" }))).toContain("back to Agent only");
+    expect(autopilotChipTitle(run({ state: "done" }))).toContain("back to Just the agent");
   });
 });
 
-describe("the ⏩ control: THE per-session fast-track control", () => {
-  // It names the target and opens the picker. It keeps the old toggle's
+describe("fastTrackStep: the session's route as its row reads it (the ⏩ button is gone, T-042)", () => {
+  // It names the route and where to change it. It keeps the old toggle's
   // promises: visibly ON while a run works, ✗ and why on a halt, and an armed
   // run is never hidden.
   it("names the target, and is ON while a run works toward it", () => {
@@ -131,8 +131,8 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
     expect(s!.lane).toBe("pr");
     expect(s!.active).toBe(true);
     expect(s!.halted).toBe(false);
-    expect(s!.title).toContain("Goes as far as Open PR");
-    expect(s!.title).toContain("change how far it goes");
+    expect(s!.title).toContain("Route: Open a PR");
+    expect(s!.title).toContain("Pick another route in its Route tab");
   });
 
   it("reads 'off' with no target, and says what a click does", () => {
@@ -141,7 +141,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
     expect(s!.label).toBe("off");
     expect(s!.lane).toBe("leave");
     expect(s!.active).toBe(false);
-    expect(s!.title).toMatch(/^Goes as far as Agent only\. Click to choose/);
+    expect(s!.title).toMatch(/^Just the agent\. Pick a route in its Route tab/);
   });
 
   it("says each rung in its own short word", () => {
@@ -169,7 +169,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
         lane: { target, ask_first: true, owner: "t" },
       })!;
     expect(ask("pr").askFirst).toBe(true);
-    expect(ask("pr").title).toContain("Open PR, asks first");
+    expect(ask("pr").title).toContain("Open a PR, asks first");
     expect(ask("leave").askFirst).toBe(false);
   });
 

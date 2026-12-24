@@ -27,6 +27,7 @@ from backend.web.core import flight_share as _share
 from backend.web.core import flight_triggers as _triggers
 from backend.web.core import flight_when as _when
 from backend.web.core import flights as _flights
+from backend.web.core import lanes as _lanes
 from backend.web.core import schedules as _checks
 
 router = APIRouter()
@@ -310,7 +311,9 @@ async def _start_intake(body: dict, subject: dict) -> JSONResponse:
     from backend.web import server as srv
     from backend.web.core import issue_start, pr_review, ticket_start
 
-    plan_id = str(body.get("plan_id") or "")
+    kind = str(subject.get("kind") or "").strip().lower()
+    # A lane route from a source flies the plain ladder of its depth.
+    plan_id = _flights.intake_plan_of(kind, str(body.get("plan_id") or ""))
     if _flights.get_plan(plan_id) is None:
         return _err(_flights.FlightError("unknown_plan", 404, "no such saved route"))
     if not srv.git_available():
@@ -862,13 +865,18 @@ async def flights_start(payload: Optional[dict] = None) -> JSONResponse:
     ``{error, detail, field, session?, problems}``. ``POST
     /api/flights/check`` answers the same questions without starting."""
     body = payload or {}
-    if body.get("grounded"):
-        return await _start_grounded(body)
     subject = body.get("subject")
-    if (
+    intake = (
         isinstance(subject, dict)
         and str(subject.get("kind") or "").strip().lower() in _INTAKE_SUBJECTS
-    ):
+    )
+    if _lanes.is_lane_route(body.get("plan_id")) and not intake:
+        # Commit / Push / Open a PR / Merge when green: the session's lane.
+        status, out = await _lanes.start_route(body)
+        return JSONResponse(out, status_code=status)
+    if body.get("grounded"):
+        return await _start_grounded(body)
+    if intake:
         return await _start_intake(body, subject)
     if "steps" in body and not isinstance(body["steps"], list):
         return _bad_step(_flights.PlanError("steps is a list", "steps"))

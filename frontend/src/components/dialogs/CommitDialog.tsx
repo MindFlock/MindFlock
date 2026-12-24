@@ -35,8 +35,8 @@ export function CommitDialog() {
   // The ✨ button's in-flight latch. A generation is one CLI turn (~10s), long
   // enough that without a visible busy state the button reads as broken.
   const [writing, setWriting] = useState(false);
-  // How far to fast-track the session after this commit: the same choice as
-  // the ⏩ picker, in context. Off keeps the historical behaviour (commit and
+  // How far to fast-track the session after this commit: the same lane routes
+  // as the Route tab, in context. Off keeps the historical behaviour (commit and
   // stop). Deliberately NOT persisted and never seeded from anything shared:
   // the pick applies to THIS commit (a shared sticky value once re-targeted
   // every ⏩ on the machine with no way to see or undo it).
@@ -169,7 +169,7 @@ export function CommitDialog() {
     // pressed Commit; the commit has to happen.
     const commit = async (proceed: boolean) => {
       await commitNow(title, m, proceed);
-      // Then fast-track the rest — the ⏩ button flips at once and says so.
+      // Then put it on the route — the row flips at once and says so.
       if (chosen.lane !== "leave")
         await pickFastTrack(
           title,
@@ -271,11 +271,11 @@ export function CommitDialog() {
           />
         </div>
         <div id="commit-ft-row">
-          <span className="cm-ft-label">Then goes as far as</span>
+          <span className="cm-ft-label">Then, by itself</span>
           <div className="cm-ft-ctl">
             <FastTrackChoice
               id="commit-ft"
-              label="Then goes as far as"
+              label="Then, by itself"
               value={lane}
               onChange={setLane}
               askFirst={askFirst}

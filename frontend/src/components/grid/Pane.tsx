@@ -15,7 +15,7 @@ import { refreshInstances, useAuthProfiles, useConfig, useMemory } from "../../s
 import { fmtMb, memoryReading, memoryTip, memoryTone, type MemoryTone } from "../../lib/sessionMemory";
 import { useUi } from "../../state/store";
 import { fmtUsd, displayBranch, firstLine } from "../../lib/format";
-import { fastTrackStep, nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
+import { nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
 import { cleanupMissing, popOutSession, selectSession } from "../../lib/sessionActions";
 import { sessionLabel } from "../../lib/sessionLabel";
 import {
@@ -50,7 +50,6 @@ import { ThreadTab } from "./ThreadTab";
 import { CodeMapTab, prefetchCodeMap } from "./CodeMapTab";
 import { SessionUsageChip } from "../usage/SessionUsageChip";
 import { useMe } from "../../lib/presence";
-import { FastTrackMenu } from "./FastTrackMenu";
 import { PaneMoreMenu, type MenuAsker } from "./PaneMoreMenu";
 import { PaneChips, PaneHead, type PaneHeadTab } from "./PaneHead";
 import { AgentLogo } from "../ui/AgentLogo";
@@ -242,14 +241,6 @@ function PaneImpl({
   const diffStamp = stat
     ? [stat.files, stat.additions, stat.deletions, un?.files ?? "", un?.additions ?? "", un?.deletions ?? ""].join(",")
     : "";
-  // This pane's ⏩ fast-track picker, when it is the one open (Ctrl+K F, the
-  // row › menu and the palette open it from anywhere, so it lives in the
-  // store rather than here).
-  const ftMenu = useUi((s) => (s.fastTrackMenu?.title === title ? s.fastTrackMenu : null));
-  // State, not a ref: the picker measures itself against the ⏩ button, and a
-  // picker opened in the same frame the pane mounts must re-render once it
-  // exists.
-  const [ftEl, setFtEl] = useState<HTMLButtonElement | null>(null);
   // This pane's Workers… picker (lib/workersRequest keeps which one is open:
   // the ⋯ menus and the palette open it from anywhere), hung under the
   // Workers control.
@@ -745,12 +736,6 @@ function PaneImpl({
     },
   };
 
-  // A picker whose ⏩ button has gone (the pane lost its workspace, is still
-  // loading, or has no git) closes rather than waiting to reappear later.
-  const ftGone = missing || loading || flightDrives(inst.flight) || !fastTrackStep(inst);
-  useEffect(() => {
-    if (ftMenu && ftGone) useUi.getState().setFastTrackMenu(null);
-  }, [ftMenu, ftGone]);
   // Likewise the Workers… picker once its control has gone.
   const wkGone = missing || loading || !flockAvailable(inst, config);
   useEffect(() => {
@@ -896,10 +881,10 @@ function PaneImpl({
   const sharedFolder = !!inst.peer_share;
   const ns = nextStep(inst);
   // While a flight drives the session (running, parked on you, paused) the
-  // flight owns the ship ladder: no ⏩ toggle to fight it, no guided button —
-  // its strip is the next step. Both come back once it halts or lands.
+  // flight owns the ship ladder: no guided button — its strip is the next
+  // step. It comes back once it halts or lands. (The ⏩ toggle is gone: the
+  // four lanes are routes now, SPEC §7.8.)
   const flying = flightDrives(inst.flight);
-  const ft = flying ? null : fastTrackStep(inst);
   // Workers (the Workers… picker; "Workers ✓" while every prompt asks for
   // them): this machine's own sessions, never a guest's, a peer's, a shared
   // folder or another device's.
@@ -965,7 +950,6 @@ function PaneImpl({
     queueBusy,
     mapArrived: !!arrived,
     flight: true,
-    ftBusy: !!ft && (ft.lane !== "leave" || ft.halted || ft.active || !!ftMenu),
   });
   // One tab row per grid (UX unity, pass 1): a default header shows Queue,
   // Map and Route only for a session that HAS a queue, a map with something
@@ -979,7 +963,6 @@ function PaneImpl({
       ? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }
       : headerAll;
   const shows = (id: PaneButtonId) => items.buttons.includes(id);
-  const ftShown = !!ft && shows("fasttrack");
   // The ⋯ menu: the session's one menu (lib/sessionMenu), less the tabs this
   // header already shows, plus what only a pane has — and everything the
   // header leaves out (History, the next step) is in it.
@@ -1084,7 +1067,6 @@ function PaneImpl({
     mem ? 1 : 0,
     displayName,
     shownStep?.label ?? "",
-    ft?.label ?? "",
     pending,
     holding ? 1 : 0,
     badge.count,
@@ -1253,58 +1235,6 @@ function PaneImpl({
         )}
       </button>
     ) : null,
-    fasttrack: ft ? (
-      // THE per-session fast-track control: it names the target and opens
-      // the picker. A control, not a status chip.
-      <button
-        key="fasttrack"
-        ref={setFtEl}
-        className={
-          "nextstep nextstep-fast" +
-          (ft.active ? " is-on" : "") +
-          (ft.halted ? " nextstep-fast-halted" : "") +
-          (ft.lane !== "leave" ? " is-set" : "") +
-          (ftMenu ? " open" : "")
-        }
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={!!ftMenu}
-        aria-label={
-          "Goes as far as: " +
-          (ft.lane === "leave" ? "Agent only" : ft.label) +
-          (ft.halted ? ", halted" : "") +
-          (ft.askFirst ? ", asks first" : "")
-        }
-        title={ft.title}
-        data-ft-lane={ft.lane}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
-        }}
-      >
-        {/* Off: the glyph and what it is, "Goes as far as…", while the
-            header has room; just the glyph once it is icons. The bare glyph
-            was found by 3 of 20 simulated people asked to make a session
-            commit and push by itself, the words by 19 (workspace sweep,
-            2026-12-14). The aria-label says "Goes as far as: Agent only". */}
-        {ft.lane === "leave" && !ft.halted ? (
-          <>
-            <Icon name="route" size={14} />
-            <span className="ft-word"> Goes as far as…</span>
-          </>
-        ) : (
-          <>
-            <Icon name="route" size={14} /> {ft.label}
-            {ft.halted && <Icon name="st-failed" size={12} />}
-          </>
-        )}
-        {ft.askFirst && (
-          <span className="ft-ask" aria-hidden="true">
-            ?
-          </span>
-        )}
-      </button>
-    ) : null,
     history: (
       <button
         key="history"
@@ -1427,7 +1357,6 @@ function PaneImpl({
         menu={
           <PaneMoreMenu
             btnRef={(el) => {
-              if (ft && !ftShown) setFtEl(el);
               setWkEl(el);
             }}
             build={menuEntries}
@@ -1610,20 +1539,6 @@ function PaneImpl({
         )}
         {budget?.locked && <BudgetLock title={title} budget={budget} />}
       </div>
-      {ftMenu && ft && ftEl && (
-        <FastTrackMenu
-          title={title}
-          anchor={ftEl}
-          onClose={(refocus) => {
-            const ui = useUi.getState();
-            if (ui.fastTrackMenu?.title === title) ui.setFastTrackMenu(null);
-            // Esc hands the keyboard back to the terminal the picker took it
-            // from. Nothing else does: an outside click has put it wherever
-            // the user clicked.
-            if (refocus) setTimeout(() => focusTerm(title), 0);
-          }}
-        />
-      )}
       {wkMenu && flockShown && wkEl && (
         <WorkersMenu
           title={title}

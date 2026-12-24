@@ -58,7 +58,7 @@ def test_kinds():
     assert lane == {
         "name": "lane",
         "type": "select",
-        "label": "Goes as far as",
+        "label": "Carries the work to",
         "options": ["commit", "push", "pr", "merge"],
         "default": "push",
     }

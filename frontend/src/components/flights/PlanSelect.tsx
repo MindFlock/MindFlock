@@ -86,7 +86,7 @@ export function PlanSelect({
   return (
     <div className={"set-row fl-source-reach" + (className ? " " + className : "")} data-reach={reach.choice}>
       <span className="set-label" id={labelId}>
-        Goes as far as
+        Route
       </span>
       <div className="fl-reach-line">
         <div className="fl-chiprow fl-reach-row" role="radiogroup" aria-labelledby={labelId} {...{ [field.attr]: "reach" }}>

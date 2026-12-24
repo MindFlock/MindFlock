@@ -64,17 +64,24 @@ export type RouteItems = {
 /** The picker's items. The digits are fixed here (0 for Just the agent, 1, 2,
  * 3… for the starred routes in order), so rows drawn from these carry the
  * same numbers as the chips. */
-export function routePickerItems(plans: readonly FlightPlan[] | null | undefined, kinds?: readonly StepKindDef[] | null): RouteItems {
+export function routePickerItems(
+  plans: readonly FlightPlan[] | null | undefined,
+  kinds?: readonly StepKindDef[] | null,
+  why?: (id: string) => string
+): RouteItems {
   const starred = starredRoutes(plans);
   const inChips = new Set(starred.map((p) => p.id));
   const stops = (p: FlightPlan) => stopCount(routeLineOfPlan(p, kinds).stops.length);
+  // A route this place can't start now stays in its place (same chips, same
+  // digits everywhere), greyed, saying why.
+  const off = (id: string) => (why ? why(id) || undefined : undefined);
   const chips: PickerItem[] = [
-    { id: JUST_THE_AGENT, label: JUST_THE_AGENT_LABEL, digit: 0, detail: "Nothing runs after the agent" },
-    ...starred.map((p, i) => ({ id: p.id, label: p.name, digit: i + 1, detail: stops(p), keywords: [p.id] })),
+    { id: JUST_THE_AGENT, label: JUST_THE_AGENT_LABEL, digit: 0, detail: "Nothing runs after the agent", disabled: off(JUST_THE_AGENT) },
+    ...starred.map((p, i) => ({ id: p.id, label: p.name, digit: i + 1, detail: stops(p), keywords: [p.id], disabled: off(p.id) })),
   ];
   const more: PickerItem[] = (plans ?? [])
     .filter((p) => !inChips.has(p.id))
-    .map((p) => ({ id: p.id, label: p.name, icon: "route" as IconName, detail: stops(p), keywords: [p.id] }));
+    .map((p) => ({ id: p.id, label: p.name, icon: "route" as IconName, detail: stops(p), keywords: [p.id], disabled: off(p.id) }));
   return { chips, more };
 }
 
@@ -109,6 +116,9 @@ export type RoutePickerViewProps = {
   label?: string;
   /** "New route…" at the foot of More; left out, it is not offered. */
   onNewRoute?(): void;
+  /** Why a route can't be picked here ("" = it can): it stays in its
+   * place, greyed, with the reason as its detail. */
+  why?(id: string): string;
   /** Leave the preview line out (a row too narrow for it). */
   noPreview?: boolean;
   disabled?: boolean;
@@ -116,8 +126,8 @@ export type RoutePickerViewProps = {
 };
 
 export function RoutePickerView(props: RoutePickerViewProps) {
-  const { value, onChange, plans, kinds, onNewRoute, disabled } = props;
-  const items = useMemo(() => routePickerItems(plans, kinds), [plans, kinds]);
+  const { value, onChange, plans, kinds, onNewRoute, disabled, why } = props;
+  const items = useMemo(() => routePickerItems(plans, kinds, why), [plans, kinds, why]);
   const preview = useMemo(() => (props.noPreview ? null : routePreview(value, plans, kinds)), [props.noPreview, value, plans, kinds]);
   return (
     <ChipPicker

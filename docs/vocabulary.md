@@ -253,7 +253,7 @@ The list decided by the owner on 2026-11-03 (it replaced
 | **Retry** | **Run it again** |
 | **Skip** (on a stop) | **Skip this stop** |
 | **Stop the route** (cancel a running route) | **Stop** (the action); on a failed stop's card: Friendly **Stop here…**, Plain **Stop the route…** |
-| **Goes as far as** | "<word>: commit, push, open PR" on the review Yes (how far, after the colon); `--far` in the CLI |
+| **Goes as far as** | the four built-in routes **Commit** · **Push** · **Open a PR** · **Merge when green** in the route picker (its chip 0, **Just the agent**, was Off); "<word>: commit, push, open PR" on the review Yes (how far, after the colon); `--far` in the CLI |
 | **Overview** (and "the Sky") | **Routes › Canvas** |
 | **Find a session** | **the top box** |
 | **this device**, device | **computer**: Your computers, This computer, Add a computer ("Your phone" stays its own item) |
@@ -318,8 +318,8 @@ the work, check the work, or ask a person**.
 | **steps** | what Verify's agent checks, each with its result and evidence; a step only a person can do is **yours** | behaviors, check items, test steps |
 | **Verifying** · **Needs you** · **Verified** · **Verify failed** · **Verify blocked** | Verify's states; Needs you's actions are **Confirm verified** / **Not verified…**; progress reads "3 of 5 steps done" | Checking…, Not checked, Writing…, partial |
 | **Agent, then me** · **Agent only** · **Agent, then my sign-off** | a Verify stop's Who (`both` · `agent` · `you`): the agent does its steps then waits on you for yours · the agent attempts every step with evidence, waiting only if something ends blocked or failed · the agent verifies, then always waits for your confirm | Only me |
-| **Goes as far as** | how far a session's work goes by itself: Agent only · Commit · Push · Open PR · Merge when green — it IS the last ship stop of the route | Fast-track (as a noun/control name), autopilot, depth |
-| **Merge when green** | the top rung of Goes as far as | Merge (as the rung) |
+| **Just the agent** · **Commit** · **Push** · **Open a PR** · **Merge when green** | how far a session's work goes by itself, as routes in the route picker (1.0: they replace "Goes as far as"; the lane machinery carries them out) | Goes as far as, Fast-track (as a noun/control name), autopilot, depth, Agent only (for Just the agent) |
+| **Merge when green** | the route that merges once checks pass | Merge (as the route) |
 | **CI checks** | the stop that waits for CI | Checks (as that stop's name) |
 | **workers** | sessions a session starts to split its task; on the sidebar they start folded under the parent ("▸ 3 workers") | pieces, sub-sessions, children, Flock (as a button) |
 | **Find a session** (`/`) | the quick switcher: every live session, by name, branch, task or device | filter (the sidebar no longer has one), search box, jump to |

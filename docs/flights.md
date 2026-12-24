@@ -1073,8 +1073,9 @@ the shared flights query when it is cached, else the row's `flight` field):
   appended to the live flight one by one, or — no flight yet — a flight of
   that flyway on this session (`POST /api/flights/start {plan_id, title}`).
 
-Toggling ⏩ fast-track on a session therefore shows up as rung boxes appearing
-on its line (the ⏩ code path itself is unchanged), and adding a ship stop
+Putting a session on a lane route (Commit, Push, Open a PR, Merge when
+green) therefore shows up as rung boxes appearing on its line (the lane code
+path itself is unchanged), and adding a ship stop
 through + when no fast-track is armed just works through the flight. The same
 diagram, compact and on one row (no family; the session box counts its
 workers), is each card under the Overview drawer's *Landed*.
@@ -1101,8 +1102,8 @@ workers), is each card under the Overview drawer's *Landed*.
   and **Skip** for the current stop, the `reason` in its red box, and
   **Resume** in the ⋯.
 - **The pane while a flight drives it** (`running`, `waiting_you`, `paused`):
-  the guided next-step button AND the ⏩ fast-track toggle are hidden — the
-  flight owns the ship ladder — and both come back once it is `halted`,
+  the guided next-step button is hidden (1.0: the tile's ⏩ toggle is gone)
+  — the flight owns the ship ladder — and it comes back once it is `halted`,
   `done` or `cancelled`.
 - **"Perch:" once.** A perch is labelled `Perch: <title>` on the rail and the
   boxes and `Perched on you: <title>` in the bell, unless its title already
@@ -1163,6 +1164,38 @@ verify / reviews / checks / *you* / ticket step and nothing asking first (so
 `pr` = agent→commit→push→open PR, and `merge` is a plain merge with no approve
 step). The full built-in ("Ticket to merge" …) is opt-in: pick it as the
 source's `plan` or at start.
+
+### The four lane routes (1.0: "Goes as far as" is gone)
+
+"Goes as far as" is four one-stop built-in routes (SPEC §7.3, OD-24):
+**Commit** (`builtin:lane-commit`), **Push** (`builtin:lane-push`), **Open a
+PR** (`builtin:lane-pr`) and **Merge when green** (`builtin:lane-merge`).
+Each is one Ship stop and carries a `lane` field in `GET
+/api/flights/plans`; the route picker's chip 0, **Just the agent**
+(`"none"`), is the old Off. The lane machinery (`core.lanes`, the autopilot)
+is their implementation, so nothing about how a session ships changed:
+
+- `POST /api/flights/start {title, plan_id: "builtin:lane-push"}` IS `POST
+  /api/instances/{title}/lane {lane: "push"}` — same record, same refusals —
+  and answers `/lane`'s body plus `flight: null` and `route`. No flight is
+  made. Without a `title` it is 400 `needs_title`.
+- A source or repo whose `plan` is a lane route flies the ship ladder of
+  that depth (`flights.intake_plan_of`), exactly what the same `depth`
+  flew; a source's standing Merge when green reads as Open a PR (a source
+  never merges by itself). One item's own Start may merge.
+- They are fixed: `POST /api/flights/plans` refuses to edit one, and a
+  stored or synced copy keeps only its star and place in the picker.
+- Saved 0.x values are **read** as routes, never rewritten
+  (`lanes.default_route`, `lanes.saved_routes`): a source's or repo's
+  `depth` is its default route; Settings' `repository.fasttrack_depth`
+  stays the route a **batch** starts on (`/api/config` `batch_route`). A
+  single new session starts on `repository.default_route` (Settings ›
+  Routes & checks, `/api/config` `default_route`, blank = Just the agent),
+  which is deliberately not filled from the old value: 0.x started a single
+  session at Agent only.
+- A Ship stop whose autopilot record is gone once it finished is judged
+  from git: a rung git proves reached is done, never failed (Retry used to
+  ship it a second time).
 
 ## As built: where the backend differs from (or adds to) the contract
 

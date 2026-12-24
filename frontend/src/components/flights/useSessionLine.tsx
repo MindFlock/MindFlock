@@ -390,7 +390,7 @@ export function stopLog(n: DiagramNode, flight: Flight | null, rec: StepRunState
       )}
       {ap && (
         <p className="fl-note">
-          Goes as far as: <b>{ap.state}</b>
+          Shipping: <b>{ap.state}</b>
           {ap.step ? " · " + ap.step : ""}
           {ap.reason ? " — " + ap.reason : ""}
         </p>

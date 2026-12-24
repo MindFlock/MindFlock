@@ -1182,6 +1182,11 @@ export interface Config {
   /** THE fast-track default for new sessions (Settings → Workspace "Fast-track
    * goes as far as"): a rung, or "off". Seeds the New dialog. */
   fasttrack_default?: string;
+  /** The route ONE new session starts on (Settings › Routes & checks; "none" =
+   * Just the agent) and the one a batch starts on (fasttrack_default as its
+   * route). SPEC §7.3. */
+  default_route?: string;
+  batch_route?: string;
   default_program: string;
   provisioning_available: boolean;
   caps: Caps;

@@ -53,7 +53,7 @@ describe("the chords are table rows", () => {
       g: "Diff — what this session changed",
       q: "Queue prompt…",
       s: "Message…",
-      f: "Goes as far as…",
+      f: "Route…",
       t: "Team run — the plan, the merge order and the workers of the run it leads",
       n: "Next session that needs you — in the bell's order",
     });

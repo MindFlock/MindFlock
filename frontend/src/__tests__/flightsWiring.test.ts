@@ -128,10 +128,10 @@ describe("a waiting item's Fly", () => {
 });
 
 describe("the pane strip replaces the guided next step while a flight is in the air", () => {
-  it("hides the guided button and the ⏩ toggle while the flight drives the session", () => {
+  it("hides the guided button while the flight drives the session (the ⏩ toggle is gone, T-042)", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain("const flying = flightDrives(inst.flight);");
-    expect(pane).toContain("const ft = flying ? null : fastTrackStep(inst);");
+    expect(pane).not.toContain("fastTrackStep(inst)");
     expect(pane).toContain('flying || (ns && ns.label === "Commit…" && !hasUncommitted(inst)) ? null : ns');
   });
 

@@ -302,7 +302,7 @@ export function stopsWords(flyway: SourceBlock["flyway"]): string {
  * now, and — while its editor chain is on the board — that it goes there. */
 export function stopsTip(block: Pick<SourceBlock, "name" | "flyway">, editing = false): string {
   const words = stopsWords(block.flyway);
-  const now = block.flyway.own ? "its own: " + block.flyway.name : words === SOURCE_OFF_LABEL ? "stops after the agent" : "goes as far as " + words;
+  const now = block.flyway.own ? "its own: " + block.flyway.name : words === SOURCE_OFF_LABEL ? "stops after the agent" : "route: " + words;
   return editing ? "Editing on the Overview — go to the editor for " + block.name + " (" + now + ")" : "Edit the default route for " + block.name + " (" + now + ")";
 }
 

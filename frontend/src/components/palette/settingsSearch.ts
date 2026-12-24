@@ -266,9 +266,9 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "workspace",
-    label: "Workspace → Goes as far as",
+    label: "Workspace → Default route for batches",
     sub: "How far batches and ticket runs go alone: commit, push, open a PR, merge",
-    terms: ["merge", "auto merge", "auto-merge", "merge when green", "push", "commit", "open pr", "ship", "shipping", "fast track", "autopilot"],
+    terms: ["merge", "auto merge", "auto-merge", "merge when green", "push", "commit", "open pr", "ship", "shipping", "fast track", "autopilot", "route", "default route", "goes as far as"],
     anchor: "#workspace-goes-as-far",
   },
   {

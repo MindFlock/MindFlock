@@ -292,7 +292,7 @@ def test_a_depth_is_the_ship_ladder_only():
         ("ship", "Open PR"),
     ]
     assert [s["id"] for s in cut["steps"]] == ["s1", "s2", "s3", "s4"]
-    assert cut["id"] == "builtin:ticket@pr" and cut["name"] == "Goes as far as Open PR"
+    assert cut["id"] == "builtin:ticket@pr" and cut["name"] == "Open a PR"
     merge = F.get_plan("builtin:ticket@merge")
     assert [s["config"].get("lane") for s in merge["steps"][1:]] == [
         "commit",

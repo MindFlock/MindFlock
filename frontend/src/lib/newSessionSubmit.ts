@@ -24,7 +24,8 @@ import {
 } from "./sessionActions";
 import { tokenize } from "../components/dialogs/FlagChips";
 import type { RunDraft } from "../components/dialogs/NewList";
-import { LANE_LABEL, setLaneWhenReady, type Lane } from "./laneActions";
+import { setLaneWhenReady, type Lane } from "./laneActions";
+import { ROUTE_LABEL } from "./autopilot";
 import { clampSplit } from "./runStart";
 import {
   baseBranchFields,
@@ -154,7 +155,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     else if (n >= 2) {
       const c = Math.min(n, draft.concurrency);
       toast(
-        `Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · goes as far as ${LANE_LABEL[draft.lane]}`,
+        `Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · route ${ROUTE_LABEL[draft.lane]}`,
         { duration: 6000 }
       );
     } else toast("Starting it — the session appears in the rail", { duration: 4000 });

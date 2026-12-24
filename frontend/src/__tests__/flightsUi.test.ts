@@ -321,7 +321,8 @@ describe("the pane's Flight tab: the session diagram", () => {
   it("an armed fast-track's rungs are boxes on the line", () => {
     const html = render([rowOf("me", { stage: "committed", autopilot: { depth: "pr", state: "running", step: "", reason: "", source: "user", item: "" } })], "me");
     expect(tiles(html)).toEqual(["session:me", "rung:commit", "rung:push", "rung:pr"]);
-    expect(html).toContain(">Goes as far as<");
+    expect(html).toContain("<strong>Open a PR</strong>");
+    expect(html).not.toContain("Goes as far as");
   });
 
   it("with nothing on the line: the session, the +, and the saved stops as cards with Describe stops", () => {
@@ -521,12 +522,13 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
     expect(planChoices(PLANS, "tickets", "p_gone").at(-1)).toEqual({ value: "p_gone", label: "p_gone (not found)" });
   });
 
-  it("is ONE \"Goes as far as\" control: the rungs, a divider, the saved stops, Edit in the Overview…, and the stops it resolves to", () => {
+  it("is ONE \"Route\" control: the rungs, a divider, the saved stops, Edit in the Overview…, and the stops it resolves to", () => {
     const html = withClient(
       createElement(PlanSelect, { kind: "tickets", target: "sc", depth: "push", plan: "p_mine", onChange: () => {}, className: "tk-depth", field: { attr: "data-tk-field" } }),
       (c) => c.setQueryData(["flight-plans"], PLANS)
     );
-    expect(html).toContain(">Goes as far as<");
+    expect(html).toMatch(/<span class="set-label" id="[^"]+">Route<\/span>/);
+    expect(html).not.toContain("Goes as far as");
     expect(html).toContain('data-tk-field="reach"');
     for (const w of ["Agent only", "Commit", "Push", "Open PR"]) expect(html, w).toContain(">" + w + "</button>");
     // A saved stop decides: its chip is on, the depth's isn't.

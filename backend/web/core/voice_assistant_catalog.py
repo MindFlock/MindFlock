@@ -173,7 +173,7 @@ SESSION_ACTIONS: Dict[str, str] = {
     "moveToDevice": "Move to another device",
     "message": "Message another session",
     "queue": "Queue a prompt",
-    "fastTrack": "Goes as far as (autopilot)",
+    "fastTrack": "Put on a route (Commit, Push, Open a PR…)",
     "workers": "Workers",
     "split": "Split into workers",
     "askWorkers": "Ask for workers",
