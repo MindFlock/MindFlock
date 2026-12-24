@@ -40,7 +40,7 @@ function card(over: Partial<DecisionCard>): DecisionCard {
 describe("a finished card", () => {
   it("that ships nothing: Y marks it checked", () => {
     const f = cardFace(card({}));
-    expect(f.yes).toMatchObject({ label: "Looks great: mark it reviewed", key: "Y", effect: "Marks it checked. Nothing is committed or pushed" });
+    expect(f.yes).toMatchObject({ label: "Looks great: mark it reviewed", key: "Y", effect: "Marks it reviewed — nothing ships" });
     expect(f.yes?.outward).toBeFalsy();
     expect(faceKey(f, "y")).toBe(f.yes);
   });

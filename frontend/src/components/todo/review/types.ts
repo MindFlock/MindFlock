@@ -30,8 +30,21 @@ export interface ReviewCard {
   finished_at: number;
   claims: ReviewClaim[];
   steps: ReviewStep[];
-  verdict: { state: "open" | "looks_good" | "sent_back" | "dismissed"; at?: number; note?: string };
+  /** `shipping`: the Fast-track rung a Looks good started ("" / null: it
+   * shipped nothing). `outcome`: what that really did, once known ("PR #412
+   * opened into main", "Marked reviewed — nothing ships"). */
+  verdict: {
+    state: "open" | "looks_good" | "sent_back" | "dismissed";
+    at?: number;
+    note?: string;
+    shipping?: string | null;
+    outcome?: string;
+  };
   check: { session: string; state: string } | null;
+  /** On an open card: how far a Looks good carries the work now and the
+   * effect line in words, computed by the server from the session's
+   * Fast-track (which a route's ship stop arms too). */
+  ship?: { far: string; effect: string };
 }
 
 /** What a verdict POST sends (`dismiss` is the card's quiet way out). */

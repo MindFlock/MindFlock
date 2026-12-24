@@ -25,10 +25,15 @@ import {
   looksGoodNote,
   looksLikeCommand,
   verdictToast,
+  laneEffect,
+  outcomeOf,
+  NOTHING_SHIPS,
+  OUTCOME_HOLD_MS,
   sendBackDefault,
   byLabel,
 } from "../components/todo/review/model";
-import { REVIEW_KEY, postCheck, postStep, postVerdict } from "../components/todo/review/data";
+import { REVIEW_KEY, followOutcome, postCheck, postStep, postVerdict } from "../components/todo/review/data";
+import { toast } from "../lib/toast";
 import { ReadyToCheckList, CheckCardView } from "../components/todo/review";
 import { queryClient } from "../state/queries";
 
@@ -123,13 +128,23 @@ describe("proof and words", () => {
   });
 
   it("says what Looks good does by the session's Fast-track", () => {
-    expect(looksGoodNote(null)).toMatch(/marks it reviewed/);
-    expect(looksGoodNote("leave")).toMatch(/Fast-track is off/);
-    expect(looksGoodNote("push")).toMatch(/commits and pushes/);
-    expect(looksGoodNote("pr")).toMatch(/opens a PR/);
+    // The server's words (decisions.py _lane_effect), the same on every surface.
+    expect(looksGoodNote(null)).toBe("Marks it reviewed — nothing ships");
+    expect(looksGoodNote("leave")).toBe("Marks it reviewed — nothing ships");
+    expect(looksGoodNote("commit", card())).toBe("Commits the work on emandel2630/alpha");
+    expect(looksGoodNote("push")).toBe("Commits and pushes it to origin");
+    expect(looksGoodNote("pr", card())).toBe("Commits, pushes and opens a PR into main");
+    expect(laneEffect("pr")).toBe("Commits, pushes and opens a PR into its base branch");
     // Never merges unless the rung is merge.
     expect(looksGoodNote("pr")).not.toMatch(/merges/);
-    expect(looksGoodNote("merge")).toMatch(/merges it/);
+    expect(looksGoodNote("merge", card())).toBe("Commits, pushes, opens a PR into main and merges it when checks pass");
+  });
+
+  it("the server's effect line wins over the session's lane", () => {
+    // A route's ship stop armed a rung the row's lane does not show yet.
+    const c = card({ ship: { far: "pr", effect: "Commits, pushes and opens a PR into develop" } });
+    expect(looksGoodNote(null, c)).toBe("Commits, pushes and opens a PR into develop");
+    expect(looksGoodNote("pr", card({ ship: { far: "", effect: "Marks it reviewed — nothing ships" } }))).toBe("Marks it reviewed — nothing ships");
   });
 
   it("tells a command from prose", () => {
@@ -147,6 +162,25 @@ describe("proof and words", () => {
   it("the toast prefers the server's sentence", () => {
     expect(verdictToast("looks_good", card(), { message: "Pushed alpha" })).toBe("Pushed alpha");
     expect(verdictToast("send_back", card(), {})).toBe("Sent back to alpha with your note");
+  });
+
+  it("the toast says the server's detail: it reads `detail`, which it used to drop", () => {
+    // The reply POST /verdict really sends ({card, shipping, detail}).
+    const shipping = { shipping: "pr", detail: "Marked reviewed. Committing, pushing and opening a PR into main" };
+    expect(verdictToast("looks_good", card(), shipping)).toBe(shipping.detail);
+    expect(verdictToast("looks_good", card(), { shipping: null, detail: NOTHING_SHIPS })).toBe("Marked reviewed — nothing ships");
+    // No word from the server: what the reply shows, never "on its way".
+    expect(verdictToast("looks_good", card(), { shipping: null })).toBe(NOTHING_SHIPS);
+    expect(verdictToast("looks_good", card(), { shipping: "push" })).toBe("Marked reviewed. Fast-track carries “Add the export button” on");
+    expect(verdictToast("looks_good", card())).not.toMatch(/on its way/);
+  });
+
+  it("reads a ship's outcome off the todo.review event for its card only", () => {
+    expect(outcomeOf("rv_alpha", { reason: "outcome", id: "rv_alpha", outcome: "PR #412 opened into main", final: true })).toEqual({ line: "PR #412 opened into main", final: true });
+    expect(outcomeOf("rv_alpha", { reason: "outcome", id: "rv_beta", outcome: "Pushed", final: false })).toBeNull();
+    expect(outcomeOf("rv_alpha", { reason: "verdict", id: "rv_alpha" })).toBeNull();
+    expect(outcomeOf("rv_alpha", { reason: "outcome", id: "rv_alpha", outcome: " " })).toBeNull();
+    expect(outcomeOf("rv_alpha", null)).toBeNull();
   });
 
   it("a bare Send back still carries what failed", () => {
@@ -203,6 +237,48 @@ describe("the actions", () => {
       json: { verdict: "reopen" },
       keepalive: true,
     });
+  });
+
+  it("a Looks good that ships follows its outcome into the toast, after the hold", async () => {
+    vi.useFakeTimers();
+    const subs: Array<(env: unknown) => void> = [];
+    const off = vi.fn();
+    vi.stubGlobal("window", { mindflock: { events: { subscribe: (_n: string, cb: (env: unknown) => void) => (subs.push(cb), off) } } });
+    try {
+      vi.mocked(toast).mockClear();
+      api.mockResolvedValueOnce({ shipping: "pr", detail: "Marked reviewed. Committing, pushing and opening a PR into main" });
+      await postVerdict("rv_alpha", "looks_good");
+      expect(subs).toHaveLength(1);
+      const say = (outcome: string, final = false, id = "rv_alpha") => subs[0]({ data: { reason: "outcome", id, outcome, final } });
+      // Inside the 4 s the answer's own toast stays; only the newest line waits.
+      say("Pushed emandel2630/alpha to origin");
+      say("Pushed emandel2630/alpha to origin");
+      say("Other card", false, "rv_beta");
+      expect(toast).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(OUTCOME_HOLD_MS);
+      expect(vi.mocked(toast).mock.calls).toEqual([["Pushed emandel2630/alpha to origin"]]);
+      say("PR #412 opened into main", true);
+      expect(vi.mocked(toast).mock.calls.at(-1)).toEqual(["PR #412 opened into main"]);
+      expect(off).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a Looks good that ships nothing follows nothing", async () => {
+    const subscribe = vi.fn(() => () => undefined);
+    vi.stubGlobal("window", { mindflock: { events: { subscribe } } });
+    try {
+      api.mockResolvedValueOnce({ shipping: null, detail: NOTHING_SHIPS });
+      await postVerdict("rv_alpha", "looks_good");
+      expect(subscribe).not.toHaveBeenCalled();
+      // And with no event stream there is nothing to follow.
+      vi.unstubAllGlobals();
+      expect(followOutcome("rv_alpha", () => undefined)).toBeTypeOf("function");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("a failed verdict puts the card back", async () => {
@@ -263,7 +339,7 @@ describe("the card", () => {
     expect(out).toContain("Have an agent check all");
     expect(out).toContain("Send back…");
     expect(out).toContain("✓ Looks good");
-    expect(out).toContain("commits and pushes");
+    expect(out).toContain("Commits and pushes it to origin");
   });
 
   it("shows a command's how in mono, who checked, and a claim with none as claim only", () => {

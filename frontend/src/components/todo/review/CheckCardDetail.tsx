@@ -284,7 +284,7 @@ export function CheckCardView(p: CheckCardViewProps) {
           </div>
         ) : (
           <>
-            <p className="rv-note">{looksGoodNote(p.lane)}</p>
+            <p className="rv-note">{looksGoodNote(p.lane, card)}</p>
             <div className="rv-acts">
               <button type="button" className={btnClass("secondary")} disabled={checking || !!busy} onClick={() => void check()}>
                 {checking ? "Agent checking…" : "Have an agent check all"}
