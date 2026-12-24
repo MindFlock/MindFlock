@@ -498,3 +498,54 @@ class TestTheFile:
         M.save(done={"new": {"title": "b", "started": now}})
         assert set(_file(tmp_path)["done"]) == {"old", "new"}
         assert {m["id"] for m in Hd.moves()} == {"old", "new"}
+
+
+class TestTwoProcessesOnOneHome:
+    """Second read m10: two servers on one MindFlock home write this file."""
+
+    def test_a_write_waits_for_the_other_processs_file_lock(self, tmp_path):
+        import os
+        import threading
+
+        from backend import compat
+
+        p = tmp_path / "placement_moves.json"
+        # Another process holding the lock (flock conflicts across open
+        # file descriptions, so a second fd here stands in for it).
+        fd = os.open(str(p) + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        compat.flock(fd, compat.LOCK_EX)
+        t = threading.Thread(
+            target=M.save, kwargs={"running": {"b": {"id": "m2", "title": "b"}}}
+        )
+        try:
+            t.start()
+            t.join(0.5)
+            assert t.is_alive() and not p.exists()  # it waits its turn
+        finally:
+            compat.flock(fd, compat.LOCK_UN)
+            os.close(fd)
+        t.join(5)
+        assert not t.is_alive() and "b" in _file(tmp_path)["running"]
+
+    def test_each_write_goes_through_a_temp_file_of_its_own(
+        self, tmp_path, monkeypatch
+    ):
+        import os
+
+        p = str(tmp_path / "placement_moves.json")
+        real_replace = os.replace
+        used = []
+
+        def replace(src, dst):
+            used.append(str(src))
+            return real_replace(src, dst)
+
+        monkeypatch.setattr(os, "replace", replace)
+        M.save(running={"a": {"id": "m1", "title": "a"}})
+        M.save(recent={"a": time.time()})
+        assert len(used) == 2 and len(set(used)) == 2
+        assert p + ".tmp" not in used  # a fixed name two writers would share
+        assert all(os.path.dirname(u) == str(tmp_path) for u in used)
+        left = sorted(f for f in os.listdir(tmp_path) if f.endswith(".tmp"))
+        assert left == []
+        assert "a" in _file(tmp_path)["running"] and "a" in _file(tmp_path)["recent"]

@@ -245,6 +245,120 @@ class TestMoveWithoutAnAgent:
 
 
 # --------------------------------------------------------------------------- #
+# Nothing a person or agent wrote is lost by a move (second read M1)
+# --------------------------------------------------------------------------- #
+def _removing(w):
+    """The queue's remove_item, really removing (and recorded)."""
+    removed = []
+
+    def remove_item(t, i):
+        removed.append((t, i))
+        items = w.queue.get(t, {}).get("items") or []
+        w.queue[t]["items"] = [it for it in items if it["id"] != i]
+
+    w.srv._prompt_queue.remove_item = staticmethod(remove_item)
+    return removed
+
+
+class TestWhatWaitedTravelsWhole:
+    def test_a_long_queued_prompt_and_message_travel_whole(self, tmp_path, monkeypatch):
+        w = _asleep_world(tmp_path, monkeypatch)
+        long_q = "step " * 2000 + "AND THE LAST STEP"  # 10,017 characters
+        long_m = "note " * 1500 + "SIGNED, LEAD"
+        w.queue["build"]["items"] = [{"id": "q1", "text": long_q}]
+        removed = _removing(w)
+        M.post("build", long_m, sender="lead")
+        res = w.move()
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        brief = w.created[0]["prompt"]
+        assert "Queued prompt: " + long_q in brief
+        assert "Message from lead: " + long_m in brief
+        assert removed == [("build", "q1")] and M.unread_count("build") == 0
+
+    def test_too_much_text_waiting_refuses_the_move_and_keeps_it_all(
+        self, tmp_path, monkeypatch
+    ):
+        w = _asleep_world(tmp_path, monkeypatch)
+        big = "x" * 60_000
+        w.queue["build"]["items"] = [
+            {"id": "q1", "text": big},
+            {"id": "q2", "text": big + "!"},
+        ]
+        removed = _removing(w)
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
+        assert "120,001 characters" in res["error"]
+        assert w.created == [] and w.closed_here == [] and removed == []
+        assert [i["text"] for i in w.queue["build"]["items"]] == [big, big + "!"]
+        assert S.is_sleeping("build")
+        assert Hd.stays("build") == "too much waiting for it to carry"
+
+    def test_more_unread_messages_than_a_move_carries_refuses_it(
+        self, tmp_path, monkeypatch
+    ):
+        w = _asleep_world(tmp_path, monkeypatch)
+        n = 51  # one past what a move carries (Hd.CARRY_MAX_MESSAGES)
+        for i in range(n):
+            M.post("build", "message %d" % i, sender="lead", delivery="inbox")
+        assert M.unread_count("build") == n
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
+        assert "%d unread messages" % n in res["error"]
+        assert w.created == [] and M.unread_count("build") == n
+
+    def test_an_inbox_that_cant_be_read_refuses_the_move(self, tmp_path, monkeypatch):
+        """Unread messages it can't see would stay behind on the closed
+        original: it doesn't move."""
+        w = _asleep_world(tmp_path, monkeypatch)
+        M.post("build", "keep me", sender="lead", delivery="inbox")
+
+        def broken(*a, **k):
+            raise OSError("disk error")
+
+        monkeypatch.setattr(M, "fetch", broken)
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "too_much_waiting", res
+        assert "inbox could not be read" in res["error"]
+        assert w.created == [] and M.unread_count("build") == 1
+        assert Hd.stays("build") == "couldn't read what waits for it"
+
+    def test_a_queued_prompt_edited_during_the_move_keeps_it_here(
+        self, tmp_path, monkeypatch
+    ):
+        def edit(w):
+            w.queue["build"]["items"] = [{"id": "q1", "text": "lint, then test"}]
+
+        w = _asleep_world(tmp_path, monkeypatch, during=edit)
+        w.queue["build"]["items"] = [{"id": "q1", "text": "lint"}]
+        removed = _removing(w)
+        res = w.move()
+        assert res["state"] == "rolled_back" and res["code"] == "changed", res
+        assert "edited" in res["error"]
+        assert removed == [] and w.closed_here == []
+        assert w.queue["build"]["items"][0]["text"] == "lint, then test"
+
+    def test_only_what_the_brief_carried_is_taken_off(self, monkeypatch):
+        """An item edited after the last check is left on the original."""
+        queue = {"items": [{"id": "q1", "text": "edited"}, {"id": "q2", "text": "b"}]}
+        removed = []
+        srv = SimpleNamespace(
+            _prompt_queue=SimpleNamespace(
+                list_queue=lambda t: list(queue["items"]),
+                remove_item=lambda t, i: removed.append(i),
+            )
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        monkeypatch.setattr(G, "cancel", lambda t: True)
+        monkeypatch.setattr(S, "drop", lambda t: None)
+        carried = {
+            "queue": [{"id": "q1", "text": "a"}, {"id": "q2", "text": "b"}],
+            "mail": [],
+        }
+        Hd._consume_carried("build", carried)
+        assert removed == ["q2"]
+
+
+# --------------------------------------------------------------------------- #
 # Wake it there
 # --------------------------------------------------------------------------- #
 def _wake(w, why="a message arrived", *, auto=True, settle=10.0):
@@ -639,3 +753,34 @@ class TestQueuedStartSurvivesARollback:
         IH.release("build")
         assert G.waiting("build") is None and G.drain_once() is None
         assert started == []
+
+    def test_a_cancel_while_the_refused_start_settles_is_not_undone(
+        self, gate, monkeypatch
+    ):
+        """Second read m1: the move is done and cancels the start just as
+        its refused launch settles. Whichever comes first, the start is not
+        left in the queue for a session that now lives elsewhere."""
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import input_hold as IH
+
+        def launch():
+            IH.hold("build", "being moved to rig")
+            return AS.MOVING_REFUSED
+
+        real_log = G._log
+        cancels = []
+
+        def log(msg, *a):
+            # The settling start's own log line: the move's cancel lands now
+            # (on the old code, between reading "cancelled" and re-queueing).
+            if msg.startswith("%s waits:") and not cancels:
+                cancels.append("asked")
+                cancels.append(G.cancel("build"))
+            real_log(msg, *a)
+
+        monkeypatch.setattr(G, "_log", log)
+        G.enqueue("build", launch, kind="wake")
+        gate()
+        assert G.drain_once() == "build"
+        IH.release("build")
+        assert cancels and G.waiting("build") is None

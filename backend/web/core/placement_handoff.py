@@ -1950,6 +1950,7 @@ STAYS_WORDS = {
     "watched": "it's the one you're looking at",
     "pinned": "you pinned it",
     "boot_asleep": "asleep since the computer was turned off",
+    "too_much_waiting": "too much waiting for it to carry",
     "target_refused": "that device can't take it by itself",
 }
 
@@ -2081,6 +2082,9 @@ def checks(
         )
     if draft is None:
         unknown.append("whether its prompt box holds text you typed and did not send")
+    if dorm:
+        # What waits for it travels whole in the brief, or it does not move.
+        _refuse_carry(title, carried_input(title))
     if row.get("flight") and str((row.get("flight") or {}).get("state") or "") in (
         "running",
         "flying",
@@ -2421,25 +2425,41 @@ def _agent_live(title: str) -> Optional[bool]:
         return None
 
 
-def carried_input(title: str) -> Dict[str, List[Dict[str, Any]]]:
+#: At most this many unread messages travel with a dormant session's move;
+#: with more waiting it does not move (:func:`carry_refusal`).
+CARRY_MAX_MESSAGES = 50
+#: At most this many characters of queued prompts and unread messages,
+#: together, travel in the copy's brief; with more it does not move. The
+#: brief becomes one prompt typed into the copy's agent: the house cap on a
+#: generated prompt (``session_plan.MAX_PROMPT_BYTES``) is the same size.
+CARRY_MAX_CHARS = 100_000
+
+
+def carried_input(title: str) -> Dict[str, Any]:
     """What waits for a dormant ``title`` and so travels with its move:
-    ``{"queue": [{id, text}], "mail": [{id, from, text}]}`` — its queued
-    prompts and its unread messages, oldest first. The copy's brief carries
-    them (:func:`carried_text`), and once the move is done they are taken
-    off here (:func:`_consume_carried`), so a reopened original never sends
-    them twice. Never raises."""
-    out: Dict[str, List[Dict[str, Any]]] = {"queue": [], "mail": []}
+    ``{"queue": [{id, text}], "mail": [{id, from, text}], "unread": n}`` —
+    its queued prompts and its unread messages, oldest first, and how many
+    messages are unread in all (more than ``mail`` holds when over
+    :data:`CARRY_MAX_MESSAGES`). The copy's brief carries each one whole
+    (:func:`carried_text`); a move refuses what it can't carry whole
+    (:func:`carry_refusal`); once the move is done the carried ones are
+    taken off here (:func:`_consume_carried`), so a reopened original never
+    sends them twice. A queue or inbox that can't be read sets ``error``:
+    the move then refuses (it can't tell what would be left behind). Never
+    raises."""
+    out: Dict[str, Any] = {"queue": [], "mail": [], "unread": 0}
     try:
         for it in _srv()._prompt_queue.list_queue(title) or []:
             text = str((it or {}).get("text") or "")
             if text.strip():
                 out["queue"].append({"id": str(it.get("id") or ""), "text": text})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as err:  # noqa: BLE001
+        out["error"] = "its queue could not be read (%s)" % (err,)
     try:
         from backend.web.core import mailbox as _mailbox
 
-        got = _mailbox.fetch(title, unread_only=True, limit=50)
+        got = _mailbox.fetch(title, unread_only=True, limit=CARRY_MAX_MESSAGES)
+        out["unread"] = int(got.get("unread") or 0)
         for m in got.get("messages") or []:
             out["mail"].append(
                 {
@@ -2448,15 +2468,66 @@ def carried_input(title: str) -> Dict[str, List[Dict[str, Any]]]:
                     "text": str(m.get("text") or ""),
                 }
             )
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as err:  # noqa: BLE001
+        out["error"] = "its inbox could not be read (%s)" % (err,)
     return out
+
+
+def carry_refusal(carried: Optional[Dict[str, Any]]) -> str:
+    """Why what waits for a dormant session can't travel whole in the copy's
+    brief ("" when it can): more unread messages than a move carries, or
+    more text than one brief holds. Nothing a person or agent wrote may be
+    cut or left behind by a move, so then it doesn't move."""
+    c = carried or {}
+    if c.get("error"):
+        return "MindFlock couldn't tell what waits for it: %s" % c["error"]
+    mail = c.get("mail") or []
+    unread = int(c.get("unread") or 0)
+    if unread > len(mail):
+        return "%d unread messages wait for it, more than a move carries (%d)" % (
+            unread,
+            CARRY_MAX_MESSAGES,
+        )
+    size = sum(len(str(q.get("text") or "")) for q in c.get("queue") or []) + sum(
+        len(str(m.get("text") or "")) for m in mail
+    )
+    if size > CARRY_MAX_CHARS:
+        return (
+            "its queued prompts and unread messages come to %s characters, more "
+            "than a move carries (%s)"
+            % (format(size, ","), format(CARRY_MAX_CHARS, ","))
+        )
+    return ""
+
+
+def _refuse_carry(title: str, carried: Optional[Dict[str, Any]]) -> None:
+    why = carry_refusal(carried)
+    if why and (carried or {}).get("error"):
+        raise Refusal(
+            409,
+            "too_much_waiting",
+            "%s can't move now: %s — try again in a moment" % (title, why),
+            stays="couldn't read what waits for it",
+        )
+    if why:
+        raise Refusal(
+            409,
+            "too_much_waiting",
+            "%s can't move now: %s — wake it here so it reads them, or shorten "
+            "its queue, then move it" % (title, why),
+        )
 
 
 def carried_text(carried: Optional[Dict[str, Any]], dorm: str) -> str:
     """The brief's part for what waited for a dormant session ("" when
-    nothing did)."""
+    nothing did): each queued prompt and message whole — a move refused
+    what is too much to carry (:func:`carry_refusal`). Control characters
+    are escaped, never dropped."""
     from backend.web.core.send_session import clean_text
+
+    def whole(text: Any) -> str:
+        raw = str(text or "")
+        return clean_text(raw, 6 * len(raw))  # an escape is at most 6 chars
 
     if not carried or not (carried.get("queue") or carried.get("mail")):
         return ""
@@ -2466,11 +2537,11 @@ def carried_text(carried: Optional[Dict[str, Any]], dorm: str) -> str:
         % ("asleep" if dorm == DORMANT_ASLEEP else "waiting for memory")
     ]
     for q in carried.get("queue") or []:
-        lines.append("- Queued prompt: %s" % clean_text(q.get("text"), 4000))
+        lines.append("- Queued prompt: %s" % whole(q.get("text")))
     for m in carried.get("mail") or []:
         lines.append(
             "- Message from %s: %s"
-            % (m.get("from") or "MindFlock", clean_text(m.get("text"), 4000))
+            % (m.get("from") or "MindFlock", whole(m.get("text")))
         )
     return "\n".join(lines)
 
@@ -2478,13 +2549,24 @@ def carried_text(carried: Optional[Dict[str, Any]], dorm: str) -> str:
 def _consume_carried(title: str, carried: Optional[Dict[str, Any]]) -> None:
     """After the close here: what travelled in the brief is taken off the
     original (its queue survives a close, for Recently closed), and its
-    launch-gate wait and sleep record end. Never raises."""
-    for q in (carried or {}).get("queue") or []:
+    launch-gate wait and sleep record end. A queue item is removed only
+    while its text is still what the brief carried. Never raises."""
+    sent = {
+        q["id"]: q["text"] for q in (carried or {}).get("queue") or [] if q.get("id")
+    }
+    items: List[Dict[str, Any]] = []
+    if sent:
         try:
-            if q.get("id"):
-                _srv()._prompt_queue.remove_item(title, q["id"])
+            items = _srv()._prompt_queue.list_queue(title) or []
         except Exception:  # noqa: BLE001
             pass
+    for it in items:
+        iid = str((it or {}).get("id") or "")
+        if iid in sent and str(it.get("text") or "") == sent[iid]:
+            try:
+                _srv()._prompt_queue.remove_item(title, iid)
+            except Exception:  # noqa: BLE001
+                pass
     ids = [m["id"] for m in (carried or {}).get("mail") or [] if m.get("id")]
     if ids:
         try:
@@ -2667,11 +2749,18 @@ def _still_dormant(
     if live:
         return "%s's agent started here during the move" % title
     now = carried_input(title)
+    if now.get("error"):
+        return "MindFlock couldn't read what waits for %s: %s" % (title, now["error"])
     had_q = {q["id"] for q in carried.get("queue") or []}
     had_m = {m["id"] for m in carried.get("mail") or []}
     if any(q["id"] not in had_q for q in now["queue"]):
         return "%s got a queued prompt during the move" % title
-    if any(m["id"] not in had_m for m in now["mail"]):
+    # The brief carries the text read at the start: one edited since then
+    # would be removed here in a form the copy never got.
+    was = {q["id"]: q["text"] for q in carried.get("queue") or []}
+    if any(q["text"] != was[q["id"]] for q in now["queue"]):
+        return "%s's queued prompt was edited during the move" % title
+    if any(m["id"] not in had_m for m in now["mail"]) or now["unread"] > len(had_m):
         return "%s got a message during the move" % title
     if tree_of(wt) != snap["full_tree"]:
         return "%s changed while it was being moved" % title
@@ -2836,6 +2925,8 @@ async def move(
         # what waits for it travels in the brief.
         dorm = dormant(title)
         carried = await run(carried_input, title) if dorm else None
+        if dorm:
+            _refuse_carry(title, carried)
     except Refusal as r:
         # With what couldn't be checked (``unchecked``, ``ask``): a move back
         # asked over the device link carries the question to that device.

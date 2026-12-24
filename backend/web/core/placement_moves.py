@@ -16,7 +16,9 @@ One file, ``placement_moves.json`` under the MindFlock home (:func:`path`,
 The in-memory dicts stay where they are. :func:`ensure_loaded` reads the
 file once, on first use, and fills them (entries already in memory win);
 each owner writes its own section back with :func:`save` (read, replace that
-section, write atomically), so a write never drops another section. A file
+section, write atomically through a temp file of its own, all under an OS
+file lock so two processes on one home take turns), so a write never drops
+another section. A file
 written before 1.0 (a flat title → running move map) reads as ``running``.
 A missing or unreadable file, or a bad entry, reads as empty. Cooldowns
 already over are dropped, on load and on every write.
@@ -24,11 +26,13 @@ already over are dropped, on load and on every write.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import tempfile
 import threading
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Iterator
 
 VERSION = 2
 #: The sections that are maps (``last_move`` is a number).
@@ -178,7 +182,7 @@ def save(**sections: Any) -> None:
     if unknown:
         raise ValueError("unknown sections: %s" % sorted(unknown))
     try:
-        with _LOCK:
+        with _LOCK, _file_lock():
             doc = read()
             for name, val in sections.items():
                 if name == "last_move":
@@ -194,13 +198,42 @@ def save(**sections: Any) -> None:
             doc["last_move"] = _clean_last_move(doc["last_move"], now)
             out = dict(doc, version=VERSION)
             p = path()
-            os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-            tmp = p + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(out, f, default=str)
-            os.replace(tmp, p)
+            fd, tmp = tempfile.mkstemp(
+                prefix=os.path.basename(p) + ".", suffix=".tmp", dir=os.path.dirname(p)
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(out, f, default=str)
+                os.replace(tmp, p)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
     except Exception:  # noqa: BLE001 — a failed write never stops a move
         pass
+
+
+@contextlib.contextmanager
+def _file_lock() -> Iterator[None]:
+    """One writer at a time across processes too (two servers on one
+    MindFlock home): an OS lock on ``placement_moves.json.lock`` around the
+    read-modify-write, as ``providers.profile_home`` locks its options
+    file. Creates the file's folder."""
+    from backend import compat
+
+    p = path()
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    fd = os.open(p + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        compat.flock(fd, compat.LOCK_EX)
+        try:
+            yield
+        finally:
+            compat.flock(fd, compat.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 def ensure_loaded() -> None:
