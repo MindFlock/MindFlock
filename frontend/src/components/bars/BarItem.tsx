@@ -51,6 +51,8 @@ import {
   type BarContext,
   type BarItemSpec,
   type BarName,
+  type BarPopoverFrame,
+  type BarPopoverSpec,
   type FoldTo,
 } from "./registry";
 import "./bars.css";
@@ -209,21 +211,29 @@ export type BarButtonProps = {
   /** The bars' only colour: an amber dot in front (memory tight, usage at
    * 80% or more). */
   dot?: "attn";
-  /** For an item with no popover. */
-  onClick?: () => void;
+  /** For an item with no popover. Gets the button, for something that hangs
+   * from it. */
+  onClick?: (button: HTMLButtonElement | null) => void;
+  /** A menu this button opens instead of a popover (the branch menu):
+   * upward from the bottom bar, downward from the others. */
+  menu?: MenuEntry[];
+  /** The menu's name for a screen reader (default: the label). */
+  menuLabel?: string;
   /** The pressed look (an open view tab, a menu that is open). */
   active?: boolean;
   className?: string;
 };
 
-/** The button an item draws. Opens the item's popover, if it has one. */
-export function BarButton({ label, kbd, icon, children, mono, dot, onClick, active, className }: BarButtonProps) {
+/** The button an item draws. Opens the item's popover, if it has one, or
+ * its `menu`. */
+export function BarButton({ label, kbd, icon, children, mono, dot, onClick, menu, menuLabel, active, className }: BarButtonProps) {
   const frame = useContext(ItemCtx);
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const popover = frame?.spec.popover;
+  const popover = menu ? undefined : frame?.spec.popover;
   const iconOnly = !children || frame?.folded === "icon";
-  const Body = popover?.body;
+  const side = frame ? popoverSide(frame.spec.bar) : "bottom";
+  const align = frame ? popoverAlign(frame.spec.zone) : "start";
 
   return (
     <>
@@ -239,12 +249,12 @@ export function BarButton({ label, kbd, icon, children, mono, dot, onClick, acti
             (className ? " " + className : "")
           }
           aria-label={iconOnly ? label : undefined}
-          aria-haspopup={popover ? "dialog" : undefined}
-          aria-expanded={popover ? open : undefined}
+          aria-haspopup={popover ? "dialog" : menu ? "menu" : undefined}
+          aria-expanded={popover || menu ? open : undefined}
           data-bar-item={frame?.spec.id}
           onClick={() => {
-            if (popover) setOpen((o) => !o);
-            onClick?.();
+            if (popover || menu) setOpen((o) => !o);
+            onClick?.(ref.current);
           }}
         >
           {dot && <span className="mf-bar-dot" data-tone={dot} aria-hidden="true" />}
@@ -252,19 +262,59 @@ export function BarButton({ label, kbd, icon, children, mono, dot, onClick, acti
           {!iconOnly && <span className="mf-bar-label">{children}</span>}
         </button>
       </Tooltip>
-      {open && popover && Body && frame && (
-        <Popover
-          title={popover.title}
+      {open && menu && (
+        <Menu
+          label={menuLabel || label}
+          entries={menu}
           anchor={{ ref }}
-          width={popover.width}
-          side={popoverSide(frame.spec.bar)}
-          align={popoverAlign(frame.spec.zone)}
+          side={side}
+          align={align}
           onClose={() => setOpen(false)}
-        >
-          <Body ctx={frame.ctx} close={() => setOpen(false)} />
-        </Popover>
+        />
+      )}
+      {open && popover && frame && (
+        <BarPopover spec={popover} ctx={frame.ctx} anchorRef={ref} side={side} align={align} close={() => setOpen(false)} />
       )}
     </>
+  );
+}
+
+/** An item's open popover: its spec's body, or what its `useFrame` hook
+ * gives (head status and action, footer rows, a body of its own). */
+function BarPopover({
+  spec,
+  ctx,
+  anchorRef,
+  side,
+  align,
+  close,
+}: {
+  spec: BarPopoverSpec;
+  ctx: BarContext;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  side: "top" | "bottom";
+  align: "start" | "end";
+  close: () => void;
+}) {
+  const props = { ctx, close };
+  // The same hook (or none) for the item's whole life: registered once.
+  const f: BarPopoverFrame = spec.useFrame ? spec.useFrame(props) : {};
+  const Body = spec.body;
+  const body = f.children !== undefined ? f.children : Body ? <Body {...props} /> : null;
+  return (
+    <Popover
+      title={f.title ?? spec.title}
+      status={f.status}
+      action={f.action}
+      footer={f.footer}
+      anchor={{ ref: anchorRef }}
+      width={spec.width}
+      side={side}
+      align={align}
+      onClose={close}
+    >
+      {body}
+    </Popover>
   );
 }
 

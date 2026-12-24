@@ -54,7 +54,6 @@ import { INTAKE_TITLE } from "./intake/vocab";
 import { openSessionFinder } from "../lib/sessionFinder";
 import { engineVersion } from "./sidebar/engineVersion";
 import { FeatureTips } from "./tips/FeatureTips";
-import { TopGauges } from "./usage/TopGauges";
 import { registerBarItem } from "./bars/registry";
 import { useBarItemShown, useBarMenu } from "./bars/BarItem";
 import { useLeftovers } from "./tidy/useLeftovers";
@@ -818,11 +817,9 @@ export function TopBar() {
           </button>
         )}
       </span>
-      {/* The drag tail, and at its right end the gauges (usage, CPU, Mem):
-          always in sight, out of the rail. */}
-      <div className="tb-drag">
-        <TopGauges ref={gaugesRef} />
-      </div>
+      {/* The drag tail. Usage and memory moved to the bottom bar (T-018,
+          SPEC §5.5): nothing lives in two bars. */}
+      <div className="tb-drag" />
       {/* macOS: the mirror of .tb-left. Ordered so the logo anchors the far
           corner, the way it does on the left everywhere else. */}
       {mac && (
