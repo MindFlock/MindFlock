@@ -1816,8 +1816,11 @@ installed 2.1.341 binary (2026-12-09).
   A `statusLine` the user put in the local file is left alone (no feed there).
   For a MindFlock session the command writes `<marker dir>/<session>.limits.json`
   = `{ts, rate_limits, profile, config_dir, session_id}`, at most every 15 s
-  (sooner when a window reaches 100 %). `account_usage(profile)` returns the
-  newest reading for one account in `usage_live()`'s shape, no HTTP.
+  (sooner when a window reaches 100 %). `statusline_usage(profile)` returns the
+  newest drop for one account in `usage_live()`'s shape, no HTTP;
+  `account_usage(profile)` returns that or the account's kept reading (an
+  own-token read, ≤ 30 min old; see [accounts.md](accounts.md#usage-per-account)),
+  whichever is newer — still no HTTP.
   `claude_usage_api.live_usage()` folds the newest drop from a session on the
   server's own login (no profile, same config dir) into the machine reading
   (`SharedReading.push`, newer-wins, a passed `resets_at` reads as a fresh

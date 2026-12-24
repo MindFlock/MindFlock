@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -97,29 +98,95 @@ def _keychain_doc() -> Optional[dict]:
     return doc if isinstance(doc, dict) else None
 
 
+#: A login whose access token expires within this long is never read with.
+#: Claude Code renews its own token around expiry; a usage read must never
+#: race that, renew a login itself, or send a token on its last minutes.
+TOKEN_SKIP_WITHIN = 600.0
+
+
+def _expires_at(oauth: dict) -> Optional[float]:
+    """``claudeAiOauth.expiresAt`` as epoch seconds (Claude Code writes
+    milliseconds), or None when absent or unreadable."""
+    try:
+        v = float(oauth.get("expiresAt"))
+    except (TypeError, ValueError):
+        return None
+    return v / 1000.0 if v > 1e12 else v
+
+
+def _oauth_token(doc, now: Optional[float] = None) -> tuple:
+    """``(access token, "ok")`` from a credentials document, else
+    ``(None, reason)``: ``"no_token"`` (no OAuth access token in it) or
+    ``"expiring"`` (it expires within :data:`TOKEN_SKIP_WITHIN`, or has).
+    A token with no recorded expiry is used: a stale one only earns a 401."""
+    oauth = doc.get("claudeAiOauth") if isinstance(doc, dict) else None
+    if not isinstance(oauth, dict) or not oauth.get("accessToken"):
+        return None, "no_token"
+    exp = _expires_at(oauth)
+    now = time.time() if now is None else float(now)
+    if exp is not None and exp - now < TOKEN_SKIP_WITHIN:
+        return None, "expiring"
+    return str(oauth["accessToken"]), "ok"
+
+
+def _read_credentials(config_dir: str) -> tuple:
+    """``(document | None, exists)`` for ``<config_dir>/.credentials.json``.
+    Opened read-only: nothing here ever writes, renews or moves a login."""
+    path = os.path.join(config_dir, ".credentials.json")
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return None, False
+    except OSError:
+        return None, True
+    try:
+        doc = json.loads(raw.decode("utf-8", "replace"))
+    except ValueError:
+        return None, True
+    return (doc if isinstance(doc, dict) else None), True
+
+
 def _token() -> Optional[str]:
     """The Claude Code OAuth access token, or None. Never logged.
 
     Read from ``.credentials.json`` (Linux/WSL, and any install that keeps a
     file) with the macOS Keychain as the fallback — see :func:`_keychain_doc`.
+    None as well when the token expires within :data:`TOKEN_SKIP_WITHIN`.
     """
     root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
         os.path.expanduser("~"), ".claude"
     )
-    doc: Optional[dict] = None
-    try:
-        with open(os.path.join(root, ".credentials.json")) as f:
-            doc = json.load(f)
-    except Exception as e:  # noqa: BLE001 — missing/corrupt creds: try the keychain
-        _creds_diag("cannot read .credentials.json (%s)" % type(e).__name__)
-    if not isinstance(doc, dict):
+    doc, exists = _read_credentials(root)
+    if doc is None:
+        _creds_diag(
+            "cannot read .credentials.json (%s)" % ("bad" if exists else "missing")
+        )
         doc = _keychain_doc()
     if not isinstance(doc, dict):
         return None
-    tok = (doc.get("claudeAiOauth") or {}).get("accessToken") or None
-    if not tok:
+    tok, why = _oauth_token(doc)
+    if why == "no_token":
         _creds_diag("credentials carry no OAuth access token")
+    elif why == "expiring":
+        _creds_diag("token expires within 10 minutes; not read with")
     return tok
+
+
+def account_token(config_dir: str, now: Optional[float] = None) -> tuple:
+    """``(access token | None, state)`` for one Claude account's own login in
+    ``config_dir``. ``state``: ``"ok"``, ``"signed_out"`` (no login file),
+    ``"keychain"`` (macOS keeps the login in the Keychain, where an account's
+    item cannot be told apart, so it is not read), ``"unreadable"``,
+    ``"no_token"`` or ``"expiring"``. Reads the file only; never logged."""
+    if not config_dir:
+        return None, "signed_out"
+    doc, exists = _read_credentials(config_dir)
+    if not exists:
+        return None, ("keychain" if sys.platform == "darwin" else "signed_out")
+    if doc is None:
+        return None, "unreadable"
+    return _oauth_token(doc, now)
 
 
 def _iso_epoch(s) -> Optional[float]:
@@ -274,14 +341,9 @@ def _retry_after(headers) -> Optional[float]:
         return None
 
 
-def _fetch_raw() -> tuple:
-    """GET the usage endpoint -> ``(reading | None, status | None,
-    retry_after | None)`` — the :class:`_usage_cache.SharedReading` fetch
-    contract. ``status`` is the HTTP status of a failed request (None for no
-    credentials / network / bad JSON), so a 429 can back off."""
-    tok = _token()
-    if not tok:
-        return None, None, None
+def _http_get(tok: str) -> tuple:
+    """GET the usage endpoint with ``tok`` -> ``(document | None, status |
+    None, retry_after | None)``. A plain read: no refresh, no write."""
     req = urllib.request.Request(
         _ENDPOINT,
         headers={
@@ -297,7 +359,34 @@ def _fetch_raw() -> tuple:
         return None, int(getattr(e, "code", 0) or 0) or None, _retry_after(e.headers)
     except Exception:  # noqa: BLE001 — network/JSON: fall back quietly
         return None, None, None
+    return doc, 200, None
+
+
+def _fetch_raw() -> tuple:
+    """GET the usage endpoint -> ``(reading | None, status | None,
+    retry_after | None)`` — the :class:`_usage_cache.SharedReading` fetch
+    contract. ``status`` is the HTTP status of a failed request (None for no
+    credentials / network / bad JSON), so a 429 can back off."""
+    tok = _token()
+    if not tok:
+        return None, None, None
+    doc, status, retry_after = _http_get(tok)
+    if doc is None:
+        return None, status, retry_after
     _log_shape(doc)
+    return _normalize(doc), 200, None
+
+
+def _fetch_account_raw(config_dir: str) -> tuple:
+    """The same read for one account, with the token in its own
+    ``config_dir``. Skipped (no request at all) when that login is signed
+    out, kept in the Keychain, or expires within :data:`TOKEN_SKIP_WITHIN`."""
+    tok, _state = account_token(config_dir)
+    if not tok:
+        return None, None, None
+    doc, status, retry_after = _http_get(tok)
+    if doc is None:
+        return None, status, retry_after
     return _normalize(doc), 200, None
 
 
@@ -401,7 +490,7 @@ def _fold_statusline() -> None:
     try:
         from . import claude_signals
 
-        reading = claude_signals.account_usage("")
+        reading = claude_signals.statusline_usage("")
         if reading:
             at = reading.pop("fetched_at")
             reading.pop("source", None)
@@ -431,3 +520,113 @@ def live_usage(max_age: Optional[float] = None) -> Optional[dict]:
     ``source: "statusline"``."""
     _fold_statusline()
     return _shared().get(max_age)
+
+
+# --------------------------------------------------------------------------- #
+# Per account (SPEC §13.2): each pooled account's own meter
+# --------------------------------------------------------------------------- #
+#: How long a per-account reading is kept and served. The pool's chooser
+#: counts an account spent only on a reading younger than this, too.
+ACCOUNT_KEEP = 30 * 60.0
+#: At most one own-token read per account per this long, machine-wide.
+_ACCOUNT_TTL = 60.0
+
+_ACCOUNTS: dict = {}  # profile id -> SharedReading
+_ACCOUNT_DIRS: dict = {}  # profile id -> the config dir its reads use
+
+
+def _account_store_name(profile_id: str) -> str:
+    return "claude_usage_acct_" + re.sub(r"[^A-Za-z0-9_.-]", "_", profile_id)
+
+
+def _account_shared(profile_id: str) -> _usage_cache.SharedReading:
+    """One account's reading, kept in ``<run dir>/claude_usage_acct_<id>``
+    and shared by every MindFlock process, like the machine's own."""
+    with _lock:
+        sr = _ACCOUNTS.get(profile_id)
+        if sr is None:
+            sr = _usage_cache.SharedReading(
+                _account_store_name(profile_id),
+                # Resolved at call time so tests can stub _fetch_account_raw.
+                lambda: _fetch_account_raw(_ACCOUNT_DIRS.get(profile_id) or ""),
+                ttl=_ACCOUNT_TTL,
+                stale_after=_STALE_AFTER,
+                stale_max=ACCOUNT_KEEP,
+                backoff_base=_BACKOFF_BASE,
+                backoff_cap=_BACKOFF_CAP,
+                live_keys=_LIVE_KEYS,
+            )
+            _ACCOUNTS[profile_id] = sr
+        return sr
+
+
+def _account_dir(profile_id: str) -> str:
+    try:
+        from . import auth_profiles
+
+        prof = auth_profiles.get_profile(profile_id)
+        return auth_profiles.account_dir(prof) if prof is not None else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _served(reading: Optional[dict]) -> Optional[dict]:
+    if reading is not None:
+        reading.setdefault("source", "oauth")
+    return reading
+
+
+def stored_account_reading(
+    profile_id: str = "", now: Optional[float] = None
+) -> Optional[dict]:
+    """The kept reading of one Claude account (``""`` = this computer's own
+    login), no older than :data:`ACCOUNT_KEEP`, or None. A file read only:
+    never fetches, never touches a login."""
+    now = time.time() if now is None else float(now)
+    try:
+        sr = _shared() if not profile_id else _account_shared(profile_id)
+        return _served(sr.view(sr.load(), now, ACCOUNT_KEEP))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def account_reading(
+    profile_id: str = "",
+    config_dir: Optional[str] = None,
+    fetch: bool = False,
+) -> Optional[dict]:
+    """One Claude account's plan usage, or None.
+
+    ``profile_id`` ``""`` is this computer's own login (the machine reading
+    :func:`live_usage` keeps). Any other id is an account profile: the newest
+    statusline report from a session on it is kept first; with ``fetch`` the
+    usage endpoint is then read with that account's OWN token from
+    ``config_dir`` (default: the profile's dir) when its reading is due — at
+    most once a minute per account machine-wide, never with a token that
+    expires within :data:`TOKEN_SKIP_WITHIN`, and never refreshing or writing
+    the login. Readings are kept for :data:`ACCOUNT_KEEP`.
+
+    The reading has the :func:`_normalize` shape plus ``fetched_at``,
+    ``stale`` and ``source`` (``"statusline"`` or ``"oauth"``). Never raises.
+    """
+    try:
+        if not profile_id:
+            _fold_statusline()
+            if fetch:
+                return _served(_shared().get(ACCOUNT_KEEP))
+            return stored_account_reading("")
+        from . import claude_signals
+
+        sr = _account_shared(profile_id)
+        _ACCOUNT_DIRS[profile_id] = config_dir or _account_dir(profile_id)
+        now = time.time()
+        live = claude_signals.statusline_usage(profile_id)
+        if live:
+            at = live.pop("fetched_at")
+            live.pop("source", None)
+            sr.push(live, at, now)
+        if fetch:
+            return _served(sr.get(ACCOUNT_KEEP))
+        return stored_account_reading(profile_id, now)
+    except Exception:  # noqa: BLE001 — a meter never breaks its caller
+        return None

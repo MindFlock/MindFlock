@@ -314,6 +314,36 @@ transcript to the root it lives under — shown in the cost panel's Claude tab
 profiles report account-level spend live from OpenRouter itself via the Test
 button (`/api/settings/test/openrouter`).
 
+## Usage per account
+
+Each account in a pool has its own 5-hour and week meter, so Personal, Work
+and Spare each show their own room rather than one number for the computer.
+`GET /api/usage` returns them under `pools` (one entry per agent, accounts in
+the pool's order); `?refresh=1` also reads the Claude accounts that are due.
+
+- **Claude.** The newest statusline report from a session on that account
+  (`claude_signals.statusline_usage`), else a read of the usage endpoint
+  with **that account's own token** from its config dir
+  (`claude_usage_api.account_reading`). That read only happens with
+  `?refresh=1`, at most once a minute per account on this computer, and
+  backs off on 429.
+- **Codex.** The newest rollout's `rate_limits` in that account's own
+  `CODEX_HOME` (`codex_usage_api.account_usage`). A local file read; `auth.json`
+  is never opened.
+- **Kept 30 minutes.** A Claude account's reading is kept in
+  `<run dir>/claude_usage_acct_<id>.json` and served for 30 minutes, also
+  to the pool's chooser (through `ClaudeProvider.account_usage`), which
+  counts an account spent only on a reading that young.
+
+**Reading usage never renews a login.** The login file is opened read-only.
+Nothing calls a refresh endpoint or writes, moves or copies a login. A token
+that expires within 10 minutes (or has expired) is not sent at all: the
+account shows `unread: "expiring"` until Claude Code renews it in a session.
+The same rule now applies to the meter of your own login. On macOS a
+second account's Claude login is in the Keychain under a name MindFlock cannot
+match to the account, so there only the statusline feed reports it
+(`unread: "keychain"`).
+
 ## Picking the model (OpenRouter / key accounts)
 
 Two pickers, one catalog. The New dialog's Model field and the account chip's
@@ -366,10 +396,7 @@ login.
   holds, even after the banner has left the pane. A failed login on such a
   session reads as **Not signed in**, the same as the Setup probe's reading,
   once the session row carries `turn_failure`.
-- **Per-account plan usage is available, not shown yet.**
-  `ClaudeProvider.account_usage(profile_id)` returns the newest
-  `{percent_used, end, session, weekly, window_kind, fetched_at, source:
-  "statusline"}` that any Claude session on that profile reported, or None.
-  `""` is the ambient login. The reading comes with no HTTP call and no
-  token. The plan-usage pill and the queue's meter check still read the
-  server's own login; reading this one per account is left for later.
+- **Per-account plan usage** (5-hour and week, per pooled account) is served
+  in `/api/usage`'s `pools`; see "Usage per account" above. The Usage popover
+  that shows it is a separate piece of work. The plan-usage pill and the
+  queue's meter check still read the server's own login.

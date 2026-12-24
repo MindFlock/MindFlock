@@ -211,6 +211,140 @@ def _fetch() -> Optional[dict]:
     return None
 
 
+# --------------------------------------------------------------------------- #
+# Per account (SPEC §13.2): each pooled account's own CODEX_HOME
+# --------------------------------------------------------------------------- #
+#: A per-account reading older than this is marked ``stale`` (the same
+#: window the pool's chooser trusts a reading for).
+ACCOUNT_KEEP = 30 * 60.0
+
+_acct_lock = threading.Lock()
+_acct_cache: dict = {}  # str(CODEX_HOME) -> a serve() cache dict
+
+
+def account_home(profile_id: str = "") -> Optional[Path]:
+    """The ``CODEX_HOME`` of one pooled Codex account: this computer's own
+    (``""``) or an ``account`` profile's own dir; None for an unknown id."""
+    if not profile_id:
+        return _codex_home()
+    try:
+        from . import auth_profiles
+
+        prof = auth_profiles.get_profile(profile_id)
+        if prof is None or prof.kind != "account":
+            return None
+        return Path(auth_profiles.account_dir(prof))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _rollouts_in(home: Path, limit: int = 8) -> List[Path]:
+    """Rollout files under ONE ``<home>/sessions``, newest mtime first."""
+    try:
+        files = [p for p in (home / "sessions").rglob("rollout-*.jsonl") if p.is_file()]
+    except Exception:  # noqa: BLE001 — no sessions dir: no data
+        return []
+
+    def _mtime(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    files.sort(key=_mtime, reverse=True)
+    return files[:limit]
+
+
+def _account_window(entry, now: float) -> Optional[dict]:
+    """A rate-limit entry -> ``{percent_used, end}``; a window whose reset
+    has passed reads as a fresh one (``{}``), never as the spent one."""
+    w = _window_from(entry)
+    if w is None:
+        return None
+    if w.get("end") is not None and w["end"] <= now:
+        return {}
+    return w
+
+
+def _account_fetch(home: Path) -> Optional[dict]:
+    """The newest rollout's last ``rate_limits`` under ``home``, in the
+    per-account shape, or None."""
+    now = time.time()
+    for path in _rollouts_in(home):
+        last_rl, last_ts = None, None
+        for doc in _read_jsonl(path):
+            rl = _rate_limits_of(doc)
+            if rl:
+                last_rl, last_ts = rl, _iso_epoch(doc.get("timestamp"))
+        if not last_rl:
+            continue
+        if last_ts is None:
+            try:
+                last_ts = path.stat().st_mtime
+            except Exception:  # noqa: BLE001
+                last_ts = now
+        session = weekly = None
+        for key in ("primary", "secondary"):
+            entry = last_rl.get(key)
+            w = _account_window(entry, now)
+            if w is None:
+                continue
+            try:
+                minutes = float((entry or {}).get("window_minutes") or 0)
+            except (TypeError, ValueError):
+                minutes = 0.0
+            long_window = minutes >= 1440 if minutes else key == "secondary"
+            if long_window and weekly is None:
+                weekly = w
+            elif not long_window and session is None:
+                session = w
+        if session is None and weekly is None:
+            continue
+        out: dict = {"session": session, "weekly": weekly}
+        head = session if session is not None else weekly
+        out["window_kind"] = "session" if session is not None else "weekly"
+        if head.get("percent_used") is not None:
+            out["percent_used"] = head["percent_used"]
+        if head.get("end"):
+            out["end"] = head["end"]
+        if last_rl.get("plan_type"):
+            out["plan"] = str(last_rl["plan_type"])
+        out["fetched_at"] = float(last_ts)
+        out["source"] = "rollout"
+        return out
+    return None
+
+
+def account_usage(profile_id: str = "", home: Optional[Path] = None) -> Optional[dict]:
+    """One Codex account's plan usage from the newest rollout in ITS OWN
+    ``CODEX_HOME`` (``home``, default :func:`account_home`), or None.
+
+    ``{session, weekly, window_kind, percent_used?, end?, plan?, fetched_at,
+    stale, source: "rollout"}``: ``session`` the short (5-hour) window,
+    ``weekly`` the long one; ``fetched_at`` is when Codex recorded it;
+    ``stale`` past :data:`ACCOUNT_KEEP`. A local file read, cached briefly;
+    ``auth.json`` is never opened. Never raises."""
+    try:
+        home = home if home is not None else account_home(profile_id)
+        if home is None:
+            return None
+        key = str(home)
+        with _acct_lock:
+            cache = _acct_cache.setdefault(
+                key, {"at": 0.0, "good_at": 0.0, "good": None}
+            )
+        got = _usage_cache.serve(
+            cache, _acct_lock, _TTL, _GRACE, lambda: _account_fetch(home)
+        )
+        if got is None:
+            return None
+        out = dict(got)
+        out["stale"] = time.time() - float(out["fetched_at"]) > ACCOUNT_KEEP
+        return out
+    except Exception:  # noqa: BLE001 — a meter never breaks its caller
+        return None
+
+
 def live_usage() -> Optional[dict]:
     """Normalized live plan usage, cached ~60s with a grace window (mirrors
     claude_usage_api.live_usage so a single unreadable-file blip doesn't blank
