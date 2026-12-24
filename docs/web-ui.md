@@ -7526,7 +7526,7 @@ now? A merge can't be undone from here." — **Keep it** / **Merge**).
 
 **More answers are visible.** A prompt's "Yes, and don't ask again for …" is
 in ⋯ under its own words, with "A standing rule: it won't ask for this
-again" under it; so are **No, with no note**, **Type an answer…**, **Skip
+again" under it; so are **Type an answer…**, **Skip
 this stop**, **Open the diff** and **Open the session**. A failed stop shows
 **Run it again** (R) and **Skip this stop** as quiet buttons beside the two.
 A question with answers to choose from shows them as numbered rows (1–5,
@@ -7551,6 +7551,20 @@ keys that card answers to are listed.
 No arrow key and no swipe answers a card: ← and → do nothing, and a drag
 down only puts the card back. In the note box, Enter sends, Shift+Enter
 makes a new line, Esc closes it, and Send stays off until there are words.
+
+**The note form** (`components/decisions/NoteForm.tsx`, SPEC §6.3) takes
+the place of the two buttons when a No sends work back to an agent: the line
+over the box says who reads it ("What's wrong? csv-export reads this, fixes
+it, and the card comes back."), the box has the focus and says a few words
+are enough ("e.g. “I don't like it, try again” is enough"), and the send
+button (**Send back** on a card to check) stays greyed until there are
+words. On a card to check, **Also sent:** names, as chips, the claims whose
+own check failed and the steps marked as not working: the Send back carries
+them to the agent by itself. The server refuses a No like this without a note
+(400 `note_required`), so the phone, the CLI and voice follow the same rule.
+MindFlock's own questions (switch account, move a session, bring it back,
+leave a failed scheduled run) never open it: their No is one click. No card
+offers a No to an agent with no note.
 
 **The queue** (`#dc-queue`) lists every card at the left in its real order,
 with the ones you decided struck through; a click brings a card up. On a

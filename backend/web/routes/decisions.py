@@ -185,13 +185,12 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             {"error": "this card has no %r action" % op, "code": "unknown_op"},
             status_code=400,
         )
+    # The note rule (SPEC §6.3): the one place a No without a note is
+    # refused; MindFlock's own asks never carry ``note_required``.
     no = card.get("no") or {}
     if op == no.get("op") and no.get("note_required") and not note:
         return JSONResponse(
-            {
-                "error": "Say why: the agent reads your note and fixes it",
-                "code": "note_required",
-            },
+            {"error": _decisions.note_refusal(card), "code": "note_required"},
             status_code=400,
         )
     effect = ""

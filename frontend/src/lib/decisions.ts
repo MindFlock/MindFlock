@@ -197,8 +197,9 @@ export interface DecisionPrep {
   claims?: string[];
   /** The same claims with their evidence's result: the checklist. */
   checks?: Array<{ text: string; result: "pass" | "fail" | "none" }>;
-  /** What a person should try (a check card's steps). */
-  steps?: Array<{ text: string; expect: string }>;
+  /** What a person should try (a check card's steps), and what they said
+   * of each ("doesnt" goes along with a Send back by itself). */
+  steps?: Array<{ text: string; expect: string; result?: "works" | "doesnt" | null }>;
 }
 
 export interface DecisionCard {
@@ -1006,7 +1007,7 @@ export function reviewCard(c: ReviewCard, inst: Instance | undefined): DecisionC
       checks: (c.claims || [])
         .filter((x) => x.text)
         .map((x) => ({ text: x.text, result: x.evidence?.result === "pass" || x.evidence?.result === "fail" ? x.evidence.result : "none" })),
-      steps: (c.steps || []).map((s) => ({ text: s.text, expect: s.expect })),
+      steps: (c.steps || []).map((s) => ({ text: s.text, expect: s.expect, result: s.result })),
     },
     approve: { label: "Looks good", op: { op: "verdict", verdict: "looks_good" }, why: reviewEffect(shipsOf(inst)) },
     reject: live
