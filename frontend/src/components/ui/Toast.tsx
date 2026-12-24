@@ -1,0 +1,235 @@
+/** ui/Toast — THE toast (SPEC §4.7): bottom-right, 340 px wide.
+ *
+ *   [icon]  Bold line                      [Action]  [×]
+ *           muted line
+ *   ───────────────────────────── (the time left to press the action)
+ *
+ *  - The icon is a state glyph (colour only where the state has one: a
+ *    toast that only reports — Sent, Started, Saved — stays neutral).
+ *  - One action at most ("Undo", "Open"). A toast with one shows a thin
+ *    timer line along its foot: the time left to press it. Pointer or focus
+ *    on the toast holds the timer.
+ *  - At most 3 on screen. One more does not push an older one off (an Undo
+ *    must stay pressable): it folds straight into the bell. The bell listens
+ *    with `store.onFold`.
+ *
+ * The store is plain (no React, no Zustand) so code outside components can
+ * call it; `ToastStack` draws it. This is the look; deduping which events
+ * deserve a toast stays with whoever calls `show`.
+ *
+ *   toastStore.show({ title: "Closed api-auth", message: "Its branch stays.",
+ *                     action: { label: "Undo", onRun: reopen } });
+ *   …
+ *   <ToastStack />   // once, at the app root
+ */
+
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Icon, type IconName } from "../../icons";
+import { Button } from "./Button";
+import "./dialog.css";
+
+/** How many toasts show at once; the rest fold into the bell. */
+export const TOAST_MAX = 3;
+/** How long a toast stays: a report, and one you can still act on. */
+export const TOAST_MS = 4000;
+export const TOAST_ACTION_MS = 8000;
+
+export interface ToastAction {
+  /** "Undo", "Open". */
+  label: string;
+  onRun(): void;
+}
+
+export interface ToastItem {
+  /** Set by the store when left out. */
+  id: string;
+  /** A state glyph; defaults to `check`, drawn neutral. */
+  icon?: IconName;
+  /** The bold line. */
+  title: string;
+  /** The muted line. */
+  message?: string;
+  action?: ToastAction;
+  /** Milliseconds on screen; defaults to TOAST_MS, or TOAST_ACTION_MS with an action. */
+  duration?: number;
+}
+
+export type ToastInput = Omit<ToastItem, "id"> & { id?: string };
+
+/** Where a new toast goes: onto the stack while it has room, else into the
+ * bell. Never drops one already showing. */
+export function placeToast(
+  shown: readonly ToastItem[],
+  item: ToastItem,
+  max = TOAST_MAX
+): { shown: ToastItem[]; folded: ToastItem | null } {
+  if (shown.length < max) return { shown: [...shown, item], folded: null };
+  return { shown: [...shown], folded: item };
+}
+
+/** How long a toast stays up. */
+export function toastDuration(item: Pick<ToastItem, "duration" | "action">): number {
+  return item.duration ?? (item.action ? TOAST_ACTION_MS : TOAST_MS);
+}
+
+export interface ToastStore {
+  show(item: ToastInput): string;
+  dismiss(id: string): void;
+  /** The toasts on screen, oldest first. */
+  shown(): readonly ToastItem[];
+  /** The toasts that went to the bell, oldest first. */
+  folded(): readonly ToastItem[];
+  /** The bell takes these; it gets every toast that did not fit. */
+  onFold(fn: (item: ToastItem) => void): () => void;
+  /** The bell read them: empties `folded()`. */
+  clearFolded(): void;
+  subscribe(fn: () => void): () => void;
+}
+
+export function createToastStore(max = TOAST_MAX): ToastStore {
+  let shown: readonly ToastItem[] = [];
+  let folded: readonly ToastItem[] = [];
+  let seq = 0;
+  const listeners = new Set<() => void>();
+  const foldListeners = new Set<(item: ToastItem) => void>();
+  const emit = () => listeners.forEach((fn) => fn());
+  return {
+    show(input) {
+      const item: ToastItem = { ...input, id: input.id ?? "toast-" + ++seq };
+      // The same id again replaces that toast in place (no second copy).
+      if (shown.some((t) => t.id === item.id)) {
+        shown = shown.map((t) => (t.id === item.id ? item : t));
+        emit();
+        return item.id;
+      }
+      const next = placeToast(shown, item, max);
+      shown = next.shown;
+      if (next.folded) {
+        folded = [...folded, next.folded];
+        foldListeners.forEach((fn) => fn(next.folded!));
+      }
+      emit();
+      return item.id;
+    },
+    dismiss(id) {
+      if (!shown.some((t) => t.id === id)) return;
+      shown = shown.filter((t) => t.id !== id);
+      emit();
+    },
+    shown: () => shown,
+    folded: () => folded,
+    onFold(fn) {
+      foldListeners.add(fn);
+      return () => foldListeners.delete(fn);
+    },
+    clearFolded() {
+      if (!folded.length) return;
+      folded = [];
+      emit();
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+}
+
+/** The app's one toast store. */
+export const toastStore = createToastStore();
+
+/** Read a store's toasts in a component. */
+export function useToasts(store: ToastStore = toastStore) {
+  const shown = useSyncExternalStore(store.subscribe, store.shown, store.shown);
+  const folded = useSyncExternalStore(store.subscribe, store.folded, store.folded);
+  return { shown, folded };
+}
+
+/** One toast. Its timer runs while nothing holds it (pointer, focus). */
+export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void }) {
+  const ms = toastDuration(item);
+  const left = useRef(ms);
+  const since = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const held = useRef({ pointer: false, focus: false });
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
+
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const start = () => {
+    stop();
+    since.current = Date.now();
+    timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
+  };
+  const hold = (what: "pointer" | "focus", on: boolean) => {
+    const was = held.current.pointer || held.current.focus;
+    held.current[what] = on;
+    const now = held.current.pointer || held.current.focus;
+    if (now && !was) {
+      left.current -= Date.now() - since.current;
+      stop();
+    } else if (!now && was) start();
+  };
+
+  useEffect(() => {
+    left.current = ms;
+    start();
+    return stop;
+    // Restart only when the toast itself changes (same id shown again).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item]);
+
+  const alert = item.icon === "st-failed" || item.icon === "st-offline";
+  return (
+    <div
+      className={"ui-toast" + (item.action ? " has-action" : "")}
+      role={alert ? "alert" : "status"}
+      onPointerEnter={() => hold("pointer", true)}
+      onPointerLeave={() => hold("pointer", false)}
+      onFocus={() => hold("focus", true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hold("focus", false);
+      }}
+    >
+      <Icon name={item.icon ?? "check"} size={16} className="ui-toast-icon" />
+      <b className="ui-toast-title">{item.title}</b>
+      {item.action ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ui-toast-action"
+          aria-label={item.action.label + ": " + item.title}
+          onClick={() => {
+            item.action!.onRun();
+            onDismiss();
+          }}
+        >
+          {item.action.label}
+        </Button>
+      ) : (
+        <span />
+      )}
+      <button type="button" className="ui-toast-x" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
+        <Icon name="x" size={12} />
+      </button>
+      {item.message ? <span className="ui-toast-msg">{item.message}</span> : null}
+      {item.action ? (
+        <span className="ui-toast-timer" aria-hidden="true" style={{ animationDuration: ms + "ms" }} />
+      ) : null}
+    </div>
+  );
+}
+
+/** The stack, bottom-right. Mount once. */
+export function ToastStack({ store = toastStore }: { store?: ToastStore }) {
+  const { shown } = useToasts(store);
+  return (
+    <div className="ui-toasts" role="region" aria-label="Notices">
+      {shown.map((t) => (
+        <Toast key={t.id} item={t} onDismiss={() => store.dismiss(t.id)} />
+      ))}
+    </div>
+  );
+}
