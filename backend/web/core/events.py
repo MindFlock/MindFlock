@@ -381,6 +381,11 @@ EVENT_NAMES = (
     # was dismissed): ``run.unattended_cleared``, same data.
     "run.unattended_failed",
     "run.unattended_cleared",
+    # The Needs-you list (core.decisions, the one emitter) really changed:
+    # a card came, went, moved group or changed its words (``session`` "";
+    # data: {"count", "counts": {band: n}, "ids"}). Clients refetch
+    # GET /api/decisions; no rule notifies on it.
+    "decisions.changed",
     # "Your devices" (core.fleet is their emitter; ``session`` is always "").
     #
     # A computer asked to join and waits for approval HERE (data: {"device",
