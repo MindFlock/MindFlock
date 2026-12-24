@@ -1352,18 +1352,45 @@ def save_account_homes(body: dict) -> JSONResponse:
     from backend.providers import auth_profiles as ap
     from backend.providers import profile_home as ph
 
+    if "share_history" in body and not isinstance(body["share_history"], bool):
+        # "false" is a non-empty string: read as truthy it would move an
+        # account's history on a no. Checked before anything is saved.
+        return JSONResponse(
+            {"error": "share_history must be true or false"}, status_code=400
+        )
     try:
         if "limit_swap" in body:
             ph.set_limit_swap_mode(str(body.get("limit_swap") or ""))
-        if "share_history" in body:
+        if "share_history_folder" in body:
+            # The yes for an account with a folder the person picked: it
+            # must name that folder (the needs-the-person card sends it).
             pid = str(body.get("profile_id") or "").strip()
             prof = ap.get_profile(pid)
             if prof is None or prof.kind != "account":
                 return JSONResponse(
                     {"error": "no CLI-account profile '%s'" % pid}, status_code=404
                 )
-            ph.set_share_history(pid, bool(body.get("share_history")))
-            res = ph.ensure(prof)
+            res = ph.set_folder_share_history(
+                pid, str(body.get("share_history_folder") or "")
+            )
+            if not res.get("ok") and res.get("reason"):
+                view = account_homes_view()
+                view["warning"] = res["reason"]
+                return JSONResponse(view)
+        if "share_history" in body and body.get("agent"):
+            # The pool's question answered (or the switch flipped) by agent.
+            ph.set_pool_share_history(
+                str(body.get("agent") or ""), body["share_history"]
+            )
+        elif "share_history" in body:
+            pid = str(body.get("profile_id") or "").strip()
+            prof = ap.get_profile(pid)
+            if prof is None or prof.kind != "account":
+                return JSONResponse(
+                    {"error": "no CLI-account profile '%s'" % pid}, status_code=404
+                )
+            ph.set_share_history(pid, body["share_history"])
+            res = ph.ensure(prof, person=True)
             if not res.get("ok") and res.get("reason"):
                 view = account_homes_view()
                 view["warning"] = res["reason"]
@@ -1428,9 +1455,14 @@ class ConnectionsAddon(Addon):
             body: Optional[dict] = None,
             allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
-            """``{"profile_id", "share_history": bool}`` and/or
-            ``{"limit_swap": "off"|"ask"|"auto"}``. Owner only. A history
-            change re-provisions that profile at once."""
+            """``{"profile_id" | "agent", "share_history": bool}``,
+            ``{"profile_id", "share_history_folder": path}`` and/or
+            ``{"limit_swap": "off"|"ask"|"auto"}``. Owner only. History
+            sharing is per pool: a change sets the switch of that profile's
+            (or agent's) pool and re-provisions every account of it at once;
+            true is the person's yes, so an account's own history moves in.
+            ``share_history_folder`` is the yes for an account with a folder
+            of its own (``config_dir``) and must name that folder."""
             if not allowed:
                 return _web_auth.configure_refused()
             return save_account_homes(body or {})

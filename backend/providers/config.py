@@ -391,6 +391,13 @@ class ProviderConfig:
     sandbox_env: Tuple[Tuple[str, str], ...] = ()
     #: Env vars pointed at the sandbox's temp dir (``SandboxProfile.tmpdir_env``).
     sandbox_tmpdir_env: Tuple[str, ...] = ()
+    #: ``((seed file, rule), …)``: the only parts of a login file the sandbox
+    #: may hold — never a token that renews itself (``SandboxProfile.seed_keep``).
+    sandbox_seed_keep: Tuple[Tuple[str, str], ...] = ()
+    #: ``(seed file, key)``: refuse when that kept time is under 10 minutes away.
+    sandbox_seed_expiry: Tuple[str, ...] = ()
+    #: What the person can do when the sandbox has no login to give the CLI.
+    sandbox_login_fix: str = ""
     #: How the peer-mode MCP attaches, as templates. ``peer_mcp_args`` are argv
     #: tokens, ``peer_mcp_env`` env vars, and ``peer_mcp_file`` an optional
     #: ``(name, content)`` written read-only into the share's run dir.
@@ -1063,12 +1070,20 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
             " | CODEX_NON_INTERACTIVE=1 sh"
         ),
         # Peer shared sessions: the API + ChatGPT-login hosts, CODEX_HOME
-        # pointed into the sandbox home with only auth.json copied in. The MCP
-        # attach is CodexProvider.peer_mcp_args (a -c inline table).
+        # pointed into the sandbox home. auth.json is never copied: its
+        # ChatGPT tokens renew and the refresh token rotates, so a copy that
+        # renewed would sign codex out here. Only a saved API key is written
+        # into a fresh auth.json. The MCP attach is CodexProvider.peer_mcp_args
+        # (a -c inline table).
         sandbox_egress=("api.openai.com", "chatgpt.com", "auth.openai.com"),
         sandbox_config_env="CODEX_HOME",
         sandbox_config_dir=".codex",
         sandbox_seed_files=("auth.json",),
+        sandbox_seed_keep=(("auth.json", "OPENAI_API_KEY"),),
+        sandbox_login_fix=(
+            "Set OPENAI_API_KEY where MindFlock runs, then start the shared"
+            " session again."
+        ),
     ),
     ProviderConfig(
         name="antigravity",
@@ -1175,6 +1190,19 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         ),
         sandbox_config_dir=".gemini/antigravity-cli",
         sandbox_seed_files=("antigravity-oauth-token",),
+        # A Google sign-in with no API-key mode: only the access token goes
+        # in, never the refresh token, so the sandbox's login lasts until the
+        # access token expires (about an hour) and a relaunch seeds a fresh one.
+        sandbox_seed_keep=(
+            ("antigravity-oauth-token", "access_token"),
+            ("antigravity-oauth-token", "?token_type"),
+            ("antigravity-oauth-token", "?expiry"),
+        ),
+        sandbox_seed_expiry=("antigravity-oauth-token", "expiry"),
+        sandbox_login_fix=(
+            "Run `agy` here once so its sign-in is fresh, then start the shared"
+            " session again."
+        ),
         sandbox_env=(("AGY_CLI_DISABLE_AUTO_UPDATE", "1"),),
         peer_mcp_home_file=(
             ".gemini/config/mcp_config.json",
@@ -1362,6 +1390,15 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         ),
         sandbox_config_dir=".local/share/opencode",
         sandbox_seed_files=("auth.json",),
+        # Only the API-key entries of auth.json; an OAuth entry (a plan
+        # sign-in) renews and is left out.
+        sandbox_seed_keep=(("auth.json", "*[type=api]"),),
+        sandbox_login_fix=(
+            "Add an API key with `opencode auth login`, or set"
+            " ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY or"
+            " OPENROUTER_API_KEY where MindFlock runs, then start the shared"
+            " session again."
+        ),
         sandbox_env=(
             ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
             ("OPENCODE_DISABLE_CLAUDE_CODE", "1"),
@@ -1432,8 +1469,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # npm is missing (backend.doctor.check_node).
         install_hint="npm install -g --prefix ~/.local cline",
         # Peer shared sessions: CLINE_MCP_SETTINGS_PATH replaces its MCP
-        # settings file with ours (read-only in the run dir); only the provider
-        # login (providers.json) is copied in.
+        # settings file with ours (read-only in the run dir); only the
+        # providers in providers.json saved with an API key go in. An
+        # allow-list on providers.json's schema (cline 3.0.76, read from its
+        # package): each entry is {settings, updatedAt, tokenSource:
+        # "manual" | "oauth" | "migration", default "manual"}, and the one
+        # credential that renews itself is settings.auth (its refreshToken).
+        # Kept: entries saved by hand or migrated (or with no tokenSource,
+        # which cline reads as "manual") that have no settings.auth. A Cline
+        # account or other OAuth sign-in, or any tokenSource added later, is
+        # left out.
         sandbox_egress=(
             "api.cline.bot",
             "app.cline.bot",
@@ -1445,6 +1490,25 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         sandbox_config_env="CLINE_DIR",
         sandbox_config_dir=".cline",
         sandbox_seed_files=("data/settings/providers.json",),
+        sandbox_seed_keep=(
+            (
+                "data/settings/providers.json",
+                "providers.*[tokenSource=manual][!settings.auth]",
+            ),
+            (
+                "data/settings/providers.json",
+                "providers.*[tokenSource=migration][!settings.auth]",
+            ),
+            (
+                "data/settings/providers.json",
+                "providers.*[!tokenSource][!settings.auth]",
+            ),
+            ("data/settings/providers.json", "?version"),
+        ),
+        sandbox_login_fix=(
+            "Save a provider API key with `cline auth`, then start the shared"
+            " session again."
+        ),
         peer_mcp_env=(("CLINE_MCP_SETTINGS_PATH", "{config_file}"),),
         peer_mcp_file=(
             "cline-mcp.json",
@@ -1516,6 +1580,15 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         ),
         sandbox_config_dir=".config/goose",
         sandbox_seed_files=("config.yaml", "secrets.yaml"),
+        # config.yaml holds the provider and model, no login. From
+        # secrets.yaml only the API keys go in; any other secret (an OAuth
+        # provider's tokens) stays behind.
+        sandbox_seed_keep=(("secrets.yaml", "*_API_KEY"),),
+        sandbox_login_fix=(
+            "Save your provider's API key in secrets.yaml with"
+            " `GOOSE_DISABLE_KEYRING=1 goose configure`, then start the shared"
+            " session again."
+        ),
         sandbox_env=(("GOOSE_DISABLE_KEYRING", "1"), ("GOOSE_TELEMETRY_OFF", "1")),
         peer_mcp_args=(
             "--no-profile",
@@ -2814,6 +2887,14 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
             (str(k), str(v)) for k, v in (peer.get("env", {}) or {}).items()
         ),
         sandbox_tmpdir_env=tuple(str(x) for x in (peer.get("tmpdir_env", ()) or ())),
+        # seed_keep = { "auth.json" = ["OPENAI_API_KEY"] }
+        sandbox_seed_keep=tuple(
+            (str(f), str(r))
+            for f, rules in (peer.get("seed_keep", {}) or {}).items()
+            for r in (rules if isinstance(rules, (list, tuple)) else [rules])
+        ),
+        sandbox_seed_expiry=tuple(str(x) for x in (peer.get("seed_expiry", ()) or ())),
+        sandbox_login_fix=str(peer.get("login_fix", "") or ""),
         peer_mcp_args=tuple(str(x) for x in (peer.get("mcp_args", ()) or ())),
         mcp_args=tuple(str(x) for x in (launch.get("mcp_args", ()) or ())),
         peer_mcp_env=tuple(

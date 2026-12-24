@@ -29,7 +29,8 @@ Two feeds, both optional and both falling back to what MindFlock did before
     worktree then has no feed). The drop, ``<marker dir>/<session>.limits
     .json``, is written at most every :data:`STATUSLINE_MIN_WRITE_S` seconds
     (sooner when a window hits 100 %), carries the session's auth profile, and
-    is read per account by :func:`account_usage` — no HTTP, no token.
+    is read per account by :func:`statusline_usage` — no HTTP, no token —
+    and :func:`account_usage` serves it with the account's kept readings.
 
 Both commands are inert outside a MindFlock session: they drain stdin, then
 exit 0 unless ``$MINDFLOCK_SESSION_NAME`` is set or the pane's tmux session is
@@ -583,7 +584,7 @@ def _same_dir(a: str, b: str) -> bool:
         return a == b
 
 
-def account_usage(
+def statusline_usage(
     profile_id: str = "",
     config_dir: Optional[str] = None,
     max_age: float = LIMITS_MAX_AGE,
@@ -628,6 +629,37 @@ def account_usage(
     reading["fetched_at"] = best[0]
     reading["source"] = "statusline"
     return reading
+
+
+def account_usage(
+    profile_id: str = "",
+    config_dir: Optional[str] = None,
+    max_age: float = LIMITS_MAX_AGE,
+    now: Optional[float] = None,
+) -> Optional[dict]:
+    """The newest reading for one Claude account, or None: its statusline
+    report (:func:`statusline_usage`) or the reading kept for it
+    (``claude_usage_api.stored_account_reading``: an own-token read or an
+    earlier report, at most ``ACCOUNT_KEEP`` old), whichever is newer.
+
+    No HTTP and no token here: the kept reading is a file read. The ambient
+    login (``""``) takes the kept reading only for this process's own config
+    dir. Carries ``fetched_at`` and ``source``. Never raises."""
+    if not signals_enabled():
+        return None
+    now = time.time() if now is None else float(now)
+    best = statusline_usage(profile_id, config_dir, max_age, now)
+    if profile_id or config_dir is None or _same_dir(config_dir, _default_config_dir()):
+        try:
+            from . import claude_usage_api
+
+            kept = claude_usage_api.stored_account_reading(profile_id, now)
+        except Exception:  # noqa: BLE001
+            kept = None
+        if kept and now - float(kept.get("fetched_at") or 0) <= max_age:
+            if best is None or float(kept["fetched_at"]) > float(best["fetched_at"]):
+                best = kept
+    return best
 
 
 def failure_reset_at(

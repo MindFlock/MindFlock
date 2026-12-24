@@ -4313,7 +4313,7 @@ def get_logs(name: str = "server") -> JSONResponse:
 
 
 @app.get("/api/usage")
-def usage_windows() -> JSONResponse:
+def usage_windows(refresh: int = 0) -> JSONResponse:
     """Rolling-window (24h/7d/30d/365d) token + cost totals across all sessions,
     plus how each active CLI's usage is PAID for and — on subscription plans —
     the state of its active window.
@@ -4382,6 +4382,12 @@ def usage_windows() -> JSONResponse:
                 out["year_estimated_before"] = ests[-1]
         except Exception:  # noqa: BLE001 — providers are enrichment only
             pass
+        try:  # each pooled account's own meter (core.usage_api.account_pools)
+            from backend.web.core.usage_api import account_pools
+
+            out["pools"] = account_pools(refresh=bool(refresh))
+        except Exception:  # noqa: BLE001 — enrichment only
+            out["pools"] = {}
         return JSONResponse(out)
     except Exception:  # noqa: BLE001 — history is optional; never 500 the UI
         return JSONResponse({})

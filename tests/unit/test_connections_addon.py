@@ -938,3 +938,37 @@ def test_github_docs_is_mindflocks_own_help_not_the_gh_homepage(quiet):
 
     doc = (Path(__file__).resolve().parents[2] / "docs" / "web-ui.md").read_text()
     assert "\n### Connect GitHub\n" in doc
+
+
+# --------------------------------------------------------------------------- #
+# Second read of 580, m2: the history switch takes a real boolean only
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("bad", ["false", "no", 0, 1, None, "true"])
+def test_a_history_switch_that_is_not_a_boolean_moves_nothing(monkeypatch, bad):
+    from backend.providers import profile_home as ph
+    from backend.web.addons import connections
+
+    moved = []
+    monkeypatch.setattr(ph, "set_pool_share_history", lambda *a: moved.append(a))
+    monkeypatch.setattr(ph, "set_share_history", lambda *a: moved.append(a))
+    monkeypatch.setattr(ph, "set_limit_swap_mode", lambda *a: moved.append(a))
+    for body in (
+        {"agent": "claude", "share_history": bad},
+        {"profile_id": "work", "share_history": bad, "limit_swap": "ask"},
+    ):
+        res = connections.save_account_homes(body)
+        assert res.status_code == 400
+        assert b"true or false" in res.body
+    assert moved == []  # nothing saved, nothing moved
+
+
+def test_a_boolean_history_switch_still_goes_through(monkeypatch):
+    from backend.providers import profile_home as ph
+    from backend.web.addons import connections
+
+    moved = []
+    monkeypatch.setattr(ph, "set_pool_share_history", lambda *a: moved.append(a))
+    monkeypatch.setattr(connections, "account_homes_view", lambda: {})
+    res = connections.save_account_homes({"agent": "claude", "share_history": False})
+    assert res.status_code == 200
+    assert moved == [("claude", False)]

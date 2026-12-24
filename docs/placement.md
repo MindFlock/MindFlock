@@ -103,6 +103,7 @@ dynamic parts for 20 s. It reports:
 | `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
 | `agents`, `accounts` | installed and signed in; auth profile labels | `setup_steps`, settings (labels only) |
 | `usage` | Claude usage percent | the cached usage file |
+| `pools` | per agent with an account pool: could an automatic session start on one of its accounts now (`room`: true, false, or null when it couldn't be checked), and why not | the pool's own chooser (`profile_home.limit_swap_target`, automatic, the whole pool); it changes nothing |
 | `repos` | repo **keys** (`github.com/owner/repo`), never paths | the repo picker |
 | `creds` | **names only**: AWS profile headers, `gh` signed in (exit code), docker, gcloud config names, azure, kube | config file headers and CLI presence; never a value |
 | `rules` | this device's "stays here" repos and hints | `placement.json` |
@@ -164,7 +165,7 @@ plain and explainable:
 | New dialog | "Runs on" defaults to **Auto** while more than one device answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
 | Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
 | Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked device in that device's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
-| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is never offered again. It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
+| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is not offered again for an hour (written to `placement_gate.json` next to `placement.json`, so a restart keeps it; a rename carries it). It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
 | Routes and Intake | **Not yet.** A route is flown by THIS device's flight driver, so its session must be local. See the gaps. |
 
 A forwarded create (`placement_apply.forward`):
@@ -253,11 +254,43 @@ How the grant is checked:
    must not be flying a route, pinned, or fenced (a fence holds only on this
    device): its red zones, a fence a worker order set (also one kept for a
    folder not made yet), or membership in a team run. No move starts while a
-   move cut short by a restart is still being resolved. Its agent must be
-   running: a session waiting its turn in a worker order, waiting for
-   memory, paused or asleep is not offered (409 `not_running`, with which
-   of those it is), because a moving session's agent never launches. An
-   automatic move also needs that nobody is looking at it.
+   move cut short by a restart is still being resolved. A session waiting
+   its turn in a worker order, paused, or whose agent never started is not
+   offered (409 `not_running`, with which of those it is), because a moving
+   session's agent never launches. An automatic move also needs that nobody
+   is looking at it.
+
+   **Asleep or waiting for memory moves without its agent.** Memory pressure
+   makes exactly these sessions (the ladder's steps 1 and 2), so they may
+   move (`placement_handoff.dormant`). Nothing of theirs needs a live
+   process: the snapshot reads git, there is no prompt box to hold unsent
+   text and no agent process to serve a port, and the copy there launches
+   its own agent. No turn can be under way, so the turn-boundary check only
+   asks that the session is listed. What waits for it, its queued prompts
+   and unread messages, travels at the end of the brief ("While you were
+   asleep on the other device, this arrived for you…"), each one whole:
+   nothing a person or agent wrote is cut or left behind by a move. So a
+   move is refused before anything is sent (409 `too_much_waiting`) when
+   more than 50 unread messages wait for it, or its queued prompts and
+   unread messages come to more than 100,000 characters together (the
+   brief becomes one prompt; that is the house cap on a generated prompt).
+   A queue or inbox that can't be read refuses it the same way. Woken
+   here, it reads them; or shorten its queue and move it then. Once
+   the move is done the carried ones are taken off the original (queue
+   items removed, but only one whose text is still what the brief carried;
+   messages marked read), and its launch-gate wait and sleep record end.
+   At step 8 the move stays here if its agent started meanwhile, if a
+   prompt or message arrived that the brief did not carry, or if a queued
+   prompt it carried was edited. A session asleep since the
+   computer was turned off moves only by hand (409 `boot_asleep`): only a
+   person wakes it.
+
+   While it moves, its queued start keeps its place in the launch gate:
+   the gate does not try a start whose session is being moved out (its
+   input is held), and a start refused because a move began between its
+   admission and its launch goes back to the head of the queue instead of
+   being dropped. A move that is done cancels it; one that rolls back finds
+   it still waiting, and it starts here once, when memory allows.
 
    **What can't be checked is never assumed.** When the fence can't be read,
    or the agent's CLI can't read its prompt box (or the read fails), the
@@ -387,7 +420,16 @@ restart. A written-down move leaves the file only once it is **resolved**:
 a shutdown that cancels the resolve keeps it for the next start.
 
 Moves under way are written to `placement_moves.json`
-(`MINDFLOCK_PLACEMENT_MOVES_FILE`). The file is read before this process
+(`MINDFLOCK_PLACEMENT_MOVES_FILE`, `core.placement_moves`). The same file
+keeps the finished moves (the newest 100), the open proposals to move, and
+the cooldowns (not the same session again within 30 min, one automatic move
+per 5 min), so "Move it back", a proposal's card and the cooldowns survive a
+restart. A move a restart resolves as done is offered "Move it back" too.
+Cooldowns already over are dropped when the file is read; a missing or
+unreadable file reads as empty. Each write reads the file, replaces its own
+section and writes it back through a temp file of its own, under an OS lock
+on `placement_moves.json.lock`, so two servers on one MindFlock home take
+turns instead of overwriting each other's write. The file is read before this process
 first writes it, so a move started soon after a restart never drops an
 older one, and new moves are refused until the older ones are resolved.
 After a restart mid-move each one resolves to:
@@ -508,6 +550,38 @@ changed, and which files were left here.
 target accepts it over the link only to send the session back to the device
 that placed it there.
 
+### What never moves by itself
+
+`placement_handoff.stays(title)` runs every check of an automatic move and
+answers "" (it may move) or the few words This computer shows after
+"stays:". The ladder never proposes or moves a session it names. Every
+refusal is a 409 with one of these codes:
+
+| Code | Stays: | By hand |
+|---|---|---|
+| `fenced` | it has a fence | refused |
+| `not_running` | its agent isn't running | refused |
+| `not_at_turn_boundary` | it is mid-turn | refused |
+| `draft` | text typed in its box | refused |
+| `in_flight` | at a running stop | refused |
+| `pinned` | you pinned it | refused |
+| `moving` / `recovering` | it is being moved / a move is still being resolved | refused |
+| `watched` | it's the one you're looking at | allowed |
+| `in_place` | works in your own folder | asked: "Move it anyway?" (`ask: true`) |
+| `moved_recently` | moved here in the last hour | allowed |
+| `bundle_only` | needs the bundle path | allowed (arrives as its own folder) |
+| `serving` | dev server on :5173 | allowed (its server stops here) |
+| `boot_asleep` | asleep since the computer was turned off | allowed |
+| `too_much_waiting` | too much waiting for it to carry | refused |
+| `unchecked` | couldn't check it | asked: "Move it anyway?" (`ask: true`) |
+| `target_refused` | that device can't take it by itself | allowed |
+
+`target_refused` is the move's own copy of the target rules (see "Which
+devices may receive a move"): placement already applied them when step 3
+picked the device, and `move(auto=True)` checks them again against the
+device it was given. A device with no capability report, unlinked, offline,
+or failing a rule is refused, and nothing is sent.
+
 ### Overload: automatic moves
 
 fair-share calls `placement.offer_offload(candidates)` when the CPU has read
@@ -515,7 +589,8 @@ overloaded for 180 s despite demotion. Candidates are heavy, slowed,
 background sessions at a turn boundary. Placement then:
 
 - skips any session someone has open, any recently considered one (30 min
-  cooldown), and any with no better device;
+  cooldown), any with no better device, and any that never moves by itself
+  (`stays`, above);
 - acts on Settings → Placement → "When this computer stays overloaded":
   - **ask** (default): one proposal, a toast with "Move it";
   - **on**: moves at most one session per 5 min, announced with "Move it
@@ -523,7 +598,23 @@ background sessions at a turn boundary. Placement then:
   - **off**: logged only.
 
 Moving a running session is the one thing here that could surprise you, so
-the default is **ask**: one click, never silent. **on** moves only sessions
+the default is **ask**: one click, never silent. Accepting a proposal for a
+session in your own folder (`in_place`) or one with something MindFlock
+couldn't check asks "Move it anyway?" first (`{code, ask: true}`), and the
+proposal stays until you answer. Accepting also checks the device the
+proposal named against the target rules again (see "Which devices may
+receive a move"): it may have gone offline, run short on memory or gone on
+battery since. If it fails them now, nothing moves, the answer is 409
+`{code: "target_refused"}` with the plain reason ("Not moved: mac-mini is
+on battery, so feat-x stays here"), and the proposal goes; **Move** still
+sends the session anywhere by hand.
+
+A proposal does not stand forever. It goes (logged as `move.expired`)
+once it is older than the 30 min cooldown, once its session is no longer
+here, and, for a proposal made because memory was short, once that memory
+episode ends (memory reads fine again). This holds across a restart too:
+the written-down proposals are checked the same way when read. **on**
+moves only sessions
 of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
 the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
@@ -535,10 +626,138 @@ never offered twice. **Memory**, on every OS (fair-share never moves for
 memory): this is step 3 of the ladder. It acts when the agents' own machine
 has read *low* for 2 min and putting idle sessions to sleep cannot free what
 it takes to get back over the low line, or at once when it reads *critical*;
-the biggest movable session goes first. Never for a reading that is short on
+the biggest movable session goes first. Candidates are idle sessions nobody
+has open, sessions waiting for memory, and asleep sessions with a queued
+prompt or an unread message (an asleep one with nothing waiting is left
+alone: moving it frees nothing). Never for a reading that is short on
 the Windows host's side only (inside WSL): moving a session would not give
 Windows its memory back. Each change of decision is one `offload ladder: …`
 line in the server log.
+
+### Wake it there
+
+An asleep session that gets a message while this computer's memory is tight
+wakes on another device instead of here (SPEC §13.1; step 1 of the ladder,
+"launch on a device with room", applied to a wake). `sleep.ensure_awake`
+asks `placement_offload.wake_there` when all of these hold:
+
+- the wake is for something that already waits for it: a message in its
+  inbox, or a prompt in its queue (`sleep.THERE_WHYS`: the mailbox lane,
+  `send_message` to a sleeper, and the queue drain). Paths that send their
+  text only after the wake (a route step, a PR note, a prompt a person
+  sends) wake it here;
+- no person is at its terminal (opening it wakes it here);
+- memory on the agents' machine reads low or critical (not the Windows host
+  alone);
+- placement picks another device for it under the target rules, it passes
+  `stays`, and it was not considered in the last 30 minutes.
+
+Then, by "When this computer stays overloaded":
+
+- **on**: it moves, still asleep, by `move(auto=True)` (every rule above,
+  the target rules included), with what waits for it in the brief, and
+  wakes there. The wake answers `sleep.WAKING_THERE` ("waking on mac-mini,
+  where there is memory…") and nothing starts here. Its input is held from
+  that moment, so nothing relaunches it here meanwhile. If the move is
+  refused or rolled back it stays asleep with its message waiting, and the
+  next wake (the cooldown) wakes it here;
+- **ask** (default): one proposal for it, and it wakes here through the
+  launch gate, where it waits for memory; accepting moves it from there;
+- **off**: it wakes here.
+
+### Which devices may receive a move
+
+An automatic move goes only to a device you said yes to. Step 3 of the
+ladder (`placement_offload`, both **ask** and **on**) marks its question to
+placement (`automatic_move`), and placement then holds every other device to
+these rules, in this order (`placement.auto_target_refusal`; the first one
+that fails is the device's reason in the candidates list):
+
+1. **Can take sessions** is on for it: "is not switched on to take sessions
+   (Can take sessions is off)". Off for every device until you turn it on.
+2. Its memory reads **ok**: "its memory is low", "its memory is critically
+   low", "its memory can't be read".
+3. It has **room** for another session: "has no room for another session".
+4. It is **not on battery**: "is on battery".
+5. The session's agent has an account with **room in its pool** there (the
+   report's `pools`): "has no Claude account with room: every account is at
+   its limit". A pool that couldn't be checked counts as room.
+
+It must also be **connected**: a report older than 120 s reads "is offline or
+not answering", for every decision. Among the devices left, one switched on
+as **Always on** gets a bonus (8 points, "mac-mini is always on").
+
+A move you ask for (Move to, or Move to › Auto) is not held to these rules: a
+device with low memory or Can take sessions off can still be offered, and its
+score says what it has.
+
+The two switches live in `placement.json` (`targets: {device key: {takes,
+always_on}}`): THIS device's wish about where its own sessions go, set in
+Settings (`PUT /api/placement/settings {targets: {...}}`, a key set to `null`
+is removed). They never sync.
+
+**Asked once.** When a device is linked, MindFlock asks once: "Can mac-mini
+take sessions when this computer runs low on memory?", with the device's
+real name (its label, else its host name). `placement.takes_asks` raises the
+question the first time it sees a linked device that has never been asked
+about and whose switches you have not set in Settings. It writes the question
+down at once (`placement.json` `asked: {device key: {at, answer,
+answered_at, label}}`), so it is raised exactly once, across restarts, with
+one `placement.takes_asked` event and one `takes.asked` log line. It is a
+decision card (kind `device_takes`, group `yours`, about no session) with
+**Yes, it can** and **Not now**. Each posts `POST /api/placement/takes/{device}
+{answer}`, which stores the answer and sets Can take sessions to it (Always
+on stays as it is). An answered question never comes back, even when the
+device is unlinked and linked again. Setting the switches in Settings first
+closes an open question. The screen that shows the question is another
+ticket's; the card is in `GET /api/decisions` already.
+
+The placement default for moving stays **ask** (`auto_move`).
+
+### One notice per memory episode
+
+A computer that runs short takes several steps in a row: idle sessions go
+to sleep, one session moves, a new start waits, a move fails and rolls back.
+Each step has its own event, but the person gets ONE quiet notice per
+**episode** (`core/memory_episode.py`), from the moment memory turns tight
+until it eases:
+
+- **When.** An episode opens when memory reads *low* or *critical* (the
+  memory watch, through `memory_shield.tick`, every 10 s, and
+  `system.memory_changed`), or when a memory step happens with none open.
+  It ends once memory has read *ok* for a minute, so a reading that flaps
+  ok → low → ok in that minute stays one episode.
+- **What counts**, read off the event bus: sessions put to sleep for memory
+  (`system.sessions_slept`, `reason: memory`); moves that were automatic,
+  were for memory or were this episode's proposal accepted
+  (`placement.moved`); such moves that did not happen (`placement.decision`
+  `move.rolled_back` / `move.refused` / `move.failed`; a later success for
+  the same session takes it off); starts the launch gate held for memory
+  while the episode was open.
+- **At the end**, one `system.memory_eased` event with what happened and one
+  sentence for the bell (no toast): "Memory was tight: moved search-index to
+  mac-mini and put 2 idle sessions to sleep". The parts come in that order:
+  moved, put to sleep, kept waiting ("kept 1 new start waiting"), couldn't
+  move. More than three names become a count ("moved 4 sessions to
+  mac-mini"). An episode where nothing was done says "Memory was tight and
+  eased by itself" with `bell: false` (no entry). The event also carries the
+  pane line of each moved session ("Moved to mac-mini to free memory on
+  ethan-laptop, with feat/redis-queue.") and the move ids **Bring it back**
+  undoes.
+- **While it lasts**, `GET /api/memory/capacity` → `shield.episode` has the
+  present tense ("Memory is tight: put 2 idle sessions to sleep so far.")
+  and the recent episodes.
+- **Ask me** (`auto_move` "ask"): while an episode is open and step 3 has
+  proposed a move for memory, `GET /api/decisions` has ONE card for it (kind
+  `memory_move`, group `yours`) with two one-click answers: **Move it**
+  (`POST /api/placement/proposals/{id}/accept`, the session moves at its
+  next pause) and **Don't move it** (`…/dismiss`, it stays and is not
+  offered again for 30 min). The card goes when memory eases.
+- **Restarts.** The open episode and the last 20 are kept in
+  `memory_episodes.json` under the MindFlock home. A restart mid-episode
+  goes on collecting into the same episode, and an episode is marked as
+  announced in that file before its event goes out, so it is never said
+  twice.
 
 ### Failure and trust
 
@@ -681,7 +900,9 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/devices` | this device plus the peers' reports; `active` = Auto is on and more than one device answers |
 | `POST /api/placement/refresh` | re-pull every peer's report now |
 | `POST /api/placement/decide` | `{prompt, repo_path, general, program, spawned?, resolve?}` → the decision (`resolve` adds `target_repo_path`) |
-| `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}}`; PUT is configure-gated |
+| `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}, targets:{device: {takes, always_on}}, asked}`; PUT is configure-gated; `targets` merges per device (`null` removes one); `asked` is read-only here |
+| `GET /api/placement/takes` | `{asks: [{device, label, question, since}], targets}`: the open "Can <device> take sessions…?" questions (raising any new one first) and every device's switches |
+| `POST /api/placement/takes/{device}` | `{answer: "yes" \| "no"}` → `{device, asked, target}`; configure-gated; 400 for another answer, 404 `{code: "unknown"}` for a device never asked about |
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
@@ -690,8 +911,9 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
-| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks) |
+| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the device it named fails the target rules now) |
 | `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
 
 Events: `placement.decision` (every log row), `placement.moved`,
-`placement.move_proposed`.
+`placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`;
+`system.memory_eased` once per memory episode (core.memory_episode).

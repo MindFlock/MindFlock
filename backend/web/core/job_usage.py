@@ -29,6 +29,21 @@ On close the meter is read through the shared cached reading
 only when a run closes) and :func:`measure` turns the before/after readings
 into the run's share.
 
+**The account** (SPEC §13.2: a pool of accounts per agent). A run records
+the account its sessions ran on (``account``: the pool id, ``"default"`` =
+the agent's own login; ``account_label`` its name when the run closed;
+``accounts``: every account seen, in order). The meter is THAT account's:
+the own login's through the machine reading above, any other account's
+from its own kept reading (``claude_usage_api.account_reading``, a file
+read: the statusline feed or an earlier own-token read; never a fetch, never
+a login touched). The account is known once the tracker sees a session (its
+first look); when it is not the one the start reading came from, the
+"before" reading is taken again then, from the right account. The fleet a
+run's share is taken against is the Claude sessions on the SAME account
+(only they move that meter). A run whose sessions ran on more than one
+account (a switch at a limit) gets ``switched: true`` and no percents: no
+one meter saw all of its work.
+
 **The math** (pure functions, injected inputs):
 
 * :func:`window_part` — the meter's move over the run, per window. A window
@@ -490,6 +505,14 @@ def job_id(kind: str, key: str) -> str:
     return "%s:%s" % (kind, str(key or "").strip().lower())
 
 
+#: The pool id of an agent's own login (``auth_profiles.AMBIENT_ID``).
+OWN_LOGIN = "default"
+
+
+def _own(account: str) -> bool:
+    return not account or account == OWN_LOGIN
+
+
 def open_run(
     kind: str,
     key: str,
@@ -500,15 +523,20 @@ def open_run(
     flight: str = "",
     now: Optional[float] = None,
     meter: Optional[dict] = None,
+    account: str = "",
     path: Optional[str] = None,
 ) -> Optional[dict]:
-    """Start measuring one run (called as the run starts). ``meter`` is the
-    usage reading before it (default: the cached one, never a fetch). Never
+    """Start measuring one run (called as the run starts). ``account`` is
+    the pool account it runs on when the caller knows it ("" = not known
+    yet: the tracker's first look finds it). ``meter`` is the usage reading
+    before it (default: that account's cached one, never a fetch). Never
     raises: measuring is never a reason a run fails."""
     try:
         now = time.time() if now is None else now
         if meter is None:
-            meter = meter_reading(_cached_meter(), now)
+            meter = meter_reading(
+                _cached_meter() if _own(account) else _account_meter(account), now
+            )
         run = {
             "id": uuid.uuid4().hex[:12],
             "job": job_id(kind, key),
@@ -520,6 +548,9 @@ def open_run(
             "sessions": [s for s in sessions if s],
             "flight": flight or "",
             "meter_before": meter,
+            "meter_account": account or OWN_LOGIN,
+            "account": account,
+            "accounts": [account] if account else [],
             "seen_busy": {},
             "idle_since": None,
             "shared": False,
@@ -566,6 +597,52 @@ def _live_meter() -> Optional[dict]:
         return api.live_usage(max_age=METER_MAX_AGE)
     except Exception:  # noqa: BLE001
         return None
+
+
+def _account_meter(account: str) -> Optional[dict]:
+    """One pooled Claude account's own kept reading (not the own login):
+    the newest statusline report from a session on it, else an earlier
+    own-token read. File reads only — never a fetch, never a login read
+    with or renewed."""
+    try:
+        from backend.providers import claude_usage_api as api
+
+        got = api.account_reading(account, fetch=False)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(got, dict):
+        return None
+    at = _num(got.get("fetched_at"))
+    if at is not None and time.time() - at > METER_MAX_AGE:
+        return None
+    return got
+
+
+def _account_of(inst) -> str:
+    """The pool account ``inst`` runs on: its pinned profile, else the
+    default profile, else the agent's own login (:data:`OWN_LOGIN`)."""
+    try:
+        from backend.providers import auth_profiles as ap
+
+        pid = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "")
+    except Exception:  # noqa: BLE001
+        pid = ""
+    return pid or OWN_LOGIN
+
+
+def _account_label(account: str) -> str:
+    """How the account is named (its pool label), "" when not known."""
+    if not account:
+        return ""
+    try:
+        from backend.providers import auth_profiles as ap
+
+        if account == OWN_LOGIN:
+            return ap.AMBIENT_LABEL
+        prof = ap.get_profile(account)
+        return prof.display_label() if prof is not None else account
+    except Exception:  # noqa: BLE001
+        return account
 
 
 def _is_claude(inst) -> bool:
@@ -645,10 +722,17 @@ def tick(
     live_meter: Optional[Callable[[], Optional[dict]]] = None,
     tokens_of: Optional[Callable[[object], dict]] = None,
     is_claude: Optional[Callable[[object], bool]] = None,
+    account_of: Optional[Callable[[object], str]] = None,
+    account_meter: Optional[Callable[[str], Optional[dict]]] = None,
+    cached_meter: Optional[Callable[[], Optional[dict]]] = None,
 ) -> List[dict]:
     """One pass over the open runs (blocking; the schedule loop runs it off
     the event loop). Returns the records it closed. Reads the meter only when
-    a run closes, and nothing at all when no run is open."""
+    a run closes (and once more on the first look at a run whose account
+    is not the one its start reading came from), and nothing at all when no
+    run is open. ``live_meter`` reads the own login's meter,
+    ``account_meter(id)`` another pooled account's, ``cached_meter`` the own
+    login's without a fetch; ``account_of(inst)`` names a session's account."""
     now = time.time() if now is None else now
     target = path or store_path()
     if not load(target)["open"]:
@@ -659,34 +743,66 @@ def tick(
     flight_of = flight_of or _flight
     tokens_of = tokens_of or _tokens_of
     is_claude = is_claude or _is_claude
-    fleet_now: Optional[Dict[str, dict]] = None
+    account_of = account_of or _account_of
+    account_meter = account_meter or _account_meter
+    cached_meter = cached_meter or (lambda: _cached_meter())
+    fleets: Dict[str, Dict[str, dict]] = {}
 
-    def fleet() -> Dict[str, dict]:
-        nonlocal fleet_now
-        if fleet_now is None:
-            fleet_now = {}
+    def fleet(account: str = "") -> Dict[str, dict]:
+        """Every Claude session's work on ``account`` ("" = every one)."""
+        key = account or ""
+        if key not in fleets:
+            got = {}
             for title, inst in insts.items():
-                if is_claude(inst):
-                    c, t = work_of(tokens_of(inst))
-                    fleet_now[title] = {"cost": round(c, 4), "tokens": t}
-        return fleet_now
+                if not is_claude(inst):
+                    continue
+                if key and account_of(inst) != key:
+                    continue
+                c, t = work_of(tokens_of(inst))
+                got[title] = {"cost": round(c, 4), "tokens": t}
+            fleets[key] = got
+        return fleets[key]
+
+    def first_account(run: dict, titles: List[str]) -> str:
+        """The run's account (its first session's), noting each one seen."""
+        seen = [a for a in run.get("accounts") or [] if a]
+        for t in titles:
+            if t in insts:
+                acc = account_of(insts[t]) or OWN_LOGIN
+                if acc not in seen:
+                    seen.append(acc)
+        run["accounts"] = seen
+        if not run.get("account") and seen:
+            run["account"] = seen[0]
+        return str(run.get("account") or "")
 
     # Phase 1, outside the store's lock (token reads scan transcripts): look
     # at every open run and decide.
     decided: Dict[str, Tuple[dict, Optional[dict]]] = {}
-    meter_now: Optional[dict] = None
-    meter_read = False
+    meters_now: Dict[str, Optional[dict]] = {}
     for run in load(target)["open"]:
         run = dict(run)
         fl = flight_of(run["flight"]) if run.get("flight") else None
         if fl and fl.get("session") and fl["session"] not in run.get("sessions", []):
             run["sessions"] = list(run.get("sessions") or []) + [fl["session"]]
         titles = list(run.get("sessions") or [])
+        account = first_account(run, titles)
         if "fleet_before" not in run:
             # The job's own sessions start at 0: they were made as it began
             # (this first look may come a tick later).
-            run["fleet_before"] = {t: v for t, v in fleet().items() if t not in titles}
+            run["fleet_before"] = {
+                t: v for t, v in fleet(account).items() if t not in titles
+            }
             run["fleet_before_at"] = now
+        if account and account != run.get("meter_account", OWN_LOGIN):
+            # The start reading was another account's meter: take "before"
+            # again from the account this run is on (cache only).
+            if not run.get("agent") or run.get("agent") == "claude":
+                run["meter_before"] = meter_reading(
+                    cached_meter() if _own(account) else account_meter(account),
+                    now,
+                )
+            run["meter_account"] = account
         # Remember each session's latest tokens while it still exists.
         toks = dict(run.get("tokens") or {})
         for t in titles:
@@ -719,17 +835,35 @@ def tick(
         rec = None
         if how is not None:
             claude = run.get("agent", "claude") == "claude"
-            if claude and not meter_read:
-                meter_now = meter_reading((live_meter or _live_meter)(), now)
-                meter_read = True
+            switched = len(run.get("accounts") or []) > 1
+            meter_now = None
+            if claude and not switched:
+                key = account or OWN_LOGIN
+                if key not in meters_now:
+                    raw = (
+                        (live_meter or _live_meter)()
+                        if _own(key)
+                        else account_meter(key)
+                    )
+                    meters_now[key] = meter_reading(raw, now)
+                meter_now = meters_now[key]
             rec = measure(
                 run,
                 ended,
-                meter_now if claude else None,
-                fleet() if claude else None,
+                meter_now,
+                fleet(account) if claude else None,
                 claude,
                 how,
             )
+            rec["account"] = account
+            rec["account_label"] = _account_label(account)
+            rec["accounts"] = list(run.get("accounts") or [])
+            if switched and claude:
+                # No one meter saw all of its work: no percents.
+                rec["switched"] = True
+                for name in ("session", "weekly"):
+                    rec[name + "_pct"] = None
+                    rec[name + "_raw_pct"] = None
         decided[run["id"]] = (run, rec)
     # Phase 2, under the lock: write back. A run opened meanwhile (not
     # looked at) stays as it is; one another process closed is not redone.
@@ -820,6 +954,9 @@ def _short(rec: dict) -> dict:
         "session_reset",
         "weekly_reset",
         "agent",
+        "account",
+        "account_label",
+        "switched",
     )
     return {k: rec[k] for k in keep if k in rec}
 

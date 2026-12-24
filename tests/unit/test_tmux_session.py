@@ -942,3 +942,31 @@ def test_cleanup_sessions_kills_exact_names():
         ["tmux", "kill-session", "-t", "=mindflock_a"],
         ["tmux", "kill-session", "-t", "=mindflock_a-w1"],
     ]
+
+
+# --------------------------------------------------------------------------- #
+# Second read of 580, M2: the tmux session records which account its agent
+# was launched as, from the env the program really got.
+# --------------------------------------------------------------------------- #
+def _launch_records(ran):
+    return [
+        c.args[-1]
+        for c in ran
+        if c.args[:2] == ["tmux", "set-option"] and c.args[-2] == "@mindflock-profile"
+    ]
+
+
+def test_start_records_the_account_the_agent_was_launched_as(monkeypatch, tmp_path):
+    _s, _f, ran = _started_session(
+        monkeypatch,
+        {"MINDFLOCK_PROFILE_ID": "work", "CLAUDE_CONFIG_DIR": "/tmp/w"},
+        tmp_path,
+    )
+    assert _launch_records(ran) == ["id:work"]
+    rec = [c for c in ran if c.args[-2:] == ["@mindflock-profile", "id:work"]][0]
+    assert rec.args[2:4] == ["-t", "=mindflock_secretdemo:"]
+
+
+def test_start_on_the_own_login_records_that_too(monkeypatch, tmp_path):
+    _s, _f, ran = _started_session(monkeypatch, {"PORT": "8080"}, tmp_path)
+    assert _launch_records(ran) == ["id:"]

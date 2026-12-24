@@ -208,6 +208,35 @@ class TmuxSession:
             return False
         return self._ctx.wait(timeout)
 
+    def _record_launch_profile(self) -> None:
+        """Note on the new tmux session which account its agent was launched
+        as (``auth_profiles.LAUNCH_RECORD_OPTION``, from the env the program
+        really got), so a history merge can tell which account a live agent
+        writes under. Best effort: a session without the record counts as
+        using every account."""
+        try:
+            from backend.providers import auth_profiles as _ap
+
+            opt, val = _ap.launch_record(self.extra_env)
+        except Exception:  # noqa: BLE001 — engine without providers: no record
+            return
+        err = self._cmd_exec.run(
+            cmd_pkg.command(
+                "tmux",
+                "set-option",
+                "-t",
+                exact_pane_target(self.sanitized_name),
+                opt,
+                val,
+            )
+        )
+        if err is not None and log.InfoLog is not None:
+            log.InfoLog.Printf(
+                "Warning: failed to record the launch account of session %s: %v",
+                self.sanitized_name,
+                err,
+            )
+
     # --- Start --------------------------------------------------------------
     def start(self, work_dir: str) -> Optional[Exception]:
         """Create, start, and attach to a new tmux session (mirrors ``Start``)."""
@@ -334,6 +363,7 @@ class TmuxSession:
                     self.sanitized_name,
                     eerr,
                 )
+        self._record_launch_profile()
 
         # Set history limit to enable scrollback (hardcoded 10000).
         history_cmd = cmd_pkg.command(

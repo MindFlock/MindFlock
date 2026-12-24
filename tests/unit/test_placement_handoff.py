@@ -421,6 +421,8 @@ class TestMove:
             return None
 
         monkeypatch.setattr(Hd, "_refuse_bundle_only", _has_repo)
+        # T-104: rig passes the target rules (the real check: TestAsleep).
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
         res = w.move(auto=True, reason="this machine is short of memory")
         assert res["state"] == "done", (res.get("code"), res.get("error"))
         body = w.created[0]
@@ -583,7 +585,10 @@ class TestMove:
         monkeypatch.setattr(Hd, "_srv", lambda: srv)
         got = asyncio.run(
             Hd._rollback_remote(
-                {"key": "rig"}, "", hid="abc123def456", keep_into="build"
+                {"key": "rig"},
+                "",
+                hid="abc123def456",
+                keep_into="build",
             )
         )
         assert got == ""
@@ -624,7 +629,7 @@ class TestMove:
         }
         assert w.rolled_back == ["id:abc"]  # only the copy that never took over
         assert [p for p in w.released if "/def/" in p]
-        assert json.load(open(Hd.moves_path())) == {}
+        assert json.load(open(Hd.moves_path()))["running"] == {}
 
     def test_a_crash_between_close_and_record_keeps_the_copy(
         self, tmp_path, monkeypatch
@@ -673,7 +678,7 @@ class TestMove:
         end = w._end
 
         async def close(title, wipe=False):
-            seen.append(json.load(open(Hd.moves_path()))["build"])
+            seen.append(json.load(open(Hd.moves_path()))["running"]["build"])
             return await end(title, wipe)
 
         w.srv._end_session_response = close
@@ -693,7 +698,7 @@ class TestMove:
             json.dump({"old": {"id": "ccc", "device": "rig", "creating": True}}, f)
         Hd._reset_for_tests()
         Hd._set("other", step="x", state="running")  # any write
-        assert "old" in json.load(open(Hd.moves_path()))
+        assert "old" in json.load(open(Hd.moves_path()))["running"]
         res = w.move()
         assert res["state"] == "refused" and res["code"] == "recovering"
         with Hd._LOCK:
@@ -706,12 +711,12 @@ class TestMove:
         w = _World(
             tmp_path,
             monkeypatch,
-            during=lambda w: seen.append(json.load(open(Hd.moves_path()))),
+            during=lambda w: seen.append(json.load(open(Hd.moves_path()))["running"]),
         )
         assert w.move()["state"] == "done"
         assert seen and seen[0]["build"]["state"] == "running"
         assert seen[0]["build"]["remote_title"] == "build"
-        assert json.load(open(Hd.moves_path())) == {}
+        assert json.load(open(Hd.moves_path()))["running"] == {}
 
     def test_a_cancelled_move_never_stays_running(self, tmp_path, monkeypatch):
         """N6: cancelled mid-move (a shutdown, a dropped task): the hold ends,
@@ -1468,7 +1473,7 @@ class TestSenderSurvives:
             await asyncio.sleep(0.05)
 
         asyncio.run(go())
-        assert "build" in json.load(open(Hd.moves_path()))
+        assert "build" in json.load(open(Hd.moves_path()))["running"]
         assert "build" in Hd._pending()
 
 
@@ -1833,7 +1838,7 @@ class TestRound4:
         with pytest.raises(RuntimeError, match="went on to launch"):
             AS._ensure_agent_session(arriving.inst, "moved")
 
-    @pytest.mark.parametrize("why", ["paused", "memory", "turn", "asleep"])
+    @pytest.mark.parametrize("why", ["paused", "turn", "not started"])
     def test_a_source_whose_agent_isnt_running_is_not_offered(self, monkeypatch, why):
         from backend.web.core import launch_gate
 
@@ -1844,23 +1849,44 @@ class TestRound4:
             ),
         )
         monkeypatch.setattr(Hd, "_srv", lambda: srv)
-        monkeypatch.setattr(
-            launch_gate, "waiting", lambda t: {"at": 1} if why == "memory" else None
-        )
+        monkeypatch.setattr(launch_gate, "waiting", lambda t: None)
         inst = SimpleNamespace(Paused=lambda: why == "paused")
         got = Hd._not_running(inst, "w")
         assert (
             got
             == {
                 "paused": "it is paused",
-                "memory": "it is waiting for memory to start its agent",
                 "turn": "it is waiting its turn in its worker order",
-                "asleep": "its agent isn't running (asleep, or not started yet)",
+                "not started": "its agent isn't running (not started yet)",
             }[why]
         )
         srv._live_session_name = lambda n: n
-        if why in ("turn", "asleep"):
+        if why in ("turn", "not started"):
             assert Hd._not_running(inst, "w") == ""
+
+    @pytest.mark.parametrize("why", ["memory", "asleep"])
+    def test_asleep_and_waiting_for_memory_may_move(self, monkeypatch, why):
+        """T-102: memory pressure makes exactly these, and nothing of theirs
+        needs a live process; a paused one still never moves."""
+        from backend.web.core import launch_gate
+        from backend.web.core import sleep as S
+
+        srv = SimpleNamespace(
+            _live_session_name=lambda n: None,
+            _worker_order_driver=SimpleNamespace(agent_deferred=lambda i: False),
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        monkeypatch.setattr(
+            launch_gate, "waiting", lambda t: {"at": 1} if why == "memory" else None
+        )
+        monkeypatch.setattr(S, "is_sleeping", lambda t: why == "asleep")
+        inst = SimpleNamespace(Paused=lambda: False)
+        assert Hd._not_running(inst, "w") == ""
+        assert Hd.dormant("w") == (
+            Hd.DORMANT_WAITING if why == "memory" else Hd.DORMANT_ASLEEP
+        )
+        inst.Paused = lambda: True
+        assert Hd._not_running(inst, "w") == "it is paused"
 
     def test_a_move_whose_agent_isnt_running_is_refused(self, tmp_path, monkeypatch):
         """R7: the check every move runs (and Settings shows the reason)."""
@@ -2389,6 +2415,10 @@ class TestOffload:
         monkeypatch.setattr(
             events.BUS, "emit", lambda ev, **kw: emitted.append((ev, kw))
         )
+        # T-101: the ladder proposes only what may move by itself; here it may.
+        monkeypatch.setattr(Hd, "stays", lambda title: "")
+        # The session is here (T-105 drops a gone one's proposal).
+        monkeypatch.setattr(O, "_session_gone", lambda title: False)
         yield SimpleNamespace(O=O, P=P, rows=rows, moved=moved, emitted=emitted)
         O._reset_for_tests()
 
@@ -2576,6 +2606,8 @@ class TestRoutes4:
             return SimpleNamespace(), {}
 
         monkeypatch.setattr(Hd, "checks", checks)
+        # The device still passes the target rules (re-checked on accept).
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
         monkeypatch.setattr(
             Hd,
             "start_background",
@@ -2588,7 +2620,7 @@ class TestRoutes4:
                 "title": "moved",
                 "device": "rig",
                 "reason": "busy",
-                "at": 1.0,
+                "at": time.time(),  # just made: not past the cooldown (T-105)
             }
         r = c.post("/api/placement/proposals/p1/accept")
         assert (

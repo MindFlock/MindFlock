@@ -960,39 +960,83 @@ over `MIRROR_MAX_BYTES` (64 MB) it is refused with `err:"too big to mirror"`.
   `SSH_AUTH_SOCK` or settings file.
 - **What each CLI needs is the provider's to declare**, as data:
   `BaseProvider.sandbox_profile()` → `SandboxProfile(bin, egress,
-  passthrough_env, config_env, config_dir, seed_files, env)` (TOML: a
-  `[peer]` section — `egress`, `config_env`, `config_dir`, `seed_files`,
-  `env`, and the attach templates `mcp_args` / `mcp_env` / `mcp_file` /
+  passthrough_env, config_env, config_dir, seed_files, env, seed_keep,
+  seed_expiry, login_fix)` (TOML: a `[peer]` section — `egress`,
+  `config_env`, `config_dir`, `seed_files`, `env`, `seed_keep`,
+  `seed_expiry`, `login_fix`, and the attach templates `mcp_args` / `mcp_env` / `mcp_file` /
   `mcp_home_file`). `sandbox.profile_for(provider)` validates every field
   before use and refuses the profile otherwise: `bin` a bare name, every env
   name through the deny lists (no `HOME`/`PATH`/proxy/`LD_*`/cloud creds, and
   no `GIT_CONFIG_*`: the host's GitHub sign-in rides on git's per-process
   config as a credential helper, and a shared folder's agent must not be able
-  to ask it for the token), config and seed paths relative with no `..`. A CLI
+  to ask it for the token), config and seed paths relative with no `..`,
+  every `seed_keep` rule well formed and naming a seed file. A CLI
   with no valid profile is refused (`SandboxError("provider X has no sandbox
   profile")`).
-- **Provider credentials.** `sandbox.prepare_home(share, provider)` copies only
+- **Provider credentials.** `sandbox.prepare_home(share, provider)` reads
   the profile's `seed_files` from the CLI's host config dir (`$config_env`,
-  else `~/config_dir`) to the same place under `<home>` (0600, size-capped,
-  never following a symlink), sets `config_env=<home>/<config_dir>`, passes
-  `passthrough_env` (API keys) through when set, then writes the provider's
-  `sandbox_extra_seed` — claude's minimal `.claude.json`
-  (`hasCompletedOnboarding: true` and the user's `oauthAccount`/`userID` keys
-  only). Built in:
-  - `claude`: `.claude/.credentials.json`, `CLAUDE_CONFIG_DIR`,
-    `ANTHROPIC_API_KEY`; `--mcp-config … --strict-mcp-config`.
-  - `codex`: `.codex/auth.json`, `CODEX_HOME`, `OPENAI_API_KEY`; one `-c
+  else `~/config_dir`) and writes them to the same place under `<home>`
+  (0600, size-capped, never following a symlink), sets
+  `config_env=<home>/<config_dir>`, passes `passthrough_env` (API keys)
+  through when set, then writes the provider's `sandbox_extra_seed` —
+  claude's minimal `.claude.json` (`hasCompletedOnboarding: true` and the
+  user's `oauthAccount`/`userID` keys only).
+- **A login that renews itself is never copied in.** Renewing rotates the
+  refresh token, so a copy in the sandbox that renewed would leave the host's
+  stored copy dead and sign the CLI out on this computer. A seed file with
+  `seed_keep` rules is therefore never copied whole: `sandbox.keep_parts`
+  keeps only what the rules name (an API key, a bare access token) and writes
+  that into a fresh file. Rules are paths of key globs joined by `.`, each
+  step optionally tested with `[key=value]`, `[key!=value]`, `[key]` or
+  `[!key]`; a leading `?` carries a part along that is not a login by itself.
+  A file that keeps nothing is removed from `<home>` (so a whole copy left by
+  an older version goes too). When the profile has rules, none of them keeps
+  a login and no `passthrough_env` is set, the launch is refused with one
+  sentence that says why, followed by the provider's `login_fix`:
+
+  > Codex can't start in the shared folder: it needs a login that doesn't
+  > renew itself, such as an API key, and this computer has none saved for
+  > it. A sign-in that renews itself is never copied into a shared folder,
+  > because a copy that renewed would sign Codex out on this computer. Set
+  > OPENAI_API_KEY where MindFlock runs, then start the shared session again.
+
+  `seed_expiry = [file, key]` also refuses when the kept token (an RFC 3339
+  time, or epoch seconds or ms) has under 10 minutes left. Built in:
+  - `claude`: its own access-only `.claude/.credentials.json` (below),
+    `CLAUDE_CONFIG_DIR`, `ANTHROPIC_API_KEY`; `--mcp-config …
+    --strict-mcp-config`.
+  - `codex`: from `.codex/auth.json` only a saved `OPENAI_API_KEY`, written
+    as a fresh `{"OPENAI_API_KEY": …}`; the ChatGPT sign-in (`tokens`) is
+    never copied, so with only that the sandbox has no `auth.json` and needs
+    `OPENAI_API_KEY` from the environment. `CODEX_HOME`; one `-c
     mcp_servers.mindflock={…}` table.
-  - `opencode`: `.local/share/opencode/auth.json`; the MCP in
-    `OPENCODE_CONFIG_CONTENT`, with `OPENCODE_DISABLE_PROJECT_CONFIG=1` so a
-    planted `opencode.json` / `.opencode/` plugin doesn't load.
-  - `goose`: `.config/goose/{config,secrets}.yaml` with
-    `GOOSE_DISABLE_KEYRING=1`; `--no-profile --with-builtin developer
-    --with-extension 'env … python3 -m backend.mcp'` (goose filters
-    `PYTHONPATH` from an extension's env, so it rides `env(1)`).
-  - `cline`: `.cline/data/settings/providers.json`, `CLINE_DIR`;
-    `CLINE_MCP_SETTINGS_PATH` → a read-only file in `run/`.
-  - `antigravity` (agy): `.gemini/antigravity-cli/antigravity-oauth-token`;
+  - `opencode`: from `.local/share/opencode/auth.json` only the entries of
+    `"type": "api"` (an OAuth entry renews); the env keys it reads
+    (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`,
+    `OPENROUTER_API_KEY`) also count. The MCP in `OPENCODE_CONFIG_CONTENT`,
+    with `OPENCODE_DISABLE_PROJECT_CONFIG=1` so a planted `opencode.json` /
+    `.opencode/` plugin doesn't load.
+  - `goose`: `.config/goose/config.yaml` (provider and model, no login)
+    whole; from `secrets.yaml` only the flat `*_API_KEY` entries. Goose keeps
+    keys in the keyring unless `GOOSE_DISABLE_KEYRING` is set, so a host
+    without `secrets.yaml` is refused. `GOOSE_DISABLE_KEYRING=1` inside;
+    `--no-profile --with-builtin developer --with-extension 'env … python3 -m
+    backend.mcp'` (goose filters `PYTHONPATH` from an extension's env, so it
+    rides `env(1)`).
+  - `cline`: from `.cline/data/settings/providers.json` only `version` and
+    the providers saved with an API key: an allow-list of `tokenSource`
+    `"manual"`, `"migration"` or none (cline reads none as `"manual"`), and
+    never one with a `settings.auth` block (a Cline account or other OAuth
+    sign-in; its `refreshToken` is the one part that renews). `"oauth"`, or
+    any token source a later cline adds, is left out. `lastUsedProvider` is left out, since it may name a provider
+    that stayed behind. `CLINE_DIR`; `CLINE_MCP_SETTINGS_PATH` → a read-only
+    file in `run/`.
+  - `antigravity` (agy): a Google sign-in with no API-key mode. From
+    `.gemini/antigravity-cli/antigravity-oauth-token` only `access_token`,
+    `token_type` and `expiry`, never the refresh token, so the sandbox's
+    login lasts until the access token expires (about an hour) and a
+    relaunch seeds the current one; one with under 10 minutes left is
+    refused ("Run `agy` here once so its sign-in is fresh…").
     `~/.gemini/config/mcp_config.json` written into `<home>` at launch (agy
     has no flag or env var for it). Fresh homes show agy's one-time theme
     picker.

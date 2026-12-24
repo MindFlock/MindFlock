@@ -401,3 +401,29 @@ def claimed(exclude_session: Optional[str] = None) -> Set[str]:
     except Exception:  # noqa: BLE001
         pass
     return out
+
+
+def account_key(profile_id: str) -> str:
+    """The key :func:`remembered_by_account` files ``profile_id``'s threads
+    under (the ambient login: ``"default"``)."""
+    return _safe(profile_id) or _AMBIENT_KEY
+
+
+def remembered_by_account() -> dict:
+    """``{account key: {thread id, ...}}`` from every window's per-account
+    memory (``<session>@<key>.thread``): the threads each identity is known
+    to have run. A thread can appear under more than one key (a window that
+    carried one conversation from account to account). Never raises."""
+    out: dict = {}
+    try:
+        for f in marker_dir().glob("*@*.thread"):
+            key = f.name[: -len(".thread")].rsplit("@", 1)[-1]
+            try:
+                tid = f.read_text(encoding="utf-8").strip()
+            except Exception:  # noqa: BLE001
+                continue
+            if key and _valid(tid):
+                out.setdefault(key, set()).add(tid)
+    except Exception:  # noqa: BLE001
+        pass
+    return out

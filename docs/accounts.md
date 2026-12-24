@@ -96,10 +96,11 @@ relaunch. Swapping back reopens the conversation you left; a first swap to an
 identity has nothing to restore and starts fresh. The chip's toast says which
 of the two happened. Copies of a session inherit its profile.
 
-With **Share conversation history** on for an account (see below), its
-conversations live in your own login's history, so `claude --resume` under
-either identity lists both and a resumed conversation continues on the plan
-of whichever account resumed it. The hot-swap still restores each identity's
+While a pool shares conversation history (the default, see "Accounts in a
+pool share conversation history" below), every account's conversations live
+in your own login's history, so `claude --resume` under any of them lists
+them all and a resumed conversation continues on the plan of whichever
+account resumed it. The hot-swap still restores each identity's
 own last thread; carrying the open conversation across a swap is not built.
 
 ## A second account feels like the first
@@ -122,7 +123,7 @@ What happens to each entry is data, one table per CLI in
 | **Merged per key** (your home's file is the base; a key the account set, changed or removed stays the account's) | `settings.json` | — |
 | **Imported** (a one-line `@/path/to/your/.claude/CLAUDE.md` import, so edits to yours reach every account) | `CLAUDE.md` | — |
 | **Entries added when missing** | `.claude.json` → `mcpServers` only | — |
-| **History**, linked only when you turn sharing on | `projects/`, `todos/`, `tasks/`, `plans/`, `file-history/`, `shell-snapshots/`, `history.jsonl` | `sessions/`, `archived_sessions/`, `history.jsonl` |
+| **History**, linked while the pool shares history (the default) | `projects/`, `todos/`, `tasks/`, `plans/`, `file-history/`, `shell-snapshots/`, `history.jsonl` | `sessions/`, `archived_sessions/`, `history.jsonl` |
 | **Never touched** (the login and per-login state) | `.credentials.json`, the rest of `.claude.json` (its `oauthAccount`), `sessions/`, `session-env/`, `statsig/`, `ide/`, caches … | `auth.json`, the SQLite state files, `log/`, caches … |
 
 Rules it keeps:
@@ -130,9 +131,10 @@ Rules it keeps:
 - **A login is never copied.** Claude's refresh token rotates: a copied login
   that refreshes logs the other install out. Provisioning never links,
   copies or writes a login file. Each account signs in on its own.
-- **Your own home is never written.** Links point from the account to your
-  home. An account whose folder is your CLI home (or sits inside it, or holds
-  it) is left alone. Under pytest the real CLI homes are never read.
+- **Your own home is not written**, except its history while the pool
+  shares it (below). Links point from the account to your home. An account
+  whose folder is your CLI home (or sits inside it, or holds it) is left
+  alone. Under pytest the real CLI homes are never read.
 - **What the account owns stays.** A folder with content in it, a file the
   account edited, or a file that will not parse is never replaced. Only an
   empty folder the CLI made before provisioning makes way for a link.
@@ -150,13 +152,125 @@ be set up at its next start, and what it keeps as its own.
 `GET /api/connections/accounts` serves the same thing. `$MINDFLOCK_PROFILE_HOME=0`
 turns the provisioning off.
 
-**Share conversation history** (per account, default **off**: it mixes the
-accounts' transcripts) links the history entries above into your own home.
-Your existing transcripts are never moved or merged. An account that already
-has history of its own keeps it, and that folder is not shared. Turning the
-option off removes only MindFlock's links. Transcripts written while it was on
-stay in your own home, so the "By account" usage split counts them under your
-own login.
+### Accounts in a pool share conversation history
+
+A session that hits its limit continues **the same conversation** on the next
+account only if that account can read the conversation. So the accounts of a
+pool share one conversation history on this computer: on by default
+(OWNER-DECISIONS 27), with one switch per pool, whose line reads *Accounts in
+a pool share conversation history on this computer*. The switch is kept per
+computer in `~/.mindflock/profile_home.json` (`share_history_pools`: `true`
+once you say yes, `false` when off); it never syncs.
+
+**Nothing an account already has moves without your yes.** On by default
+holds for pools whose accounts have no history of their own. When an account
+already has conversations of its own (a non-empty history entry that is not
+a link), its history stays put and the pool's switch reads **pending** until
+you answer one question per pool on the needs-you list: *Share conversation
+history between your N Claude accounts? Moves Work's history into ~/.claude
+so a conversation can continue on any of them*, with **Yes** and **Not now**.
+Yes (or turning the switch on) moves it in; Not now closes the card for two
+weeks and moves nothing. An update, a queued prompt or a scheduled run that
+starts a session on the account never moves it by itself. A yes given to the
+older per-account switch (`share_history: {"<id>": true}` in the same file)
+counts. An account with a folder you picked (`config_dir`) is never moved by
+the pool's yes: it gets a question of its own that names the folder, and the
+yes is kept with that folder (`share_history_dirs`), so a changed folder asks
+again. Accounts in a pending pool that have nothing of their own still link.
+
+The shared folder is your own login's home (`~/.claude`, `~/.codex`). Each
+account's history entries (the **History** row above) become links to it,
+the next time a session starts on the account, when it signs in, or at once
+when the switch changes.
+
+- **Joining keeps what the account had.** An account that already has
+  conversations moves them into the shared folder: a file that is not there
+  moves in, the same file (or one the shared copy grew from) counts once,
+  and a different file with the same name is kept in the account's
+  `.mindflock-history-kept/` folder. Nothing is deleted. A move never
+  writes over a file: a file that appears at its place meanwhile wins, and
+  the account's own is kept aside on the next start. Folders it creates in
+  your own home are private (mode 0700). Prompt history (`history.jsonl`)
+  is merged line by line, and a copy of the account's own file as it was is
+  kept in its `.mindflock-history-own/` folder for turning sharing off.
+- **Not while an agent writes under the account.** While any agent this
+  server runs was **launched** on that account and its process is still
+  there (running, or asleep with its process still there) the move waits
+  for a later start, so a line written mid-move cannot start a second file.
+  What counts is the account the live process was started on, not the one
+  its session's setting names today: changing the default account or a
+  session's pin takes effect only at its next launch. Every launch notes
+  the account on its tmux session (the session option `@mindflock-profile`,
+  `id:<account>`, or `id:` for your own login; the agent sessions, their
+  relaunches and the Assistant). An agent whose tmux session has no such
+  note (started before MindFlock noted it) counts as using **every**
+  account until it is relaunched, and so does one whose tmux does not
+  answer. A process that cannot see the engine (not the server) does not
+  move anything either. A `claude` or `codex` you run by hand against an
+  account's folder is not seen: close it before you say yes. A "busy"
+  answer is reused for 30 seconds (`profile_home.BUSY_KEEP`), so launches
+  while an account is busy do not ask tmux about every session each time;
+  your own yes or switch always asks again.
+- **Across filesystems** (your home and the MindFlock folder on different
+  disks) each file is copied to a temporary name next to its place, synced
+  to disk, renamed into place, and only then removed from the account. A
+  copy that fails leaves the account's file where it was for the next start.
+- **One merge at a time**, across processes too: the merge holds an OS lock
+  on `profile_home.json.history-lock` beside the options file. A launch
+  waits at most 2 seconds for it (`profile_home.LAUNCH_HISTORY_WAIT`), then
+  starts without its history step this time (`ensure` returns
+  `"history": "later"`; nothing of the history moves) and the next launch
+  tries again. Your own yes or switch waits as long as it takes. If a step
+  fails part way, what the earlier steps did is still written to the
+  account's `.mindflock-home.json`.
+- **Your own home is the one MindFlock was started with** (`$CLAUDE_CONFIG_DIR`
+  / `$CODEX_HOME`, else `~/.claude` / `~/.codex`). If that is an account's
+  folder, or anything under `~/.mindflock/accounts/` (a server started from
+  inside an account's session), nothing is shared or moved and the entries
+  read `refused`, with `history_refusal` saying why.
+- **A link you made yourself is yours**: a history entry that is already a
+  link somewhere else is left alone.
+- **Turning sharing off** gives each account a folder of its own again, with
+  copies of the conversations it brought in when it joined, and copies of
+  the conversations its MindFlock sessions resume (each session's current
+  one and the one it last had on that account), so a session started while
+  sharing was on carries on. The account's own folder is put together
+  beside the link first (`<entry>.mf-unsharing`) and swapped in only once
+  every copy is made: a copy that fails (a full disk) leaves the link, and
+  the next start tries again. While an agent launched on the account is
+  still running its link stays (`busy`) until a later start. Other
+  conversations written while sharing was on stay in your own home. The
+  prompt history comes back as the account's own file as it was when it
+  joined (the shared one holds every account's prompts by then); prompts
+  typed while sharing was on stay in the shared one, and an account that
+  joined before MindFlock kept that copy starts afresh. History that a
+  merge set aside and never linked (MindFlock stopped part way) is put back
+  in place.
+- **With sharing off**, a switch copies the one transcript it needs:
+  `profile_home.carry_transcript(agent, from_id, to_id, session_id,
+  workdir)`. Claude: `projects/<folder>/<id>.jsonl`; Codex: the rollout under
+  `sessions/`. Only that file is copied, never a login and never the rest
+  of the history. If the other account already has a longer copy, nothing is
+  copied; if both copies went on separately, the other account's is kept
+  beside it as `<id>.jsonl.kept-1`. With sharing on it does nothing.
+- **Windows:** a symlink there needs Developer Mode or an elevated shell, so
+  a history folder is linked with a directory junction instead, which needs
+  neither. The prompt-history file cannot be a junction; without symlinks it
+  stays the account's own. Where neither link can be made, nothing is moved:
+  the account keeps its own history, the Accounts screen shows the entry as
+  `unlinkable`, and switches copy the one transcript as with sharing off.
+- `GET /api/connections/accounts` shows each history entry as `linked`,
+  `merging`, `busy`, `waiting` (for your yes), `stuck` (a merge stopped with
+  the account's folder and its set-aside `<entry>.mf-merging` copy both
+  there: look at both, nothing finishes it by itself), `refused`,
+  `unlinkable`, `own` or `pending`; per account `share_history_state`
+  (`on`, `off`, `pending`), `history_waiting` (`pool`, `folder` or `""`) and
+  `history_refusal`; and `history_kept` counts the kept files. Transcripts in the shared folder count under your
+  own login in the "By account" usage split.
+
+Whether the vendor accepts a conversation started on one account and
+continued on another is not proven with two real accounts yet (spike T-008,
+`docs/notes/spike-resume.md`, owner experiment E1); the CLI side works.
 
 ### A copied login
 
@@ -167,6 +281,44 @@ The Accounts screen warns: *This profile shares a login with your own login
 each dir's refresh token in memory. It makes no network call, and stores and
 logs neither the token nor its hash. A Claude login kept in the macOS Keychain
 is not a file, so it is not checked.
+
+### Helper runs never renew a login
+
+MindFlock runs small `claude` commands of its own: `claude -p` for session
+titles, commit messages, session plans, the work box and voice help, and
+`claude agents --json` for live session state. A claude that starts on a
+token about to expire renews it, and that renewal can log out another copy of
+the login. So before each helper run MindFlock reads the login's expiry
+(`.credentials.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, else the macOS
+Keychain; read only, never written or refreshed). When it expires within
+10 minutes the run is skipped and the server log says so (at most once a
+minute per kind of run):
+*skipped a helper run (claude -p): the Claude login expires within 10 min…*
+
+- A login whose expiry can't be read (a file that won't open or parse, no
+  `expiresAt`, a Keychain that won't answer) counts as expiring: that is the
+  side that cannot renew a login.
+- No stored login that could be renewed (signed out, an API key,
+  `CLAUDE_CODE_OAUTH_TOKEN`) means nothing to renew, so helpers run.
+- **Only while a second copy can exist.** With one copy of the login, a
+  renewal signs nothing else out, so helpers run even near expiry (after an
+  idle night they would otherwise wait for an interactive session to renew).
+  The skip applies when a Claude account's login shares its refresh token
+  with another login (`profile_home.copied_logins`, the "copied login"
+  warning in Connections), or a shared folder's sandbox holds an unexpired
+  login seeded from this computer (`peer.sandbox.claude_login_seeded`). A
+  check that fails keeps the skip. On macOS a second account's Keychain login
+  can't be compared, so only file logins are seen as copies.
+- While helpers are skipped, a row keeps its rule-written title, the work box
+  picks a session by word matching, and live state falls back to the hook
+  marker. Your own sessions renew the login as usual, and helpers run again
+  once they have.
+
+The checks are `claude_login_expires_within()` and
+`claude_login_may_be_copied()` in `backend/providers/claude.py`.
+Its 10 minutes is `claude_usage_api.LOGIN_RENEW_MARGIN_S`, the same constant
+the usage reader keeps (see "Usage per account"), so the two rules cannot
+drift apart.
 
 ### Signing a Codex account in again
 
@@ -181,17 +333,71 @@ only when it appears. Otherwise the terminal says the old login is untouched.
 This is POSIX only. Claude's sign-in is not staged: that its login removes the
 current one first could not be verified.
 
-### Moving a limited session to another account (not wired yet)
+## Account pools
 
-`profile_home.limit_swap_target(program, profile_id)` picks an account a
-session stopped by its usage limit could move to. It looks at the same CLI's
-other CLI accounts and your own login. It skips the current one, any that
-shares its login (same quota), any not signed in, and any whose fresh
-statusline reading (under 30 min old) says it is spent. A known reading with
-room wins over no reading. The setting (`off` default, `ask`, `auto`) is
-stored with the history option in `~/.mindflock/profile_home.json`.
-The usage-limit hold in `backend/web/core` does not call it yet. Until it
-does, the screen hides the option (`limit_swap_wired: false`).
+Each agent with more than one account (Claude Code, Codex) has a **pool**:
+its accounts on this computer, in order. Your own login (`~/.claude`,
+`~/.codex`) is part of it when it is signed in, or when you placed it in the
+order yourself; its id is `default`. Rotation is for one person or team that
+pays for several plans. Do not use it to share one plan between people.
+
+A pool is stored per agent under `auth_profiles.pools` in
+`~/.mindflock/settings.json`. It stays on this computer: logins never sync,
+and neither do the pools that name them.
+
+| Field | What it means | Default |
+|---|---|---|
+| `order` | Account ids, first to last. An account you add later joins at the end; a removed one drops out | the order the accounts were added, your own login first |
+| `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
+| `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
+| `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window | `90` |
+| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset | `switch`, or what you set in the old hidden limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
+| `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
+| `left_out` | Accounts **left out of rotation** | none |
+| `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json`. Reads `true` only while sharing is really on; `share_history_state` says `on`, `off` or `pending` (an account's own history waits for your yes). Setting it `true` is that yes | `true` |
+
+`GET /api/settings/auth-profiles/pools` returns every pool with the defaults
+filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields
+you send and keeps the rest; a value that is not allowed is a 400 with a
+sentence, and nothing is saved. The general settings save does not write
+pools.
+
+### Which account a limited session continues on
+
+`profile_home.limit_swap_target(program, profile_id, automatic=False)` picks
+it. It walks the pool from the account after the current one, wrapping round,
+and skips, in this order:
+
+1. an account left out of rotation;
+2. one that is not signed in (no login file; Claude on macOS keeps its login in
+   the Keychain, so there a missing file proves nothing);
+3. one with the same login as the current account (the same quota);
+4. one cooling down: it hit its limit and its reset time has not come
+   (`profile_home.mark_cooling`); with no reset time known, for 5 hours;
+5. one whose usage reading, less than 30 minutes old, says it is spent;
+6. the kept account, when the work is automatic.
+
+An account with no reading is eligible. *In order* takes the first eligible
+account; *Spread evenly* the one with the most known room, and one with no
+reading last.
+
+When no account is eligible, the answer has no account and one plain sentence
+that says why, for example:
+
+- *Only one Claude account here, so there's nothing to switch to. Add one in Accounts & limits.*
+- *Your other accounts are left out of rotation.*
+- *Work needs signing in again.*
+- *Work is the same login as Personal, so it adds no room.*
+- *Every Claude account is at its limit: Personal, Work and Spare.* (with
+  `resets_at`, the soonest known time one comes back)
+- *Spare is kept for sessions you start, so automatic work does not use it.*
+- *Couldn't check the other accounts, so this session waits on Personal.*
+
+With more than one cause it says one sentence per cause. The chooser only
+answers: it never signs in or out, renews a login or moves a session. The
+usage-limit hold in `backend/web/core` does not call it yet, so the
+Accounts screen still hides the old limit-swap option
+(`limit_swap_wired: false`).
 
 ## Where the credentials go
 
@@ -235,6 +441,117 @@ transcript to the root it lives under — shown in the cost panel's Claude tab
 ("By account") and served in `/api/usage` (`providers[].accounts`). OpenRouter
 profiles report account-level spend live from OpenRouter itself via the Test
 button (`/api/settings/test/openrouter`).
+
+## Usage per account
+
+Each account in a pool has its own 5-hour and week meter, so Personal, Work
+and Spare each show their own room rather than one number for the computer.
+`GET /api/usage` returns them under `pools` (one entry per agent, accounts in
+the pool's order); `?refresh=1` also reads the Claude accounts that are due.
+
+- **Claude.** The newest statusline report from a session on that account
+  (`claude_signals.statusline_usage`), else a read of the usage endpoint
+  with **that account's own token** from its config dir
+  (`claude_usage_api.account_reading`). That read only happens with
+  `?refresh=1`, at most once a minute per account on this computer, and
+  backs off on 429.
+- **Codex.** The newest rollout's `rate_limits` in that account's own
+  `CODEX_HOME` (`codex_usage_api.account_usage`). A local file read; `auth.json`
+  is never opened. The pool's chooser reads it too (through
+  `CodexProvider.account_usage`), so a Codex account its rollout says is spent
+  is skipped like a Claude one. With history shared, every account's
+  `sessions` is the same folder, so its newest rollout may be another
+  account's: then only the conversations MindFlock's per-account thread
+  memories file under that account, and under no other, count (a
+  conversation carried from one account to another counts for neither).
+  With none, the account has no reading (`reading: null`, `unread:
+  "shared_history"`): unknown, which the chooser treats as an account it
+  may use, never another account's numbers. Your own login has a thread
+  memory only after a session swapped away from it, so it often reads
+  unknown while sharing is on.
+- **Kept 30 minutes.** A Claude account's reading is kept in
+  `<run dir>/claude_usage_acct_<id>.json` and served for 30 minutes, also
+  to the pool's chooser (through `ClaudeProvider.account_usage`), which
+  counts an account spent only on a reading that young.
+
+**Reading usage never renews a login.** The login file is opened read-only.
+Nothing calls a refresh endpoint or writes, moves or copies a login. A token
+that expires within 10 minutes (or has expired) is not sent at all: the
+account shows `unread: "expiring"` until Claude Code renews it in a session.
+The same rule now applies to the meter of your own login. On macOS a
+second account's Claude login is in the Keychain under a name MindFlock cannot
+match to the account, so there only the statusline feed reports it
+(`unread: "keychain"`).
+
+The 10 minutes is `claude_usage_api.LOGIN_RENEW_MARGIN_S`, the one margin
+for both never-renew rules: helper runs read the same constant (see "Helper
+runs never renew a login"). The two checks stay separate because they read
+different things: the usage read looks at one account's access token, the
+helper check at the login a `claude` started now would use, and it also
+skips when that expiry can't be read.
+
+### What Ideas, scheduled runs and the work box read
+
+Everything that reads usage reads these per-account numbers, not the one
+login the server happens to run under (SPEC §8.5).
+
+**Ideas' start rule** ("start an idea only when the 5-hour window is under
+N % and the week under M %") reads **the account the idea will run on**.
+Nothing picks an idea's account from the pool yet: its session starts on the
+default profile, else the agent's own login (`idea_backlog.launch_account`).
+So that account's own reading decides, in the same groups as below: kept,
+left out or signed out, at its limit, or unread, and the idea waits with a
+sentence naming it (*Waiting: ideas start on Personal, which is at its
+limit; it's back at 3:40 pm.*, *Waiting: ideas start on Spare, whose 5-hour
+window is 70% used (limit 50%).*), even when the pool as a whole has room.
+Only when that account is not in the Claude pool (an API-key profile, an own
+login that isn't signed in) does the pool's figure below decide. The window
+still shows the pool's figure, and `GET /api/ideas` serves the launch
+account's own reading next to it (`usage.launch`).
+
+The pool's figure (`idea_backlog.pool_figure`) puts each account in one
+group:
+
+| Group | Which accounts | Counted |
+|---|---|---|
+| Not free | kept for sessions you start, left out of rotation, or signed out (a login MindFlock can't see, like a macOS Keychain one, counts as signed in) | no: automatic work never runs there |
+| Out | cooling down after a limit, a session on it stopped at its limit, or a reading that says a window is at 100 % | no: it has no room to spend |
+| In play, with a reading | the rest, whose reading is less than 30 minutes old | yes |
+| In play, unknown | the rest, with no reading that young | no: it neither helps nor blocks |
+
+The figure for each window is **the sum of the counted accounts' percents,
+divided by how many have that window**: the pool as one budget, each
+account an equal share. An account with no 5-hour window (a weekly-only
+plan) is left out of the 5-hour sum.
+
+- Personal out, Work at 20 %: the figure is 20 %. An idea that starts on
+  Work starts under a 50 % rule; one that starts on Personal waits.
+- Work 20 %, Spare 60 %: 40 %.
+- Work at 70 %, Spare kept for you at 0 %: 70 %. The kept account is never
+  counted, however much room it has.
+- One account: its own reading, as before pools.
+- Nothing counted (every account in play is unknown): usage can't be read,
+  and nothing starts.
+- No account in play: *Waiting: every Claude account ideas may use is at its
+  limit; Personal is back at 3:40 pm.* (the soonest known reset), or *Waiting:
+  no Claude account is free for ideas: Spare is kept for sessions you start;
+  Work is left out of rotation.*
+
+A Claude session stopped at its limit no longer holds every idea: it only
+puts its own account in the "out" group. A session on another agent, or one
+whose agent isn't known, still holds them. The readings are read from files;
+the rule never fetches one and never touches a login. Without a pool (no
+Claude account known here) it reads the machine's cached reading as before.
+
+**Scheduled runs** record the account they ran on and measure that
+account's meter (docs/web-api.md "Job usage"). A run that switched accounts
+at a limit is marked `switched` and gets no percents, because no one meter
+saw all of its work.
+
+**The work box** answers a send to a session stopped at its limit with when
+it carries on: *login-fix waits until 3:40 pm, when its account's limit
+resets.* The time is the queue's own hold, else that session's own account's
+cooling mark or spent window (`usage_api.limit_reset_at`).
 
 ## Picking the model (OpenRouter / key accounts)
 
@@ -288,10 +605,7 @@ login.
   holds, even after the banner has left the pane. A failed login on such a
   session reads as **Not signed in**, the same as the Setup probe's reading,
   once the session row carries `turn_failure`.
-- **Per-account plan usage is available, not shown yet.**
-  `ClaudeProvider.account_usage(profile_id)` returns the newest
-  `{percent_used, end, session, weekly, window_kind, fetched_at, source:
-  "statusline"}` that any Claude session on that profile reported, or None.
-  `""` is the ambient login. The reading comes with no HTTP call and no
-  token. The plan-usage pill and the queue's meter check still read the
-  server's own login; reading this one per account is left for later.
+- **Per-account plan usage** (5-hour and week, per pooled account) is served
+  in `/api/usage`'s `pools`; see "Usage per account" above. The Usage popover
+  that shows it is a separate piece of work. The plan-usage pill and the
+  queue's meter check still read the server's own login.

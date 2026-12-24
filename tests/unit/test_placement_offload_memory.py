@@ -87,6 +87,8 @@ def world(monkeypatch):
         lambda t, d, **kw: moved.append((t, d, kw)) or {"state": "running"},
     )
     monkeypatch.setattr(events.BUS, "emit", lambda ev, **kw: emitted.append((ev, kw)))
+    # T-101: the ladder proposes only what may move by itself; here they may.
+    monkeypatch.setattr(Hd, "stays", lambda title: "")
     # The CPU side reads calm, so whatever moves moved for memory.
     from backend.web.core import placement_headroom as H
 

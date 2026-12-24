@@ -160,6 +160,246 @@ class TestPlanTick:
 
 
 # --------------------------------------------------------------------------- #
+# The pool's figure (pure): "the sum over the pool's non-kept accounts"
+# --------------------------------------------------------------------------- #
+def acct(aid, five=None, week=None, age=60.0, end=NOW + 3600, **kw):
+    """One pool account in /api/usage's ``pools`` shape."""
+    reading = None
+    if five is not None or week is not None:
+        reading = {
+            "session": None if five is None else {"percent_used": five, "end": end},
+            "weekly": (
+                None if week is None else {"percent_used": week, "end": NOW + 86400}
+            ),
+            "fetched_at": NOW - age,
+        }
+    out = {
+        "id": aid,
+        "label": aid.capitalize(),
+        "kept": False,
+        "left_out": False,
+        "signed_in": True,
+        "cooling_until": None,
+        "reading": reading,
+    }
+    out.update(kw)
+    return out
+
+
+def pool(*accounts, launch=""):
+    """The pool; ``launch`` is the pool id ideas start on ("" = not a pool
+    account, so the pool's figure decides)."""
+    return {"agent": "claude", "accounts": list(accounts), "launch": launch}
+
+
+R50 = dict(S, session_limit=50)
+
+
+class TestLaunchAccountDecides:
+    """Nothing picks an idea's account from the pool yet: it starts on the
+    default profile (else the own login), so THAT account's reading decides,
+    not the pool's average (review of PR 580, item 8)."""
+
+    def test_acceptance_personal_out_work_at_20(self):
+        # Personal is at its limit, Work at 20 %: the pool reads 20 %, but an
+        # idea that starts on Personal would start on a spent account.
+        accounts = (acct("personal", 100, 70, end=NOW + 7200), acct("work", 20, 10))
+        got, why = pick(usage=pool(*accounts, launch="personal"), settings=R50)
+        assert got is None
+        assert why.startswith("Waiting: ideas start on Personal, which is at its")
+        assert "; it's back at " in why
+        # Ideas that start on Work have room.
+        assert pick(usage=pool(*accounts, launch="work"), settings=R50) == (
+            "x1",
+            "Starting the next idea now.",
+        )
+        # The pool figure is unchanged (it is what the window shows).
+        fig = ib.pool_figure(list(accounts), NOW)
+        assert fig["session"] == {"percent_used": 20.0}
+        assert fig["out"] == ["Personal"] and fig["counted"] == ["Work"]
+
+    def test_the_launch_accounts_own_percent_against_the_rule(self):
+        # Work 20 %, Spare 70 %: the pool reads 45 %, under a 50 % rule. An
+        # idea on Spare would use Spare's window, which is over the rule.
+        accounts = (acct("work", 20, 10), acct("spare", 70, 55))
+        got, why = pick(usage=pool(*accounts, launch="spare"), settings=R50)
+        assert why == (
+            "Waiting: ideas start on Spare, whose 5-hour window is 70% used "
+            "(limit 50%)."
+        )
+        got, why = pick(
+            usage=pool(*accounts, launch="spare"),
+            settings=dict(S, session_limit=80, weekly_limit=50),
+        )
+        assert (
+            why == "Waiting: ideas start on Spare, whose week is 55% used (limit 50%)."
+        )
+        assert pick(usage=pool(*accounts, launch="work"), settings=R50)[0] == "x1"
+
+    def test_a_kept_or_unread_launch_account_waits(self):
+        accounts = (acct("work", 10), acct("spare", 0, kept=True))
+        assert pick(usage=pool(*accounts, launch="spare"))[1] == (
+            "Waiting: ideas start on Spare, which is kept for sessions you start."
+        )
+        accounts = (acct("work"), acct("spare", 10))
+        assert pick(usage=pool(*accounts, launch="work"))[1] == (
+            "Waiting: the usage of Work, where ideas start, can't be read right now."
+        )
+
+    def test_a_limited_session_on_the_launch_account_holds(self):
+        accounts = (acct("work", 10), acct("spare", 10))
+        got, why = pick(usage=pool(*accounts, launch="work"), limited_accounts=["work"])
+        assert why == "Waiting: ideas start on Work, which is at its limit."
+        assert (
+            pick(usage=pool(*accounts, launch="spare"), limited_accounts=["work"])[0]
+            == "x1"
+        )
+
+    def test_a_launch_account_outside_the_pool_reads_the_pool(self):
+        # An API-key default profile (or an own login left out of the pool)
+        # has no pool meter: the pool's figure decides, as before.
+        accounts = (acct("personal", 100, 70), acct("work", 20, 10))
+        assert pick(usage=pool(*accounts, launch="api"), settings=R50)[0] == "x1"
+        assert ib.launch_account(pool(*accounts, launch="api")) is None
+        assert ib.launch_account({"accounts": list(accounts)}) is None
+        assert ib.launch_account(pool(*accounts, launch="work"))["id"] == "work"
+
+
+class TestPoolFigure:
+    def test_acceptance_personal_out_work_at_20_starts_under_50(self):
+        # Personal is at its limit, Work at 20 %: the pool reads 20 %.
+        p = pool(acct("personal", 100, 70), acct("work", 20, 10))
+        assert pick(usage=p, settings=R50) == ("x1", "Starting the next idea now.")
+        fig = ib.pool_figure(p["accounts"], NOW)
+        assert fig["session"] == {"percent_used": 20.0}
+        assert fig["out"] == ["Personal"] and fig["counted"] == ["Work"]
+
+    def test_personal_out_by_a_limited_session_or_cooling(self):
+        # No reading says Personal is out, but a session on it is stopped at
+        # its limit (or it is cooling down): it is not counted either.
+        p = pool(acct("personal", 80, 70), acct("work", 20, 10))
+        assert pick(usage=p, settings=R50)[0] is None  # (80 + 20) / 2 = 50
+        assert pick(usage=p, settings=R50, limited_accounts=["personal"])[0] == "x1"
+        cooled = pool(acct("personal", 80, cooling_until=NOW + 60), acct("work", 20))
+        assert pick(usage=cooled, settings=R50)[0] == "x1"
+        # A cooling mark that has passed no longer counts.
+        old = pool(acct("personal", 80, cooling_until=NOW - 1), acct("work", 20))
+        assert pick(usage=old, settings=R50)[0] is None
+
+    def test_different_readings_are_summed_over_how_many_have_one(self):
+        p = pool(acct("work", 20, 10), acct("spare", 60, 50))
+        fig = ib.pool_figure(p["accounts"], NOW)
+        assert fig["session"]["percent_used"] == 40.0
+        assert fig["weekly"]["percent_used"] == 30.0
+        assert pick(usage=p, settings=R50)[0] == "x1"
+        got, why = pick(usage=p, settings=dict(S, session_limit=40))
+        assert got is None
+        assert why == (
+            "Waiting: your Claude accounts' 5-hour windows are 40% used "
+            "together (limit 40%)."
+        )
+        got, why = pick(usage=p, settings=dict(S, weekly_limit=30))
+        assert why == (
+            "Waiting: your Claude accounts' weeks are 30% used together (limit 30%)."
+        )
+
+    def test_the_kept_account_is_never_counted(self):
+        # Spare is kept for sessions you start: automatic work never uses it,
+        # so its empty meter does not pull the figure down.
+        p = pool(acct("work", 70), acct("spare", 0, kept=True))
+        got, why = pick(usage=p, settings=R50)
+        assert got is None and why.startswith("Waiting: the 5-hour window is 70%")
+
+    def test_no_pool_reads_the_one_reading_as_before(self):
+        assert pick(usage=OK_USAGE)[0] == "x1"
+        assert pick(usage={"session": {"percent_used": 72}})[0] is None
+
+    def test_one_account_is_its_own_reading(self):
+        p = pool(acct("default", 72, 10))
+        assert ib.pool_figure(p["accounts"], NOW)["session"]["percent_used"] == 72
+        got, why = pick(usage=p)
+        assert why == "Waiting: the 5-hour window is 72% used (limit 60%)."
+        assert pick(usage=pool(acct("default", 10, 20)))[0] == "x1"
+
+    def test_unknown_reading_neither_helps_nor_blocks(self):
+        # Work has no reading: Spare alone is counted.
+        p = pool(acct("work"), acct("spare", 30))
+        fig = ib.pool_figure(p["accounts"], NOW)
+        assert fig["unknown"] == ["Work"] and fig["counted"] == ["Spare"]
+        assert pick(usage=p, settings=R50)[0] == "x1"
+        # A reading older than 30 minutes is unknown, too.
+        stale = pool(acct("work", 90, age=ib.READING_KEEP_S + 1), acct("spare", 30))
+        assert pick(usage=stale, settings=R50)[0] == "x1"
+        # Nothing counted at all: unknown, so nothing starts.
+        got, why = pick(usage=pool(acct("work"), acct("spare", age=1e9)))
+        assert got is None
+        assert why == "Waiting: Claude usage can't be read right now."
+
+    def test_a_weekly_only_account_is_left_out_of_the_5_hour_sum(self):
+        p = pool(acct("work", 30, 10), acct("pro", None, 50))
+        fig = ib.pool_figure(p["accounts"], NOW)
+        assert fig["session"]["percent_used"] == 30.0
+        assert fig["weekly"]["percent_used"] == 30.0
+
+    def test_all_out_says_who_is_back_first(self):
+        p = pool(
+            acct("personal", 100, end=NOW + 7200),
+            acct("work", 40, 100),
+            acct("spare", 10, cooling_until=NOW + 3600),
+        )
+        got, why = pick(usage=p)
+        assert got is None
+        assert why.startswith("Waiting: every Claude account ideas may use is at")
+        assert "; Spare is back at " in why
+        fig = ib.pool_figure(p["accounts"], NOW)
+        assert fig["back_at"] == NOW + 3600 and fig["back_label"] == "Spare"
+        # No reset known: no time is promised.
+        p = pool(acct("personal", 100, end=None))
+        assert pick(usage=p)[1] == (
+            "Waiting: every Claude account ideas may use is at its limit."
+        )
+
+    def test_no_account_free_for_ideas(self):
+        p = pool(
+            acct("personal", 10, kept=True),
+            acct("work", 10, left_out=True),
+            acct("spare", 10, signed_in=False),
+        )
+        got, why = pick(usage=p)
+        assert got is None
+        assert why == (
+            "Waiting: no Claude account is free for ideas: Personal is kept for "
+            "sessions you start; Work is left out of rotation; Spare needs "
+            "signing in again."
+        )
+        # signed_in None (not known, e.g. a macOS Keychain login) is free.
+        assert pick(usage=pool(acct("work", 10, signed_in=None)))[0] == "x1"
+
+    def test_empty_pool_is_unknown(self):
+        assert pick(usage=pool()) == (
+            None,
+            "Waiting: Claude usage can't be read right now.",
+        )
+
+    def test_a_limited_session_off_the_pool_still_holds(self):
+        p = pool(acct("work", 10))
+        got, why = pick(usage=p, limited=True)
+        assert got is None and "usage limit" in why
+
+
+def test_limited_split_names_the_accounts():
+    rows = {
+        "a": {"activity": "limit", "provider": "claude", "profile_effective": ""},
+        "b": {"activity": "limit", "provider": "claude", "profile_effective": "work"},
+        "c": {"activity": "working", "provider": "claude", "profile_effective": "x"},
+    }
+    assert ib.limited_split(rows) == (False, ["default", "work"])
+    rows["d"] = {"activity": "limit", "provider": "codex"}
+    assert ib.limited_split(rows)[0] is True
+    assert ib.limited_split({"e": {"activity": "limit"}}) == (True, [])
+
+
+# --------------------------------------------------------------------------- #
 # Store
 # --------------------------------------------------------------------------- #
 @pytest.fixture
@@ -401,15 +641,18 @@ class TestStart:
         assert ib._LAST["reason"].startswith("Waiting: 1 idea is already running")
 
 
-def test_usage_reading_never_fetches(monkeypatch):
-    """The picker reads the cached meter only: no network call of its own."""
+def test_usage_reading_never_fetches(monkeypatch, scratch_pool):
+    """The picker reads cached meters only: no network call of its own, for
+    the pool's accounts or the machine (on a scratch $HOME)."""
     from backend.providers import claude_usage_api as api
 
-    def boom():
+    def boom(*a):
         raise AssertionError("the picker fetched the usage endpoint")
 
     monkeypatch.setattr(api, "_fetch_raw", boom)
-    ib._usage_now()  # None or a cached reading — never a fetch
+    monkeypatch.setattr(api, "_fetch_account_raw", boom)
+    got = ib._usage_now()  # the pool's accounts, unread — never a fetch
+    assert [a["reading"] for a in got["accounts"]] == [None, None]
 
 
 # --------------------------------------------------------------------------- #
@@ -559,3 +802,183 @@ class TestMcpAddIdea:
         validate({"text": "x"}, tool.input_schema)
         with pytest.raises(SchemaError):
             validate({"repo": "/r"}, tool.input_schema)
+
+
+# --------------------------------------------------------------------------- #
+# The live inputs read the pool, not the server's own login (acceptance)
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def scratch_pool(tmp_path, monkeypatch):
+    """A temp $HOME (no own Claude login), two Claude accounts with login
+    files of their own, per-account statusline readings, and a usage
+    endpoint that fails the test if anything calls it."""
+    import time
+
+    from backend.config import settings as Sx
+    from backend.providers import claude_signals as cs
+    from backend.providers import claude_usage_api as api
+    from backend.providers import profile_home as ph
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("MINDFLOCK_AUTH_PROFILE", raising=False)
+    monkeypatch.setenv("MINDFLOCK_PROFILE_HOME_FILE", str(tmp_path / "opts.json"))
+    monkeypatch.setenv("MINDFLOCK_RUN_DIR", str(tmp_path / "run"))
+    markers = tmp_path / "markers"
+    markers.mkdir()
+    monkeypatch.setenv("MINDFLOCK_ACTIVITY_MARKER_DIR", str(markers))
+    monkeypatch.setattr(ph, "_keychain_login", lambda spec: False)
+    monkeypatch.setattr(api.sys, "platform", "linux")
+    monkeypatch.setattr(api, "_SHARED", None)
+    monkeypatch.setattr(api, "_ACCOUNTS", {})
+    monkeypatch.setattr(api, "_ACCOUNT_DIRS", {})
+    monkeypatch.setattr(api, "_fold_at", 0.0)
+
+    def no_network(*a, **k):
+        raise AssertionError("the Ideas gate went over the network")
+
+    monkeypatch.setattr(api, "_urlopen", no_network)
+    monkeypatch.setattr(api, "_fetch_raw", no_network)
+    # The server's own login reads 95 %: the old gate would hold every idea.
+    monkeypatch.setattr(
+        api,
+        "live_usage",
+        lambda *a, **k: {"session": {"percent_used": 95}, "weekly": None},
+    )
+    Sx.invalidate()
+    Sx.set_auth_profiles(
+        [
+            dict(
+                id=n,
+                label=n.capitalize(),
+                kind="account",
+                provider="claude",
+                config_dir=str(tmp_path / "acct" / n),
+            )
+            for n in ("personal", "work")
+        ]
+    )
+    now = time.time()
+    for n in ("personal", "work"):
+        d = tmp_path / "acct" / n
+        d.mkdir(parents=True)
+        (d / ".credentials.json").write_text(
+            json.dumps(
+                {
+                    "claudeAiOauth": {
+                        "accessToken": "tok-" + n,
+                        "refreshToken": "rt-" + n,
+                        "expiresAt": int((now + 3600) * 1000),
+                    }
+                }
+            )
+        )
+
+    def reading(profile, five, week=10):
+        (markers / ("mindflock_%s%s" % (profile, cs.LIMITS_SUFFIX))).write_text(
+            json.dumps(
+                {
+                    "ts": now - 10,
+                    "profile": profile,
+                    "config_dir": "",
+                    "rate_limits": {
+                        "five_hour": {"used_percentage": five, "resets_at": now + 3600},
+                        "seven_day": {"used_percentage": week, "resets_at": now + 9e4},
+                    },
+                }
+            )
+        )
+
+    yield reading
+    Sx.invalidate()
+
+
+class TestLiveInputsReadThePool:
+    def test_acceptance_ideas_on_personal_wait_while_personal_is_out(
+        self, scratch_pool, monkeypatch
+    ):
+        """Personal at its limit, Work at 20 %, a 50 % rule, and the default
+        profile is Personal: the pool reads 20 %, but the idea would start on
+        Personal, so it waits. Pointing the default at Work starts it."""
+        scratch_pool("personal", 100, 60)
+        scratch_pool("work", 20)
+        ib.put_settings({"session_limit": 50})
+        ib.add("try a dark mode")
+        monkeypatch.setattr(ib, "_capacity_now", lambda: ROOM)
+        monkeypatch.setattr(ib, "_where", lambda: (True, ""))
+        monkeypatch.setattr(ib, "_rows", lambda: {})
+        monkeypatch.setenv("MINDFLOCK_AUTH_PROFILE", "personal")
+        inp = ib.inputs_now()
+        assert inp["usage"]["launch"] == "personal"
+        pick_id, reason = ib.decide(inp)
+        assert pick_id is None
+        assert reason.startswith("Waiting: ideas start on Personal, which is at")
+        st = ib.status_now()
+        assert st["ready"] is False
+        assert st["usage"]["five_hour"] == 20.0  # the pool, for display
+        assert st["usage"]["launch"] == {
+            "id": "personal",
+            "label": "Personal",
+            "five_hour": 100.0,
+            "weekly": 60.0,
+        }
+        monkeypatch.setenv("MINDFLOCK_AUTH_PROFILE", "work")
+        pick_id, reason = ib.decide(ib.inputs_now())
+        assert pick_id is not None and reason == "Starting the next idea now."
+        assert ib.status_now()["usage"]["launch"]["five_hour"] == 20.0
+
+    def test_no_default_profile_starts_on_the_own_login(self, scratch_pool):
+        """No default profile: an idea runs on the agent's own login. Here
+        that login is not signed in, so it is not in the pool and the pool's
+        figure decides (below)."""
+        assert ib._usage_now()["launch"] == "default"
+
+    def test_acceptance_personal_out_work_at_20_under_a_50_rule(
+        self, scratch_pool, monkeypatch
+    ):
+        # No default profile and no own login in the pool: ideas start off
+        # the pool, so the pool's figure (20 %) decides.
+        scratch_pool("personal", 100, 60)
+        scratch_pool("work", 20)
+        ib.put_settings({"session_limit": 50})
+        ib.add("try a dark mode")
+        monkeypatch.setattr(ib, "_capacity_now", lambda: ROOM)
+        monkeypatch.setattr(ib, "_where", lambda: (True, ""))
+        # A Claude session on Personal is stopped at its limit: it takes
+        # Personal out of the figure and does not hold the idea.
+        monkeypatch.setattr(
+            ib,
+            "_rows",
+            lambda: {
+                "p": {
+                    "title": "p",
+                    "activity": "limit",
+                    "provider": "claude",
+                    "profile_effective": "personal",
+                }
+            },
+        )
+        usage = ib._usage_now()
+        assert [a["id"] for a in usage["accounts"]] == ["personal", "work"]
+        inp = ib.inputs_now()
+        assert inp["limited"] is False and inp["limited_accounts"] == ["personal"]
+        pick_id, reason = ib.decide(inp)
+        assert pick_id is not None and reason == "Starting the next idea now."
+        st = ib.status_now()
+        assert st["ready"] is True and st["usage"]["five_hour"] == 20.0
+        assert st["usage"]["pool"]["out"] == ["Personal"]
+        assert st["usage"]["pool"]["counted"] == ["Work"]
+
+    def test_work_over_the_rule_holds(self, scratch_pool, monkeypatch):
+        scratch_pool("personal", 100)
+        scratch_pool("work", 55)
+        ib.put_settings({"session_limit": 50})
+        ib.add("try a dark mode")
+        monkeypatch.setattr(ib, "_capacity_now", lambda: ROOM)
+        monkeypatch.setattr(ib, "_where", lambda: (True, ""))
+        monkeypatch.setattr(ib, "_rows", lambda: {})
+        pick_id, reason = ib.decide(ib.inputs_now())
+        assert pick_id is None
+        assert reason == "Waiting: the 5-hour window is 55% used (limit 50%)."

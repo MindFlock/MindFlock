@@ -17,6 +17,15 @@ device, :mod:`placement_exchange` for the others):
   score and exclusion, for the Devices view and the decision log.
 * :func:`where` — the in-process entry fair-share's admission (and every
   start path) calls: ``None`` when there is only one device to choose from.
+* Target rules (SPEC §13.1 "Where it goes"): an AUTOMATIC move (the ladder's
+  step 3, a task with ``automatic_move``) goes only to a device switched on
+  under "Can take sessions" whose memory reads ok, that has room, is not on
+  battery and has an account with room in the session's agent's pool;
+  "Always on" devices are preferred (:func:`auto_target_refusal`). A move the
+  person asks for is not held to them. :func:`takes_asks` raises the
+  one-time question per linked device ("Can mac-mini take sessions when
+  this computer runs low on memory?"), :func:`takes_cards` shows it as
+  decision cards, :func:`answer_takes` stores the answer.
 
 Never raises from :func:`where`; :func:`decide` is total over its inputs.
 """
@@ -52,6 +61,8 @@ B_HERE = 2.0
 P_SLOW_LINK = -8.0
 P_VERY_SLOW_LINK = -16.0
 P_USAGE_HIGH = -10.0
+#: An automatic move prefers a device switched on as "Always on".
+B_ALWAYS_ON = 8.0
 
 SLOW_MS = 300
 VERY_SLOW_MS = 1000
@@ -231,6 +242,10 @@ def constraints(task: Dict[str, Any], c: Dict[str, Any], stays_owner: str = "") 
             return "is offline or not answering"
         if rep.get("auto") == "off":
             return "takes no automatic placements"
+        if task.get("automatic"):
+            why = auto_target_refusal(task, c)
+            if why:
+                return why
     pin = task.get("pin") or ""
     if pin:
         if pin == "here":
@@ -255,6 +270,47 @@ def constraints(task: Dict[str, Any], c: Dict[str, Any], stays_owner: str = "") 
         if not gpu.get("present"):
             return "has no GPU"
     return ""
+
+
+#: Memory level words a device's report carries (placement_headroom).
+_MEMORY_WORDS = {
+    "low": "its memory is low",
+    "critical": "its memory is critically low",
+}
+
+
+def auto_target_refusal(task: Dict[str, Any], c: Dict[str, Any]) -> str:
+    """Why another device ``c`` may not RECEIVE an automatic move ("" = it
+    may), SPEC §13.1 "Where it goes", in this order: the person switched it
+    on under "Can take sessions"; its memory reads ok; it has room for
+    another session; it is not on battery; the session's agent has an
+    account with room in that device's pool. Connected (a report under
+    120 s old) is :func:`constraints`' own "offline" rule. A move the person
+    asks for is never held to these: they are what lets it happen unasked."""
+    if not c.get("takes"):
+        return "is not switched on to take sessions (Can take sessions is off)"
+    rep = c.get("report") or {}
+    h = rep.get("headroom") or {}
+    lvl = str((h.get("memory") or {}).get("level") or "unknown")
+    if lvl != "ok":
+        return _MEMORY_WORDS.get(lvl, "its memory can't be read")
+    if h.get("room_for") == 0:
+        return "has no room for another session"
+    if (rep.get("power") or {}).get("on_battery"):
+        return "is on battery"
+    prog = str(task.get("program") or "")
+    pool = ((rep.get("pools") or {}).get(prog)) if prog else None
+    if isinstance(pool, dict) and pool.get("room") is False:
+        why = str(pool.get("why") or "").strip().rstrip(".")
+        return "has no %s account with room%s" % (
+            _AGENT_WORDS.get(prog, prog),
+            ": " + why if why else "",
+        )
+    return ""
+
+
+#: How a reason names an agent.
+_AGENT_WORDS = {"claude": "Claude", "codex": "Codex"}
 
 
 def score(
@@ -342,6 +398,8 @@ def score(
         pct = ((rep.get("usage") or {}).get("claude") or {}).get("percent_used")
         if isinstance(pct, (int, float)) and pct >= 90:
             f.append((P_USAGE_HIGH, "its Claude plan is %d%% used" % pct))
+    if task.get("automatic") and not here and c.get("always_on"):
+        f.append((B_ALWAYS_ON, "%s is always on" % name))
     return round(sum(p for p, _ in f), 1), f
 
 
@@ -395,6 +453,9 @@ def decide(task: Dict[str, Any], cands: List[Dict[str, Any]]) -> Dict[str, Any]:
             "score": None,
             "factors": [],
         }
+        if not c.get("here"):
+            row["takes"] = bool(c.get("takes"))
+            row["always_on"] = bool(c.get("always_on"))
         if not why:
             row["score"], row["factors"] = score(task, c)
         rows.append(row)
@@ -452,7 +513,10 @@ def candidates() -> List[Dict[str, Any]]:
     from backend.web.core import placement_caps as _caps
     from backend.web.core import placement_exchange as _ex
 
+    from backend.web.core import placement_store as _store
+
     here = _caps.collect()
+    targets = _store.load().get("targets") or {}
     out = [
         {
             "device": here.get("device", ""),
@@ -477,6 +541,9 @@ def candidates() -> List[Dict[str, Any]]:
                 # Checked at every decision, not just at the exchange tick:
                 # a device unlinked since is never a candidate.
                 "linked": _ex.is_linked_key(key),
+                # The person's switches for it (placement_store "targets").
+                "takes": bool((targets.get(key) or {}).get("takes")),
+                "always_on": bool((targets.get(key) or {}).get("always_on")),
             }
         )
     return out
@@ -542,6 +609,10 @@ def task_for(
     kept = asked_here(payload)
     if kept:
         needs["kept_here"] = kept
+    # The ladder's step 3 (placement_offload) marks its task: only a device
+    # that passes the target rules may receive it (auto_target_refusal).
+    if payload.get("automatic_move"):
+        needs["automatic"] = True
     return needs
 
 
@@ -581,7 +652,8 @@ def advise(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     already-inferred needs dict → the decision, or ``None`` when Auto is off
     here or there is only one device to choose from (the caller then just
     runs it locally). Decides only; starts nothing. Never raises; no network
-    (it reads the exchanged reports)."""
+    (it reads the exchanged reports). ``automatic_move`` in ``task``: an
+    automatic move, held to the target rules (:func:`auto_target_refusal`)."""
     try:
         from backend.web.core import placement_store as _store
 
@@ -592,14 +664,38 @@ def advise(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             return None
         is_needs = "heavy" in task and "creds" in task
         needs = task if is_needs else task_for(task, cands)
+        if is_needs and task.get("automatic_move"):
+            needs = dict(needs, automatic=True)
         return decide(needs, cands)
     except Exception:  # noqa: BLE001 — placement never blocks a start
         return None
 
 
 #: Titles placement took from the gate whose forward failed: started here
-#: instead, and never offered again (no gate → where → gate loop).
+#: instead, and not offered again for an hour (no gate → where → gate loop).
+#: Written down (placement_store ``placement_gate.json``) so a restart keeps
+#: them; read once, on first use.
 _GATE_DECLINED: Dict[str, float] = {}
+_GATE_LOADED: Dict[str, bool] = {"done": False}
+
+
+def _gate_declined_at(title: str, now: float) -> float:
+    from backend.web.core import placement_store as _store
+
+    if not _GATE_LOADED["done"]:
+        for t, at in _store.gate_declined(now).items():
+            if at > _GATE_DECLINED.get(t, 0.0):
+                _GATE_DECLINED[t] = at
+        _GATE_LOADED["done"] = True
+    return _GATE_DECLINED.get(title, 0.0)
+
+
+def _gate_decline(title: str, now: float) -> None:
+    from backend.web.core import placement_store as _store
+
+    _gate_declined_at(title, now)  # loaded first: nothing on file is lost
+    _GATE_DECLINED[title] = now
+    _store.save_gate_declined(dict(_GATE_DECLINED), now)
 
 
 def _gate_payload(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -630,7 +726,8 @@ def where(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         title = str((task or {}).get("title") or (payload or {}).get("title") or "")
         if payload is None or payload.get("parent") or (task or {}).get("parent"):
             return None
-        if title and _time.time() - _GATE_DECLINED.get(title, 0.0) < 3600:
+        now = _time.time()
+        if title and now - _gate_declined_at(title, now) < 3600:
             return None
         # The gate only asks about AUTOMATIC starts: nobody is typing into
         # it, so it is scored as unattended work (link speed matters less).
@@ -642,7 +739,7 @@ def where(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if not _apply.launch_elsewhere(
             payload,
             decision,
-            on_fail=lambda: _GATE_DECLINED.__setitem__(title, _time.time()),
+            on_fail=lambda: _gate_decline(title, _time.time()),
         ):
             return None
         return {"device": decision["device"], "reason": decision["reason"]}
@@ -661,3 +758,165 @@ def offer_offload(heavy: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         return _off.consider(heavy)
     except Exception:  # noqa: BLE001
         return []
+
+
+# --------------------------------------------------------------------------- #
+# "Can mac-mini take sessions?": asked once per linked device
+# --------------------------------------------------------------------------- #
+#: The question (SPEC §13.1 "Where it goes"), with the device's real name.
+TAKES_QUESTION = "Can %s take sessions when this computer runs low on memory?"
+#: The decision card's kind (core.decisions contract).
+TAKES_KIND = "device_takes"
+
+
+def _emit(event: str, data: Dict[str, Any]) -> None:
+    try:
+        from backend.web.core import events as _events
+
+        _events.BUS.emit(event, data=dict(data))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _peer_name(key: str, e: Dict[str, Any]) -> str:
+    rep = e.get("report") or {}
+    return str(rep.get("label") or rep.get("host") or e.get("host") or key)
+
+
+def takes_asks(now: Optional[float] = None) -> List[Dict[str, Any]]:
+    """The open questions, oldest first: ``[{device, label, question,
+    since}]``. First raises the question for every linked device it was
+    never asked about (and whose switches were not set in Settings): written
+    down at once, so it is raised exactly once, across restarts, with one
+    ``placement.takes_asked`` event and one log line. A question about a
+    device that is not linked now is kept but not listed. Never raises."""
+    import time as _time
+
+    from backend.web.core import placement_caps as _caps
+    from backend.web.core import placement_exchange as _ex
+    from backend.web.core import placement_store as _store
+
+    now = _time.time() if now is None else float(now)
+    try:
+        store = _store.load()
+        peers = _ex.peers()
+        if not peers and not store["asked"]:
+            return []  # one computer: nothing to ask (the common case, cheap)
+        me = str((_caps._safe("identity") or {}).get("device") or "")
+        for key, e in sorted(peers.items()):
+            if key == me or key in store["asked"] or key in store["targets"]:
+                continue
+            if not _ex.is_linked_key(key):
+                continue
+            label = _peer_name(key, e)
+            if not _store.note_asked(key, label, now):
+                continue
+            q = TAKES_QUESTION % label
+            from backend.web.core import placement_log as _log
+
+            _log.record("takes.asked", "", key, q)
+            _emit(
+                "placement.takes_asked",
+                {"device": key, "label": label, "question": q},
+            )
+        store = _store.load()
+        out = []
+        for key, a in store["asked"].items():
+            if a["answer"] or key in store["targets"] or key == me:
+                continue
+            if not _ex.is_linked_key(key):
+                continue
+            label = _peer_name(key, peers[key]) if key in peers else a["label"] or key
+            out.append(
+                {
+                    "device": key,
+                    "label": label,
+                    "question": TAKES_QUESTION % label,
+                    "since": a["at"],
+                }
+            )
+        out.sort(key=lambda x: (x["since"], x["device"]))
+        return out
+    except Exception:  # noqa: BLE001 — the question never breaks a reader
+        return []
+
+
+def answer_takes(device: str, answer: str) -> Dict[str, Any]:
+    """The person's answer (``yes`` / ``no``) to the question about
+    ``device``: stored, and "Can take sessions" set to it. → ``{device,
+    asked, target}``. Raises ValueError for another answer, KeyError for a
+    device it never asked about."""
+    import time as _time
+
+    from backend.web.core import placement_store as _store
+
+    ans = str(answer or "").strip().lower()
+    if ans not in ("yes", "no"):
+        raise ValueError("answer must be yes or no")
+    got = _store.answer(device, ans == "yes", _time.time())
+    key = str(device).strip().lower()
+    try:
+        from backend.web.core import placement_log as _log
+
+        _log.record(
+            "takes.answered",
+            "",
+            key,
+            "Can take sessions: %s" % ("on" if ans == "yes" else "off"),
+            answer=ans,
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    _emit("placement.takes_answered", {"device": key, "answer": ans})
+    return dict(got, device=key)
+
+
+def takes_cards(now: Optional[float] = None) -> List[Dict[str, Any]]:
+    """The open questions as decision cards (core.decisions' contract: band
+    ``yours``, no session; Yes and No post the answer to
+    ``POST /api/placement/takes/{device}``). Never raises."""
+    import time as _time
+
+    now = _time.time() if now is None else float(now)
+    try:
+        from backend.web.core import decisions as _d
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for a in takes_asks(now):
+        key, label = a["device"], a["label"]
+        path = "/api/placement/takes/%s" % _d._enc(key)
+        out.append(
+            {
+                "id": _d._card_id(TAKES_KIND, key),
+                "kind": TAKES_KIND,
+                "glyph": _d.GLYPHS.get(TAKES_KIND, "k-question"),
+                "band": "yours",
+                "session": None,
+                "subject": label,
+                "since": a["since"],
+                "age_text": _d.age_text(a["since"], now),
+                "headline": a["question"],
+                "look_at": {
+                    "text": "Only when this computer runs low, one session at "
+                    "a time, and you can bring it back."
+                },
+                "folds": [],
+                "yes": _d._yes(
+                    "Yes, it can",
+                    "Sessions may move to %s when this computer runs low on "
+                    "memory" % label,
+                ),
+                "no": _d._no(
+                    "Not now",
+                    "Nothing moves to %s by itself; you can change this in "
+                    "Settings, Your computers" % label,
+                ),
+                "extras": [],
+                "_acts": {
+                    "yes": [_d._post(path, {"answer": "yes"})],
+                    "no": [_d._post(path, {"answer": "no"})],
+                },
+            }
+        )
+    return out

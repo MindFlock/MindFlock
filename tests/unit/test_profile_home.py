@@ -5,7 +5,8 @@ Every test runs on a temp ``$HOME`` with a fake ``~/.claude`` / ``~/.codex``;
 no real CLI is started and no real login is read. The invariants pinned here:
 links point FROM the profile TO the real home and nothing is ever written into
 the real home; a login file is never linked, copied or moved by provisioning;
-the profile's own keys and files win; history sharing is off by default.
+the profile's own keys and files win; history is shared by the pool by
+default (the merge rules live in test_share_history.py).
 """
 
 from __future__ import annotations
@@ -144,10 +145,11 @@ def test_new_claude_profile_gets_the_real_homes_surroundings(tmp_path, _home):
     # MCP servers added; nothing else from .claude.json
     cj = json.loads((d / ".claude.json").read_text())
     assert cj == {"mcpServers": {"gh": {"command": "gh-mcp"}}}
-    # never: the login, and history (default off)
+    # never the login; history is linked to the pool's shared folder (on by
+    # default, OWNER-DECISIONS 27)
     assert not os.path.lexists(d / ".credentials.json")
-    assert not os.path.lexists(d / "projects")
-    assert not os.path.lexists(d / "history.jsonl")
+    assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
+    assert os.path.islink(d / "history.jsonl")
     # the real home is byte-identical
     assert _snapshot(real) == before
     assert (_home / ".claude.json").read_bytes() == before_json
@@ -251,35 +253,44 @@ def test_mcp_server_the_profile_removed_is_not_re_added(tmp_path, _home):
     assert cj["oauthAccount"] == {"email": "work@x"}
 
 
-def test_history_sharing_is_opt_in_and_reversible(tmp_path, _home):
+def test_history_sharing_is_on_by_default_and_reversible(tmp_path, _home):
     real = _real_claude(_home)
     p = _prof(tmp_path)
     d = tmp_path / "acct" / "work"
     ph.ensure(p)
-    assert not ph.share_history("work")
-    assert not os.path.lexists(d / "projects")
-
-    ph.set_share_history("work", True)
-    ph.ensure(p)
+    assert ph.pool_share_history("claude")
     assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
     assert os.path.islink(d / "history.jsonl")
     assert not os.path.lexists(d / "sessions")  # never shared
 
-    ph.set_share_history("work", False)
+    ph.set_pool_share_history("claude", False)
     ph.ensure(p)
-    assert not os.path.lexists(d / "projects")
+    assert os.path.isdir(d / "projects") and not os.path.islink(d / "projects")
+    assert not os.path.lexists(d / "history.jsonl")
     assert (real / "projects" / "-repo" / "abc.jsonl").exists()  # transcripts stay
 
+    ph.set_pool_share_history("claude", True)
+    ph.ensure(p)
+    assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
 
-def test_history_never_replaces_the_profiles_own_transcripts(tmp_path, _home):
-    _real_claude(_home)
+
+def test_history_keeps_the_profiles_own_transcripts(tmp_path, _home, monkeypatch):
+    real = _real_claude(_home)
     p = _prof(tmp_path)
     d = tmp_path / "acct" / "work"
     _w(d / "projects" / "-repo" / "own.jsonl", "{}\n")
-    ph.set_share_history("work", True)
+    # No MindFlock session runs on the account; the person said yes to moving
+    # the history out of this folder of its own (test_share_history pins
+    # that nothing moves without that yes).
+    monkeypatch.setattr(ph, "_session_source", lambda pid: [])
+    monkeypatch.setattr(ph, "_agent_source", lambda: [])
+    ph._update_options(
+        lambda doc: doc.__setitem__("share_history_dirs", {"work": str(d)})
+    )
     ph.ensure(p)
-    assert not os.path.islink(d / "projects")
-    assert (d / "projects" / "-repo" / "own.jsonl").exists()
+    assert os.path.islink(d / "projects")
+    assert (d / "projects" / "-repo" / "own.jsonl").read_text() == "{}\n"
+    assert (real / "projects" / "-repo" / "own.jsonl").exists()
 
 
 def test_profile_dir_that_is_the_real_home_is_left_alone(tmp_path, _home):
@@ -327,7 +338,7 @@ def test_codex_profile(tmp_path, _home):
     assert (d / "config.toml").read_text() == 'model = "gpt-5"\n'
     assert (d / "AGENTS.md").read_text() == "rules"
     assert not os.path.lexists(d / "auth.json")
-    assert not os.path.lexists(d / "sessions")
+    assert os.path.realpath(d / "sessions") == os.path.realpath(c / "sessions")
 
 
 def test_launch_overlay_provisions_an_account_session(tmp_path, _home):
@@ -499,10 +510,10 @@ def test_limit_swap_target_skips_spent_unsigned_and_same_login(
     }
     monkeypatch.setattr(ph, "_reading", lambda prov, pid: readings.get(pid))
     t = ph.limit_swap_target("claude", "work", now=now)
-    assert t["profile_id"] == "room" and t["known_room"] and t["mode"] == "off"
+    assert t["profile_id"] == "room" and t["known_room"] and t["on_limit"] == "switch"
 
     readings["room"] = {"percent_used": 100, "fetched_at": now - 60}
-    assert ph.limit_swap_target("claude", "work", now=now) is None
+    assert ph.limit_swap_target("claude", "work", now=now)["profile_id"] is None
 
     # A stale reading says nothing: "room" is a candidate again, unknown room.
     readings["room"]["fetched_at"] = now - 3 * 3600
@@ -514,8 +525,10 @@ def test_limit_swap_target_with_a_keychain_login_keeps_a_dir_without_a_file(
     tmp_path, _home, monkeypatch
 ):
     """Claude on macOS keeps its login in the Keychain: a missing login file
-    proves nothing, so that account stays a candidate (room unknown). A
-    spent reading and a copied login still rule accounts out."""
+    proves nothing, so that account stays a candidate (room unknown), and an
+    unknown account is eligible in its place in the order (SPEC §13.2: it
+    comes before ``room``). A spent reading and a copied login still rule
+    accounts out."""
     monkeypatch.setattr(ph, "_keychain_login", lambda spec: spec.provider == "claude")
     _swap_accounts(tmp_path, _home)
     now = 1_000_000.0
@@ -526,16 +539,12 @@ def test_limit_swap_target_with_a_keychain_login_keeps_a_dir_without_a_file(
     }
     monkeypatch.setattr(ph, "_reading", lambda prov, pid: readings.get(pid))
     t = ph.limit_swap_target("claude", "work", now=now)
-    assert t["profile_id"] == "room" and t["known_room"]
+    assert t["profile_id"] == "nolog" and not t["known_room"]
+    assert t["skipped"] == {"spent": "limit", "copy": "same_login"}
 
-    readings["room"] = {"percent_used": 100, "fetched_at": now - 60}
+    ap.set_pool("claude", {"left_out": ["nolog"]})
     t = ph.limit_swap_target("claude", "work", now=now)
-    assert t == {
-        "profile_id": "nolog",
-        "label": "nolog",
-        "known_room": False,
-        "mode": "off",
-    }
+    assert t["profile_id"] == "room" and t["known_room"]
 
 
 # --------------------------------------------------------------------------- #
@@ -563,8 +572,9 @@ def test_accounts_api_reports_and_saves(tmp_path, _home, monkeypatch):
     assert set(r["profiles"]) == {"work"}
     w = r["profiles"]["work"]
     assert w["copied_login_with"] == ["your own login (~/.claude)"]
-    assert w["share_history"] is False and r["limit_swap"] == "off"
-    assert {e["name"]: e["state"] for e in w["entries"]}["skills"] == "pending"
+    assert w["share_history"] is True and r["limit_swap"] == "off"
+    states = {e["name"]: e["state"] for e in w["entries"]}
+    assert states["skills"] == "pending" and states["projects"] == "pending"
     assert "rt-real" not in json.dumps(r)
 
     r = client.post(
@@ -572,6 +582,14 @@ def test_accounts_api_reports_and_saves(tmp_path, _home, monkeypatch):
     ).json()
     states = {e["name"]: e["state"] for e in r["profiles"]["work"]["entries"]}
     assert states["projects"] == "linked" and states["skills"] == "linked"
+    # Sharing is per pool: switching it off for one account turns off the pool.
+    r = client.post(
+        "/api/connections/accounts", json={"profile_id": "work", "share_history": False}
+    ).json()
+    assert r["profiles"]["work"]["share_history"] is False
+    states = {e["name"]: e["state"] for e in r["profiles"]["work"]["entries"]}
+    assert states["projects"] == "own"
+    assert not ph.pool_share_history("claude")
     r = client.post("/api/connections/accounts", json={"limit_swap": "ask"}).json()
     assert r["limit_swap"] == "ask"
     assert (

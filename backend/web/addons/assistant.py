@@ -306,10 +306,14 @@ def _ensure_assistant_session():
         return name, created.stderr.decode("utf-8", "replace").strip()
     # Recorded like every other launch (see mcp_attach.note_launch).
     providers.mcp_attach.note_launch(name, bool(mcp_args) and cmd is not None)
+    from backend.providers import auth_profiles as _ap
+
     for opt, val in (
         ("mouse", "on"),
         ("history-limit", "10000"),
         ("window-size", "latest"),
+        # which account this agent runs as (profile_home's history merge)
+        _ap.launch_record(prof_env),
     ):
         try:
             mux.run(

@@ -34,8 +34,10 @@ when there is no room. This module handles what is already running:
   and only as many as it takes, at the learned per-session cost
   (:func:`launch_gate.learned_cost`) where a session is unmeasured, to bring
   available memory back over the ``low`` floor (at least one: a stall or a
-  swap-in storm has no byte target). ONE notification per shed, and each
-  decision is logged with the signal that made the shield act. ``general.agent_memory.shed_idle`` (default
+  swap-in storm has no byte target). ONE ``system.sessions_slept`` per
+  shed (the episode collector, :mod:`backend.web.core.memory_episode`,
+  folds it into the episode's one notice), and each decision is logged
+  with the signal that made the shield act. ``general.agent_memory.shed_idle`` (default
   on) turns it off; :data:`SHED_COOLDOWN_SECONDS` separates two sheds so
   the next one acts on readings taken after the memory came back.
 
@@ -473,22 +475,44 @@ def _announce(titles: List[str], snap: dict) -> None:
         pass
 
 
+def _observe_episode(snap: dict, now: float, episodes=None) -> None:
+    """Feed the reading to the episode collector (core.memory_episode: one
+    quiet notice per episode, from tight to eased). Under pytest only a
+    collector the test passes is fed. Never raises."""
+    try:
+        level = str(snap.get("level") or "")
+        if episodes is not None:
+            episodes.observe(level, now)
+            return
+        if _under_pytest():
+            return
+        from backend.web.core import memory_episode as _episode
+
+        _episode.observe(level, now)
+    except Exception as err:  # noqa: BLE001 — the notice never breaks the shield
+        _info("episode: %s", err)
+
+
 def tick(
     srv=None,
     snap: Optional[dict] = None,
     now: Optional[float] = None,
     *,
     sleeper: Optional[Callable] = None,
+    episodes=None,
 ) -> dict:
     """One look (the server's memory watch, every 10 s; blocking: off the
     loop) → ``{"shed": [titles], "why"}``. Sheds idle agents when
     :func:`shed_due` says so; never touches voice (Voice Lab keeps running
-    at ``critical``). Under pytest nothing real is touched unless the test
-    passes ``srv`` + ``sleeper``. Never raises."""
+    at ``critical``). Every reading also goes to the episode collector
+    (:mod:`backend.web.core.memory_episode`; ``episodes`` = a test's own).
+    Under pytest nothing real is touched unless the test passes ``srv`` +
+    ``sleeper``. Never raises."""
     now = time.time() if now is None else now
     out: dict = {"shed": [], "why": ""}
     try:
         snap = memory_pressure.snapshot() if snap is None else snap
+        _observe_episode(snap, now, episodes)
         with _LOCK:
             due, why = shed_due(_STATE, snap, now)
         out["why"] = why
@@ -558,15 +582,24 @@ def tick(
 
 def status() -> dict:
     """For ``GET /api/memory/capacity`` → ``shield``: ``{"shed_idle",
-    "critical_since", "last_shed_at", "last_shed", "last_decision"}``."""
+    "critical_since", "last_shed_at", "last_shed", "last_decision",
+    "episode"}`` (``episode``: :func:`memory_episode.status`, the open
+    episode's present-tense sentence and the recent ones)."""
     with _LOCK:
         st = dict(_STATE)
+    try:
+        from backend.web.core import memory_episode as _episode
+
+        episode = _episode.status()
+    except Exception:  # noqa: BLE001
+        episode = {"open": None, "sentence": "", "recent": []}
     return {
         "shed_idle": shed_enabled(),
         "critical_since": st.get("critical_since"),
         "last_shed_at": st.get("last_shed_at") or None,
         "last_shed": list(st.get("last_shed") or []),
         "last_decision": st.get("last_decision") or "",
+        "episode": episode,
     }
 
 

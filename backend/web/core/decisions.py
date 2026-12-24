@@ -146,6 +146,7 @@ GLYPHS = {
     "followup": "k-followup",
     "verify": "k-review",
     "memory": "k-move",
+    "share_history": "k-question",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
@@ -1403,6 +1404,7 @@ def build(
     autopilot: Optional[Dict[str, dict]] = None,
     dismissed: Iterable[str] = (),
     session: str = "",
+    cards_in: Iterable[dict] = (),
     plans: Iterable[dict] = (),
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
@@ -1416,6 +1418,9 @@ def build(
     check cards. ``followups``: the follow-ups in ``needs_you``.
     ``autopilot``: the Fast-track records (how far a Yes carries the work).
     ``dismissed``: card ids the person left ("Leave it closed").
+    ``cards_in``: cards built elsewhere in this contract (core.placement's
+    "Can <device> take sessions…?", core.memory_episode's Ask-me move,
+    providers.profile_home's "Share conversation history…?").
     ``plans``: the Verify checklists (a standalone Verify is a card,
     :func:`decisions_extra.standalone_verify_cards`). The follow-ups, to-dos,
     Verify, plans, scheduled failures and failing checks are built in
@@ -1467,6 +1472,9 @@ def build(
                 add(_extra.followup_card(ctx, f))
             except Exception:  # noqa: BLE001
                 continue
+    for c in cards_in or ():
+        if isinstance(c, dict) and c.get("id") and c.get("band") in BANDS:
+            add(c)
     for r in rows:
         if r.get("device") or r.get("pending"):
             continue
@@ -1668,6 +1676,24 @@ def decisions(session: str = "") -> List[dict]:
     except Exception:  # noqa: BLE001
         autopilot = {}
     try:
+        from backend.web.core import placement as _placement
+
+        device_asks = _placement.takes_cards()
+    except Exception:  # noqa: BLE001
+        device_asks = []
+    try:
+        from backend.web.core import memory_episode as _episode
+
+        device_asks = list(device_asks) + _episode.cards()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.providers import profile_home as _profile_home
+
+        device_asks = list(device_asks) + _profile_home.history_cards()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         from backend.web.core import test_plans as _test_plans
 
         plans = _test_plans.list_plans()
@@ -1684,6 +1710,7 @@ def decisions(session: str = "") -> List[dict]:
         autopilot=autopilot,
         dismissed=dismissed(),
         session=session,
+        cards_in=device_asks,
         plans=plans,
     )
 

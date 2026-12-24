@@ -256,6 +256,11 @@ def _run(argv: Sequence[str], cwd: str, timeout: float) -> str:
     hanging until the timeout, and stderr is captured separately so a progress
     spinner never lands in the commit message.
     """
+    from backend.providers.claude import helper_skip_reason
+
+    skipped = helper_skip_reason(argv)
+    if skipped:  # a helper must never renew a login (SPEC §13.2)
+        raise CommitMessageError(skipped)
     env = dict(os.environ)
     # These CLIs page their own output when they think they're on a terminal.
     env.setdefault("TERM", "dumb")

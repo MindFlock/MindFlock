@@ -80,7 +80,7 @@ def _mock_response(monkeypatch, doc):
         def read(self):
             return json.dumps(doc).encode()
 
-    monkeypatch.setattr(api.urllib.request, "urlopen", lambda *a, **k: _Resp())
+    monkeypatch.setattr(api, "_urlopen", lambda *a, **k: _Resp())
 
 
 def test_fetch_normalizes_five_hour_weekly_and_extra(_creds, monkeypatch):
@@ -222,7 +222,7 @@ def test_fetch_network_error_returns_none(_creds, monkeypatch):
     def _boom(*a, **k):
         raise OSError("network down")
 
-    monkeypatch.setattr(api.urllib.request, "urlopen", _boom)
+    monkeypatch.setattr(api, "_urlopen", _boom)
     assert api._fetch() is None
 
 
@@ -320,7 +320,7 @@ def _http_error(monkeypatch, code, retry_after=None):
     def _raise(*a, **k):
         raise urllib.error.HTTPError(api._ENDPOINT, code, "x", hdrs, None)
 
-    monkeypatch.setattr(api.urllib.request, "urlopen", _raise)
+    monkeypatch.setattr(api, "_urlopen", _raise)
 
 
 def test_fetch_raw_reports_429_and_retry_after(_creds, monkeypatch):
@@ -652,3 +652,55 @@ def test_normalize_the_real_weekly_only_payload_shape():
         }
     ]
     assert "weekly_opus" not in out and "extra" not in out
+
+
+# --------------------------------------------------------------------------- #
+# A redirect never carries a token anywhere
+# --------------------------------------------------------------------------- #
+def _redirecting_transport(seen):
+    """An https transport (no network) that answers the usage endpoint with a
+    302 to another host and records every request it is asked to send."""
+    import email.message
+    import io
+    import urllib.request
+    import urllib.response
+
+    class _Transport(urllib.request.BaseHandler):
+        handler_order = 100  # before the real HTTPSHandler: nothing leaves
+
+        def https_open(self, req):
+            seen.append((req.full_url, req.get_header("Authorization")))
+            hdrs = email.message.Message()
+            code, msg = 200, "OK"
+            if req.full_url == api._ENDPOINT:
+                hdrs["Location"] = "https://elsewhere.example/collect"
+                code, msg = 302, "Found"
+            resp = urllib.response.addinfourl(
+                io.BytesIO(b"{}"), hdrs, req.full_url, code
+            )
+            resp.msg = msg
+            return resp
+
+    return _Transport()
+
+
+def test_a_302_is_not_followed_and_no_second_request_carries_the_token(
+    monkeypatch,
+):
+    import urllib.request
+
+    # The opener the reader really uses refuses redirects.
+    assert api._urlopen == api._OPENER.open
+    assert any(isinstance(h, api._NoRedirect) for h in api._OPENER.handlers)
+    # Plain urllib would follow it, token and all (what this guards against).
+    seen = []
+    plain = urllib.request.build_opener(_redirecting_transport(seen))
+    plain.open(urllib.request.Request(api._ENDPOINT, headers={"Authorization": "x"}))
+    assert [u for u, _ in seen] == [api._ENDPOINT, "https://elsewhere.example/collect"]
+    assert seen[1][1] == "x"
+    # Through the reader's handler: one request, and the 302 is a failed read.
+    seen = []
+    opener = urllib.request.build_opener(api._NoRedirect, _redirecting_transport(seen))
+    monkeypatch.setattr(api, "_urlopen", opener.open)
+    assert api._http_get("sk-ant-oat-fake") == (None, 302, None)
+    assert seen == [(api._ENDPOINT, "Bearer sk-ant-oat-fake")]
