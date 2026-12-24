@@ -227,13 +227,18 @@
   border-style: dashed;
 }
 
-/* ★ / ☆ — on the shelf (and the floating palette) or not; the ★ in gold. */
+/* The star — on the shelf (and the floating palette) or not; on, it is
+   filled and gold, off an outline. */
 .sky-catalog-shelf.fl-icon-btn {
   flex: none;
 }
 
 .sky-catalog-shelf.on {
   color: var(--tone-attention);
+}
+
+.sky-catalog-shelf.on .mf-icon {
+  fill: currentColor;
 }
 
 .sky-catalog-card .vf-menu {

@@ -5,6 +5,7 @@
 
 import { guestName, toggleFollow, useGuestFocus } from "../../lib/guestFocus";
 import { openChatByHand } from "../../lib/chat";
+import { Icon } from "../../icons";
 
 export function GuestPills({ title }: { title: string }) {
   const { focus, following } = useGuestFocus();
@@ -29,7 +30,8 @@ export function GuestPills({ title }: { title: string }) {
             }}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {on ? "▶ " : ""}
+            {on && <Icon name="play" size={12} />}
+            {on ? " " : ""}
             {name}
           </button>
         );

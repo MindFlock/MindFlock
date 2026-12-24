@@ -109,6 +109,7 @@ import { owedGroups, owedNoteOf } from "../../lib/stopAsks";
 import { atGlance } from "./glance";
 import "./SkyLine.css";
 import "./SkyVisibility.css";
+import { Icon } from "../../icons";
 
 export interface SkyLineLayout {
   x: number;
@@ -403,7 +404,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
       </div>
       {elsewhere ? (
         <div className="skl-card-popped">
-          <span aria-hidden="true">⧉</span>
+          <Icon name="popout" size={14} />
           <span className="skl-card-popped-words">{popped ? "In its own window" : "On the main window"}</span>
           <button
             type="button"

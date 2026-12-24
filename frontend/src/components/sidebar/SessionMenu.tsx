@@ -7,6 +7,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import type { MenuItem, SessionMenuModel } from "../../lib/sessionMenu";
 import type { EndingKind } from "../../state/store";
+import { Icon } from "../../icons";
 
 /** "Closing…" / "Deleting…": what a row says while its end is in flight. */
 export function endingLabel(kind: EndingKind): string {
@@ -115,8 +116,9 @@ export function SessionMenu({
       >
         <span className="sm-verb">
           <span className="sm-label">
+            {it.checked ? <Icon name="check" size={14} className="sm-icon" /> : it.icon ? <Icon name={it.icon} size={14} className="sm-icon" /> : null}
             {it.label}
-            {it.external ? " ↗" : ""}
+            {it.external && <Icon name="external" size={12} className="sm-ext" />}
           </span>
           {it.keys && <span className="kbd">{it.keys}</span>}
         </span>
@@ -155,7 +157,7 @@ export function SessionMenu({
             <span className="sm-verb">
               <span className="sm-label">More</span>
               <span className="sm-caret" aria-hidden="true">
-                {moreOpen ? "▾" : "▸"}
+                <Icon name={moreOpen ? "chev-d" : "chev-r"} size={12} />
               </span>
             </span>
           </button>

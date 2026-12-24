@@ -3,6 +3,7 @@ import { deviceApi } from "../../../lib/devices";
 import { focusRowIndex, leafName } from "../newSession";
 import { seedChain } from "../../../lib/folderPicker";
 import { folderErrorText } from "./folderErrors";
+import { Icon } from "../../../icons";
 
 /** Folder browser popover (port of loadBrowse, section 16), on Finder's rules:
  * a single click SELECTS a row and a double click opens it. It used to be the
@@ -268,7 +269,8 @@ export function FolderBrowser({
             title={"Use " + data.path + " and close the browser"}
             onClick={() => onPick(data.path)}
           >
-            {(data.is_git ? "✓ use this repo — " : "use this folder — ") + leafName(data.path)}
+            {data.is_git && <Icon name="check" size={12} />}
+            {(data.is_git ? " use this repo — " : "use this folder — ") + leafName(data.path)}
           </button>
         )}
         {(data?.entries || []).map((e) => (
@@ -306,7 +308,9 @@ export function FolderBrowser({
               }
             }}
           >
-            <span className="rb-name">{(e.is_git ? "📦 " : "📁 ") + e.name}</span>
+            <span className="rb-name">
+              <Icon name={e.is_git ? "branch" : "folder"} size={14} /> {e.name}
+            </span>
           </button>
         ))}
       </div>

@@ -26,6 +26,7 @@ import { verifySentence } from "../../lib/verifyStop";
 import { ChipRow, FlField, NumberField, PromptBox, Seg, TextField, Toggle, DurationField } from "./controls";
 import "./Flights.css";
 import "./StopParts.css";
+import { Icon } from "../../icons";
 
 /** A kind's name as the palette and the inspector say it: a `you` stop is a
  * perch (an older server still calls it "You"), a `someone` stop waits on
@@ -200,7 +201,7 @@ export function StopPalette({
       <div className="fl-palette-top">
         <strong>{title}</strong>
         <button type="button" className="fl-icon-btn" aria-label="Close" title="Close" onClick={onClose}>
-          ✕
+          <Icon name="x" size={14} />
         </button>
       </div>
       {kinds.length === 0 && saved.length === 0 ? (
@@ -818,7 +819,7 @@ function WhenHelp({ onClose }: { onClose(): void }) {
       <div className="fl-when-help-top">
         <strong>The stop runs only when…</strong>
         <button type="button" className="fl-icon-btn" aria-label="Close" title="Close" autoFocus onClick={onClose}>
-          ✕
+          <Icon name="x" size={14} />
         </button>
       </div>
       <dl className="fl-when-grammar">

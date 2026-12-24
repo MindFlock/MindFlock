@@ -158,11 +158,13 @@ export interface WaitAction {
   label: string;
   primary: boolean;
   title?: string;
+  /** Goes to the session (Open): drawn with the external glyph after the label. */
+  go?: boolean;
 }
 
 /** The buttons of a Waiting row that is not a prompt or an approval, in the
  * order they sit — ONE horizontal row, the primary first (the mockup's
- * Retry · Open ↗ · Skip). Only what the server offered (`actions`) and what
+ * Retry · Open · Skip). Only what the server offered (`actions`) and what
  * this row can address (a run, a task, a live session) is listed. */
 export function waitingActions(
   w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper" | "unattended" | "todo">,
@@ -172,7 +174,7 @@ export function waitingActions(
   const out: WaitAction[] = [];
   const open = (title?: string) => {
     if (can.row && (a.has("open") || LEAD_KINDS.has(w.kind)))
-      out.push({ key: "open", label: LEAD_KINDS.has(w.kind) ? "Open the team run ↗" : "Open ↗", primary: false, title });
+      out.push({ key: "open", label: LEAD_KINDS.has(w.kind) ? "Open the team run" : "Open", primary: false, title, go: true });
   };
   if (w.kind === "plan") {
     const n = w.preview?.pieces?.length || 0;
@@ -247,7 +249,7 @@ export function waitingActions(
     // Run now is in Schedule.
     if (a.has("schedule"))
       out.push({ key: "schedule", label: "Open Schedule", primary: !a.has("run_now"), title: "See each schedule and run any you still want" });
-    if (a.has("open") && can.row) out.push({ key: "open", label: "Open ↗", primary: !a.has("run_now") && !a.has("schedule") });
+    if (a.has("open") && can.row) out.push({ key: "open", label: "Open", primary: !a.has("run_now") && !a.has("schedule"), go: true });
     if (a.has("dismiss")) out.push({ key: "dismiss", label: "Dismiss", primary: !out.length, title: "Take it off the list — nothing is run" });
     return out;
   }
@@ -260,7 +262,7 @@ export function waitingActions(
   if (a.has("retry") && can.run && can.task) out.push({ key: "retry", label: "Retry", primary: true });
   if (a.has("retry_fresh") && can.run && can.task)
     out.push({ key: "retry_fresh", label: "Retry fresh", primary: false, title: "Start it again on a new branch; the old one is kept" });
-  if (can.row) out.push({ key: "open", label: w.kind === "conflict" ? "Open the team run ↗" : "Open ↗", primary: false });
+  if (can.row) out.push({ key: "open", label: w.kind === "conflict" ? "Open the team run" : "Open", primary: false, go: true });
   if (a.has("skip") && can.run && can.task)
     out.push({ key: "skip", label: "Skip", primary: false, title: "Take it out of the team run — its session and branch stay" });
   return out;

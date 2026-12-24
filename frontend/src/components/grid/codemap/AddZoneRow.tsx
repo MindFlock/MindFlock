@@ -1,4 +1,4 @@
-/** The add-zone row under the Map toolbar: kind (⛔ Keep out | ✓ Only here),
+/** The add-zone row under the Map toolbar: kind (⛔ Keep out | Only here),
  * pattern, name, scope, "Tell the agent", Add — with a live preview of what
  * the pattern covers. Green is worktree-scope only (a green zone scopes a
  * TASK; as repo policy it would lock every other session out of its own
@@ -10,6 +10,7 @@
 
 import type { RefObject } from "react";
 import type { RedZonePreview } from "../../../api/types";
+import { Icon } from "../../../icons";
 
 export interface AddState {
   kind: "red" | "green";
@@ -99,7 +100,7 @@ export function AddZoneRow(p: AddRowProps) {
       if (d.kind === "green") {
         return (
           <span>
-            <b>{d.pattern}</b> is now ✓ Only here — agents may only change files inside it.
+            <b>{d.pattern}</b> is now Only here — agents may only change files inside it.
             {d.told ? " " + d.told : ""}
             <ExemptPrompt
               paths={d.exempt}
@@ -202,10 +203,10 @@ export function AddZoneRow(p: AddRowProps) {
           role="radio"
           aria-checked={green}
           className={green ? "on green" : ""}
-          title="Only here: agents may change ONLY these paths (and other ✓ Only here rules); everything else is read-only"
+          title="Only here: agents may change ONLY these paths (and other Only here rules); everything else is read-only"
           onClick={() => setAdd({ ...add, kind: "green", scope: "worktree", tell: true, done: null })}
         >
-          ✓ Only here
+          <Icon name="check" size={12} /> Only here
         </button>
       </span>
       <input
@@ -253,7 +254,7 @@ export function AddZoneRow(p: AddRowProps) {
       {green ? (
         <span
           className="cm-add-scope-note"
-          title="✓ Only here scopes a task, so it is set per worktree — and every session in the worktree shares it."
+          title="Only here scopes a task, so it is set per worktree — and every session in the worktree shares it."
         >
           {p.sessionsHere <= 1
             ? "This worktree (1 session)"

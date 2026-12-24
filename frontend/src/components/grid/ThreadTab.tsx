@@ -65,6 +65,7 @@ import { composerKey } from "./QueueTab";
 import { fenceChips, orderWorthShowing } from "../../lib/order";
 import { onSessionRenamed, renameMapKey } from "../../lib/renameSession";
 import { useHubComposer } from "../hub/HubAttach";
+import { Icon } from "../../icons";
 
 /** How often an open, visible Thread re-reads the family (events refresh it
  * sooner; this catches what no event announces, like a spawn). */
@@ -858,7 +859,7 @@ function FinishedItem({ f }: { f: FinishedChild }) {
           <div className="th-w-acts">
             {f.pr_url && (
               <button type="button" className="th-btn" onClick={() => window.open(f.pr_url, "_blank")}>
-                View PR ↗
+                View PR <Icon name="external" size={12} />
               </button>
             )}
             {f.how === "closed" && (

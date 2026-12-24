@@ -115,7 +115,7 @@ export function peerRowChip(i: PeerRow): { label: string; title: string; connect
   const gated = i.peer_mode === "gated";
   const offline = !!i.peer_offline;
   return {
-    label: `⇄ ${who} · ${gated ? "gated" : "full"}`,
+    label: `${who} · ${gated ? "gated" : "full"}`,
     // The dot: connected, or (a remembered row) offline.
     connected: !offline,
     title: offline

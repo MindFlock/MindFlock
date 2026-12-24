@@ -111,6 +111,7 @@ import { toast } from "../../lib/toast";
 import { popupTurn } from "../../lib/whatsNew";
 import { useWhatsNew, whatsNewStage } from "../whatsNew/seen";
 import "./AskDialog.css";
+import { Icon } from "../../icons";
 
 /** The keyboard must have been quiet this long before the pop-up opens by
  * itself (a word half-typed elsewhere is not cut in two). */
@@ -986,7 +987,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
                 : "Esc later"}
         </span>
         <button className="btn btn-ghost" type="button" id="ask-open" onClick={openPane}>
-          Open the pane ↗
+          Open the pane <Icon name="external" size={12} />
         </button>
         <button className="btn btn-secondary" type="button" id="ask-later" onClick={later} title="Put it off — the bell keeps it">
           Later
@@ -1068,7 +1069,8 @@ export function SelectView({ flow, primaryRef, fieldRef, onAct, onToggle, onFiel
               className={"ask-tab" + (i === step ? " active" : "") + (s.done ? " done" : "")}
               aria-current={i === step ? "step" : undefined}
             >
-              {s.done && i !== step ? "✓ " : ""}
+              {s.done && i !== step && <Icon name="check" size={12} />}
+              {s.done && i !== step ? " " : ""}
               {s.label || (s.submit ? "Submit" : "Question " + (i + 1))}
             </li>
           ))}

@@ -28,6 +28,7 @@ import {
 } from "./model";
 import { SessChip, StatusChip } from "./ReadyToCheckGroup";
 import type { ReviewCard, ReviewClaim, ReviewStep, ReviewVerdict } from "./types";
+import { Icon } from "../../../icons";
 
 export interface CheckCardDetailProps {
   id: string;
@@ -294,7 +295,7 @@ export function CheckCardView(p: CheckCardViewProps) {
                 Send back…
               </button>
               <button type="button" className={btnClass("primary")} disabled={!!busy} onClick={() => void verdict("looks_good")}>
-                {busy === "looks_good" ? "Working…" : "✓ Looks good"}
+                {busy === "looks_good" ? "Working…" : <><Icon name="check" size={12} /> Looks good</>}
               </button>
             </div>
           </>
@@ -304,10 +305,10 @@ export function CheckCardView(p: CheckCardViewProps) {
   );
 }
 
-/** One claim and its proof: ✓ pass / ✗ fail / ? none. */
+/** One claim and its proof: check pass / failed fail / ? none. */
 function ClaimRow({ claim, checking, busy, onCheck }: { claim: ReviewClaim; checking: boolean; busy: boolean; onCheck(): void }) {
   const e = claim.evidence || { result: "none" };
-  const mark = e.result === "pass" ? "✓" : e.result === "fail" ? "✗" : "?";
+  const mark = e.result === "pass" ? <Icon name="check" size={12} /> : e.result === "fail" ? <Icon name="st-failed" size={12} /> : "?";
   const who = byLabel(e.by);
   return (
     <li className={"rv-claim rv-claim-" + e.result}>

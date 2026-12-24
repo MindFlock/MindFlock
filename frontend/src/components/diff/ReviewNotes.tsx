@@ -44,6 +44,7 @@ import {
 import { uploadFileToWorkspace } from "../../lib/clipboard";
 import { toast } from "../../lib/toast";
 import "./ReviewNotes.css";
+import { Icon } from "../../icons";
 
 interface Ctx {
   title: string;
@@ -423,8 +424,8 @@ function Composer(props: { target?: NoteTarget; note?: ReviewNote }) {
       {image && (
         <div className="rn-image">
           <span title={image}>📎 {image.split(/[\\/]/).pop()}</span>
-          <button type="button" className="rn-link" onClick={() => setImage("")} aria-label="Remove the image">
-            ✕
+          <button type="button" className="rn-link" onClick={() => setImage("")} aria-label="Remove the image" title="Remove the image">
+            <Icon name="x" size={12} />
           </button>
         </div>
       )}

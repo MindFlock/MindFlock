@@ -30,7 +30,7 @@ const PAGES = [
   {
     id: "pane" as const,
     label: "Pane header",
-    intro: "Choose the tabs and buttons along the top of every session window. The rest stay in its ⋯ menu.",
+    intro: "Choose the tabs and buttons along the top of every session window. The rest stay in its More menu.",
   },
 ];
 

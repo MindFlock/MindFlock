@@ -513,7 +513,7 @@ export function startFailedHint(f: NonNullable<Instance["start_failed"]>): strin
   let hint = START_FAILED_LABEL + (at > 0 ? " at " + fmtClock(at) : "") + ": " + err;
   const prompt = String(f.prompt_preview || "").trim();
   if (prompt) hint += "\nIts prompt: " + prompt;
-  return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
+  return hint + "\nNothing retries it by itself — its More menu has what you can do.";
 }
 
 /** The tooltip of an agent that could not start: what happened, what it
@@ -656,8 +656,9 @@ export function verifyWord(state: string): string {
   return "";
 }
 
-/** The glyph in front of each verify state's line (the pane's verify row):
- * ✓ only once it is verified. */
+/** The mark in front of each verify state's line (the pane's verify row): an
+ * icon name for passed ("check") and failed ("st-failed"), a character for the
+ * rest; `components/Mark` draws either. The check only once it is verified. */
 export function verifyGlyph(state: string): string {
   switch (state) {
     case "verifying":
@@ -665,11 +666,11 @@ export function verifyGlyph(state: string): string {
     case "needs_you":
       return "?";
     case "failed":
-      return "✗";
+      return "st-failed";
     case "blocked":
       return "!";
     case "passed":
-      return "✓";
+      return "check";
   }
   return "";
 }

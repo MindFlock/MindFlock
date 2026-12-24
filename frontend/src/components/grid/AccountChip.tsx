@@ -17,6 +17,7 @@ import { toast } from "../../lib/toast";
 import { accountRows, swapLabel } from "../../lib/accountRows";
 import { refreshInstances, useAuthProfiles } from "../../state/queries";
 import { UsagePopover } from "../usage/UsagePopover";
+import { Icon } from "../../icons";
 
 export function AccountChip({ inst }: { inst: Instance }) {
   const chipRef = useRef<HTMLButtonElement | null>(null);
@@ -116,7 +117,9 @@ export function AccountChip({ inst }: { inst: Instance }) {
         }}
       >
         <span className="usage-head">{busy ? "swapping…" : "@" + label}</span>
-        <span className="caret">▾</span>
+        <span className="caret">
+          <Icon name="chev-d" size={12} />
+        </span>
       </button>
       {open && chipRef.current && (
         <UsagePopover anchor={chipRef.current} onClose={() => setOpen(false)}>
@@ -130,7 +133,7 @@ export function AccountChip({ inst }: { inst: Instance }) {
                   onClick={() => swap(row.id)}
                 >
                   <td>{row.label}</td>
-                  <td className="num">{row.current ? "✓" : ""}</td>
+                  <td className="num">{row.current && <Icon name="check" size={12} label="In use" />}</td>
                 </tr>
               ))}
             </tbody>

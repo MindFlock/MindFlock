@@ -12,6 +12,7 @@ import { POP_VIEWS, VIEW_LABEL, focusPopout, focusViewPopout, usePopouts, type P
 import { dockSession, dockView } from "../lib/sessionActions";
 import { useUi } from "../state/store";
 import "./PoppedOutMenu.css";
+import { Icon } from "../icons";
 
 export interface PoppedOutEntry {
   /** "s:<title>" or "v:<view>": React's key. */
@@ -86,7 +87,7 @@ export function PoppedOutMenu() {
         onClick={() => setOpen((o) => !o)}
       >
         <span className="tb-popped-glyph" aria-hidden="true">
-          ⧉
+          <Icon name="popout" size={14} />
         </span>
         <span className="tb-count is-quiet">{n}</span>
       </button>
@@ -106,7 +107,7 @@ export function PoppedOutMenu() {
                 }}
               >
                 <span className={"tb-popped-kind kind-" + e.kind} aria-hidden="true">
-                  {e.kind === "view" ? "▦" : "⧉"}
+                  <Icon name={e.kind === "view" ? "v-terminals" : "popout"} size={14} />
                 </span>
                 {e.name}
               </button>

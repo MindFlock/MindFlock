@@ -29,7 +29,7 @@ export const NEW_TOUR: TourDef = {
     {
       target: '[data-tour="pane-tabs"], [data-tour="pane-menu"]',
       title: "Then, in its pane",
-      body: "Diff shows what changed; when the agent stops, ⋯ → Push or Open PR ships it, and ✕ closes it (reopen it from Recently closed).",
+      body: "Diff shows what changed; when the agent stops, More → Push or Open PR ships it; Close ends it (reopen it from Recently closed).",
     },
   ],
 };

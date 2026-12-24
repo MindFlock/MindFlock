@@ -16,6 +16,7 @@ import type { AgentState, TZone } from "../../../lib/codetree/types";
 import { ActivityCard, BlastCard, FileCard, NodeCard, TipBody, activityRows, affectsOf } from "./TreeCards";
 import { BirdIndex } from "./BirdIndex";
 import { TreeCtl, type Insets } from "./treeCtl";
+import { Icon } from "../../../icons";
 
 export interface CodeTreeProps {
   title: string;
@@ -431,7 +432,10 @@ export function CodeTree(p: CodeTreeProps) {
                 </>
               ) : (
                 <>
-                  <b>✓ Only here</b> — click the one folder agents may edit in; the rest dims · <kbd>Esc</kbd> cancels
+                  <b>
+                    <Icon name="check" size={12} /> Only here
+                  </b>{" "}
+                  — click the one folder agents may edit in; the rest dims · <kbd>Esc</kbd> cancels
                 </>
               )}
             </div>

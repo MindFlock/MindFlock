@@ -86,6 +86,7 @@ import { HelpTip } from "../InfoTip";
 import { HubSendStep, hubTargets } from "./HubSendStep";
 import { RowMenu, type RowMenuOpen } from "../sidebar/RowMenu";
 import "./HubPanel.css";
+import { Icon } from "../../icons";
 
 /** Whether a key/paste target is a place the person types (then the panel
  * leaves the event alone). */
@@ -226,8 +227,8 @@ function HubNoticeBar() {
           {a.label}
         </button>
       ))}
-      <button type="button" className="hub-notice-x" aria-label="Dismiss" onClick={hush}>
-        ✕
+      <button type="button" className="hub-notice-x" aria-label="Dismiss" title="Dismiss" onClick={hush}>
+        <Icon name="x" size={12} />
       </button>
     </div>
   );
@@ -1038,7 +1039,7 @@ function HubCard(props: {
               : "Drag onto a session, its message box or its terminal to use " + item.ref
           }
         >
-          ⠿
+          <Icon name="grip" size={14} />
         </span>
         <KindIcon item={item} onView={onView} />
         <div className="hub-card-main">
@@ -1124,11 +1125,12 @@ function HubCard(props: {
                   type="button"
                   className="btn btn-ghost hub-more-btn"
                   aria-label={"More for " + item.name}
+                  title={"More for " + item.name}
                   aria-haspopup="menu"
                   aria-expanded={menu}
                   onClick={toggleMenu}
                 >
-                  ⋯
+                  <Icon name="more" size={14} />
                 </button>
                 {menuAt && rem && (
                   <RowMenu

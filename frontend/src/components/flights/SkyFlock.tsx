@@ -30,6 +30,7 @@ import { CLEAR, cloudCount, fitClouds, stepClouds, type Cloud, type Weather } fr
 import { HINGE, SPRITE_H, SPRITE_W } from "./Bird";
 import { useReducedMotion, useWeather } from "./useWeather";
 import "./SkyFlock.css";
+import { Icon } from "../../icons";
 
 /** flock.ts's species — the app's bird-named theme presets: dark plumage,
  * light plumage. */
@@ -394,7 +395,7 @@ export function WeatherLabel({ weather }: { weather: Weather }): JSX.Element | n
     : "Notification quiet hours — the Overview dims";
   return (
     <span className={"sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night")} title={title}>
-      <span aria-hidden="true">{cloudy ? "☁" : "☾"}</span> {weather.word}
+      <Icon name={cloudy ? "cloud" : "moon"} size={12} /> {weather.word}
     </span>
   );
 }

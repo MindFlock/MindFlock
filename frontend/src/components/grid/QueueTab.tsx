@@ -14,6 +14,7 @@ import { heldQueuedText, heldWasQueued, isHeldRefusal } from "../../lib/heldOffl
 import { dropIndex, hoverSlot, reorderItems } from "./queueDnd";
 import { promptsFromFile } from "./queueImport";
 import { useHubComposer } from "../hub/HubAttach";
+import { Icon, type IconName } from "../../icons";
 
 interface QueueItem {
   id: string;
@@ -144,13 +145,16 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
 
   let statusCls = "queue-status muted";
   let statusText: string;
+  let statusIcon: IconName | null = null;
   if (limitMs > 0 && waitLimit) {
     statusCls = "queue-status queue-limited";
-    statusText = "⏳ Usage limit reached · auto-resumes in " + fmtDurationShort(limitMs);
+    statusIcon = "st-waiting";
+    statusText = "Usage limit reached · auto-resumes in " + fmtDurationShort(limitMs);
   } else if (limitMs > 0) {
     statusCls = "queue-status queue-stopped";
+    statusIcon = "st-paused";
     statusText =
-      "⏸ Usage limit reached · queue stopped (turn on “Wait out usage limits” to auto-resume)";
+      "Usage limit reached · queue stopped (turn on “Wait out usage limits” to auto-resume)";
   } else if (!items.length) {
     statusText = "Queue is empty — add prompts above and they auto-run when the agent is idle.";
   } else if (!enabled) {
@@ -400,7 +404,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
           className={"queue-loop-timer" + (loop ? "" : " disabled")}
           title="With Loop on, only re-send every N minutes (0 = re-send as soon as the agent is idle)"
         >
-          ↳ every{" "}
+          every{" "}
           <input
             type="number"
             className="queue-loop-interval"
@@ -429,7 +433,9 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
         </label>
       </div>
       <div className="queue-list">
-        <div className={statusCls}>{statusText}</div>
+        <div className={statusCls}>
+          {statusIcon && <><Icon name={statusIcon} size={12} />{" "}</>}{statusText}
+        </div>
         {state.unconfirmed ? (
           <div className="queue-status queue-unconfirmed" role="status">
             <span aria-hidden="true">◌ </span>
@@ -485,10 +491,10 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
               }}
               onDragEnd={endDrag}
             >
-              ⋮⋮
+              <Icon name="grip" size={14} />
             </span>
             <span className="queue-item-pos" title={i === 0 ? "Sends next" : "Position " + (i + 1)}>
-              {i === 0 ? "▶" : String(i + 1)}
+              {i === 0 ? <Icon name="play" size={12} /> : String(i + 1)}
             </span>
             {editing?.id === it.id ? (
               <div className="queue-item-edit">
@@ -536,7 +542,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
                       }
                     }}
                   >
-                    ▶
+                    <Icon name="play" size={12} />
                   </button>
                   <button
                     type="button"
@@ -572,7 +578,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
                     title="Remove (Undo in the toast)"
                     onClick={() => void remove(it, i)}
                   >
-                    ✕
+                    <Icon name="x" size={12} />
                   </button>
                 </span>
               </>

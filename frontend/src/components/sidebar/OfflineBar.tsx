@@ -29,6 +29,7 @@ import { toast } from "../../lib/toast";
 import { errMsg } from "../../lib/format";
 import { heldNoticeHidden, heldNoticeKey, heldNoticeText, heldRows } from "../../lib/heldOffline";
 import type { Instance } from "../../api/types";
+import { Icon } from "../../icons";
 
 export interface SweepResult {
   revived?: string[];
@@ -160,7 +161,7 @@ export function OfflineBar() {
       }
       onClick={() => void run()}
     >
-      {many ? "▶ Restart all" : "▶ Restart"}
+      <Icon name="play" size={12} /> {many ? "Restart all" : "Restart"}
     </button>
   );
   // Low memory: two words on the row, the sentence in their tooltip.
