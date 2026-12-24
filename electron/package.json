@@ -55,6 +55,16 @@
       {
         "from": "../install.ps1",
         "to": "install.ps1"
+      },
+      {
+        "from": "../frontend/public/agents",
+        "to": "agents",
+        "filter": [
+          "claude.svg",
+          "codex.svg",
+          "gemini.png",
+          "opencode.png"
+        ]
       }
     ],
     "win": {
