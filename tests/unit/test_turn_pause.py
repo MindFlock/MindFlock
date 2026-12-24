@@ -375,21 +375,28 @@ class TestOtherTypers:
         assert sent == [] and escapes == []
         assert tp.waiting("d1")["what"] == ["resume"]
 
-    def test_no_account_switch_starts_while_paused(self, monkeypatch):
+    def test_no_new_account_switch_starts_while_paused(self, monkeypatch):
+        """The drain moves a switch under way along during a pause (its line
+        waits inside it) and tells it new turns are paused: no NEW switch
+        starts until the release (core.limit_switch, test_limit_switch)."""
         from backend.web import server
 
         ticks = []
-        monkeypatch.setattr(qd._limit_switch, "tick", lambda srv=None: ticks.append(1))
+        monkeypatch.setattr(
+            qd._limit_switch,
+            "tick",
+            lambda srv=None, now=None, paused=None: ticks.append(paused),
+        )
         monkeypatch.setattr(qd._prompt_queue, "all_titles", lambda: [])
         monkeypatch.setattr(qd, "_limited_titles", lambda: [])
         monkeypatch.setattr(qd, "_drain_mailboxes", lambda: None)
         monkeypatch.setattr(qd, "_ports_sweep_due", lambda k, m: False)
         engage()
         server._drain_prompt_queues()
-        assert ticks == []
+        assert ticks == [True]
         ease("low")
         server._drain_prompt_queues()
-        assert ticks == [1]
+        assert ticks == [True, False]
 
 
 # --------------------------------------------------------------------------- #

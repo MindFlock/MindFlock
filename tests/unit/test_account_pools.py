@@ -553,7 +553,11 @@ def test_the_old_option_still_maps_and_is_a_choice(tmp_path, old, new):
     ph.set_limit_swap_mode(old)
     p = ap.pool("claude")
     assert p["on_limit"] == new and p["on_limit_default"] is False
-    # On a new pool too: the old option was the person's choice.
+    # On a new pool too (a new install's): the old option was the person's
+    # choice. (Going down to one account no longer makes an updater's pool
+    # new: its first save records that it existed.)
+    S.settings_path().write_text("{}")
+    S.invalidate()
     _accounts(tmp_path, "solo")
     _accounts(tmp_path, "solo", "second")
     assert _stored()["new_pool_on_limit"] == "switch"
@@ -583,7 +587,7 @@ def test_one_account_beside_a_signed_in_own_login_is_a_new_pool(tmp_path, _home)
 def test_a_third_account_does_not_flip_an_updaters_pool(tmp_path):
     _updater(tmp_path, "personal", "work")
     _accounts(tmp_path, "personal", "work", "spare")
-    assert "new_pool_on_limit" not in _stored()
+    assert _stored() == {"new_pool_on_limit": "wait"}  # it existed: for good
     p = ap.pool("claude")
     assert p["order"] == ["personal", "work", "spare"]
     assert p["on_limit"] == "wait" and p["on_limit_default"] is True
@@ -593,7 +597,7 @@ def test_an_updaters_stored_pool_without_a_stamp_is_not_flipped_either(tmp_path)
     # An updater who had already reordered: a pool is stored, with no stamp.
     _updater(tmp_path, "personal", "work", pools={"claude": {"order": ["work"]}})
     _accounts(tmp_path, "personal", "work", "spare")
-    assert _stored() == {"order": ["work"]}
+    assert _stored() == {"order": ["work"], "new_pool_on_limit": "wait"}
     assert ap.pool("claude")["on_limit"] == "wait"
 
 
@@ -625,8 +629,7 @@ def test_a_new_pools_choice_survives_removing_and_adding(tmp_path):
 
 
 def test_the_default_survives_a_restart(tmp_path):
-    _updater(tmp_path, "personal", "work")
-    _accounts(tmp_path, "new")  # down to one account
+    _accounts(tmp_path, "new")
     _accounts(tmp_path, "new", "two")  # a second account: a new pool now
     stored = S.settings_path().read_text()
     S.invalidate()  # a restart reads only settings.json
@@ -639,3 +642,48 @@ def test_the_default_survives_a_restart(tmp_path):
     _updater(tmp_path, "personal", "work")
     S.invalidate()
     assert ap.pool("claude")["on_limit"] == "wait"
+
+
+def test_an_updater_who_removes_and_adds_back_an_account_still_waits(tmp_path, _home):
+    """Review finding 6: own login + one account, nothing stored. Saving
+    without the account and then with it again made a "new" pool."""
+    _login(_home / ".claude", "rt-own")
+    _updater(tmp_path, "work")
+    _accounts(tmp_path)  # every account removed
+    assert _stored() == {"new_pool_on_limit": "wait"}
+    _accounts(tmp_path, "work")  # and added back
+    _accounts(tmp_path, "work", "spare")
+    assert _stored() == {"new_pool_on_limit": "wait"}
+    p = ap.pool("claude")
+    assert p["on_limit"] == "wait" and p["on_limit_default"] is True
+
+
+def test_an_updater_whose_own_login_check_misses_still_waits(tmp_path, _home):
+    """The own login lives where the credential check can't see it, but the
+    CLI's own home is there: a third account is not a new pool."""
+    (_home / ".claude").mkdir()  # used here, no credential file
+    _updater(tmp_path, "work")
+    _accounts(tmp_path, "work", "spare")
+    assert _stored() == {"new_pool_on_limit": "wait"}
+    assert ap.pool("claude")["on_limit"] == "wait"
+
+
+def test_a_new_install_with_the_cli_home_gets_switch_on_its_first_account(
+    tmp_path, _home
+):
+    (_home / ".claude").mkdir()  # the CLI ran once, never signed in
+    _accounts(tmp_path, "personal")
+    assert _stored() == {"new_pool_on_limit": "switch"}
+    _accounts(tmp_path, "personal", "work")
+    assert _stored() == {"new_pool_on_limit": "switch"}
+    assert ap.pool("claude")["on_limit"] == "switch"
+
+
+def test_a_save_of_another_agent_records_an_updaters_pool_too(tmp_path):
+    _updater(tmp_path, "personal", "work")
+    S.set_auth_profiles(
+        [p.to_dict() for p in S.load_settings().auth_profiles.profiles]
+        + [dict(id="cx", label="Cx", kind="account", provider="codex")]
+    )
+    assert _stored() == {"new_pool_on_limit": "wait"}
+    assert "new_pool_on_limit" not in _stored("codex")  # one account: no pool

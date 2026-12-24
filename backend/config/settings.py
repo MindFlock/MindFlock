@@ -616,8 +616,9 @@ class AccountPool:
     early_pct: int = 90
     #: The person's choice; "" = never chosen.
     on_limit: str = ""
-    #: The default stamped when a second account made this a pool (see
-    #: ``auth_profiles.stamp_new_pools``); "" on a pool older than that.
+    #: The default stamped by ``auth_profiles.stamp_new_pools``: "switch"
+    #: when a second account made this a pool, "wait" when it already was one
+    #: before this version first saved the accounts; "" = never saved since.
     new_pool_on_limit: str = ""
     all_out: str = "wait"
     #: Accounts left out of rotation.

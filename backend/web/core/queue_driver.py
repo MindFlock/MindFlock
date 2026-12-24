@@ -1833,12 +1833,13 @@ def _drain_prompt_queues() -> None:
             pass
     _watch_limited_sessions()
     # After the limit hold has read every limited session this pass. While
-    # ladder step 4 pauses new turns (core.turn_pause) no switch starts or
-    # goes on: a switch relaunches the agent and types a continue line, a
-    # new turn. A session at its limit keeps waiting at it; the switch is
-    # considered again once memory eases.
-    if not _turn_pause.engaged():
-        _limit_switch.tick(srv)
+    # new turns are paused (core.turn_pause: memory or CPU) no NEW switch
+    # starts and no Yes answer is carried out: a session at its limit keeps
+    # waiting at it and is considered again after the release. A switch
+    # already under way goes on: it keeps its record, and its continue line
+    # (a new turn) waits inside the switch for the release, the paused time
+    # not counted toward its give-up.
+    _limit_switch.tick(srv, paused=_turn_pause.engaged())
     _drain_mailboxes()
     # Forget in-memory drain state for sessions that vanished.
     for gone in [t for t in _QUEUE_STATE if t not in srv.ENGINE.instances]:

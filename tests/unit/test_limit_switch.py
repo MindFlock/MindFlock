@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 import types
 
 import pytest
@@ -26,7 +27,9 @@ from backend.providers import thread_markers as tm
 from backend.session import tmux
 from backend.web.core import events
 from backend.web.core import limit_switch as ls
+from backend.web.core import prompt_queue as pq
 from backend.web.core import queue_driver as qd
+from backend.web.core import turn_pause as tp
 
 NOW = 2_000_000.0
 RESET = NOW + 3 * 3600
@@ -69,6 +72,7 @@ class Srv:
         self.typed: list = []
         self.relaunched: list = []
         self.route_status = 200
+        self.relaunch_error = None
 
     def _session_limited_until(self, title):
         return self.limited.get(title, 0.0)
@@ -98,16 +102,28 @@ class Srv:
 
     def _ensure_agent_session(self, inst, title):
         name = tmux.to_mindflock_tmux_name(title)
+        if self.relaunch_error:
+            return name, self.relaunch_error
         self.launched[name] = ap.effective_profile_id(inst.ProfileId)
         return name, None
 
+    # what the prompt-queue drain's own sweeps read
+    def _budget_overrides(self):
+        return {}
+
+    def _forget_budget(self, title):
+        pass
+
     # helpers for the tests
-    def add(self, title, **kw):
+    def add(self, title, driven=True, **kw):
+        """A session; ``driven``: MindFlock has a prompt queued for it."""
         inst = Inst(title, **kw)
         self.ENGINE.instances[title] = inst
         name = tmux.to_mindflock_tmux_name(title)
         self.launched[name] = ap.effective_profile_id(inst.ProfileId)
         tm.record(name, "1111aaaa-%s" % title)
+        if driven:
+            pq.enqueue(title, "next step")
         return inst
 
     def at_limit(self, *titles, until=RESET):
@@ -134,6 +150,12 @@ def srv(tmp_path, monkeypatch):
     monkeypatch.setenv("MINDFLOCK_HOME", str(tmp_path / "mf"))
     (tmp_path / "mf").mkdir()
     monkeypatch.setenv("MINDFLOCK_THREAD_MARKER_DIR", str(tmp_path / "markers"))
+    monkeypatch.setenv("MINDFLOCK_PROMPT_QUEUE_FILE", str(tmp_path / "queues.json"))
+    monkeypatch.setenv("MINDFLOCK_TURN_PAUSE_FILE", str(tmp_path / "turn_pause.json"))
+    from backend.web.core import placement_offload as off
+
+    monkeypatch.setitem(off._STATE, "last_move", 0.0)  # step 3 moved nothing
+    tp._reset_for_tests()
     monkeypatch.setattr(ph, "_keychain_login", lambda spec: False)
     monkeypatch.setattr(ph, "LIMIT_SWAP_WIRED", True)
     monkeypatch.setattr(ph, "pool_share_state", lambda agent: "on")
@@ -166,6 +188,7 @@ def srv(tmp_path, monkeypatch):
     s.tmp = tmp_path
     yield s
     unsub()
+    tp._reset_for_tests()
     ls._reset_for_tests()
     qd._LIMIT_STATE.clear()
     qd._LIMIT_RESET.clear()
@@ -357,18 +380,55 @@ def test_never_under_a_turn_in_progress(srv):
     _nothing_happened(srv)
 
 
-def test_a_session_mindflock_is_not_driving_is_not_switched(srv, monkeypatch):
-    monkeypatch.setattr(qd, "_resume_on_usage_reset", lambda: False)
+def test_a_session_a_person_drives_by_hand_waits_and_is_asked(srv, monkeypatch):
+    """Review finding 8: the usage-reset nudge is on for every session, so it
+    no longer counts as MindFlock driving it. A "switch" pool's session with
+    nothing of MindFlock's to run is never relaunched under the person (an
+    unsent draft would be lost): it waits with the reset sentence and the
+    Ask-me card offers the switch."""
+    monkeypatch.setattr(qd, "_resume_on_usage_reset", lambda: True)
     _accounts(srv.tmp, "personal", "work")
-    srv.add("api-auth")
+    assert ap.pool("claude")["on_limit"] == "switch"
+    srv.add("api-auth", driven=False)
     srv.at_limit("api-auth")
-    assert ls.tick(srv, NOW) == []
+    for k in range(3):  # long past the typing hold
+        assert ls.tick(srv, NOW + k * 60) == []
     _nothing_happened(srv)
-    # Its queue has work for MindFlock to carry on: then it is driven.
-    from backend.web.core import prompt_queue as pq
+    assert ls.waiting_line("api-auth") == ls.wait_sentence("Personal", RESET, NOW)
+    [card] = ls.cards(NOW)
+    assert card["headline"] == "Personal hit its limit. Continue api-auth on Work?"
+    # Yes: the person chose it, so it switches.
+    ls.answer(card["_acts"]["yes"][0]["path"].split("/")[3], "yes")
+    assert ls.tick(srv, NOW + 200) == ["api-auth"]
 
+
+@pytest.mark.parametrize("what", ["queue", "route", "autopilot", "held turn"])
+def test_mindflock_drives_it_with_something_of_its_own_to_run(srv, monkeypatch, what):
+    from backend.web.core import autopilot, flights
+
+    srv.add("api-auth", driven=False)
+    assert not ls._driven("api-auth")
+    if what == "queue":
+        pq.enqueue("api-auth", "next step")
+    elif what == "route":
+        monkeypatch.setattr(
+            flights, "for_session", lambda t: {"state": "running", "session": t}
+        )
+    elif what == "autopilot":
+        monkeypatch.setattr(autopilot, "get", lambda t: {"state": "running"})
+    else:
+        monkeypatch.setattr(tp, "waiting", lambda t, now=None: {"what": ["mail"]})
+    assert ls._driven("api-auth")
+
+
+def test_a_held_queue_or_a_paused_route_is_not_driving(srv, monkeypatch):
+    from backend.web.core import flights
+
+    srv.add("api-auth", driven=False)
     pq.enqueue("api-auth", "next step")
-    assert ls.tick(srv, NOW + 30) == ["api-auth"]
+    pq.set_flags("api-auth", held=True)
+    monkeypatch.setattr(flights, "for_session", lambda t: {"state": "paused"})
+    assert not ls._driven("api-auth")
 
 
 def test_a_session_on_an_account_outside_the_pool_is_not_switched(srv):
@@ -634,7 +694,7 @@ def test_a_refused_continue_falls_back_to_the_summary_once(srv, monkeypatch):
     ls.tick(srv, NOW + 30)
     # Work's first turn fails: the vendor refused the other account's
     # conversation (a StopFailure that is neither a limit nor a login).
-    failure = {"kind": "error", "error": "permission_error"}
+    failure = {"kind": "error", "error": "permission_error", "cause": "refused"}
 
     class Prov:
         name = "claude"
@@ -659,6 +719,112 @@ def test_a_refused_continue_falls_back_to_the_summary_once(srv, monkeypatch):
     for k in range(3):  # once: the summary's own failure does not loop
         ls.tick(srv, NOW + 120 + k * 30)
     assert len(srv.calls) == 2
+
+
+def _fail_with(monkeypatch, srv, title, failures):
+    """The provider reports the turn failures in ``failures`` (popped one
+    per new turn: a failure belongs to the turn typed before it)."""
+    from backend import providers
+
+    class Prov:
+        name = "claude"
+
+        def turn_failure(self, name, since=None):
+            typed = len(_typed_to(srv, title))
+            if typed > len(failures):
+                return None
+            return failures[typed - 1]
+
+    real = providers.resolve
+    monkeypatch.setattr(
+        providers, "resolve", lambda p: Prov() if p == "claude-x" else real(p)
+    )
+    srv.ENGINE.instances[title].Program = "claude-x"
+
+
+def _switched_and_typed(srv):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    ls.tick(srv, NOW)
+    srv.act("api-auth", "idle")
+    ls.tick(srv, NOW + 30)
+    assert len(_typed_to(srv, "api-auth")) == 1
+
+
+def test_an_overloaded_first_turn_keeps_the_conversation(srv, monkeypatch):
+    """Review finding 5: a passing fault is not a refusal. The continue line
+    goes in once more; the conversation is never discarded for it."""
+    _switched_and_typed(srv)
+    overloaded = {"kind": "error", "error": "unknown", "cause": "transient"}
+    _fail_with(monkeypatch, srv, "api-auth", [overloaded, overloaded])
+    ls.tick(srv, NOW + 60)  # the failure: typed again after RETRY_S
+    assert ls.in_flight("api-auth") and len(_typed_to(srv, "api-auth")) == 1
+    ls.tick(srv, NOW + 60 + ls.RETRY_S)
+    texts = _typed_to(srv, "api-auth")
+    assert len(texts) == 2 and texts[1] == texts[0]  # the same continue line
+    for k in range(4):  # it fails again: still no summary, no relaunch
+        ls.tick(srv, NOW + 120 + ls.RETRY_S + k * 30)
+    assert len(srv.calls) == 1 and len(_typed_to(srv, "api-auth")) == 2
+    assert ls.last_switch("api-auth")["how"] == "resume"
+
+
+def test_an_unnamed_failure_twice_falls_back_after_one_retry(srv, monkeypatch):
+    _switched_and_typed(srv)
+    unknown = {"kind": "error", "error": "unknown", "cause": ""}
+    _fail_with(monkeypatch, srv, "api-auth", [unknown, unknown])
+    ls.tick(srv, NOW + 60)
+    ls.tick(srv, NOW + 60 + ls.RETRY_S)
+    assert len(_typed_to(srv, "api-auth")) == 2 and len(srv.calls) == 1
+    ls.tick(srv, NOW + 120 + ls.RETRY_S)  # the retry failed too
+    assert srv.calls[-1] == ("api-auth", {"profile_id": "work", "fresh_thread": True})
+
+
+def test_a_refusal_after_the_retry_still_falls_back(srv, monkeypatch):
+    _switched_and_typed(srv)
+    _fail_with(
+        monkeypatch,
+        srv,
+        "api-auth",
+        [
+            {"kind": "error", "error": "unknown", "cause": "transient"},
+            {"kind": "error", "error": "unknown", "cause": "refused"},
+        ],
+    )
+    ls.tick(srv, NOW + 60)
+    ls.tick(srv, NOW + 60 + ls.RETRY_S)
+    ls.tick(srv, NOW + 120 + ls.RETRY_S)
+    assert srv.calls[-1][1].get("fresh_thread") is True
+
+
+def test_a_relaunch_that_keeps_failing_is_given_up_and_waits(srv):
+    """Review finding 7: a switch stuck at ``decided`` stops after
+    RELAUNCH_TRIES tries: the drain, limit watch and mail lane get the
+    session back, it says why it waits, and the same limit never starts it
+    again."""
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("api-auth")
+    srv.at_limit("api-auth")
+    srv.route_status = 500  # the pin is saved, the agent never comes back
+    ls.tick(srv, NOW)
+    inst.ProfileId = "work"
+    srv.relaunch_error = "tmux is gone"
+    t = NOW
+    for k in range(1, ls.RELAUNCH_TRIES):
+        assert ls.in_flight("api-auth")
+        t = NOW + k * ls.RETRY_S
+        ls.tick(srv, t)
+    rec = ls.last_switch("api-auth")
+    assert rec["tries"] == ls.RELAUNCH_TRIES and rec["gave_up"] is True
+    assert not ls.in_flight("api-auth")
+    assert ls.waiting_line("api-auth") == "Couldn't restart it on Work. " + (
+        ls.wait_sentence("Personal", RESET, t)
+    )
+    assert qd._LIMIT_STATE["api-auth"] == RESET  # an ordinary limited session
+    tries = len(srv.relaunched) + len(srv.calls)
+    for k in range(5):
+        ls.tick(srv, t + (k + 1) * ls.RETRY_S)
+    assert len(srv.relaunched) + len(srv.calls) == tries  # never again
 
 
 # --------------------------------------------------------------------------- #
@@ -740,43 +906,92 @@ def test_a_busy_reading_while_it_loads_does_not_lose_the_line(srv):
     assert len(_typed_to(srv, "api-auth")) == 1
 
 
-def test_a_memory_pause_longer_than_the_give_up_does_not_lose_the_line(
-    srv, monkeypatch
-):
-    """Ladder step 4 (core.turn_pause) holds the continue line like any turn
-    MindFlock starts by itself; the time it holds does not count toward
-    TYPE_GIVE_UP_S, so a pause longer than that never costs the line."""
-    from backend.web.core import turn_pause as tp
+@pytest.fixture()
+def drain(srv, monkeypatch):
+    """The real prompt-queue drain over the fake server, on a fake clock that
+    turn_pause and the switch both read; ``drain(t)`` runs one pass at
+    ``NOW + t``. Everything else the drain does is switched off."""
+    clock = {"t": NOW}
+    monkeypatch.setattr(time, "time", lambda: clock["t"])
+    monkeypatch.setattr(qd, "_server", lambda: srv)
+    monkeypatch.setattr(qd._prompt_queue, "all_titles", lambda: [])
+    monkeypatch.setattr(qd, "_ports_sweep_due", lambda k, m: False)
+    monkeypatch.setattr(qd, "_watch_limited_sessions", lambda: None)
+    monkeypatch.setattr(qd, "_drain_mailboxes", lambda: None)
 
-    paused = {"on": False}
-    held = []
-    monkeypatch.setattr(
-        tp,
-        "hold",
-        lambda t, what, now=None: (
-            (held.append((t, what)) or True) if paused["on"] else False
-        ),
-    )
-    forgot = []
-    monkeypatch.setattr(tp, "forget", lambda t, what="": forgot.append((t, what)))
+    def run(t):
+        clock["t"] = NOW + t
+        qd._drain_prompt_queues()
+
+    run.clock = clock
+    return run
+
+
+def _pause(clock):
+    """New turns pause now (memory critical past PAUSE_AFTER)."""
+    tp._force_level("critical")
+    tp.observe(clock["t"] - tp.PAUSE_AFTER - 1)
+    assert tp.observe(clock["t"])
+
+
+def _release():
+    tp._force_level("low")
+    assert not tp.observe()
+
+
+def test_a_pause_longer_than_the_give_up_keeps_the_switch_and_its_summary(
+    srv, drain, monkeypatch
+):
+    """Review finding 1, through the drain production runs: a switch under
+    way keeps its record through a pause longer than TYPE_GIVE_UP_S and types
+    its line, summary and all, after the release; a NEW limit during the
+    pause does not start a switch until the release."""
     _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(ph, "pool_share_state", lambda agent: "off")
+    monkeypatch.setattr(ph, "carry_transcript", lambda *a: {"ok": False})
+    srv.add("api-auth")
+    srv.add("flaky-ci")
+    srv.at_limit("api-auth")
+    drain(0)
+    assert ls.last_switch("api-auth")["stage"] == "relaunched"
+    srv.act("api-auth", "idle")
+    _pause(drain.clock)
+    srv.at_limit("flaky-ci")  # hits its limit during the pause
+    for t in (10, 300, 700, 1300, 2 * ls.TYPE_GIVE_UP_S + 100):
+        drain(t)
+        assert _typed_to(srv, "api-auth") == [] and ls.in_flight("api-auth")
+        assert ls.last_switch("flaky-ci") is None  # no new switch while paused
+    assert tp.waiting("api-auth")["what"] == [ls.PAUSE_WHAT]
+    _release()
+    drain(2 * ls.TYPE_GIVE_UP_S + 110)
+    [text] = _typed_to(srv, "api-auth")
+    assert LINE in text and "SUMMARY OF api-auth" in text
+    assert not ls.in_flight("api-auth")
+    assert ls.last_switch("flaky-ci")["stage"] == "relaunched"  # now it goes
+
+
+def test_a_dialog_that_stays_up_parks_the_line_first_in_the_queue(srv, monkeypatch):
+    """Never drop a summary on give-up: the line can't be typed (a CLI
+    dialog stays up), so it goes first in the session's queue, ahead of the
+    queued prompt, and the queue drain types it when the agent is ready."""
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(ph, "pool_share_state", lambda agent: "off")
+    monkeypatch.setattr(ph, "carry_transcript", lambda *a: {"ok": False})
+    monkeypatch.setattr(qd, "_dialog_on_screen", lambda *a: True)
     srv.add("api-auth")
     srv.at_limit("api-auth")
     ls.tick(srv, NOW)
     srv.act("api-auth", "idle")
-    paused["on"] = True
-    for dt in (10, 300, 700, 2 * ls.TYPE_GIVE_UP_S):
-        ls.tick(srv, NOW + dt)
-        assert _typed_to(srv, "api-auth") == [] and ls.in_flight("api-auth")
-    assert held and held[0] == ("api-auth", ls.PAUSE_WHAT)
-    # A restart in the middle of the pause keeps what was counted.
-    _restart()
-    ls.tick(srv, NOW + 2 * ls.TYPE_GIVE_UP_S + 100)
+    ls.tick(srv, NOW + 30)
     assert ls.in_flight("api-auth")
-    paused["on"] = False
-    ls.tick(srv, NOW + 2 * ls.TYPE_GIVE_UP_S + 110)
-    assert len(_typed_to(srv, "api-auth")) == 1
-    assert forgot == [("api-auth", ls.PAUSE_WHAT)]
+    ls.tick(srv, NOW + ls.TYPE_GIVE_UP_S + 1)
+    assert not ls.in_flight("api-auth") and _typed_to(srv, "api-auth") == []
+    first, second = [it["text"] for it in pq.list_queue("api-auth")]
+    assert LINE in first and "SUMMARY OF api-auth" in first
+    assert second == "next step"
+    rec = ls.last_switch("api-auth")
+    assert rec["parked"] is True and "summary" not in rec
+    assert ls._driven("api-auth")  # the parked line is MindFlock's to run
 
 
 def test_time_not_paused_still_counts_toward_the_give_up(srv, monkeypatch):
@@ -801,6 +1016,7 @@ def test_time_not_paused_still_counts_toward_the_give_up(srv, monkeypatch):
     assert ls.last_switch("api-auth")["paused_s"] == pytest.approx(800.0)
     ls.tick(srv, NOW + 1450)  # 1450 - 800 = 650 s >= 600: given up
     assert not ls.in_flight("api-auth") and _typed_to(srv, "api-auth") == []
+    assert LINE in pq.list_queue("api-auth")[0]["text"]  # parked, not lost
 
 
 def test_a_person_who_typed_after_the_relaunch_drives_it(srv):

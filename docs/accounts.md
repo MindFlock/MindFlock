@@ -369,23 +369,31 @@ this order:
 
 1. your choice (`PUT …/pools/{agent}` with `on_limit`), never rewritten;
 2. the old machine-wide limit-swap option, if you ever set it (also a choice);
-3. the default stamped on the pool when it came into being: when you add an
-   account and the agent's pool grows from fewer than two accounts to two or
-   more (your own login counts when it is signed in or placed in the order),
-   MindFlock stores `new_pool_on_limit: "switch"` on the pool, in
-   `settings.json` (`auth_profiles.set_pool` keeps it, a restart reads it);
-4. `wait` for a pool with no stamp. A pool that already had two accounts when
-   you updated was never stamped, so it waits for the reset; adding a third
-   account to it stamps nothing and does not turn switching on.
+3. the default stamped on the pool, `new_pool_on_limit` in `settings.json`
+   (`auth_profiles.set_pool` keeps it, a restart reads it). Every save of the
+   accounts list looks at each pool with neither a choice nor a stamp; your
+   own login counts as an account when it is signed in, placed in the order,
+   or the CLI's own home folder (`~/.claude`, `~/.codex`) exists at all:
+   - it already had two or more accounts before this save: a pool you had
+     before this version, so `wait` is stored. That records for good that it
+     existed: removing an account and adding it back, or adding a third,
+     never makes it a new pool;
+   - this save brings it from fewer than two accounts to two or more: a new
+     pool, so `switch` is stored;
+4. `wait` for a pool with no stamp (one this version never saved).
 
 The pool view says which it is: `on_limit_default` is `true` when the value
 is the default (3 or 4) and `false` when it is a choice (1 or 2). A single
 account, or no pool, behaves as before: nothing switches. The stamp is
 written by `auth_profiles.stamp_new_pools`, called from
 `settings.set_auth_profiles` (every way of adding an account goes through it:
-the Accounts screen, `mindflock accounts add`, the API). If you remove
-accounts down to one and add a second again, that pool is new and switches,
-unless you chose otherwise.
+the Accounts screen, `mindflock accounts add`, the API). A pool made by this
+version keeps `switch` when you remove accounts and add them back. Two cases
+are still read as new: an updater with exactly one account and no own login
+(and no `~/.claude` or `~/.codex`) who adds a second, which the spec counts
+as a new pool; and an own login kept outside the CLI's home folder (its
+`CLAUDE_CONFIG_DIR` or `CODEX_HOME` set only in your shell, not the
+server's), with that folder missing.
 
 `GET /api/settings/auth-profiles/pools` returns every pool with the defaults
 filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields
@@ -465,10 +473,10 @@ starts a new conversation on the next account from a summary of the old one
 (the hand-off prompt, `session_handoff.for_session`), and the typed line
 says so (*Couldn't make the conversation readable on Work; it starts fresh
 with a summary.*). With no summary either, the session waits. A continued
-conversation whose first turn fails with an error that is neither a limit
-nor a login (the vendor may refuse a conversation from another
-organization, spike T-008) starts again, once, from the summary on the same
-account. **Codex** never takes its conversation to another account: a raw
+conversation the vendor refuses on its first turn (it may refuse a
+conversation from another organization, spike T-008) starts again, once,
+from the summary on the same account (see "A first turn that fails" below).
+**Codex** never takes its conversation to another account: a raw
 rollout is expected to be refused under another organization (spike T-008
 B0b: its earlier reasoning is bound to the organization), and a copy without
 the reasoning is not proven with real accounts (owner experiment E3). A
@@ -494,13 +502,22 @@ newest conversation by itself), it waits and says so.
   moving or a shared-folder session, and sits on MindFlock's own usage-limit
   hold with its activity at `limit`, read fresh right before acting, so
   never under a turn in progress;
-- MindFlock drives it: its queue is on with something in it, or
-  `general.resume_on_usage_reset` is on (MindFlock would carry it on by
-  itself at the reset anyway);
+- for `switch`, MindFlock drives it: it has something of its own to run for
+  the session: a queued prompt (the queue on and not held by a worker
+  order), a route on it that is running, autopilot on, or a turn it already
+  holds for the session while new turns are paused. *Resume when usage
+  resets* (`general.resume_on_usage_reset`) does not count: it is on for
+  every session by default. A session you drive by hand is never relaunched
+  under you, where an unsent draft would be lost. It waits with the reset
+  sentence (*Waits for Personal's limit to reset at 3:40 pm.*) and the
+  needs-you list offers the switch on the same card as `ask`; **Continue on
+  Work** switches it;
 - nobody typed into its terminal in the last 45 seconds (the same hold the
   mail lane keeps);
 - it is a fresh limit: the session did a turn since its last switch, so a
-  limit reading left over from before the relaunch is not a second limit.
+  limit reading left over from before the relaunch is not a second limit;
+- new turns are not paused (ladder step 4, `turn_pause`: memory or CPU).
+  Only a new switch, or carrying out a Yes, waits for the pause to end.
 
 The account it was launched on (the tmux note `@mindflock-profile`) is the
 one that hit the limit, not whatever its setting names today. The automatic
@@ -511,10 +528,32 @@ Every step is written to `~/.mindflock/limit_switch.json` (per session:
 decided, relaunched, typing, done), so a server restart in the middle
 finishes the switch it was doing and never starts the same one again. While
 a switch is under way the queue, the limit watch and the mail lane leave
-that session alone, so the continue line goes in first. The line is given
-up after 10 minutes without a prompt to type it at; while new turns are
-paused for memory (ladder step 4, `turn_pause`) it waits like any turn
-MindFlock starts by itself, and that time does not count.
+that session alone, so the continue line goes in first. A switch already
+under way goes on through a pause of new turns (memory or CPU): it keeps
+its record, and its continue line waits like any turn MindFlock starts by
+itself and goes in after the release; the paused time does not count. The
+line is never dropped. After 10 minutes (not counting a pause) without a
+prompt it can go into (the agent reads busy, a dialog stays up), it goes
+**first in the session's prompt queue**, the summary with it, and the queue
+types it once the agent is ready, before any other queued prompt. That
+switches the queue on, as any queued prompt does, unless a worker order
+holds it. If the relaunch itself keeps failing, the switch stops after 4
+tries, 30 seconds apart: the session says *Couldn't restart it on Work.
+Waits for Personal's limit to reset at 3:40 pm.*, behaves like any session
+at its limit, and that limit never starts the switch again.
+
+**A first turn that fails.** After a continued (not summarised) switch, the
+first turn may fail with an error that is neither a limit nor a login. The
+provider reads why from the turn's own words (Claude's `StopFailure` error
+and details, `claude_signals.failure_cause`):
+
+- **refused**: a 403, `permission_error`, or words about another
+  organization. The vendor refused the conversation, so it starts again from
+  the summary on the same account, once;
+- anything else: the continue line is typed once more after 30 seconds. If
+  that turn also fails, a refusal or a cause the provider can't name moves
+  it to the summary. A passing fault (*overloaded*, a 5xx, a timeout, the
+  network) never does: the session keeps its conversation.
 `profile_home.LIMIT_SWAP_WIRED = False` turns all of it off; with it on the
 Accounts screen shows the old machine-wide option (*When a session hits its
 limit*), which pools without an `on_limit` of their own follow. When unset it
