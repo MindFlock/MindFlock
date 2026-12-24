@@ -296,11 +296,12 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(close.label).toBe("Close");
     expect(close.keys).toBe("Ctrl+W");
     expect(close.note).toBe("stops the agent and moves it to Recently closed");
-    // The note is drawn under the verb.
-    expect(menuSrc).toContain('{it.note && <span className="end-sub">{it.note}</span>}');
+    // The menu is a ui/Menu (T-024): a row has room for a short note only, as
+    // its muted detail; a sentence like this one stays the palette's.
+    expect(menuSrc).toContain("const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;");
   });
 
-  it("Delete… asks on an inline strip with Delete / Cancel — no confirm()", () => {
+  it("Delete… asks in a ui/Confirm with Keep it / Delete session — no confirm()", () => {
     expect(SESSION_ACTIONS.delete.short).toBe("Delete…");
     const del = danger()[1];
     expect(del.label).toBe("Delete…");
@@ -311,13 +312,17 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(del.confirm).toContain("including uncommitted changes. This can't be undone — use Close to keep it.");
     // Already asked (the strip): it deletes for real.
     expect(read("lib/sessionMenu.ts")).toContain("run: () => deleteSession(title, true)");
-    const armed = menuSrc.slice(menuSrc.indexOf("it.confirm && deleteArmed ? ("), menuSrc.indexOf(") : (", menuSrc.indexOf("it.confirm && deleteArmed ? (")));
-    expect(armed).toMatch(/className="danger"/);
-    expect(armed).toContain('{it.label.replace(/…$/, "")}');
-    expect(armed).toMatch(/>\s*Cancel\s*<\/button>/);
-    // Focus lands on Cancel: a second Enter on the item never deletes.
-    expect(armed.split("autoFocus").length - 1).toBe(1);
-    expect(armed.indexOf("autoFocus")).toBeGreaterThan(armed.indexOf('className="danger"'));
+    // It asks in a ui/Confirm (T-024): the question names the session, the
+    // body is the line above, the verb is red, and focus lands on "Keep it":
+    // a second Enter after the menu's never deletes.
+    const ask = menuSrc.slice(menuSrc.indexOf("export function confirmDelete("), menuSrc.indexOf("/** Runs an item:"));
+    expect(ask).toContain("<Confirm");
+    expect(ask).toContain("body={item.confirm}");
+    expect(ask).toContain('verb={verb === "Delete" ? "Delete session" : verb}');
+    expect(ask).toContain("destructive");
+    expect(ask).toContain("initialFocus={keep}");
+    expect(ask).toContain('".ui-confirm .ui-dlg-cancel"');
+    expect(menuSrc).toContain("if (it.confirm) confirmDelete(it, name, () => go(it));");
     expect(strip(menuSrc)).not.toMatch(/\bconfirm\(/);
   });
 

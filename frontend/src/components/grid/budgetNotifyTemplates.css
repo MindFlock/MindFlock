@@ -90,20 +90,7 @@
   font-size: 11.5px;
 }
 
-/* --- Notifications: bell popup settings gear + rules list in Settings --- */
-.notif-head .notif-settings {
-  background: none;
-  border: 0;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 13px;
-  padding: 0 4px;
-}
-
-.notif-head .notif-settings:hover {
-  color: var(--text);
-}
-
+/* --- Notifications: the rules list in Settings --- */
 .notif-rules {
   list-style: none;
   margin: 4px 0 0;

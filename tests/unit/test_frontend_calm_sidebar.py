@@ -86,35 +86,33 @@ def test_switch_failures_are_titled_with_the_intake_switch_they_mirror():
 
 def test_delete_asks_inline_in_two_steps():
     """The row menu ends a session in exactly two ways: Close (moves it to
-    Recently closed) and Delete… (removes worktree and branch), the latter asked
-    on an inline strip — never a native confirm(), which the desktop app lacks.
-    The verbs' words are the session action table's."""
+    Recently closed) and Delete… (removes worktree and branch), the latter
+    asked first in a ui/Confirm (T-024) — never a native confirm(), which the
+    desktop app lacks. The verbs' words are the session action table's."""
     # The row's ⋯ and the pane's ⋯ draw one menu (SessionMenu + lib/sessionMenu).
     menu = _code("components/sidebar/SessionMenu.tsx")
     model = _code("lib/sessionMenu.ts")
     table = _code("lib/sessionActionTable.ts")
     row = _code("components/sidebar/SidebarRow.tsx")
     assert "<SessionMenu" in row
-    assert "const [deleteArmed, setDeleteArmed] = useState(false);" in menu
-    # the first click arms it
-    assert "if (it.confirm && !deleteArmed) {" in menu
+    # Picking Delete… asks; it never runs on the first click.
+    assert "if (it.confirm) confirmDelete(it, name, () => go(it));" in menu
     assert 'label: sessionAction("delete").short!,' in model
     assert 'short: "Delete…",' in table
     # Round 5: the confirm names the branch and says uncommitted work is lost.
     assert "confirm: deleteConfirmText(inst)," in model
-    assert re.search(r">\s*Cancel\s*</button>", menu)
-    # Focus lands on Cancel, never on Delete: a second Enter can't delete.
-    armed = menu[
-        menu.index("it.confirm && deleteArmed ? (") : menu.index(
-            ") : (", menu.index("it.confirm && deleteArmed ? (")
-        )
-    ]
-    assert armed.count("autoFocus") == 1
-    assert armed.index('className="danger"') < armed.index("autoFocus")
-    # Close is the other verb, and says where the session goes (the note is
-    # drawn under the verb).
+    ask = menu[menu.index("export function confirmDelete(") : menu.index("function runner(")]
+    assert "<Confirm" in ask and "body={item.confirm}" in ask
+    assert "destructive" in ask
+    # Focus lands on "Keep it", never on the dialog where Enter runs the verb:
+    # a second Enter can't delete.
+    assert "initialFocus={keep}" in ask
+    assert '".ui-confirm .ui-dlg-cancel"' in ask
+    assert "window.confirm" not in menu and "confirm(" not in menu.replace("confirmDelete(", "")
+    # Close is the other verb; the table says where the session goes (a ui/Menu
+    # row has room only for a short note, so the sentence stays the palette's).
     assert 'note: actionNote("close", ctx),' in model
-    assert '{it.note && <span className="end-sub">{it.note}</span>}' in menu
+    assert "const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;" in menu
     assert 'note: "stops the agent and moves it to Recently closed",' in table
     assert 'run: () => sessionAction("close").run(title),' in model
     assert 'sessionAction("close").run(title)' in row  # the row's own ✕
@@ -380,13 +378,14 @@ def test_delete_only_fires_from_the_armed_state_and_closing_disarms():
     row = _code("components/sidebar/SidebarRow.tsx")
     menu = _code("components/sidebar/SessionMenu.tsx")
     model = _code("lib/sessionMenu.ts")
-    # Closing the menu unmounts it, and its armed state goes with it.
+    # Closing the menu unmounts it; the question is a ui/Confirm of its own.
     assert "{menuAt && !pending && (" in row
-    # The unarmed click only arms; the armed strip's Delete runs the item.
-    fire = menu[menu.index("const fire = (it: MenuItem)") :]
-    fire = fire[: fire.index("};")]
-    assert fire.index("setDeleteArmed(true);") < fire.index("const r = it.run();")
-    assert "return;" in fire[fire.index("setDeleteArmed(true);") :][:40]
+    # Only the Confirm's verb runs the item; Keep it (and Esc) just close it.
+    ask = menu[menu.index("export function confirmDelete(") : menu.index("function runner(")]
+    assert "onCancel={done}" in ask
+    yes = ask[ask.index("onConfirm={() => {") :]
+    assert yes.index("done();") < yes.index("onYes();")
+    assert "if (it.confirm) confirmDelete(it, name, () => go(it));" in menu
     # The POST /cleanup itself lives in lib/sessionActions.deleteSession.
     assert model.count("deleteSession(") == 1
     assert "run: () => deleteSession(title, true)," in model

@@ -1,55 +1,67 @@
-/* The one per-session menu (SessionMenu.tsx): the same items in the sidebar
-   row's popover (.row-menu) and the pane header's popover
-   (.pane-more-menu). Everything here is scoped to .session-menu so the two
-   hosts draw it identically. */
+/* The session menu itself is a ui/Menu now (SessionMenu.tsx, float.css).
+   Its plain list (in the pane header's ⋯ popover) scrolls inside the
+   popover's placed height, Close and Delete… pinned at its foot. */
+.sm-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sm-list-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+}
+
+/*
+   What is left here draws the sidebar row's small chip menus (SidebarRow's
+   job, long-command, slowed, uncommitted and "+N" menus, and PortChips),
+   which RowMenu puts on the same ui surface: their rows take the ui/Menu
+   row's measures and tints until they are drawn by ui/Menu themselves. */
 
 .session-menu {
   display: flex;
   flex-direction: column;
-  gap: 1px;
   min-width: 0;
 }
 
-.session-menu .sm-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
 .session-menu .sm-head {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: var(--fs-micro);
   color: var(--muted);
-  padding: 4px 10px 2px;
+  white-space: normal;
 }
 
 .session-menu button {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: center;
   gap: 1px;
-  text-align: left;
-  background: none;
+  min-height: var(--menu-item-h);
+  padding: var(--s1) var(--s2);
   border: none;
+  border-radius: var(--r6);
+  background: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  border-radius: var(--radius);
-  cursor: pointer;
+  font-size: var(--fs-md);
+  text-align: left;
   white-space: nowrap;
+  cursor: default;
 }
 
 .session-menu button:hover,
 .session-menu button:focus-visible {
-  background: var(--panel-2);
+  background: var(--hover);
+  outline: none;
+}
+
+.session-menu button:focus-visible {
+  box-shadow: inset var(--focus-ring);
 }
 
 .session-menu button:disabled {
-  opacity: 0.5;
-  cursor: default;
+  opacity: 0.45;
 }
 
 .session-menu button:disabled:hover {
@@ -59,7 +71,7 @@
 .session-menu .sm-verb {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s2);
 }
 
 .session-menu .sm-label {
@@ -67,114 +79,24 @@
   text-overflow: ellipsis;
 }
 
-/* The item's glyph (Close's x, the check of a switch that is on) and the
-   external glyph of an item that ends in the browser. */
-.session-menu .sm-icon {
-  margin-right: 6px;
-  vertical-align: -2px;
-}
-
-.session-menu .sm-ext {
-  margin-left: 4px;
-  vertical-align: -1px;
-}
-
-.session-menu .kbd {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--muted);
-  flex: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 1px 5px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-}
-
-.session-menu .end-sub {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: normal;
-}
-
 .session-menu .sm-caret {
   margin-left: auto;
   color: var(--muted);
-  font-size: 10px;
+}
+
+.session-menu .end-sub {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: normal;
 }
 
 .session-menu .sm-more-items {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding-left: 8px;
-  border-left: 1px solid var(--border);
-  margin-left: 10px;
+  padding-left: var(--s4);
 }
 
+/* A destructive row: red words, no fill of its own. */
 .session-menu button.danger {
-  color: var(--red);
-}
-
-.session-menu button.danger:hover {
-  background: rgba(222, 97, 62, 0.14);
-}
-
-.session-menu .menu-sep {
-  height: 1px;
-  background: var(--border);
-  margin: 4px 8px;
-}
-
-/* Delete…, armed: a calm question; only the answer that deletes is red. */
-.session-menu .del-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.session-menu .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.session-menu .del-acts {
-  display: flex;
-  flex-direction: row;
-  gap: 6px;
-}
-
-.session-menu .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-}
-
-.session-menu .del-acts button.danger {
-  border-color: var(--red);
-}
-
-/* In the pane popover: the popover's max-height (PaneMoreMenu, placed by
-   lib/menuPlace) caps it at the window, and the items scroll under the
-   summary line instead of running off the screen. */
-.pane-more-menu .session-menu {
-  min-height: 0;
-  overflow-y: auto;
-  min-width: 220px;
-}
-
-/* A window too short for the whole menu (More ▸ unfolded on a laptop
-   screen): Close and Delete… stay pinned at its foot while the rest scrolls,
-   so the two ends are never below the fold. Opaque, so what scrolls under
-   them doesn't show through, and its shadow fills the row popover's bottom
-   padding, which would otherwise show a sliver of what scrolls under it. */
-.session-menu .sm-danger {
-  position: sticky;
-  bottom: 0;
-  background: var(--panel);
-  box-shadow: 0 4px 0 var(--panel);
+  color: var(--danger-text);
 }

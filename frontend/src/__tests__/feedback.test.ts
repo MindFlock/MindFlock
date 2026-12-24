@@ -90,14 +90,16 @@ describe("? Help", () => {
     expect(LIBFEEDBACK).not.toContain("refetchInterval");
   });
   it("behaves like the app's menus: keyboard, Esc, upward and unclipped, no window.prompt", () => {
-    expect(HELP).toContain('aria-haspopup="menu"');
-    expect(HELP).toContain('role="menuitem"');
-    expect(HELP).toContain('if (e.key === "Escape") {');
-    expect(HELP).toContain('e.key === "ArrowDown"');
-    expect(HELP).toContain("createPortal(");
-    expect(HELP).toContain("r.top - 6 - h");
+    // A ui/Menu (T-024): its trigger hook gives the button aria-haspopup and
+    // the arrow keys; the Menu brings roles, Esc, Tab, type-ahead, a portal
+    // and collision-aware placement — upward from the foot.
+    expect(HELP).toContain("{...m.triggerProps}");
+    expect(HELP).toContain("<Menu");
+    expect(HELP).toContain('id="help-menu"');
+    expect(HELP).toContain('side="top"');
     expect(HELP).not.toMatch(/window\.(prompt|confirm|alert)\(/);
-    expect(SIDEBAR_CSS).toMatch(/#help-menu \{[^}]*position: fixed;/);
+    // Its old bespoke look is gone from the sidebar's sheet.
+    expect(SIDEBAR_CSS).not.toMatch(/#help-menu \{/);
     // A Delete or Ctrl+W pressed in it is about the menu, never the session.
     expect(KEYMAP).toMatch(/POPOVER_IDS = \[[^\]]*"help-menu"/);
   });
