@@ -13,6 +13,7 @@ Split out of ``backend.web.server`` (which re-imports these names — the
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Optional
 
@@ -343,3 +344,99 @@ def _provider_usage_entry(p) -> dict:
     except Exception:  # noqa: BLE001 — the breakdown is enrichment only
         pass
     return entry
+
+
+# --------------------------------------------------------------------------- #
+# Per pool, per account (SPEC §13.2, §5.5.1): the Usage popover's numbers
+# --------------------------------------------------------------------------- #
+#: Agents whose accounts have their own meter here.
+_POOL_METER_AGENTS = ("claude", "codex")
+
+
+def _pool_account(agent: str, pool: dict, pid: str, position: int, refresh: bool):
+    """One account of a pool with its own reading. Reads files only, except
+    a Claude account with ``refresh``: then its usage is read with its own
+    token (``claude_usage_api.account_reading``), which never renews a login."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    reading_id = "" if pid == ap.AMBIENT_ID else pid
+    spec = ph.spec_for(agent)
+    if reading_id:
+        prof = ap.get_profile(pid)
+        home = ap.account_dir(prof) if prof is not None else ""
+    else:
+        home = ph.real_home(spec) if spec is not None else ""
+    entry = {
+        "id": pid,
+        "label": (pool.get("labels") or {}).get(pid, pid),
+        "position": position,
+        "kept": pid == pool.get("reserve_id"),
+        "left_out": pid in (pool.get("left_out") or []),
+        "signed_in": None,
+        "cooling_until": ph.cooling_until(agent, reading_id),
+        "reading": None,
+        "unread": "",
+    }
+    if agent == "claude":
+        from backend.providers import claude_usage_api as cu
+
+        _tok, state = cu.account_token(home)
+        entry["signed_in"] = {"signed_out": False, "keychain": None}.get(state, True)
+        entry["reading"] = cu.account_reading(reading_id, home, fetch=refresh)
+        if entry["reading"] is None:
+            entry["unread"] = state if state != "ok" else "no_reading"
+    elif agent == "codex":
+        from pathlib import Path
+
+        from backend.providers import codex_usage_api as cx
+
+        entry["signed_in"] = bool(home) and os.path.isfile(
+            os.path.join(home, "auth.json")
+        )
+        entry["reading"] = cx.account_usage(reading_id, Path(home)) if home else None
+        if entry["reading"] is None:
+            entry["unread"] = "no_reading" if entry["signed_in"] else "signed_out"
+    return entry
+
+
+def account_pools(refresh: bool = False) -> dict:
+    """``{agent: pool}`` for every agent whose accounts form a pool and have
+    their own meter (Claude, Codex) — the ``pools`` key of ``/api/usage``.
+
+    A pool: ``{agent, label, policy, reserve_id, early_pct, updated_at,
+    accounts}``; ``accounts`` in the pool's order, each ``{id, label,
+    position, kept, left_out, signed_in, cooling_until, reading, unread}``.
+    ``reading`` is that account's own ``{session, weekly, window_kind,
+    percent_used, end, fetched_at, stale, source}`` or null; ``unread`` says
+    why there is none (``signed_out``, ``expiring``, ``keychain``,
+    ``no_token``, ``unreadable``, ``no_reading``). ``updated_at`` is the
+    newest reading's time. ``refresh`` reads Claude accounts with their own
+    tokens when due; without it nothing goes over the network."""
+    from backend.providers import auth_profiles as ap
+
+    out: dict = {}
+    for agent, pool in ap.pools().items():
+        if agent not in _POOL_METER_AGENTS:
+            continue
+        accounts = []
+        for i, pid in enumerate(pool.get("order") or [], 1):
+            try:
+                accounts.append(_pool_account(agent, pool, pid, i, refresh))
+            except Exception:  # noqa: BLE001 — one account never hides the rest
+                continue
+        stamps = [
+            float(a["reading"].get("fetched_at") or 0)
+            for a in accounts
+            if a.get("reading")
+        ]
+        out[agent] = {
+            "agent": agent,
+            "label": _provider_label(agent),
+            "policy": pool.get("policy"),
+            "reserve_id": pool.get("reserve_id"),
+            "early_pct": pool.get("early_pct"),
+            "updated_at": max(stamps) if stamps else None,
+            "accounts": accounts,
+        }
+    return out
