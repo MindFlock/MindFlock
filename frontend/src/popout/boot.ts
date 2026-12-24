@@ -27,11 +27,17 @@ function parsed(raw: string | null): unknown {
   }
 }
 
-/** Light or dark for a `cs_theme` value: unset follows the OS, as
- * index.html's pre-paint script does. */
+/** Light or dark for a `cs_theme` value: unset falls back to
+ * `cs_theme_default` as index.html's pre-paint script does (dark for a new
+ * install, the OS colour scheme for one from before 1.0). */
 export function themeIsLight(raw: string | null): boolean {
   if (raw === "light") return true;
   if (raw === "dark") return false;
+  try {
+    if (localStorage.getItem("cs_theme_default") !== "os") return false;
+  } catch {
+    return false;
+  }
   try {
     return !!window.matchMedia?.("(prefers-color-scheme: light)").matches;
   } catch {

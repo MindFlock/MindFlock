@@ -1,6 +1,7 @@
 /** Light / dark as one value: the top bar's moon and Settings → Appearance →
- * Mode both call lib/theme.ts `setTheme`, which the store mirrors; a first
- * launch follows the OS until somebody chooses. */
+ * Mode both call lib/theme.ts `setTheme`, which the store mirrors. Until
+ * somebody chooses, a new install opens dark (T-001, OD-49) and a browser that
+ * used MindFlock before keeps following the OS. */
 
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vitest";
@@ -19,15 +20,23 @@ const { setTheme } = await import("../lib/theme");
 const { useUi } = await import("../state/store");
 const { THEME_CHANGED } = await import("../lib/prefs");
 
-/** Runs index.html's pre-paint script against a fake browser. */
-function prePaint(saved: string | null, osLight: boolean): boolean {
+/** Runs index.html's pre-paint script against a fake browser whose
+ * localStorage holds `stored`; returns whether it painted light. */
+function prePaint(stored: Record<string, string>, osLight: boolean): boolean {
   const script = INDEX_HTML.match(/<script>(try\{var _t=[\s\S]*?)<\/script>/)?.[1];
   expect(script, "pre-paint script").toBeTruthy();
   const classes = new Set<string>();
   const document = {
     documentElement: { classList: { add: (c: string) => classes.add(c) }, setAttribute() {} },
   };
-  const localStorage = { getItem: (k: string) => (k === "cs_theme" ? saved : null) };
+  const localStorage = {
+    getItem: (k: string) => (k in stored ? stored[k] : null),
+    setItem: (k: string, v: string) => (stored[k] = v),
+    key: (i: number) => Object.keys(stored)[i] ?? null,
+    get length() {
+      return Object.keys(stored).length;
+    },
+  };
   const window = { matchMedia: (q: string) => ({ matches: osLight && q.includes("light") }) };
   new Function("document", "localStorage", "window", script!)(document, localStorage, window);
   return classes.has("light");
@@ -35,13 +44,24 @@ function prePaint(saved: string | null, osLight: boolean): boolean {
 
 describe("first paint", () => {
   it("a saved choice wins over the OS", () => {
-    expect(prePaint("light", false)).toBe(true);
-    expect(prePaint("dark", true)).toBe(false);
+    expect(prePaint({ cs_theme: "light" }, false)).toBe(true);
+    expect(prePaint({ cs_theme: "dark" }, true)).toBe(false);
   });
 
-  it("never chosen follows the OS colour scheme", () => {
-    expect(prePaint(null, true)).toBe(true);
-    expect(prePaint(null, false)).toBe(false);
+  it("a new install opens dark whatever the OS, and stays dark on the next load", () => {
+    const stored: Record<string, string> = {};
+    expect(prePaint(stored, true)).toBe(false);
+    expect(stored.cs_theme_default).toBe("dark");
+    stored.cs_sidebar_w = "300"; // the app has written its own keys since
+    expect(prePaint(stored, true)).toBe(false);
+  });
+
+  it("a browser that used MindFlock before 1.0 keeps following the OS until somebody chooses", () => {
+    const light: Record<string, string> = { cs_accent: "violetear" };
+    expect(prePaint(light, true)).toBe(true);
+    expect(light.cs_theme_default).toBe("os");
+    expect(prePaint({ mf_prefs_seeded: "1" }, false)).toBe(false);
+    expect(prePaint({ cs_theme_default: "os" }, true)).toBe(true);
   });
 });
 
@@ -89,5 +109,21 @@ describe("both controls drive the one value", () => {
 
   it("a theme adopted from another device updates the store too", () => {
     expect(PREFS_SYNC).toContain('st.themeLight = v === "light";');
+  });
+});
+
+describe("a popped-out window agrees with the first paint", () => {
+  it("an unset cs_theme is dark unless the default says to follow the OS", async () => {
+    const { themeIsLight } = await import("../popout/boot");
+    const stored: Record<string, string> = {};
+    vi.stubGlobal("localStorage", { getItem: (k: string) => stored[k] ?? null });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    expect(themeIsLight(null)).toBe(false);
+    stored.cs_theme_default = "dark";
+    expect(themeIsLight(null)).toBe(false);
+    stored.cs_theme_default = "os";
+    expect(themeIsLight(null)).toBe(true);
+    expect(themeIsLight("dark")).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

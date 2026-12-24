@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { css } from "./sourceText";
+import { resolveLook } from "./themePalette";
 import type { Flight, FlightStep, StepKindDef } from "../lib/flights";
 
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), instApi: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
@@ -148,17 +149,12 @@ const contrast = (a: string, b: string) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 };
-/** A token's value in the dark (`:root`) or `.light` block of tokens.css. */
+/** A token's value in the default theme, dark or light, as it renders (the
+ * tones are aliases onto the 1.0 state colours, so resolved, not read raw). */
 const token = (block: ":root" | ".light", name: string): string => {
-  const sheet = css("styles/tokens.css");
-  // The base blocks also carry the picker's preview selector
-  // (":root,\n.theme-preview {"), so match the selector list's first entry.
-  const at = sheet.search(new RegExp("(^|\\n)" + block.replace(".", "\\.") + "[,\\s]"));
-  if (at < 0) throw new Error("no rule " + block);
-  const body = sheet.slice(at, sheet.indexOf("}", at));
-  const m = body.match(new RegExp(name + ":\\s*(#[0-9a-fA-F]{6})"));
-  if (!m) throw new Error(name + " not in " + block);
-  return m[1];
+  const v = resolveLook(block === ".light" ? "light" : "dark", "")[name];
+  if (!/^#[0-9a-fA-F]{6}$/.test(v ?? "")) throw new Error(name + " does not resolve to a colour: " + v);
+  return v;
 };
 
 describe("finding 7: the amber chip under the agent tile is readable in both themes", () => {

@@ -30,8 +30,16 @@ textarea {
    came out 4px taller there and the control heights (--ctl-h-*) could not
    hold. Any class that sets either still wins. */
 button {
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.2;
+}
+
+/* The focus ring is one of the accent's four places (SPEC §4.3). Anything
+   that draws its own ring (a .btn, a chip) still wins: this is the base
+   layer, under every component sheet. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 body {
