@@ -55,6 +55,9 @@ Installed via ``[project.scripts]``::
     mindflock devices bootstrap   # …one line that installs + joins a brand-new computer
     mindflock devices update      # …update every one of them, one at a time (this one last)
 
+    mindflock settings list [--changed] [--section S]  # every setting by id, with its value
+    mindflock settings get ID     # …one setting's value (set ID VALUE, reset ID)
+
     mindflock update              # update this MindFlock (a release, or a checkout's branch) and restart
     mindflock update --check      # …only say what would happen and why
     mindflock update --auto on    # …install new versions by themselves (ask / off)
@@ -1140,6 +1143,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
     cli_clean.add_parser(sub, server_opts)
 
+    from backend import cli_settings
+
+    cli_settings.add_parser(sub, server_opts, server_opts_nested)
+
     upd = sub.add_parser(
         "update",
         parents=[server_opts],
@@ -1355,6 +1362,7 @@ _HELP_GROUPS = (
         (
             "update",
             "restart",
+            "settings",
             "clean",
             "devices",
             "join",
@@ -5388,6 +5396,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         except client.ClientError as err:
             print("error: %s" % _api_error_text(err), file=sys.stderr)
             return 1
+    if args.command == "settings":
+        # Prefers a running server, else the local settings.json: like clean
+        # and accounts, ServerNotFound is a routing decision there.
+        from backend import cli_settings
+
+        return cli_settings.cmd_settings(args)
     if args.command == "accounts":
         # Not a session command either: it prefers a running server but falls
         # back to the local settings store, so ServerNotFound is a routing
