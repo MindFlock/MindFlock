@@ -20,6 +20,8 @@ import time
 
 import pytest
 
+from backend.config import settings as S
+from backend.peer import paths as peer_paths
 from backend.providers import claude
 from backend.web.core import commit_message as cm
 from backend.web.core import prompt_router as pr
@@ -28,6 +30,7 @@ from backend.web.core import voice_assistant as va
 
 #: The real reader, captured before tests/conftest.py stubs it per test.
 REAL_EXPIRY = claude.claude_login_expiry
+REAL_MAY_BE_COPIED = claude.claude_login_may_be_copied
 
 CLAUDE_ARGV = ["claude", "--strict-mcp-config", "--mcp-config", "{}", "-p", "hi"]
 
@@ -42,7 +45,12 @@ def login(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(claude, "claude_login_expiry", REAL_EXPIRY)
     monkeypatch.setattr(claude, "_skip_logged", {})
-    monkeypatch.setattr(claude, "_keychain_cache", {"at": float("-inf"), "doc": None})
+    monkeypatch.setattr(
+        claude, "_keychain_cache", {"at": float("-inf"), "doc": None, "until": 0.0}
+    )
+    # Most tests here pin the skip itself, so a second copy of the login is
+    # assumed; the "one copy" tests below put the real check back.
+    monkeypatch.setattr(claude, "claude_login_may_be_copied", lambda: True)
     path = cfg / ".credentials.json"
 
     def write(minutes=None, oauth=None):
@@ -240,6 +248,37 @@ def test_macos_keychain_is_read_only_and_unknown_skips(login, monkeypatch):
     assert claude.claude_login_expires_within() is True
 
 
+def test_macos_keychain_read_is_kept_until_the_expiry_is_near(login, monkeypatch):
+    """The agents poll asks every few seconds: a login with two hours left is
+    read once and reused until it is within the renew margin, not every 30 s.
+    Then it is read again (a session may have renewed it)."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    calls = []
+    exp = {"at": time.time() + 2 * 3600}
+
+    def fake_run(argv, *a, **k):
+        calls.append(list(argv))
+        doc = {"claudeAiOauth": {"refreshToken": "r", "expiresAt": exp["at"] * 1000}}
+        return subprocess.CompletedProcess(argv, 0, json.dumps(doc).encode(), b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+    claude._keychain_cache["at"] = float("-inf")  # the 30 s are long gone
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+    assert len(calls) == 1
+    # Within the margin of that expiry: read again.
+    claude._keychain_cache["at"] = float("-inf")
+    claude._keychain_cache["until"] = time.time() - 1
+    exp["at"] = time.time() + 5 * 60
+    assert claude.helper_skip_reason(CLAUDE_ARGV) != ""
+    assert len(calls) == 2
+    # A near expiry is not kept past the 30 s: a renewal is seen soon.
+    claude._keychain_cache["at"] = float("-inf")
+    exp["at"] = time.time() + 3 * 3600
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+    assert len(calls) == 3
+
+
 # --------------------------------------------------------------------------- #
 # Every helper path goes through the guard
 # --------------------------------------------------------------------------- #
@@ -350,3 +389,140 @@ def test_helper_check_and_usage_reader_share_one_margin(login, monkeypatch):
     assert "within 60 min" in claude.helper_skip_reason(CLAUDE_ARGV)
     # An explicit margin still wins over the shared one.
     assert claude.claude_login_expires_within(seconds=60) is False
+
+
+# --------------------------------------------------------------------------- #
+# One copy of the login: nothing a renewal could sign out, so helpers run
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def one_copy(login, monkeypatch, tmp_path):
+    """The real "is there a second copy" check, on scratch homes: no account
+    profiles, no shared folder, ``~/.codex`` absent."""
+    monkeypatch.setattr(claude, "claude_login_may_be_copied", REAL_MAY_BE_COPIED)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    S.invalidate()
+    yield login
+    S.invalidate()
+
+
+def test_one_copy_near_expiry_runs_after_an_idle_night(one_copy, monkeypatch):
+    """The review's case: the token is 5 min from expiry (or already expired
+    overnight) and only one copy of the login exists. The helper runs: a
+    renewal has no other copy to sign out."""
+    one_copy(5)
+    assert claude.claude_login_expires_within() is True
+    assert claude.claude_login_may_be_copied() is False
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+    one_copy(-8 * 60)
+    ran = []
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda argv, *a, **k: ran.append(list(argv))
+        or subprocess.CompletedProcess(argv, 0, b"Add CSV export", b""),
+    )
+    assert cm._run(CLAUDE_ARGV, "", 5) == "Add CSV export"
+    assert ran == [CLAUDE_ARGV]
+
+
+def _claude_account(tmp_path, pid, refresh):
+    d = tmp_path / "acct" / pid
+    d.mkdir(parents=True)
+    (d / ".credentials.json").write_text(
+        json.dumps({"claudeAiOauth": {"refreshToken": refresh}})
+    )
+    return dict(id=pid, kind="account", provider="claude", config_dir=str(d))
+
+
+def test_a_copied_login_keeps_the_guard(one_copy, tmp_path):
+    """A Claude account holding a copy of the server's own login (same refresh
+    token, ``profile_home.copied_logins``): near expiry the helper is skipped."""
+    path = one_copy(5)
+    refresh = json.loads(path.read_text())["claudeAiOauth"]["refreshToken"]
+    S.set_auth_profiles([_claude_account(tmp_path, "work", refresh)])
+    assert claude.claude_login_may_be_copied() is True
+    assert claude.helper_skip_reason(CLAUDE_ARGV) != ""
+
+
+def test_separate_accounts_are_not_copies(one_copy, tmp_path):
+    """Two accounts with their own logins are not a copy of anything."""
+    one_copy(5)
+    S.set_auth_profiles(
+        [
+            _claude_account(tmp_path, "work", "rt-work"),
+            _claude_account(tmp_path, "spare", "rt-spare"),
+        ]
+    )
+    assert claude.claude_login_may_be_copied() is False
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+
+
+def test_a_copied_codex_login_does_not_hold_claude_helpers(one_copy, tmp_path):
+    """Only Claude logins count: a Codex account copied from ``~/.codex`` has
+    nothing to do with a claude renewal."""
+    one_copy(5)
+    cx = tmp_path / "home" / ".codex"
+    cx.mkdir(parents=True)
+    tokens = json.dumps({"tokens": {"refresh_token": "rt-cx"}})
+    (cx / "auth.json").write_text(tokens)
+    d = tmp_path / "acct" / "cx"
+    d.mkdir(parents=True)
+    (d / "auth.json").write_text(tokens)
+    S.set_auth_profiles(
+        [dict(id="cx", kind="account", provider="codex", config_dir=str(d))]
+    )
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    assert "cx" in ph.copied_logins(ap.load_profiles())  # it IS a copy
+    assert claude.claude_login_may_be_copied() is False
+
+
+def _seed_share(expires_ms):
+    home = peer_paths.share_paths("ab" * 16)["home"]
+    cred = os.path.join(home, ".claude", ".credentials.json")
+    os.makedirs(os.path.dirname(cred))
+    with open(cred, "w") as fh:
+        json.dump({"claudeAiOauth": {"accessToken": "a", "expiresAt": expires_ms}}, fh)
+    return cred
+
+
+def test_a_live_sandbox_seed_keeps_the_guard(one_copy):
+    """A shared folder's sandbox holds an unexpired access token seeded from
+    this login: a renewal here could cut it off, so helpers are skipped."""
+    one_copy(5)
+    _seed_share(int((time.time() + 3600) * 1000))
+    assert claude.claude_login_may_be_copied() is True
+    assert claude.helper_skip_reason(CLAUDE_ARGV) != ""
+
+
+def test_an_expired_sandbox_seed_counts_for_nothing(one_copy):
+    one_copy(5)
+    _seed_share(int((time.time() - 3600) * 1000))
+    assert claude.claude_login_may_be_copied() is False
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+
+
+def test_a_failing_copy_check_keeps_the_guard(one_copy, monkeypatch):
+    from backend.peer import sandbox
+
+    one_copy(5)
+
+    def boom():
+        raise PermissionError("shares dir")
+
+    monkeypatch.setattr(sandbox, "claude_login_seeded", boom)
+    assert claude.claude_login_may_be_copied() is True
+    assert claude.helper_skip_reason(CLAUDE_ARGV) != ""
+
+
+def test_the_copy_check_only_runs_near_expiry(login, monkeypatch):
+    """Plenty of time: the copy check (a few file reads) is not even made, so
+    the agents poll pays nothing for it."""
+    login(120)
+    called = []
+    monkeypatch.setattr(
+        claude, "claude_login_may_be_copied", lambda: called.append(1) or True
+    )
+    assert claude.helper_skip_reason(CLAUDE_ARGV) == ""
+    assert called == []

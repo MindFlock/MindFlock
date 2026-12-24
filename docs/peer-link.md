@@ -1024,9 +1024,11 @@ over `MIRROR_MAX_BYTES` (64 MB) it is refused with `err:"too big to mirror"`.
     backend.mcp'` (goose filters `PYTHONPATH` from an extension's env, so it
     rides `env(1)`).
   - `cline`: from `.cline/data/settings/providers.json` only `version` and
-    the providers saved with an API key — not `tokenSource: "oauth"`, and
-    none with a `settings.auth` block (a Cline account or other OAuth
-    sign-in). `lastUsedProvider` is left out, since it may name a provider
+    the providers saved with an API key: an allow-list of `tokenSource`
+    `"manual"`, `"migration"` or none (cline reads none as `"manual"`), and
+    never one with a `settings.auth` block (a Cline account or other OAuth
+    sign-in; its `refreshToken` is the one part that renews). `"oauth"`, or
+    any token source a later cline adds, is left out. `lastUsedProvider` is left out, since it may name a provider
     that stayed behind. `CLINE_DIR`; `CLINE_MCP_SETTINGS_PATH` → a read-only
     file in `run/`.
   - `antigravity` (agy): a Google sign-in with no API-key mode. From

@@ -314,6 +314,31 @@ def test_goose_config_yaml_still_comes_along(home, share):
     )
 
 
+def test_cline_keeps_only_the_token_sources_it_names(home, share):
+    """An allow-list on cline's providers.json schema: entries saved by hand,
+    migrated, or with no tokenSource (cline reads that as "manual") and no
+    settings.auth are kept; an OAuth entry or a token source cline adds later
+    is not."""
+    key = {"provider": "openai", "apiKey": "FAKE-key"}  # pragma: allowlist secret
+    _put(
+        home,
+        ".cline/data/settings/providers.json",
+        {
+            "version": 1,
+            "providers": {
+                "manual": {"settings": key, "tokenSource": "manual"},
+                "migrated": {"settings": key, "tokenSource": "migration"},
+                "unset": {"settings": key},
+                "future": {"settings": key, "tokenSource": "device"},
+                "oauth": {"settings": key, "tokenSource": "oauth"},
+            },
+        },
+    )
+    sandbox.prepare_home(share, "cline")
+    kept = json.load(open(_in(share, ".cline/data/settings/providers.json")))
+    assert sorted(kept["providers"]) == ["manual", "migrated", "unset"]
+
+
 def test_goose_with_only_a_config_is_refused(home, share):
     """goose keeps its keys in the keyring unless told otherwise: no
     secrets.yaml means nothing the sandbox may hold."""
@@ -371,6 +396,52 @@ def test_claude_keeps_its_own_access_only_seeding(home, share):
     seeded = json.load(open(_in(share, ".claude/.credentials.json")))
     assert set(seeded["claudeAiOauth"]) == {"accessToken", "expiresAt"}
     assert CANARY not in _sandbox_text(share)
+
+
+def test_a_claude_seed_is_seen_as_a_second_copy_until_it_expires(home, share):
+    """``claude_login_seeded`` (the helper guard's sandbox half, T-117): the
+    access-only login :func:`prepare_home` leaves in a share's home counts
+    while its token lives, and not once it has expired."""
+    assert sandbox.claude_login_seeded() is False
+    creds = {
+        "claudeAiOauth": {
+            "accessToken": "FAKE-at",
+            "refreshToken": CANARY,
+            "expiresAt": int((time.time() + 3600) * 1000),
+        }
+    }
+    _put(home, ".claude/.credentials.json", creds)
+    sandbox.prepare_home(share, "claude")
+    assert sandbox.claude_login_seeded() is True
+    seeded = _in(share, ".claude/.credentials.json")
+    creds["claudeAiOauth"]["expiresAt"] = int((time.time() - 60) * 1000)
+    with open(seeded, "w") as fh:
+        json.dump(creds, fh)
+    assert sandbox.claude_login_seeded() is False
+    with open(seeded, "w") as fh:
+        fh.write("{not json")  # can't tell: counts as a copy
+    assert sandbox.claude_login_seeded() is True
+
+
+def test_unlinking_a_directory_on_macos_is_refused_as_a_directory(
+    home, share, monkeypatch
+):
+    """macOS ``unlink(2)`` on a directory fails with EPERM, not EISDIR: it is
+    still refused as "is a directory", while a real permission error on a file
+    is passed on, not mistaken for one."""
+    import errno
+
+    os.makedirs(_in(share, ".codex/auth.json"))
+    (open(_in(share, "plain"), "w")).close()
+
+    def mac_unlink(path, *a, **k):
+        raise PermissionError(errno.EPERM, "Operation not permitted", path)
+
+    monkeypatch.setattr(os, "unlink", mac_unlink)
+    with pytest.raises(SandboxError, match="is a directory"):
+        sandbox._safe_unlink(share["home"], ".codex/auth.json")
+    with pytest.raises(PermissionError):
+        sandbox._safe_unlink(share["home"], "plain")
 
 
 def test_claude_without_a_login_still_refuses_its_own_way(home, share):

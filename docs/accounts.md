@@ -231,12 +231,22 @@ minute per kind of run):
   side that cannot renew a login.
 - No stored login that could be renewed (signed out, an API key,
   `CLAUDE_CODE_OAUTH_TOKEN`) means nothing to renew, so helpers run.
+- **Only while a second copy can exist.** With one copy of the login, a
+  renewal signs nothing else out, so helpers run even near expiry (after an
+  idle night they would otherwise wait for an interactive session to renew).
+  The skip applies when a Claude account's login shares its refresh token
+  with another login (`profile_home.copied_logins`, the "copied login"
+  warning in Connections), or a shared folder's sandbox holds an unexpired
+  login seeded from this computer (`peer.sandbox.claude_login_seeded`). A
+  check that fails keeps the skip. On macOS a second account's Keychain login
+  can't be compared, so only file logins are seen as copies.
 - While helpers are skipped, a row keeps its rule-written title, the work box
   picks a session by word matching, and live state falls back to the hook
   marker. Your own sessions renew the login as usual, and helpers run again
   once they have.
 
-The check is `claude_login_expires_within()` in `backend/providers/claude.py`.
+The checks are `claude_login_expires_within()` and
+`claude_login_may_be_copied()` in `backend/providers/claude.py`.
 Its 10 minutes is `claude_usage_api.LOGIN_RENEW_MARGIN_S`, the same constant
 the usage reader keeps (see "Usage per account"), so the two rules cannot
 drift apart.
@@ -408,8 +418,21 @@ Everything that reads usage reads these per-account numbers, not the one
 login the server happens to run under (SPEC §8.5).
 
 **Ideas' start rule** ("start an idea only when the 5-hour window is under
-N % and the week under M %") reads one figure for the Claude pool
-(`idea_backlog.pool_figure`). Each account in the pool is put in one group:
+N % and the week under M %") reads **the account the idea will run on**.
+Nothing picks an idea's account from the pool yet: its session starts on the
+default profile, else the agent's own login (`idea_backlog.launch_account`).
+So that account's own reading decides, in the same groups as below: kept,
+left out or signed out, at its limit, or unread, and the idea waits with a
+sentence naming it (*Waiting: ideas start on Personal, which is at its
+limit; it's back at 3:40 pm.*, *Waiting: ideas start on Spare, whose 5-hour
+window is 70% used (limit 50%).*), even when the pool as a whole has room.
+Only when that account is not in the Claude pool (an API-key profile, an own
+login that isn't signed in) does the pool's figure below decide. The window
+still shows the pool's figure, and `GET /api/ideas` serves the launch
+account's own reading next to it (`usage.launch`).
+
+The pool's figure (`idea_backlog.pool_figure`) puts each account in one
+group:
 
 | Group | Which accounts | Counted |
 |---|---|---|
@@ -423,8 +446,8 @@ divided by how many have that window**: the pool as one budget, each
 account an equal share. An account with no 5-hour window (a weekly-only
 plan) is left out of the 5-hour sum.
 
-- Personal out, Work at 20 %: the figure is 20 %, so an idea under a 50 %
-  rule starts.
+- Personal out, Work at 20 %: the figure is 20 %. An idea that starts on
+  Work starts under a 50 % rule; one that starts on Personal waits.
 - Work 20 %, Spare 60 %: 40 %.
 - Work at 70 %, Spare kept for you at 0 %: 70 %. The kept account is never
   counted, however much room it has.

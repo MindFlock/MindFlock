@@ -11,13 +11,16 @@ one — as a session, but only when there is room to spare:
   ideas only exist because the person added them);
 * Claude plan usage has headroom: the 5-hour window under
   ``settings.session_limit`` % used and the week under
-  ``settings.weekly_limit`` %. The figure is the POOL's (SPEC §13.2,
-  :func:`pool_figure`): per window, the average of the readings of the
-  Claude accounts automatic work may use now — the sum of their percents
-  over how many have one. Kept, left-out, signed-out and out accounts are
-  not counted. Read from files only (:func:`_usage_now`: never a network
-  call of its own); no reading at all means "unknown", and an unknown
-  meter starts nothing;
+  ``settings.weekly_limit`` %, read on the account the idea will run on
+  (:func:`launch_account`). Nothing picks an idea's account from the pool
+  yet: it starts on the app-wide default profile, else the agent's own
+  login, so that account's own reading decides — it may be at its limit
+  while the pool has room. Only when that account is not in the Claude
+  pool does the POOL's figure decide (SPEC §13.2, :func:`pool_figure`: per
+  window, the average of the readings of the accounts automatic work may
+  use now). The pool figure is still served for display. Read from files
+  only (:func:`_usage_now`: never a network call of its own); no reading
+  at all means "unknown", and an unknown meter starts nothing;
 * the machine has room: the launch gate's capacity (the same ``room`` that
   MCP ``whoami`` and ``spawn_session`` read), and memory is not critical;
 * fewer than ``settings.max_running`` backlog sessions are still busy;
@@ -86,6 +89,7 @@ __all__ = [
     "put_settings",
     "plan_tick",
     "pool_figure",
+    "launch_account",
     "reconcile",
     "running_count",
     "inputs_now",
@@ -489,11 +493,26 @@ def _clock(at: float) -> str:
 
 
 #: Why an account is not one automatic work may use, in words.
-_UNFREE_WORDS = {
-    "kept": "%s is kept for sessions you start",
-    "left_out": "%s is left out of rotation",
-    "signed_out": "%s needs signing in again",
+_UNFREE_WHICH = {
+    "kept": "is kept for sessions you start",
+    "left_out": "is left out of rotation",
+    "signed_out": "needs signing in again",
 }
+_UNFREE_WORDS = {k: "%s " + v for k, v in _UNFREE_WHICH.items()}
+
+
+def launch_account(usage: Any) -> Optional[dict]:
+    """The pool account an idea's session will run on (``usage["launch"]``,
+    its pool id, set by :func:`_usage_now`), or None when it is not one of
+    ``usage["accounts"]`` (an API-key profile, an own login left out of the
+    pool, or no ``launch`` given). PURE."""
+    if not isinstance(usage, dict):
+        return None
+    lid = str(usage.get("launch") or "")
+    for a in usage.get("accounts") or ():
+        if lid and isinstance(a, dict) and str(a.get("id") or "") == lid:
+            return a
+    return None
 
 
 def pool_figure(
@@ -616,6 +635,23 @@ def _pool_wait(fig: dict) -> str:
     return ""
 
 
+def _launch_wait(fig: dict, label: str) -> str:
+    """Why the account ideas start on keeps one from starting, or ""."""
+    if fig["counted"] or fig["unknown"]:
+        return ""
+    if fig["out"]:
+        line = "Waiting: ideas start on %s, which is at its limit" % label
+        if fig["back_at"]:
+            line += "; it's back at %s" % _clock(fig["back_at"])
+        return line + "."
+    if fig["unfree"]:
+        return "Waiting: ideas start on %s, which %s." % (
+            label,
+            _UNFREE_WHICH.get(fig["unfree"][0][1], "can't be used"),
+        )
+    return ""
+
+
 def plan_tick(
     ideas: List[dict],
     usage: Optional[dict],
@@ -633,8 +669,10 @@ def plan_tick(
 
     ``usage``: the Claude plan reading — either one reading
     (``{"session": {"percent_used"} | None, "weekly": {...} | None}``) or
-    the pool (``{"accounts": [...]}``, read through :func:`pool_figure`);
-    None = could not be read.
+    the pool (``{"accounts": [...], "launch": pool id}``). With a pool, the
+    account ideas start on (:func:`launch_account`) decides on its own
+    reading; when that account is not in the pool, the pool's figure
+    (:func:`pool_figure`) does. None = could not be read.
     ``capacity``: the launch gate's (``{"room": n | None, "level", "hint"}``).
     ``running``: backlog sessions still busy. ``limited``: a session not on
     a pool account is stopped at a usage limit (it holds every idea).
@@ -670,16 +708,35 @@ def plan_tick(
     if not isinstance(usage, dict):
         return None, "Waiting: Claude usage can't be read right now."
     together = False
+    named = ""
     if isinstance(usage.get("accounts"), list):
-        usage = pool_figure(usage["accounts"], now, limited_accounts)
-        wait = _pool_wait(usage)
+        launch = launch_account(usage)
+        if launch is None:
+            usage = pool_figure(usage["accounts"], now, limited_accounts)
+            wait = _pool_wait(usage)
+            together = len(usage["counted"]) > 1
+        else:
+            many = len(usage["accounts"]) > 1
+            usage = pool_figure([launch], now, limited_accounts)
+            label = str(launch.get("label") or launch.get("id") or "")
+            named = label if many else ""
+            wait = _launch_wait(usage, label) if many else _pool_wait(usage)
         if wait:
             return None, wait
-        together = len(usage["counted"]) > 1
     five, week = _pct(usage.get("session")), _pct(usage.get("weekly"))
     if five is None and week is None:
+        if named:
+            return None, (
+                "Waiting: the usage of %s, where ideas start, can't be read "
+                "right now." % named
+            )
         return None, "Waiting: Claude usage can't be read right now."
     if five is not None and five >= s["session_limit"]:
+        if named:
+            return None, (
+                "Waiting: ideas start on %s, whose 5-hour window is %s used "
+                "(limit %s)." % (named, _fmt_pct(five), _fmt_pct(s["session_limit"]))
+            )
         if together:
             return None, (
                 "Waiting: your Claude accounts' 5-hour windows are %s used "
@@ -690,6 +747,11 @@ def plan_tick(
             _fmt_pct(s["session_limit"]),
         )
     if week is not None and week >= s["weekly_limit"]:
+        if named:
+            return None, (
+                "Waiting: ideas start on %s, whose week is %s used (limit %s)."
+                % (named, _fmt_pct(week), _fmt_pct(s["weekly_limit"]))
+            )
         if together:
             return None, (
                 "Waiting: your Claude accounts' weeks are %s used together "
@@ -719,10 +781,21 @@ def idle_line(settings: dict) -> str:
 # --------------------------------------------------------------------------- #
 # The live inputs (thin; off the event loop)
 # --------------------------------------------------------------------------- #
+def _launch_id() -> str:
+    """The pool id of the account an idea's session starts on. Nothing picks
+    one from the pool yet: the session is created with no profile, so it
+    runs on the app-wide default profile, else the agent's own login
+    (:data:`_OWN_LOGIN`), as ``auth_profiles.effective_profile_id`` says."""
+    from backend.providers import auth_profiles as ap
+
+    return ap.effective_profile_id("") or _OWN_LOGIN
+
+
 def _usage_now() -> Optional[dict]:
     """The Claude pool's accounts with their own readings
-    (``{"agent", "accounts"}``, the same entries ``/api/usage`` serves under
-    ``pools``), read from files only — NEVER fetched: the picker adds no
+    (``{"agent", "accounts", "launch"}``, the same entries ``/api/usage``
+    serves under ``pools``, and the pool id ideas start on,
+    :func:`_launch_id`), read from files only — NEVER fetched: the picker adds no
     network call and never touches a login. Without a pool (no account on
     this computer is known), the machine's cached reading as before pools,
     no older than the providers' decision age. None when there is no usable
@@ -742,7 +815,11 @@ def _usage_now() -> Optional[dict]:
                 except Exception:  # noqa: BLE001 — that account is unknown
                     label = (pool.get("labels") or {}).get(pid, pid)
                     accounts.append({"id": pid, "label": label, "reading": None})
-            return {"agent": GATE_AGENT, "accounts": accounts}
+            try:
+                launch = _launch_id()
+            except Exception:  # noqa: BLE001 — unknown: the pool's figure
+                launch = ""
+            return {"agent": GATE_AGENT, "accounts": accounts, "launch": launch}
     except Exception:  # noqa: BLE001 — no pool to read: the machine's reading
         pass
     try:
@@ -894,8 +971,10 @@ def decide(inp: dict) -> Tuple[Optional[str], str]:
 def status_now() -> dict:
     """``{"status_line", "ready", "rule", "usage": {five_hour, weekly}}`` for
     the window's head: the picker's own reason, worded for a person. With a
-    pool, ``usage`` is the pool's figure (:func:`pool_figure`) and also
-    carries ``pool: {counted, unknown, out, unfree, back_at}``."""
+    pool, ``usage`` is the pool's figure (:func:`pool_figure`, for display)
+    and also carries ``pool: {counted, unknown, out, unfree, back_at}`` and,
+    when ideas start on a pool account, ``launch: {id, label, five_hour,
+    weekly}``: that account's own reading, the one the decision reads."""
     inp = inputs_now()
     pick, reason = decide(inp)
     usage = inp["usage"] if isinstance(inp["usage"], dict) else {}
@@ -915,6 +994,18 @@ def status_now() -> dict:
         out_usage["pool"] = {
             k: fig[k] for k in ("counted", "unknown", "out", "unfree", "back_at")
         }
+        launch = launch_account(inp["usage"])
+        if launch is not None:
+            r = launch.get("reading") if isinstance(launch.get("reading"), dict) else {}
+            at = _float(r.get("fetched_at"))
+            if at is None or inp["now"] - at >= READING_KEEP_S:
+                r = {}  # too old to count, as pool_figure reads it
+            out_usage["launch"] = {
+                "id": str(launch.get("id") or ""),
+                "label": str(launch.get("label") or launch.get("id") or ""),
+                "five_hour": _pct(r.get("session")),
+                "weekly": _pct(r.get("weekly")),
+            }
     return {
         "status_line": reason,
         "ready": bool(pick),

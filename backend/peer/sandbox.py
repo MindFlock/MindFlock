@@ -1202,9 +1202,51 @@ def _safe_unlink(base: str, rel: str) -> bool:
             return False
         except IsADirectoryError:
             raise SandboxError(f"{parts[-1]} is a directory") from None
+        except PermissionError:
+            # macOS (and POSIX) unlink of a directory fails with EPERM, not
+            # EISDIR: tell that apart from a real permission problem.
+            st = os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
+            if stat.S_ISDIR(st.st_mode):
+                raise SandboxError(f"{parts[-1]} is a directory") from None
+            raise
         return True
     finally:
         os.close(fd)
+
+
+#: Where :func:`prepare_home` leaves claude's access-only login in a share's
+#: home (``ClaudeProvider.sandbox_extra_seed``).
+CLAUDE_SEEDED_LOGIN = ".claude/.credentials.json"
+
+
+def claude_login_seeded() -> bool:
+    """True when a shared folder's sandbox home holds a Claude login seeded
+    from this computer whose access token has not expired (or whose expiry
+    can't be read): a second copy of that login that a renewal here could
+    cut off. One left from a launch whose token has since expired counts for
+    nothing. Read only, no network; an unreadable shares dir raises."""
+    from backend.peer import paths
+
+    root = paths.shares_dir()
+    try:
+        names = os.listdir(root)
+    except FileNotFoundError:
+        return False
+    for name in names:
+        if not paths.SHARE_ID_RE.match(name):
+            continue
+        p = os.path.join(root, name, "home", CLAUDE_SEEDED_LOGIN)
+        if os.path.islink(p) or not os.path.isfile(p):
+            continue
+        data = _read_capped(p, _MAX_CREDENTIAL)
+        try:
+            doc = json.loads(data) if data else None
+        except ValueError:
+            doc = None
+        left = _seconds_left(_dig(doc, ["claudeAiOauth", "expiresAt"]))
+        if left is None or left > 0:
+            return True
+    return False
 
 
 def _label(provider: str) -> str:

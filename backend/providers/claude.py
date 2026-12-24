@@ -2335,13 +2335,19 @@ def _claude_host_credentials() -> Optional[bytes]:
 #: claude that starts on a token about to expire renews it, and the refresh
 #: token rotates: a renewal by a helper can log out another copy of that login
 #: (docs/accounts.md "A login is never copied"). The interactive sessions
-#: renew it soon enough on their own.
+#: renew it soon enough on their own. The skip applies only while a second
+#: copy can exist (:func:`claude_login_may_be_copied`): with one copy a
+#: renewal signs nothing out, and helpers must not go dark after an idle night.
 #: ``security`` exits with this when the keychain has no such item.
 _KEYCHAIN_NOT_FOUND = 44
 #: Seconds a keychain read is reused: ``claude agents --json`` is polled every
-#: few seconds and each read would start ``/usr/bin/security``.
+#: few seconds and each read would start ``/usr/bin/security``. A login read
+#: with a known expiry is reused longer, until that expiry is within the
+#: renew margin (``until``, wall clock): until then the answer cannot change
+#: from "run" to "skip" (a renewal only moves the expiry later; a sign-out
+#: means nothing to renew, which also runs).
 _KEYCHAIN_TTL_S = 30.0
-_keychain_cache: dict = {"at": float("-inf"), "doc": None}
+_keychain_cache: dict = {"at": float("-inf"), "doc": None, "until": 0.0}
 #: At most one "skipped" log line per kind of helper run per this many seconds
 #: (the agents poll would otherwise log one every couple of seconds).
 _SKIP_LOG_EVERY_S = 60.0
@@ -2358,6 +2364,8 @@ def _keychain_credentials_doc():
 
     now = time.monotonic()
     if now - _keychain_cache["at"] < _KEYCHAIN_TTL_S:
+        return _keychain_cache["doc"]
+    if time.time() < _keychain_cache.get("until", 0.0):
         return _keychain_cache["doc"]
     doc = _UNKNOWN
     try:
@@ -2380,7 +2388,13 @@ def _keychain_credentials_doc():
             doc = parsed if isinstance(parsed, dict) else _UNKNOWN
     except (OSError, subprocess.SubprocessError, ValueError):
         doc = _UNKNOWN
-    _keychain_cache.update(at=now, doc=doc)
+    until = 0.0
+    oauth = doc.get("claudeAiOauth") if isinstance(doc, dict) else None
+    if isinstance(oauth, dict) and oauth.get("refreshToken"):
+        at = oauth.get("expiresAt")
+        if isinstance(at, (int, float)) and not isinstance(at, bool):
+            until = at / 1000.0 - _renew_margin_s()
+    _keychain_cache.update(at=now, doc=doc, until=until)
     return doc
 
 
@@ -2461,10 +2475,44 @@ def claude_login_expires_within(
     return at - (time.time() if now is None else now) < seconds
 
 
+def claude_login_may_be_copied() -> bool:
+    """Whether a second copy of a Claude login can exist on this computer, so
+    a renewal by a helper could sign that copy out: a Claude account's login
+    shares its refresh token with another login
+    (:func:`backend.providers.profile_home.copied_logins`), or a peer sandbox
+    holds an unexpired login seeded from this computer
+    (:func:`backend.peer.sandbox.claude_login_seeded`). With one copy, a
+    helper that renews it leaves nothing behind to sign out. Zero network;
+    a check that fails counts as "may be copied", so the guard stays on."""
+    try:
+        from backend.peer import sandbox
+
+        if sandbox.claude_login_seeded():
+            return True
+    except Exception:  # noqa: BLE001 — unknown: keep the guard
+        return True
+    try:
+        from . import auth_profiles as ap
+        from . import profile_home as ph
+
+        claude_accounts = [
+            p
+            for p in ap.load_profiles()
+            if getattr(p, "kind", "") == "account" and p.resolved_provider() == "claude"
+        ]
+        return bool(ph.copied_logins(claude_accounts))
+    except Exception:  # noqa: BLE001 — unknown: keep the guard
+        return True
+
+
 def helper_skip_reason(argv, env=None) -> str:
     """Why MindFlock should not run the helper ``argv`` now, or "" to run it.
-    Only a claude argv is ever skipped (see :func:`claude_login_expires_within`);
-    a skip is logged, at most once a minute per kind of run. Never raises."""
+    Only a claude argv is ever skipped: when a claude started now could renew
+    the login (:func:`claude_login_expires_within`) AND a second copy of a
+    login exists that the renewal could sign out
+    (:func:`claude_login_may_be_copied`, read only after the first check
+    says "soon"). A skip is logged, at most once a minute per kind of run.
+    Never raises."""
     try:
         if (
             not argv
@@ -2472,6 +2520,8 @@ def helper_skip_reason(argv, env=None) -> str:
         ):
             return ""
         if not claude_login_expires_within(env=env):
+            return ""
+        if not claude_login_may_be_copied():
             return ""
     except Exception:  # noqa: BLE001 — the guard never breaks a caller
         return ""
