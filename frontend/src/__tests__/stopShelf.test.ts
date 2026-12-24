@@ -80,7 +80,7 @@ describe("the stops row", () => {
     expect(kindsIn(html)).toEqual(["agent", "you", "ship", "verify", "wait", "loop"]);
     const loop = html.slice(html.indexOf('data-kind="loop"'));
     expect(loop).toContain('<span class="sky-stop-name">Loop</span>');
-    expect(loop).toContain('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"></path>');
+    expect(loop).toContain('data-icon="stop-loop"');
   });
 
   it("the other kinds live in the catalog; a default the server doesn't list is skipped", () => {
@@ -164,7 +164,7 @@ describe("the stops row", () => {
   it("the fold handle's row: ⤢ Float the stops (quiet, a tab) when the host can float them", () => {
     const html = render(createElement(StopShelf, { onPlace() {}, onFloat() {} }));
     expect(html).toContain(
-      '<span class="sky-shelf-tabs"><button type="button" class="sky-shelf-fold" aria-expanded="true" title="Fold the stops away">Stops ▾</button><button type="button" class="sky-shelf-fold sky-shelf-float" aria-label="Float the stops"'
+      '<span class="sky-shelf-tabs"><button type="button" class="sky-shelf-fold" aria-expanded="true" title="Fold the stops away">Stops <svg class="mf-icon" data-icon="chev-d" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button><button type="button" class="sky-shelf-fold sky-shelf-float" aria-label="Float the stops"'
     );
     expect(render(createElement(StopShelf, { folded: true, onFloat() {} }))).toContain("sky-shelf-float");
     expect(render(createElement(StopShelf, {}))).not.toContain("sky-shelf-float");

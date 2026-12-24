@@ -110,8 +110,8 @@ describe("the open menu", () => {
     const hundred = html.slice(html.indexOf('data-item="zoom-100"'), html.indexOf('data-item="zoom-150"'));
     expect(html).toMatch(/aria-current="true"[^>]*data-item="zoom-100"/);
     expect(html.match(/aria-current=/g)).toHaveLength(1);
-    expect(hundred).toContain("✓");
-    expect(html.match(/✓/g)).toHaveLength(1);
+    expect(hundred).toContain('data-icon="check"');
+    expect(html.match(/data-icon="check"/g)).toHaveLength(1);
   });
 
   it("each row calls its own prop", () => {

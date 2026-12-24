@@ -129,7 +129,9 @@ describe("3. the route's first Agent stop wears the task face", () => {
   });
 
   it("the icon is drawn, in the work family", () => {
-    expect(code("components/flights/Bird.tsx")).toMatch(/\btask: \(/);
+    // StopIcon draws the set's stop-* glyphs (T-026): the task kind has its own.
+    expect(code("icons/names.ts")).toContain('"stop-task"');
+    expect(code("components/flights/Bird.tsx")).toContain("stopIconName(kind)");
     expect(code("components/flights/StopIcons.tsx")).toContain('task: "work"');
   });
 });

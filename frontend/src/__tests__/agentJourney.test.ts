@@ -196,7 +196,7 @@ describe("the sign-in window says what the terminal really shows", () => {
     const s = code("components/dialogs/AgentSignIn.tsx");
     expect(s).not.toContain("copy the link below");
     expect(s).not.toContain("signing in in");
-    expect(s).toContain("✓ Signed in. You can close this window.");
+    expect(s).toContain('"Signed in. You can close this window."');
   });
 });
 
@@ -251,10 +251,10 @@ describe("the install window ends with a message", () => {
   it("names the next step when the agent was part of it", async () => {
     const { installedMessage } = await import("../components/dialogs/InstallTerminal");
     expect(installedMessage([{ id: "agent-cli", label: "agent CLI (claude)", cmd: "x" }])).toBe(
-      "✓ Claude Code installed — Next: Sign in"
+      "Claude Code installed — Next: Sign in"
     );
     expect(installedMessage([{ id: "packages", label: "system packages: tmux", cmd: "x" }])).toBe(
-      "✓ Everything is installed"
+      "Everything is installed"
     );
   });
 });
@@ -299,7 +299,7 @@ describe("orchestrator leftovers", () => {
     // One wording for the risk, shared with every chip: the literal lives in
     // lib/vocab (round 5), CodingCli re-exports it under its own names.
     const vocab = src("lib/vocab.ts");
-    expect(vocab).toContain('SKIP_PERMS_LABEL = "⚠ Skip permission prompts"');
+    expect(vocab).toContain('SKIP_PERMS_LABEL = "Skip permission prompts"');
     expect(vocab).toContain('SKIP_PERMS_TITLE = "The agent runs commands and edits files without asking you"');
     expect(coding).toContain("SKIP_PERMISSIONS_LABEL = SKIP_PERMS_LABEL");
     expect(coding).toContain("SKIP_PERMISSIONS_TIP = SKIP_PERMS_TITLE");

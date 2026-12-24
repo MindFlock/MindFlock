@@ -614,7 +614,7 @@ describe("the view", () => {
   it("the tabs like Claude's: done ✓, the shown one lit, Submit last", () => {
     const html = view(multi());
     expect(html).toContain('<ol class="ask-tabs" aria-label="Questions">');
-    expect(html).toContain('<li class="ask-tab done">✓ Auth</li>');
+    expect(html).toMatch(/<li class="ask-tab done"><svg class="mf-icon" data-icon="check"[^>]*>[\s\S]*?<\/svg> Auth<\/li>/);
     expect(html).toContain('<li class="ask-tab active" aria-current="step">Tests</li>');
     expect(html).toContain('<li class="ask-tab">Submit</li>');
   });

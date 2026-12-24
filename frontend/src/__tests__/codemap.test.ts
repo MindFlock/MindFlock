@@ -352,7 +352,7 @@ describe("guardPill", () => {
     expect(p.label).toBe("Arming…");
     expect(p.title).not.toMatch(/No red zones/);
     // a green rule just added: the green label, not "No rules"
-    expect(guardPill({ state: "none" }, 1, "claude", ["web/core"]).label).toBe("✓ Only here: web/core");
+    expect(guardPill({ state: "none" }, 1, "claude", ["web/core"]).label).toBe("Only here: web/core");
   });
 });
 
@@ -368,7 +368,7 @@ describe("the next step on this session's row", () => {
   });
 
   it("says it as one sentence for the tour's last card", () => {
-    expect(nextStepText({ kind: "review-changes", changed: 5, risky: 3 })).toBe("5 changed — start with ⚠ Could break, then open the diff.");
+    expect(nextStepText({ kind: "review-changes", changed: 5, risky: 3 })).toBe("5 changed — start with Could break, then open the diff.");
     expect(nextStepText({ kind: "review-changes", changed: 1, risky: 0 })).toBe("1 changed — open the diff to review them.");
     expect(nextStepText({ kind: "breaches", n: 1 })).toMatch(/^1 breach — review it first/);
     expect(nextStepText({ kind: "review-plan", files: 4 })).toBe("A plan of 4 files is waiting — review it, then Go.");
@@ -658,11 +658,11 @@ describe("green mode: requests, peeks, plan scope, exemptions", () => {
   });
   it("the guard pill says what is writable in green mode, and keeps the guard state", () => {
     const p = guardPill({ state: "guarded" }, 1, "claude", ["providers"]);
-    expect(p.label).toBe("✓ Only here: providers");
+    expect(p.label).toBe("Only here: providers");
     expect(p.cls).toBe("g-green");
     expect(p.title).toMatch(/only change files inside providers/);
     const d = guardPill({ state: "detect" }, 1, "codex", ["a", "b", "c"]);
-    expect(d.label).toBe("✓ Only here: a, b +1");
+    expect(d.label).toBe("Only here: a, b +1");
     expect(d.cls).toBe("g-green g-detect");
     expect(d.title).toMatch(/not prevented/);
   });
@@ -671,7 +671,7 @@ describe("green mode: requests, peeks, plan scope, exemptions", () => {
 describe("rail chip in green mode", () => {
   it("a guarded green worktree shows ✓, not the shield; breaches still win", () => {
     const base = { zones: 1, breaches: 0, last_block_ts: null, guard: "guarded" };
-    expect(redZoneChip({ ...base, mode: "green" }, 0)?.label).toBe("✓");
+    expect(redZoneChip({ ...base, mode: "green" }, 0)?.label).toBe("scoped");
     expect(redZoneChip({ ...base, mode: "red" }, 0)?.label).toBe("🛡");
     expect(redZoneChip({ ...base, mode: "green", breaches: 2 }, 0)?.label).toBe("⛔2");
   });

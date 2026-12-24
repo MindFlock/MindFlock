@@ -110,11 +110,11 @@ describe("Test results", () => {
     const c = row({ test: { endpoint: "/api/settings/test/github", method: "POST" } });
     const ok = render(c, { result: { ok: true, text: "@octo via settings" }, onTest: () => {} });
     expect(ok).toContain('class="conn-test-result ok"');
-    expect(ok).toContain("✓ @octo via settings");
+    expect(ok).toMatch(/data-icon="check"[^>]*>[\s\S]*?<\/svg> @octo via settings/);
     expect(ok).toContain(">Test</button>");
     const bad = render(c, { result: { ok: false, text: "Bad credentials" }, onTest: () => {} });
     expect(bad).toContain('class="conn-test-result bad"');
-    expect(bad).toContain("✗ Bad credentials");
+    expect(bad).toMatch(/data-icon="st-failed"[^>]*>[\s\S]*?<\/svg> Bad credentials/);
     expect(render(c, { testing: true, onTest: () => {} })).toContain("Testing…");
   });
 

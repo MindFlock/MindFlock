@@ -159,7 +159,7 @@ describe("the rail and the row use it", () => {
   it("the row's toggle is a chevron with the worker count, and the mark opens the first worker", () => {
     const row = rowSrc as string;
     expect(row).toContain('className="fold-kids"');
-    expect(row).toContain('{folded ? "▸" : "▾"}');
+    expect(row).toContain('<Icon name={folded ? "chev-r" : "chev-d"} size={12} />');
     expect(row).toContain("{workersText(kids.length)}");
     expect(row).toContain("useFamilyOpen.getState().toggle(title)");
     // An attention StateChip (components/ui/StateChip), a button.

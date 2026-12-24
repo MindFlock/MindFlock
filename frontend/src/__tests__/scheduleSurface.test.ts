@@ -156,7 +156,7 @@ describe("the surface", () => {
     expect(card("held")).toContain(">Paused<");
     expect(card("held")).not.toContain("Skip next");
     for (const n of ["nightly", "standup", "held", "loose"]) {
-      expect(card(n)).toContain("▶ Run now");
+      expect(card(n)).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Run now/);
       expect(card(n)).toContain(">Edit<");
       expect(card(n)).toContain(">Delete<");
     }

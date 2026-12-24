@@ -190,7 +190,7 @@ describe("Match my other devices and the phone-link table", () => {
       ],
     });
     expect(line?.text).toBe(
-      "Phone link “mindflock”: hosted by mac-mini ✓, rig ✓ · nas ⚠ awaiting approval · laptop not hosting"
+      "Phone link “mindflock”: hosted by mac-mini, rig · nas awaiting approval · laptop not hosting"
     );
     expect(line?.hostHere).toBe(true);
     expect(phoneLinkLine(null)).toBeNull();

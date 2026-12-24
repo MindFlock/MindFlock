@@ -205,7 +205,7 @@ describe("#27 the palette has the row menu's missing verbs", () => {
       extensions: [],
     });
     const labels = acts.map((a) => a.label);
-    expect(labels).toContain("View PR ↗ — s");
+    expect(labels).toContain("View PR — s");
     expect(labels).toContain("Reopen last closed session");
     expect(labels).toContain("Copy folder path — s");
     expect(acts.find((a) => a.label === "Reopen last closed session")?.hint).toBe("Ctrl+Shift+T");

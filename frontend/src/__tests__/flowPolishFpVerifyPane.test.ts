@@ -174,7 +174,7 @@ describe("3. failed — hand it back", () => {
     const view = verifyStripView(verify({ state: "failed", failed_steps: [{ id: "s2", text: "x", note: "y" }] }), "sc-1", NOW_S);
     expect(view.actions.map((a) => a.label)).toEqual(["Let its agent fix it", "Verify again", "Steps", "Dismiss"]);
     expect(view.actions[0].primary).toBe(true);
-    expect(view.glyph).toBe("✗");
+    expect(view.glyph).toBe("st-failed");
   });
 
   it("fixInSession posts in_session and says where the fix happens", async () => {
@@ -233,7 +233,7 @@ describe("4. answering it", () => {
 describe("5. settled results", () => {
   it("a glyph per state — lib/sessionState verifyGlyph's, one source", () => {
     const g = (state: SessionVerify["state"]) => verifyStripView(verify({ state }), "sc-1", NOW_S).glyph;
-    expect([g("verifying"), g("needs_you"), g("passed"), g("failed"), g("blocked")]).toEqual(["…", "?", "✓", "✗", "!"]);
+    expect([g("verifying"), g("needs_you"), g("passed"), g("failed"), g("blocked")]).toEqual(["…", "?", "check", "st-failed", "!"]);
   });
 
   it("passed: one line with Steps; blocked: Verify again first and Dismiss", () => {
