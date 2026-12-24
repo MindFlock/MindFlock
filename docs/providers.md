@@ -477,6 +477,8 @@ and the form stays open as an edit of it, so filling in the binary path is a
 name = "mycli"
 program = ["mycli", "my-cli"]   # basenames that select this provider
 command = "mycli"                # optional; defaults to name
+label = "My CLI"                 # optional: its name in the UI; defaults to name, capitalised
+logo = "mycli.svg"               # optional: a file in frontend/public/agents/; else a grey monogram
 
 [launch]
 args = ["--dangerously-skip-permissions"] # saved flags, appended on every start/resume
@@ -549,6 +551,32 @@ answered, or the session reads **Needs you** for good. `git_excludes` lists the
 files the CLI writes into the work tree for itself (aider's `.aider*`): they go
 into the repository's `info/exclude` before each launch, so a Commit stop never
 picks them up and the CLI never asks to edit the project's `.gitignore`.
+
+### Name and logo (`label`, `logo`)
+
+`[provider] label` is the agent's name as people read it ("Codex", "Gemini
+CLI"): one line, at most 40 characters. Without it the UI shows the
+provider's `name`, capitalised. `[provider] logo` names the vendor's own logo,
+a bare `.svg` or `.png` file name in `frontend/public/agents/` (served at
+`/agents/<file>`, and read by the phone page from the same place). A path,
+`..` or another file type is refused and the file is listed as a red row. A
+valid name whose file is not there, or no `logo` key at all, gives a neutral
+grey monogram tile: the first letter of the label (two at 20 px and up) in
+the text colour on the second panel colour. There is no `hue` or `mark` key:
+agents carry no colour of their own.
+
+The bundled agents set both in `config.py` (Claude, a class of its own, in
+`_CLASS_IDENTITY`). 18 of them have a logo file; the rest show the monogram.
+`GET /api/providers` sends both as `label` and `logo` (`""` when unset), and
+the web UI draws them with `components/ui/AgentLogo.tsx`.
+
+A logo is the vendor's file, unmodified: no recolouring, redrawing, tile or
+tint, and used only to identify that vendor's agent. Every file in
+`frontend/public/agents/` has a row in its `PROVENANCE.md` (agent, file,
+where it came from, date) and every row a file; a vitest
+(`frontend/src/__tests__/agentLogos.test.ts`) checks both. A logo added later
+comes from the vendor's own brand page, press kit or official repo, with the
+URL and fetch date recorded; with no such source the agent stays a monogram.
 
 **Give your CLI a `working_patterns` regex if it shows an interrupt hint.** It
 is the one signal that proves a turn is live *from a single frame*, and that

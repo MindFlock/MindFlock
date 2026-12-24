@@ -25390,7 +25390,7 @@ function instApi(title, suffix, opts) {
 //#endregion
 //#region src/lib/guest.ts
 var locked = [];
-var listeners$14 = /* @__PURE__ */ new Set();
+var listeners$15 = /* @__PURE__ */ new Set();
 function splitLockedRows(list) {
 	if (!Array.isArray(list)) {
 		setLocked([]);
@@ -25414,7 +25414,7 @@ function splitLockedRows(list) {
 function setLocked(rows) {
 	if (rows.length === locked.length && rows.every((r, i) => r.title === locked[i].title && r.status === locked[i].status && r.device === locked[i].device)) return;
 	locked = rows;
-	for (const l of listeners$14) l();
+	for (const l of listeners$15) l();
 }
 function guestNote(guest) {
 	if (!guest) return "";
@@ -29189,13 +29189,13 @@ function memoryConfirmOf(e) {
 	};
 }
 var pending$4 = null;
-var listeners$13 = /* @__PURE__ */ new Set();
+var listeners$14 = /* @__PURE__ */ new Set();
 function emit$3() {
-	for (const l of listeners$13) l();
+	for (const l of listeners$14) l();
 }
 function subscribeMemoryConfirm(fn) {
-	listeners$13.add(fn);
-	return () => listeners$13.delete(fn);
+	listeners$14.add(fn);
+	return () => listeners$14.delete(fn);
 }
 function currentMemoryConfirm() {
 	return pending$4;
@@ -33081,6 +33081,65 @@ function quoteFromTranscript(transcript, visible) {
 	return null;
 }
 //#endregion
+//#region src/lib/terminalFont.ts
+var TERM_FONT_SIZE_DEFAULT = 13;
+var TERM_FONT_SIZE_MIN = 9;
+var TERM_FONT_SIZE_MAX = 24;
+var TERM_FONT_FAMILY = "\"JetBrains Mono\", ui-monospace, \"Cascadia Code\", Menlo, Consolas, monospace";
+var KEY$4 = "cs_term_font_size";
+function clampTermFontSize(v) {
+	if (v === null || v === void 0 || v === "") return TERM_FONT_SIZE_DEFAULT;
+	const n = Math.round(Number(v));
+	if (!Number.isFinite(n)) return TERM_FONT_SIZE_DEFAULT;
+	return Math.min(TERM_FONT_SIZE_MAX, Math.max(TERM_FONT_SIZE_MIN, n));
+}
+function readStored() {
+	try {
+		return clampTermFontSize(localStorage.getItem(KEY$4));
+	} catch {
+		return TERM_FONT_SIZE_DEFAULT;
+	}
+}
+var size = readStored();
+var listeners$13 = /* @__PURE__ */ new Set();
+function termFontSize() {
+	return size;
+}
+function setTermFontSize(v) {
+	const next = clampTermFontSize(v);
+	if (next === size) return size;
+	size = next;
+	try {
+		localStorage.setItem(KEY$4, String(next));
+	} catch {}
+	notify$3("size");
+	return size;
+}
+function onTermFontChange(cb) {
+	listeners$13.add(cb);
+	return () => {
+		listeners$13.delete(cb);
+	};
+}
+function notify$3(why) {
+	for (const cb of [...listeners$13]) try {
+		cb(why);
+	} catch {}
+}
+function restyleTerm(term, why = null) {
+	term.options.fontSize = size;
+	if (why === "face") {
+		term.options.fontFamily = "monospace";
+		term.options.fontFamily = TERM_FONT_FAMILY;
+	}
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("storage", (e) => {
+	if (e.key === KEY$4) setTermFontSize(e.newValue);
+});
+if (typeof document !== "undefined" && document.fonts && typeof document.fonts.load === "function") document.fonts.load(`${size}px "JetBrains Mono"`).then((faces) => {
+	if (faces.length) notify$3("face");
+}).catch(() => {});
+//#endregion
 //#region src/lib/wsTerm.ts
 var NOT_YET = 4404;
 var NOT_READY = 4409;
@@ -33226,10 +33285,10 @@ function useWsTerm(hostRef, wsPath, interactive, reconnect = false) {
 		if (!host) return;
 		const term = new Dl({
 			cursorBlink: interactive,
-			fontSize: 12,
+			fontSize: termFontSize(),
 			theme: termTheme(),
 			disableStdin: !interactive,
-			fontFamily: "ui-monospace, \"Cascadia Code\", Menlo, Consolas, monospace",
+			fontFamily: TERM_FONT_FAMILY,
 			scrollback: 2e4,
 			macOptionClickForcesSelection: true
 		});
@@ -33317,6 +33376,10 @@ function useWsTerm(hostRef, wsPath, interactive, reconnect = false) {
 		});
 		obs.observe(host);
 		const t = setTimeout(() => doFit(true), 50);
+		const unfont = onTermFontChange((why) => {
+			restyleTerm(term, why);
+			doFit(true);
+		});
 		const untrack = trackRepaint({
 			shown: () => isShown(host),
 			repaint: () => repaintTerm(term)
@@ -33324,6 +33387,7 @@ function useWsTerm(hostRef, wsPath, interactive, reconnect = false) {
 		connect();
 		return () => {
 			dead = true;
+			unfont();
 			untrack();
 			clearTimeout(t);
 			if (timer) clearTimeout(timer);
@@ -33732,10 +33796,10 @@ function makeTerm(title, wsPath, interactive) {
 	container.className = "term-container";
 	const term = new Dl({
 		cursorBlink: interactive,
-		fontSize: 13,
+		fontSize: termFontSize(),
 		theme: termTheme(),
 		disableStdin: !interactive,
-		fontFamily: "ui-monospace, \"Cascadia Code\", Menlo, Consolas, monospace",
+		fontFamily: TERM_FONT_FAMILY,
 		scrollback: 2e3,
 		macOptionClickForcesSelection: true
 	});
@@ -34196,6 +34260,13 @@ function parkTerms(title) {
 function parkedTitles() {
 	return parked.slice();
 }
+onTermFontChange((why) => {
+	for (const entry of registry.values()) for (const h of [entry.agent, entry.shell]) {
+		if (!h) continue;
+		restyleTerm(h.term, why);
+		h.doFit();
+	}
+});
 function resyncAll() {
 	for (const entry of registry.values()) {
 		entry.agent?.resync();
@@ -38335,8 +38406,67 @@ function Appearance(_) {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReduceMotionRow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyBirdsRow, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeABreakRow, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdleFlockRow, {})
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdleFlockRow, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+			className: "set-section-title",
+			children: "Terminal"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalFontSizeRow, {})
 	] });
+}
+function TerminalFontSizeRow() {
+	const [size, setSize] = (0, import_react.useState)(termFontSize);
+	const [draft, setDraft] = (0, import_react.useState)(String(size));
+	(0, import_react.useEffect)(() => onTermFontChange((why) => {
+		if (why === "size") setSize(termFontSize());
+	}), []);
+	(0, import_react.useEffect)(() => setDraft(String(size)), [size]);
+	const commit = (el) => {
+		const raw = el.value;
+		const next = clampTermFontSize(raw === "" ? size : raw);
+		setDraft(String(next));
+		if (next === size) return;
+		setTermFontSize(next);
+		setSize(next);
+		api("/api/settings", { json: { ui: { terminal_font_size: next } } }).then(() => {
+			if (!flashSaved(el)) toast("Terminal font size " + next + " px");
+		}).catch((e) => {
+			const why = e instanceof Error ? e.message : "";
+			toast("Couldn't save the terminal font size" + (why ? ": " + why : ""));
+		});
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "set-row set-switch-row",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "notif-rule-text",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: "Font size"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "set-hint notif-rule-desc break-every",
+				children: [
+					"Text in every terminal is",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "number",
+						"aria-label": "Terminal font size in pixels",
+						"data-setting": "ui.terminal_font_size",
+						min: TERM_FONT_SIZE_MIN,
+						max: TERM_FONT_SIZE_MAX,
+						step: 1,
+						value: draft,
+						onChange: (e) => setDraft(e.target.value),
+						onBlur: (e) => commit(e.target),
+						onKeyDown: (e) => {
+							if (e.key === "Enter") e.target.blur();
+						}
+					}),
+					" ",
+					"px."
+				]
+			})]
+		})
+	});
 }
 function ReduceMotionRow() {
 	const reduceMotion = useUi((s) => s.reduceMotion);
@@ -45991,6 +46121,11 @@ function reconcileAccent(settings, mayUpload) {
 	}
 	adoptAccent(server);
 }
+function reconcileTermFontSize(settings) {
+	if (!settings || typeof settings !== "object") return;
+	const rawUi = settings.ui;
+	setTermFontSize((rawUi && typeof rawUi === "object" ? rawUi : {}).terminal_font_size);
+}
 var pulling = null;
 var queued = null;
 var ALL_FIELDS = PREF_MAP.map((p) => p.field);
@@ -46037,7 +46172,9 @@ function pullPrefs() {
 			if (Object.keys(plan.apply).length) adopt$1(plan.apply, started);
 			markSeeded();
 			try {
-				reconcileAccent((await api("/api/settings"))?.settings, !wasSeeded);
+				const settings = (await api("/api/settings"))?.settings;
+				reconcileAccent(settings, !wasSeeded);
+				reconcileTermFontSize(settings);
 			} catch {}
 		} finally {
 			pulling = null;

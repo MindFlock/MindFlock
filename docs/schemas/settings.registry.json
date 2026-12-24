@@ -494,6 +494,36 @@
       "storage_format": ""
     },
     {
+      "id": "ui.terminal_font_size",
+      "section": "appearance",
+      "card": "Terminal",
+      "label": "Font size",
+      "help": "Size of the text in every terminal · Default: 13",
+      "control": "number",
+      "default": 13,
+      "scope": "synced",
+      "aliases": [
+        "terminal font",
+        "text size",
+        "terminal text too small",
+        "terminal text too big",
+        "zoom"
+      ],
+      "fold": false,
+      "editor_surface": "settings",
+      "env_override": null,
+      "options": null,
+      "min": 9,
+      "max": 24,
+      "unit": "px",
+      "secret": false,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
       "id": "ui.accent",
       "section": "appearance",
       "card": "Accent",

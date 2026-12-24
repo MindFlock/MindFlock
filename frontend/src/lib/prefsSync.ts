@@ -22,6 +22,7 @@ import {
 import { reloadKeymap } from "./keymap";
 import { adoptAccent, storedAccent } from "../components/settings/screens/Appearance";
 import { PRESETS_CHANGED, tidyUserPresets } from "./presets";
+import { setTermFontSize } from "./terminalFont";
 import { toast } from "./toast";
 import {
   PREF_MAP,
@@ -163,6 +164,16 @@ function reconcileAccent(settings: Json | undefined, mayUpload: boolean) {
   adoptAccent(server);
 }
 
+/** The Terminal font size (`ui.terminal_font_size`) is the server's: set
+ * here, on another device or in another window, every open terminal takes
+ * it (lib/terminalFont). Unset, or no `ui` group at all, is the default. */
+function reconcileTermFontSize(settings: Json | undefined) {
+  if (!settings || typeof settings !== "object") return;
+  const rawUi = (settings as Json).ui;
+  const ui = (rawUi && typeof rawUi === "object" ? rawUi : {}) as Json;
+  setTermFontSize(ui.terminal_font_size);
+}
+
 let pulling: Promise<void> | null = null;
 /** The one pull queued behind the running one (see pullPrefs). */
 let queued: Promise<void> | null = null;
@@ -245,10 +256,9 @@ export function pullPrefs(): Promise<void> {
       if (Object.keys(plan.apply).length) adopt(plan.apply, started);
       markSeeded();
       try {
-        reconcileAccent(
-          (await api<{ settings?: Json }>("/api/settings"))?.settings,
-          !wasSeeded,
-        );
+        const settings = (await api<{ settings?: Json }>("/api/settings"))?.settings;
+        reconcileAccent(settings, !wasSeeded);
+        reconcileTermFontSize(settings);
       } catch {
         /* the accent just stays as it is */
       }

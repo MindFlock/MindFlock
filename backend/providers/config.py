@@ -12,6 +12,8 @@ TOML shape::
     name = "mycli"
     program = "mycli"            # or a list of executable basenames it claims
     command = "mycli"           # base invocation (default: name)
+    label = "My CLI"            # display name (default: the name, capitalised)
+    logo = "mycli.svg"          # a file in frontend/public/agents/ (default: a grey monogram)
 
     [launch]
     args = ["--dangerously-skip-permissions"] # always appended when this provider starts
@@ -77,6 +79,16 @@ DEFAULT_NATURAL_CODES: Tuple[int, ...] = (0, 130)
 class ProviderConfig:
     name: str
     program_aliases: Tuple[str, ...]
+    #: The agent's name as a person reads it ("Codex", "Gemini CLI"),
+    #: ``[provider] label``. Empty = the UI shows the provider id, capitalised.
+    #: One line of plain text, at most 40 characters (:data:`LABEL_MAX`).
+    label: str = ""
+    #: The vendor's own logo, used unmodified: a bare file name in
+    #: ``frontend/public/agents/`` (served at ``/agents/<file>``),
+    #: ``[provider] logo``. Empty, or a file that is not there = a grey
+    #: monogram tile. Every file there has a row in that folder's
+    #: ``PROVENANCE.md`` (where it came from, when).
+    logo: str = ""
     command: str = ""
     resume_flag: str = ""
     skip_perms_flag: str = ""
@@ -912,6 +924,8 @@ OPENCODE_START_FAILURES = (
 BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="codex",
+        label="Codex",
+        logo="codex.svg",
         start_failures=CODEX_START_FAILURES,
         program_aliases=("codex",),
         # Verified against codex-cli 0.142.5: `--full-auto` is gone; the
@@ -1058,6 +1072,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="antigravity",
+        label="Antigravity",
+        logo="antigravity.png",
         program_aliases=("agy", "antigravity"),
         command="agy",
         # Google's own bootstrapper (antigravity.google, verified 2026-11-03):
@@ -1168,6 +1184,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="aider",
+        label="Aider",
+        logo="aider.svg",
         start_failures=AIDER_START_FAILURES,
         program_aliases=("aider",),
         skip_perms_flag="--yes-always",  # auto-confirm edits/commands
@@ -1260,6 +1278,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="opencode",
+        label="OpenCode",
+        logo="opencode.png",
         start_failures=OPENCODE_START_FAILURES,
         # opencode2 is the v2 build's second name for the same binary (npm
         # @opencode/cli maps both; the v2 installer adds an opencode2 wrapper).
@@ -1358,6 +1378,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="cline",
+        label="Cline",
+        logo="cline.png",
         program_aliases=("cline",),
         # `cline -i` opens the interactive TUI (cline 3.0.38); the bare CLI
         # defaults to one-shot act mode. Tool auto-approve defaults to ON, so
@@ -1432,6 +1454,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="goose",
+        label="Goose",
+        logo="goose.png",
         program_aliases=("goose",),
         # Interactive chat is the `session` subcommand (goose 1.41.0);
         # `goose session -r` resumes the most recent session, with a fresh
@@ -1508,6 +1532,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="copilot",
+        label="GitHub Copilot",
+        logo="copilot.png",
         program_aliases=("copilot",),
         # GitHub Copilot CLI (npm @github/copilot). Every flag below was read
         # off `copilot --help` of 1.0.105 and the screens captured from a live
@@ -1587,6 +1613,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     # ----------------------------------------------------------------------- #
     ProviderConfig(
         name="gemini",
+        label="Gemini CLI",
+        logo="gemini.png",
         program_aliases=("gemini",),
         # `--skip-trust`: "Trust the current workspace for this session" (gemini
         # 0.62.0 --help) — every MindFlock session starts in a fresh worktree,
@@ -1632,6 +1660,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="cursor",
+        label="Cursor CLI",
+        logo="cursor.png",
         # Only the agent binary: a bare `cursor` on PATH is the Cursor EDITOR's
         # launcher, which this provider must never claim.
         program_aliases=("cursor-agent",),
@@ -1667,6 +1697,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="kiro",
+        label="Kiro CLI",
+        logo="kiro.png",
         # `kiro-cli` only: a bare `kiro` may be the Kiro IDE's launcher.
         program_aliases=("kiro-cli",),
         # From `kiro-cli chat --help` (2.4.2): --tui "Use the new terminal UI";
@@ -1695,6 +1727,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="grok",
+        label="Grok Build",
+        logo="grok.png",
         program_aliases=("grok",),
         # docs.grok.com/build/cli/reference: --always-approve "Auto-approve all
         # tool executions (alias --yolo)"; -c/--continue; -r/--resume [<ID>];
@@ -1730,6 +1764,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="devin",
+        label="Devin",
         program_aliases=("devin",),
         # All from docs.devin.ai/cli/reference/commands: a positional prompt
         # starts the session with it (`devin -- your prompt`; -p is headless);
@@ -1752,6 +1787,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="droid",
+        label="Factory Droid",
+        logo="droid.png",
         program_aliases=("droid",),
         # docs.factory.com/reference/cli-reference: `droid "query"` "Start REPL
         # with initial prompt"; --resume [sessionId] "defaults to last
@@ -1780,6 +1817,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="qoder",
+        label="Qoder",
         # The documented binary is `qoder`; `qodercli` is the npm package's
         # (and older installs') name.
         program_aliases=("qoder", "qodercli"),
@@ -1810,6 +1848,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="codebuddy",
+        label="CodeBuddy Code",
         program_aliases=("codebuddy",),
         # CodeBuddy Code's CLI reference (workbuddy.ai/docs/cli/cli-reference,
         # Tencent Cloud): `codebuddy "query"` "Start REPL with initial prompt";
@@ -1836,6 +1875,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="qwen",
+        label="Qwen Code",
+        logo="qwen.png",
         program_aliases=("qwen",),
         # Qwen Code docs (qwenlm.github.io/qwen-code-docs): -i/--prompt-
         # interactive "Starts an interactive session with the provided prompt";
@@ -1861,6 +1902,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="kimi",
+        label="Kimi Code",
         program_aliases=("kimi", "kimi-code"),
         # Kimi Code CLI reference (kimi.com/code/docs/en/kimi-code-cli): no
         # interactive-with-prompt start (-p/--prompt "does not open the TUI"),
@@ -1883,6 +1925,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="minimax-code",
+        label="MiniMax Code",
         program_aliases=("mcode", "minimax-code"),
         command="mcode",
         # github.com/MiniMax-AI/minimax-code README: `mcode "…"` opens the TUI
@@ -1910,6 +1953,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     # in once the pane settles (the provisioned launcher's seeder).
     ProviderConfig(
         name="openclaude",
+        label="OpenClaude",
         program_aliases=("openclaude",),
         command="openclaude",
         # github.com/Twigpine/openclaude (README, src/main.tsx): a positional
@@ -1940,6 +1984,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="autohand",
+        label="Autohand Code",
         # Not its `ah` / `agent` aliases: names that generic claim other CLIs.
         program_aliases=("autohand",),
         command="autohand",
@@ -1962,6 +2007,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="ante",
+        label="Ante",
         program_aliases=("ante",),
         command="ante",
         # docs.antigma.ai CLI reference: -p/--prompt runs one headless task and
@@ -1982,6 +2028,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="mimo-code",
+        label="MiMo Code",
         program_aliases=("mimo", "mimo-code"),
         command="mimo",
         # mimo.xiaomi.com/mimocode cli-options (an OpenCode fork): the TUI's
@@ -2005,6 +2052,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="pi",
+        label="Pi",
         program_aliases=("pi",),
         command="pi",
         # docs.pi.dev CLI: `pi [options] [--] [@files...] [messages...]`, a
@@ -2030,6 +2078,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="omp",
+        label="Oh My Pi",
         program_aliases=("omp",),
         command="omp",
         # github.com/can1357/oh-my-pi docs/cli-reference (a pi fork): `omp
@@ -2057,6 +2106,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="prime-agent",
+        label="Prime Agent",
         program_aliases=("prime-agent",),
         command="prime-agent",
         # github.com/PrimeIntellect-ai/prime-agent README: run from the
@@ -2075,6 +2125,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="qoder-cn",
+        label="Qoder CN",
         # The China build of Qoder CLI: its own binary, installer, account and
         # token, so its own provider rather than an alias of `qoder`. `qodercn`
         # is from a public agent catalog only.
@@ -2102,6 +2153,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="amp",
+        label="Amp",
+        logo="amp.png",
         program_aliases=("amp",),
         command="amp",
         # ampcode.com/docs/cli: no interactive start-prompt argument
@@ -2121,6 +2174,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="auggie",
+        label="Auggie",
         program_aliases=("auggie",),
         command="auggie",
         # docs.augmentcode.com/cli/reference: `auggie "<instruction>"` gives
@@ -2149,6 +2203,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="kilo",
+        label="Kilo Code",
         program_aliases=("kilo",),
         command="kilo",
         # kilo.ai/docs CLI reference (an OpenCode fork): the TUI takes
@@ -2169,6 +2224,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="crush",
+        label="Crush",
+        logo="crush.png",
         program_aliases=("crush",),
         command="crush",
         # github.com/charmbracelet/crush + crush.charm.land CLI reference: the
@@ -2189,6 +2246,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="freebuff",
+        label="Freebuff",
         # Codebuff shut down on 2026-12-01 (the codebuff 1.0.689 npm README):
         # `codebuff` now only offers to start Freebuff, its free replacement,
         # so a session asking for codebuff runs freebuff.
@@ -2210,6 +2268,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="continue",
+        label="Continue CLI",
         program_aliases=("cn", "continue"),
         command="cn",
         # Continue CLI README (continuedev/continue extensions/cli) and
@@ -2232,6 +2291,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="mistral-vibe",
+        label="Mistral Vibe",
+        logo="mistral-vibe.png",
         program_aliases=("vibe", "mistral-vibe"),
         command="vibe",
         # docs.mistral.ai/vibe and the mistralai/mistral-vibe README: `vibe
@@ -2256,6 +2317,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="rovo",
+        label="Rovo Dev",
         # `acli` is Atlassian's whole CLI; Rovo Dev is its `rovodev` command.
         program_aliases=("acli", "rovo"),
         command="acli rovodev run",
@@ -2277,6 +2339,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="hermes",
+        label="Hermes Agent",
+        logo="hermes.png",
         program_aliases=("hermes",),
         command="hermes --tui",
         # hermesagent.com CLI reference: bare `hermes` is the classic REPL,
@@ -2307,6 +2371,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="openclaw",
+        label="OpenClaw",
         program_aliases=("openclaw",),
         command="openclaw tui",
         # docs.openclaw.ai/cli/tui: a personal-assistant gateway whose `tui`
@@ -2325,6 +2390,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="muse",
+        label="Muse Code",
         program_aliases=("muse",),
         command="muse --trust-workspace",
         # dev.meta.ai/docs/muse-code (configuration, permissions, changelog):
@@ -2346,6 +2412,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="dsh",
+        label="DeepSeek Harness",
         # DeepSeek Harness: `dsh` (@deepseek-ai/dsh) is the engine; its TUI
         # `dsh-tui` / `dst` is a community package (ccch1mneyyy/dsh-TUI) that
         # runs it, so a session runs the TUI and counts `dsh` as the agent.
@@ -2373,6 +2440,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="zcode",
+        label="ZCode",
         # It sets its process title to zcode-cli.
         program_aliases=("zcode", "zcode-cli"),
         command="zcode",
@@ -2394,6 +2462,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="jcode",
+        label="jcode",
         program_aliases=("jcode",),
         command="jcode",
         # jcode.sh/docs and github.com/1jehuang/jcode (src/cli/args.rs): no
@@ -2418,6 +2487,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="reasonix",
+        label="Reasonix",
         program_aliases=("reasonix",),
         command="reasonix",
         # github.com/esengine/DeepSeek-Reasonix docs/CLI (an independent
@@ -2445,6 +2515,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="command-code",
+        label="Command Code",
         # Not its `cmd` alias, which is Windows' cmd.exe.
         program_aliases=("command-code",),
         command="command-code --trust",
@@ -2471,6 +2542,7 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="trae",
+        label="TRAE CLI",
         # TRAE CN's CLI; ByteDance's unrelated open-source trae-agent installs
         # `trae-cli`, which is not claimed.
         program_aliases=("traecli", "trae"),
@@ -2541,6 +2613,68 @@ def validate_dialog_layout(value) -> str:
     return name
 
 
+#: The longest ``[provider] label`` accepted (a name, not a sentence).
+LABEL_MAX = 40
+
+#: A ``[provider] logo``: a bare file name in ``frontend/public/agents/``
+#: (no folder, no ``..``), an SVG or a PNG.
+_LOGO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(?:svg|png)$")
+
+
+def validate_label(value) -> str:
+    """A TOML ``[provider] label`` → the display name, ``""`` when unset.
+    Raises ``ValueError`` for a non-string, a control character or a name
+    longer than :data:`LABEL_MAX` (the file is listed as a red row)."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("label must be a string")
+    label = value.strip()
+    if any(ord(c) < 32 or ord(c) == 127 for c in label):
+        raise ValueError("label must be one line of plain text")
+    if len(label) > LABEL_MAX:
+        raise ValueError("label is longer than %d characters" % LABEL_MAX)
+    return label
+
+
+def validate_logo(value) -> str:
+    """A TOML ``[provider] logo`` → the file name, ``""`` when unset. Raises
+    ``ValueError`` for anything but a bare ``.svg``/``.png`` file name (a
+    path, ``..``, another type). A valid name whose file is not in
+    ``frontend/public/agents/`` is kept: the UI then draws the monogram."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("logo must be a string")
+    logo = value.strip()
+    if logo and not _LOGO_RE.match(logo):
+        raise ValueError(
+            "logo %r must be a file name in frontend/public/agents/ ending in"
+            " .svg or .png" % logo
+        )
+    return logo
+
+
+#: Display name and logo of the built-ins that are a class of their own rather
+#: than a :class:`ProviderConfig` (Claude). The rest carry ``label``/``logo``
+#: on their config.
+_CLASS_IDENTITY: Dict[str, Tuple[str, str]] = {
+    "claude": ("Claude Code", "claude.svg"),
+}
+
+
+def provider_identity(provider) -> Dict[str, str]:
+    """``{"label", "logo"}`` for a registered provider, as ``/api/providers``
+    sends them: from its config when it has one (a bundled CLI or a user
+    TOML, which may override a built-in), else from :data:`_CLASS_IDENTITY`;
+    ``""`` for each when unknown (the UI shows the id and a monogram)."""
+    cfg = getattr(provider, "cfg", None)
+    if isinstance(cfg, ProviderConfig):
+        return {"label": cfg.label, "logo": cfg.logo}
+    label, logo = _CLASS_IDENTITY.get(getattr(provider, "name", ""), ("", ""))
+    return {"label": label, "logo": logo}
+
+
 def _config_from_toml(raw: dict) -> ProviderConfig:
     """Assemble a :class:`ProviderConfig` from a parsed provider TOML dict.
 
@@ -2569,6 +2703,8 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
     return ProviderConfig(
         name=prov["name"],
         program_aliases=aliases,
+        label=validate_label(prov.get("label")),
+        logo=validate_logo(prov.get("logo")),
         command=prov.get("command", ""),
         binary_path=prov.get("binary_path", ""),
         resume_flag=launch.get("resume_flag", ""),

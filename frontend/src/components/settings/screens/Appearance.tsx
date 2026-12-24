@@ -16,6 +16,14 @@ import {
   IDLE_MIN_MINUTES,
 } from "../../../lib/breakTimer";
 import { rethemeAll } from "../../../lib/terminals";
+import {
+  clampTermFontSize,
+  onTermFontChange,
+  setTermFontSize,
+  TERM_FONT_SIZE_MAX,
+  TERM_FONT_SIZE_MIN,
+  termFontSize,
+} from "../../../lib/terminalFont";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
 import { setTheme } from "../../../lib/theme";
@@ -277,7 +285,69 @@ export function Appearance(_: ScreenProps) {
       <SkyBirdsRow />
       <TakeABreakRow />
       <IdleFlockRow />
+      <h3 className="set-section-title">Terminal</h3>
+      <TerminalFontSizeRow />
     </>
+  );
+}
+
+/** Terminal font size (`ui.terminal_font_size`, synced): every open terminal
+ * takes the new size at once (lib/terminalFont), then the setting is saved
+ * so your other devices and windows follow. Same sentence-with-a-field shape
+ * as the break row below. */
+function TerminalFontSizeRow() {
+  const [size, setSize] = useState(termFontSize);
+  const [draft, setDraft] = useState(String(size));
+  useEffect(
+    () =>
+      onTermFontChange((why) => {
+        if (why === "size") setSize(termFontSize());
+      }),
+    [],
+  );
+  useEffect(() => setDraft(String(size)), [size]);
+
+  const commit = (el: HTMLInputElement) => {
+    const raw = el.value;
+    const next = clampTermFontSize(raw === "" ? size : raw);
+    setDraft(String(next));
+    if (next === size) return;
+    setTermFontSize(next);
+    setSize(next);
+    api("/api/settings", { json: { ui: { terminal_font_size: next } } })
+      .then(() => {
+        if (!flashSaved(el)) toast("Terminal font size " + next + " px");
+      })
+      .catch((e: unknown) => {
+        const why = e instanceof Error ? e.message : "";
+        toast("Couldn't save the terminal font size" + (why ? ": " + why : ""));
+      });
+  };
+
+  return (
+    <div className="set-row set-switch-row">
+      <span className="notif-rule-text">
+        <span className="set-label">Font size</span>
+        <span className="set-hint notif-rule-desc break-every">
+          Text in every terminal is{" "}
+          <input
+            type="number"
+            aria-label="Terminal font size in pixels"
+            data-setting="ui.terminal_font_size"
+            min={TERM_FONT_SIZE_MIN}
+            max={TERM_FONT_SIZE_MAX}
+            step={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={(e) => commit(e.target)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+          />{" "}
+          px.
+        </span>
+      </span>
+    </div>
   );
 }
 

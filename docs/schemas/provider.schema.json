@@ -590,6 +590,23 @@
           "default": "",
           "description": "Fills `ProviderConfig.command`."
         },
+        "label": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]*$",
+          "examples": [
+            "My CLI"
+          ],
+          "description": "The agent's name as a person reads it (\"Codex\", \"Gemini CLI\"), `[provider] label`. Empty = the UI shows the provider id, capitalised. One line of plain text, at most 40 characters (`LABEL_MAX`). Fills `ProviderConfig.label`."
+        },
+        "logo": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(?:svg|png)$",
+          "examples": [
+            "mycli.svg"
+          ],
+          "description": "The vendor's own logo, used unmodified: a bare file name in `frontend/public/agents/` (served at `/agents/<file>`), `[provider] logo`. Empty, or a file that is not there = a grey monogram tile. Every file there has a row in that folder's `PROVENANCE.md` (where it came from, when). Fills `ProviderConfig.logo`."
+        },
         "name": {
           "type": "string",
           "description": "Fills `ProviderConfig.name, program_aliases`."
