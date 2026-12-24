@@ -921,6 +921,63 @@ def seed_unattended(
         log.append("template Docs sweep refused %s %s" % (status, out))
 
 
+#: The route picker's starred routes (SPEC §7.3, ticket T-040), in order:
+#: the 1.0 drawing's three. Saved, not started.
+PICKER_ROUTES: List[Dict[str, Any]] = [
+    {
+        "name": "Ship it",
+        "steps": [
+            {"kind": "agent", "title": "Agent works"},
+            {"kind": "test", "title": "Run the tests"},
+            {"kind": "review", "title": "Second opinion"},
+            {"kind": "ship", "title": "Open a PR", "config": {"lane": "pr"}},
+            {"kind": "checks", "title": "Wait for green CI"},
+        ],
+    },
+    {
+        "name": "Ticket to merge",
+        "steps": [
+            {"kind": "agent", "title": "Agent works"},
+            {"kind": "test", "title": "Run the tests"},
+            {"kind": "ship", "title": "Push", "config": {"lane": "push"}, "halt": True},
+            {"kind": "ship", "title": "Open a PR", "config": {"lane": "pr"}},
+            {"kind": "ship", "title": "Merge when green", "config": {"lane": "merge"}},
+        ],
+    },
+    {
+        "name": "Docs review",
+        "steps": [
+            {"kind": "agent", "title": "Agent works"},
+            {"kind": "you", "title": "Look over the guide"},
+            {
+                "kind": "command",
+                "title": "Build the docs",
+                "config": {"command": "true"},
+            },
+            {"kind": "ship", "title": "Open a PR", "config": {"lane": "pr"}},
+        ],
+    },
+]
+
+
+def seed_picker(sb: Sandbox, log: List[str]) -> None:
+    """Save :data:`PICKER_ROUTES` and star them, in order: the picker's
+    chips 1, 2, 3."""
+    ids: List[str] = []
+    for body in PICKER_ROUTES:
+        status, out = call(sb.base_url, "POST", "/api/flights/plans", body)
+        pid = (
+            ((out or {}).get("plan") or {}).get("id") if isinstance(out, dict) else None
+        )
+        if status >= 400 or not pid:
+            log.append("route %s refused %s %s" % (body["name"], status, out))
+            continue
+        ids.append(pid)
+    status, out = call(sb.base_url, "POST", "/api/flights/plans/starred", {"ids": ids})
+    if status >= 400:
+        log.append("starring the picker's routes refused %s %s" % (status, out))
+
+
 def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
     """Make scenario ``name`` on a booted sandbox; returns a summary."""
     sc = get(name)
@@ -1019,6 +1076,8 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
             log.append("%s %s refused %s %s" % (how, title, status, body))
         else:
             made["sessions"].remove(title)
+    if sc.get("picker"):
+        seed_picker(sb, log)
     if sc.get("schedule"):
         seed_schedule(sb, repos, log)
     if sc.get("unattended"):
@@ -1919,9 +1978,11 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
     },
     "routes-running": {
         "summary": "Routes at work: a 2-stop route and a 5-stop route running, "
-        "and one whose Command stop failed.",
+        "and one whose Command stop failed; Ship it, Ticket to merge and Docs "
+        "review in the route picker.",
         "sessions": ["api-auth", "docs-refresh", "flaky-ci"],
         "routes": ["two-stop", "five-stop", "failed"],
+        "picker": True,
     },
     "first-run-install": {
         "summary": "The first run while the agent installs underneath: not "
