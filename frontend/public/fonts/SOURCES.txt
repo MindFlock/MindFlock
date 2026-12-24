@@ -1,19 +1,42 @@
-The app's two typefaces, as their projects release them. Both are under the
-SIL Open Font License 1.1; each licence file sits beside its fonts. The build
-(frontend/, npm run build) copies this folder to backend/web/static/fonts/,
-served at /fonts/; frontend/src/styles/base.css declares the faces.
+The app's two typefaces: Latin subsets of the projects' released webfonts.
+Both are under the SIL Open Font License 1.1, and each licence file sits
+beside its fonts. Neither licence names a Reserved Font Name, so the subsets
+keep the family names. The build (frontend/, npm run build) copies this
+folder to backend/web/static/fonts/, which is served at /fonts/;
+frontend/src/styles/base.css declares the faces.
 
+Upstream
+--------
 Inter 4.1, https://github.com/rsms/inter/releases/tag/v4.1
-  Inter-4.1.zip (sha256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
-  web/Inter-Regular.woff2   -> Inter-Regular.woff2
-  web/Inter-Medium.woff2    -> Inter-Medium.woff2
-  web/Inter-SemiBold.woff2  -> Inter-SemiBold.woff2
-  LICENSE.txt               -> Inter-LICENSE.txt
+  Inter-4.1.zip                sha256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
+  web/Inter-Regular.woff2      sha256 e06f6b1bc553aaea4e4668023ed0ab0a147129c3107f511bc7d03d361b0ae085
+  web/Inter-Medium.woff2       sha256 0ff3e94614e1493eb556314fd247ae6c4a85a7783b4cc86be539940cf83f2a48
+  web/Inter-SemiBold.woff2     sha256 5cb7103e4e605989afebc03d989c79201e54b21b5183db33981f70db9178a301
+  LICENSE.txt -> Inter-LICENSE.txt (unchanged)
 
 JetBrains Mono 2.304, https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304
-  JetBrainsMono-2.304.zip (sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf)
-  fonts/webfonts/JetBrainsMono-Regular.woff2 -> JetBrainsMono-Regular.woff2
-  OFL.txt                                    -> JetBrainsMono-OFL.txt
+  JetBrainsMono-2.304.zip      sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf
+  fonts/webfonts/JetBrainsMono-Regular.woff2
+                               sha256 a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2
+  OFL.txt -> JetBrainsMono-OFL.txt (unchanged)
 
-The files are byte-for-byte the released ones (only the licence files are
-renamed, so the two can sit in one folder).
+How the subsets are made
+------------------------
+fonttools 4.69.1 with brotli 1.2.1 (uvx --from 'fonttools[woff]'), one run
+per file, all OpenType layout features kept; the output is byte-for-byte
+reproducible:
+
+  U="U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
+  pyftsubset <upstream>.woff2 --unicodes="$U" --layout-features='*' \
+    --flavor=woff2 --output-file=<name>-latin.woff2
+
+Subsets
+-------
+  Inter-Regular-latin.woff2          30500 B  sha256 1026c48f5b1eb4979f3f9e802f58b74fa3d3a7cbaf779cfffc47bb145d740188
+  Inter-Medium-latin.woff2           31324 B  sha256 07836c078bfff9738083c3764b3119df4b9025b4a9e3abd53505499b15675b99
+  Inter-SemiBold-latin.woff2         31296 B  sha256 540fe3173e645f0bf183783484c0937da39170961fb0fa62445bd6812f640d7a
+  JetBrainsMono-Regular-latin.woff2  35356 B  sha256 7bfaf1b338eed41bf8cb450da7306880f68ebdde15553116eaf8945a60247dce
+  Together 128476 B (SPEC 4.1 budget: 250 KB).
+
+A character outside the subset falls back to the system font named behind
+each face in --sans / --mono.

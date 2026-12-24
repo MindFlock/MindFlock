@@ -3,36 +3,38 @@
 
 /* The app's two typefaces, bundled so every OS shows the same type (SPEC
    §4.1, OD-13): Inter for the UI, JetBrains Mono for terminals, branches,
-   ports and code. Both SIL OFL 1.1; the woff2 files and their licences are in
-   frontend/public/fonts/, which the build copies to /fonts/. swap: text
-   shows at once in the system face and changes when the file is in. */
+   ports and code. Both SIL OFL 1.1. The files are Latin subsets of the
+   released woff2 (frontend/public/fonts/SOURCES.txt says how to rebuild
+   them), kept with their licences in frontend/public/fonts/, which the build
+   copies to /fonts/. swap: text shows at once in the system face and changes
+   when the file is in. */
 @font-face {
   font-family: "Inter";
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/Inter-Regular.woff2") format("woff2");
+  src: url("/fonts/Inter-Regular-latin.woff2") format("woff2");
 }
 @font-face {
   font-family: "Inter";
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url("/fonts/Inter-Medium.woff2") format("woff2");
+  src: url("/fonts/Inter-Medium-latin.woff2") format("woff2");
 }
 @font-face {
   font-family: "Inter";
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url("/fonts/Inter-SemiBold.woff2") format("woff2");
+  src: url("/fonts/Inter-SemiBold-latin.woff2") format("woff2");
 }
 @font-face {
   font-family: "JetBrains Mono";
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  src: url("/fonts/JetBrainsMono-Regular-latin.woff2") format("woff2");
 }
 
 /* The system stacks stay behind each face: they show until the file is in,
