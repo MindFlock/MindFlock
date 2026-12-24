@@ -125,7 +125,7 @@ describe("each action goes out the way its own surface sends it", () => {
     expect(calls[0].json).toEqual({ text: "yes please", dialog_safe: true });
   });
 
-  it("a held ship: ship-now; a route stop: the stop's own done / skip / retry", async () => {
+  it("a held ship: ship-now; a failed stop: op/fix, the route's cancel, then its retry / skip extras", async () => {
     const w: OutboxWaiting = { key: "a", title: "web", kind: "approve", step: "commit", actions: ["ship"] };
     const [ship] = decisionCards({ instances: [inst("web")], waiting: [w] });
     await runDecision(ship, ship.approve.op!);
@@ -133,8 +133,11 @@ describe("each action goes out the way its own surface sends it", () => {
     const [h] = decisionCards({ instances: [inst("r", { flight: flight as Instance["flight"] })] });
     await runDecision(h, h.approve.op!);
     await runDecision(h, h.reject.op!);
+    for (const x of h.extras || []) await runDecision(h, x.op!);
     expect(calls.map((x) => x.path)).toEqual([
       "/api/instances/web/ship-now",
+      "/api/flights/f1/steps/s1/op/fix",
+      "/api/flights/f1/cancel",
       "/api/flights/f1/steps/s1/retry",
       "/api/flights/f1/steps/s1/skip",
     ]);

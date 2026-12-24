@@ -178,8 +178,14 @@ describe("Steer never dead-ends", () => {
     expect(calls).toEqual([{ path: "/api/instances/api/revive-send", json: { text: "skip the flaky test" } }]);
     expect(toasts).toContain("Restarting api…, your note goes in when it's ready");
     expect(heard).toEqual([{ title: "api", was: "api", how: "restarted", queued: true }]);
-    // Route verbs don't need the agent: Retry / Skip stay as they are.
-    expect(c.approve.op).toEqual({ op: "flight", verb: "retry" });
+    // Please fix it needs the agent: it brings it back first. Ending the
+    // route, Run it again and Skip need no agent and stay as they are.
+    expect(c.approve).toMatchObject({ op: { op: "flight", verb: "fix" }, revive: true });
+    expect(c.reject.op).toEqual({ op: "flight", verb: "cancel" });
+    expect(c.extras?.map((x) => x.op)).toEqual([
+      { op: "flight", verb: "retry" },
+      { op: "flight", verb: "skip" },
+    ]);
   });
 
   it("a paused one says Resume; a held one Start", () => {
@@ -296,7 +302,9 @@ describe("Steer never dead-ends", () => {
     calls.length = 0;
     toasts.length = 0;
     reply = () => ({ ok: true });
-    expect(await runDecision(c, c.approve.op!)).toBe(true);
+    // Run it again (the fix happens on that device).
+    expect(c.approve.op).toBeNull();
+    expect(await runDecision(c, c.extras![0].op!)).toBe(true);
     // No flight or stop id in the address — the session's, on its device.
     expect(calls[0]).toEqual({ path: "/api/instances/mac%3A%3Aapi/route/retry", json: { step: "s1" } });
     for (const verb of ["skip", "done", "resume", "skip_paused"] as const) {
@@ -310,17 +318,17 @@ describe("Steer never dead-ends", () => {
     calls.length = 0;
     toasts.length = 0;
     reply = () => new ApiError(409, "That stop has moved on — showing where the route is now", { error: "moved_on", detail: "That stop has moved on — showing where the route is now" });
-    expect(await runDecision(c, c.approve.op!)).toBe(false);
+    expect(await runDecision(c, c.extras![0].op!)).toBe(false);
     expect(toasts).toEqual(["That stop has moved on — showing where the route is now"]);
     // The device isn't answering: in words, never silent.
     errorPop.mockClear();
     reply = () => new ApiError(502, "device 'mac' unreachable", { error: "device 'mac' unreachable" });
-    expect(await runDecision(c, c.approve.op!)).toBe(false);
+    expect(await runDecision(c, c.extras![0].op!)).toBe(false);
     expect(errorPop.mock.calls[0][1]).toBe("Couldn't reach mac: it isn't answering. Try again when it's back");
     // An older MindFlock there (no such route): update it.
     errorPop.mockClear();
     reply = () => new ApiError(404, "Not Found", { detail: "Not Found" });
-    expect(await runDecision(c, c.approve.op!)).toBe(false);
+    expect(await runDecision(c, c.extras![0].op!)).toBe(false);
     expect(errorPop.mock.calls[0][1]).toBe("mac needs updating before it can be moved on from here — open the session there for now");
   });
 
@@ -454,7 +462,7 @@ describe("the view", () => {
     // A failed stop: Please fix it (the only filled button) at the right,
     // Stop here… at its left with the pencil, each with its effect line;
     // Run it again (R) and Skip this stop as quiet buttons.
-    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">Tells the agent to fix what failed\. You run the stop again after<\/span>/);
+    expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*data-key="Y"[^>]*><span class="dc-btn-top"><span class="dc-btn-label">Please fix it<\/span><kbd>Y<\/kbd><\/span><span class="dc-btn-effect">The agent fixes it, then “[^”]+” runs again<\/span>/);
     expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*data-key="N"[^>]*><span class="dc-btn-top"><svg class="dc-pencil"[\s\S]*?<span class="dc-btn-label">Stop here…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">Ends the route here\. The work and the branch stay<\/span>/);
     expect(html.match(/btn-primary dc-btn/g)).toHaveLength(1);
     expect(html.indexOf("dc-btn dc-no")).toBeLessThan(html.indexOf("dc-btn dc-yes"));
@@ -482,7 +490,7 @@ describe("the view", () => {
     expect(html).toMatch(/What it did<span class="dc-fold-counts">/);
     // Closed: the claims are behind the fold, not on the card.
     expect(html).not.toContain("dc-checkmark");
-    expect(html).toMatch(/<span class="dc-btn-label">Looks great<\/span><kbd>Y<\/kbd>/);
+    expect(html).toMatch(/<span class="dc-btn-label">Looks great: mark it reviewed<\/span><kbd>Y<\/kbd>/);
     expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it</);
     const q = inst("docs", { asking: { kind: "question", text: "Should I update the README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
     const qh = render((c) => c.setQueryData(["instances"], [q]));
@@ -497,7 +505,8 @@ describe("the view", () => {
     const html = render((c) => c.setQueryData(["instances"], [halted("api", { activity: "offline" })]));
     expect(html).toContain('data-presence="down"');
     expect(html).toContain("<b>api is offline.</b> A note restarts it and goes in when it&#x27;s ready.");
-    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*>[\s\S]*?<span class="dc-btn-label">Ask agent to fix…<\/span>/);
+    // A failed stop keeps its two buttons: ending the route needs no agent.
+    expect(html).toMatch(/class="btn btn-secondary dc-btn dc-no"[^>]*>[\s\S]*?<span class="dc-btn-label">Stop here…<\/span>/);
     expect(html).not.toMatch(/dc-no" disabled/);
   });
 
