@@ -1195,8 +1195,13 @@ def _agents_state_map() -> dict:
         import json
         import subprocess
 
+        argv = ["claude", "agents", "--json"]
+        if helper_skip_reason(argv):
+            # The login is about to expire: a failed probe (the last good map
+            # for its grace, then the hook marker) rather than a renewal.
+            raise RuntimeError("helper run skipped")
         cp = subprocess.run(
-            ["claude", "agents", "--json"],
+            argv,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=_AGENTS_JSON_TIMEOUT,
@@ -2318,6 +2323,161 @@ def _claude_host_credentials() -> Optional[bytes]:
     if proc.returncode != 0 or not raw or len(raw) > _MAX_CREDENTIAL:
         return None
     return raw
+
+
+# --------------------------------------------------------------------------- #
+# Helper runs never renew a login (SPEC §13.2)
+# --------------------------------------------------------------------------- #
+#: MindFlock's own helper runs (``claude -p`` for titles, commit messages and
+#: the work box; ``claude agents --json``) are skipped while the login's access
+#: token expires within this long. A claude that starts on a token about to
+#: expire renews it, and the refresh token rotates: a renewal by a helper can
+#: log out another copy of that login (docs/accounts.md "A login is never
+#: copied"). The interactive sessions renew it soon enough on their own.
+HELPER_RENEW_MARGIN_S = 10 * 60
+#: ``security`` exits with this when the keychain has no such item.
+_KEYCHAIN_NOT_FOUND = 44
+#: Seconds a keychain read is reused: ``claude agents --json`` is polled every
+#: few seconds and each read would start ``/usr/bin/security``.
+_KEYCHAIN_TTL_S = 30.0
+_keychain_cache: dict = {"at": float("-inf"), "doc": None}
+#: At most one "skipped" log line per kind of helper run per this many seconds
+#: (the agents poll would otherwise log one every couple of seconds).
+_SKIP_LOG_EVERY_S = 60.0
+_skip_logged: dict = {}
+_UNKNOWN = object()
+
+
+def _keychain_credentials_doc():
+    """The macOS keychain login as a dict, None when there is none, or
+    :data:`_UNKNOWN` when it could not be read. Read only; cached briefly."""
+    import json
+    import subprocess
+    import time
+
+    now = time.monotonic()
+    if now - _keychain_cache["at"] < _KEYCHAIN_TTL_S:
+        return _keychain_cache["doc"]
+    doc = _UNKNOWN
+    try:
+        proc = subprocess.run(
+            [
+                "/usr/bin/security",
+                "find-generic-password",
+                "-s",
+                _KEYCHAIN_SERVICE,
+                "-w",
+            ],
+            capture_output=True,
+            timeout=10,
+            stdin=subprocess.DEVNULL,
+        )
+        if proc.returncode == _KEYCHAIN_NOT_FOUND:
+            doc = None
+        elif proc.returncode == 0 and proc.stdout.strip():
+            parsed = json.loads(proc.stdout)
+            doc = parsed if isinstance(parsed, dict) else _UNKNOWN
+    except (OSError, subprocess.SubprocessError, ValueError):
+        doc = _UNKNOWN
+    _keychain_cache.update(at=now, doc=doc)
+    return doc
+
+
+def claude_login_expiry(env=None) -> tuple:
+    """``(renewable, expires_at)`` of the Claude login a claude started with
+    ``env`` (default ``os.environ``) would use, read only: never written,
+    never refreshed, no network.
+
+    ``renewable`` is False when no stored login carries a refresh token
+    (signed out, an API key, a ``CLAUDE_CODE_OAUTH_TOKEN``, an access-token
+    only copy): such a claude has nothing it could renew. ``expires_at`` is
+    the access token's expiry in epoch seconds, or None when a renewable
+    login is stored but its expiry cannot be read (a file that will not open
+    or parse, no ``expiresAt``, a keychain that would not answer).
+
+    The file is ``$CLAUDE_CONFIG_DIR/.credentials.json`` (``~/.claude``
+    without it); on macOS, when there is no file, the login keychain."""
+    import json
+    import sys
+
+    env = os.environ if env is None else env
+    cfg = (env.get("CLAUDE_CONFIG_DIR") or "").strip() or os.path.join(
+        env.get("HOME") or os.path.expanduser("~"), ".claude"
+    )
+    doc = _UNKNOWN
+    try:
+        with open(os.path.join(cfg, ".credentials.json"), "rb") as fh:
+            raw = fh.read(_MAX_CREDENTIAL + 1)
+        if len(raw) <= _MAX_CREDENTIAL:
+            parsed = json.loads(raw)
+            doc = parsed if isinstance(parsed, dict) else _UNKNOWN
+    except FileNotFoundError:
+        doc = _keychain_credentials_doc() if sys.platform == "darwin" else None
+    except (OSError, ValueError):
+        doc = _UNKNOWN
+    if doc is None:
+        return False, None
+    if doc is _UNKNOWN:
+        return True, None
+    oauth = doc.get("claudeAiOauth")
+    if not isinstance(oauth, dict) or not oauth.get("refreshToken"):
+        return False, None
+    at = oauth.get("expiresAt")
+    if isinstance(at, bool) or not isinstance(at, (int, float)):
+        return True, None
+    return True, at / 1000.0
+
+
+def claude_login_expires_within(
+    seconds: float = HELPER_RENEW_MARGIN_S, env=None, now: Optional[float] = None
+) -> bool:
+    """True when a claude started now could renew the login: its access token
+    expires within ``seconds``, or a renewable login is stored whose expiry
+    cannot be read. An unknown expiry counts as "soon" because that is the
+    side that cannot renew a login: a skipped helper costs a title, a
+    renewed login can sign another copy of it out. No stored renewable login
+    is never "soon". The one expiry check for helper runs (and the usage
+    reader's)."""
+    import time
+
+    renewable, at = claude_login_expiry(env)
+    if not renewable:
+        return False
+    if at is None:
+        return True
+    return at - (time.time() if now is None else now) < seconds
+
+
+def helper_skip_reason(argv, env=None) -> str:
+    """Why MindFlock should not run the helper ``argv`` now, or "" to run it.
+    Only a claude argv is ever skipped (see :data:`HELPER_RENEW_MARGIN_S`);
+    a skip is logged, at most once a minute per kind of run. Never raises."""
+    try:
+        if (
+            not argv
+            or program_basename(str(argv[0])) not in ClaudeProvider.program_aliases
+        ):
+            return ""
+        if not claude_login_expires_within(env=env):
+            return ""
+    except Exception:  # noqa: BLE001 — the guard never breaks a caller
+        return ""
+    import logging
+    import time
+
+    kind = "claude " + (str(argv[1]) if len(argv) > 1 else "")
+    if "-p" in argv or "--print" in argv:
+        kind = "claude -p"
+    reason = (
+        "skipped a helper run (%s): the Claude login expires within %d min or "
+        "its expiry can't be read, and a run now could renew it and sign out "
+        "another copy of that login" % (kind, HELPER_RENEW_MARGIN_S // 60)
+    )
+    now = time.monotonic()
+    if now - _skip_logged.get(kind, float("-inf")) >= _SKIP_LOG_EVERY_S:
+        _skip_logged[kind] = now
+        logging.getLogger(__name__).warning("%s", reason)
+    return reason
 
 
 def _claude_sandbox_credentials() -> Optional[bytes]:
