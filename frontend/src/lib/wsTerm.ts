@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { termTheme } from "./terminals";
+import { onTermFontChange, restyleTerm, TERM_FONT_FAMILY, termFontSize } from "./terminalFont";
 import { attachFileDrop } from "./clipboard";
 
 /** Close code `terminal_ws` sends when the engine has no such session YET.
@@ -349,10 +350,10 @@ export function useWsTerm(
     if (!host) return;
     const term = new Terminal({
       cursorBlink: interactive,
-      fontSize: 12,
+      fontSize: termFontSize(),
       theme: termTheme(),
       disableStdin: !interactive,
-      fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, monospace',
+      fontFamily: TERM_FONT_FAMILY,
       scrollback: 20000,
       macOptionClickForcesSelection: true,
     });
@@ -472,6 +473,12 @@ export function useWsTerm(
     });
     obs.observe(host);
     const t = setTimeout(() => doFit(true), 50);
+    // The Terminal font size changed (or the bundled face arrived): take it
+    // and refit, which resizes the tmux window to the new number of cells.
+    const unfont = onTermFontChange((why) => {
+      restyleTerm(term, why);
+      doFit(true);
+    });
     // Repainted with the grid's panes when the window comes back (see
     // installRepaintTriggers): the Verify watcher can go white the same way.
     // Rows only, no fit: a real size change already reaches the observer
@@ -484,6 +491,7 @@ export function useWsTerm(
 
     return () => {
       dead = true;
+      unfont();
       untrack();
       clearTimeout(t);
       if (timer) clearTimeout(timer);

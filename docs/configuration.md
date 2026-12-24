@@ -1259,6 +1259,11 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   it had its own. Independent of the desktop speed: the phone divides the
   desktop's lines per wheel tick back out. Synced, labelled *Phone scroll
   speed*.
+- **Terminal font size** (`ui.terminal_font_size`, Settings → Appearance →
+  Terminal) — the text size, in px, of every terminal in the web UI and the
+  desktop app (the grid's panes and the terminal windows), whole px 9–24
+  (clamped); unset = 13. A change resizes every open terminal at once, no
+  reload. Synced, labelled *Terminal font size*.
 - **Default provider** (`coding_cli.default_provider`, Settings → Agent CLI) —
   the provider new sessions launch by default. It **must reference an installed
   CLI**: the Settings picker lists only installed providers and a `POST

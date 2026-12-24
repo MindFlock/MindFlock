@@ -26,6 +26,7 @@ import { findQuoteBlock, quoteBlockText, quoteFromTranscript } from "./quoteBloc
 import { apiText } from "../api/client";
 import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, setTermStall, showTermNotice, stallNotice } from "./wsTerm";
 import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT } from "./termPalette";
+import { onTermFontChange, restyleTerm, TERM_FONT_FAMILY, termFontSize } from "./terminalFont";
 
 export type TermKind = "agent" | "shell";
 
@@ -618,10 +619,10 @@ function makeTerm(
   container.className = "term-container";
   const term = new Terminal({
     cursorBlink: interactive,
-    fontSize: 13,
+    fontSize: termFontSize(),
     theme: termTheme(),
     disableStdin: !interactive,
-    fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, monospace',
+    fontFamily: TERM_FONT_FAMILY,
     // 2000 lines: full history lives in tmux ("Copy all" → /history); with up
     // to 9 panes × 2 terminals, oversized buffers were the dominant heap cost.
     scrollback: 2000,
@@ -1328,6 +1329,20 @@ export function parkTerms(title: string) {
 export function parkedTitles(): readonly string[] {
   return parked.slice();
 }
+
+// The Terminal font size (lib/terminalFont) changed, or the bundled face
+// arrived: every live terminal takes it and refits, so the tmux window is
+// resized to the new number of cells. A parked (hidden) one skips the fit and
+// fits when it is shown again.
+onTermFontChange((why) => {
+  for (const entry of registry.values()) {
+    for (const h of [entry.agent, entry.shell]) {
+      if (!h) continue;
+      restyleTerm(h.term, why);
+      h.doFit();
+    }
+  }
+});
 
 export function fitAll() {
   for (const entry of registry.values()) {

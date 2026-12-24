@@ -165,7 +165,7 @@ SYNCED: Dict[str, Tuple[str, ...]] = {
         "oauth_client_id",
     ),
     "engine": ("skip_permissions", "agent"),
-    "ui": ("scroll_speed", "mobile_scroll_speed", "accent"),
+    "ui": ("scroll_speed", "mobile_scroll_speed", "terminal_font_size", "accent"),
     "general": (
         "session_budget_usd",
         "window_budget_usd",
@@ -479,6 +479,7 @@ LABELS: Dict[str, str] = {
     "engine.agent": "Ticket agent",
     "ui.scroll_speed": "Terminal scroll speed (desktop)",
     "ui.mobile_scroll_speed": "Phone scroll speed",
+    "ui.terminal_font_size": "Terminal font size",
     "ui.accent": "Accent colour",
     "general.session_budget_usd": "Session budget",
     "general.window_budget_usd": "Window budget",
