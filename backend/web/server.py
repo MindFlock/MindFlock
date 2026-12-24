@@ -499,6 +499,7 @@ from backend.web.core import update_watch as _update_watch
 from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
 from backend.web.core import mobile_access as _mobile_access
+from backend.web.core import mobile_pair as _mobile_pair
 from backend.web.core.mobile_access import (
     _local_only_mode,
     _mobile_banner,
@@ -13407,6 +13408,8 @@ async def instance_fast_track_cancel(title: str) -> JSONResponse:
     return JSONResponse({"ok": True, "stopped": bool(stopped)})
 
 
+# --- Phone pairing (/pair, the pair call, hello, https): core/mobile_pair.py ---
+app.include_router(_mobile_pair.router)
 # --- Team runs + the outbox: routes/team_runs.py ------------------------------
 app.include_router(_team_runs_routes.router)
 # --- Flights: routes/flights.py ------------------------------------------------
@@ -18742,6 +18745,7 @@ def _phone_pairing_state() -> dict:
         "auth_enabled": _auth.auth_enabled(),
         "phones": len(_mobile_access.list_phones()),
         "ttl_s": _mobile_access.TICKET_TTL_S,
+        **_mobile_pair.pairing_extras(),
     }
 
 

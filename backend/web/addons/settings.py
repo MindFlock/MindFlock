@@ -1591,6 +1591,15 @@ class SettingsAddon(Addon):
                 and serve_before != "tailscale"
                 and _serve_mode() == "tailscale"
             ):
+                # Make reachable gives the phone https too (tailscale serve
+                # for this port; core.mobile_pair), before any restart.
+                from backend.web.core import mobile_access, mobile_pair
+
+                https = mobile_pair.on_make_reachable(
+                    mobile_access._server()._server_port()
+                )
+                if https is not None:
+                    view["phone_https"] = https
                 # A hand-flipped toggle is a fresh intent — it gets the full
                 # retry budget back even if an earlier one was spent giving up.
                 restart.reset_tailscale_attempts()

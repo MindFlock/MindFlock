@@ -409,23 +409,28 @@ def phone_pairing_on() -> bool:
         return False
 
 
-def phone_credential_presented(candidates: Iterable[Optional[str]]) -> bool:
-    """Whether one of ``candidates`` (cookie values) is a paired phone's own
-    sign-in (:func:`backend.web.core.mobile_access.phone_credential_valid`)
-    while :func:`phone_pairing_on`. Deliberately NOT part of
-    :func:`token_valid`: everything that hands out or forwards the access
-    token (the ``?token=`` redirect, :func:`may_see_own_token`, the fleet
-    routes) must keep refusing a phone's credential, which signs in that
-    one phone and nothing else."""
+def phone_signed_in(candidates: Iterable[Optional[str]]) -> Optional[dict]:
+    """The paired phone (its public record: ``id``, ``name``, ``kind``,
+    ``can_type``…) whose own sign-in is one of ``candidates`` — the cookies
+    and the ``Authorization: Bearer`` value — while :func:`phone_pairing_on`;
+    else None. Deliberately NOT part of :func:`token_valid`: everything that
+    hands out or forwards the access token (the ``?token=`` redirect,
+    :func:`may_see_own_token`, the fleet routes) must keep refusing a phone's
+    credential, which signs in that one phone and nothing else. Never
+    raises (a broken store signs nobody in)."""
     cands = [c for c in candidates if c][:_MAX_CANDIDATES]
     if not cands or not phone_pairing_on():
-        return False
+        return None
     try:
         from backend.web.core import mobile_access as _mobile_access
 
-        return any(_mobile_access.phone_credential_valid(c) for c in cands)
-    except Exception:  # noqa: BLE001 — a broken store signs nobody in
-        return False
+        for c in cands:
+            phone = _mobile_access.phone_for(c)
+            if phone is not None:
+                return phone
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 def _public_ticket_route(scope) -> bool:
@@ -447,6 +452,22 @@ def _public_ticket_route(scope) -> bool:
     except Exception:  # noqa: BLE001
         return False
     return phone_pairing_on()
+
+
+def _public_pair_route(scope) -> bool:
+    """The phone pairing routes (``GET /pair``, ``POST /api/mobile/pair``,
+    ``GET /api/mobile/hello``) while phone pairing is on: the phone has no
+    sign-in yet. See :func:`backend.web.core.mobile_pair.public_route`."""
+    if scope.get("type") != "http":
+        return False
+    if scope.get("path") not in ("/pair", "/api/mobile/pair", "/api/mobile/hello"):
+        return False
+    try:
+        from backend.web.core import mobile_pair as _mobile_pair
+
+        return _mobile_pair.public_route(scope)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def cookie_name_for(token: str) -> str:
@@ -488,11 +509,13 @@ def presented_token(scope) -> bool:
     middleware, but only a credential holder may read credentials."""
     headers = scope.get("headers") or []
     cookies = _cookies_from(headers)
-    return (
-        any_token_valid(cookies)
-        or token_valid(_bearer_from(headers))
-        or phone_credential_presented(cookies)
-    )
+    bearer = _bearer_from(headers)
+    if any_token_valid(cookies) or token_valid(bearer):
+        return True
+    # A paired phone's own sign-in, cookie or bearer — but not a phone the
+    # person set to "answer and send": it may not change settings.
+    phone = phone_signed_in(list(cookies) + [bearer])
+    return phone is not None and phone.get("can_type") is not False
 
 
 def tunneled(scope) -> bool:
@@ -1232,6 +1255,7 @@ class AuthMiddleware:
             or _public_flight_hook_route(scope)
             or _public_flyway_hook_route(scope)
             or _public_ticket_route(scope)
+            or _public_pair_route(scope)
         )
         member_route = _member_fleet_route(scope)
 
@@ -1296,9 +1320,31 @@ class AuthMiddleware:
             return
 
         # A paired phone's own sign-in (Settings → Your phone, "Each phone
-        # signs in on its own"): a cookie only, never a bearer or ?token=,
-        # and only while the switch is on (phone_pairing_on).
-        if phone_credential_presented(cookies):
+        # signs in on its own"): its cookie, or its bearer (what the iPhone
+        # app's notification actions and widgets send), never ?token=, and
+        # only while the switch is on (phone_pairing_on). A phone the person
+        # set to "answer and send" doesn't type in terminals (mobile_pair).
+        phone = phone_signed_in(list(cookies) + [bearer])
+        if phone is not None:
+            state = scope.setdefault("state", {})
+            if isinstance(state, dict):
+                state["phone"] = phone.get("id")
+            if phone.get("can_type") is False:
+                from backend.web.core import mobile_pair as _mobile_pair
+
+                verdict = _mobile_pair.answer_only_verdict(scope)
+                if verdict == "refuse":
+                    await _deny(
+                        scope,
+                        receive,
+                        send,
+                        status=403,
+                        message=_mobile_pair.ANSWER_ONLY_REFUSAL,
+                        ws_code=_WS_CLOSE_FORBIDDEN,
+                    )
+                    return
+                if verdict == "filter":
+                    receive = _mobile_pair.answer_only_receive(receive)
             await self.app(scope, receive, send)
             return
 
@@ -1386,6 +1432,14 @@ class AuthMiddleware:
                 resp, guest_tok, secure=scope.get("scheme") in ("https", "wss")
             )
             await resp(scope, receive, send)
+            return
+        # A phone that was signed out on the computer: told so, in so many
+        # words ("This iPhone was signed out"), and its dead cookie cleared.
+        from backend.web.core import mobile_pair as _mobile_pair
+
+        gone = _mobile_pair.signed_out_response(headers, _wants_html(headers))
+        if gone is not None:
+            await gone(scope, receive, send)
             return
         if _wants_html(headers):
             await HTMLResponse(login_page_html(), status_code=200)(scope, receive, send)

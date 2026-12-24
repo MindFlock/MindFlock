@@ -563,9 +563,13 @@ def _shared_link_devices(name: str) -> list:
 #
 # Stored as ``<config dir>/phones.json`` (``MINDFLOCK_PHONES_FILE`` overrides),
 # credentials only as their SHA-256: ``{"phones": {id: {name, hash, created,
-# last_seen, via, ua}}}``. Tickets live in this process's memory only — a
-# restart retires every outstanding one, which is what a ten-minute ticket
-# should do anyway.
+# last_seen, via, ua, kind, can_type}}, "revoked": {hash: {word, at}},
+# "meta": {...}}``. ``revoked`` remembers a signed-out phone's credential hash
+# so its next call can be told "This iPhone was signed out" rather than a bare
+# 401 (:func:`signed_out_word`); ``meta`` holds the one-time "on by default"
+# decision (:mod:`backend.web.core.mobile_pair`). Tickets live in this
+# process's memory only — a restart retires every outstanding one, which is
+# what a ten-minute ticket should do anyway.
 
 import hashlib as _hashlib
 import secrets as _secrets
@@ -587,10 +591,23 @@ LAST_SEEN_WRITE_S = 60
 MAX_PHONE_NAME = 40
 #: The query parameter a phone link's ticket rides in.
 TICKET_PARAM = "ticket"
+#: Signed-out phones remembered (for "This iPhone was signed out"); the
+#: oldest are forgotten first, and none is kept longer than REVOKED_TTL_S.
+MAX_REVOKED = 200
+REVOKED_TTL_S = 180 * 24 * 3600
+#: A phone's kind: "app" paired through the MindFlock app's pair call,
+#: "browser" through a link opened in a browser.
+PHONE_KINDS = ("app", "browser")
 
 _PHONES_LOCK = _threading.Lock()
 _TICKETS: dict = {}  # sha256(ticket) -> {"ticket", "created", "expires"}
-_PHONES_CACHE: dict = {"mtime": None, "path": "", "phones": {}}
+_PHONES_CACHE: dict = {
+    "mtime": None,
+    "path": "",
+    "phones": {},
+    "revoked": {},
+    "meta": {},
+}
 _SEEN_WRITTEN: dict = {}  # phone id -> when its last_seen last went to disk
 
 
@@ -625,8 +642,38 @@ def _clean_phones(doc) -> dict:
             "last_seen": float(rec.get("last_seen") or 0),
             "via": "old-link" if rec.get("via") == "old-link" else "ticket",
             "ua": str(rec.get("ua") or "")[:200],
+            "kind": "app" if rec.get("kind") == "app" else "browser",
+            # Absent (a phone paired before the switch existed) = may type.
+            "can_type": rec.get("can_type") is not False,
         }
     return out
+
+
+def _clean_revoked(doc) -> dict:
+    out: dict = {}
+    rev = (doc or {}).get("revoked") if isinstance(doc, dict) else None
+    if not isinstance(rev, dict):
+        return out
+    for h, rec in rev.items():
+        if not isinstance(h, str) or len(h) != 64 or not isinstance(rec, dict):
+            continue
+        out[h] = {
+            "word": _device_word(str(rec.get("word") or "")),
+            "at": float(rec.get("at") or 0),
+        }
+    return out
+
+
+def _clean_meta(doc) -> dict:
+    meta = (doc or {}).get("meta") if isinstance(doc, dict) else None
+    if not isinstance(meta, dict):
+        return {}
+    # Only plain JSON scalars, short: nothing in here is a secret.
+    return {
+        str(k)[:40]: v
+        for k, v in list(meta.items())[:20]
+        if isinstance(v, (str, int, float, bool)) and len(str(v)) <= 200
+    }
 
 
 def _load_phones() -> dict:
@@ -637,30 +684,52 @@ def _load_phones() -> dict:
         path = _phones_path()
         mtime = os.stat(path).st_mtime_ns
     except FileNotFoundError:
-        _PHONES_CACHE.update(mtime=None, path=path, phones={})
+        _PHONES_CACHE.update(mtime=None, path=path, phones={}, revoked={}, meta={})
         return _PHONES_CACHE["phones"]
     except OSError:
         return {}
     if _PHONES_CACHE["path"] != path or _PHONES_CACHE["mtime"] != mtime:
         from backend.fsutil import read_json
 
+        doc = read_json(path, {}, expect=dict)
         _PHONES_CACHE.update(
             mtime=mtime,
             path=path,
-            phones=_clean_phones(read_json(path, {}, expect=dict)),
+            phones=_clean_phones(doc),
+            revoked=_clean_revoked(doc),
+            meta=_clean_meta(doc),
         )
     return _PHONES_CACHE["phones"]
 
 
-def _save_phones(phones: dict) -> bool:
-    """Write the store (call under the lock). False when it couldn't."""
+def _save_phones(
+    phones: dict, revoked: Optional[dict] = None, meta: Optional[dict] = None
+) -> bool:
+    """Write the store (call under the lock, after :func:`_load_phones`).
+    ``revoked`` / ``meta`` left None keep what the store holds. False when it
+    couldn't."""
     from backend.fsutil import atomic_write_json
 
+    if revoked is None:
+        revoked = dict(_PHONES_CACHE.get("revoked") or {})
+    if meta is None:
+        meta = dict(_PHONES_CACHE.get("meta") or {})
     try:
         path = _phones_path()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        atomic_write_json(path, {"phones": phones}, indent=None, mode=0o600)
-        _PHONES_CACHE.update(mtime=os.stat(path).st_mtime_ns, path=path, phones=phones)
+        atomic_write_json(
+            path,
+            {"phones": phones, "revoked": revoked, "meta": meta},
+            indent=None,
+            mode=0o600,
+        )
+        _PHONES_CACHE.update(
+            mtime=os.stat(path).st_mtime_ns,
+            path=path,
+            phones=phones,
+            revoked=revoked,
+            meta=meta,
+        )
         return True
     except OSError:
         return False
@@ -734,8 +803,22 @@ def phone_name(user_agent: str) -> str:
     return (dev + " · " + app) if app else dev
 
 
+def clean_phone_name(name) -> str:
+    """A person-given phone name: control characters read as spaces,
+    whitespace collapsed, at most :data:`MAX_PHONE_NAME` long. ``""`` when
+    nothing is left."""
+    text = "".join(ch if ch.isprintable() else " " for ch in str(name or ""))
+    return " ".join(text.split())[:MAX_PHONE_NAME]
+
+
 def _add_phone(
-    phones: dict, credential: str, user_agent: str, via: str, now: float
+    phones: dict,
+    credential: str,
+    user_agent: str,
+    via: str,
+    now: float,
+    kind: str = "browser",
+    name: str = "",
 ) -> dict:
     """Record a new phone (call under the lock); the longest unseen goes when
     the store is full. Returns its public record."""
@@ -746,21 +829,32 @@ def _add_phone(
         del phones[stale]
     pid = _secrets.token_hex(6)
     phones[pid] = {
-        "name": phone_name(user_agent),
+        "name": clean_phone_name(name) or phone_name(user_agent),
         "hash": _digest(credential),
         "created": now,
         "last_seen": now,
         "via": via,
         "ua": str(user_agent or "")[:200],
+        "kind": kind if kind in PHONE_KINDS else "browser",
+        "can_type": True,
     }
     _SEEN_WRITTEN[pid] = now
     return _public_phone(pid, phones[pid])
 
 
-def redeem_ticket(ticket: str, user_agent: str = "", now: Optional[float] = None):
+def redeem_ticket(
+    ticket: str,
+    user_agent: str = "",
+    now: Optional[float] = None,
+    *,
+    kind: str = "browser",
+    name: str = "",
+):
     """Trade ``ticket`` for a phone credential: ``(credential, phone)``, or
     None when it is unknown, spent or expired. The ticket is retired either
-    way — a second open of the same link gets nothing."""
+    way — a second open of the same link gets nothing. ``kind`` / ``name``:
+    what the pair call (:mod:`backend.web.core.mobile_pair`) says the phone
+    is; a browser link leaves them to the User-Agent."""
     if not ticket or len(str(ticket)) > 128:
         return None
     now = _time.time() if now is None else now
@@ -770,7 +864,9 @@ def redeem_ticket(ticket: str, user_agent: str = "", now: Optional[float] = None
             return None
         phones = dict(_load_phones())
         credential = _secrets.token_urlsafe(32)
-        phone = _add_phone(phones, credential, user_agent, "ticket", now)
+        phone = _add_phone(
+            phones, credential, user_agent, "ticket", now, kind=kind, name=name
+        )
         if not _save_phones(phones):
             return None
         return credential, phone
@@ -808,26 +904,33 @@ def _hmac_eq(a: str, b: str) -> bool:
     )
 
 
-def phone_credential_valid(candidate, now: Optional[float] = None) -> bool:
-    """Whether ``candidate`` is a paired phone's credential — what the auth
-    gate's hook asks for each cookie. Notes the phone as seen (written to
+def phone_for(candidate, now: Optional[float] = None) -> Optional[dict]:
+    """The paired phone whose credential ``candidate`` is — its public record
+    (``id``, ``name``, ``kind``, ``can_type``…) — or None. What the auth gate
+    asks for each cookie and the bearer. Notes the phone as seen (written to
     disk at most every :data:`LAST_SEEN_WRITE_S`). Never raises."""
     if not candidate:
-        return False
+        return None
     try:
         now = _time.time() if now is None else now
         with _PHONES_LOCK:
             phones = _load_phones()
             pid = _phone_id_for(str(candidate), phones)
             if pid is None:
-                return False
+                return None
             phones[pid]["last_seen"] = now
             if now - _SEEN_WRITTEN.get(pid, 0) >= LAST_SEEN_WRITE_S:
                 _SEEN_WRITTEN[pid] = now
                 _save_phones(dict(phones))
-            return True
+            return _public_phone(pid, phones[pid])
     except Exception:  # noqa: BLE001 — the request path must never break
-        return False
+        return None
+
+
+def phone_credential_valid(candidate, now: Optional[float] = None) -> bool:
+    """Whether ``candidate`` is a paired phone's credential
+    (:func:`phone_for`). Never raises."""
+    return phone_for(candidate, now) is not None
 
 
 def phones_from_cookies(headers) -> list:
@@ -854,6 +957,8 @@ def _public_phone(pid: str, rec: dict) -> dict:
         "created": rec["created"],
         "last_seen": rec["last_seen"],
         "via": rec["via"],
+        "kind": rec.get("kind", "browser"),
+        "can_type": rec.get("can_type", True) is not False,
     }
 
 
@@ -868,7 +973,7 @@ def list_phones() -> list:
 
 def rename_phone(pid: str, name: str) -> Optional[dict]:
     """Give phone ``pid`` a name; its record, or None when unknown/unsaved."""
-    name = " ".join(str(name or "").split())[:MAX_PHONE_NAME]
+    name = clean_phone_name(name)
     if not name:
         return None
     with _PHONES_LOCK:
@@ -881,23 +986,112 @@ def rename_phone(pid: str, name: str) -> Optional[dict]:
         return _public_phone(pid, phones[pid])
 
 
-def revoke_phone(pid: str) -> bool:
+def set_can_type(pid: str, on: bool) -> Optional[dict]:
+    """Phone ``pid`` may type in terminals (``on``) or only answer and send;
+    its record, or None when unknown/unsaved."""
+    with _PHONES_LOCK:
+        phones = dict(_load_phones())
+        if pid not in phones:
+            return None
+        phones[pid] = dict(phones[pid], can_type=bool(on))
+        if not _save_phones(phones):
+            return None
+        return _public_phone(pid, phones[pid])
+
+
+def _device_word(word: str) -> str:
+    return word if word in ("iPhone", "iPad") else "phone"
+
+
+def _word_for(rec: dict) -> str:
+    """ "iPhone" / "iPad" / "phone": what the signed-out line calls it."""
+    text = "%s %s" % (rec.get("ua") or "", rec.get("name") or "")
+    if rec.get("kind") == "app" or "iPhone" in text:
+        return "iPad" if "iPad" in text else "iPhone"
+    return "iPad" if "iPad" in text else "phone"
+
+
+def revoke_phone(pid: str, now: Optional[float] = None) -> bool:
     """Forget phone ``pid``: its credential stops working on its next
-    request. The other phones are untouched. False when unknown/unsaved."""
+    request, and that request is told the phone was signed out
+    (:func:`signed_out_word`). The other phones are untouched. False when
+    unknown/unsaved."""
+    now = _time.time() if now is None else now
     with _PHONES_LOCK:
         phones = dict(_load_phones())
         if pid not in phones:
             return False
-        del phones[pid]
+        rec = phones.pop(pid)
         _SEEN_WRITTEN.pop(pid, None)
-        return _save_phones(phones)
+        revoked = {
+            h: r
+            for h, r in (_PHONES_CACHE.get("revoked") or {}).items()
+            if now - r["at"] < REVOKED_TTL_S
+        }
+        revoked[rec["hash"]] = {"word": _word_for(rec), "at": now}
+        while len(revoked) > MAX_REVOKED:
+            del revoked[min(revoked, key=lambda h: revoked[h]["at"])]
+        return _save_phones(phones, revoked=revoked)
+
+
+def signed_out_word(candidates, now: Optional[float] = None) -> Optional[str]:
+    """``"iPhone"`` / ``"iPad"`` / ``"phone"`` when one of ``candidates`` (the
+    cookies and bearer a refused request carried) is the credential of a
+    phone that was signed out on the computer, else None. Each stored hash is
+    compared in constant time. Never raises."""
+    try:
+        cands = [str(c) for c in candidates if c and len(str(c)) <= 256][:8]
+        if not cands:
+            return None
+        now = _time.time() if now is None else now
+        with _PHONES_LOCK:
+            _load_phones()
+            revoked = dict(_PHONES_CACHE.get("revoked") or {})
+        hashes = [_digest(c) for c in cands]
+        word = None
+        for h_stored, rec in revoked.items():
+            if now - rec["at"] >= REVOKED_TTL_S:
+                continue
+            for h in hashes:
+                if _hmac_eq(h_stored, h) and word is None:
+                    word = rec["word"]
+        return word
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def pairing_meta() -> dict:
+    """The store's ``meta`` (the one-time default decision). A copy."""
+    with _PHONES_LOCK:
+        _load_phones()
+        return dict(_PHONES_CACHE.get("meta") or {})
+
+
+def store_exists() -> bool:
+    """Whether ``phones.json`` exists (a phone was ever paired here)."""
+    try:
+        return os.path.exists(_phones_path())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def set_pairing_meta(**fields) -> bool:
+    """Merge ``fields`` into the store's ``meta``. False when unsaved."""
+    with _PHONES_LOCK:
+        phones = dict(_load_phones())
+        meta = dict(_PHONES_CACHE.get("meta") or {})
+        meta.update(fields)
+        return _save_phones(phones, meta=_clean_meta({"meta": meta}))
 
 
 def _with_ticket(url: str, ticket: str) -> str:
-    from urllib.parse import quote
+    """The pairing link for ``ticket`` on the phone URL ``url`` (``…/m``):
+    ``…/pair#<ticket>.<fingerprint>``, the secret in the fragment so it never
+    reaches a server log or a proxy (:func:`backend.web.core.mobile_pair.pair_link`).
+    ``GET /m?ticket=`` still redeems for links made before."""
+    from backend.web.core import mobile_pair as _mobile_pair
 
-    sep = "&" if "?" in url else "?"
-    return url + sep + TICKET_PARAM + "=" + quote(ticket, safe="")
+    return _mobile_pair.pair_link(url, ticket)
 
 
 def phone_link(ticket: dict) -> Optional[dict]:

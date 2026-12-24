@@ -151,7 +151,11 @@ def test_the_settings_qr_carries_the_ticket_not_the_token(monkeypatch):
     monkeypatch.setattr(ma, "_phone_app", lambda inc: {})
     t = ma.mint_ticket()
     info = ma._mobile_info(include_tokens=True, ticket=t)
-    assert info["qr_target"].endswith("/m?ticket=" + t["ticket"])
+    # T-151: the ticket rides in the /pair page's fragment, never the query.
+    assert info["qr_target"].startswith("http://box.ts.net:")
+    assert "/pair#" in info["qr_target"]
+    assert _ticket_of(info["qr_target"]) == t["ticket"]
+    assert "?" not in info["qr_target"]
     assert "OWNER-TOKEN" not in info["qr_target"]
     assert info["ticket"]["expires_at"] == t["expires_at"]
     # Without a ticket: today's QR, token and all.
@@ -202,7 +206,8 @@ def test_minting_needs_a_persons_browser(live):
     r = c.post("/api/mobile/ticket", headers=BROWSER)
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["url"].startswith("http://box.ts.net:9000/m?ticket=")
+    assert j["url"].startswith("http://box.ts.net:9000/pair#")
+    assert ma._TICKETS and _ticket_of(j["url"])
     assert j["ttl_s"] == 600 and "<svg>" in j["qr_svg"]
 
 
@@ -242,6 +247,11 @@ def test_opening_the_link_signs_the_phone_in_and_spends_the_ticket(live):
     # The spent link, opened again: with the gate off it just goes on.
     r = phone.get("/m", params={"ticket": t["ticket"]}, follow_redirects=False)
     assert r.status_code == 302 and r.headers["location"] == "/m"
+
+
+def _ticket_of(url: str) -> str:
+    """The ticket in a pairing link (``…/pair#<ticket>.<fingerprint>``)."""
+    return url.split("#", 1)[1].split(".", 1)[0]
 
 
 def _request(path: str, query: str, headers=None) -> Request:
@@ -331,7 +341,7 @@ def test_scan_sign_in_use_and_revoke_one_phone(hooked):
     owner.cookies.set("mf_auth", OWNER)
     link = owner.post("/api/mobile/ticket", headers=BROWSER)
     assert link.status_code == 200, link.text
-    ticket = link.json()["url"].split("ticket=", 1)[1]
+    ticket = _ticket_of(link.json()["url"])
 
     stranger = TestClient(app)
     assert stranger.get("/api/mobile/phones").status_code == 401
@@ -346,11 +356,7 @@ def test_scan_sign_in_use_and_revoke_one_phone(hooked):
     r = stranger.get("/m", params={"ticket": ticket}, follow_redirects=False)
     assert r.status_code == 410
 
-    t2 = (
-        owner.post("/api/mobile/ticket", headers=BROWSER)
-        .json()["url"]
-        .split("ticket=")[1]
-    )
+    t2 = _ticket_of(owner.post("/api/mobile/ticket", headers=BROWSER).json()["url"])
     other.get("/m", params={"ticket": t2}, follow_redirects=False)
     rows = owner.get("/api/mobile/phones").json()["phones"]
     assert len(rows) == 2
@@ -365,11 +371,7 @@ def test_scan_sign_in_use_and_revoke_one_phone(hooked):
 def test_a_paired_phone_cannot_mint_a_ticket_for_another(hooked):
     owner = TestClient(app)
     owner.cookies.set("mf_auth", OWNER)
-    ticket = (
-        owner.post("/api/mobile/ticket", headers=BROWSER)
-        .json()["url"]
-        .split("ticket=")[1]
-    )
+    ticket = _ticket_of(owner.post("/api/mobile/ticket", headers=BROWSER).json()["url"])
     phone = TestClient(app)
     phone.get("/m", params={"ticket": ticket}, follow_redirects=False)
     assert phone.post("/api/mobile/ticket", headers=BROWSER).status_code == 403
@@ -377,11 +379,7 @@ def test_a_paired_phone_cannot_mint_a_ticket_for_another(hooked):
 
 # --- the switch (Settings → Your phone) ----------------------------------- #
 def _pair(owner):
-    ticket = (
-        owner.post("/api/mobile/ticket", headers=BROWSER)
-        .json()["url"]
-        .split("ticket=")[1]
-    )
+    ticket = _ticket_of(owner.post("/api/mobile/ticket", headers=BROWSER).json()["url"])
     phone = TestClient(app)
     assert (
         phone.get("/m", params={"ticket": ticket}, follow_redirects=False).status_code
@@ -429,11 +427,14 @@ def test_a_phone_sign_in_is_never_the_access_token(hooked):
     assert auth.token_valid(cred) is False
     r = TestClient(app).get("/m", params={"token": cred}, follow_redirects=False)
     assert r.status_code != 302
+    # T-151: the phone's own credential works as a bearer too (the iPhone
+    # app's notification actions send it that way) — for that one phone,
+    # still not as the access token.
     assert (
         TestClient(app)
         .get("/api/mobile/phones", headers={"authorization": "Bearer " + cred})
         .status_code
-        == 401
+        == 200
     )
     shown = phone.get("/api/settings/auth-token").json()
     assert shown.get("token") in (None, "")
