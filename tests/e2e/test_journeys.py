@@ -65,26 +65,37 @@ def _wait_listed(srv, title: str, listed: bool, timeout: float = 30.0) -> None:
 # --------------------------------------------------------------------------- #
 @pytest.mark.mf_server(onboarded=False, stub_agent=False)
 def test_first_run(mf_server, page, open_app):
-    """A fresh machine (never onboarded, no agent CLI) lands on the setup card:
-    it lists the doctor items, offers to install what is missing, and offers a
-    New session — with at most one overlay on top of it."""
+    """A fresh machine (never onboarded, no agent CLI) opens on the first-run
+    card (Agent · Project · First task) with nothing stacked on it; Esc skips
+    setup and lands on the empty Terminals view with the Finish setting up
+    chip, whose checklist lists the doctor items, offers to install what is
+    missing, and offers a New session."""
     open_app(mf_server)
 
-    card = page.locator("#empty[data-mode='setup'] .setup-card")
-    expect(card).to_be_visible(timeout=15_000)
-    expect(card).to_contain_text("Get set up")
+    first = page.locator(".fr-card")
+    expect(first).to_be_visible(timeout=15_000)
+    expect(first.locator(".fr-stepper")).to_contain_text("Agent")
+    expect(first.locator(".fr-stepper")).to_contain_text("Project")
+    expect(first.locator(".fr-stepper")).to_contain_text("First task")
+    expect(first).to_contain_text("Welcome to your flock")
+    # The card replaces the Setup modal and the welcome card on a first run:
+    # neither opens under or over it.
+    assert page.locator(".modal").count() == 0, [
+        page.locator(".modal").nth(i).get_attribute("id")
+        for i in range(page.locator(".modal").count())
+    ]
 
-    # Nothing may stack on the card beyond a single overlay (the welcome tour
-    # is allowed; a tour AND a modal is not).
-    overlays = page.locator(".modal")
-    expect(overlays.first).to_be_visible(timeout=5_000) if overlays.count() else None
-    assert overlays.count() <= 1, "more than one overlay on first run: %r" % (
-        [overlays.nth(i).get_attribute("id") for i in range(overlays.count())]
-    )
-    if overlays.count() == 1:
-        assert overlays.first.get_attribute("id") == "welcome-tour"
-        page.locator("#welcome-tour button.wt-skip").click()
-        expect(page.locator("#welcome-tour")).to_have_count(0)
+    # Skip setup (Esc): the empty Terminals view and the chip, for good.
+    page.keyboard.press("Escape")
+    expect(first).to_have_count(0)
+    expect(page.locator("#empty[data-mode='plain']")).to_be_visible()
+    chip = page.locator("#setup-chip")
+    expect(chip).to_contain_text("Finish setting up", timeout=10_000)
+    page.reload()
+    expect(chip).to_contain_text("Finish setting up", timeout=15_000)
+    expect(page.locator(".fr-card")).to_have_count(0)
+    chip.click()
+    card = page.locator("#setup-dialog")
     expect(card).to_be_visible()
 
     # The install button names what is missing (the agent CLI here). Round 5:

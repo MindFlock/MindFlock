@@ -150,6 +150,9 @@ export interface SetupStatus {
   default_provider: string;
   /** What `mindflock serve` printed at a first start ("" on later boots). */
   report: string;
+  /** The first-run card's place (POST /api/setup/first-run); absent on a
+   * server from before the card. */
+  first_run?: { step: number; done: boolean; skipped: boolean };
 }
 
 export type Activity = "working" | "clarify" | "limit" | "idle" | "offline";

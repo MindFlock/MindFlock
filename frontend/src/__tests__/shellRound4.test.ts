@@ -346,8 +346,10 @@ describe("a quieter main screen", () => {
 
   it("the welcome tour is marked seen when it closes, not when it opens", () => {
     const tour = code("components/onboarding/WelcomeTour.tsx");
-    const due = tour.slice(tour.indexOf("if (!due) return;"), tour.indexOf("}, [due]);"));
-    expect(due).not.toContain("markWelcomeTourSeen");
+    // It opens only by hand now (the first-run card took the first launch).
+    expect(tour).not.toMatch(/tourOpen:\s*true/);
+    const opened = tour.slice(tour.indexOf("if (open) setWasOpen(true);"), tour.indexOf("else if (wasOpen)"));
+    expect(opened).not.toContain("markWelcomeTourSeen");
     expect(tour).toMatch(/else if \(wasOpen\)[\s\S]{0,120}markWelcomeTourSeen\(\)/);
   });
 });

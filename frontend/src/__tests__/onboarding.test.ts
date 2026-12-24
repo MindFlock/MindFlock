@@ -87,10 +87,10 @@ describe("the Setup chip (one count: N of 3)", () => {
   it("shows after the card has gone, until every step is done or skipped", () => {
     expect(showSetupChip({ sessions: 0, status: partly, onboarded: true })).toBe(true);
     expect(showSetupChip({ sessions: 3, status: status(), onboarded: false })).toBe(true);
-    // ONE count everywhere: the three required steps, then what optional is
-    // left — never a "/5" beside the checklist's "of 3".
-    expect(chipLabel(partly)).toBe("Setup 3 of 3 · 2 optional");
-    expect(chipLabel(status({ tools: { done: true } }))).toBe("Setup 1 of 3");
+    // SPEC §10.1's words, with what is left: the required steps still to
+    // do and the ones to connect still open (the phone never counts).
+    expect(chipLabel(partly)).toBe("Finish setting up · 2");
+    expect(chipLabel(status({ tools: { done: true } }))).toBe("Finish setting up · 4");
   });
 
   it("counts a skipped step as done", () => {
@@ -229,21 +229,25 @@ describe("first-run state has exactly one authority", () => {
     expect(sources.map((f) => f.path)).toContain("App.tsx");
   });
 
-  it("the welcome tour opens by itself once, from one place, on a synced flag", () => {
+  it("a first launch opens ONE thing, the first-run card, from one place, on a synced flag", () => {
     // openTour() is a user action: the palette's Replay welcome tour, the ?
-    // sheet, Settings → General → Tours. The ONE automatic opening is WelcomeTour's
-    // useFirstLaunchTour: a first launch (lib/calm firstLaunchTour), marked
-    // seen in the synced `welcome_tour` pref the moment it opens — never a
-    // per-browser flag, never from App.
+    // sheet, Settings → General → Tours. The welcome card never opens by
+    // itself any more (SPEC §10.3): a first launch's one surface is the
+    // first-run card, whose gate waits for the first prefs pull and, on any
+    // exit, marks the welcome seen in the synced `welcome_tour` pref (never a
+    // per-browser flag, never from App).
     const tour = sources.find((f) => f.path === "components/onboarding/WelcomeTour.tsx")!;
-    expect(tour.text).toContain("firstLaunchTour(");
+    expect(tour.text).not.toContain("firstLaunchTour(");
     expect(tour.text).toContain("markWelcomeTourSeen()");
-    expect(tour.text).toContain("firstPrefsPull");
+    const gate = sources.find((f) => f.path === "components/firstrun/FirstRunGate.tsx")!;
+    expect(gate.text).toContain("firstRunDue(");
+    expect(gate.text).toContain("firstPrefsPull");
+    expect(gate.text).toContain("markWelcomeTourSeen()");
     const autoOpeners = sources
       .filter((f) => /tourOpen:\s*true/.test(f.text))
       .map((f) => f.path)
       .sort();
-    expect(autoOpeners).toEqual(["components/onboarding/WelcomeTour.tsx", "state/store.ts"]);
+    expect(autoOpeners).toEqual(["state/store.ts"]);
     const app = sources.find((f) => f.path === "App.tsx")!;
     expect(app.text).not.toMatch(/openTour\(\)/);
     expect(app.text).not.toContain("tourDecision");
