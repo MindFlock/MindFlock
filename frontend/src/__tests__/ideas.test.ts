@@ -84,14 +84,9 @@ describe("the head line", () => {
 });
 
 describe("the doors", () => {
-  it("the top bar's Ideas sits between Schedule and Settings, folds into ⋯, opens the dialog", () => {
-    const sc = TOPBAR.indexOf('id="schedule-btn"');
-    const id = TOPBAR.indexOf('id="ideas-btn"');
-    const se = TOPBAR.indexOf('id="settings-btn"');
-    expect(sc > 0 && sc < id && id < se).toBe(true);
-    expect(TOPBAR).toContain('data-fold="ideas"');
-    expect(TOPBAR).toContain('{ key: "ideas", label: "Ideas"');
-    expect(TOPBAR).toContain('ui.openDialogFor("ideas")');
+  it("the upper bar has no Ideas button since 1.0 (Ideas become a section of Your list, SPEC §5.1 \"Gone from the 0.24 top bar\"): the palette opens it", () => {
+    expect(TOPBAR).not.toContain('id="ideas-btn"');
+    expect(TOPBAR).not.toContain('openDialogFor("ideas")');
   });
   it("the palette has Ideas… and the app mounts the dialog", () => {
     expect(PALETTE).toContain('label: "Ideas…"');

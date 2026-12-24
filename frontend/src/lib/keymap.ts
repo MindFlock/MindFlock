@@ -30,7 +30,9 @@ import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
 import { jumpToNeedsYou } from "./needsYou";
 import { openTodo } from "./todoHub";
-import { newSession, setView, toggleView } from "./viewMode";
+import { newSession, openRoutesView, setView, toggleView } from "./viewMode";
+import { setTheme } from "./theme";
+import { openSettings } from "./openSettings";
 import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
 import { postLink } from "./windowLink";
@@ -192,7 +194,7 @@ export function terminalFocused(): boolean {
  * Visible = present, no `hidden` attribute, no `.hidden` class on it or an
  * ancestor, and not `display:none` where computed style is available. */
 export const OVERLAY_SELECTOR = '[role="dialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
-const POPOVER_IDS = ["break-screen", "prompts-menu", "notif-pop", "help-menu"];
+const POPOVER_IDS = ["break-screen", "prompts-menu", "notif-pop", "help-menu", "more-menu"];
 
 function elementVisible(el: Element): boolean {
   const h = el as HTMLElement;
@@ -669,6 +671,19 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => toggleView(),
   },
   {
+    // Routes (components/routes/RoutesPage): the lower bar's middle tab of
+    // the loop, on the tab it was last on. Alt like Alt+I / J (SPEC §14.2);
+    // guarded like Alt+I — a terminal or text field keeps the key (readline's
+    // M-r reverts a line; Option+R types ® on macOS) — and nothing happens
+    // behind a dialog.
+    key: "r",
+    alt: true,
+    id: "routes",
+    help: ["Navigation", "Alt+R", "Routes — your saved routes, what runs by itself, and the Canvas"],
+    when: () => !overlayOpen() && !isEditingTarget(document.activeElement),
+    run: () => openRoutesView(),
+  },
+  {
     // Decisions (components/decisions): everything waiting on you as a deck
     // of cards; pressed again, back to the grid. Alt like Alt+I / G (Ctrl+Y's
     // own Y stays the views' toggle alone): Alt+J is free in Chrome, Electron
@@ -678,7 +693,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "j",
     alt: true,
     id: "decisions",
-    help: ["Navigation", "Alt+J", "Decisions — everything waiting on you, starting at the session you are on (cards: Y yes · N no · J not now · K back · Z undo; a button that commits or pushes takes a click)"],
+    help: ["Navigation", "Alt+J", "Needs you — everything waiting on you, starting at the session you are on (cards: Y yes · N no · J not now · K back · Z undo; a button that commits or pushes takes a click)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions"),
   },
@@ -840,7 +855,26 @@ export const KEYMAP: KeymapEntry[] = [
     when: () => !isEditingTarget(document.activeElement) && !skyOwnsSheet(),
     run: () => _host?.toggleShortcuts(),
   },
+  {
+    // Settings (a page, SPEC §9). Ctrl+, (⌘, on a Mac), the key every
+    // desktop app gives its settings; a text field keeps nothing it needs.
+    key: ",",
+    mod: true,
+    id: "settings",
+    help: ["Navigation", "Ctrl+,", "Settings"],
+    run: () => openSettings(),
+  },
   // -- View ----------------------------------------------------------------
+  {
+    // Light ⇄ dark (SPEC §14.2): the theme row of the upper bar's ⋯ More.
+    // Fires from a terminal too (readline has no C-S-l), and behind nothing.
+    key: "l",
+    mod: true,
+    shift: true,
+    id: "theme",
+    help: ["View", "Ctrl+Shift+L", "Light theme / dark theme"],
+    run: () => setTheme(!useUi.getState().themeLight),
+  },
   // Ctrl+R reloads ONLY while no terminal is focused: with a terminal
   // focused the key falls through to the shell as reverse-i-search (\x12),
   // matching VSCode's "the terminal owns the keys" rule. The desktop

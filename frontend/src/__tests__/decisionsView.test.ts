@@ -1,6 +1,6 @@
 /** Decisions, the view and its seams: each card action goes out through the
  * endpoint its own surface already uses (lib/decisionsRun); the view is one
- * of the main area's views (lib/viewMode VIEWS, `#decisions`, Alt+J,
+ * of the main area's views (lib/viewMode VIEWS, `#needs-you`, Alt+J,
  * the palette); and it draws the top card, the counter and the empty state. */
 
 import { createElement } from "react";
@@ -182,10 +182,12 @@ describe("each action goes out the way its own surface sends it", () => {
 });
 
 describe("Decisions is one of the main area's views", () => {
-  it("is listed with Grid and Sky, has its own address, and Ctrl+Y leaves it for the grid, then Routes", () => {
-    expect(VIEWS).toEqual(["grid", "sky", "decisions"]);
-    expect(viewLabel("decisions")).toBe("Decisions");
-    expect(viewHash({ view: "decisions", skyMode: "all", focused: "x" })).toBe("#decisions");
+  it("is the lower bar's Needs you, after Terminals and Routes, has its own address, and Ctrl+Y leaves it for the grid, then Routes", () => {
+    expect(VIEWS).toEqual(["grid", "routes", "decisions"]);
+    expect(viewLabel("decisions")).toBe("Needs you");
+    expect(viewHash({ view: "decisions", skyMode: "all", focused: "x" })).toBe("#needs-you");
+    expect(parseViewHash("#needs-you")).toEqual({ view: "decisions", focus: "" });
+    // The old address still lands (SPEC §14.1).
     expect(parseViewHash("#decisions")).toEqual({ view: "decisions", focus: "" });
     useUi.setState({ view: "decisions" } as never);
     toggleView();

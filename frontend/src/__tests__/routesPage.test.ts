@@ -147,10 +147,12 @@ describe("the tabs sit in the lower bar's middle while Routes is open", () => {
     expect(sheet.match(/var\(--accent\)/g)).toHaveLength(1);
   });
 
-  it("the page draws the lower bar itself only while the shell has none (T-019)", () => {
+  it("the shell's lower bar draws the tabs; the page's stand-in is gone (T-019)", () => {
     const page = code("components/routes/RoutesPage.tsx");
-    expect(page).toContain('document.querySelector(".mf-bar--lower:not(.rp-standin)")');
-    expect(page).toContain('<Bar name="lower" ctx={{ view: "routes", session }} className="rp-standin" />');
+    expect(page).not.toContain("rp-standin");
+    expect(page).not.toContain('<Bar name="lower"');
+    expect(code("App.tsx")).toContain("<LowerBar />");
+    expect(code("components/LowerBar.tsx")).toContain('<Bar name="lower" ctx={ctx} className="mf-lower-bar" />');
   });
 });
 

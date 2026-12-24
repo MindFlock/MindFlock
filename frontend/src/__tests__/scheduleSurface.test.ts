@@ -62,25 +62,14 @@ function view(over: Partial<Parameters<typeof TemplatesDialogView>[0]> = {}) {
   );
 }
 
-describe("the top-bar item", () => {
-  it("sits between Intake and Settings (the Flights dialog is retired; Verify is a stop on the route, no button)", () => {
-    const v = TOPBAR.indexOf('id="intake-btn"');
-    const sc = TOPBAR.indexOf('id="schedule-btn"');
-    const se = TOPBAR.indexOf('id="settings-btn"');
-    expect(v).toBeGreaterThan(0);
-    expect(v < sc && sc < se).toBe(true);
+describe("where Schedule opens from (T-019)", () => {
+  it("no upper-bar button (SPEC §5.1); until Incoming › Scheduled holds it, a ⋯ More row says how many scheduled runs failed", () => {
+    expect(TOPBAR).not.toContain('id="schedule-btn"');
     expect(TOPBAR).not.toContain('id="flights-btn"');
-    const btn = TOPBAR.slice(sc, se);
-    // The bar's item look, folded into ⋯ on a narrow window (TopBar's
-    // fitTopBar); its tooltip is the one the ⋯ row wears too.
-    // Always on the bar; the calm first hour only draws an empty one quiet.
-    expect(btn).toContain('className={"tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : "")}');
-    expect(btn).toContain("title={scheduleTitle}");
-    expect(TOPBAR).toMatch(/const scheduleTitle =\s*"Schedule — everything that starts by itself on a timer: templates and saved routes" \+\s*keys\("schedule"\)/);
-    expect(btn).toContain('ui.openDialogFor("schedule")');
-    // A count only for failures, in the failure red, nothing at zero.
-    expect(btn).toContain('{schedFailing > 0 && <span className="tb-count is-failing">{schedFailing}</span>}');
-    expect(TOPBAR).toContain("failingSchedules(sched.templates, sched.status).length");
+    expect(TOPBAR).toContain('...row("schedule", "Schedule", "schedule", "schedule", a.schedule),');
+    expect(TOPBAR).toContain('detail: failed > 0 ? failed + " failed" : undefined,');
+    expect(TOPBAR).toContain("schedFailing: failingSchedules(sched.templates, sched.status).length,");
+    expect(TOPBAR).toContain('schedule: () => openDialogFor("schedule"),');
   });
 
   it("opens on Alt+S, guarded like Alt+I / Alt+V, and nothing else takes Alt+S", () => {

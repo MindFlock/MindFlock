@@ -14,23 +14,22 @@
  *
  * The tabs are not on the page: they sit in the lower bar's middle while
  * Routes is open (SPEC §5.1), registered below as the bar item
- * `lower.routes.tabs`. Until the shell mounts a lower bar (T-019), the page
- * draws that bar itself at its top (`StandInLowerBar`), so the tabs can be
- * reached; it stops the moment a real one is on screen.
+ * `lower.routes.tabs` and drawn by the shell's lower bar
+ * (components/LowerBar.tsx).
  *
  * The views underneath: Saved and Running are the main view `routes`; the
  * Canvas is the main view `sky`, which every "Show in the Sky" door and the
  * Canvas's own window already speak. Which of Saved and Running the `routes`
  * view shows is this module's `useRoutesTab`. */
 
-import { Suspense, lazy, useLayoutEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useMemo } from "react";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
 import { useFlightPlans, useInstances } from "../../state/queries";
 import { isLive, TRIGGER_LABEL, type FlightPlan } from "../../lib/flights";
 import { selectSession } from "../../lib/sessionActions";
 import type { Instance } from "../../api/types";
-import { Bar, BarButton } from "../bars/BarItem";
+import { BarButton } from "../bars/BarItem";
 import { FOLD, registerBarItem, type BarItemProps, type BarContext } from "../bars/registry";
 import type { MenuItem } from "../ui/Menu";
 import { AgentLogo } from "../ui/AgentLogo";
@@ -214,22 +213,6 @@ registerBarItem({
   menuEntry: tabsMenuEntry,
 });
 
-/** Whether the shell has a lower bar of its own on screen. */
-function shellLowerBar(): boolean {
-  if (typeof document === "undefined") return false;
-  return !!document.querySelector(".mf-bar--lower:not(.rp-standin)");
-}
-
-/** The lower bar, drawn by the page until the shell mounts one (T-019):
- * the same registry, so the tabs are the same item either way. */
-function StandInLowerBar() {
-  const session = useUi((s) => s.focused);
-  const [shellHasOne, setShellHasOne] = useState(shellLowerBar);
-  useLayoutEffect(() => setShellHasOne(shellLowerBar()), []);
-  if (shellHasOne) return null;
-  return <Bar name="lower" ctx={{ view: "routes", session }} className="rp-standin" />;
-}
-
 // ---- the Canvas -----------------------------------------------------------------
 
 /** Today's Overview, fetched the first time it is shown: its code is a chunk
@@ -379,7 +362,6 @@ export function RoutesPage() {
 export function RoutesPageView({ on }: { on: RoutesTab }) {
   return (
     <div id="routes-page" className={"rp-page rp-on-" + on} data-tab={on}>
-      <StandInLowerBar />
       {on === "canvas" ? (
         <CanvasView />
       ) : (

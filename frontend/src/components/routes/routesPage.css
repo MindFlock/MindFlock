@@ -52,11 +52,6 @@
   font-weight: 400;
 }
 
-/* Until the shell has a lower bar of its own (T-019), the page draws one. */
-.mf-bar--lower.rp-standin {
-  flex: none;
-}
-
 /* ---- the list tabs ----------------------------------------------------------- */
 
 .rp-body {

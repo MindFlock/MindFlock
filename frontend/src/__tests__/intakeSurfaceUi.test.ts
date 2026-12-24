@@ -14,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_CODE, SRC, dropComments, norm } from "./sourceText";
 import TOPBAR_RAW from "../components/TopBar.tsx?raw";
+import LOWER_RAW from "../components/LowerBar.tsx?raw";
 import DIALOG_RAW from "../components/intake/IntakeDialog.tsx?raw";
 import KIT_RAW from "../components/intake/kit.tsx?raw";
 import TICKETS_RAW from "../components/intake/TicketsTab.tsx?raw";
@@ -41,6 +42,7 @@ const code = (raw: string) => norm(dropComments(raw)).replace(/ \./g, ".");
 const ALL = Object.values(SRC).map(code).join("\n");
 
 const TOPBAR = code(TOPBAR_RAW);
+const LOWER = code(LOWER_RAW);
 const DIALOG = code(DIALOG_RAW);
 const KIT = code(KIT_RAW);
 const TICKETS = code(TICKETS_RAW);
@@ -67,9 +69,12 @@ function rule(raw: string, selector: string): string {
 }
 
 describe("the Incoming work dialog shell", () => {
-  it("is a top-bar surface of its own again (the Flights dialog is retired)", () => {
-    expect(TOPBAR).toContain('id="intake-btn"'); // the top-bar entry
-    expect(TOPBAR).toMatch(/id="intake-btn"[^>]*onClick=\{\(\) => ui\.openDialogFor\("intake"\)\}/);
+  it("is a surface of its own, opened by the lower bar's Incoming tab (the Flights dialog is retired)", () => {
+    // The loop's first tab (LowerBar.tsx, T-019) opens it until Incoming is
+    // a view of its own (T-053).
+    expect(LOWER).toContain('id: "intake-btn",');
+    expect(LOWER).toContain('incoming: () => openDialogFor("intake"),');
+    expect(TOPBAR).not.toContain('id="intake-btn"');
     expect(TOPBAR).not.toContain('id="flights-btn"');
     expect(DIALOG).toContain('<div id="intake-panel">');
     // A blocking modal: its cards carry Remove buttons, so a stray Ctrl+W /

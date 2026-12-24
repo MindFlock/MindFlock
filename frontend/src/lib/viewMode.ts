@@ -1,17 +1,27 @@
-/** The main area's two views — the grid and the sky — and every way between
- * them (docs/web-ui.md "Two views: Terminals and Overview").
+/** The main area's views and every way between them (SPEC §5.1, the lower
+ * bar; docs/web-ui.md "Two views: Terminals and Overview").
  *
- * The sky is the grid drawn another way: the same sessions, the same focused
- * one (`useUi.focused` is the only selection either view has), the same open
- * tab per session (`lastTab`, which the pane and a line's opened box share).
- * Switching keeps all of that; this module only flips `useUi.view` and makes
- * the flip look like one picture turning into the other:
+ * The lower bar reads the views as the product's loop: Incoming › Routes ›
+ * Needs you, then Terminals. In the store (`useUi.view`) they are:
  *
- *   setView / toggleView   the top bar's Grid · Sky toggle, the sidebar View
- *                          row's Sky chip, Ctrl+Y, the palette
- *   showInSky              a session's "Show in the Sky": the sky on it alone
- *   newSession             Ctrl/Alt+N and the top bar's New: the New dialog
- *                          in the grid, a new-session card mid-sky in the sky
+ *   grid       Terminals: the panes
+ *   routes     the Routes page's Saved and Running tabs
+ *   sky        the Routes page's Canvas (the Overview, drawn as lines)
+ *   decisions  Needs you
+ *
+ * (Incoming is still a dialog until it becomes a view of its own, T-053.)
+ *
+ * The Canvas is the grid drawn another way: the same sessions, the same
+ * focused one (`useUi.focused` is the only selection either view has), the
+ * same open tab per session (`lastTab`). Switching keeps all of that; this
+ * module only flips `useUi.view` and makes the flip from the grid to the
+ * Canvas look like one picture turning into the other:
+ *
+ *   setView / toggleView   the lower bar's tabs, Ctrl+Y, the palette
+ *   openRoutesView         Alt+R and the lower bar's Routes tab
+ *   showInSky              a session's "Show in the Sky": the Canvas on it alone
+ *   newSession             Ctrl/Alt+N and the upper bar's + New: the New dialog
+ *                          in the grid, a new-session card mid-Canvas there
  *
  * The transition (installViewFlip): the store change is seen synchronously,
  * before React paints the other view, so each session's rectangle on screen
@@ -23,38 +33,39 @@
 
 import { useUi, type MainView } from "../state/store";
 
-export const VIEWS: readonly MainView[] = ["grid", "sky", "decisions"];
+/** The views Ctrl+Y steps through, in the lower bar's order: Terminals →
+ * Routes → Needs you (SPEC §14.2). */
+export const VIEWS: readonly MainView[] = ["grid", "routes", "decisions"];
 
-/** A view's name on screen. Labels only: the ids ("grid", "sky"), the hash
- * routes and the saved `view` setting keep their old names, so links and
- * saved layouts don't break. */
+/** A view's name on screen (the lower bar's tab words). Labels only: the
+ * ids ("grid", "sky", "decisions") and the saved `view` setting keep their
+ * old names, so saved layouts don't break; the hashes say the new words
+ * (lib/surfaceHash). */
 export const viewLabel = (v: MainView) =>
-  v === "sky" ? "Overview" : v === "routes" ? "Routes" : v === "decisions" ? "Decisions" : "Terminals";
+  v === "sky" ? "Canvas" : v === "routes" ? "Routes" : v === "decisions" ? "Needs you" : "Terminals";
 
-/** The name a view had before the rename (usability study E05: Sky | Grid →
- * Overview | Terminals), said once in its tooltip so people who learned the
- * old word still find it; the palette and the voice catalog keep it as a
- * search word. */
-export const VIEW_WAS: Partial<Record<MainView, string>> = { sky: "Sky", grid: "Grid" };
+/** The name a view had before 1.0 (SPEC §14.4 "What moved"), said once in
+ * its tooltip so people who learned the old word still find it; the palette
+ * and the voice catalog keep it as a search word. */
+export const VIEW_WAS: Partial<Record<MainView, string>> = { sky: "the Overview", decisions: "Decisions" };
 
-/** A view's name for a tooltip's head: "Overview (was Sky)". */
+/** A view's name for a tooltip's head: "Canvas (was the Overview)". */
 export const viewTitleName = (v: MainView) => viewLabel(v) + (VIEW_WAS[v] ? " (was " + VIEW_WAS[v] + ")" : "");
 
-/** A view's name inside a sentence: "Switch to the Overview", "Switch to
- * Terminals". */
-export const viewPhrase = (v: MainView) => (v === "sky" ? "the Overview" : viewLabel(v));
+/** A view's name inside a sentence: "Go to the Canvas", "Go to Terminals". */
+export const viewPhrase = (v: MainView) => (v === "sky" ? "the Canvas" : viewLabel(v));
 
-/** The toggle's and the palette's words for a view. */
+/** The tabs' and the palette's words for a view. */
 export const VIEW_BLURB: Record<MainView, string> = {
   grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
   routes: "Your saved routes, what runs by itself, and the Canvas",
   sky: "Every task as a line on one map: where each one is, and what comes next",
-  decisions: "One card at a time: everything waiting on you — approve, reject or steer",
+  decisions: "Everything that waits on you, one card at a time or as a list",
 };
 
 export function setView(v: MainView) {
-  // Into Decisions from elsewhere: a door — it starts at the focused
-  // session's item (store openDecisions), like the top bar's count.
+  // Into Needs you from elsewhere: a door — it starts at the focused
+  // session's card (store openDecisions), like the lower bar's tab.
   if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions();
   useUi.getState().setView(v);
 }
@@ -64,6 +75,14 @@ export function setView(v: MainView) {
  * tab of Routes, so from it the next view is Needs you. */
 export function nextView(v: MainView): MainView {
   return v === "grid" ? "routes" : v === "routes" || v === "sky" ? "decisions" : "grid";
+}
+
+/** Alt+R and the lower bar's Routes tab: the Routes page, on the tab it was
+ * last on (the Canvas counts: it is a tab of Routes). Already there: stay. */
+export function openRoutesView() {
+  const v = useUi.getState().view;
+  if (v === "routes" || v === "sky") return;
+  setView("routes");
 }
 
 /** Ctrl+Y: the next view of the cycle. */

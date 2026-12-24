@@ -70,13 +70,24 @@ export function modeHintWords(mode: DeckMode): string {
     : "One card at a time. To see everything on one screen, switch to List here.";
 }
 
-/** A press on the toggle: the person's choice, remembered in this browser. */
+/** A press on the toggle (Needs you's head, or the lower bar's middle):
+ * the person's choice, remembered in this browser and told to whoever
+ * listens, so the two toggles and the view stay one. */
 export function setDeckMode(v: DeckMode, kv: Pick<Storage, "setItem"> | null = safeStorage()): void {
   try {
     kv?.setItem(DECK_MODE_KEY, v);
   } catch {
     /* storage unavailable: the choice lasts this page */
   }
+  for (const l of [...deckModeListeners]) l(v);
+}
+
+const deckModeListeners = new Set<(v: DeckMode) => void>();
+
+/** Hear every choice made by setDeckMode; returns the unsubscribe. */
+export function subscribeDeckMode(fn: (v: DeckMode) => void): () => void {
+  deckModeListeners.add(fn);
+  return () => deckModeListeners.delete(fn);
 }
 
 function safeStorage(): Storage | null {

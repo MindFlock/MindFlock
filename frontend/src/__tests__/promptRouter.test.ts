@@ -116,8 +116,8 @@ describe("open state and wiring", () => {
     k!.run({} as KeyboardEvent);
     expect(useRouterUi.getState().open).toBe(true);
   });
-  it("is on the top bar, in the palette and mounted once", () => {
-    expect(code("components/TopBar.tsx")).toContain('id="router-btn"');
+  it("is on its key and in the palette, and mounted once; the upper bar has no Router button (the top box takes its job, SPEC §5.1)", () => {
+    expect(code("components/TopBar.tsx")).not.toContain('id="router-btn"');
     expect(code("components/palette/CommandPalette.tsx")).toContain("run: () => openRouter(),");
     expect(code("App.tsx")).toContain("<RouterWindow />");
   });
