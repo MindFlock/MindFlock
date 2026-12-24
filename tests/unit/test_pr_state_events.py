@@ -165,6 +165,25 @@ def test_merge_emits_once(tmp_path, monkeypatch, bus_events):
     assert _pr_states(bus_events) == [("OPEN", "MERGED")]
 
 
+def test_merge_names_the_branch_it_went_into(tmp_path, monkeypatch, bus_events):
+    """The "landed" toast says "PR #312 merged into main": the event carries
+    the PR's base beside its url."""
+    wt = _repo_with_feature_commit(tmp_path / "r")
+    inst = _FakeInst(str(wt))
+    state = {"state": "OPEN"}
+    monkeypatch.setattr(
+        server,
+        "_pr_info",
+        lambda *a, **k: {"url": "u/pull/312", "state": state["state"], "base": "main"},
+    )
+    server._session_stage(inst)  # seed OPEN
+    state["state"] = "MERGED"
+    server._PROBE_CACHE.clear()
+    server._session_stage(inst)
+    merged = [e for e in bus_events if e["event"] == "session.pr_state_changed"]
+    assert [e["data"] for e in merged] == [{"url": "u/pull/312", "base": "main"}]
+
+
 def test_pr_appearing_emits_open(tmp_path, monkeypatch, bus_events):
     wt = _repo_with_feature_commit(tmp_path / "r")
     inst = _FakeInst(str(wt))

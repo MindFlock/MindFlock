@@ -1,8 +1,11 @@
-/** E2 — transition notifications (port of section 25). Headless: renders
- * nothing; subscribes to the client event bus and dedupes toasts per
- * session+state (30s). The "● (n)" title badge and the favicon dot are
- * lib/titleBadge's — this component only mounts its hook and tells it when an
- * event changed what needs you. */
+/** E2 — transition notifications (port of section 25). Subscribes to the
+ * client event bus and dedupes toasts per session+state (30s); every toast is
+ * drawn by ui/Toast (SPEC §4.7), whose stack this component mounts — and it
+ * routes lib/toast's calls there too (lib/toastLook), so the app has one toast
+ * look. Things MindFlock did by itself raise no toast (SPEC §1.3 principle 6):
+ * they are bell rows (lib/quietNews). The "● (n)" title badge and the favicon
+ * dot are lib/titleBadge's — this component only mounts its hook and tells it
+ * when an event changed what needs you. */
 
 import { useEffect } from "react";
 import type { Instance, Person } from "../api/types";
@@ -20,7 +23,9 @@ import { clearStep, dropActivity, followAutopilot, forceActivity, stepInFlight, 
 import { pushNoWord, pushedTail } from "../lib/pushGuard";
 import { deriveSessionState, notifyRuleFor, type SessionState } from "../lib/sessionState";
 import { selectSession } from "../lib/sessionActions";
-import { toast, type ToastOpts } from "../lib/toast";
+import { say, installToastLook, type LookOpts } from "../lib/toastLook";
+import { ToastStack } from "./ui/Toast";
+import { quietToastFor } from "../lib/quietNews";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
 import { openTeamRun } from "../lib/flockActions";
@@ -80,7 +85,6 @@ import { allowPath } from "../lib/codemapApi";
 import { allowableBlock, baseName, redZoneEventFocus, type RedZoneEventData } from "../lib/mapEntry";
 import { errMsg } from "../lib/format";
 import { AUTO_CLOSED_EVENT, autoClosedToast, type AutoClosedData } from "../lib/autoClose";
-import { MODEL_DOWNSHIFT_EVENT, modelDownshiftToast, type ModelDownshiftData } from "../lib/modelDownshift";
 
 function instances(): Instance[] {
   return queryClient.getQueryData<Instance[]>(["instances"]) || [];
@@ -98,13 +102,25 @@ export function attentionToast(name: string, ss: SessionState, snippet?: string 
 // same saved-name rule the bell, sidebar and panes use: a toast that says
 // "untitled needs your input" about the tab you renamed to "rapisynth" makes
 // the reader hunt for a session that doesn't appear to exist.
+// The same key again, after its 30s, replaces its toast if still up.
 const notifyAt = new Map<string, number>();
-function notifyOnce(session: string, state: string, msg: string, opts?: ToastOpts) {
+function notifyOnce(session: string, state: string, msg: string, opts?: LookOpts) {
   const key = session + "|" + state;
   const now = Date.now();
   if (now - (notifyAt.get(key) || 0) < 30000) return;
   notifyAt.set(key, now);
-  toast(msg, opts);
+  say(msg, { ...opts, id: "ev:" + key });
+}
+
+/** A merged PR's toast: "<session> landed" over "PR #312 merged into main",
+ * with the landed icon (a check on a line, never a bird — SPEC §3.1). The
+ * number comes from the PR's URL, the base from the event. */
+export function landedToast(name: string, url: string, base?: string): { title: string; message: string } {
+  const num = /\/pull\/(\d+)/.exec(url || "")?.[1];
+  return {
+    title: name + " landed",
+    message: (num ? "PR #" + num : "PR") + " merged" + (base ? " into " + base : ""),
+  };
 }
 
 /** The session's tile is on screen in a focused window: a "needs you" toast
@@ -198,11 +214,11 @@ async function allowFromToast(session: string, path: string) {
   try {
     await allowPath(session, path);
     refreshInstances();
-    toast("Allowed " + path + " for " + displayName(session), {
+    say("Allowed " + path + " for " + displayName(session), {
       onClick: () => useUi.getState().openMap(session, { path, section: "scope" }),
     });
   } catch (x) {
-    toast("Couldn't allow " + path + ": " + errMsg(x), {
+    say("Couldn't allow " + path + ": " + errMsg(x), {
       onClick: () => useUi.getState().openMap(session, { path, section: "scope" }),
       duration: 8000,
     });
@@ -238,7 +254,14 @@ export function redZoneToast(env: EventEnvelope, name: string): string | null {
  * the same events, and a second set of toasts, OS notifications and title
  * badges would say everything twice. */
 export function EventToasts() {
-  return isPopoutWindow() ? null : <MainWindowToasts />;
+  // Every toast, in this window too, is drawn by the one stack.
+  useEffect(() => installToastLook(), []);
+  return (
+    <>
+      {isPopoutWindow() ? null : <MainWindowToasts />}
+      <ToastStack />
+    </>
+  );
 }
 
 function MainWindowToasts() {
@@ -272,6 +295,7 @@ function MainWindowToasts() {
           // Its tile is in front of you: the band and chip say it already.
           if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "clarify", attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn), {
+            icon: "st-asks",
             onClick: () => openAskFromToast(env.session),
           });
         } else if (env.new === "offline" && inst) {
@@ -279,8 +303,9 @@ function MainWindowToasts() {
           if (!ss.inBell || !ruleOn(notifyRuleFor(ss))) return;
           // Its tile shows "Agent closed" with Restart already.
           if (repeatsScreen(env.session)) return;
-          notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss) + " — click to restart", {
-            onClick: () => void reviveSession(env.session),
+          notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss), {
+            icon: "st-offline",
+            action: { label: "Restart", onClick: () => void reviveSession(env.session) },
             duration: 8000,
           });
         }
@@ -300,6 +325,7 @@ function MainWindowToasts() {
         if (repeatsScreen(env.session)) return;
         const text = String(env.data?.text || "").trim();
         notifyOnce(env.session, "question", attentionToast(namedSlot(env.session), ss, text ? clipSnippet(text) : null), {
+          icon: "st-asks",
           onClick: () => openAskFromToast(env.session),
           duration: 8000,
         });
@@ -318,6 +344,7 @@ function MainWindowToasts() {
             ? " — setup didn't finish" + (d.error ? ": " + d.error : "") + " · see log (session menu → Setup log)"
             : " — prompts held";
         notifyOnce(env.session, "setupfail", attentionToast(namedSlot(env.session), ss) + tail, {
+          icon: "st-failed",
           onClick: () => selectSession(env.session),
         });
       })
@@ -339,6 +366,7 @@ function MainWindowToasts() {
         const ss = deriveSessionState({ title: env.session, check: { state: "failed" } as Instance["check"] });
         if (!ruleOn(notifyRuleFor(ss))) return;
         notifyOnce(env.session, "checkfail", attentionToast(namedSlot(env.session), ss), {
+          icon: "st-failed",
           onClick: () => selectSession(env.session),
         });
       })
@@ -464,6 +492,7 @@ function MainWindowToasts() {
           const ss = deriveSessionState({ title, stage: "interrupt", activity: "idle" }, { activity: "idle" });
           if (!ruleOn(notifyRuleFor(ss))) return;
           notifyOnce(title, "interrupt", attentionToast(namedSlot(title), ss), {
+            icon: "st-failed",
             onClick: () => selectSession(title),
           });
         }
@@ -488,8 +517,16 @@ function MainWindowToasts() {
               else selectSession(title);
             },
           });
+        } else if (env.old === "OPEN" && env.new === "MERGED") {
+          const d = (env.data || {}) as { base?: string };
+          const said = landedToast(displayName(title), instByTitle(title)?.pr_url || url, d.base);
+          notifyOnce(title, "merged", said.title, {
+            icon: "st-landed",
+            message: said.message,
+            onClick: () => selectSession(title),
+          });
         } else if (env.old === "OPEN") {
-          notifyOnce(title, "merged", displayName(title) + ": PR merged or closed", {
+          notifyOnce(title, "merged", displayName(title) + ": PR closed without merging", {
             onClick: () => selectSession(title),
           });
         }
@@ -508,6 +545,7 @@ function MainWindowToasts() {
           // here; the rest of the toast still opens the Map on it.
           const allow = env.session && instByTitle(env.session) ? allowableBlock(env.event, env.data as RedZoneEventData) : null;
           notifyOnce(env.session || "*", name, msg, {
+            icon: "st-failed",
             onClick: () => openMap(env),
             action: allow
               ? {
@@ -755,15 +793,8 @@ function MainWindowToasts() {
     // Leftover worktrees worth reclaiming (backend core/worktree_gc_driver,
     // "Ask me" mode): said once by the server; live only, never on a replay.
     // A click opens Settings → Disk cleanup, where the person decides.
-    // MindFlock restarted one of its own helpers to free memory (backend
-    // core/self_watch): one quiet line, after the fact. Live only.
-    unsubs.push(
-      ev.subscribe("system.helper_restarted", (env) => {
-        if (isReplay(env)) return;
-        const detail = String((env.data as { detail?: string } | undefined)?.detail || "");
-        if (detail) notifyOnce("*helper:" + String(env.new || ""), "system.helper_restarted", detail, { duration: 8000 });
-      })
-    );
+    // MindFlock restarting one of its own helpers to free memory (backend
+    // core/self_watch) is housekeeping: a bell row, no toast (lib/quietNews).
     unsubs.push(
       ev.subscribe("system.cleanup_available", (env) => {
         if (isReplay(env)) return;
@@ -775,13 +806,16 @@ function MainWindowToasts() {
     );
     // Placement (docs/placement.md): a move done (with Move it back), a move
     // proposed for an overloaded machine (one click), and a move that failed
-    // and rolled back (the session is still here, untouched). Live only.
+    // and rolled back (the session is still here, untouched). Live only. A
+    // move MindFlock made by itself — and every step it took for memory —
+    // raises no toast: the bell has it (lib/quietNews quietToastFor).
     unsubs.push(
       ev.subscribe("placement.moved", (env) => {
         if (isReplay(env)) return;
         const d = (env.data || {}) as { id?: string; title?: string; device?: string; auto?: boolean; reason?: string };
+        if (quietToastFor(env.event, d)) return;
         const n = movedToast(d);
-        toast(n, {
+        say(n, {
           duration: 15000,
           action: d.id
             ? {
@@ -801,7 +835,7 @@ function MainWindowToasts() {
       ev.subscribe("placement.move_proposed", (env) => {
         if (isReplay(env)) return;
         const d = (env.data || {}) as { id?: string; title?: string; label?: string; device?: string; reason?: string };
-        if (!d.id) return;
+        if (!d.id || quietToastFor(env.event, d)) return;
         notifyOnce(String(d.title || ""), "placement.move_proposed", proposalToast(d), {
           duration: 30000,
           action: {
@@ -819,9 +853,9 @@ function MainWindowToasts() {
     unsubs.push(
       ev.subscribe("placement.decision", (env) => {
         if (isReplay(env)) return;
-        const d = (env.data || {}) as { kind?: string; session?: string; reason?: string };
-        if (d.kind !== "move.rolled_back") return;
-        toast("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
+        const d = (env.data || {}) as { kind?: string; session?: string; reason?: string; auto?: boolean };
+        if (d.kind !== "move.rolled_back" || quietToastFor(env.event, d)) return;
+        say("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
           duration: 12000,
           error: true,
         });
@@ -841,7 +875,7 @@ function MainWindowToasts() {
         expectUpdateRestart(String(d.version || ""), (env.ts || Date.now() / 1000) * 1000);
         if (isReplay(env)) return;
         const n = updateEventNote(env.event, d);
-        if (n) toast(n.toast, { duration: 4000 });
+        if (n) say(n.toast, { duration: 4000 });
       })
     );
     unsubs.push(
@@ -850,7 +884,7 @@ function MainWindowToasts() {
         if (isReplay(env)) return;
         const n = updateEventNote(env.event, env.data);
         if (n)
-          toast(n.toast, {
+          say(n.toast, {
             error: true,
             ...(viewerIsOwner() ? { onClick: () => openSettings("advanced") } : {}),
           });
@@ -866,19 +900,19 @@ function MainWindowToasts() {
         const seen = readDoneToasted();
         if (!doneToastWanted({ version: n.version, replay: !live, ts: env.ts || 0, nowS: Date.now() / 1000, seen }))
           return;
-        const say = () => {
+        const sayDone = () => {
           writeDoneToasted(n.version);
           const news = whatsNewCovers(RELEASES, n.version, String(d.from_version || ""));
-          toast(n.toast, news ? { action: { label: "What's new", onClick: openWhatsNew } } : { duration: 4000 });
+          say(n.toast, news ? { action: { label: "What's new", onClick: openWhatsNew } } : { duration: 4000 });
         };
         // In the desktop app the shell says "Updated" itself after an update
         // it drove (managed_by_shell: true); the bell row is enough then.
-        if (!(window as unknown as { mfengine?: unknown }).mfengine) return say();
+        if (!(window as unknown as { mfengine?: unknown }).mfengine) return sayDone();
         api<UpdateCheck>("/api/update/check")
           .then((c) => {
-            if (c?.managed_by_shell !== true) say();
+            if (c?.managed_by_shell !== true) sayDone();
           })
-          .catch(say);
+          .catch(sayDone);
       })
     );
     unsubs.push(
@@ -891,14 +925,9 @@ function MainWindowToasts() {
         refreshInstances();
       })
     );
-    unsubs.push(
-      // One model ran out while the plan has room (backend
-      // core/model_downshift): the session was switched down a model.
-      ev.subscribe(MODEL_DOWNSHIFT_EVENT, (env) => {
-        if (isReplay(env)) return;
-        modelDownshiftToast((env.data || {}) as ModelDownshiftData, env.session);
-      })
-    );
+    // One model ran out while the plan has room (backend
+    // core/model_downshift) and MindFlock switched the session down a model:
+    // housekeeping, so a bell row and no toast (lib/quietNews).
     unsubs.push(
       ev.subscribe("session.deleted", (env) => {
         dropActivity(env.session);
@@ -926,7 +955,7 @@ function MainWindowToasts() {
         const mine = stepInFlight(env.session) === "push";
         clearStep(env.session);
         refreshInstancesSoon();
-        if (mine) toast("Pushed " + namedSlot(env.session) + pushedTail(instances().find((i) => i.title === env.session)));
+        if (mine) say("Pushed " + namedSlot(env.session) + pushedTail(instances().find((i) => i.title === env.session)));
       })
     );
     // A push that never reported back ends with a plain line, not silently.
@@ -934,7 +963,7 @@ function MainWindowToasts() {
       sweepSteps();
       for (const t of takePushNoWord()) {
         refreshInstancesSoon();
-        toast(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => selectSession(t) });
+        say(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => selectSession(t) });
       }
     }, 5000);
     unsubs.push(() => clearInterval(sweep));

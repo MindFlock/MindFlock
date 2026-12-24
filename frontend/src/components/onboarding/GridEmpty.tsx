@@ -1,35 +1,39 @@
-/** The empty Grid, once setup is done: what the Grid is for (the Grid in one
- * line, docs/vocabulary.md), what a session is, and New session — instead of
- * a bare "No sessions yet". TerminalGrid mounts it inside its clickable
- * `#empty` (the whole area still opens New session); the keys shown are the
- * ones that work here (a browser tab keeps Ctrl+N for a new window). */
+/** The empty Grid, once setup is done (SPEC §3.1 "Empty states"): the
+ * resting flock, "No sessions yet", the loop in one line, and New session —
+ * ui/Empty, the one empty-state look. TerminalGrid mounts it inside its
+ * clickable `#empty` (the whole area still opens New session); the button's
+ * tooltip names the keys that work here (a browser tab keeps Ctrl+N for a new
+ * window). */
 
 import { useUi } from "../../state/store";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
-import { GRID_LINE, VIEWS_LINE, VISION_BREATH } from "../../lib/onboarding";
-import "./Vision.css";
+import { Empty } from "../ui/Empty";
+import { Button } from "../ui/Button";
+
+/** The empty main window's one line (SPEC §3.1). */
+export const GRID_EMPTY_LINE = "Work comes in, flies a route, and stops at Needs you when it needs you.";
 
 export function GridEmpty() {
   return (
-    <div className="grid-empty-card">
-      <h2>No sessions yet</h2>
-      <p>{GRID_LINE}</p>
-      <p>
-        {VISION_BREATH[1]} {VIEWS_LINE}
-      </p>
-      <div className="empty-actions">
-        <button
-          type="button"
-          className="btn-primary grid-empty-new"
+    <Empty
+      flock
+      className="grid-empty"
+      title="No sessions yet"
+      line={GRID_EMPTY_LINE}
+      action={
+        <Button
+          variant="primary"
+          icon="plus"
+          className="grid-empty-new"
+          title={"New session · " + usableShortcuts("new").join(" / ")}
           onClick={(e) => {
             e.stopPropagation();
             useUi.getState().openDialogFor("new-session");
           }}
         >
           New session
-        </button>
-      </div>
-      <div className="empty-keys">{usableShortcuts("new").join(" / ")}</div>
-    </div>
+        </Button>
+      }
+    />
   );
 }

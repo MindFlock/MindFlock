@@ -45,7 +45,6 @@ import "./Sky.css";
 import { FlightMenu, FlyAgain } from "./FlightStrip";
 import { DescribeField } from "./StopParts";
 import { useSessionLine } from "./useSessionLine";
-import { Bird } from "./Bird";
 import { OwedNote } from "./PerchAsks";
 import { owedGroups, owedNoteOf } from "../../lib/stopAsks";
 import "./Flights.css";
@@ -69,7 +68,6 @@ function FlywayCard({ plan, kinds, onFly, onStartAt, busy }: { plan: FlightPlan;
   return (
     <div className="fl-flyway-card">
       <div className="fl-flyway-card-head">
-        <Bird size={14} />
         <strong>{plan.name}</strong>
         {plan.builtin && <span className="fl-builtin-tag">Built-in</span>}
       </div>
@@ -120,7 +118,6 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
   return (
     <div className="fl-session" data-tour="flights-session">
       <div className="fl-session-head">
-        <Bird size={15} />
         {flight ? (
           <>
             <strong>{flight.plan_name}</strong>
