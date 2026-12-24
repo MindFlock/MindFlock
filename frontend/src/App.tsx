@@ -24,6 +24,7 @@ import { dockView, selectRailKey, selectSession } from "./lib/sessionActions";
 import { syncExtensions } from "./extensions/host";
 import { ExtensionDialog } from "./extensions/ExtensionDialog";
 import { TopBar } from "./components/TopBar";
+import { BottomBar } from "./components/bars/BottomBar";
 import { ConnBanner } from "./components/ConnBanner";
 import { MemoryNotice } from "./components/MemoryNotice";
 import { LongCommandNotice } from "./components/LongCommandNotice";
@@ -368,6 +369,8 @@ export default function App() {
       </div>
       <StateNotice />
       <TopBar />
+      {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and memory. */}
+      <BottomBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
       {/* The main area: the grid of panes, or the sky — the same sessions,
           the same focused one, drawn as lines (lib/viewMode.ts). */}
