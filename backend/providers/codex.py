@@ -9,6 +9,7 @@ session rollout files. Everything degrades to the generic behaviour on failure.
 
 from __future__ import annotations
 
+import json
 from typing import Optional
 
 from .base import TrustSpec
@@ -21,24 +22,37 @@ class CodexProvider(GenericProvider):
         """The generic launch, except for a session MOVED here from another
         device (T-103, :func:`expect_moved_conversation`): while its current
         thread is the conversation that was carried, every launch resumes
-        THAT id with ``-C <its folder here>`` — ``codex -C <dir> resume
-        <id>`` (spike T-008 B0b). Without ``-C`` Codex 0.172 stops on a
-        "Working directory · resume" question that defaults to the old
-        device's folder. Every other launch is byte-for-byte the generic
-        one."""
-        moved = moved_launch(ctx.session_name) if ctx.session_name else None
-        if moved is None:
+        THAT id with ``-C <its folder now>`` — ``codex -C <dir> resume <id>``
+        (spike T-008 B0b). Without ``-C`` Codex 0.172 stops on a "Working
+        directory · resume" question that defaults to the old device's
+        folder. The folder is the launch's own (``ctx.workdir``), so a
+        session whose folder changed since it arrived resumes where it is
+        now; a launch that names no folder (the web relaunch) passes the
+        pane's, ``"$PWD"``, filled by the shell (the pane starts in the
+        session's folder, as :func:`launch_script.runtime_env_assignments`
+        does for ``{worktree}``). Every other launch is byte-for-byte the
+        generic one."""
+        tid = moved_conversation(ctx.session_name) if ctx.session_name else ""
+        if not tid:
             return super().build_launch_command(ctx)
         import dataclasses
+        import os
 
-        _tid, folder = moved
-        return super().build_launch_command(
+        from . import carried
+
+        folder = ctx.workdir if os.path.isabs(ctx.workdir or "") else _PANE_DIR
+        cmd = super().build_launch_command(
             dataclasses.replace(
                 ctx,
                 resume=True,
                 launch_args=tuple(ctx.launch_args or ()) + ("-C", folder),
             )
         )
+        if folder == _PANE_DIR:
+            # shlex quoted the stand-in; the shell fills the real folder.
+            cmd = cmd.replace(_PANE_DIR, '"$PWD"')
+        carried.mark_launched(ctx.session_name, _MOVED_SUFFIX)
+        return cmd
 
     # --- MindFlock MCP auto-attach ----------------------------------------- #
     def mcp_launch_args(self, spec) -> tuple:
@@ -243,11 +257,15 @@ class CodexProvider(GenericProvider):
 # - the copy that travels has no ``reasoning`` records (:func:`carried_bytes`):
 #   Codex resends the earlier turns' encrypted reasoning, and another
 #   organization refuses it ("invalid_encrypted_content"); the spike proved
-#   offline that a copy without those records resumes with the whole visible
-#   conversation. Which account the other device signs in to can't be told
-#   from here, so the copy is ALWAYS without them: the hidden reasoning of
-#   earlier turns is lost, the conversation, tool calls and results are not;
-# - the copy launches ``codex -C <new folder> resume <id>``
+#   offline (a stub model API, no real account) that a copy without those
+#   records resumes with the whole visible conversation. Which account the
+#   other device signs in to can't be told from here, so the copy is ALWAYS
+#   without them: the hidden reasoning of earlier turns is lost, the
+#   conversation, tool calls and results are not. Only that one record shape
+#   is removed; a rollout that still holds encrypted content or a reasoning
+#   item anywhere else (a compaction, a compacted history) does not travel
+#   (:func:`carried_refusal`), and the move continues from a summary;
+# - the copy launches ``codex -C <its folder> resume <id>``
 #   (:meth:`CodexProvider.build_launch_command`).
 #
 # A login file is never one of them: only the one rollout is ever named.
@@ -256,18 +274,31 @@ class CodexProvider(GenericProvider):
 CONVERSATION_NEVER = frozenset(
     {"auth.json", ".credentials.json", ".claude.json", "claude.json"}
 )
-_CONVERSATION_ID_RE = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
-_DATE_PARTS = (r"^[0-9]{4}$", r"^[0-9]{2}$", r"^[0-9]{2}$")
-#: The suffix of the per-session file that names a moved conversation.
+_DATE_PARTS = (r"[0-9]{4}", r"[0-9]{2}", r"[0-9]{2}")
+#: The suffix of the per-session file that names a moved conversation
+#: (:mod:`backend.providers.carried`).
 _MOVED_SUFFIX = ".codex-moved"
+#: The stand-in for the pane's folder in a launch that names none.
+_PANE_DIR = "MINDFLOCK_PANE_DIR_FOR_C"
+#: Why a rollout that still holds hidden reasoning stays here.
+REASONING_STAYS = (
+    "its Codex history holds hidden reasoning that can't be removed safely "
+    "(a compacted conversation); the other device's account could refuse it"
+)
+
+
+class ConversationStays(ValueError):
+    """This conversation does not travel; ``carry_reason`` says why."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.carry_reason = reason
 
 
 def valid_conversation_id(session_id: str) -> bool:
-    import re
+    from . import carried
 
-    return bool(
-        isinstance(session_id, str) and re.match(_CONVERSATION_ID_RE, session_id)
-    )
+    return carried.valid_id(session_id)
 
 
 def conversation_matches(program: str) -> bool:
@@ -306,10 +337,14 @@ def conversation_config_dir(profile_id: str = "") -> str:
 def _rollout_name_ok(name: str, session_id: str) -> bool:
     import re
 
+    from . import carried
+
     return bool(
-        re.match(
-            r"^rollout-[0-9A-Za-z_-]{1,64}-%s\.jsonl$" % re.escape(session_id), name
+        isinstance(name, str)
+        and re.fullmatch(
+            r"rollout-[0-9A-Za-z_-]{1,64}-%s\.jsonl" % re.escape(session_id), name
         )
+        and carried.portable(name)
     )
 
 
@@ -331,20 +366,20 @@ def conversation_files(config_dir: str, workdir: str, session_id: str) -> list:
     except OSError:
         return []
     for y in years:
-        if not re.match(_DATE_PARTS[0], y):
+        if not re.fullmatch(_DATE_PARTS[0], y):
             continue
         yd = os.path.join(sessions, y)
         if os.path.islink(yd) or not os.path.isdir(yd):
             continue
         for m in sorted(os.listdir(yd)):
             md = os.path.join(yd, m)
-            if not re.match(_DATE_PARTS[1], m) or os.path.islink(md):
+            if not re.fullmatch(_DATE_PARTS[1], m) or os.path.islink(md):
                 continue
             if not os.path.isdir(md):
                 continue
             for d in sorted(os.listdir(md)):
                 dd = os.path.join(md, d)
-                if not re.match(_DATE_PARTS[2], d) or os.path.islink(dd):
+                if not re.fullmatch(_DATE_PARTS[2], d) or os.path.islink(dd):
                     continue
                 if not os.path.isdir(dd):
                     continue
@@ -387,7 +422,7 @@ def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str)
         return None
     if any(p.lower() in CONVERSATION_NEVER for p in parts):
         return None
-    if not all(re.match(rx, p) for rx, p in zip(_DATE_PARTS, parts[1:4])):
+    if not all(re.fullmatch(rx, p) for rx, p in zip(_DATE_PARTS, parts[1:4])):
         return None
     if not _rollout_name_ok(parts[4], session_id):
         return None
@@ -395,105 +430,124 @@ def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str)
     return root, os.path.join(root, *parts[1:])
 
 
+def _holds_reasoning(node) -> bool:
+    """Whether ``node`` (one parsed record) holds, at any depth, an
+    ``encrypted_content`` field or an item whose ``type`` is ``reasoning``."""
+    stack = [node]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, dict):
+            if "encrypted_content" in n or n.get("type") == "reasoning":
+                return True
+            stack.extend(n.values())
+        elif isinstance(n, list):
+            stack.extend(n)
+    return False
+
+
+def _maybe_reasoning(line: bytes) -> bool:
+    """Whether ``line`` must be parsed to tell (the field names appear in
+    it, or an escape could spell them)."""
+    return b"encrypted_content" in line or b"reasoning" in line or b"\\u" in line
+
+
+def _strippable(doc) -> bool:
+    """The one record shape removed from the copy: a ``response_item`` whose
+    ``payload.type`` is ``reasoning`` (spike B0b)."""
+    return (
+        isinstance(doc, dict)
+        and doc.get("type") == "response_item"
+        and isinstance(doc.get("payload"), dict)
+        and doc["payload"].get("type") == "reasoning"
+    )
+
+
+def _line_stays(line: bytes) -> bool:
+    """Whether ``line`` (not a strippable record) keeps the rollout here: it
+    holds hidden reasoning, or it can't be parsed while it may."""
+    if not _maybe_reasoning(line):
+        return False
+    try:
+        doc = json.loads(line)
+    except ValueError:
+        return True
+    return _holds_reasoning(doc)
+
+
 def carried_bytes(kind: str, src: str, dst: str) -> bool:
     """Write the copy of ``src`` that travels to ``dst``: the rollout without
     its ``response_item`` records whose ``payload.type`` is ``reasoning``
     (the spike's fallback, proven offline to resume with the whole visible
     conversation). Every other line goes byte for byte. True when it wrote
-    ``dst``; False for a kind it does not change. Raises OSError."""
-    import json
-
+    ``dst``; False for a kind it does not change. Raises OSError, and
+    :class:`ConversationStays` when encrypted content or a reasoning item
+    is left anywhere after that strip (a compaction record, a compacted
+    history holding reasoning): such a copy could be refused on the other
+    device after the session here has closed."""
     if kind != "transcript":
         return False
     with open(src, "rb") as r, open(dst, "wb") as w:
         for line in r:
-            if b'"reasoning"' in line:
+            if _maybe_reasoning(line):
                 try:
                     doc = json.loads(line)
                 except ValueError:
-                    doc = None
-                if (
-                    isinstance(doc, dict)
-                    and doc.get("type") == "response_item"
-                    and isinstance(doc.get("payload"), dict)
-                    and doc["payload"].get("type") == "reasoning"
-                ):
+                    raise ConversationStays(REASONING_STAYS) from None
+                if _strippable(doc):
                     continue
+                if _holds_reasoning(doc):
+                    raise ConversationStays(REASONING_STAYS)
             w.write(line)
     return True
 
 
-def _moved_path(session_name: str):
-    from . import thread_markers
-
-    return thread_markers.marker_dir() / (
-        thread_markers._safe(session_name) + _MOVED_SUFFIX
-    )
-
-
-def expect_moved_conversation(
-    session_name: str, thread_id: str, workdir: str = ""
-) -> None:
-    """``session_name`` here continues conversation ``thread_id``, carried
-    from another device into folder ``workdir``: while its current thread is
-    that id, its launches resume it with ``-C <workdir>``. Kept on disk
-    (beside the thread markers), so a restart keeps it."""
-    import json
-    import os
-
-    if (
-        not session_name
-        or not valid_conversation_id(thread_id)
-        or not isinstance(workdir, str)
-        or not os.path.isabs(workdir)
-        or any(c in workdir for c in "\n\r\0")
-    ):
-        return
+def carried_refusal(kind: str, path: str) -> str:
+    """Why the copy at ``path`` must not be placed (the receiving side's
+    check of the same rule, for a sender that did not strip it), else
+    ``""``."""
+    if kind != "transcript":
+        return ""
     try:
-        p = _moved_path(session_name)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"id": thread_id, "cwd": workdir}), encoding="utf-8")
-    except OSError:
-        pass
+        with open(path, "rb") as f:
+            for line in f:
+                if _line_stays(line):
+                    return REASONING_STAYS
+    except OSError as err:
+        return "its rollout could not be read (%s)" % (
+            err.strerror or type(err).__name__
+        )
+    return ""
+
+
+def expect_moved_conversation(session_name: str, thread_id: str) -> None:
+    """``session_name`` here continues conversation ``thread_id``, carried
+    from another device: while its current thread is that id, its launches
+    resume it with ``-C <its folder>``. Only the id is kept, on disk beside
+    the thread markers (a restart keeps it, a rename moves it with them)."""
+    from . import carried
+
+    carried.expect(session_name, thread_id, _MOVED_SUFFIX)
 
 
 def forget_moved_conversation(session_name: str) -> None:
-    try:
-        _moved_path(session_name or "").unlink(missing_ok=True)
-    except Exception:  # noqa: BLE001
-        pass
+    from . import carried
 
-
-def moved_launch(session_name: str):
-    """``(thread id, folder)`` while ``session_name``'s current thread is the
-    conversation carried here, else None (and a record whose conversation
-    the window has left is dropped). Never raises."""
-    import json
-    import os
-
-    try:
-        p = _moved_path(session_name or "")
-        if not session_name or not p.is_file():
-            return None
-        doc = json.loads(p.read_text(encoding="utf-8"))
-        tid, cwd = str(doc.get("id") or ""), str(doc.get("cwd") or "")
-        from . import thread_markers
-
-        if (
-            not valid_conversation_id(tid)
-            or not os.path.isabs(cwd)
-            or thread_markers.read(session_name) != tid
-        ):
-            forget_moved_conversation(session_name)
-            return None
-        return tid, cwd
-    except Exception:  # noqa: BLE001
-        return None
+    carried.forget(session_name, _MOVED_SUFFIX)
 
 
 def moved_conversation(session_name: str) -> str:
-    got = moved_launch(session_name)
-    return got[0] if got else ""
+    """The carried conversation's id while it is ``session_name``'s current
+    thread, else ``""`` (a record the window has left is dropped)."""
+    from . import carried
+
+    return carried.current(session_name, _MOVED_SUFFIX)
+
+
+def moved_resumed(session_name: str) -> str:
+    """The carried conversation's id once a launch resumed it, else ``""``."""
+    from . import carried
+
+    return carried.launched(session_name, _MOVED_SUFFIX)
 
 
 # --------------------------------------------------------------------------- #

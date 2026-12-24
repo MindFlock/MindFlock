@@ -786,6 +786,10 @@ async def send_conversation(dev: dict, inst, title: str, run) -> Dict[str, Any]:
     except asyncio.CancelledError:
         raise
     except Exception as err:  # noqa: BLE001 — a Refusal, an OSError …
+        stays = getattr(err, "carry_reason", "")
+        if stays:  # the provider's own sentence (codex.ConversationStays)
+            res["reason"] = str(stays)[:300]
+            return res
         msg = getattr(err, "message", "") or str(err) or type(err).__name__
         res["reason"] = "the conversation could not be sent (%s)" % msg[:200]
         return res
@@ -1036,6 +1040,8 @@ def receive_conversation(inst, title: str, wt: str, conv: Any) -> Dict[str, Any]
 
 
 def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
+    from backend.providers import carried
+
     if not isinstance(conv, dict):
         raise _Refused("not a conversation")
     if conv.get("discard"):
@@ -1063,6 +1069,9 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
         raise _Refused("no files")
     if len(files) > CONVERSATION_MAX_FILES:
         raise _Refused("too many files")
+    # One file on a case-insensitive disk (Windows, macOS): never two.
+    if carried.case_clash(f.get("path") for f in files if isinstance(f, dict)):
+        raise _Refused("two of its file names differ only by case")
     cfg = prov.conversation_config_dir(getattr(inst, "ProfileId", "") or "")
     refusal = _guard_refusal(cfg)
     if refusal:
@@ -1105,6 +1114,13 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
         plan.append((is_transcript, dest[0], dest[1], src, sha))
     if transcripts != 1:
         raise _Refused("no transcript")
+    refusal_of = getattr(prov, "carried_refusal", None)
+    for is_transcript, _root, _dst, src, _sha in plan:
+        why = (
+            refusal_of("transcript" if is_transcript else "", src) if refusal_of else ""
+        )
+        if why:
+            raise _Refused(why)
     if total > max_bytes():
         raise _Refused("the conversation is over %s" % _human(max_bytes()))
     # The transcript last: until it is there, nothing resumes.
@@ -1118,15 +1134,38 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     thread_markers.record(name, sid)
     if thread_markers.read(name) != sid:
         raise _Refused("its conversation could not be recorded for this session")
-    prov.expect_moved_conversation(name, sid, wt)
+    prov.expect_moved_conversation(name, sid)
     out["state"] = "continued"
+
+
+def resumed(rec: Any) -> bool:
+    """Whether the copy of a placement record ``rec`` ("continued") really
+    launched INTO that conversation: its launch here resumed the id (the
+    provider's ``moved_resumed``, on disk, so a restart in between is
+    fine). False when it has not launched yet, launched fresh, or its
+    thread left the conversation. Never raises."""
+    try:
+        if not isinstance(rec, dict) or rec.get("state") != "continued":
+            return False
+        prov = _provider(str(rec.get("agent") or ""))
+        check = getattr(prov, "moved_resumed", None)
+        sid = str(rec.get("id") or "")
+        return bool(check and sid and check(str(rec.get("name") or "")) == sid)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+#: Why a placed conversation still gets the summary: its launch here did not
+#: resume it.
+NOT_RESUMED = "its first launch here did not resume the conversation"
 
 
 def continued_text(rec: Any) -> str:
     """The queued line for a copy whose conversation continued here, or ""
-    (it keeps its summary brief). The transcript's place is named, for the
+    (it keeps its summary brief): only once its launch resumed that
+    conversation (:func:`resumed`). The transcript's place is named, for the
     case the CLI could not resume it and started fresh."""
-    if not isinstance(rec, dict) or rec.get("state") != "continued":
+    if not resumed(rec):
         return ""
     prompt = str(rec.get("prompt") or "")
     if not prompt.startswith(CONTINUED):

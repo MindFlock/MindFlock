@@ -540,8 +540,12 @@ class ClaudeProvider(BaseProvider):
             if moved_in:
                 # A session moved here from another device whose transcript
                 # was placed for this folder (T-103): its FIRST launch here
-                # already continues that conversation.
+                # already continues that conversation (and says so, for the
+                # receiving side: core.session_handoff.continued_text).
                 resume, thread_id = True, moved_in
+                from . import carried
+
+                carried.mark_launched(ctx.session_name, _MOVED_SUFFIX)
             elif resume and ctx.session_name:
                 # Resume THIS window's own conversation (recorded by the
                 # activity hooks) — --continue alone grabs the directory's
@@ -1553,15 +1557,31 @@ CONVERSATION_NEVER = frozenset(
 )
 #: How deep the file-history folder of one conversation is walked.
 _FILE_HISTORY_DEPTH = 4
-#: A conversation id as Claude Code writes it (a UUID); anything else is
-#: refused, so an id can never be a path.
-_CONVERSATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
-#: A plain file or folder name inside the carried folders.
-_CONVERSATION_NAME = re.compile(r"^[A-Za-z0-9_@+=-][A-Za-z0-9._@+=-]{0,199}$")
+#: A plain file or folder name inside the carried folders (a full match,
+#: and :func:`carried.portable`: see :func:`_name_ok`).
+_CONVERSATION_NAME = re.compile(r"[A-Za-z0-9_@+=-][A-Za-z0-9._@+=-]{0,199}")
 
 
 def valid_conversation_id(session_id: str) -> bool:
-    return bool(isinstance(session_id, str) and _CONVERSATION_ID.match(session_id))
+    """A conversation id as Claude Code writes it (a UUID); anything else is
+    refused, so an id can never be a path (:func:`carried.valid_id`)."""
+    from . import carried
+
+    return carried.valid_id(session_id)
+
+
+def _name_ok(name) -> bool:
+    """One file or folder name of a carried conversation: the name shape in
+    full, writable on any of the person's computers (no Windows device
+    name, no trailing dot or space), never a login file."""
+    from . import carried
+
+    return (
+        isinstance(name, str)
+        and _CONVERSATION_NAME.fullmatch(name) is not None
+        and carried.portable(name)
+        and name.lower() not in CONVERSATION_NEVER
+    )
 
 
 def conversation_matches(program: str) -> bool:
@@ -1635,8 +1655,7 @@ def conversation_files(config_dir: str, workdir: str, session_id: str) -> list:
         if (
             n.startswith(session_id + "-")
             and n.endswith(".json")
-            and _CONVERSATION_NAME.match(n)
-            and n.lower() not in CONVERSATION_NEVER
+            and _name_ok(n)
             and _plain_file(os.path.join(todos, n))
         ):
             out.append(("todos", "todos/" + n, os.path.join(todos, n)))
@@ -1649,16 +1668,12 @@ def conversation_files(config_dir: str, workdir: str, session_id: str) -> list:
                 x
                 for x in dirs
                 if depth < _FILE_HISTORY_DEPTH
-                and _CONVERSATION_NAME.match(x)
+                and _name_ok(x)
                 and not os.path.islink(os.path.join(d, x))
             )
             for f in sorted(files):
                 full = os.path.join(d, f)
-                if (
-                    not _CONVERSATION_NAME.match(f)
-                    or f.lower() in CONVERSATION_NEVER
-                    or not _plain_file(full)
-                ):
+                if not _name_ok(f) or not _plain_file(full):
                     continue
                 rel = os.path.relpath(full, hist).replace(os.sep, "/")
                 out.append(
@@ -1695,7 +1710,7 @@ def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str)
     if parts[0] == "todos":
         if (
             len(parts) != 2
-            or not _CONVERSATION_NAME.match(parts[1])
+            or not _name_ok(parts[1])
             or not parts[1].startswith(session_id + "-")
             or not parts[1].endswith(".json")
         ):
@@ -1708,7 +1723,7 @@ def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str)
             len(parts) < 3
             or parts[1] != session_id
             or len(rest) > _FILE_HISTORY_DEPTH + 1
-            or not all(_CONVERSATION_NAME.match(p) for p in rest)
+            or not all(_name_ok(p) for p in rest)
         ):
             return None
         root = os.path.join(config_dir, "file-history")
@@ -1716,33 +1731,40 @@ def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str)
     return None
 
 
-#: tmux session name → the conversation id a session MOVED here continues on
-#: its first launch here (``core.session_handoff.receive_conversation``
-#: placed its transcript). Process memory: after a restart the thread marker
-#: recorded with it makes the ordinary resume launch target the same id.
-_MOVED_IN: dict = {}
-_MOVED_IN_LOCK = threading.Lock()
+#: The suffix of the per-session file beside the thread markers that names
+#: the conversation a session MOVED here continues
+#: (``core.session_handoff.receive_conversation`` placed its transcript;
+#: :mod:`backend.providers.carried`). On disk, so a restart between the
+#: placement and the first launch still resumes it.
+_MOVED_SUFFIX = ".claude-moved"
 
 
-def expect_moved_conversation(
-    session_name: str, thread_id: str, workdir: str = ""
-) -> None:
-    """The next launch of ``session_name`` here resumes ``thread_id``
-    (``workdir`` is not needed: Claude Code tells the model about the new
-    folder itself, spike A0)."""
-    if session_name and valid_conversation_id(thread_id):
-        with _MOVED_IN_LOCK:
-            _MOVED_IN[session_name] = thread_id
+def expect_moved_conversation(session_name: str, thread_id: str) -> None:
+    """The launches of ``session_name`` here resume ``thread_id`` while it
+    is the session's current thread, until the move is released (Claude
+    Code tells the model about the new folder itself, spike A0)."""
+    from . import carried
+
+    carried.expect(session_name, thread_id, _MOVED_SUFFIX)
 
 
 def forget_moved_conversation(session_name: str) -> None:
-    with _MOVED_IN_LOCK:
-        _MOVED_IN.pop(session_name or "", None)
+    from . import carried
+
+    carried.forget(session_name, _MOVED_SUFFIX)
 
 
 def moved_conversation(session_name: str) -> str:
-    with _MOVED_IN_LOCK:
-        return str(_MOVED_IN.get(session_name or "") or "")
+    from . import carried
+
+    return carried.current(session_name, _MOVED_SUFFIX)
+
+
+def moved_resumed(session_name: str) -> str:
+    """The carried conversation's id once a launch resumed it, else ``""``."""
+    from . import carried
+
+    return carried.launched(session_name, _MOVED_SUFFIX)
 
 
 def _claude_project_dirs(workdir: str):

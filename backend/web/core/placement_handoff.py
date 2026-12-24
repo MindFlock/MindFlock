@@ -1226,9 +1226,17 @@ def status_of(hid: str) -> Optional[Dict[str, Any]]:
         if conv.get("reason"):
             out["conversation_reason"] = str(conv["reason"])[:300]
     if rec.get("state") == "applied":
-        out["state"] = (
-            "ok" if _agent_launched(str(rec.get("title") or "")) else "pending"
-        )
+        launched = _agent_launched(str(rec.get("title") or ""))
+        out["state"] = "ok" if launched else "pending"
+        if launched and out.get("conversation") == "continued":
+            # Placed, but did its launch here resume it? If not (a launch
+            # that went fresh), the sender records the summary and the copy
+            # keeps its summary brief (session_handoff.continued_text).
+            from backend.web.core import session_handoff as _handoff_conv
+
+            if not _handoff_conv.resumed(conv):
+                out["conversation"] = "summary"
+                out["conversation_reason"] = _handoff_conv.NOT_RESUMED
     return out
 
 
