@@ -28,7 +28,8 @@ export const VIEWS: readonly MainView[] = ["grid", "sky", "decisions"];
 /** A view's name on screen. Labels only: the ids ("grid", "sky"), the hash
  * routes and the saved `view` setting keep their old names, so links and
  * saved layouts don't break. */
-export const viewLabel = (v: MainView) => (v === "sky" ? "Overview" : v === "decisions" ? "Decisions" : "Terminals");
+export const viewLabel = (v: MainView) =>
+  v === "sky" ? "Overview" : v === "routes" ? "Routes" : v === "decisions" ? "Decisions" : "Terminals";
 
 /** The name a view had before the rename (usability study E05: Sky | Grid →
  * Overview | Terminals), said once in its tooltip so people who learned the
@@ -46,6 +47,7 @@ export const viewPhrase = (v: MainView) => (v === "sky" ? "the Overview" : viewL
 /** The toggle's and the palette's words for a view. */
 export const VIEW_BLURB: Record<MainView, string> = {
   grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
+  routes: "Your saved routes, what runs by itself, and the Canvas",
   sky: "Every task as a line on one map: where each one is, and what comes next",
   decisions: "One card at a time: everything waiting on you — approve, reject or steer",
 };
@@ -57,9 +59,16 @@ export function setView(v: MainView) {
   useUi.getState().setView(v);
 }
 
-/** Ctrl+Y: the grid ⇄ the sky; from Decisions, back to the grid. */
+/** The views Ctrl+Y steps through, in the loop's order (SPEC §5.1:
+ * Terminals → Routes → Needs you, then Terminals again). The Canvas is a
+ * tab of Routes, so from it the next view is Needs you. */
+export function nextView(v: MainView): MainView {
+  return v === "grid" ? "routes" : v === "routes" || v === "sky" ? "decisions" : "grid";
+}
+
+/** Ctrl+Y: the next view of the cycle. */
 export function toggleView() {
-  setView(useUi.getState().view === "grid" ? "sky" : "grid");
+  setView(nextView(useUi.getState().view));
 }
 
 /** The sky on one session alone ("This session") — selects it, like

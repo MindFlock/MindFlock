@@ -4626,7 +4626,7 @@ built-in alias.
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
 | `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
-| `Ctrl+Y` | Switch views — the Terminals view of panes ⇄ the Overview of lines (see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
+| `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-what-waits-on-you-in-one-place)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |

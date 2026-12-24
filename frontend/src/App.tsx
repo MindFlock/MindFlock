@@ -68,7 +68,7 @@ import { FolderPickerWindow } from "./components/FolderPickerWindow";
 import { installSurfaceHash } from "./lib/surfaceHash";
 import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
-import { SkyView } from "./components/flights/SkyView";
+import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
@@ -372,10 +372,11 @@ export default function App() {
       {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and memory. */}
       <BottomBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
-      {/* The main area: the grid of panes, or the sky — the same sessions,
-          the same focused one, drawn as lines (lib/viewMode.ts). */}
-      {view === "sky" && !skyOut ? (
-        <SkyView />
+      {/* The main area: the grid of panes, or the Routes page — Saved,
+          Running, and the Canvas: the same sessions, the same focused one,
+          drawn as lines (lib/viewMode.ts). */}
+      {view === "routes" || (view === "sky" && !skyOut) ? (
+        <RoutesPage />
       ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
