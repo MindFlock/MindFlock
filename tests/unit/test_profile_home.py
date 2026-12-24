@@ -463,11 +463,27 @@ def test_provider_login_uses_the_staged_command(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 # limit swap
 # --------------------------------------------------------------------------- #
-def test_limit_swap_mode_reads_the_pool_default_and_validates():
-    # Unset reads "auto": a pool with no on_limit of its own switches
-    # (auth_profiles.pool), and with the switch wired (T-113) the screen must
-    # not show "off" over that.
+def test_limit_swap_mode_reads_the_pool_default_and_validates(tmp_path):
+    # Unset reads what pools with no on_limit of their own do
+    # (auth_profiles.pool): with no pool yet, "auto" (a new pool switches)...
     assert ph.limit_swap_mode() == "auto"
+    # ...and over an updater's pool of two, which waits, "off", never "auto".
+    S.settings_path().parent.mkdir(parents=True, exist_ok=True)
+    S.settings_path().write_text(
+        json.dumps(
+            {
+                "auth_profiles": {
+                    "profiles": [
+                        dict(id=n, kind="account", config_dir=str(tmp_path / n))
+                        for n in ("a", "b")
+                    ]
+                }
+            }
+        )
+    )
+    S.invalidate()
+    assert ap.pool("claude")["on_limit"] == "wait"
+    assert ph.limit_swap_mode() == "off"
     ph.set_limit_swap_mode("ask")
     assert ph.limit_swap_mode() == "ask"
     with pytest.raises(ValueError):

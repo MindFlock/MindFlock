@@ -299,6 +299,26 @@ def test_a_single_account_changes_nothing_at_all(srv):
     assert qd._LIMIT_STATE["api-auth"] == RESET  # the limit hold is untouched
 
 
+def test_an_updaters_pool_waits_and_only_says_when_it_resets(srv):
+    # Two accounts from before this version, nothing stored: the pool's
+    # on_limit is "wait" by default (SPEC §14.3), so no switch, no card.
+    _accounts(srv.tmp, "personal", "work")
+    doc = S.load_settings().to_dict()
+    doc["auth_profiles"].pop("pools", None)  # as an older version left it
+    S.settings_path().write_text(json.dumps(doc))
+    S.invalidate()
+    assert ap.pool("claude")["on_limit"] == "wait"
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    for k in range(3):
+        assert ls.tick(srv, NOW + k * 30) == []
+    _nothing_happened(srv)
+    assert ls.cards(NOW) == []
+    line = ls.waiting_line("api-auth")
+    assert line == ls.wait_sentence("Personal", RESET, NOW)
+    assert srv.waits == [("api-auth", line)]  # announced once
+
+
 def test_no_account_at_all_changes_nothing(srv):
     srv.add("api-auth", profile="")
     srv.at_limit("api-auth")

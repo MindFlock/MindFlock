@@ -614,7 +614,11 @@ class AccountPool:
     reserve_id: Optional[str] = None
     #: New sessions start on the next account at this % of the 5-hour window.
     early_pct: int = 90
+    #: The person's choice; "" = never chosen.
     on_limit: str = ""
+    #: The default stamped when a second account made this a pool (see
+    #: ``auth_profiles.stamp_new_pools``); "" on a pool older than that.
+    new_pool_on_limit: str = ""
     all_out: str = "wait"
     #: Accounts left out of rotation.
     left_out: list = field(default_factory=list)
@@ -631,6 +635,8 @@ class AccountPool:
             d["early_pct"] = self.early_pct
         if self.on_limit:
             d["on_limit"] = self.on_limit
+        if self.new_pool_on_limit:
+            d["new_pool_on_limit"] = self.new_pool_on_limit
         if self.all_out and self.all_out != "wait":
             d["all_out"] = self.all_out
         if self.left_out:
@@ -657,6 +663,7 @@ class AccountPool:
             reserve_id=str(reserve) if isinstance(reserve, str) else None,
             early_pct=pct,
             on_limit=str(d.get("on_limit", "") or ""),
+            new_pool_on_limit=str(d.get("new_pool_on_limit", "") or ""),
             all_out=str(d.get("all_out", "") or "wait"),
             left_out=_ids(d.get("left_out")),
         )
@@ -3644,6 +3651,9 @@ def set_auth_profiles(profiles: list) -> Settings:
         group["profiles"] = clean
     else:
         group.pop("profiles", None)
+    from backend.providers.auth_profiles import stamp_new_pools
+
+    stamp_new_pools(current.auth_profiles.to_dict().get("profiles") or [], clean, group)
     if group.get("default_profile") and group["default_profile"] not in {
         p["id"] for p in clean
     }:
