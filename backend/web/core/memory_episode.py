@@ -66,7 +66,9 @@ have both read ``ok`` for :data:`EASE_SECONDS`: a level that flaps ok → low
   new turns (``system.turns_paused`` with ``reason`` "memory" or "cpu",
   core.turn_pause);
 * a proposal (``placement.move_proposed``) is remembered for the Ask-me
-  card and for counting its move.
+  card and for counting its move. One made to free memory goes once memory
+  has read fine for :data:`EASE_SECONDS` while the episode stays open for
+  the CPU alone (core.placement_offload.memory_eased); the CPU's stay.
 
 **Restarts.** The open episode and the last :data:`KEEP` closed ones are
 written to ``memory_episodes.json`` under the MindFlock home
@@ -363,6 +365,10 @@ class Episodes:
         #: cause -> whether its last reading was short (memory low/critical,
         #: CPU busy); the episode eases only once none is.
         self.short: Dict[str, bool] = {}
+        #: Memory has read fine since (while the episode stays open for the
+        #: CPU); its proposals go after :attr:`ease_seconds`.
+        self.mem_ok_since: Optional[float] = None
+        self.mem_eased = False
         self.closed: List[dict] = []
         self._loaded = False
 
@@ -471,7 +477,10 @@ class Episodes:
         self.load()
         done = None
         ids: List[str] = []
+        mem_ids: Optional[List[str]] = None
         with self._lock:
+            if cause == "memory" and level in SHORT[cause]:
+                self.mem_ok_since = None
             if level in SHORT[cause]:
                 changed = self.ok_since is not None or not self.short.get(cause)
                 self.ok_since = None
@@ -491,6 +500,8 @@ class Episodes:
                 if self.open is None or any(self.short.values()):
                     if was is not None:
                         self._save()
+                    if cause == "memory" and self.open is not None:
+                        mem_ids = self._memory_eased_locked(now)
                 elif self.ok_since is None:
                     self.ok_since = now
                     self._save()
@@ -502,10 +513,44 @@ class Episodes:
                     done = self._close_locked(self.ok_since)
                 elif was is not None:
                     self._save()
+        if mem_ids is not None:
+            self._memory_proposals_end(mem_ids, now)
         if done is not None:
             self._announce(done)
             self._proposals_end(ids, float(done.get("ended") or now))
         return done
+
+    def _memory_eased_locked(self, now: float) -> Optional[List[str]]:
+        """Memory reads fine while the episode stays open for the CPU: once
+        it has for :attr:`ease_seconds` (the same minute an episode needs to
+        ease, so a flap keeps the card), the proposals made to free memory
+        go → their ids (None: not yet, or already done for this stretch)."""
+        if "memory" not in causes_of(self.open):
+            return None
+        if self.mem_ok_since is None:
+            self.mem_ok_since = now
+            self.mem_eased = False
+            return None
+        if self.mem_eased or now - self.mem_ok_since < self.ease_seconds:
+            return None
+        self.mem_eased = True  # once per eased stretch
+        prop = self.open.get("proposed") or {}
+        ids = []
+        for t in [t for t, p in prop.items() if p.get("cause") == "memory"]:
+            ids.append(str(prop.pop(t).get("id") or ""))
+        self._save()
+        return ids
+
+    def _memory_proposals_end(self, ids: List[str], now: float) -> None:
+        """Memory eased while the CPU is still busy: the proposals made to
+        free memory no longer stand (placement_offload.memory_eased); the
+        CPU's stay. Never raises."""
+        try:
+            from backend.web.core import placement_offload as _off
+
+            _off.memory_eased(ids, now)
+        except Exception as err:  # noqa: BLE001
+            _info("can't drop the memory proposals (%s)", err)
 
     @staticmethod
     def _add_cause(ep: dict, cause: str) -> bool:
@@ -543,6 +588,7 @@ class Episodes:
         ep = self.open or _new_episode(ended, "low")
         self.open = None
         self.ok_since = None
+        self.mem_ok_since = None
         ep["ended"] = ended
         ep["proposed"] = {}
         here = ""
@@ -714,6 +760,10 @@ class Episodes:
         this episode (its cause), or automatic during an open episode (the
         episode's cause)."""
         reason = str(data.get("reason") or "").lower()
+        # The CPU's cause leads its reason (placement_offload.CPU_CAUSE); the
+        # target's words after it may name memory.
+        if reason.startswith("this computer's cpu is busy"):
+            return "cpu"
         if "memory" in reason:
             return "memory"
         if "cpu is busy" in reason:
@@ -923,6 +973,8 @@ class Episodes:
             self.open = None
             self.ok_since = None
             self.short = {}
+            self.mem_ok_since = None
+            self.mem_eased = False
             self.closed = []
             self._loaded = False
 

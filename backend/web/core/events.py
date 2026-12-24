@@ -538,9 +538,10 @@ EVENT_NAMES = (
     # The ladder's CPU level (core.cpu_level, T-146) turned busy or stopped
     # being busy; ``session`` is "". ``old``/``new`` are "ok" | "busy" |
     # "unknown" (unknown counts as ok: it never acts). While busy, automatic
-    # starts wait ("Waits for CPU") after 30 s, step 3 may propose moving the
-    # session using the most CPU after 3 min, and new turns pause after
-    # 5 min (data: {"level", "why", "cpu"}).
+    # starts wait ("Waits for CPU") after 30 s; while MindFlock's own sessions
+    # are a meaningful part of the load, step 3 may propose moving the
+    # session using the most CPU (half a core or more) after 3 min, and new
+    # turns pause after 5 min, for at most 10 (data: {"level", "why", "cpu"}).
     "system.cpu_changed",
     # Sessions stayed HELD OFFLINE after the server restarted (core.held:
     # their agents died with it, and general.revive_on_start is off, so none
@@ -567,14 +568,17 @@ EVENT_NAMES = (
     # nothing was done). One bell entry, no toast.
     "system.memory_eased",
     # Ladder step 4 (core.turn_pause): a session's next automatic turn waits
-    # because memory stays critical; ONCE per session per pause. ``session``
-    # is the session (data: {"reason": "memory", "titles": [title], "what":
+    # because memory stays critical, or the CPU stays busy with load
+    # MindFlock's own sessions are a meaningful part of; ONCE per session per
+    # pause. ``session`` is the session (data: {"reason": "memory" | "cpu"
+    # (memory when both hold), "titles": [title], "what":
     # "queue"|"mail"|"resume"|"route"|"autopilot"}). Counted by the memory
     # episode; no notice of its own.
     "system.turns_paused",
-    # The pause ended (memory no longer reads critical): everything that
+    # The pause ended (memory no longer reads critical and the CPU no longer
+    # holds it: not busy, or its CPU pause ran its 10 min): everything that
     # waited goes on by itself. ``session`` is "" (data: {"reason":
-    # "memory", "titles": [title], "since"}).
+    # "memory" | "cpu", "titles": [title], "since"}).
     "system.turns_resumed",
     # MindFlock restarted one of its own helpers (a shared MCP server) that
     # held far more memory than its kind needs with nothing running

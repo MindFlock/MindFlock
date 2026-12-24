@@ -10,11 +10,16 @@ ways in, one decision:
   nobody has open, sessions waiting to start, asleep ones with something
   waiting) plus fair-share's heavy sessions at a turn boundary, ranked by
   the CPU each one's process tree used (:func:`cpu_level.sample`; fair-share's
-  measured rate where it has one), the most first. Step 2 (sleep) is never
-  taken for CPU. fair-share, when it runs (Linux, ``general.fair_share``
-  on), still calls :func:`placement.offer_offload` with its heavy sessions
-  when the CPU stays overloaded; a session either way offered is not offered
-  again within :data:`COOLDOWN` s.
+  measured rate where it has one), the most first. Only a session measured
+  at :data:`cpu_level.CANDIDATE_MIN_CORES` (half a core) or more is a
+  candidate; an unmeasured one never is. It acts only while MindFlock's own
+  sessions are a meaningful part of the load (:func:`cpu_level.ours`), and
+  once the person says no to a CPU proposal, proposes nothing more for CPU
+  in that episode. Step 2 (sleep) is never taken for CPU. fair-share, when
+  it runs (Linux, ``general.fair_share`` on), still calls
+  :func:`placement.offer_offload` with its heavy sessions when the CPU stays
+  overloaded; a session either way offered is not offered again within
+  :data:`COOLDOWN` s.
 * **Memory**, on every OS, by :func:`tick` alone (fair-share never moves a
   session for memory): the GUEST's level (the machine the agents run on),
   through :func:`memory_due`. Step 3 is due when memory has read ``low``
@@ -76,7 +81,15 @@ _MEM: Dict[str, Any] = {
     "logged": "",
 }
 #: The CPU side (:func:`cpu_status`).
-_CPU: Dict[str, Any] = {"decision": "", "kind": "", "step": None, "logged": ""}
+#: ``declined``: the episode (:func:`_cpu_episode_key`) in which the person
+#: said no to a CPU proposal: no other CPU proposal for the rest of it.
+_CPU: Dict[str, Any] = {
+    "decision": "",
+    "kind": "",
+    "step": None,
+    "logged": "",
+    "declined": "",
+}
 _RECENT: Dict[str, float] = {}  # title → when last proposed/moved
 _PROPOSALS: Dict[str, Dict[str, Any]] = {}
 
@@ -240,6 +253,36 @@ def episode_closed(ids: List[str], ended: float) -> int:
         return 0
 
 
+def memory_eased(ids: List[str], ended: float) -> int:
+    """Memory has eased while an episode stays open for the CPU alone
+    (core.memory_episode): the proposals made to free memory no longer
+    stand — those the episode recorded for memory (``ids``) and any other
+    whose reason is memory's, made up to ``ended``. CPU proposals stay → how
+    many went. Never raises."""
+    try:
+        _moves().ensure_loaded()
+        want = set(i for i in ids or [] if i)
+        with _LOCK:
+            pids = [
+                p["id"]
+                for p in _PROPOSALS.values()
+                if p["id"] in want
+                or (
+                    _for_memory(str(p.get("reason") or ""))
+                    and float(p.get("at") or 0) <= ended
+                )
+            ]
+        return _drop(pids, "memory reads fine again")
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _for_memory(reason: str) -> bool:
+    """Whether a proposal's reason is memory's (a CPU one never is)."""
+    low = reason.lower()
+    return "memory" in low and not low.startswith(CPU_CAUSE.lower())
+
+
 def _for_shortage(reason: str) -> bool:
     """Whether a proposal's reason is the ladder's: memory, or a busy CPU."""
     low = reason.lower()
@@ -258,6 +301,12 @@ def dismiss(pid: str) -> bool:
     with _LOCK:
         p = _PROPOSALS.pop(pid, None)
     if p:
+        if str(p.get("reason") or "").lower().startswith(CPU_CAUSE.lower()):
+            # The person said no to moving for CPU: no other CPU proposal
+            # for the rest of this episode.
+            key = _cpu_episode_key()
+            with _LOCK:
+                _CPU["declined"] = key
         _moves().save_offload()
         from backend.web.core import placement_log as _log
 
@@ -860,11 +909,44 @@ def _cpu_note(kind: str, text: str, key: str = "") -> None:
         _info("%s", text)
 
 
+def _cpu_episode_key(now: Optional[float] = None) -> str:
+    """Which easing episode a CPU decision belongs to: the open episode's id
+    (core.memory_episode: it lasts until memory and CPU have both read fine
+    for a minute), else the busy stretch (when the CPU turned busy). ""
+    when neither is known."""
+    try:
+        from backend.web.core import memory_episode as _ep
+
+        with _ep.EPISODES._lock:
+            op = _ep.EPISODES.open
+            if op and op.get("id"):
+                return "episode:%s" % op["id"]
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import cpu_level as _cpu
+
+        since = _cpu.read(now).get("since")
+        return "" if since is None else "busy:%.3f" % float(since)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _cpu_declined(now: float) -> bool:
+    """Whether the person said no to a CPU proposal in this episode."""
+    with _LOCK:
+        got = _CPU.get("declined") or ""
+    return bool(got) and got == _cpu_episode_key(now)
+
+
 def _cpu_candidates(heavy: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Step 3's candidates for CPU: :func:`_fallback_candidates` plus
     fair-share's heavy sessions at a turn boundary, the most CPU first
     (core.cpu_level's sample, else fair-share's rate), agent-started ones
-    first among equals. Each carries ``cores`` (None when unmeasured)."""
+    first among equals. Only a session MEASURED at
+    :data:`cpu_level.CANDIDATE_MIN_CORES` or more is one: an unmeasured one,
+    or one using less, could not ease the CPU by moving. Each carries
+    ``cores``."""
     from backend.web.core import cpu_level as _cpu
 
     use = _cpu.session_cpu()
@@ -887,16 +969,23 @@ def _cpu_candidates(heavy: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             cores = c.pop("fs_cores", None)
         else:
             c.pop("fs_cores", None)
-        c["cores"] = None if cores is None else round(float(cores), 2)
+        if cores is None or float(cores) < _cpu.CANDIDATE_MIN_CORES:
+            continue
+        c["cores"] = round(float(cores), 2)
         cands.append(c)
-    cands.sort(key=lambda c: (-(c["cores"] or 0.0), not c.get("spawned")))
+    cands.sort(key=lambda c: (-c["cores"], not c.get("spawned")))
     return cands[:5]
 
 
 def _cpu_tick(now: float) -> List[Dict[str, Any]]:
     """The CPU side of one look (T-146): step 3 for CPU once the ladder's CPU
     level has read busy for :data:`SUSTAIN` s, on the movable session using
-    the most CPU. A shorter busy only primes the per-session sample."""
+    the most CPU. A shorter busy only primes the per-session sample.
+
+    It proposes nothing while MindFlock's own sessions are not a meaningful
+    part of the load (:func:`cpu_level.ours`: a build in the person's own
+    terminal is not eased by moving a session), and nothing more in an
+    episode where the person already said no to a CPU proposal."""
     from backend.web.core import cpu_level as _cpu
 
     r = _cpu.read(now)
@@ -918,6 +1007,13 @@ def _cpu_tick(now: float) -> List[Dict[str, Any]]:
             "for %ds" % (int(held), why, int(SUSTAIN)),
         )
         return []
+    lead = (
+        "step 3 (move sessions to another device): the CPU has been busy for %ds (%s)"
+        % (
+            int(held),
+            why,
+        )
+    )
     heavy: List[Dict[str, Any]] = []
     if _fair_share_handles_cpu():
         try:
@@ -926,15 +1022,32 @@ def _cpu_tick(now: float) -> List[Dict[str, Any]]:
             heavy = list(_hr.headroom().get("heavy") or [])
         except Exception:  # noqa: BLE001 — fair-share's list is a bonus
             heavy = []
+    share = _cpu.ours(
+        now,
+        extra={
+            str(h.get("title")): float(h["cores"])
+            for h in heavy
+            if h.get("title") and isinstance(h.get("cores"), (int, float))
+        },
+    )
+    if not share.get("meaningful"):
+        _cpu_note(
+            "outside",
+            "%s; nothing proposed: %s, so the load is not MindFlock's to ease"
+            % (lead, share.get("words") or "MindFlock's share is unknown"),
+            "outside",
+        )
+        return []
+    if _cpu_declined(now):
+        _cpu_note(
+            "declined",
+            "%s; nothing proposed: you said no to moving a session for the CPU "
+            "in this episode" % lead,
+            "declined",
+        )
+        return []
     cands = _cpu_candidates(heavy)
     made = consider(cands, cause=CPU_CAUSE)
-    lead = (
-        "step 3 (move sessions to another device): the CPU has been busy for %ds (%s)"
-        % (
-            int(held),
-            why,
-        )
-    )
     if made:
         m = made[0]
         result = "%s %s to %s" % (
@@ -954,8 +1067,9 @@ def _cpu_tick(now: float) -> List[Dict[str, Any]]:
                     "takes it and does it clearly better, or each was "
                     "considered in the last %d min" % (len(cands), COOLDOWN // 60)
                     if cands
-                    else "no session may move: each is working, asking, open on "
-                    "screen or shared from a peer"
+                    else "no session between turns uses %.1f core or more, "
+                    "or each is working, asking, open on screen or shared "
+                    "from a peer" % _cpu.CANDIDATE_MIN_CORES
                 ),
             ),
             "none" if cands else "no-candidates",
@@ -1019,5 +1133,5 @@ def _reset_for_tests() -> None:
     _RECENT.clear()
     _STATE.update(last_move=0.0)
     _MEM.update(low_since=None, decision="", kind="", step=None, logged="")
-    _CPU.update(decision="", kind="", step=None, logged="")
+    _CPU.update(decision="", kind="", step=None, logged="", declined="")
     _moves()._reset_for_tests()

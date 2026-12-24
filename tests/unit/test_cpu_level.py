@@ -13,6 +13,13 @@ after 5 min (never a person's send) and release by themselves once; both
 causes at once (memory wins); the episode carries its cause and its
 sentence says which, singular and plural.
 
+Review fixes (findings 2 and 11): a CPU candidate must be measured at half
+a core or more; steps 3 and 4 act for CPU only while MindFlock's own
+sessions use at least 1 core and a quarter of the cores in use; no second
+CPU proposal in an episode after a no; a CPU pause lasts at most 10 min per
+busy stretch; a memory proposal goes once memory eases while the CPU stays
+busy; the documented numbers are the code's.
+
 Fake clock, forced levels, tmp_path stores; nothing here reads the real
 load, touches tmux or the real MindFlock home.
 """
@@ -381,6 +388,12 @@ class TestMove:
 # Step 4: new turns pause for CPU
 # --------------------------------------------------------------------------- #
 class TestPause:
+    @pytest.fixture(autouse=True)
+    def _ours(self):
+        """MindFlock's own sessions make the load here (3 of 8 cores):
+        pausing their turns can ease it (see TestOutsideLoad for the rest)."""
+        C.set_session_cpu_source(lambda: {"w1": 3.0})
+
     def test_busy_for_5_min_pauses_new_turns_with_cpu_words(self):
         got, unsub = _bus()
         try:
@@ -482,12 +495,13 @@ class TestPause:
         C._force("busy", since=0.0)
         assert tp.observe(C.PAUSE_AFTER + 1) is True
         tp._reset_for_tests()  # a new process reads turn_pause.json
-        C._force("busy", since=9000.0)  # busy again at once, a fresh count
-        assert tp.observe(9001.0) is True
+        # Busy again at once, a fresh count (within the pause's 10 min).
+        C._force("busy", since=C.PAUSE_AFTER + 60)
+        assert tp.observe(C.PAUSE_AFTER + 61) is True
         assert tp.status()["cause"] == "cpu"
         tp._reset_for_tests()
         C._force("ok")
-        assert tp.observe(9100.0) is False
+        assert tp.observe(C.PAUSE_AFTER + 120) is False
 
 
 # --------------------------------------------------------------------------- #
@@ -687,3 +701,324 @@ def test_routes_and_autopilot_say_cpu_while_the_cpu_holds_them():
     assert fd._pause_note("memory") == fd.MEMORY_PAUSE_NOTE
     assert ap._pause_wait("cpu").startswith("Waits for CPU:")
     assert ap._pause_wait("memory") == ap._MEMORY_WAIT
+
+
+# --------------------------------------------------------------------------- #
+# Review fixes (SECOND-READ-LANE2 findings 2 and 11): the CPU ladder never
+# acts on load MindFlock did not make and cannot ease. The situation: the
+# owner's laptop runs a full-core build in its own terminal, CPU pressure
+# well over 40 % for many minutes, while MindFlock's sessions sit between
+# turns.
+# --------------------------------------------------------------------------- #
+class TestOnlyMindFlocksLoadMoves:
+    def test_a_session_using_almost_no_cpu_is_never_proposed(self, move_world):
+        """MindFlock is busy ("typing" works mid-turn, 6 cores), but every
+        session between turns uses under half a core: nothing to move."""
+        C.set_session_cpu_source(lambda: {"typing": 6.0, "light": 0.1, "hot": 0.3})
+        C._force("busy", since=0.0)
+        for t in range(int(O.SUSTAIN), 3600, 300):
+            assert O.tick(now=float(t), snap=move_world.ok) == []
+        assert O.proposals() == [] and move_world.moved == []
+
+    def test_an_unmeasured_session_is_never_proposed(self, move_world):
+        C.set_session_cpu_source(lambda: {"typing": 6.0})  # the rest unmeasured
+        C._force("busy", since=0.0)
+        for t in range(int(O.SUSTAIN), 3600, 300):
+            assert O.tick(now=float(t), snap=move_world.ok) == []
+        assert O.proposals() == []
+        assert O._cpu_candidates([]) == []
+
+    def test_a_session_at_half_a_core_is_a_candidate(self, move_world):
+        C.set_session_cpu_source(lambda: {"typing": 6.0, "warm": 0.5, "light": 0.49})
+        C._force("busy", since=0.0)
+        made = O.tick(now=O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["warm"]
+
+    def test_load_from_outside_mindflock_proposes_nothing(self, move_world):
+        """A person's build fills 16 cores; MindFlock's sessions use 2.5 of
+        them (under a quarter): moving one would not ease it. Every 5 min
+        for an hour: no card, no move, and one log line, not one per look."""
+        from backend import log as L
+
+        lines = []
+        monkey = SimpleNamespace(Printf=lambda fmt, *a: lines.append(fmt % a))
+        old = L.InfoLog
+        L.InfoLog = monkey
+        try:
+            C.set_session_cpu_source(lambda: {"hot": 1.5, "warm": 1.0})
+            C._force("busy", since=0.0, cores=16, util=100)
+            for t in range(int(O.SUSTAIN), 3600, 300):
+                assert O.tick(now=float(t), snap=move_world.ok) == []
+        finally:
+            L.InfoLog = old
+        assert O.proposals() == [] and move_world.moved == []
+        assert O.cpu_status()["kind"] == "outside"
+        said = [x for x in lines if "not MindFlock's to ease" in x]
+        assert len(said) == 1 and "2.5 of 16.0 cores in use" in said[0]
+
+    def test_the_same_sessions_move_when_they_are_most_of_the_load(self, move_world):
+        """The same 2.5 cores on a machine using 20 % of 16 (3.2 cores):
+        MindFlock's sessions are most of it, so step 3 proposes."""
+        C.set_session_cpu_source(lambda: {"hot": 1.5, "warm": 1.0})
+        C._force("busy", since=0.0, cores=16, util=20)
+        made = O.tick(now=O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["hot"]
+        got = C.ours(O.SUSTAIN)
+        assert got["meaningful"] and got["share"] == 0.78 and got["in_use"] == 3.2
+
+    def test_under_one_core_in_all_is_never_meaningful(self):
+        C.set_session_cpu_source(lambda: {"a": 0.6, "b": 0.3})
+        C._force("busy", since=0.0, cores=2, util=100)  # 45 % of 2 cores
+        got = C.ours(10.0)
+        assert got["share"] == 0.45 and got["meaningful"] is False
+
+    def test_nothing_measured_is_never_meaningful(self):
+        C._force("busy", since=0.0)
+        got = C.ours(10.0)
+        assert got["measured"] == 0 and got["meaningful"] is False
+
+    def test_no_second_proposal_after_you_said_no(self, move_world):
+        C._force("busy", since=0.0)
+        made = O.tick(now=O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["hot"]
+        assert O.dismiss(made[0]["id"]) is True
+        # Neither "warm" next, nor "hot" again once its 30 min cooldown ends.
+        for t in (30.0, 300.0, O.COOLDOWN + 60, O.COOLDOWN * 2):
+            assert O.tick(now=O.SUSTAIN + t, snap=move_world.ok) == []
+        assert O.proposals() == []
+        assert O.cpu_status()["kind"] == "declined"
+        # A new busy stretch (no episode open to span it) may propose again.
+        C._force("ok")
+        O.tick(now=O.COOLDOWN * 3, snap=move_world.ok)
+        C._force("busy", since=O.COOLDOWN * 3 + 10)
+        made = O.tick(now=O.COOLDOWN * 3 + 10 + O.SUSTAIN, snap=move_world.ok)
+        # (consider() keeps each session's cooldown on the real clock, so
+        # "hot" is still inside its own; the next one is proposed.)
+        assert [m["title"] for m in made] == ["warm"]
+
+    def test_said_no_holds_for_the_whole_episode(
+        self, move_world, monkeypatch, tmp_path
+    ):
+        """A CPU that flaps ok → busy inside one episode (it eases only after
+        a minute of ok) gets no new proposal."""
+        ep, _sent = _episodes(tmp_path)
+        monkeypatch.setattr(ME, "EPISODES", ep)
+        ep.observe("busy", 0.0, cause="cpu")
+        C._force("busy", since=0.0)
+        made = O.tick(now=O.SUSTAIN, snap=move_world.ok)
+        assert O.dismiss(made[0]["id"]) is True
+        ep.observe("ok", O.SUSTAIN + 10, cause="cpu")
+        C._force("busy", since=O.SUSTAIN + 30)  # back within the minute
+        ep.observe("busy", O.SUSTAIN + 30, cause="cpu")
+        assert O.tick(now=O.SUSTAIN * 2 + 60, snap=move_world.ok) == []
+        assert O.proposals() == []
+
+    def test_a_memory_dismissal_does_not_block_cpu(self, move_world):
+        C._force("busy", since=0.0)
+        O._PROPOSALS["m1"] = {
+            "id": "m1",
+            "title": "light",
+            "device": "mini",
+            "label": "mac-mini",
+            "reason": "this computer is short on memory; Auto → mac-mini",
+            "at": 10.0,
+        }
+        assert O.dismiss("m1")  # a no to a memory proposal
+        made = O.tick(now=O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["hot"]
+
+
+class TestOutsideLoadNeverPauses:
+    def test_load_from_outside_mindflock_never_pauses_turns(self):
+        """A person's build on 16 cores, MindFlock's sessions at 1.5: an hour
+        busy pauses nothing and says nothing."""
+        got, unsub = _bus()
+        try:
+            C.set_session_cpu_source(lambda: {"w1": 1.5})
+            C._force("busy", since=0.0, cores=16, util=100)
+            for t in range(int(C.PAUSE_AFTER), 3600, 30):
+                assert tp.observe(float(t)) is False
+                assert tp.hold("s1", "queue", float(t)) is False
+        finally:
+            unsub()
+        assert [e for e in got if e["event"].startswith("system.turns_")] == []
+
+    def test_unmeasured_never_pauses(self):
+        C._force("busy", since=0.0)
+        for t in range(int(C.PAUSE_AFTER), 3600, 60):
+            assert tp.observe(float(t)) is False
+
+    def test_mindflocks_own_load_pauses_once_it_measures(self):
+        """The share is read at each look: outside load first, then
+        MindFlock's sessions take most of it."""
+        use = {"w1": 1.0}
+        C.set_session_cpu_source(lambda: dict(use))
+        C._force("busy", since=0.0, cores=16, util=100)
+        assert tp.observe(C.PAUSE_AFTER + 1) is False
+        use.update(w1=6.0, w2=2.0)
+        assert tp.observe(C.PAUSE_AFTER + C.SAMPLE_EVERY + 1) is True
+        assert tp.status()["cause"] == "cpu"
+
+
+class TestCpuPauseMaximum:
+    @pytest.fixture(autouse=True)
+    def _ours(self):
+        C.set_session_cpu_source(lambda: {"w1": 3.0})
+
+    def test_a_cpu_pause_lasts_at_most_10_minutes(self):
+        got, unsub = _bus()
+        start = C.PAUSE_AFTER
+        try:
+            C._force("busy", since=0.0)
+            assert tp.observe(start) is True
+            tp.hold("s1", "queue", start)
+            assert tp.observe(start + C.PAUSE_MAX - 1) is True
+            assert tp.observe(start + C.PAUSE_MAX) is False
+            assert tp.hold("s1", "queue", start + C.PAUSE_MAX) is False
+            # The same busy stretch never pauses again.
+            for t in range(int(C.PAUSE_MAX), 7200, 60):
+                assert tp.observe(start + t) is False
+        finally:
+            unsub()
+        resumed = [e for e in got if e["event"] == tp.EVENT_RESUMED]
+        assert len(resumed) == 1 and resumed[0]["data"]["reason"] == "cpu"
+        assert resumed[0]["data"]["titles"] == ["s1"]
+        # Once it reads not busy, a new busy stretch may pause again.
+        C._force("ok")
+        assert tp.observe(9000.0) is False
+        C._force("busy", since=9010.0)
+        assert tp.observe(9010.0 + C.PAUSE_AFTER - 1) is False
+        assert tp.observe(9010.0 + C.PAUSE_AFTER) is True
+
+    def test_the_maximum_counts_across_a_restart(self):
+        C._force("busy", since=0.0)
+        assert tp.observe(C.PAUSE_AFTER) is True
+        tp._reset_for_tests()  # a new process reads turn_pause.json
+        C._force("busy", since=5000.0)  # still busy, counted anew
+        assert tp.observe(C.PAUSE_AFTER + 60) is True  # restored at once
+        assert tp.observe(C.PAUSE_AFTER + C.PAUSE_MAX) is False
+
+    def test_the_cpu_maximum_never_ends_a_memory_pause(self):
+        C._force("busy", since=0.0)
+        tp._force_level("critical")
+        tp.observe(1000.0)
+        assert tp.observe(1000.0 + tp.PAUSE_AFTER) is True
+        assert tp.status()["causes"] == ["memory", "cpu"]
+        end = 1000.0 + tp.PAUSE_AFTER + C.PAUSE_MAX
+        assert tp.observe(end) is True
+        assert tp.status()["causes"] == ["memory"]
+        assert tp.status()["cause"] == "memory"
+
+    def test_a_persons_send_is_never_held_by_a_cpu_pause(self, monkeypatch):
+        from backend.web.core import prompt_queue as pq
+        from backend.web.core import queue_driver as qd
+
+        import time
+
+        now = time.time()
+        C._force("busy", since=now - C.PAUSE_AFTER - 1)
+        assert tp.observe(now) is True
+        monkeypatch.setattr(pq, "peek_next", lambda title: {"person": True})
+        assert qd._memory_waits("s1", now) is False
+
+
+class TestMemoryProposalGoesWhenMemoryEases:
+    def _two_proposals(self, ep):
+        mem = {
+            "id": "pm",
+            "title": "big",
+            "device": "mini",
+            "label": "mac-mini",
+            "reason": "this computer is short on memory; Auto → mac-mini",
+            "at": 1010.0,
+        }
+        cpu = {
+            "id": "pc",
+            "title": "hot",
+            "device": "mini",
+            "label": "mac-mini",
+            # The target's words may name memory: still the CPU's.
+            "reason": O.CPU_CAUSE + "; Auto → mac-mini: more memory free",
+            "at": 1020.0,
+        }
+        ep.on_event(_env("placement.move_proposed", dict(mem), 1010.0, "big"))
+        ep.on_event(_env("placement.move_proposed", dict(cpu), 1020.0, "hot"))
+        return mem, cpu
+
+    def test_memory_eases_while_the_cpu_stays_busy(self, tmp_path, monkeypatch):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("low", 1000.0)
+        ep.observe("busy", 1000.0, cause="cpu")
+        self._two_proposals(ep)
+        assert ep.open["proposed"]["hot"]["cause"] == "cpu"
+        eased, closed = [], []
+        monkeypatch.setattr(O, "memory_eased", lambda ids, t: eased.append(ids))
+        monkeypatch.setattr(O, "episode_closed", lambda ids, t: closed.append(ids))
+        # A flap: ok for 30 s, then low again, keeps the card.
+        ep.observe("ok", 1100.0)
+        ep.observe("busy", 1100.0, cause="cpu")
+        ep.observe("low", 1130.0)
+        ep.observe("ok", 1140.0)
+        ep.observe("ok", 1180.0)
+        assert eased == []
+        # A full minute of ok: the memory proposal goes, the CPU's stays.
+        ep.observe("ok", 1200.0)
+        assert eased == [["pm"]]
+        assert list(ep.open["proposed"]) == ["hot"]
+        ep.observe("ok", 1300.0)
+        assert eased == [["pm"]]  # once
+        assert closed == [] and ep.open is not None and sent == []
+
+    def test_only_memorys_proposals_are_dropped(self):
+        O._PROPOSALS.update(
+            {
+                "pm": {
+                    "id": "pm",
+                    "title": "big",
+                    "device": "mini",
+                    "reason": "this computer is short on memory; Auto → mini",
+                    "at": 10.0,
+                },
+                "pc": {
+                    "id": "pc",
+                    "title": "hot",
+                    "device": "mini",
+                    "reason": O.CPU_CAUSE + "; Auto → mini: more memory free",
+                    "at": 20.0,
+                },
+            }
+        )
+        assert O.memory_eased([], 100.0) == 1
+        assert list(O._PROPOSALS) == ["pc"]
+
+
+def test_the_documented_numbers_are_the_code_s():
+    """docs/placement.md "CPU: the same ladder" and "Pause new turns" say
+    the same thresholds and hysteresis the code uses."""
+    from pathlib import Path
+
+    doc = (Path(__file__).resolve().parents[2] / "docs" / "placement.md").read_text(
+        encoding="utf-8"
+    )
+    assert (C.PSI_BUSY, C.PSI_CLEAR) == (40.0, 25.0)
+    assert "`some avg60` ≥ 40 %" in doc and "`some avg60` < 25 %" in doc
+    assert (C.LOAD_BUSY_PER_CORE, C.LOAD_CLEAR_PER_CORE, C.LOAD_SUSTAIN) == (
+        1.0,
+        0.8,
+        60.0,
+    )
+    assert "above the core count without a break for 60 s" in doc
+    assert "at or under 0.8 × the cores" in doc
+    assert (C.STARTS_WAIT_AFTER, O.SUSTAIN, C.PAUSE_AFTER, C.PAUSE_MAX) == (
+        30.0,
+        180.0,
+        300.0,
+        600.0,
+    )
+    assert tp.PAUSE_AFTER == 120.0
+    assert "busy for 30 s" in doc and "busy for 3 min" in doc
+    assert "busy for 5 min, 2 min after step 3" in doc
+    assert "A CPU pause lasts at most\n  10 minutes" in doc
+    assert C.CANDIDATE_MIN_CORES == 0.5 and "half a core or more" in doc
+    assert (C.OURS_MIN_CORES, C.OURS_MIN_SHARE) == (1.0, 0.25)
+    assert "at least 1 core and at least a quarter" in doc
