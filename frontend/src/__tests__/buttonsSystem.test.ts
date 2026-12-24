@@ -87,6 +87,7 @@ const ALLOWED: Record<string, string> = {
   "fa-opt": "an answer option of a pane's answer strip: the prompt's own choice",
   "fa-open": "icon ↗: opens the prompt",
   "tb-item": "a top-bar item (the top bar's own look)",
+  "mf-bar-btn": "an item of the upper, lower or bottom bar: quiet text or an icon (components/bars/bars.css)",
   "cm-linkbtn": "a link-style choice inside a code map sentence",
   "cm-chip": "a code map filter chip",
   "cm-row": "a code map list row: the whole row opens it",

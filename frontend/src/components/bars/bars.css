@@ -1,0 +1,146 @@
+/* The three bars (SPEC §5.1, §5.5; components/bars/BarItem.tsx).
+ *
+ *   the upper bar   38 px, --panel (the window's title bar)
+ *   the lower bar   34 px, --bg, a hairline under it
+ *   the bottom bar  26 px (OD-45, round 3), --bg, a hairline above, quiet
+ *                   11 px --muted text, hover --hover; no pills, no fills,
+ *                   no counts in colour. Its only colour is the amber dot.
+ *
+ * Every zone holds its items in one row; a bar that overflows folds its
+ * items (BarItem.tsx useFoldTaken), so zones clip instead of wrapping.
+ */
+
+:root {
+  /* The bottom bar's height (OD-45: "a calm 26 px bottom bar"). */
+  --bottom-bar-h: 26px;
+}
+
+.mf-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--s2);
+  font-family: var(--sans);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.mf-bar--upper {
+  height: var(--upper-bar-h);
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.mf-bar--lower {
+  height: var(--lower-bar-h);
+  background: var(--bg);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.mf-bar--bottom {
+  height: var(--bottom-bar-h);
+  background: var(--bg);
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* ---- zones ---------------------------------------------------------------- */
+
+.mf-bar-zone {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+/* The right zone ends the bar; the upper bar's center takes the room
+   between its two sides (the top box sits there). */
+.mf-bar-zone[data-zone="right"] {
+  margin-left: auto;
+}
+.mf-bar--upper .mf-bar-zone[data-zone="center"] {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.mf-bar-zone:empty {
+  display: none;
+}
+
+/* ---- items ------------------------------------------------------------------ */
+
+/* Items never shrink: a bar that runs out of room overflows, and the
+   overflow is what makes it fold its items (FOLD order), not ellipses. */
+.mf-bar-btn,
+.mf-bar-text {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s2);
+  border-radius: var(--r4);
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.mf-bar-btn {
+  height: var(--button-h-sm);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mf-bar--bottom .mf-bar-btn {
+  height: calc(var(--bottom-bar-h) - var(--s2));
+}
+.mf-bar-btn:hover,
+.mf-bar-btn.is-active {
+  background: var(--hover);
+  color: var(--text);
+}
+.mf-bar-btn:active {
+  background: var(--press);
+}
+.mf-bar-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-bar-btn.mf-bar-icononly {
+  width: var(--button-h-sm);
+  padding: 0;
+  justify-content: center;
+}
+
+.mf-bar-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mf-bar-mono {
+  font-family: var(--mono);
+  font-size: var(--fs-micro);
+}
+
+/* The amber dot: memory tight, usage at 80% or more. */
+.mf-bar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.mf-bar-dot[data-tone="attn"] {
+  background: var(--attn);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mf-bar-btn {
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+}
