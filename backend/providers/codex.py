@@ -16,6 +16,30 @@ from .generic import GenericProvider
 
 
 class CodexProvider(GenericProvider):
+    # --- launch ----------------------------------------------------------- #
+    def build_launch_command(self, ctx):
+        """The generic launch, except for a session MOVED here from another
+        device (T-103, :func:`expect_moved_conversation`): while its current
+        thread is the conversation that was carried, every launch resumes
+        THAT id with ``-C <its folder here>`` — ``codex -C <dir> resume
+        <id>`` (spike T-008 B0b). Without ``-C`` Codex 0.172 stops on a
+        "Working directory · resume" question that defaults to the old
+        device's folder. Every other launch is byte-for-byte the generic
+        one."""
+        moved = moved_launch(ctx.session_name) if ctx.session_name else None
+        if moved is None:
+            return super().build_launch_command(ctx)
+        import dataclasses
+
+        _tid, folder = moved
+        return super().build_launch_command(
+            dataclasses.replace(
+                ctx,
+                resume=True,
+                launch_args=tuple(ctx.launch_args or ()) + ("-C", folder),
+            )
+        )
+
     # --- MindFlock MCP auto-attach ----------------------------------------- #
     def mcp_launch_args(self, spec) -> tuple:
         """ONE ``-c mcp_servers.mindflock={...}`` override (a TOML inline table,
@@ -128,7 +152,8 @@ class CodexProvider(GenericProvider):
             return None
 
     def carries_conversation(self) -> bool:
-        # Rollouts are keyed by session id and the window's thread marker by
+        # (Across folders on ONE device. Across devices see
+        # conversation_files below.) Rollouts are keyed by session id and the window's thread marker by
         # its tmux name, so `codex resume <id>` works from any folder.
         return True
 
@@ -202,6 +227,273 @@ class CodexProvider(GenericProvider):
         except Exception:  # noqa: BLE001 — telemetry is best-effort
             pass
         return super().session_tokens(workdir, since_ts, until_ts, shared_cwd)
+
+
+# --------------------------------------------------------------------------- #
+# Carrying a conversation to another device (T-103, docs/placement.md)
+# --------------------------------------------------------------------------- #
+# The Codex half of ``core.session_handoff`` (the same interface as
+# ``backend.providers.claude``): where one conversation's rollout lives, the
+# bytes that travel, where it goes on the target and how the copy launches.
+#
+# - ``transcript/YYYY/MM/DD/rollout-<stamp>-<id>.jsonl``  ↔
+#   ``$CODEX_HOME/sessions/YYYY/MM/DD/<same name>``: rollouts are found by id
+#   under any date folder (spike T-008 B0b, E3 uses ``sessions/x/y/z``), so
+#   the source's date folders are kept as they are;
+# - the copy that travels has no ``reasoning`` records (:func:`carried_bytes`):
+#   Codex resends the earlier turns' encrypted reasoning, and another
+#   organization refuses it ("invalid_encrypted_content"); the spike proved
+#   offline that a copy without those records resumes with the whole visible
+#   conversation. Which account the other device signs in to can't be told
+#   from here, so the copy is ALWAYS without them: the hidden reasoning of
+#   earlier turns is lost, the conversation, tool calls and results are not;
+# - the copy launches ``codex -C <new folder> resume <id>``
+#   (:meth:`CodexProvider.build_launch_command`).
+#
+# A login file is never one of them: only the one rollout is ever named.
+
+#: Login and account files: never part of a moved conversation.
+CONVERSATION_NEVER = frozenset(
+    {"auth.json", ".credentials.json", ".claude.json", "claude.json"}
+)
+_CONVERSATION_ID_RE = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+_DATE_PARTS = (r"^[0-9]{4}$", r"^[0-9]{2}$", r"^[0-9]{2}$")
+#: The suffix of the per-session file that names a moved conversation.
+_MOVED_SUFFIX = ".codex-moved"
+
+
+def valid_conversation_id(session_id: str) -> bool:
+    import re
+
+    return bool(
+        isinstance(session_id, str) and re.match(_CONVERSATION_ID_RE, session_id)
+    )
+
+
+def conversation_matches(program: str) -> bool:
+    """Whether ``program`` runs Codex (the bundled provider)."""
+    try:
+        from . import resolve
+
+        return isinstance(resolve(program or ""), CodexProvider)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def conversation_config_dir(profile_id: str = "") -> str:
+    """The ``CODEX_HOME`` a Codex launch of a session with ``profile_id``
+    uses (its account's dir, else ``$CODEX_HOME``, else ``~/.codex``): the
+    same answer the launch's auth overlay gives, read without provisioning
+    anything."""
+    import os
+
+    env: dict = {}
+    try:
+        from . import auth_profiles
+
+        prof = auth_profiles.get_profile(
+            auth_profiles.effective_profile_id(profile_id or "")
+        )
+        env, _args = auth_profiles.overlay_for("codex", prof)
+    except Exception:  # noqa: BLE001 — no profile layer: the ambient home
+        env = {}
+    if env.get("CODEX_HOME"):
+        return os.path.expanduser(env["CODEX_HOME"])
+    home = (os.environ.get("CODEX_HOME") or "").strip()
+    return os.path.expanduser(home) if home else os.path.expanduser("~/.codex")
+
+
+def _rollout_name_ok(name: str, session_id: str) -> bool:
+    import re
+
+    return bool(
+        re.match(
+            r"^rollout-[0-9A-Za-z_-]{1,64}-%s\.jsonl$" % re.escape(session_id), name
+        )
+    )
+
+
+def conversation_files(config_dir: str, workdir: str, session_id: str) -> list:
+    """``[("transcript", wire path, absolute path)]`` for conversation
+    ``session_id``'s rollout under ``config_dir/sessions/Y/M/D/``, or ``[]``
+    (none, more than one, a link on the way). ``workdir`` is not used:
+    rollouts are not kept per folder."""
+    import os
+    import re
+    import stat as _stat
+
+    if not config_dir or not valid_conversation_id(session_id):
+        return []
+    sessions = os.path.join(config_dir, "sessions")
+    found = []
+    try:
+        years = sorted(os.listdir(sessions))
+    except OSError:
+        return []
+    for y in years:
+        if not re.match(_DATE_PARTS[0], y):
+            continue
+        yd = os.path.join(sessions, y)
+        if os.path.islink(yd) or not os.path.isdir(yd):
+            continue
+        for m in sorted(os.listdir(yd)):
+            md = os.path.join(yd, m)
+            if not re.match(_DATE_PARTS[1], m) or os.path.islink(md):
+                continue
+            if not os.path.isdir(md):
+                continue
+            for d in sorted(os.listdir(md)):
+                dd = os.path.join(md, d)
+                if not re.match(_DATE_PARTS[2], d) or os.path.islink(dd):
+                    continue
+                if not os.path.isdir(dd):
+                    continue
+                for n in os.listdir(dd):
+                    if not _rollout_name_ok(n, session_id):
+                        continue
+                    full = os.path.join(dd, n)
+                    try:
+                        if _stat.S_ISREG(os.lstat(full).st_mode):
+                            found.append(
+                                ("transcript/%s/%s/%s/%s" % (y, m, d, n), full)
+                            )
+                    except OSError:
+                        continue
+    if len(found) != 1:
+        return []  # none, or two copies of one id: not ours to pick
+    wire, full = found[0]
+    return [("transcript", wire, full)]
+
+
+def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str):
+    """``(history folder, destination)`` for a carried rollout's wire path
+    under the TARGET's ``config_dir`` — or None for any name
+    :func:`conversation_files` does not make (names come from another
+    device)."""
+    import os
+    import re
+
+    if (
+        not config_dir
+        or not workdir
+        or not valid_conversation_id(session_id)
+        or not isinstance(wire, str)
+        or "\\" in wire
+        or wire.startswith("/")
+    ):
+        return None
+    parts = wire.split("/")
+    if len(parts) != 5 or parts[0] != "transcript":
+        return None
+    if any(p.lower() in CONVERSATION_NEVER for p in parts):
+        return None
+    if not all(re.match(rx, p) for rx, p in zip(_DATE_PARTS, parts[1:4])):
+        return None
+    if not _rollout_name_ok(parts[4], session_id):
+        return None
+    root = os.path.join(config_dir, "sessions")
+    return root, os.path.join(root, *parts[1:])
+
+
+def carried_bytes(kind: str, src: str, dst: str) -> bool:
+    """Write the copy of ``src`` that travels to ``dst``: the rollout without
+    its ``response_item`` records whose ``payload.type`` is ``reasoning``
+    (the spike's fallback, proven offline to resume with the whole visible
+    conversation). Every other line goes byte for byte. True when it wrote
+    ``dst``; False for a kind it does not change. Raises OSError."""
+    import json
+
+    if kind != "transcript":
+        return False
+    with open(src, "rb") as r, open(dst, "wb") as w:
+        for line in r:
+            if b'"reasoning"' in line:
+                try:
+                    doc = json.loads(line)
+                except ValueError:
+                    doc = None
+                if (
+                    isinstance(doc, dict)
+                    and doc.get("type") == "response_item"
+                    and isinstance(doc.get("payload"), dict)
+                    and doc["payload"].get("type") == "reasoning"
+                ):
+                    continue
+            w.write(line)
+    return True
+
+
+def _moved_path(session_name: str):
+    from . import thread_markers
+
+    return thread_markers.marker_dir() / (
+        thread_markers._safe(session_name) + _MOVED_SUFFIX
+    )
+
+
+def expect_moved_conversation(
+    session_name: str, thread_id: str, workdir: str = ""
+) -> None:
+    """``session_name`` here continues conversation ``thread_id``, carried
+    from another device into folder ``workdir``: while its current thread is
+    that id, its launches resume it with ``-C <workdir>``. Kept on disk
+    (beside the thread markers), so a restart keeps it."""
+    import json
+    import os
+
+    if (
+        not session_name
+        or not valid_conversation_id(thread_id)
+        or not isinstance(workdir, str)
+        or not os.path.isabs(workdir)
+        or any(c in workdir for c in "\n\r\0")
+    ):
+        return
+    try:
+        p = _moved_path(session_name)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"id": thread_id, "cwd": workdir}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def forget_moved_conversation(session_name: str) -> None:
+    try:
+        _moved_path(session_name or "").unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def moved_launch(session_name: str):
+    """``(thread id, folder)`` while ``session_name``'s current thread is the
+    conversation carried here, else None (and a record whose conversation
+    the window has left is dropped). Never raises."""
+    import json
+    import os
+
+    try:
+        p = _moved_path(session_name or "")
+        if not session_name or not p.is_file():
+            return None
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        tid, cwd = str(doc.get("id") or ""), str(doc.get("cwd") or "")
+        from . import thread_markers
+
+        if (
+            not valid_conversation_id(tid)
+            or not os.path.isabs(cwd)
+            or thread_markers.read(session_name) != tid
+        ):
+            forget_moved_conversation(session_name)
+            return None
+        return tid, cwd
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def moved_conversation(session_name: str) -> str:
+    got = moved_launch(session_name)
+    return got[0] if got else ""
 
 
 # --------------------------------------------------------------------------- #

@@ -1564,6 +1564,11 @@ def valid_conversation_id(session_id: str) -> bool:
     return bool(isinstance(session_id, str) and _CONVERSATION_ID.match(session_id))
 
 
+def conversation_matches(program: str) -> bool:
+    """Whether ``program`` runs Claude Code (not a wrapper)."""
+    return ClaudeProvider().matches(program)
+
+
 def conversation_config_dir(profile_id: str = "") -> str:
     """The config dir a Claude launch of a session with ``profile_id`` reads
     (its account's dir, else ``$CLAUDE_CONFIG_DIR``, else ``~/.claude``): the
@@ -1719,8 +1724,12 @@ _MOVED_IN: dict = {}
 _MOVED_IN_LOCK = threading.Lock()
 
 
-def expect_moved_conversation(session_name: str, thread_id: str) -> None:
-    """The next launch of ``session_name`` here resumes ``thread_id``."""
+def expect_moved_conversation(
+    session_name: str, thread_id: str, workdir: str = ""
+) -> None:
+    """The next launch of ``session_name`` here resumes ``thread_id``
+    (``workdir`` is not needed: Claude Code tells the model about the new
+    folder itself, spike A0)."""
     if session_name and valid_conversation_id(thread_id):
         with _MOVED_IN_LOCK:
             _MOVED_IN[session_name] = thread_id
