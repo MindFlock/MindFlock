@@ -434,3 +434,111 @@ def test_a_wrong_name_among_several_sends_to_none():
     assert out["confidence"] == "low"
     assert out["reason"] == "No session is called “nope”. Nothing was sent."
     assert out["choices"] == ["api-auth"]
+
+
+# --------------------------------------------------------------------------- #
+# The work box says when a session at its limit carries on (T-127, SPEC §8.5)
+# --------------------------------------------------------------------------- #
+NOW = 1_800_000_000.0
+
+
+def _limited(title="login-fix", until=0.0, provider="claude", profile="work"):
+    return dict(
+        next(r for r in ROWS if r["title"] == title),
+        activity="limit",
+        provider=provider,
+        profile_effective=profile,
+        queue={"limited_until": until},
+    )
+
+
+def test_waits_note_uses_the_queues_hold_first():
+    def no_reset(*a):
+        raise AssertionError("asked the account while the queue knows")
+
+    row = _limited(until=NOW + 600)
+    note = pr.waits_note(row, NOW, reset_at=no_reset)
+    from backend.web.core import usage_api
+
+    assert note["until"] == NOW + 600
+    assert note["line"] == (
+        "login-fix waits until %s, when its account's limit resets."
+        % usage_api.clock(NOW + 600)
+    )
+
+
+def test_waits_note_falls_back_to_the_sessions_own_account():
+    asked = []
+
+    def reset_at(agent, pid, now):
+        asked.append((agent, pid))
+        return NOW + 3600 if pid == "work" else None
+
+    note = pr.waits_note(_limited(), NOW, reset_at=reset_at)
+    assert asked == [("claude", "work")] and note["until"] == NOW + 3600
+    # Not known: said plainly, no time promised.
+    note = pr.waits_note(_limited(profile="spare"), NOW, reset_at=reset_at)
+    assert note == {
+        "title": "login-fix",
+        "until": None,
+        "line": "login-fix is at its usage limit and waits for it to reset.",
+    }
+    # Not at its limit: no note.
+    assert pr.waits_note(ROWS[1], NOW) is None
+
+
+def test_route_to_a_limited_session_carries_waits(monkeypatch):
+    from backend.web.core import usage_api
+
+    monkeypatch.setattr(usage_api, "limit_reset_at", lambda *a: None)
+    rows = [r for r in ROWS if r["title"] != "login-fix"] + [_limited(until=9e12)]
+    got = pr.route("@login-fix run the tests", rows, ask=no_model)
+    assert got["target"] == "login-fix"
+    assert [w["title"] for w in got["waits"]] == ["login-fix"]
+    assert got["waits"][0]["until"] == 9e12
+    # A session with room: no waits key at all.
+    got = pr.route("@docs fix the typo", rows, ask=no_model)
+    assert "waits" not in got
+
+
+def test_limit_reset_at_reads_the_accounts_own_meter(tmp_path, monkeypatch):
+    """usage_api.limit_reset_at: the cooling mark first, then a spent window
+    in that account's own kept reading — file reads only."""
+    from backend.providers import claude_usage_api as cu
+    from backend.providers import profile_home as ph
+    from backend.web.core import usage_api
+
+    monkeypatch.setattr(ph, "cooling_until", lambda a, p, now=None: None)
+    seen = []
+
+    def stored(pid, now=None):
+        seen.append(pid)
+        return {
+            "session": {"percent_used": 100, "end": NOW + 900},
+            "weekly": {"percent_used": 40, "end": NOW + 9e4},
+        }
+
+    monkeypatch.setattr(cu, "stored_account_reading", stored)
+    assert usage_api.limit_reset_at("claude", "work", NOW) == NOW + 900
+    assert usage_api.limit_reset_at("claude", "default", NOW) == NOW + 900
+    assert seen == ["work", ""]
+    monkeypatch.setattr(ph, "cooling_until", lambda a, p, now=None: NOW + 60)
+    assert usage_api.limit_reset_at("claude", "work", NOW) == NOW + 60
+    monkeypatch.setattr(ph, "cooling_until", lambda a, p, now=None: None)
+    monkeypatch.setattr(
+        cu,
+        "stored_account_reading",
+        lambda pid, now=None: {"session": {"percent_used": 50}},
+    )
+    assert usage_api.limit_reset_at("claude", "work", NOW) is None
+    assert usage_api.limit_reset_at("aider", "", NOW) is None
+
+
+def test_clock_is_written_like_a_person():
+    import time as _t
+
+    at = _t.mktime((2026, 12, 24, 15, 40, 0, 0, 0, -1))
+    from backend.web.core import usage_api
+
+    assert usage_api.clock(at) == "3:40 pm"
+    assert usage_api.clock(at - 15 * 3600) == "12:40 am"

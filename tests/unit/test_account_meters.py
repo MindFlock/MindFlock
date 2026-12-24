@@ -363,6 +363,45 @@ def test_codex_newest_rollout_wins_and_a_passed_reset_is_a_fresh_window(tmp_path
     assert r["weekly"]["percent_used"] == 20
 
 
+def test_the_pool_chooser_sees_a_codex_accounts_reading(tmp_path):
+    """CodexProvider.account_usage feeds the chooser: Work's rollout says it
+    is spent, so a session limited on the own login continues on Spare
+    (without the reading Work, unknown, would be taken)."""
+    from datetime import datetime, timezone
+
+    from backend.providers import resolve
+
+    own = tmp_path / "home" / ".codex"
+    work = tmp_path / "acct" / "cx-work"
+    spare = tmp_path / "acct" / "cx-spare"
+    for d in (own, work, spare):
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "auth.json").write_text(
+            json.dumps({"tokens": {"refresh_token": "rt-" + d.name}})
+        )
+    fresh = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    future = time.time() + 3600
+    _rollout(
+        work,
+        "w",
+        {"primary": {"used_percent": 100, "window_minutes": 300, "resets_at": future}},
+        ts=fresh,
+    )
+    S.set_auth_profiles(
+        [
+            dict(id=n, label=lbl, kind="account", provider="codex", config_dir=str(d))
+            for n, lbl, d in (("cx-work", "Work", work), ("cx-spare", "Spare", spare))
+        ]
+    )
+    reading = resolve("codex").account_usage("cx-work")
+    assert reading["percent_used"] == 100 and reading["source"] == "rollout"
+    assert resolve("codex").account_usage("cx-spare") is None
+
+    got = ph.limit_swap_target("codex", "default")
+    assert got["skipped"] == {"cx-work": "limit"}
+    assert got["profile_id"] == "cx-spare" and got["label"] == "Spare"
+
+
 # --------------------------------------------------------------------------- #
 # /api/usage: per pool, per account
 # --------------------------------------------------------------------------- #

@@ -2330,11 +2330,12 @@ def _claude_host_credentials() -> Optional[bytes]:
 # --------------------------------------------------------------------------- #
 #: MindFlock's own helper runs (``claude -p`` for titles, commit messages and
 #: the work box; ``claude agents --json``) are skipped while the login's access
-#: token expires within this long. A claude that starts on a token about to
-#: expire renews it, and the refresh token rotates: a renewal by a helper can
-#: log out another copy of that login (docs/accounts.md "A login is never
-#: copied"). The interactive sessions renew it soon enough on their own.
-HELPER_RENEW_MARGIN_S = 10 * 60
+#: token expires within ``claude_usage_api.LOGIN_RENEW_MARGIN_S`` — the same
+#: margin the usage reader keeps, one constant so the two cannot drift. A
+#: claude that starts on a token about to expire renews it, and the refresh
+#: token rotates: a renewal by a helper can log out another copy of that login
+#: (docs/accounts.md "A login is never copied"). The interactive sessions
+#: renew it soon enough on their own.
 #: ``security`` exits with this when the keychain has no such item.
 _KEYCHAIN_NOT_FOUND = 44
 #: Seconds a keychain read is reused: ``claude agents --json`` is polled every
@@ -2428,16 +2429,26 @@ def claude_login_expiry(env=None) -> tuple:
     return True, at / 1000.0
 
 
+def _renew_margin_s() -> float:
+    """The one "leave a login alone" margin
+    (``claude_usage_api.LOGIN_RENEW_MARGIN_S``), read at call time."""
+    from . import claude_usage_api
+
+    return claude_usage_api.LOGIN_RENEW_MARGIN_S
+
+
 def claude_login_expires_within(
-    seconds: float = HELPER_RENEW_MARGIN_S, env=None, now: Optional[float] = None
+    seconds: Optional[float] = None, env=None, now: Optional[float] = None
 ) -> bool:
     """True when a claude started now could renew the login: its access token
-    expires within ``seconds``, or a renewable login is stored whose expiry
-    cannot be read. An unknown expiry counts as "soon" because that is the
-    side that cannot renew a login: a skipped helper costs a title, a
-    renewed login can sign another copy of it out. No stored renewable login
-    is never "soon". The one expiry check for helper runs (and the usage
-    reader's)."""
+    expires within ``seconds`` (default: the shared margin,
+    ``claude_usage_api.LOGIN_RENEW_MARGIN_S``), or a renewable login is
+    stored whose expiry cannot be read. An unknown expiry counts as "soon"
+    because that is the side that cannot renew a login: a skipped helper
+    costs a title, a renewed login can sign another copy of it out. No
+    stored renewable login is never "soon". The one expiry check for helper
+    runs; the usage reader keeps its own (it takes one account's access
+    token, ``claude_usage_api._oauth_token``) with the same margin."""
     import time
 
     renewable, at = claude_login_expiry(env)
@@ -2445,12 +2456,14 @@ def claude_login_expires_within(
         return False
     if at is None:
         return True
+    if seconds is None:
+        seconds = _renew_margin_s()
     return at - (time.time() if now is None else now) < seconds
 
 
 def helper_skip_reason(argv, env=None) -> str:
     """Why MindFlock should not run the helper ``argv`` now, or "" to run it.
-    Only a claude argv is ever skipped (see :data:`HELPER_RENEW_MARGIN_S`);
+    Only a claude argv is ever skipped (see :func:`claude_login_expires_within`);
     a skip is logged, at most once a minute per kind of run. Never raises."""
     try:
         if (
@@ -2471,7 +2484,7 @@ def helper_skip_reason(argv, env=None) -> str:
     reason = (
         "skipped a helper run (%s): the Claude login expires within %d min or "
         "its expiry can't be read, and a run now could renew it and sign out "
-        "another copy of that login" % (kind, HELPER_RENEW_MARGIN_S // 60)
+        "another copy of that login" % (kind, _renew_margin_s() // 60)
     )
     now = time.monotonic()
     if now - _skip_logged.get(kind, float("-inf")) >= _SKIP_LOG_EVERY_S:

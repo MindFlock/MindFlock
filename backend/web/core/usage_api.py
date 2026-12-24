@@ -440,3 +440,67 @@ def account_pools(refresh: bool = False) -> dict:
             "accounts": accounts,
         }
     return out
+
+
+# --------------------------------------------------------------------------- #
+# When a limited account comes back (SPEC §8.5: the work box's "waits until")
+# --------------------------------------------------------------------------- #
+def clock(at: float) -> str:
+    """``3:40 pm`` in this computer's time: how a reset time is written."""
+    t = time.localtime(at)
+    return "%d:%02d %s" % (
+        (t.tm_hour % 12) or 12,
+        t.tm_min,
+        "am" if t.tm_hour < 12 else "pm",
+    )
+
+
+def limit_reset_at(
+    agent: str, profile_id: str = "", now: Optional[float] = None
+) -> Optional[float]:
+    """When one pooled account (``profile_id`` "" or ``"default"`` = the
+    agent's own login) has room again, or None when that is not known: its
+    cooling mark (``profile_home.cooling_until``), else the end of a spent
+    window in its own kept reading (Claude: ``stored_account_reading``,
+    Codex: ``account_usage``; the later end when both windows are spent).
+    File reads only: never a fetch, never a login touched."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    now = time.time() if now is None else float(now)
+    agent = str(agent or "").strip().lower()
+    pid = "" if profile_id in ("", ap.AMBIENT_ID) else str(profile_id)
+    try:
+        until = ph.cooling_until(agent, pid, now)
+    except Exception:  # noqa: BLE001
+        until = None
+    if until:
+        return until
+    reading = None
+    try:
+        if agent == "claude":
+            from backend.providers import claude_usage_api as cu
+
+            reading = cu.stored_account_reading(pid, now)
+        elif agent == "codex":
+            from backend.providers import codex_usage_api as cx
+
+            reading = cx.account_usage(pid)
+    except Exception:  # noqa: BLE001
+        reading = None
+    if not isinstance(reading, dict):
+        return None
+    ends = []
+    for name in ("session", "weekly"):
+        w = reading.get(name)
+        if not isinstance(w, dict):
+            continue
+        pct, end = w.get("percent_used"), w.get("end")
+        if (
+            isinstance(pct, (int, float))
+            and pct >= 100
+            and isinstance(end, (int, float))
+            and end > now
+        ):
+            ends.append(float(end))
+    return max(ends) if ends else None

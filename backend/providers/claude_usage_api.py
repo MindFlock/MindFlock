@@ -98,10 +98,16 @@ def _keychain_doc() -> Optional[dict]:
     return doc if isinstance(doc, dict) else None
 
 
-#: A login whose access token expires within this long is never read with.
-#: Claude Code renews its own token around expiry; a usage read must never
-#: race that, renew a login itself, or send a token on its last minutes.
-TOKEN_SKIP_WITHIN = 600.0
+#: How close to its expiry a Claude login is left alone: the ONE margin for
+#: both "never renew a login" rules (SPEC §13.2). A usage read never sends an
+#: access token that expires within it (:func:`_oauth_token`), and a helper
+#: run never starts on a login that does
+#: (``claude.claude_login_expires_within``). Claude Code renews its own token
+#: around expiry; MindFlock must never race that, renew a login itself, or
+#: send a token on its last minutes. The two readers stay apart (a usage read
+#: takes one account's access token; a helper check reads the login a claude
+#: would start on, and also skips on an expiry it can't read).
+LOGIN_RENEW_MARGIN_S = 10 * 60
 
 
 def _expires_at(oauth: dict) -> Optional[float]:
@@ -117,14 +123,14 @@ def _expires_at(oauth: dict) -> Optional[float]:
 def _oauth_token(doc, now: Optional[float] = None) -> tuple:
     """``(access token, "ok")`` from a credentials document, else
     ``(None, reason)``: ``"no_token"`` (no OAuth access token in it) or
-    ``"expiring"`` (it expires within :data:`TOKEN_SKIP_WITHIN`, or has).
+    ``"expiring"`` (it expires within :data:`LOGIN_RENEW_MARGIN_S`, or has).
     A token with no recorded expiry is used: a stale one only earns a 401."""
     oauth = doc.get("claudeAiOauth") if isinstance(doc, dict) else None
     if not isinstance(oauth, dict) or not oauth.get("accessToken"):
         return None, "no_token"
     exp = _expires_at(oauth)
     now = time.time() if now is None else float(now)
-    if exp is not None and exp - now < TOKEN_SKIP_WITHIN:
+    if exp is not None and exp - now < LOGIN_RENEW_MARGIN_S:
         return None, "expiring"
     return str(oauth["accessToken"]), "ok"
 
@@ -152,7 +158,7 @@ def _token() -> Optional[str]:
 
     Read from ``.credentials.json`` (Linux/WSL, and any install that keeps a
     file) with the macOS Keychain as the fallback — see :func:`_keychain_doc`.
-    None as well when the token expires within :data:`TOKEN_SKIP_WITHIN`.
+    None as well when the token expires within :data:`LOGIN_RENEW_MARGIN_S`.
     """
     root = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(
         os.path.expanduser("~"), ".claude"
@@ -169,7 +175,10 @@ def _token() -> Optional[str]:
     if why == "no_token":
         _creds_diag("credentials carry no OAuth access token")
     elif why == "expiring":
-        _creds_diag("token expires within 10 minutes; not read with")
+        _creds_diag(
+            "token expires within %d minutes; not read with"
+            % (LOGIN_RENEW_MARGIN_S // 60)
+        )
     return tok
 
 
@@ -380,7 +389,7 @@ def _fetch_raw() -> tuple:
 def _fetch_account_raw(config_dir: str) -> tuple:
     """The same read for one account, with the token in its own
     ``config_dir``. Skipped (no request at all) when that login is signed
-    out, kept in the Keychain, or expires within :data:`TOKEN_SKIP_WITHIN`."""
+    out, kept in the Keychain, or expires within :data:`LOGIN_RENEW_MARGIN_S`."""
     tok, _state = account_token(config_dir)
     if not tok:
         return None, None, None
@@ -603,7 +612,7 @@ def account_reading(
     usage endpoint is then read with that account's OWN token from
     ``config_dir`` (default: the profile's dir) when its reading is due — at
     most once a minute per account machine-wide, never with a token that
-    expires within :data:`TOKEN_SKIP_WITHIN`, and never refreshing or writing
+    expires within :data:`LOGIN_RENEW_MARGIN_S`, and never refreshing or writing
     the login. Readings are kept for :data:`ACCOUNT_KEEP`.
 
     The reading has the :func:`_normalize` shape plus ``fetched_at``,

@@ -449,10 +449,75 @@ def _fill(choices: List[str], rows: List[dict], text: str) -> List[str]:
     return out[:CHOICES_MAX]
 
 
+def waits_note(row: dict, now: Optional[float] = None, reset_at=None) -> Optional[dict]:
+    """``{"title", "until", "line"}`` when ``row``'s session is stopped at its
+    usage limit (SPEC §8.5: the work box's "waits until 3:40 pm"), else None.
+    ``until`` is the queue's own hold (``queue.limited_until``), else when
+    the session's OWN account (its pool account, ``profile_effective``) has
+    room again (``usage_api.limit_reset_at``: file reads only); None when
+    neither is known. ``reset_at(agent, profile_id, now)`` is for tests."""
+    if not isinstance(row, dict) or str(row.get("activity") or "") != "limit":
+        return None
+    now = time.time() if now is None else now
+    title = _name(row)
+    q = row.get("queue") if isinstance(row.get("queue"), dict) else {}
+    try:
+        until = float(q.get("limited_until") or 0.0)
+    except (TypeError, ValueError):
+        until = 0.0
+    if until <= now:
+        try:
+            if reset_at is None:
+                from backend.web.core import usage_api
+
+                reset_at = usage_api.limit_reset_at
+            until = float(
+                reset_at(
+                    str(row.get("provider") or ""),
+                    str(row.get("profile_effective") or ""),
+                    now,
+                )
+                or 0.0
+            )
+        except Exception:  # noqa: BLE001 — an unknown reset is said plainly
+            until = 0.0
+    if until > now:
+        from backend.web.core import usage_api
+
+        return {
+            "title": title,
+            "until": until,
+            "line": "%s waits until %s, when its account's limit resets."
+            % (title, usage_api.clock(until)),
+        }
+    return {
+        "title": title,
+        "until": None,
+        "line": "%s is at its usage limit and waits for it to reset." % title,
+    }
+
+
 def route(text: str, sessions: Iterable, ask: Optional[Ask] = None) -> dict:
     """Where ``text`` should go (module docstring). ``sessions``: ``GET
     /api/instances`` rows. ``ask``: the model call (default
-    :func:`ask_model`); one that raises leaves the pick to the words."""
+    :func:`ask_model`); one that raises leaves the pick to the words.
+    A target stopped at its usage limit adds ``waits``: one
+    :func:`waits_note` per such target."""
+    sessions = list(sessions or [])
+    out = _route(text, sessions, ask)
+    names = list(out.get("targets") or []) or (
+        [out["target"]] if out.get("target") else []
+    )
+    if names:
+        by_title = {_name(r): r for r in sessions if isinstance(r, dict)}
+        notes = [waits_note(by_title.get(n) or {}) for n in names]
+        notes = [n for n in notes if n]
+        if notes:
+            out["waits"] = notes
+    return out
+
+
+def _route(text: str, sessions: List, ask: Optional[Ask] = None) -> dict:
     text = str(text or "").strip()[:TEXT_MAX]
     rows = candidates(sessions)
     base = {"text": text, "how": "none"}

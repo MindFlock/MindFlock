@@ -5729,7 +5729,11 @@ backlog is still busy.
   under 60%, the week under 80%, and there's room*, or the live reason it is
   waiting (*Waiting: the 5-hour window is 72% used (limit 60%)*, *Waiting:
   Claude usage can't be read right now*, *Waiting: 1 idea is already running
-  (max 1)*). When usage can't be read, nothing starts.
+  (max 1)*). When usage can't be read, nothing starts. The percents are the
+  Claude account pool's, not one login's: the accounts automatic work may
+  use, added up and divided by how many have a reading
+  ([accounts.md](accounts.md#what-ideas-scheduled-runs-and-the-work-box-read)),
+  so with Personal at its limit and Work at 20 % the rule reads 20 %.
 - **The list.** Waiting ideas in the order they will be picked: drag a row,
   or use ↑ / ↓, to change it. Each row has a status chip — **Waiting**,
   **Running in <session>** (click it to open the session), **Done** — and

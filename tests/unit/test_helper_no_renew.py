@@ -326,3 +326,27 @@ def test_every_one_shot_goes_through_the_guarded_runner():
         "web/core/session_plan.py",
     }
     assert callers <= allowed, callers - allowed
+
+
+# --------------------------------------------------------------------------- #
+# One margin for both rules (T-127): helper runs and usage reads
+# --------------------------------------------------------------------------- #
+def test_helper_check_and_usage_reader_share_one_margin(login, monkeypatch):
+    """The helper check and the usage reader read ONE constant
+    (``claude_usage_api.LOGIN_RENEW_MARGIN_S``): moving it moves both, so
+    they cannot drift apart. Their readers stay separate."""
+    from backend.providers import claude_usage_api as api
+
+    assert api.LOGIN_RENEW_MARGIN_S == 600
+    assert not hasattr(claude, "HELPER_RENEW_MARGIN_S")
+    assert not hasattr(api, "TOKEN_SKIP_WITHIN")
+    path = login(30)  # 30 minutes left
+    doc = json.loads(path.read_text())
+    assert claude.claude_login_expires_within() is False
+    assert api._oauth_token(doc)[1] == "ok"
+    monkeypatch.setattr(api, "LOGIN_RENEW_MARGIN_S", 60 * 60)
+    assert claude.claude_login_expires_within() is True
+    assert api._oauth_token(doc)[1] == "expiring"
+    assert "within 60 min" in claude.helper_skip_reason(CLAUDE_ARGV)
+    # An explicit margin still wins over the shared one.
+    assert claude.claude_login_expires_within(seconds=60) is False
