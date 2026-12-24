@@ -1,0 +1,1148 @@
+"""Switch account at a usage limit and continue the conversation (SPEC §13.2).
+
+A person with several accounts of one agent keeps them in a pool
+(``auth_profiles.pool``). When a session's account hits its account-wide
+limit, the session continues on the next account with the same
+conversation, by the pool's ``on_limit``:
+
+* ``switch``: the chooser (``profile_home.limit_swap_target``) names the next
+  account; the session's agent is relaunched on it through the account
+  chip's own path (``POST /api/instances/{title}/profile`` with
+  ``keep_thread``), the conversation resumes there, and one continue line is
+  typed: "⟳ Continued on Work (Personal hit its limit) …". The spent account
+  is marked cooling (``profile_home.mark_cooling``) and
+  :data:`EVENT` is emitted (one terminal flash line and one bell entry per
+  batch in the app; no toast).
+* ``ask``: ONE yes/no card (the decisions contract, :func:`cards`) for the
+  sessions that hit that account's limit together; Yes switches them as
+  above, No leaves them waiting for the reset.
+* ``wait``: nothing moves; the session says when the account resets.
+
+The conversation. While the pool shares history (``pool_share_state`` "on")
+the next account reads the same transcript. Otherwise (off, pending) the one
+transcript is copied first (``profile_home.carry_transcript``). A transcript
+that cannot be carried is never resumed half there: the session starts a new
+conversation on the next account from a summary of the old one
+(``session_handoff.for_session``) and the line says so. Codex never resumes
+across accounts (spike T-008 B0b: its encrypted reasoning is bound to the
+organization) and its fresh start is not built yet, so a Codex session waits
+with a sentence that says so. A Claude continue whose first turn fails
+(the vendor may refuse a conversation from another organization: a
+``StopFailure`` other than a limit or a login) falls back to the summary on
+the same account, once.
+
+Acts ONLY when every one of these holds (:func:`_consider`):
+
+* ``profile_home.LIMIT_SWAP_WIRED`` is on;
+* the agent has a pool of two or more accounts here (one account, or no
+  pool: nothing happens at all, not even a cooling mark);
+* the session is local, started, not paused, asleep, moving or a shared-
+  folder session, and it sits on MindFlock's own limit hold
+  (``queue_driver._LIMIT_STATE``) with activity ``limit`` — never under a
+  turn in progress (the reading is taken fresh right before acting);
+* MindFlock drives it: MindFlock would carry it on by itself at the reset
+  (its queue is on with something in it, or ``general.resume_on_usage_reset``
+  is on);
+* nobody typed into its terminal within the human hold
+  (``queue_driver._human_at_keys``);
+* it is a FRESH limit: the session has done a turn since its last switch
+  (a stale limit marker after a relaunch is not a second limit);
+* at most :data:`PACE_N` switches start per :data:`PACE_S` seconds.
+
+Never signs in, signs out, renews or copies a login: the chooser only
+names accounts that are already signed in, and switching relaunches the
+agent on one of them. When it names none, the session waits and says the
+chooser's sentence.
+
+Every step is journalled in ``limit_switch.json`` (per session: ``stage``
+``decided`` → ``relaunched`` → ``typing`` → ``done``), so a restart finishes
+a switch it was in the middle of and never starts the same one again.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as _dt
+import json
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from backend import log
+
+__all__ = [
+    "EVENT",
+    "CARD_KIND",
+    "tick",
+    "in_flight",
+    "waiting_line",
+    "cards",
+    "answer",
+    "last_switch",
+    "rename_session",
+]
+
+#: The event one switch emits (data: from, from_label, to, to_label, line,
+#: how, reason, batch, reset_at).
+EVENT = "session.account_switched"
+#: The decision card's kind (Ask me).
+CARD_KIND = "account_switch"
+#: Pacing (SPEC §13.2): at most this many switches start in PACE_S seconds,
+#: across the whole fleet.
+PACE_N = 2
+PACE_S = 10.0
+#: Sessions switched off one account within this long share one batch (one
+#: bell entry).
+BATCH_S = 120.0
+#: A relaunched agent that never shows its prompt: after this long the
+#: continue line is given up (the session's own revival takes it from there).
+TYPE_GIVE_UP_S = 600.0
+#: How long after the continue line a failed first turn counts as the
+#: continue being refused (then the summary takes its place, once).
+REFUSE_WATCH_S = 600.0
+#: A switch the profile route could not finish is retried after this long.
+RETRY_S = 30.0
+
+#: The words the terminal line and the continue line open with.
+LINE = "⟳ Continued on %s (%s hit its limit)"
+#: The fixed reason a summary takes the place of the conversation.
+SUMMARY_REASON = (
+    "This agent can't continue a conversation on another account; it starts "
+    "fresh with a summary."
+)
+
+_LOCK = threading.RLock()
+_DOC: Dict[str, dict] = {}
+_LOADED = [False]
+#: Start times of recent switches (pacing).
+_PACE: List[float] = []
+#: (agent, from) -> (batch id, opened at): sessions switched together.
+_BATCH: Dict[Tuple[str, str], Tuple[str, float]] = {}
+#: title -> the sentence a waiting session shows (row ``queue.waiting``).
+_WAITS: Dict[str, str] = {}
+
+
+def _server():
+    from backend.web import server
+
+    return server
+
+
+def _qd():
+    from backend.web.core import queue_driver
+
+    return queue_driver
+
+
+def _info(fmt: str, *args) -> None:
+    logger = log.InfoLog or log.ErrorLog
+    if logger is not None:
+        try:
+            logger.Printf(fmt, *args)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+# --------------------------------------------------------------------------- #
+# the journal (limit_switch.json)
+# --------------------------------------------------------------------------- #
+def _store_path() -> Optional[Path]:
+    home = os.environ.get("MINDFLOCK_HOME", "").strip()
+    if home:
+        return Path(os.path.expanduser(home)) / "limit_switch.json"
+    try:
+        from backend.config.config import GetConfigDir
+
+        return Path(GetConfigDir()) / "limit_switch.json"
+    except Exception:  # noqa: BLE001 — the home guard refused the real home
+        return None
+
+
+def _load() -> dict:
+    """``{"switches": {title: record}, "batches": {id: batch}}``, loaded once."""
+    with _LOCK:
+        if not _LOADED[0]:
+            _LOADED[0] = True
+            data: dict = {}
+            path = _store_path()
+            if path is not None:
+                try:
+                    data = json.loads(path.read_text("utf-8"))
+                except Exception:  # noqa: BLE001 — missing or unreadable
+                    data = {}
+            if not isinstance(data, dict):
+                data = {}
+            for key in ("switches", "batches"):
+                val = data.get(key)
+                _DOC[key] = dict(val) if isinstance(val, dict) else {}
+        return _DOC
+
+
+def _save() -> None:
+    path = _store_path()
+    if path is None:
+        return
+    with _LOCK:
+        body = json.dumps(
+            {"switches": _DOC.get("switches", {}), "batches": _DOC.get("batches", {})},
+            indent=1,
+            sort_keys=True,
+        )
+    try:
+        from backend.fsutil import atomic_write_text
+
+        atomic_write_text(path, body)
+    except Exception:  # noqa: BLE001 — memory still holds it
+        pass
+
+
+def _switches() -> dict:
+    return _load()["switches"]
+
+
+def _batches() -> dict:
+    return _load()["batches"]
+
+
+def _reset_for_tests() -> None:
+    with _LOCK:
+        _DOC.clear()
+        _LOADED[0] = False
+        _PACE.clear()
+        _BATCH.clear()
+        _WAITS.clear()
+
+
+def rename_session(old: str, new: str) -> None:
+    """A renamed session keeps its switch record and its place in a batch."""
+    with _LOCK:
+        changed = False
+        sw = _switches()
+        if old in sw:
+            sw[new] = sw.pop(old)
+            changed = True
+        for b in _batches().values():
+            titles = b.get("titles") or {}
+            if old in titles:
+                titles[new] = titles.pop(old)
+                changed = True
+        if old in _WAITS:
+            _WAITS[new] = _WAITS.pop(old)
+        if changed:
+            _save()
+
+
+# --------------------------------------------------------------------------- #
+# what other parts read
+# --------------------------------------------------------------------------- #
+def in_flight(title: str) -> bool:
+    """A switch of ``title`` is under way (relaunched, its continue line not
+    typed yet): the queue drain, the limit watch and the mail lane leave the
+    session alone meanwhile. A dict read; never raises."""
+    try:
+        rec = _switches().get(title)
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(rec) and rec.get("stage") in ("decided", "relaunched", "typing")
+
+
+def waiting_line(title: str) -> str:
+    """The sentence a session that waits at its limit shows ("" = none)."""
+    return _WAITS.get(title, "")
+
+
+def last_switch(title: str) -> Optional[dict]:
+    """The newest switch of ``title`` (a copy), or None."""
+    rec = _switches().get(title)
+    return dict(rec) if isinstance(rec, dict) else None
+
+
+# --------------------------------------------------------------------------- #
+# words
+# --------------------------------------------------------------------------- #
+def _clock(ts: Optional[float], now: float) -> str:
+    """ "3:40 pm" today, "Nov 30 at 3:40 pm" on another day, "" unknown."""
+    if not ts:
+        return ""
+    try:
+        d = _dt.datetime.fromtimestamp(float(ts))
+        n = _dt.datetime.fromtimestamp(float(now))
+    except (OverflowError, OSError, ValueError):
+        return ""
+    hm = "%s:%s %s" % (
+        d.strftime("%I").lstrip("0") or "12",
+        d.strftime("%M"),
+        d.strftime("%p").lower(),
+    )
+    if d.date() == n.date():
+        return hm
+    return "%s %d at %s" % (d.strftime("%b"), d.day, hm)
+
+
+def _names(items: List[str]) -> str:
+    if len(items) <= 1:
+        return "".join(items)
+    return "%s and %s" % (", ".join(items[:-1]), items[-1])
+
+
+def wait_sentence(from_label: str, reset_at: Optional[float], now: float) -> str:
+    """ "Waits for Personal's limit to reset at 3:40 pm." """
+    at = _clock(reset_at, now)
+    return "Waits for %s's limit to reset%s." % (
+        from_label,
+        (" at " + at) if at else "",
+    )
+
+
+def _no_target_sentence(target: dict, now: float) -> str:
+    reason = str(target.get("reason") or "").strip()
+    at = _clock(target.get("resets_at"), now)
+    if at:
+        reason = (
+            reason + " " if reason else ""
+        ) + "It carries on by itself at %s." % at
+    return reason
+
+
+def terminal_line(to_label: str, from_label: str) -> str:
+    return LINE % (to_label, from_label)
+
+
+def continue_text(rec: dict) -> str:
+    """The line typed into the agent after the switch: the terminal line,
+    then the fixed continuation (core.send_outcome: attributed to MindFlock,
+    safe to send twice). The summary path carries the summary in it."""
+    from backend.web.core import send_outcome as _so
+
+    line = terminal_line(rec.get("to_label") or "", rec.get("from_label") or "")
+    if rec.get("how") == "summary":
+        return (
+            "%s %s. %s The summary of the earlier conversation follows.\n\n%s\n\n"
+            "Check whether the most recent action in it completed; if it did, do "
+            "not repeat it. Then carry on with the task."
+            % (
+                _so.CONTINUE_LEAD,
+                line,
+                rec.get("reason") or SUMMARY_REASON,
+                str(rec.get("summary") or "").strip(),
+            )
+        )
+    return (
+        "%s %s. This session now runs on another account of the same agent; "
+        "the conversation is the same. Check whether your most recent action "
+        "completed before the limit stopped you; if it did, do not repeat it. "
+        "Then carry on with the task." % (_so.CONTINUE_LEAD, line)
+    )
+
+
+# --------------------------------------------------------------------------- #
+# session facts
+# --------------------------------------------------------------------------- #
+def _snapshot_activity(srv, title: str) -> Optional[str]:
+    """The activity the state tick last saw, or None when it has no row."""
+    try:
+        with srv._EVENT_SNAPSHOT_LOCK:
+            snap = srv._EVENT_SNAPSHOT.get(title)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(snap, dict):
+        return None
+    return str(snap.get("activity") or "")
+
+
+def _limited_titles(srv) -> List[str]:
+    try:
+        with srv._EVENT_SNAPSHOT_LOCK:
+            return [
+                t
+                for t, snap in srv._EVENT_SNAPSHOT.items()
+                if isinstance(snap, dict) and snap.get("activity") == "limit"
+            ]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _tmux_name(title: str) -> str:
+    from backend.session import tmux
+
+    return tmux.to_mindflock_tmux_name(title)
+
+
+def _agent_of(inst) -> str:
+    try:
+        from backend import providers
+
+        return providers.resolve(getattr(inst, "Program", "") or "").name.lower()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _launch_account(inst, title: str) -> Optional[str]:
+    """The account the live agent was LAUNCHED on (``default`` = the CLI's own
+    login): the launch record on its tmux session, else its stored pin; None
+    when neither can be read."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    launched = ph._launch_profile(_tmux_name(title))
+    if launched is None:
+        try:
+            launched = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "")
+        except Exception:  # noqa: BLE001
+            return None
+    return launched or ap.AMBIENT_ID
+
+
+def _pin_value(profile_id: str) -> str:
+    """What the profile route takes for an account: the id, ``default`` for
+    the CLI's own login (explicitly, not "inherit the app default")."""
+    return profile_id or "default"
+
+
+def _driven(title: str) -> bool:
+    """MindFlock would carry this session on by itself at the reset: its
+    queue is on with something in it, or the limit watch resumes it."""
+    from backend.web.core import prompt_queue as _pq
+
+    try:
+        st = _pq.get_state(title)
+        if st["enabled"] and st["items"] and not st.get("held"):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return bool(_qd()._resume_on_usage_reset())
+
+
+def _local_and_free(srv, inst, title: str) -> bool:
+    """Started, not paused, not asleep, not moving, not a shared-folder
+    session."""
+    from backend import session
+    from backend.web.core import input_hold as _input_hold
+    from backend.web.core import sleep as _sleep
+
+    try:
+        if not inst.Started() or inst.Status == session.Paused:
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    if getattr(inst, "PeerShare", "") or "":
+        return False
+    try:
+        if _sleep.is_sleeping(title) or _input_hold.reason(title):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def _pace_ok(now: float) -> bool:
+    with _LOCK:
+        _PACE[:] = [t for t in _PACE if now - t < PACE_S]
+        return len(_PACE) < PACE_N
+
+
+def _batch_id(agent: str, from_id: str, now: float) -> str:
+    with _LOCK:
+        cur = _BATCH.get((agent, from_id))
+        if cur and now - cur[1] < BATCH_S:
+            return cur[0]
+        bid = uuid.uuid4().hex[:12]
+        _BATCH[(agent, from_id)] = (bid, now)
+        return bid
+
+
+def _set_wait(title: str, sentence: str) -> None:
+    """Show ``sentence`` as why the session waits (announced once per change)."""
+    if _WAITS.get(title, "") == sentence:
+        return
+    if sentence:
+        _WAITS[title] = sentence
+    else:
+        _WAITS.pop(title, None)
+    _qd()._announce_waiting(title, sentence)
+
+
+def _cool(agent: str, from_id: str, reset_at: Optional[float], now: float) -> None:
+    """Mark the spent account cooling, once per limit (no rewrite per pass)."""
+    from backend.providers import profile_home as ph
+
+    try:
+        if ph.cooling_until(agent, from_id, now) is None:
+            ph.mark_cooling(agent, from_id, reset_at, now)
+    except Exception:  # noqa: BLE001 — bookkeeping never stops a switch
+        pass
+
+
+def _known_reset(title: str) -> Optional[float]:
+    """When the limit resets, if the limit hold read a real time for it (not
+    its 10-minute fallback)."""
+    qd = _qd()
+    val = qd._LIMIT_RESET.get(title)
+    if not val or qd._LIMIT_STATE.get(title) != val:
+        return None
+    return float(val)
+
+
+# --------------------------------------------------------------------------- #
+# the pass
+# --------------------------------------------------------------------------- #
+def tick(srv=None, now: Optional[float] = None) -> List[str]:
+    """One pass, from the prompt-queue drain (after its limit hold has read
+    every limited session): move switches along, then look at every session
+    that sits at a limit. Returns the titles whose switch started. Never
+    raises."""
+    from backend.providers import profile_home as ph
+
+    if not ph.LIMIT_SWAP_WIRED:
+        return []
+    if srv is None:
+        srv = _server()
+    now = time.time() if now is None else float(now)
+    started: List[str] = []
+    try:
+        for title in list(_switches()):
+            try:
+                _advance(srv, title, now)
+            except Exception:  # noqa: BLE001 — one bad session can't stop the pass
+                continue
+        _answered_batches(srv, now, started)
+        for title in _limited_titles(srv):
+            try:
+                if _consider(srv, title, now):
+                    started.append(title)
+            except Exception:  # noqa: BLE001
+                continue
+        _tidy(srv)
+    except Exception:  # noqa: BLE001
+        pass
+    return started
+
+
+def _tidy(srv) -> None:
+    """Forget sessions that are gone; drop a wait sentence once the session
+    no longer sits at its limit."""
+    try:
+        live = set(srv.ENGINE.instances)
+    except Exception:  # noqa: BLE001
+        return
+    changed = False
+    with _LOCK:
+        for t in [t for t in _switches() if t not in live]:
+            _switches().pop(t, None)
+            changed = True
+        for bid, b in list(_batches().items()):
+            titles = b.get("titles") or {}
+            for t in [t for t in titles if t not in live]:
+                titles.pop(t, None)
+                changed = True
+            if not titles:
+                _batches().pop(bid, None)
+                changed = True
+    for t in list(_WAITS):
+        act = _snapshot_activity(srv, t)
+        if t not in live or (act is not None and act != "limit"):
+            _set_wait(t, "")
+    if changed:
+        _save()
+
+
+def _consider(srv, title: str, now: float) -> bool:
+    """One fresh limit: decide, by the pool's ``on_limit``. True when a
+    switch started."""
+    from backend.providers import auth_profiles as ap
+
+    inst = srv.ENGINE.instances.get(title)
+    if inst is None:
+        return False
+    if srv._session_limited_until(title) <= now:
+        return False  # not on MindFlock's limit hold
+    agent = _agent_of(inst)
+    from backend.providers import profile_home as ph
+
+    if agent not in ph.SPECS:
+        return False
+    pool = ap.pool(agent)
+    if not pool or len(pool.get("order") or []) < 2:
+        return False  # one account (or none): exactly as before
+    if not _local_and_free(srv, inst, title) or not _driven(title):
+        return False
+    from_id = _launch_account(inst, title)
+    if from_id is None or from_id not in pool["order"]:
+        return False  # unknown, or not a pool account (an API key, say)
+    rec = _switches().get(title)
+    if rec and rec.get("stage") != "done":
+        return False  # a switch under way
+    if rec and not rec.get("worked") and rec.get("to") == from_id:
+        return False  # no turn since the switch: the same limit, not a new one
+    for b in _batches().values():
+        if title in (b.get("titles") or {}) and b.get("from") == from_id:
+            return False  # asked already (the batch pass handles it)
+    labels = {ap.AMBIENT_ID: ap.AMBIENT_LABEL, **(pool.get("labels") or {})}
+    from_label = labels.get(from_id, from_id)
+    reset_at = _known_reset(title)
+    mode = pool.get("on_limit") or "wait"
+    if mode == "wait":
+        _set_wait(title, wait_sentence(from_label, reset_at, now))
+        return False
+    automatic = bool(getattr(inst, "Spawned", False))
+    # Cooling first: the chooser then knows when this account is back.
+    _cool(agent, from_id, reset_at, now)
+    target = ph.limit_swap_target(
+        getattr(inst, "Program", "") or agent, from_id, now=now, automatic=automatic
+    )
+    to = target.get("profile_id")
+    if not to:
+        _set_wait(title, _no_target_sentence(target, now))
+        return False
+    if agent != "claude":
+        _set_wait(
+            title,
+            "%s can't carry this conversation to another account yet, so this "
+            "session waits on %s." % (agent.capitalize(), from_label),
+        )
+        return False
+    plan = {
+        "agent": agent,
+        "from": from_id,
+        "from_label": from_label,
+        "to": to,
+        "to_label": target.get("label") or to,
+        "reset_at": reset_at,
+        "automatic": automatic,
+    }
+    if mode == "ask":
+        _join_batch(title, plan, now)
+        return False
+    return _try_switch(srv, inst, title, plan, now, batch="")
+
+
+def _try_switch(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
+    """The last gates, then the switch. True when it started."""
+    if not _pace_ok(now):
+        return False
+    qd = _qd()
+    if qd._human_at_keys(title):
+        return False  # a person is at the keys: never under them
+    if srv._agent_activity(inst, title) != "limit":
+        return False  # a turn is in progress (or the limit is gone)
+    return _start(srv, inst, title, plan, now, batch)
+
+
+def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
+    from backend.providers import profile_home as ph
+    from backend.providers import thread_markers as tm
+
+    name = _tmux_name(title)
+    tid = tm.read(name)
+    how, reason = "resume", ""
+    if not tid:
+        how = "summary"
+    elif ph.pool_share_state(plan["agent"]) != "on":
+        try:
+            wt = inst.GetWorktreePath() or getattr(inst, "Path", "") or ""
+        except Exception:  # noqa: BLE001
+            wt = getattr(inst, "Path", "") or ""
+        carried = ph.carry_transcript(plan["agent"], plan["from"], plan["to"], tid, wt)
+        if not carried.get("ok"):
+            how = "summary"
+            reason = (
+                "Couldn't make the conversation readable on %s; it starts fresh "
+                "with a summary." % plan["to_label"]
+            )
+            _info(
+                "limit-switch: %s: transcript not carried (%s)",
+                title,
+                carried.get("reason"),
+            )
+    summary = ""
+    if how == "summary":
+        summary = _summary(inst)
+        if not summary:
+            _set_wait(
+                title,
+                "Couldn't carry this conversation to %s, so this session waits "
+                "on %s." % (plan["to_label"], plan["from_label"]),
+            )
+            return False
+        reason = reason or SUMMARY_REASON
+    with _LOCK:
+        _PACE.append(now)
+        rec = dict(
+            plan,
+            id=uuid.uuid4().hex[:12],
+            stage="decided",
+            at=now,
+            how=how,
+            reason=reason,
+            summary=summary,
+            thread=tid,
+            batch=batch or _batch_id(plan["agent"], plan["from"], now),
+            worked=False,
+            tried_at=now,
+            announced=False,
+            fallback=False,
+        )
+        _switches()[title] = rec
+    _save()
+    _relaunch(srv, inst, title, rec, now)
+    return True
+
+
+def _summary(inst) -> str:
+    try:
+        from backend.web.core import session_handoff as _handoff
+
+        return str(_handoff.for_session(inst).get("prompt") or "")
+    except Exception:  # noqa: BLE001 — no transcript: no summary
+        return ""
+
+
+def _route_switch(srv, title: str, body: dict) -> Tuple[int, dict]:
+    """The account chip's own path, in-process: ``(status, answer)``."""
+    try:
+        resp = asyncio.run(srv.set_instance_profile(title, body))
+    except Exception as err:  # noqa: BLE001
+        return 500, {"error": str(err)}
+    status = int(getattr(resp, "status_code", 200) or 200)
+    try:
+        data = json.loads(bytes(getattr(resp, "body", b"") or b"{}").decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        data = {}
+    return status, data if isinstance(data, dict) else {}
+
+
+def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
+    """Relaunch the agent on ``rec["to"]``: the profile route for a pin that
+    is not saved yet, a plain relaunch for one saved before a restart."""
+    from backend.providers import auth_profiles as ap
+
+    rec["tried_at"] = now
+    pin_saved = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "") == (
+        "" if rec["to"] == ap.AMBIENT_ID else rec["to"]
+    )
+    if pin_saved and not rec.get("fallback") and rec.get("how") != "summary":
+        # The pin was saved before a restart cut the switch short: the agent
+        # may still be the old one. Relaunch it as it is now pinned.
+        if _launch_account(inst, title) != rec["to"]:
+            try:
+                srv._kill_agent_session(title)
+                _name, err = srv._ensure_agent_session(inst, title)
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+            if err is not None:
+                _save()
+                return
+        _relaunched(srv, title, rec, now)
+        return
+    body = {"profile_id": _pin_value(rec["to"])}
+    if rec.get("how") == "summary":
+        body["fresh_thread"] = True
+    else:
+        body["keep_thread"] = True
+    status, data = _route_switch(srv, title, body)
+    if status >= 500:
+        # The pin is saved but the agent did not come back: the next pass
+        # relaunches it (the pin-saved branch above).
+        _info("limit-switch: %s: relaunch failed: %s", title, data.get("error"))
+        _save()
+        return
+    if status >= 400:
+        with _LOCK:
+            _switches().pop(title, None)
+        _save()
+        _set_wait(
+            title,
+            "Couldn't switch it to %s: %s"
+            % (rec["to_label"], data.get("error") or "refused"),
+        )
+        return
+    _relaunched(srv, title, rec, now)
+
+
+def _relaunched(srv, title: str, rec: dict, now: float) -> None:
+    qd = _qd()
+    qd._LIMIT_STATE.pop(title, None)  # the old account's hold is not this one's
+    qd._LIMIT_RESET.pop(title, None)
+    qd.note_launched(title, now)
+    with _LOCK:
+        rec["stage"] = "relaunched"
+        rec["relaunched_at"] = now
+    _set_wait(title, "")
+    if not rec.get("announced"):
+        rec["announced"] = True
+        _save()
+        _announce(title, rec)
+    else:
+        _save()
+    _info("limit-switch: %s %s -> %s (%s)", title, rec["from"], rec["to"], rec["how"])
+
+
+def _announce(title: str, rec: dict) -> None:
+    try:
+        from backend.web.core import events as _events
+
+        _events.BUS.emit(
+            EVENT,
+            session=title,
+            old=rec.get("from"),
+            new=rec.get("to"),
+            data={
+                "from": rec.get("from"),
+                "from_label": rec.get("from_label"),
+                "to": rec.get("to"),
+                "to_label": rec.get("to_label"),
+                "line": terminal_line(
+                    rec.get("to_label") or "", rec.get("from_label") or ""
+                ),
+                "how": rec.get("how"),
+                "reason": rec.get("reason") or "",
+                "batch": rec.get("batch") or "",
+                "reset_at": rec.get("reset_at"),
+            },
+        )
+    except Exception:  # noqa: BLE001 — a notice never breaks the switch
+        pass
+
+
+def _advance(srv, title: str, now: float) -> None:
+    """Move one journalled switch along (also after a restart)."""
+    rec = _switches().get(title)
+    if not isinstance(rec, dict):
+        return
+    inst = srv.ENGINE.instances.get(title)
+    if inst is None:
+        return  # _tidy forgets it
+    stage = rec.get("stage")
+    if stage == "decided":
+        # Cut short (a restart, a relaunch that failed): the agent already
+        # runs on the new account → finish; else relaunch it, at most every
+        # RETRY_S. Nothing is decided again, so nothing is repeated.
+        if not rec.get("fallback") and _launch_account(inst, title) == rec["to"]:
+            _relaunched(srv, title, rec, now)
+        elif now - float(rec.get("tried_at") or 0) >= RETRY_S:
+            _relaunch(srv, inst, title, rec, now)
+        return
+    if stage in ("relaunched", "typing"):
+        _type_continue(srv, inst, title, rec, now)
+        return
+    if stage == "done":
+        if not rec.get("worked") and _snapshot_activity(srv, title) == "working":
+            rec["worked"] = True
+            _save()
+        _watch_refusal(srv, inst, title, rec, now)
+
+
+def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
+    qd = _qd()
+    name = _tmux_name(title)
+    act = _snapshot_activity(srv, title)
+    if rec.get("stage") == "typing" and act == "working":
+        _done(rec, now, typed=True)  # it went in before a restart
+        return
+    since = float(rec.get("relaunched_at") or rec.get("at") or now)
+    try:
+        typed_by_person = float(
+            (getattr(srv, "_HUMAN_INPUT_AT", None) or {}).get(title, 0.0) or 0.0
+        )
+    except Exception:  # noqa: BLE001
+        typed_by_person = 0.0
+    if rec.get("stage") == "relaunched" and typed_by_person > since:
+        # The person gave it a turn of their own after the relaunch: they
+        # drive it now, nothing to add. (A "working" reading alone proves
+        # nothing: a resuming CLI can read busy while it loads.)
+        _done(rec, now, typed=False)
+        return
+    if now - since >= TYPE_GIVE_UP_S:
+        _done(rec, now, typed=False)
+        return
+    q = qd._QUEUE_STATE.setdefault(
+        title, {"armed": True, "sent_at": 0.0, "rebooted_at": since, "idle_since": None}
+    )
+    if now - float(q.get("rebooted_at") or since) < qd._QUEUE_BOOT_GRACE:
+        return
+    if act != "idle":
+        q["idle_since"] = None
+        return
+    if not qd._idle_settled(q, title, now):
+        return
+    if qd._human_at_keys(title):
+        return
+    if not qd._ready_for_prompt(inst, name, q, now):
+        return
+    if not qd._pane_holds_agent(name, getattr(inst, "Program", "") or None):
+        return
+    if qd._dialog_on_screen(inst, name):
+        return  # a question from the CLI: the person answers it
+    rec["stage"] = "typing"
+    _save()
+    if srv._send_to_agent(name, continue_text(rec), submit=True):
+        q["armed"] = False
+        q["sent_at"] = now
+        _done(rec, now, typed=True)
+
+
+def _done(rec: dict, now: float, typed: bool) -> None:
+    with _LOCK:
+        rec["stage"] = "done"
+        rec["typed"] = bool(typed)
+        rec["typed_at"] = now
+        rec.pop("summary", None)
+    _save()
+
+
+def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
+    """A continued conversation whose first turn failed (not a limit, not a
+    login): the other account refused it. Start fresh from a summary on the
+    same account, once."""
+    if rec.get("how") != "resume" or rec.get("fallback") or not rec.get("typed"):
+        return
+    typed_at = float(rec.get("typed_at") or 0)
+    if now - typed_at > REFUSE_WATCH_S:
+        return
+    try:
+        from backend import providers
+
+        prov = providers.resolve(getattr(inst, "Program", "") or "")
+        fail = prov.turn_failure(_tmux_name(title), since=typed_at)
+    except Exception:  # noqa: BLE001
+        return
+    if not fail or fail.get("kind") != "error":
+        return
+    summary = _summary(inst)
+    if not summary:
+        return
+    with _LOCK:
+        rec.update(
+            stage="decided",
+            how="summary",
+            reason=SUMMARY_REASON,
+            summary=summary,
+            fallback=True,
+            worked=False,
+            tried_at=now,
+        )
+    _save()
+    status, data = _route_switch(
+        srv, title, {"profile_id": _pin_value(rec["to"]), "fresh_thread": True}
+    )
+    if status >= 400:
+        _info("limit-switch: %s: summary restart failed: %s", title, data.get("error"))
+        return
+    _relaunched(srv, title, rec, now)
+
+
+# --------------------------------------------------------------------------- #
+# Ask me: one card per batch
+# --------------------------------------------------------------------------- #
+def _join_batch(title: str, plan: dict, now: float) -> None:
+    """Put ``title`` on the open question for its account's limit, or open a
+    new one."""
+    with _LOCK:
+        for b in _batches().values():
+            if (
+                b.get("agent") == plan["agent"]
+                and b.get("from") == plan["from"]
+                and b.get("to") == plan["to"]
+                and any(not v.get("answer") for v in (b.get("titles") or {}).values())
+            ):
+                b["titles"][title] = {"answer": "", "at": now}
+                break
+        else:
+            bid = uuid.uuid4().hex[:12]
+            _batches()[bid] = dict(
+                plan, id=bid, since=now, titles={title: {"answer": "", "at": now}}
+            )
+    _save()
+    _set_wait(
+        title,
+        "Waits for your answer: continue on %s, or wait for %s's limit to reset."
+        % (plan["to_label"], plan["from_label"]),
+    )
+    try:
+        from backend.web.core import decisions as _d
+
+        _d.poke()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _answered_batches(srv, now: float, started: List[str]) -> None:
+    """Carry out answers: Yes switches each answered session (gates again,
+    pacing applies); a session no longer at that limit leaves the batch."""
+    from backend.providers import profile_home as ph
+
+    changed = False
+    for bid, b in list(_batches().items()):
+        titles = b.get("titles") or {}
+        for title, st in list(titles.items()):
+            inst = srv.ENGINE.instances.get(title)
+            act = _snapshot_activity(srv, title)
+            if inst is None or (act is not None and act != "limit"):
+                titles.pop(title, None)  # the limit is over (or the session)
+                changed = True
+                continue
+            if st.get("answer") == "no":
+                _set_wait(
+                    title,
+                    wait_sentence(b.get("from_label") or "", b.get("reset_at"), now),
+                )
+                continue
+            if st.get("answer") != "yes":
+                continue
+            if srv._session_limited_until(title) <= now and act is None:
+                continue  # just restarted: the hold is not read yet
+            if not _local_and_free(srv, inst, title):
+                continue
+            target = ph.limit_swap_target(
+                getattr(inst, "Program", "") or b["agent"],
+                b["from"],
+                now=now,
+                automatic=bool(b.get("automatic")),
+            )
+            if target.get("profile_id") != b.get("to"):
+                # The answer was for another account: it no longer holds.
+                titles.pop(title, None)
+                changed = True
+                if not target.get("profile_id"):
+                    _set_wait(title, _no_target_sentence(target, now))
+                continue
+            plan = {
+                k: b.get(k)
+                for k in (
+                    "agent",
+                    "from",
+                    "from_label",
+                    "to",
+                    "to_label",
+                    "reset_at",
+                    "automatic",
+                )
+            }
+            if _try_switch(srv, inst, title, plan, now, batch=bid):
+                titles.pop(title, None)
+                changed = True
+                started.append(title)
+        if not titles:
+            _batches().pop(bid, None)
+            changed = True
+    if changed:
+        _save()
+
+
+def _open_titles(b: dict) -> List[str]:
+    return sorted(t for t, v in (b.get("titles") or {}).items() if not v.get("answer"))
+
+
+def cards(now: Optional[float] = None) -> List[dict]:
+    """The Ask-me cards (core.decisions' contract, band ``yours``, no single
+    session): one per batch with sessions not answered yet. Never raises."""
+    try:
+        from backend.providers import profile_home as ph
+
+        if not ph.LIMIT_SWAP_WIRED:
+            return []
+        return _cards(time.time() if now is None else float(now))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _cards(now: float) -> List[dict]:
+    from backend.web.core import decisions as _d
+
+    out: List[dict] = []
+    for bid, b in list(_batches().items()):
+        titles = _open_titles(b)
+        if not titles:
+            continue
+        names = _names(titles)
+        frm, to = b.get("from_label") or "", b.get("to_label") or ""
+        at = _clock(b.get("reset_at"), now)
+        since = float(b.get("since") or now)
+        base = "/api/limit-switch/%s" % _d._enc(bid)
+        body = {"titles": titles}
+        out.append(
+            {
+                # The names are in the id: a session that joins later makes it
+                # a new question, so an answer never covers what it didn't see.
+                "id": _d._card_id(CARD_KIND, "%s:%s" % (bid, ",".join(titles))),
+                "kind": CARD_KIND,
+                "glyph": _d.GLYPHS.get(CARD_KIND, "k-question"),
+                "band": "yours",
+                "session": None,
+                "subject": names,
+                "since": since,
+                "age_text": _d.age_text(since, now),
+                "headline": "%s hit its limit. Continue %s on %s?" % (frm, names, to),
+                "look_at": {
+                    "text": "%s restarts on %s with the same conversation and "
+                    "carries on." % (names, to)
+                },
+                "folds": [],
+                "yes": _d._yes(
+                    "Continue on %s" % to,
+                    "%s %s on %s and carr%s on with the same conversation"
+                    % (
+                        names,
+                        "restarts" if len(titles) == 1 else "restart",
+                        to,
+                        "ies" if len(titles) == 1 else "y",
+                    ),
+                ),
+                "no": _d._no(
+                    "Wait for %s" % frm,
+                    "%s wait%s and carr%s on by %s when %s resets%s"
+                    % (
+                        names,
+                        "s" if len(titles) == 1 else "",
+                        "ies" if len(titles) == 1 else "y",
+                        "itself" if len(titles) == 1 else "themselves",
+                        frm,
+                        (" at " + at) if at else "",
+                    ),
+                ),
+                "extras": [],
+                "_acts": {
+                    "yes": [_d._post(base + "/yes", body)],
+                    "no": [_d._post(base + "/no", body)],
+                },
+            }
+        )
+    return out
+
+
+def answer(
+    batch_id: str, op: str, titles: Optional[List[str]] = None, now=None
+) -> dict:
+    """The person's answer for the sessions of ``titles`` in batch
+    ``batch_id`` (all its open ones when None). ``op`` is ``yes`` or ``no``.
+    Returns ``{"ok", "titles"}``; raises KeyError for a batch with nothing
+    open, ValueError for another op."""
+    if op not in ("yes", "no"):
+        raise ValueError("the answer is yes or no")
+    now = time.time() if now is None else float(now)
+    with _LOCK:
+        b = _batches().get(batch_id)
+        if not b:
+            raise KeyError(batch_id)
+        open_ = set(_open_titles(b))
+        pick = open_ if titles is None else open_ & {str(t) for t in titles}
+        if not pick:
+            raise KeyError(batch_id)
+        for t in pick:
+            b["titles"][t] = {"answer": op, "at": now}
+    _save()
+    for t in pick:
+        if op == "no":
+            _set_wait(
+                t, wait_sentence(b.get("from_label") or "", b.get("reset_at"), now)
+            )
+    try:
+        from backend.web.core import decisions as _d
+
+        _d.poke()
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True, "titles": sorted(pick)}

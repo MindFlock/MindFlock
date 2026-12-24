@@ -10,6 +10,10 @@ wrapped so a single bad session cannot stop the pass.
 * :func:`_refresh_limit_state` / :func:`_live_limit_reset` — the usage-limit
   gate (pane banner + the provider's live meter) and its bounded expiry.
 * :func:`_watch_limited_sessions` — resume sessions a usage reset freed.
+* :mod:`backend.web.core.limit_switch` (called once per pass, after the two
+  above) — a session at an account's limit continues on the pool's next
+  account (SPEC §13.2); while one of its switches is under way the drain,
+  the limit watch and the mail lane leave that session alone.
 * :func:`_drain_one_mailbox` — the inter-agent mail lane: one typed message
   per settled idle turn, held while a person is at the keys.
 
@@ -43,6 +47,7 @@ from backend.web.core import agent_state as _agent_state
 from backend.web.core import events as _events
 from backend.web.core import held as _held
 from backend.web.core import launch_gate as _launch_gate
+from backend.web.core import limit_switch as _limit_switch
 from backend.web.core import mailbox as _mailbox
 from backend.web.core import user_guards as _user_guards
 from backend.web.core import ports as _ports
@@ -131,6 +136,10 @@ _QUEUE_STATE: Dict[str, dict] = (
 # Bounded + self-correcting: a detected limit sets an expiry (the parsed reset
 # time, or a fallback), so it can NEVER stall the queue forever.
 _LIMIT_STATE: Dict[str, float] = {}  # title -> epoch the limit is known to hold until
+#: title -> the hold's end when it came from a REAL reset time (the pane's or
+#: the meter's), not the fallback: what the account switch marks the spent
+#: account cooling until. Valid only while it equals the title's hold.
+_LIMIT_RESET: Dict[str, float] = {}
 _LIMIT_FALLBACK = 600.0  # no reset time parsed -> retry after 10 min
 _LIMIT_EXHAUSTED_PCT = 99.0  # live-meter %-used at/above which a window counts as spent
 
@@ -330,6 +339,7 @@ def _refresh_limit_state(inst, title: str, name: str) -> float:
         candidates = [c for c in (parsed, live) if c and c > now]
         if candidates:
             until = max(candidates)
+            _LIMIT_RESET[title] = until
         elif parsed is not None:
             # Reset time already in the past (stale banner) -> window is open.
             _LIMIT_STATE.pop(title, None)
@@ -357,6 +367,7 @@ def _refresh_limit_state(inst, title: str, name: str) -> float:
     live = srv._live_limit_reset(provider, now, inst)
     if live and live > now:
         _LIMIT_STATE[title] = live
+        _LIMIT_RESET[title] = live
         return live
     _LIMIT_STATE.pop(title, None)
     return 0.0
@@ -883,9 +894,13 @@ def _announce_hold(title: str, reason: Optional[dict]) -> None:
 
 def gate_full_reason(title: str) -> str:
     """Why ``title``'s queued prompt can't relaunch its agent because the
-    launch gate's queue is full ("" when it isn't). A dict read."""
+    launch gate's queue is full, else why a session at its account's limit
+    waits (core.limit_switch: "Waits for Personal's limit to reset at
+    3:40 pm.") — "" when nothing holds it. A dict read."""
     rec = _GATE_FULL.get(title)
-    return str(rec.get("reason") or "") if rec else ""
+    if rec:
+        return str(rec.get("reason") or "")
+    return _limit_switch.waiting_line(title)
 
 
 def _note_gate_full(title: str, err: Exception) -> None:
@@ -984,6 +999,10 @@ def _drain_one_queue(title: str) -> None:
     # Moving between devices (core.input_hold): its prompts wait, untouched
     # (no relaunch, no send), until the move ends.
     if _input_hold.reason(title):
+        return
+    # Switching to another account at a limit (core.limit_switch): its
+    # continue line goes first; the queue resumes after it.
+    if _limit_switch.in_flight(title):
         return
     rec = _QUEUE_STATE.setdefault(
         title,
@@ -1331,6 +1350,8 @@ def _watch_one_limited(title: str) -> None:
     st = _prompt_queue.get_state(title)
     if st["enabled"] and st["items"]:
         return  # the drain owns this one — it has a prompt to send on reopening
+    if _limit_switch.in_flight(title):
+        return  # continuing on another account (core.limit_switch)
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
         return
@@ -1584,6 +1605,9 @@ def _drain_one_mailbox(title: str) -> None:
     if _typing_held(inst, title) or _mailbox.waiter_active(title, now):
         rec["idle_since"] = None
         return
+    if _limit_switch.in_flight(title):
+        rec["idle_since"] = None  # its account-switch continue line goes first
+        return
     if _sleep.is_sleeping(title):
         # The one boot this lane does: a SLEEPING recipient (core.sleep) was
         # stopped on purpose to free memory, not closed — a message for it is
@@ -1727,12 +1751,16 @@ def _drain_prompt_queues() -> None:
         except Exception:  # noqa: BLE001 — one bad session can't stop the drain
             pass
     _watch_limited_sessions()
+    # After the limit hold has read every limited session this pass.
+    _limit_switch.tick(srv)
     _drain_mailboxes()
     # Forget in-memory drain state for sessions that vanished.
     for gone in [t for t in _QUEUE_STATE if t not in srv.ENGINE.instances]:
         _QUEUE_STATE.pop(gone, None)
     for gone in [t for t in _LIMIT_STATE if t not in srv.ENGINE.instances]:
         _LIMIT_STATE.pop(gone, None)
+    for gone in [t for t in _LIMIT_RESET if t not in _LIMIT_STATE]:
+        _LIMIT_RESET.pop(gone, None)
     for gone in [t for t in _WORKER_HOLD if t not in srv.ENGINE.instances]:
         _WORKER_HOLD.pop(gone, None)
     for gone in [t for t in _GATE_FULL if t not in srv.ENGINE.instances]:
