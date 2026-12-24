@@ -72,9 +72,11 @@ def test_session_actions_ask_on_inline_cards():
     # block into the first card, whose Push anyway then pushed the wrong one.
     assert '"Push blocked — checks haven\'t passed",' in src
     assert (
-        "displayName(title) + \"'s commit has no passing check run (see the ✗ checks chip on its row)."
+        "displayName(title) + \"'s commit has no passing check run (see the Checks failed chip on its row)."
         in src
     )
+    # ...by the name that chip really shows (lib/stage checkChip).
+    assert 'label: "Checks failed",' in _read("lib/stage.ts")
     assert 'errorPop("Checks haven\'t passed for this commit"' not in src
     assert 'label: "Push anyway"' in src
     # The red-zone override already given carries into the re-push
@@ -125,9 +127,20 @@ def test_fast_track_off_says_goes_as_far_as_while_there_is_room():
     # far as…" by 19. The words go once the header is short of room
     # (.head-tight / .head-icons); the screen-reader name is unchanged.
     pane = _read("components/grid/Pane.tsx")
-    assert '⏩<span className="ft-word"> Goes as far as…</span>' in pane
+    # The glyph is the route icon now (T-026); the words still follow it.
+    assert re.search(
+        r'\{ft\.lane === "leave" && !ft\.halted \? \(\s*<>\s*'
+        r'<Icon name="route" size=\{14\} />\s*'
+        r'<span className="ft-word"> Goes as far as…</span>\s*</>',
+        pane,
+    )
     assert '{ft.lane === "leave" && !ft.halted ? "⏩" : ft.label}' not in pane
-    assert '(ft.lane === "leave" ? "Agent only" : ft.label.replace(/^⏩ /, ""))' in pane
+    assert not re.search(
+        r'\{ft\.lane === "leave" && !ft\.halted \? <Icon name="route"[^/]*/> :', pane
+    )
+    # lib/stage's label is the lane's word alone, so the name reads it as is.
+    assert '(ft.lane === "leave" ? "Agent only" : ft.label) +' in pane
+    assert "    label: LANE_SHORT[lane],\n" in _read("lib/stage.ts")
     css = _read("components/grid/Pane.css")
     assert ".pane-head.head-tight .nextstep-fast .ft-word," in css
 
@@ -149,9 +162,15 @@ def test_pane_hide_is_a_minus_not_a_cross():
         in pane
     )
     assert pane.count("title={HIDE_TITLE}") == 3
-    # A special window's ✕ still closes it.
+    # A special window's cross (the x icon since T-026) still closes it.
     special = _read("components/grid/SpecialPane.tsx")
-    assert re.search(r'aria-label="Close window"[^<]*>\s*✕\s*</button>', special, re.S)
+    assert re.search(
+        r'aria-label="Close window"[^<]*>\s*<Icon name="x" size=\{14\} />\s*</button>',
+        special,
+        re.S,
+    )
+    # ...and a session pane's hide is never that cross.
+    assert '<Icon name="x"' not in _code(pane)
 
 
 def test_pane_title_is_the_rail_label():
