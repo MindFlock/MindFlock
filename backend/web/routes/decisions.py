@@ -34,7 +34,7 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
-from backend.web.core import mobile_pair as _mobile_pair
+from backend.web.core import phone_gate as _phone_gate
 
 router = APIRouter()
 
@@ -42,8 +42,7 @@ router = APIRouter()
 def _answer_only_phone(request: Request) -> bool:
     """The caller is a paired phone that may only answer (a note is free
     text to the agent, which such a phone may not send)."""
-    state = request.scope.get("state") or {}
-    return isinstance(state, dict) and state.get("phone_answer_only") is True
+    return _phone_gate.is_answer_only(request.scope)
 
 
 def declined_note(request: Request) -> str:
@@ -128,8 +127,8 @@ async def _call(
         "client": request.scope.get("client"),
         "server": request.scope.get("server"),
         # One of a card's own steps: an answer-only phone may make it
-        # (core.mobile_pair.answer_only_verdict). Only built here, in-process.
-        _mobile_pair.CARD_STEP_SCOPE_KEY: True,
+        # (core.phone_gate.phone_verdict). Only built here, in-process.
+        _phone_gate.CARD_STEP_SCOPE_KEY: True,
     }
     done = asyncio.Event()
     sent_body = False
@@ -201,7 +200,7 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
     note = note.strip()[:NOTE_MAX]
     if note and _answer_only_phone(request):
         return JSONResponse(
-            {"error": _mobile_pair.ANSWER_ONLY_REFUSAL, "code": "answer_only"},
+            {"error": _phone_gate.ANSWER_ONLY_REFUSAL, "code": "answer_only"},
             status_code=403,
         )
     cards = await asyncio.to_thread(_decisions.decisions)

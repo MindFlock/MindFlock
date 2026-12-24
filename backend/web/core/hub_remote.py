@@ -851,10 +851,15 @@ async def thumb(scope: dict, device: str, raw_id) -> Tuple[str, bytes]:
     type sniffed here from the bytes and the bytes checked against the
     listed checksum; cached in memory. A :class:`Refusal` (404
     ``no_thumb``) for anything else: the drawer draws an icon then."""
+    from backend.web.core import phone_gate as _phone_gate
+
     iid = _hub.check_id(raw_id)
     dev = _device(device)
     it = await _entry_for(scope, dev, iid, fresh=False)
     if it["kind"] != "image" or it["size"] > THUMB_MAX:
+        raise Refusal(404, "no_thumb", "no thumbnail for that item")
+    if it.get("secret") and not _phone_gate.may_receive_lasting_credential(scope):
+        # A secret-looking picture on another device: not to a paired phone.
         raise Refusal(404, "no_thumb", "no thumbnail for that item")
     key = (dev["device"], iid, it["sha256"])
     lend = await _lend(scope)

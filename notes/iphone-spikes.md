@@ -283,13 +283,15 @@ for it.
    the card offers, with no note (a note is free text: 403 `code: "answer_only"`). The reply field of a
    notification types free text, so do not offer it to an answer-only phone (`can_type: false` in the pair
    answer). A **No** that needs a note is accepted from an answer-only phone without one: the server writes
-   "Declined from an answer-only iPhone, no note." So offer No on every card. Some reads are refused to it too
-   (403 with the answer-only words): a `GET` that changes state or reaches beyond the sessions. A terminal
-   socket attaches read-only and never wakes a sleeping session (close 4409 with "This session isn't
-   running…").
-5. **Secret-bearing reads are refused to every phone** (403 "This answer holds a secret…"), whether it may
-   type or not: don't build a screen on them. `docs/web-api.md`, "What a phone may read", has the list; the
-   shared files, settings, ntfy and devices answers drop their secret fields for a phone instead.
+   "Declined from an answer-only iPhone, no note." So offer No on every card. An answer-only phone reaches
+   only a short allow-list (`docs/web-api.md`, "Answer only": the phone page's own reads, the cards, the
+   events socket, its own sign-out); everything else is 403 with the answer-only words, so build its screens
+   only on that list. A terminal socket attaches watch-only and never wakes a sleeping session (close 4409
+   with "This session isn't running…"); flipping the typing switch closes a terminal with 4012: reconnect.
+5. **Lasting credentials never go to a phone** (403 "This holds a credential that would keep working…"),
+   whether it may type or not: the access token, the settings export, device invites and join codes. The
+   settings, ntfy, devices, flights and shared-files answers drop their secret fields for a phone instead.
+   `docs/web-api.md`, "No phone receives a credential that outlives its sign-out", has the list.
 6. **Sign out from the app.** `POST /api/mobile/phones/<its own id>/revoke` with its own credential as the
    Bearer signs it out (200 `{ok: true}`); any other id is 403. Delete the credential from the Keychain after.
 7. **Sign-out is immediate.** A signed-out phone's next call gets 401 `{error: "This iPhone was signed out",

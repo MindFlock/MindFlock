@@ -6061,53 +6061,94 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   send `Authorization: Bearer <credential>`. Never as `?token=`, and never
   as the access token: it signs in that one phone.
 - **Answer only** (`can_type: false`, `/api/mobile/phones/{id}/typing`,
-  default off): the phone may watch and answer a decision card with one of
-  the choices the card offers; it may not type free text, send prompts,
-  start sessions or run commands. The gate enforces it for HTTP and
-  WebSockets (`mobile_pair.answer_only_verdict`): a plain read passes (a
-  `GET` that changes state or reaches beyond the sessions does not: see
-  What a phone may read, below); of the state-changing routes only
-  `POST /api/decisions/{id}/{op}` (without a note: a note is free text to
-  the agent, **403** `code: "answer_only"`), the phone signing itself out
-  and `POST /api/instances/{title}/messages/read` pass, plus the card op's
-  own steps, which the decisions route makes in-process with a server-set
-  marker no request can carry. A **No** that needs a note goes from this
-  phone with a fixed note written by the server: "Declined from an
-  answer-only iPhone, no note." (the device's kind, never the name the
-  phone chose). Everything else is **403** with "This phone can only
-  answer…". Sockets: `/api/events` passes; this computer's own session
-  terminal attaches **read-only** (as a guest link's does: no keyboard
-  ownership, never waking a sleeping agent or relaunching a dead one; a
-  session that isn't running is a "not running" line and close 4409) and
-  takes only resize frames, bounded to 4–500 rows and 10–1000 columns;
-  another device's terminal (`device::title`), a peer's and every other
-  socket are closed (4403). The phone is not a credential for
-  `presented_token` (so not `may_configure`). A switch takes effect on the
-  phone's open sockets on their next frame, and within 2 s on an idle one.
-  `tests/unit/answer_only_routes.txt` lists every refused route, and a test
-  fails when a new state-changing route is in neither list.
-- **What a phone may read.** Every `GET` route is classified by reading its
-  handler (`mobile_pair.PHONE_GET_RULES`, listed with its class in
-  `tests/unit/phone_get_routes.txt`; a test fails when a new `GET` isn't
-  listed): a plain read; **secret-bearing** (its answer can hold a
-  credential: refused to every paired phone, typing or not, **403** "This
-  answer holds a secret…": the settings registry and export, guard hooks,
-  GitHub and tailnet sign-in state, device invites and join codes, routes
-  and flights with their hook tokens and call headers, the peer status);
-  **state-changing** (a `GET` that starts work or writes: the update state
-  and check, the cleanup scan, the session-search indexer, every peer link
-  read, the voice repair, database drivers, `messages?mark_read=1` or
-  `?wait=`) or **beyond the sessions** (a folder or repo anywhere, the
-  logs, a database's tables, other processes' command lines): both refused
-  to an answer-only phone. A query parameter can raise a route's class.
-  Four answers the phone page needs drop their secret for any phone
-  instead (`mobile_pair.PHONE_REDACTED_GETS`): `GET /api/fleet` without
-  invites or this device's join code (the joins waiting for approval stay),
-  `GET /api/settings` and `GET /api/notify/ntfy` without the ntfy topic,
-  server, subscribe URL or QR, and the shared files without a
-  secret-looking item's preview, text or bytes. A fleet member route (its
-  handler takes the owner's token or the fleet key) goes through the same
-  phone check.
+  default off) means **"cannot type or start work, can still approve"**.
+  It is deny by default (`core/phone_gate.py`, `ANSWER_ONLY_ALLOWED`): such
+  a phone reaches only the short list below, on any method, and everything
+  else is **403** "This phone can only answer…": every other route, the
+  device forwarder (`/api/devices/<dev>/fwd/...`, `device::title`), the
+  full web UI, `/extensions/...`, mounted apps and any path nothing serves.
+
+  | Allowed | Why |
+  |---|---|
+  | `GET /m` | the phone page itself |
+  | `GET` its static files (`/mobile*.js`, `/mobile.css`, `/mobile-sw.js`, `/theme.css`, `/spoken-text.js`, `/vendor/xterm.{js,css}`, `/vendor/xterm-addon-fit.js`, the icons) | what `mobile.html` loads, named one by one |
+  | `GET /api/decisions` | the cards to answer |
+  | `POST /api/decisions/{id}/{op}` | answering a card with one of its own choices |
+  | `POST /api/mobile/phones/{id}/revoke` | signing itself out (only its own id) |
+  | `GET /api/mobile/phones` | Paired phones (which one is this phone) |
+  | `GET /api/instances` | the session list |
+  | `GET /api/instances/{title}/{conversation,history,output,dialog,keys,diff,voice,code-map/live}` | reading one session of this computer (never `device::title`) |
+  | `GET /api/todo`, `/api/todo/review` | the to-do sheet |
+  | `GET /api/outbox` | what the agents sent |
+  | `GET /api/mobile-scroll-speed`, `/api/prefs` | the page's own settings |
+  | `GET /api/settings` | the page's look and switches (through the phone view: no ntfy topic) |
+  | `GET /api/notify/ntfy` | whether pushes are on (through the phone view: no topic) |
+  | `GET /api/remote/hello` | this computer's name and version |
+  | WS `/api/events` | live updates |
+  | WS `/api/instances/{title}/terminal` | this computer's own session, **watch only** |
+
+  Each listed `GET` handler was read: none returns a lasting credential to a
+  phone and none changes state beyond bookkeeping (last seen, the setup
+  step "opened the phone page", which dialog a card showed). A card op's own
+  steps re-enter the app in-process with a server-set marker no request can
+  carry, so they pass. A note on a card is free text to the agent:
+  **403** `code: "answer_only"`; a **No** that needs a note goes with a
+  fixed note written by the server, "Declined from an answer-only iPhone,
+  no note." (the device's kind, never the name the phone chose). The
+  watched terminal attaches **read-only** (as a guest link's does: no
+  keyboard ownership, never waking a sleeping agent or relaunching a dead
+  one; a session that isn't running is a "not running" line and close
+  4409) with `-f ignore-size` where tmux has it (3.2+), and every frame the
+  phone sends, resize included, is dropped: a watcher never sizes the
+  window someone else is typing in. The phone is not a credential for
+  `presented_token` (so not `may_configure`).
+
+  **What an answer-only phone can still press on a card.** Answering a card
+  is the point of the mode, so it is allowed, and some cards' choices do a
+  lot. Unchanged by this mode, listed so the owner can decide:
+
+  | Card | Choice | What it does |
+  |---|---|---|
+  | ship, ready for a PR, a team's release | **Yes** | commits, pushes, opens a pull request or merges |
+  | a tool permission | **Allow always** | allows that tool from now on, not just this once |
+  | a route out of budget | resume | resumes with the budget doubled |
+  | many | **No** | can send work back to the agent, stop a route, or start an agent turn |
+
+  Signing a phone out, or switching it to answer only, ends what it can do
+  from then on. A phone that could type had a shell on this computer while
+  it was paired, so it could have copied anything the computer holds;
+  signing it out does not take that back. Rotate what matters if a typing
+  phone is lost.
+- **No phone receives a credential that outlives its sign-out.** One check,
+  `phone_gate.may_receive_lasting_credential(scope)` (false for any paired
+  phone, typing or not), guards each place a lasting credential leaves the
+  server, on every method and through the device forwarder (the forwarded
+  answer passes back through this gate, so the same view applies):
+  - refused, **403** "This holds a credential that would keep working…": `/api/settings/auth-token`
+    (the access token), `/api/settings/sync/export`, `/api/fleet/invite`
+    and `/api/fleet/request` (the devices' key and join codes) and
+    `/api/devices/anywhere/invite`;
+  - answered through a phone view (`PHONE_VIEWS`): `/api/settings` and
+    `/api/settings/schema` (GET and POST: the ntfy topic and the server's
+    password shown as `•••set`), `/api/notify/ntfy` (GET and POST: no topic,
+    subscribe URL or QR), `/api/fleet` (no invites, no join code; the joins
+    waiting for approval stay), `/api/flights/...` (every answer, an op's
+    too: no hook, listen or someone tokens and URLs in a stop's `detail`,
+    no trigger token). An answer that says JSON but doesn't parse is
+    **502**, never sent as it is;
+  - guest links (`routes/guests.py`): the URLs (they carry the token) go to
+    every caller but a phone; a phone gets the links without URLs
+    (`urls: false`) and its look never starts the tunnel;
+  - shared files (`routes/hub.py`, and another device's thumbnail in
+    `core/hub_remote.py`): a secret-looking item has no preview, text,
+    bytes or thumbnail for a phone.
+
+  Otherwise a phone that may type reaches what the person's browser does
+  (it has a shell, so refusing ordinary screens protected nothing). The
+  fleet's `?secret=` poll is public and its secret lives only on the
+  joining device. A Listen stop's note is "waiting for the hook": the URL
+  is the credential that moves the route on, so it stays in the stop's
+  `detail` (only flight answers carry it), never in the session row.
 - **The identity and the phone TLS key.** iOS's TLS client offers no
   Ed25519 (`notes/iphone-spikes.md`, spike 3), so a pinned connection needs a
   second key: P-256, kept beside the identity (`<peer home>/identity/phone-p256.key`,
@@ -6131,9 +6172,14 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   (`tailscale serve --https=443 off`) only when that record is there AND
   the entry is still MindFlock's (it proxies `/` to this server's port and
   nothing else); an entry the person made, even one shaped the same, is
-  never removed, and a changed entry drops the record. At start-up, with the
-  record set and the gate or tailscale mode off, the leftover entry is
-  removed the same way (never under the test suite).
+  never removed, and a changed entry drops the record. An entry that
+  already is MindFlock's when Make reachable runs (made by an earlier
+  start) is recorded too, so it goes away later. With the record set and
+  the gate or tailscale mode off, the leftover entry is removed the same
+  way at start-up and then every minute (tailscaled may not be up at boot;
+  never under the test suite). The signed https list uses this strict test
+  (`mobile_pair.serves_https_root`); the gate-off exposure warning keeps the
+  broad one: any `tailscale serve` entry fronting the port.
 - **Where the credential may go** (the rule for the iPhone app): only to an
   https origin in `addresses` (the `tailscale serve` name, whose
   certificate the phone checks), or over the pinned P-256 connection. Never
@@ -6183,11 +6229,15 @@ credential is accepted. The gate's half (`backend/web/core/auth.py`):
 2. `AuthMiddleware` lets a request in when, besides the token and the fleet
    key, one of its **cookies** or its **bearer** is a paired phone's own
    sign-in (`phone_signed_in` → `mobile_access.phone_for`) while the switch
-   is on, and applies the phone's answer-only limit (`mobile_pair.serve_phone`).
+   is on, and hands it to `phone_gate.serve_phone` (the allow-list, the
+   credential routes, the phone views). A fleet member route goes there too
+   unless the owner's token is in a cookie or the bearer.
    A phone's WebSocket is guarded for its whole life: each frame rechecks
-   the phone, and a watcher rechecks every 2 s, so signing it out,
-   switching it to answer only, or turning phone sign-ins or the sign-in
-   gate off takes effect on an open socket, idle or not. Never `?token=`. Not
+   the phone, and a watcher rechecks every 2 s, so signing it out or turning
+   phone sign-ins or the sign-in gate off closes it (4401), switching an
+   answer-only phone's socket that isn't on its list closes it (4403), and
+   flipping the typing switch closes a terminal with 4012 so the page
+   reconnects in the new mode (watching or typing). Never `?token=`. Not
    inside `token_valid`: the `?token=` redirect,
    `may_see_own_token` and the fleet routes keep refusing it, so a phone's
    sign-in never turns into the access token.

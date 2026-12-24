@@ -50,7 +50,15 @@ def _judge(flight, step, ss, obs, now) -> dict:
             "action": "fail",
             "reason": "nothing arrived in %d min" % mins,
         }
-    return _flights._wait("waiting at %s" % d.get("url", ""))
+    return _flights._wait(WAITING_NOTE)
+
+
+#: The stop's note while it listens. Never the URL: the note goes into the
+#: session row (``flight.step.note``), events and history that every screen
+#: and every paired phone reads, and the URL's token IS the credential that
+#: moves the route on. The URL lives in the stop's ``detail`` (``token``,
+#: ``url``, ``full_url``), which only the Routes screens read.
+WAITING_NOTE = "waiting for the hook"
 
 
 async def _run(flight, step, action, now) -> dict:
@@ -60,7 +68,7 @@ async def _run(flight, step, action, now) -> dict:
     detail = {"token": token, "url": url}
     if base:
         detail["full_url"] = base + url
-    return dict(action, note="waiting at %s" % url, detail=detail)
+    return dict(action, note=WAITING_NOTE, detail=detail)
 
 
 register(

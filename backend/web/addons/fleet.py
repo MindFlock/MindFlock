@@ -232,16 +232,8 @@ class FleetAddon(Addon):
                 await fleet.refresh_exposure()  # for gate_warning
             except Exception:  # noqa: BLE001
                 pass
-            from backend.web.core import mobile_pair as _mobile_pair
-
             privileged = await _privileged(request)
             st = fleet.status(privileged=privileged)
-            if _mobile_pair.is_phone(request.scope):
-                # A paired phone approves the joins waiting here (it sees
-                # their compare codes), but never holds a code that lets a
-                # new device in, nor this device's own join code.
-                st["invites"] = []
-                st["join"] = dict(st.get("join") or {}, code="")
             # "Update all my devices": the last (or running) rollout. It reads,
             # and may rewrite, fleet_update.json on every call, and the phone
             # page asks every 4 s: off the event loop. (fleet.status stays on

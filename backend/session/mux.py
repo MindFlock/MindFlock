@@ -304,14 +304,19 @@ def attach(
     readonly: bool = False,
     dimensions: Tuple[int, int] = (24, 80),
     env: Optional[dict] = None,
+    ignore_size: bool = False,
 ) -> Terminal:
-    """An interactive client on ``session`` (``readonly``: ``attach -r``),
-    sized ``dimensions`` (rows, cols) — started by :func:`spawn_pty`
-    (``posix_spawn`` on Linux, never a fork of the server)."""
+    """An interactive client on ``session`` (``readonly``: ``attach -r``;
+    ``ignore_size``: ``-f ignore-size`` where tmux has it, 3.2+, so the client
+    never sizes the window), sized ``dimensions`` (rows, cols) — started by
+    :func:`spawn_pty` (``posix_spawn`` on Linux, never a fork of the server)."""
     if not IS_WINDOWS:
+        from backend.session.tmux.tmux import attach_ignores_size
+
         argv = (
             ["tmux", "attach-session"]
             + (["-r"] if readonly else [])
+            + (["-f", "ignore-size"] if ignore_size and attach_ignores_size() else [])
             + ["-t", _exact(session)]
         )
         return spawn_pty(

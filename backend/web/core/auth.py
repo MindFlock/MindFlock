@@ -1290,17 +1290,18 @@ class AuthMiddleware:
             return
         if member_route:
             # A member route's handler checks the fleet key or the owner's
-            # token itself. A paired phone calling one (no fleet key: a phone
-            # never holds it) still goes through the phone branch, so what a
-            # phone is refused (mobile_pair.phone_verdict) holds here too.
+            # token itself. A paired phone calling one (no fleet key, no
+            # owner's token in a cookie or the bearer) still goes through the
+            # phone branch, so what a phone is refused (phone_gate) holds here.
+            mcookies = _cookies_from(headers)
             mbearer = _bearer_from(headers)
             phone = None
-            if not token_valid(mbearer):  # the owner's token or the fleet key
-                phone = phone_signed_in(list(_cookies_from(headers)) + [mbearer])
+            if not (any_token_valid(mcookies) or token_valid(mbearer)):
+                phone = phone_signed_in(list(mcookies) + [mbearer])
             if phone is not None:
-                from backend.web.core import mobile_pair as _mobile_pair
+                from backend.web.core import phone_gate as _phone_gate
 
-                await _mobile_pair.serve_phone(self.app, phone, scope, receive, send)
+                await _phone_gate.serve_phone(self.app, phone, scope, receive, send)
                 return
             await self.app(scope, receive, send)
             return
@@ -1316,13 +1317,14 @@ class AuthMiddleware:
         # A paired phone's own sign-in (Settings → Your phone, "Each phone
         # signs in on its own"): its cookie, or its bearer (what the iPhone
         # app's notification actions and widgets send), never ?token=, and
-        # only while the switch is on (phone_pairing_on). A phone the person
-        # set to "answer and send" doesn't type in terminals (mobile_pair).
+        # only while the switch is on (phone_pairing_on). What a phone
+        # reaches is core.phone_gate's: an answer-only phone only its
+        # allow-list, no phone a credential that outlives its sign-out.
         phone = phone_signed_in(list(cookies) + [bearer])
         if phone is not None:
-            from backend.web.core import mobile_pair as _mobile_pair
+            from backend.web.core import phone_gate as _phone_gate
 
-            await _mobile_pair.serve_phone(self.app, phone, scope, receive, send)
+            await _phone_gate.serve_phone(self.app, phone, scope, receive, send)
             return
 
         # A guest link (backend.web.core.guests): signed in, but only to the

@@ -500,6 +500,7 @@ from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
 from backend.web.core import mobile_access as _mobile_access
 from backend.web.core import mobile_pair as _mobile_pair
+from backend.web.core import phone_gate as _phone_gate
 from backend.web.core.mobile_access import (
     _local_only_mode,
     _mobile_banner,
@@ -17029,9 +17030,10 @@ app.include_router(_guest_routes.router)
 app.include_router(_devices_anywhere_routes.router)
 
 
-async def _attach_pty(ws: WebSocket, name: str, guest: bool):
+async def _attach_pty(ws: WebSocket, name: str, guest: bool, watch: bool = False):
     """A tmux client on ``name`` for a terminal websocket (a guest's
-    READ-ONLY, see terminal_ws), or None once the socket is closed with why.
+    READ-ONLY, see terminal_ws; an answer-only phone's also never sizes the
+    window: ``watch``), or None once the socket is closed with why.
 
     Never on the event loop (incident 2026-11-10: a spawn that forked a
     1.7 GB server on the loop never returned and froze every request):
@@ -17050,6 +17052,10 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
             _pane_scroll_find.heal(name)
         except Exception:  # noqa: BLE001 — never block an attach on it
             pass
+        if watch:
+            return _guest_terminal.spawn_readonly_attach(
+                name, rows, cols, ignore_size=True
+            )
         if guest:
             return _guest_terminal.spawn_readonly_attach(name, rows, cols)
         return mux.attach(name, dimensions=(rows, cols))
@@ -18341,10 +18347,10 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     # An ordered worker still WAITING ITS TURN closes with 4410 ("waiting its
     # turn"), which the pane reads as waiting rather than gone.
     # An answer-only phone watches: no wake, no relaunch, no keyboard, a
-    # read-only attach (core.mobile_pair.watch_only).
-    watch = _mobile_pair.watch_only(ws)
+    # read-only attach that never sizes the window (core.phone_gate.watch_only).
+    watch = _phone_gate.watch_only(ws)
     if watch:
-        name, err = await asyncio.to_thread(_mobile_pair.watch_terminal_name, title)
+        name, err = await asyncio.to_thread(_phone_gate.watch_terminal_name, title)
     else:
         name, err = await asyncio.to_thread(ensure_terminal_session, inst, title)
     if err is not None:
@@ -18400,7 +18406,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         _pane_scroll_find.cancel_background(name)
     except Exception:  # noqa: BLE001 — an attach never fails on find
         pass
-    proc = await _attach_pty(ws, name, guest or watch)
+    proc = await _attach_pty(ws, name, guest or watch, watch=watch)
     if proc is None:
         return
     # Keystrokes reach the client on their own thread: a blocking PTY write
@@ -18467,7 +18473,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     conn = None if watch else _ownership.attach(title, person, device, notify=_tell)
     out_q.put_nowait(
         json.dumps(
-            {"type": "readonly", "message": _mobile_pair.ANSWER_ONLY_REFUSAL}
+            {"type": "readonly", "message": _phone_gate.ANSWER_ONLY_REFUSAL}
             if watch
             else _ownership.mode(title, person)
         )
@@ -18540,7 +18546,9 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                     continue
                 if isinstance(j, dict) and j.get("type") == "resize":
                     # NOT presence: resizes fire on layout changes with nobody
-                    # at the keyboard.
+                    # at the keyboard. A watching phone never sizes the window.
+                    if watch:
+                        continue
                     try:
                         proc.setwinsize(*_terminal_ws.bounded_dims(j))
                     except Exception:  # noqa: BLE001

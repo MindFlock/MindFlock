@@ -8,8 +8,8 @@ lists, makes, edits and revokes links and asks for the tunnel; the gate
 itself lives in ``core.auth``. Every route is the owner's — never a guest's
 (the middleware refuses them here), never another MindFlock's relay, and a
 change needs ``auth.may_configure``. The token appears only inside the URLs
-this hands the owner to copy (``_owner``: the person at the computer or the
-access token, never a paired phone); the list never carries it on its own.
+this hands the owner to copy (``_owner``: never a paired phone); the list
+never carries it on its own.
 """
 
 from __future__ import annotations
@@ -48,14 +48,13 @@ _LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
 
 def _owner(request: Request) -> bool:
     """Who may see a link's URLs (they carry its token) and make the list
-    start the tunnel: the person at the computer or the access token
-    (``auth.may_see_own_token``), never a paired phone. A guest token opens
+    start the tunnel: everyone this route answers but a paired phone
+    (``phone_gate.may_receive_lasting_credential``). A guest token opens
     terminal and shell sockets, so a phone holding one would keep that power
     after it is signed out or made answer-only."""
-    state = request.scope.get("state") or {}
-    if isinstance(state, dict) and state.get("phone"):
-        return False
-    return _auth.may_see_own_token(request.scope, open_gate=True)
+    from backend.web.core import phone_gate as _phone_gate
+
+    return _phone_gate.may_receive_lasting_credential(request.scope)
 
 
 def _local_base(request: Request) -> Tuple[str, bool]:

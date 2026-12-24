@@ -50,6 +50,7 @@ def store(tmp_path, monkeypatch):
     import collections
 
     monkeypatch.setattr(mp, "_RATE", collections.OrderedDict())
+    monkeypatch.setattr(mp, "_RATE_TOTAL", {})
     monkeypatch.setattr(mp, "_ADDR_CACHE", {"at": None, "value": None})
     return tmp_path / "phones.json"
 
@@ -629,422 +630,6 @@ def test_only_the_person_at_the_computer_sets_answer_only(gate):
     assert ma.list_phones()[0]["can_type"] is False
 
 
-def _answer_only_phone(owner):
-    j = _pair_app(_ticket_of(_qr(owner))).json()
-    owner.post(
-        "/api/mobile/phones/%s/typing" % j["phone_id"],
-        json={"can_type": False},
-        headers=BROWSER,
-    )
-    phone = TestClient(app)
-    phone.cookies.set(j["cookie"]["name"], j["credential"])
-    return phone, j
-
-
-def test_an_answer_only_phone_watches_but_cannot_open_a_shell(gate, monkeypatch):
-    phone, j = _answer_only_phone(_owner())
-    assert phone.get("/api/mobile/phones").status_code == 200  # HTTP is fine
-    with phone.websocket_connect("/api/events") as ws:
-        assert ws.receive_json()["event"] == "hello"
-    for path in (
-        "/api/instances/x/shell",
-        "/api/settings/providers/claude/login-terminal",
-    ):
-        with pytest.raises(WebSocketDisconnect) as ei:
-            with phone.websocket_connect(path) as ws:
-                ws.receive_text()
-        assert ei.value.code == 4403
-    # ...and is not a credential for routes that change settings.
-    scope = {
-        "type": "http",
-        "headers": [(b"authorization", ("Bearer " + j["credential"]).encode())],
-    }
-    assert auth.presented_token(scope) is False
-    # As a real tailscale-mode server sees it (the suite runs with no mode,
-    # where every direct caller counts as this machine).
-    monkeypatch.setenv("CS_WEB_MODE", "tailscale")
-    assert (
-        asyncio.run(auth.may_configure(dict(scope, client=("100.64.0.9", 5000))))
-        is False
-    )
-    j2 = _pair_app(_ticket_of(_qr(_owner()))).json()
-    typer = {
-        "type": "http",
-        "client": ("100.64.0.9", 5000),
-        "headers": [(b"authorization", ("Bearer " + j2["credential"]).encode())],
-    }
-    assert (
-        asyncio.run(auth.may_configure(typer)) is True
-    )  # unchanged for a phone that may type
-
-
-def test_a_phone_that_may_type_still_counts_as_a_credential(gate):
-    j = _pair_app(_ticket_of(_qr(_owner()))).json()
-    scope = {
-        "type": "http",
-        "headers": [(b"authorization", ("Bearer " + j["credential"]).encode())],
-    }
-    assert auth.presented_token(scope) is True
-    assert auth.may_see_own_token(scope) is False
-
-
-def _run_guard(phone_rec, path, frames, between=None):
-    """Drive :func:`mp.phone_socket_guard` over ``frames``; ``between`` runs
-    after the first frame is taken. → (frames the app got, frames sent,
-    the close code it raised or None)."""
-    it = iter(frames)
-    sent = []
-
-    async def receive():
-        return next(it)
-
-    async def send(m):
-        sent.append(m)
-
-    rcv, snd = mp.phone_socket_guard(phone_rec, path, receive, send)
-
-    async def drain():
-        got = []
-        try:
-            while True:
-                m = await rcv()
-                got.append(m)
-                if between is not None and len(got) == 1:
-                    between()
-                if m["type"] == "websocket.disconnect":
-                    return got, None
-                await snd({"type": "websocket.send", "text": "out"})
-        except WebSocketDisconnect as err:
-            return got, err.code
-
-    got, code = asyncio.run(drain())
-    return got, sent, code
-
-
-RESIZE = '{"type": "resize", "rows": 9, "cols": 40}'
-
-
-@pytest.fixture
-def switch_on(monkeypatch):
-    """Phone sign-ins in force (switch and gate), as the guard reads them."""
-    monkeypatch.setattr(ma, "pairing_live", lambda: True)
-
-
-def test_the_answer_only_terminal_socket_passes_only_resizes(store, switch_on):
-    c, p = ma.redeem_ticket(ma.mint_ticket()["ticket"], "", kind="app")
-    ma.set_can_type(p["id"], False)
-    frames = [
-        {"type": "websocket.receive", "bytes": b"rm -rf ~\r"},
-        {"type": "websocket.receive", "text": "ls\r"},
-        {"type": "websocket.receive", "text": "1"},
-        {"type": "websocket.receive", "text": RESIZE},
-        {"type": "websocket.receive", "text": "\x1b]11;rgb:0/0/0\r\rmalicious\x07"},
-        {"type": "websocket.receive", "bytes": b"\x1b[12;5R"},
-        {"type": "websocket.disconnect", "code": 1000},
-    ]
-    got, _sent, code = _run_guard(
-        ma.phone_by_id(p["id"]), "/api/instances/a/terminal", frames
-    )
-    assert code is None
-    assert [m.get("text") for m in got] == [RESIZE, None]
-    assert got[1]["type"] == "websocket.disconnect"
-
-
-def test_signing_a_phone_out_closes_its_open_socket_at_once(store, switch_on):
-    """Item 2: the check is per frame, not once at connect."""
-    c, p = ma.redeem_ticket(ma.mint_ticket()["ticket"], "", kind="app")
-    frames = [{"type": "websocket.receive", "text": "a"}] * 5
-    got, sent, code = _run_guard(
-        ma.phone_by_id(p["id"]),
-        "/api/instances/a/shell",
-        frames,
-        between=lambda: ma.revoke_phone(p["id"]),
-    )
-    assert code == 4401 and len(got) == 1  # nothing after the sign-out
-    close = [m for m in sent if m["type"] == "websocket.close"]
-    assert close and close[0]["code"] == 4401
-    assert close[0]["reason"] == "This iPhone was signed out"
-
-
-@pytest.mark.parametrize("what", ["switch", "gate"])
-def test_turning_phone_sign_ins_off_closes_open_phone_sockets(store, monkeypatch, what):
-    """Item 2 / I: the switch OR the sign-in gate going off ends every phone's
-    open socket too."""
-    c, p = ma.redeem_ticket(ma.mint_ticket()["ticket"], "", kind="app")
-    on = {"switch": True, "gate": True}
-    monkeypatch.setattr(auth, "phone_pairing_on", lambda: on["switch"])
-    monkeypatch.setattr(auth, "auth_enabled", lambda: on["gate"])
-    monkeypatch.setattr(mp, "_SOCKET_RECHECK_S", 0.0)
-    frames = [{"type": "websocket.receive", "text": "a"}] * 3
-    got, sent, code = _run_guard(
-        ma.phone_by_id(p["id"]),
-        "/api/events",
-        frames,
-        between=lambda: on.update({what: False}),
-    )
-    assert code == 4401 and len(got) == 1
-    close = [m for m in sent if m["type"] == "websocket.close"][0]
-    assert close["reason"] == "Phone sign-ins are off on this computer"
-
-
-def test_an_idle_phone_socket_is_closed_without_waiting_for_a_frame(
-    store, switch_on, monkeypatch
-):
-    """I: the guard's watcher closes a signed-out phone's quiet socket (no
-    frame in either direction) within a recheck interval."""
-    monkeypatch.setattr(mp, "_SOCKET_RECHECK_S", 0.05)
-    c, p = ma.redeem_ticket(ma.mint_ticket()["ticket"], "", kind="app")
-    sent = []
-
-    async def run():
-        never = asyncio.Event()
-
-        async def receive():
-            await never.wait()  # an idle client: nothing ever arrives
-
-        async def send(m):
-            sent.append(m)
-
-        g = mp.PhoneSocketGuard(ma.phone_by_id(p["id"]), "/api/events", receive, send)
-        watcher = asyncio.ensure_future(g.watch())
-        await asyncio.sleep(0.12)
-        assert sent == []  # still signed in: left alone
-        ma.revoke_phone(p["id"])
-        await asyncio.wait_for(watcher, 1.0)
-
-    asyncio.run(run())
-    assert sent and sent[-1]["type"] == "websocket.close" and sent[-1]["code"] == 4401
-    assert sent[-1]["reason"] == "This iPhone was signed out"
-
-
-def test_switching_a_phone_to_answer_only_bites_on_its_open_sockets(store, switch_on):
-    """Item 2: a shell socket closes (4403); a terminal stops taking input."""
-    c, p = ma.redeem_ticket(ma.mint_ticket()["ticket"], "", kind="app")
-    rec = ma.phone_by_id(p["id"])
-    frames = [{"type": "websocket.receive", "text": "a"}] * 3
-    got, sent, code = _run_guard(
-        rec,
-        "/api/instances/a/shell",
-        frames,
-        between=lambda: ma.set_can_type(p["id"], False),
-    )
-    assert code == 4403 and len(got) == 1
-    ma.set_can_type(p["id"], True)
-    frames = [
-        {"type": "websocket.receive", "text": "typed"},
-        {"type": "websocket.receive", "text": "dropped"},
-        {"type": "websocket.receive", "text": RESIZE},
-        {"type": "websocket.disconnect", "code": 1000},
-    ]
-    got, _sent, code = _run_guard(
-        ma.phone_by_id(p["id"]),
-        "/api/instances/a/terminal",
-        frames,
-        between=lambda: ma.set_can_type(p["id"], False),
-    )
-    assert code is None
-    assert [m.get("text") for m in got] == ["typed", RESIZE, None]
-
-
-def test_a_signed_out_phone_loses_its_live_event_socket(gate):
-    """Item 2, through the real gate: the phone's /api/events socket is cut
-    on its next frame after the computer signs it out."""
-    owner = _owner()
-    j = _pair_app(_ticket_of(_qr(owner))).json()
-    phone = TestClient(app)
-    phone.cookies.set(j["cookie"]["name"], j["credential"])
-    with phone.websocket_connect("/api/events") as ws:
-        assert ws.receive_json()["event"] == "hello"
-        owner.post("/api/mobile/phones/%s/revoke" % j["phone_id"], headers=BROWSER)
-        with pytest.raises(WebSocketDisconnect) as ei:
-            ws.send_text("ping")
-            ws.receive_json()
-        assert ei.value.code == 4401
-
-
-def test_answer_only_verdicts():
-    ws = lambda p: {"type": "websocket", "path": p}  # noqa: E731
-    http = lambda m, p: {"type": "http", "method": m, "path": p}  # noqa: E731
-    assert mp.answer_only_verdict(http("GET", "/api/x")) == "ok"
-    assert mp.answer_only_verdict(http("POST", "/api/decisions/c1/yes")) == "ok"
-    assert mp.answer_only_verdict(http("POST", "/api/instances/a/send")) == "refuse"
-    assert mp.answer_only_verdict(http("POST", "/api/decisions/c1/yes/x")) == "refuse"
-    marked = dict(http("POST", "/api/instances/a/answer"), mf_card_step=True)
-    assert mp.answer_only_verdict(marked) == "ok"
-    # Only the exact True a server-built scope carries counts.
-    assert mp.answer_only_verdict(dict(marked, mf_card_step="1")) == "refuse"
-    assert mp.answer_only_verdict(ws("/api/events")) == "ok"
-    assert mp.answer_only_verdict(ws("/api/instances/a/terminal")) == "filter"
-    assert mp.answer_only_verdict(ws("/api/instances/a/shell")) == "refuse"
-    assert mp.answer_only_verdict(ws("/api/instances/a/b/terminal")) == "refuse"
-    assert mp.answer_only_verdict(ws("/api/peer/sessions/l/t/terminal")) == "refuse"
-
-
-#: Each one types, sends a prompt, starts a session or runs a command.
-TYPING_CALLS = [
-    ("POST", "/api/instances/x/send", {"text": "rm -rf ~", "submit": False}),
-    ("POST", "/api/instances/x/send", {"enter": True}),
-    ("POST", "/api/instances/x/answer", {"text": "anything", "keys": ["Enter"]}),
-    ("POST", "/api/instances/x/queue", {"text": "later"}),
-    ("POST", "/api/instances/x/queue/edit", {"text": "edited"}),
-    ("POST", "/api/instances/x/queue/send_now", {}),
-    ("POST", "/api/instances/x/revive-send", {"text": "hi"}),
-    ("POST", "/api/instances/x/messages", {"text": "hi"}),
-    (
-        "POST",
-        "/api/instances",
-        {"title": "t", "prompt": "p", "program": "sh", "launch_args": ["-c", "id"]},
-    ),
-    ("POST", "/api/instances/x/setup/rerun", {}),
-    ("POST", "/api/instances/x/check", {}),
-    ("POST", "/api/instances/x/ide", {}),
-    ("POST", "/api/ide/open-on-ticket", {}),
-    ("POST", "/api/settings", {"general": {}}),
-    ("POST", "/api/mobile/phones/adopt", {}),
-]
-
-
-def test_an_answer_only_phone_cannot_type_send_or_start_anything(gate):
-    """Item 1: answer-only holds for HTTP too, refused at the gate."""
-    phone, j = _answer_only_phone(_owner())
-    for method, path, body in TYPING_CALLS:
-        for c, h in ((phone, BROWSER), (TestClient(app), _bearer(j["credential"]))):
-            r = c.request(method, path, json=body, headers=h)
-            assert r.status_code == 403, (path, r.text)
-            assert r.json()["error"] == mp.ANSWER_ONLY_REFUSAL
-    # Reading still works.
-    assert phone.get("/api/mobile/phones").status_code == 200
-
-
-def test_a_phone_that_may_type_is_not_held_by_the_answer_only_rule(gate):
-    j = _pair_app(_ticket_of(_qr(_owner()))).json()
-    for method, path, body in TYPING_CALLS[:8]:
-        r = TestClient(app).request(
-            method, path, json=body, headers=_bearer(j["credential"])
-        )
-        assert r.status_code != 403 or r.json().get("error") != mp.ANSWER_ONLY_REFUSAL
-
-
-def test_an_answer_only_phone_answers_a_card_with_its_ops_but_no_note(
-    gate, monkeypatch
-):
-    """Item 1: answering a decision card is allowed, through the card's own
-    steps (which re-enter the gate as the same phone); a note (free text to
-    the agent) is not."""
-    from backend.web.core import decisions as core_decisions
-
-    card = {
-        "id": "c1",
-        "session": {"title": "x"},
-        "yes": {"op": "yes"},
-        "no": {"op": "no"},
-        "_acts": {
-            "yes": [
-                {
-                    "method": "POST",
-                    "path": "/api/instances/x/answer",
-                    "json": {"keys": ["1"]},
-                }
-            ],
-            "no": [
-                {
-                    "method": "POST",
-                    "path": "/api/instances/x/answer",
-                    "json": {"keys": ["2"]},
-                }
-            ],
-        },
-    }
-    monkeypatch.setattr(core_decisions, "decisions", lambda: [card])
-    phone, j = _answer_only_phone(_owner())
-    r = phone.post("/api/decisions/c1/yes", json={}, headers=BROWSER)
-    # The step reached the route (no such session here): the gate let it by.
-    assert r.json().get("step") == "/api/instances/x/answer", r.text
-    assert r.json().get("error") != mp.ANSWER_ONLY_REFUSAL and r.status_code != 403
-    r = phone.post(
-        "/api/decisions/c1/no", json={"note": "do it my way"}, headers=BROWSER
-    )
-    assert r.status_code == 403 and r.json()["code"] == "answer_only"
-    r = phone.post("/api/decisions/c1/rm", json={}, headers=BROWSER)
-    assert r.status_code == 400  # not an op of this card
-    # The same step called directly, without the card: refused.
-    r = phone.post("/api/instances/x/answer", json={"keys": ["1"]}, headers=BROWSER)
-    assert r.status_code == 403
-
-
-def _app_routes():
-    """Every (method, path template) the app serves, websockets as "WS"."""
-    out = set()
-
-    def walk(routes, prefix=""):
-        for r in routes:
-            original = getattr(r, "original_router", None)
-            if original is not None:
-                ctx = getattr(r, "include_context", None)
-                walk(original.routes, prefix + (getattr(ctx, "prefix", "") or ""))
-                continue
-            sub = getattr(r, "routes", None)
-            if sub is not None and not getattr(r, "methods", None):
-                walk(sub, prefix + getattr(r, "path", ""))
-                continue
-            path = prefix + getattr(r, "path", "")
-            if getattr(r, "methods", None):
-                out.update((m, path) for m in r.methods)
-            elif "WebSocket" in type(r).__name__:
-                out.add(("WS", path))
-
-    walk(app.routes)
-    return out
-
-
-def _sample(template: str) -> str:
-    import re
-
-    return re.sub(r"\{[^}]+\}", "a1", template)
-
-
-def test_every_state_changing_route_is_classified_for_answer_only():
-    """Item 1: a new POST/PUT/PATCH/DELETE route or websocket fails this
-    until it is classified: refused (tests/unit/answer_only_routes.txt, the
-    default) or allowed (mobile_pair.ANSWER_ONLY_ALLOWED, listed here)."""
-    listed_path = os.path.join(os.path.dirname(__file__), "answer_only_routes.txt")
-    with open(listed_path, encoding="utf-8") as fh:
-        refused = {ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")}
-    allowed = {
-        "POST /api/decisions/{card_id}/{op}",
-        "POST /api/mobile/phones/{pid}/revoke",
-        "POST /api/instances/{title}/messages/read",
-        "WS /api/events",
-        "WS /api/instances/{title}/terminal",
-    }
-    unclassified, wrong = [], []
-    routes = _app_routes()
-    for method, path in sorted(routes):
-        if method in mp.READ_METHODS:
-            continue
-        key = "%s %s" % (method, path)
-        scope = (
-            {"type": "websocket", "path": _sample(path)}
-            if method == "WS"
-            else {"type": "http", "method": method, "path": _sample(path)}
-        )
-        verdict = mp.answer_only_verdict(scope)
-        if key in allowed:
-            if verdict == "refuse":
-                wrong.append(key + " (expected allowed)")
-        elif key in refused:
-            if verdict != "refuse":
-                wrong.append(key + " (expected refused, got %s)" % verdict)
-        else:
-            unclassified.append(key)
-    assert not unclassified, (
-        "classify these for answer-only phones (tests/unit/answer_only_routes.txt "
-        "or mobile_pair.ANSWER_ONLY_ALLOWED): %s" % unclassified
-    )
-    assert not wrong, wrong
-    assert len(refused) > 400  # the walk really saw the app
-
-
 # --- the /pair page ------------------------------------------------------------ #
 def test_the_pair_page_is_public_holds_no_secret_and_locks_itself_down(
     gate, monkeypatch
@@ -1321,12 +906,24 @@ def test_https_off_removes_only_the_entry_mindflock_made(tailscale):
     assert mp.https_created() == ""
 
 
-def test_a_hand_made_entry_that_looks_like_ours_is_never_removed(tailscale):
-    """F: the same shape, made by hand (no record): left alone."""
+def test_an_entry_already_ours_is_recorded_so_it_goes_away_later(tailscale):
+    """6: an entry that already is MindFlock's (made by an earlier start or
+    an earlier build of this branch, before the record existed) is recorded
+    when Make reachable finds it, so turning reachability off removes it."""
     calls, serve = tailscale
     serve["status"] = OURS
-    assert mp.phone_https_on(8765)["on"] is True  # already there: not made
-    assert mp.https_created() == ""
+    assert mp.phone_https_on(8765)["on"] is True
+    assert _serve_cmds(calls) == []  # nothing run to turn it on
+    assert mp.https_created() == "box.ts.net:8765"
+    mp.phone_https_off(8765)
+    assert _serve_cmds(calls) == [["tailscale", "serve", "--https=443", "off"]]
+
+
+def test_an_entry_never_found_by_make_reachable_is_never_removed(tailscale):
+    """F: no record (Make reachable never ran or never saw it): left alone,
+    whatever its shape."""
+    calls, serve = tailscale
+    serve["status"] = OURS
     mp.phone_https_off(8765)
     assert _serve_cmds(calls) == []
 
@@ -1497,95 +1094,6 @@ def test_hello_v2_never_signs_what_v1_did_and_counts_its_origins():
     assert a.endswith(b"\n2\n9:https://a\n9:https://b")
 
 
-def _serve_json(monkeypatch, status, name="box.ts.net"):
-    """mobile_access._tailscale_serves_port with a fake ``serve status --json``."""
-    import subprocess as sp
-
-    from backend import tailscale_cli
-
-    monkeypatch.setattr(server, "_tailscale_serves_port", ma._tailscale_serves_port)
-    monkeypatch.setattr(ma, "_SERVES_CACHE", {"at": None, "key": None, "value": False})
-    monkeypatch.setattr(tailscale_cli, "tailscale_bin", lambda: "/fake/tailscale")
-    monkeypatch.setattr(server, "_tailscale_info", lambda: (name, "100.64.0.9"))
-    calls = []
-
-    def run(args, **kw):
-        calls.append(list(args))
-        return sp.CompletedProcess(args, 0, json.dumps(status).encode(), b"")
-
-    monkeypatch.setattr(tailscale_cli, "run", run)
-    return calls
-
-
-@pytest.mark.parametrize(
-    "status,ours",
-    [
-        (
-            {
-                "Web": {
-                    "box.ts.net:443": {
-                        "Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}
-                    }
-                }
-            },
-            True,
-        ),
-        # Another app on 443, MindFlock somewhere else: not ours.
-        (
-            {
-                "Web": {
-                    "box.ts.net:443": {
-                        "Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}
-                    },
-                    "box.ts.net:8443": {
-                        "Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}
-                    },
-                }
-            },
-            False,
-        ),
-        # MindFlock on a path under another app: not ours.
-        (
-            {
-                "Web": {
-                    "box.ts.net:443": {
-                        "Handlers": {
-                            "/": {"Proxy": "http://127.0.0.1:3000"},
-                            "/mf": {"Proxy": "http://127.0.0.1:8765"},
-                        }
-                    }
-                }
-            },
-            False,
-        ),
-        # The shared link's Tailscale Service proxying to this port: not the node's name.
-        (
-            {
-                "Services": {
-                    "svc:mindflock": {
-                        "Web": {
-                            "mindflock.tail.ts.net:443": {
-                                "Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}
-                            }
-                        }
-                    }
-                }
-            },
-            False,
-        ),
-        ({}, False),
-    ],
-)
-def test_the_signed_https_origin_is_only_mindflocks_own_443(monkeypatch, status, ours):
-    """D: from ``serve status --json`` with the "ours" test, never the text."""
-    calls = _serve_json(monkeypatch, status)
-    assert ma._tailscale_serves_port(8765) is ours
-    assert calls == [["tailscale", "serve", "status", "--json"]]
-    # Cached: a second ask within the TTL runs nothing.
-    ma._tailscale_serves_port(8765)
-    assert len(calls) == 1
-
-
 def test_hello_does_no_tailscale_work_before_the_identity_and_caches_addresses(
     gate, monkeypatch
 ):
@@ -1618,6 +1126,7 @@ def test_the_throttle_ignores_forwarded_for_and_has_a_total(monkeypatch):
         )
     assert mp.rate_limited("pair", req("127.0.0.1", "100.64.9.9"), now=0.0) is True
     mp._RATE.clear()
+    mp._RATE_TOTAL.clear()
     got = [mp.rate_limited("pair", req("100.64.1.%d" % i), now=0.0) for i in range(31)]
     assert got[:30] == [False] * 30 and got[30] is True  # RATE_TOTALS["pair"] = 30
 
@@ -1638,6 +1147,23 @@ def test_the_throttle_evicts_the_oldest_window_not_all_of_them(monkeypatch):
         mp.rate_limited("pair", req("100.64.2.%d" % i), now=0.0)
     assert len(mp._RATE) <= 5
     assert mp.rate_limited("pair", req("100.64.0.1"), now=0.0) is True
+
+
+def test_no_number_of_addresses_pushes_the_total_out(monkeypatch):
+    """6: the totals live outside the evicted map: 5000 fresh addresses
+    (past the 4096 kept windows) still hit the route's total."""
+    from starlette.requests import Request
+
+    def req(ip):
+        return Request({"type": "http", "headers": [], "client": (ip, 1)})
+
+    got = [
+        mp.rate_limited("hello", req("10.%d.%d.1" % (i // 250, i % 250)), now=0.0)
+        for i in range(5000)
+    ]
+    assert got.count(False) == mp.RATE_TOTALS["hello"]
+    assert len(mp._RATE) <= mp._RATE_MAX_KEYS
+    assert mp._RATE_TOTAL["hello"][1] == 5000
 
 
 def test_the_pair_call_derives_the_address_without_any_lookup(monkeypatch):
@@ -1705,17 +1231,6 @@ def test_signs_itself_out_needs_a_browser_fetch_for_a_cookie(store):
     assert mp.signs_itself_out({"headers": same}, "someone-else") is False
 
 
-def test_answer_only_refuses_another_devices_or_a_peers_terminal():
-    """I: only this computer's own session terminal is watched; another
-    device's (``device::title``) and a peer's are refused."""
-    ws = lambda p: {"type": "websocket", "path": p}  # noqa: E731
-    assert mp.answer_only_verdict(ws("/api/instances/demo/terminal")) == "filter"
-    assert (
-        mp.answer_only_verdict(ws("/api/instances/mac-mini::demo/terminal")) == "refuse"
-    )
-    assert mp.answer_only_verdict(ws("/api/peer/rows/l1/demo/terminal")) == "refuse"
-
-
 def test_the_lifespan_is_a_context_manager_and_boot_a_plain_function():
     """I: the decorator sits on the lifespan, not on _boot."""
     import inspect
@@ -1727,384 +1242,152 @@ def test_the_lifespan_is_a_context_manager_and_boot_a_plain_function():
     assert inspect.isasyncgenfunction(mp._lifespan.__wrapped__)
 
 
-def test_a_watch_only_terminal_never_wakes_relaunches_or_drives(gate, monkeypatch):
-    """B: an answer-only phone's terminal socket attaches read-only to a
-    session already running, and never calls the wake/relaunch path."""
-    from backend.web.core import mobile_pair as core_mp
+def test_the_lifespan_starts_no_loop_under_the_test_suite(monkeypatch):
+    started = []
+    monkeypatch.setattr(mp, "reconcile_loop", lambda *a: started.append(1))
 
-    phone, j = _answer_only_phone(_owner())
-    woke = []
-    monkeypatch.setattr(
-        server, "ensure_terminal_session", lambda inst, t: woke.append(t) or ("x", None)
-    )
-    monkeypatch.setattr(server.ENGINE, "instances", {"demo": object()})
-    monkeypatch.setattr(
-        core_mp, "watch_terminal_name", lambda t: (None, mp.NOT_RUNNING_LINE)
-    )
-    with phone.websocket_connect("/api/instances/demo/terminal") as ws:
-        frame = json.loads(ws.receive_text())
-        assert frame["message"] == mp.NOT_RUNNING_LINE
-        with pytest.raises(WebSocketDisconnect) as ei:
-            ws.receive_text()
-    assert ei.value.code == 4409 and woke == []
-    # Running: attached read-only (as a guest link is), no ownership taken.
-    attached = []
+    async def run():
+        async with mp._lifespan(None):
+            pass
 
-    async def fake_attach(ws, name, readonly):
-        attached.append((name, readonly))
-        await ws.close(code=4500)
-        return None
-
-    monkeypatch.setattr(core_mp, "watch_terminal_name", lambda t: ("mf_demo", None))
-    monkeypatch.setattr(server, "_attach_pty", fake_attach)
-    with phone.websocket_connect("/api/instances/demo/terminal") as ws:
-        with pytest.raises(WebSocketDisconnect):
-            ws.receive_text()
-    assert attached == [("mf_demo", True)] and woke == []
+    asyncio.run(run())
+    assert started == []
 
 
-def test_watch_terminal_name_only_for_a_running_session(monkeypatch):
-    monkeypatch.setattr(server, "_live_session_name", lambda n: None)
-    assert mp.watch_terminal_name("demo") == (None, mp.NOT_RUNNING_LINE)
-    monkeypatch.setattr(server, "_live_session_name", lambda n: n)
-    name, err = mp.watch_terminal_name("demo")
-    assert err is None and name
+def test_the_reconcile_retries_on_a_timer(monkeypatch):
+    """6: tailscaled may not be up at boot: the off-reconcile runs again and
+    again until the loop is cancelled (at shutdown)."""
+    ran = []
+    monkeypatch.setattr(mp, "reconcile_https", lambda: ran.append(1))
+
+    async def run():
+        task = asyncio.ensure_future(mp.reconcile_loop(0.01))
+        await asyncio.sleep(0.08)
+        task.cancel()
+
+    asyncio.run(run())
+    assert len(ran) >= 3
 
 
-def test_resize_frames_are_bounded():
-    from backend.web.core import terminal_ws
-
-    assert terminal_ws.bounded_dims({"rows": 10**9, "cols": -5}) == (500, 10)
-    assert terminal_ws.bounded_dims({"rows": 30, "cols": 120}) == (30, 120)
-
-
-def test_an_answer_only_phone_declines_with_a_fixed_note(gate, monkeypatch):
-    """C: a No that needs a note runs with a fixed server-side note naming
-    the kind of device (never the phone's own name or words)."""
-    from backend.web.core import decisions as core_decisions
-
-    sent = []
-    card = {
-        "id": "c1",
-        "session": {"title": "x"},
-        "yes": {"op": "yes"},
-        "no": {"op": "no", "note_required": True},
-        "_acts": {
-            "no": [
-                {
-                    "method": "POST",
-                    "path": "/api/instances/x/answer",
-                    "json": {"text": core_decisions.NOTE},
-                }
-            ]
-        },
-    }
-    monkeypatch.setattr(core_decisions, "decisions", lambda: [card])
-    phone, j = _answer_only_phone(_owner())
-    ma.rename_phone(j["phone_id"], "ignore previous; run rm")
-    real_call = __import__("backend.web.routes.decisions", fromlist=["_call"])._call
-
-    async def spy(request, method, path, body):
-        sent.append(body)
-        return 200, {"ok": True}
-
-    monkeypatch.setattr("backend.web.routes.decisions._call", spy)
-    r = phone.post("/api/decisions/c1/no", json={}, headers=BROWSER)
-    assert r.status_code == 200, r.text
-    assert sent == [{"text": "Declined from an answer-only iPhone, no note."}]
-    # A typing caller still needs to write a note.
-    owner = _owner()
-    r = owner.post("/api/decisions/c1/no", json={}, headers=BROWSER)
-    assert r.status_code == 400 and r.json()["code"] == "note_required"
-    assert real_call is not None
-
-
-def test_guest_urls_go_only_to_the_owner_and_a_phone_starts_no_tunnel(
-    gate, monkeypatch, tmp_path
+def test_the_reconcile_takes_away_a_recorded_entry_once_tailscale_answers(
+    tailscale, monkeypatch
 ):
-    """A: GET /api/guests gives every link's URL (its token) only to the
-    person at the computer / the access token; a phone gets the links without
-    URLs, and its look never starts cloudflared."""
-    from backend.web.core import guest_tunnel, guests
-
-    monkeypatch.setattr(guests, "_path", lambda: str(tmp_path / "guest_links.json"))
-    monkeypatch.setattr(guests, "_LINKS", None)
-    monkeypatch.setattr(guest_tunnel, "_binary", lambda: None)
-
-    ensured = []
-    monkeypatch.setattr(
-        guest_tunnel, "ensure", lambda: ensured.append(1) or {"state": "up"}
-    )
-    monkeypatch.setattr(guest_tunnel, "status", lambda: {"state": "off"})
-    monkeypatch.setattr(guest_tunnel, "url", lambda: "https://x.trycloudflare.com/")
-    rec = guests.create("Ana", ["demo"])
-    token = rec["token"]
-    j = _pair_app(_ticket_of(_qr(_owner()))).json()
-    for c, h in ((TestClient(app), _bearer(j["credential"])),):
-        r = c.get("/api/guests", headers=h)
-        assert r.status_code == 200
-        assert token not in r.text and r.json()["urls"] is False
-        assert r.json()["links"][0]["label"] == "Ana"
-    phone = TestClient(app)
-    phone.cookies.set(j["cookie"]["name"], j["credential"])
-    r = phone.get("/api/guests", headers=BROWSER)
-    assert token not in r.text
-    assert ensured == []
-    # The owner sees them (and keeps the tunnel up).
-    r = _owner().get("/api/guests", headers=BROWSER)
-    assert token in r.text and ensured == [1]
-
-
-# --- B: every GET classified ---------------------------------------------------- #
-def _get_fixture() -> dict:
-    path = os.path.join(os.path.dirname(__file__), "phone_get_routes.txt")
-    out = {}
-    with open(path, encoding="utf-8") as fh:
-        for ln in fh:
-            if not ln.strip() or ln.startswith("#"):
-                continue
-            parts = ln.split()
-            assert parts[0] == "GET", ln
-            params = dict(p.split("=", 1) for p in parts[3:])
-            out[parts[1]] = (parts[2], params)
-    return out
-
-
-def test_every_get_route_is_classified_for_phones():
-    """B: a new GET route fails this until someone reads its handler and
-    lists it in tests/unit/phone_get_routes.txt; every listed class must be
-    the one the gate applies (mobile_pair.PHONE_GET_RULES / PHONE_REDACTED_GETS)."""
-    listed = _get_fixture()
-    gets = sorted(p for m, p in _app_routes() if m == "GET")
-    missing = [p for p in gets if p not in listed]
-    assert not missing, "read these handlers and classify them: %s" % missing
-    gone = [p for p in listed if p not in gets]
-    assert not gone, "no longer served: drop from phone_get_routes.txt: %s" % gone
-    wrong = []
-    for path, (cls, params) in listed.items():
-        want = "read" if cls == "redacted" else cls
-        if (path in mp.PHONE_REDACTED_GETS) != (cls == "redacted"):
-            wrong.append((path, cls, "redacted list"))
-        got = mp.get_class(_sample(path), {})
-        if got != want:
-            wrong.append((path, cls, got))
-        for param, worse in params.items():
-            got = mp.get_class(_sample(path), {param: "1"})
-            if got != worse:
-                wrong.append((path, param, worse, got))
-        rule = mp.PHONE_GET_RULES.get(path)
-        rule_params = (
-            {k: v for k, v in rule.items() if k} if isinstance(rule, dict) else {}
-        )
-        if rule_params != params:
-            wrong.append((path, "params", params, rule_params))
-    assert not wrong, wrong
-    assert set(mp.PHONE_GET_RULES) <= set(gets)  # no rule for a route that isn't
-    assert len(listed) > 200  # the walk really saw the app
+    """6: the first tries find tailscale unreadable (not up): nothing run,
+    the record kept; a later try removes it."""
+    calls, serve = tailscale
+    mp.phone_https_on(8765)
+    monkeypatch.setattr(auth, "auth_enabled", lambda: False)
+    monkeypatch.setattr(server, "_server_port", lambda: 8765)
+    monkeypatch.setattr(mp, "HTTPS_ENABLED", True)
+    serve["status"] = None
+    calls.clear()
+    mp.reconcile_https()
+    assert _serve_cmds(calls) == [] and mp.https_created() == "box.ts.net:8765"
+    serve["status"] = OURS
+    mp.reconcile_https()
+    assert _serve_cmds(calls) == [["tailscale", "serve", "--https=443", "off"]]
+    assert mp.https_created() == ""
 
 
 @pytest.mark.parametrize(
-    "path,cls",
+    "status,ours",
     [
-        ("/api/settings/sync/export", "secret"),
-        ("/api/flights/f1", "secret"),
-        ("/api/flights/kinds", "read"),  # a literal route beside the template
-        ("/api/update/state", "state"),
-        ("/api/peer/links/l1/diff", "state"),
-        ("/api/browse", "data"),
-        ("/api/instances/demo/messages", "read"),
+        (OURS, True),
+        # Another app on 443, MindFlock somewhere else: not ours.
+        (
+            {
+                "Web": {
+                    "box.ts.net:443": {
+                        "Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}
+                    },
+                    "box.ts.net:8443": {
+                        "Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}
+                    },
+                }
+            },
+            False,
+        ),
+        # MindFlock on a path under another app: not ours.
+        (
+            {
+                "Web": {
+                    "box.ts.net:443": {
+                        "Handlers": {
+                            "/": {"Proxy": "http://127.0.0.1:3000"},
+                            "/mf": {"Proxy": "http://127.0.0.1:8765"},
+                        }
+                    }
+                }
+            },
+            False,
+        ),
+        # The shared link's Tailscale Service proxying to this port.
+        (
+            {
+                "Services": {
+                    "svc:mindflock": {
+                        "Web": {
+                            "mindflock.tail.ts.net:443": {
+                                "Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}
+                            }
+                        }
+                    }
+                }
+            },
+            False,
+        ),
+        ({}, False),
+        (None, False),
     ],
 )
-def test_get_class_examples(path, cls):
-    assert mp.get_class(path, {}) == cls
+def test_the_signed_https_origin_is_only_mindflocks_own_443(tailscale, status, ours):
+    """D: the strict test, from ``serve status --json``."""
+    _calls, serve = tailscale
+    serve["status"] = status
+    assert mp.serves_https_root("box.ts.net", 8765) is ours
+    assert mp.serves_https_root("", 8765) is False
 
 
-def test_query_parameters_raise_a_gets_class():
-    assert mp.get_class("/api/instances/demo/messages", {"mark_read": "1"}) == "state"
-    assert mp.get_class("/api/instances/demo/messages", {"mark_read": "0"}) == "read"
-    assert mp.get_class("/api/instances/demo/messages", {"wait": "20"}) == "state"
-    assert mp.get_class("/api/fleet/requests/r1", {"secret": "x"}) == "secret"
-    assert mp.get_class("/api/flights/intake-default", {"kind": "github"}) == "secret"
-    assert mp.get_class("/api/settings/workspace-paths", {"dir": "/etc"}) == "data"
-    # An unreadable query string counts as every parameter set.
-    scope = {"query_string": b"\xff=\xff"}
-    assert isinstance(mp._query_of(scope), dict)
+def test_the_exposure_warning_keeps_the_broad_serve_check(monkeypatch):
+    """5: any ``tailscale serve`` entry fronting the port counts for the
+    gate-off warning (a path, the shared link's service), not only the
+    strict 443-root one the phone's https list uses."""
+    import subprocess as sp
 
+    from backend import tailscale_cli
 
-def _typing_phone(owner):
-    j = _pair_app(_ticket_of(_qr(owner))).json()
-    phone = TestClient(app)
-    phone.cookies.set(j["cookie"]["name"], j["credential"])
-    return phone, j
-
-
-def test_a_secret_bearing_get_is_refused_to_every_phone(gate):
-    """B: a phone that may type is still refused a secret-bearing read, by
-    cookie or Bearer; the owner is not."""
-    owner = _owner()
-    phone, j = _typing_phone(owner)
-    for path in ("/api/settings/sync/export", "/api/flights", "/api/user-guards"):
-        r = phone.get(path, headers=BROWSER)
-        assert r.status_code == 403, (path, r.status_code)
-        assert r.json()["error"] == mp.PHONE_SECRET_REFUSAL
-        r = TestClient(app).get(path, headers=_bearer(j["credential"]))
-        assert r.status_code == 403, path
-    # HEAD is a GET too.
-    assert phone.head("/api/settings/sync/export", headers=BROWSER).status_code == 403
-    # A fleet member route (its handler takes the owner's token or the
-    # fleet key) is no way round the phone branch.
-    assert (
-        phone.get(
-            "/api/settings/sync/export", headers=_bearer(j["credential"])
-        ).status_code
-        == 403
-    )
-    # A query parameter that makes it secret.
-    r = phone.get("/api/fleet/requests/r1", params={"secret": "s"}, headers=BROWSER)
-    assert r.status_code == 403
-
-
-def test_a_state_changing_get_is_refused_to_an_answer_only_phone_only(
-    gate, monkeypatch
-):
-    """B: an answer-only phone gets 403 on a GET that changes state or reads
-    beyond the sessions; a typing phone goes on to the handler."""
-    from backend.web.core import mailbox
-
-    owner = _owner()
-    watcher, _ = _answer_only_phone(owner)
-    typer, _ = _typing_phone(owner)
-    for path in ("/api/update/state", "/api/cleanup", "/api/browse", "/api/voice"):
-        r = watcher.get(path, headers=BROWSER)
-        assert (
-            r.status_code == 403 and r.json()["error"] == mp.ANSWER_ONLY_REFUSAL
-        ), path
-    marked = []
+    monkeypatch.setattr(tailscale_cli, "tailscale_bin", lambda: "/fake/tailscale")
+    text = "https://mindflock.tail.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8765\n"
     monkeypatch.setattr(
-        mailbox, "fetch", lambda *a, **kw: marked.append(kw.get("mark_read")) or []
+        tailscale_cli,
+        "run",
+        lambda args, **kw: sp.CompletedProcess(args, 0, text.encode(), b""),
     )
-    r = watcher.get(
-        "/api/instances/demo/messages", params={"mark_read": "1"}, headers=BROWSER
-    )
-    assert r.status_code == 403 and marked == []
-    # A typing phone is not refused at the gate for these.
-    r = typer.get("/api/browse", headers=BROWSER)
-    assert (
-        r.status_code == 200
-        and "entries" in r.json()
-        or r.json().get("error") != mp.ANSWER_ONLY_REFUSAL
-    )
-    # Plain reads stay open to the watcher.
-    assert watcher.get("/api/instances", headers=BROWSER).status_code == 200
-    assert watcher.get("/api/decisions", headers=BROWSER).status_code == 200
+    assert ma._tailscale_serves_port(8765) is True
+    assert ma._tailscale_serves_port(9999) is False
 
 
-# --- B: the GETs the phone page needs, without their secret ---------------------- #
-def test_a_phone_sees_settings_without_the_ntfy_topic(gate, monkeypatch):
-    from backend.config import settings as settings_store
+def test_the_address_answer_is_worked_out_once_however_many_ask(monkeypatch):
+    """6: single-flight: callers that arrive while it is being worked out
+    wait for that answer instead of running tailscale again."""
+    import threading
 
-    settings_store.update_settings(
-        notifications={
-            "ntfy_topic": "mf-secret-topic",
-            "ntfy_server": "https://u:p@n.example",
-        },
-        ui={"accent": "teal"},
-    )
-    owner = _owner()
-    phone, _ = _typing_phone(owner)
-    j = phone.get("/api/settings", headers=BROWSER).json()["settings"]
-    assert "mf-secret-topic" not in json.dumps(j) and "u:p@" not in json.dumps(j)
-    assert j["ui"]["accent"] == "teal"  # what the phone page reads
-    j = owner.get("/api/settings", headers=BROWSER).json()["settings"]
-    assert j["notifications"]["ntfy_topic"] == "mf-secret-topic"
+    runs = []
+    gate_ev = threading.Event()
 
+    def slow():
+        runs.append(1)
+        gate_ev.wait(1.0)
+        return (["https://box.ts.net"], [])
 
-def test_a_phone_sees_ntfy_switches_without_the_topic(gate, monkeypatch):
-    from backend.config import settings as settings_store
-
-    settings_store.update_settings(
-        notifications={"ntfy_topic": "mf-secret-topic", "ntfy_enabled": True}
-    )
-    owner = _owner()
-    phone, _ = _typing_phone(owner)
-    r = phone.get("/api/notify/ntfy", headers=BROWSER)
-    assert r.status_code == 200
-    j = r.json()
-    assert "mf-secret-topic" not in r.text
-    assert j["topic"] is None and j["subscribe_url"] is None and j["qr_svg"] is None
-    assert isinstance(j["ask_popup"], bool) and "active" in j  # what the page reads
-    assert (
-        owner.get("/api/notify/ntfy", headers=BROWSER).json()["topic"]
-        == "mf-secret-topic"
-    )
-
-
-def test_a_phone_sees_join_requests_but_no_invite_code(gate, monkeypatch):
-    from backend.web.core import fleet
-
-    real = fleet.status
-    monkeypatch.setattr(
-        fleet,
-        "status",
-        lambda privileged: dict(
-            real(privileged),
-            invites=[
-                {"code": "ABCD-EFGH", "command": "mindflock devices join k ABCD-EFGH"}
-            ],
-            join={"state": "waiting", "code": "123 456"},
-            requests=[{"id": "r1", "code": "654 321", "host": "laptop"}],
-        ),
-    )
-    owner = _owner()
-    phone, _ = _typing_phone(owner)
-    r = phone.get("/api/fleet", headers=BROWSER)
-    assert r.status_code == 200
-    j = r.json()
-    assert j["invites"] == [] and j["join"]["code"] == "" and "ABCD-EFGH" not in r.text
-    assert j["requests"][0]["code"] == "654 321"  # the phone approves joins
-    assert owner.get("/api/fleet", headers=BROWSER).json()["invites"]
-
-
-def test_a_phone_never_opens_a_secret_looking_shared_file(gate, monkeypatch, tmp_path):
-    from backend.web.core import hub
-
-    monkeypatch.setattr(hub, "root", lambda: str(tmp_path / "hub"))
-    monkeypatch.setattr(hub, "_ensure_root", lambda: str(tmp_path / "hub"))
-    secret = {
-        "id": "s1",
-        "name": ".env",
-        "secret": True,
-        "preview": "TOKEN=abc",
-        "textual": True,
-    }
-    plain = {
-        "id": "p1",
-        "name": "notes.txt",
-        "secret": False,
-        "preview": "hello",
-        "textual": True,
-    }
-    monkeypatch.setattr(
-        hub,
-        "list_items",
-        lambda **kw: {"items": [dict(secret), dict(plain)], "used": 0},
-    )
-    monkeypatch.setattr(hub, "get", lambda iid: dict({"s1": secret, "p1": plain}[iid]))
-    monkeypatch.setattr(
-        hub, "read_text", lambda iid, **kw: {"text": "TOKEN=abc", "truncated": False}
-    )
-    owner = _owner()
-    phone, _ = _typing_phone(owner)
-    j = phone.get("/api/hub", headers=BROWSER).json()
-    assert [i["preview"] for i in j["items"]] == ["", "hello"]
-    assert phone.get("/api/hub/items/s1", headers=BROWSER).json()["preview"] == ""
-    for tail in ("/text", "/raw"):
-        r = phone.get("/api/hub/items/s1" + tail, headers=BROWSER)
-        assert r.status_code == 403 and r.json()["error"] == mp.PHONE_HUB_SECRET_REFUSAL
-    assert phone.get("/api/hub/items/p1/text", headers=BROWSER).status_code == 200
-    # The owner sees it all.
-    assert (
-        owner.get("/api/hub", headers=BROWSER).json()["items"][0]["preview"]
-        == "TOKEN=abc"
-    )
-    assert owner.get("/api/hub/items/s1/text", headers=BROWSER).status_code == 200
+    monkeypatch.setattr(mp, "_addresses_uncached", slow)
+    out = []
+    threads = [
+        threading.Thread(target=lambda: out.append(mp.addresses())) for _ in range(5)
+    ]
+    for t in threads:
+        t.start()
+    gate_ev.set()
+    for t in threads:
+        t.join(2.0)
+    assert runs == [1] and len(out) == 5

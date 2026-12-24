@@ -23,11 +23,9 @@ the routes reference them through the server namespace).
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
-import time
 from typing import Optional, Tuple
 
 from backend import tailscale_cli as _tailscale_cli
@@ -88,49 +86,30 @@ def _tailscale_info() -> tuple:
     return name, _tailscale_cli.self_ipv4(data) or None
 
 
-#: ``_tailscale_serves_port`` answers reused this long (it runs ``tailscale``).
-SERVES_PORT_TTL_S = 5.0
-_SERVES_CACHE: dict = {"at": None, "key": None, "value": False}
-
-
 def _tailscale_serves_port(port: int) -> bool:
-    """True if ``tailscale serve`` answers ``https://<this node's name>`` (port
-    443) with MindFlock: one root handler proxying to this server's port, the
-    test :func:`backend.web.core.mobile_pair.https_owner` calls "ours". Read
-    from ``tailscale serve status --json``, never the text output: that also
-    lists a Tailscale Service's proxy (the shared link) and entries on other
-    ports or paths, none of which make ``https://<name>`` this server.
-    Reused for :data:`SERVES_PORT_TTL_S`."""
+    """True if ``tailscale serve`` is proxying HTTPS to this server's port
+    (any entry that names it: the node's own, a path, a shared link's
+    service). Broad on purpose: the exposure warnings and the advertised URL
+    want "something fronts this port". The signed https list the phone may
+    send its credential to uses the strict test instead
+    (:func:`backend.web.core.mobile_pair.serves_https_root`)."""
     if _tailscale_cli.tailscale_bin() is None:
         return False
-    now = time.monotonic()
-    hit = _SERVES_CACHE
-    if (
-        hit["at"] is not None
-        and hit["key"] == port
-        and now - hit["at"] < SERVES_PORT_TTL_S
-    ):
-        return bool(hit["value"])
-    value = False
     try:
-        name, _ip = _server()._tailscale_info()
-        if name:
-            cp = _tailscale_cli.run(
-                ["tailscale", "serve", "status", "--json"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=5,
-            )
-            if cp.returncode == 0:
-                data = json.loads(cp.stdout.decode("utf-8", "replace") or "{}")
-                if isinstance(data, dict):
-                    from backend.web.core import mobile_pair as _mobile_pair
-
-                    value = _mobile_pair.https_owner(data, name, port) == "ours"
-    except (subprocess.TimeoutExpired, OSError, ValueError):
-        value = False
-    _SERVES_CACHE.update(at=now, key=port, value=value)
-    return value
+        cp = _tailscale_cli.run(
+            ["tailscale", "serve", "status"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    if cp.returncode != 0:
+        return False
+    out = cp.stdout.decode("utf-8", "replace")
+    return any(
+        s in out for s in (":%d" % port, "localhost:%d" % port, "127.0.0.1:%d" % port)
+    )
 
 
 def tailnet_url() -> Tuple[Optional[str], bool]:
