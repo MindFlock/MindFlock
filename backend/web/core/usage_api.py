@@ -396,7 +396,14 @@ def _pool_account(agent: str, pool: dict, pid: str, position: int, refresh: bool
         )
         entry["reading"] = cx.account_usage(reading_id, Path(home)) if home else None
         if entry["reading"] is None:
-            entry["unread"] = "no_reading" if entry["signed_in"] else "signed_out"
+            if not entry["signed_in"]:
+                entry["unread"] = "signed_out"
+            elif cx.sessions_shared(Path(home)):
+                # The pool's shared history holds every account's rollouts
+                # and none is known to be this account's: unknown.
+                entry["unread"] = "shared_history"
+            else:
+                entry["unread"] = "no_reading"
     return entry
 
 
@@ -410,7 +417,9 @@ def account_pools(refresh: bool = False) -> dict:
     ``reading`` is that account's own ``{session, weekly, window_kind,
     percent_used, end, fetched_at, stale, source}`` or null; ``unread`` says
     why there is none (``signed_out``, ``expiring``, ``keychain``,
-    ``no_token``, ``unreadable``, ``no_reading``). ``updated_at`` is the
+    ``no_token``, ``unreadable``, ``no_reading``, ``shared_history``: a
+    Codex account whose rollouts cannot be told apart from the pool's
+    shared history). ``updated_at`` is the
     newest reading's time. ``refresh`` reads Claude accounts with their own
     tokens when due; without it nothing goes over the network."""
     from backend.providers import auth_profiles as ap
