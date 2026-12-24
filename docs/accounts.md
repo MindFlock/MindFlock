@@ -168,6 +168,31 @@ each dir's refresh token in memory. It makes no network call, and stores and
 logs neither the token nor its hash. A Claude login kept in the macOS Keychain
 is not a file, so it is not checked.
 
+### Helper runs never renew a login
+
+MindFlock runs small `claude` commands of its own: `claude -p` for session
+titles, commit messages, session plans, the work box and voice help, and
+`claude agents --json` for live session state. A claude that starts on a
+token about to expire renews it, and that renewal can log out another copy of
+the login. So before each helper run MindFlock reads the login's expiry
+(`.credentials.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, else the macOS
+Keychain; read only, never written or refreshed). When it expires within
+10 minutes the run is skipped and the server log says so (at most once a
+minute per kind of run):
+*skipped a helper run (claude -p): the Claude login expires within 10 min…*
+
+- A login whose expiry can't be read (a file that won't open or parse, no
+  `expiresAt`, a Keychain that won't answer) counts as expiring: that is the
+  side that cannot renew a login.
+- No stored login that could be renewed (signed out, an API key,
+  `CLAUDE_CODE_OAUTH_TOKEN`) means nothing to renew, so helpers run.
+- While helpers are skipped, a row keeps its rule-written title, the work box
+  picks a session by word matching, and live state falls back to the hook
+  marker. Your own sessions renew the login as usual, and helpers run again
+  once they have.
+
+The check is `claude_login_expires_within()` in `backend/providers/claude.py`.
+
 ### Signing a Codex account in again
 
 `codex login` (browser and device-code) revokes and deletes the current
