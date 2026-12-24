@@ -1429,8 +1429,9 @@ class ConnectionsAddon(Addon):
             allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
             """``{"profile_id", "share_history": bool}`` and/or
-            ``{"limit_swap": "off"|"ask"|"auto"}``. Owner only. A history
-            change re-provisions that profile at once."""
+            ``{"limit_swap": "off"|"ask"|"auto"}``. Owner only. History
+            sharing is per pool: a change sets the switch of that profile's
+            pool and re-provisions every account of it at once."""
             if not allowed:
                 return _web_auth.configure_refused()
             return save_account_homes(body or {})
