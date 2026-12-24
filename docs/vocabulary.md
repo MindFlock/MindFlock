@@ -1,15 +1,271 @@
 # MindFlock vocabulary — the words a user sees
 
-The one list of user-facing words, decided by the owner (2026-11-03; it
-replaces `ux-lab/round-consolidate/VOCAB.md` of 2026-11-02). **Every** label,
-tooltip, aria-label, toast, hint, empty state, tour/guide step, menu item,
-error message the UI shows, notification, voice line, CLI help text, MCP tool
-description and doc uses these words. Internal names — types, ids, CSS classes,
-store keys, API paths (`/api/flights/*`, `plans`, `steps`, `/api/test-plans`),
-the `#flyways` / `#flights/*` deep links, component and file names like
-`SkyChain.tsx` — **stay**: rename copy, never code.
+One word per thing. **Every** label, tooltip, aria-label, toast, hint, empty
+state, About this page step, menu item, error message the UI shows,
+notification, voice line, CLI output and `--help`, MCP tool description and doc
+uses these words. Internal names (types, ids, CSS classes, store keys, API
+paths such as `/api/flights/*`, deep links such as `#flights/*`, component and
+file names) **stay**: change the copy, never the code.
 
-## The picture in one breath (what a first-time user must get)
+This file has two parts:
+
+1. **[MindFlock 1.0](#mindflock-10)**: the words of 1.0 (SPEC §17, the state
+   words of §5.3, the card button words of §6.2, the bars of §5.1 and §5.5).
+   They win over anything else, here or elsewhere.
+2. **[Words from 0.x](#words-from-0x)**: the earlier list (owner, 2026-11-03).
+   Its rows still hold where 1.0 says nothing; the rows 1.0 replaces are listed
+   in [What 1.0 replaces](#what-10-replaces).
+
+When `frontend/src/words/words.json` lands (T-171), the states and actions
+tables below are generated from it, and a lint fails the build on a state or
+action string that is not in it and on the words in the *Not* column of
+[Say this, not that](#say-this-not-that).
+
+## MindFlock 1.0
+
+Testers found the same state called five things ("running" in the CLI where
+the UI said working, flying, busy, active, in flight) and the same action under
+three verbs. 1.0 has one table of words, and the web, the phone, the iPhone
+app, the CLI, the shortcut sheet, About this page, notifications and the docs
+all use it.
+
+### States: what a session is doing
+
+One word per state. It is the tooltip and aria word on the web, the label on
+the phone, and the STATE column in the CLI.
+
+| id | Word (UI, phone) | CLI (`mindflock ls`, `--json` `state`) | Means | Group in Needs you |
+|---|---|---|---|---|
+| `working` | Working | `working` | the agent is in a turn | — |
+| `asks` | Asks you | `asks` | it stopped on a question, a permission, a plan or a choice | Waiting on you |
+| `paused` | Paused | `paused` | it stopped before a stop because you asked it to | Waiting on you |
+| `review` | Review it | `review` | it finished and there is work to check | To check |
+| `failed` | Failed | `failed` | a stop failed and it will not go on by itself | Stopped or failing |
+| `offline` | Agent closed | `closed` | the agent process ended; it will not start by itself | Stopped or failing |
+| `waiting` | Waits | `waits` | it will start or go on by itself (account reset, memory, its turn) | — |
+| `idle` | Idle | `idle` | nothing to do; your turn if you want one | — |
+| `asleep` | Asleep | `asleep` | idle and put to sleep; wakes on your next message | — |
+| `landed` | Landed | `landed` | its work is merged or closed out | — |
+| `moving` | Moving | `moving` | on its way to another computer | — |
+
+The CLI never prints "running" for a session's state (a server is running; a
+session is working). Sums use the same words: "3 working · 1 waits · 12 need
+you".
+
+### State words on screen: tooltips and cards, never rows
+
+The word for each state is fixed. It shows in the status icon's tooltip, in
+screen-reader labels, in the tile's status sentence and on cards. **Rows never
+print it**: a row shows the status icon, and the word is its tooltip. Colour
+lives only in the icon (SPEC §4.3); the word itself is never coloured.
+
+| State | Icon | Colour | Tooltip word | Tile status sentence (example) | Card glyph |
+|---|---|---|---|---|---|
+| working | `st-working` | text, turning | Working | "Writing tests for the reset token" | — |
+| asks you (permission) | `st-asks` | amber | Asks you | "Wants to run: uv add redis" | `k-permission` |
+| asks you (question / choice) | `st-asks` | amber | Asks you | "Asks which database to use (3 options)" | `k-question` |
+| ready to review | `st-review` | amber | Review it | "Rewrote the guide. Look at docs/getting-started.md" | `k-review` |
+| paused at your stop | `st-paused` | amber | Paused | "Paused before Push, as you asked" | `k-paused` |
+| waits for you at a stop | `st-asks` | amber | Asks you | "Waiting for you at Look over the guide" | `k-stop` |
+| failed | `st-failed` | red | Failed | "Failed: npm test, 2 of 43 tests" | `k-failed` |
+| agent closed | `st-offline` | red | Agent closed | "The agent closed after a crash. Your work is kept." | — (Restart in the body) |
+| queued / waiting for memory | `st-waiting` | muted | Waits for memory | "Waits for memory to start" | — |
+| at its limit, waiting | `st-waiting` | muted | Waits · 3:40 pm | "Waits for Personal to reset at 3:40 pm" | — |
+| asleep | `st-waiting` | muted | Asleep | "Asleep. Wakes on your next message" | — |
+| idle, your turn | `st-idle` | muted | Idle | "Done. Your turn" | — |
+| landed | `st-landed` | green | Landed | "Landed: PR #312 merged into main" | — |
+
+### Actions: what you can do
+
+One verb per action, with the consequence line that shows under a button, in a
+tooltip, in a confirm and in `--help`. The card button words below change only
+the Yes and No words on cards; these action names never change.
+
+| id | Word | Key | Consequence line | CLI |
+|---|---|---|---|---|
+| `new` | New | Alt+N | starts a session on its own branch | `mindflock new [--from FILE]` (one line of FILE per session) |
+| `message` | Message… | — | types your words into the session; queued if it is busy | `mindflock msg NAME... -- TEXT` (several names: each gets it; the receipt counts "2 of 2 sessions got it") |
+| `answer` | the card's Yes / No | Y / N | the effect line on the card | `mindflock answer NAME yes\|no [--note TEXT] [--pick N]` |
+| `sleep` / `wake` | Sleep / Wake | — | "Frees its memory. Wakes on your next message" | `mindflock sleep` / `wake` |
+| `pause` / `resume` | Pause / Resume | — | "Stops at the end of its turn. Nothing is lost" | `mindflock pause` / `resume` |
+| `move` | Move to › | — | "Continues on mac-mini at its next pause" | `mindflock send NAME COMPUTER` (alias `move`) |
+| `bring-back` | Bring back | — | "Returns it to this computer" | `mindflock send NAME --back` |
+| `route` | Put on a route › | 0–9 in the picker | "Starts Ship it at its first stop, at once" | `mindflock route NAME ROUTE` |
+| `stop-route` | Stop (on Running by itself: Stop) | — | "Ends the route where it is; the session, its work and its branch stay" | `mindflock route NAME --stop` |
+| `run-again` | Run it again | R | "Runs the stop again as it is" | `mindflock route NAME --again` |
+| `skip` | Skip this stop | — | "Moves on; the stop is marked skipped, not done" | `mindflock route NAME --skip` |
+| `restart` | Restart it | — | "Starts the agent again in the same session, with its history" | `mindflock restart NAME` |
+| `close` | Close | Ctrl+W | "Closes the session. Its branch stays; Recently closed brings it back" | `mindflock close NAME... [--yes]` |
+| `delete` | Delete… | — | "Removes the session and its copy of the project. The branch stays unless you tick it" | `mindflock delete NAME... [--yes]` |
+| `carry` | the review Yes: "<word>: commit, push, open PR" | click | the project's rule, as a sentence | `mindflock answer NAME yes --far review\|commit\|push\|pr\|merge` (asks to confirm when it sends work out, unless `--yes`) |
+| `undo` | Undo | Z | "Takes back your last answer, while that is still possible" | `mindflock answer --undo` |
+| `select` | Select ▾ | Ctrl+click | — | names or `--state asks\|working\|idle\|asleep\|review` on any verb that takes NAME... |
+
+### The four plain CLI verbs
+
+They use the words above and take one or several names.
+
+| Command | Does | Output |
+|---|---|---|
+| `mindflock logs NAME [-n LINES] [--follow] [--since 10m]` | prints the session's terminal as text (the reader view: no control codes) | the lines; `--follow` streams until Ctrl+C |
+| `mindflock diff NAME [--stat] [FILE...]` | the session's changes against its base branch | a unified diff; `--stat` prints the file list with the two facts ("also changed by billing-export", "3 files import it") |
+| `mindflock wait NAME... [--for asks\|review\|idle\|landed\|any] [--timeout 30m]` | returns when a named session next needs you (default) or reaches the state | one line per session: `csv-export  review  "You can now download invoices as a CSV file"`; exit 0, or 124 on timeout |
+| `mindflock answer NAME yes\|no [--note TEXT] [--pick N] [--far …] [--undo]` | answers the session's open card, the same op the button sends | the card's effect line, then the real outcome ("PR #412 opened into main"). A No that sends work back needs `--note` (the server refuses without it, §6.3). An outward Yes asks "This pushes feat/csv-export and opens a PR into main. Go on? [y/N]" unless `--yes` |
+
+`mindflock ls` prints NAME · STATE · SINCE · NEEDS (the card's short line) in
+the sidebar's order, and ends with the one count and its groups: "12 need you:
+5 waiting · 3 stopped · 3 to check · 1 from your list". `mindflock status`
+prints that line alone (for a shell prompt). Every command's `--json` uses the
+ids of the states and actions tables.
+
+### Card buttons: three word sets
+
+The Yes and No words on a Needs you card come from one string table with three
+sets. **Friendly is the default** (OD-44). Settings › General › *Card buttons*
+(`ui.button_words`) switches the set.
+
+- **The effect line under each button stays plain in every set**, so a casual
+  label never hides what happens.
+- A No that opens the note form ends in "…" in every set ("Not quite…").
+- The review Yes is the set's word, a colon, and how far it carries the work:
+  "Looks great: commit, push, open PR". Where the rule is to mark it reviewed,
+  the label says so: "Looks great: mark it reviewed". With a failed check it
+  reads "Do it anyway: …".
+
+Each cell is Yes / No.
+
+| Card kind | Plain (0.24 style) | Friendly (default) | Casual |
+|---|---|---|---|
+| review | Looks good: … / Send back… | Looks great: … / Not quite… | Ship it: … / Nah, fix it… |
+| permission | Allow once / Don't allow… | Sure, just this once / No thanks… | Sure, once / Nah… |
+| failed stop | Let the agent fix it / Stop the route… | Please fix it / Stop here… | Intern, please fix / Stop, I'll look… |
+| paused | Carry on / Hold it… | Carry on / Wait a bit… | Carry on / Hold up… |
+| stop (look it over) | Done / Not right… | All good / Not quite… | Nice / Nah, redo it… |
+| plan | Go / Change the plan… | Sounds good / Let's change it… | Go for it / Nah, re-plan… |
+| scheduled failure | Run it again / Leave it | Try again / Leave it | Run it again / Leave it |
+
+Kinds not in that table keep one wording in all three sets. The full kind
+table, in the **Friendly** set:
+
+| Kind | Glyph | Yes · effect line | No · effect line (note) | ⋯ extras |
+|---|---|---|---|---|
+| Permission | `k-permission` | **Sure, just this once** · "Runs this one command" | **No thanks…** · "Answers No and tells it why" (note) | Allow always · Open session |
+| Choice (select, a question with 3+ answers, team release choice) | `k-question` | — the answers as rows with 1–n keys, the first filled; More… opens the pop-up past 5 answers (§6.5) | — | Open session |
+| Yes/no question in prose | `k-question` | **Yes** · "Sends “Yes”" | **No…** · "Sends No and your why" (note) | Open session |
+| Ready to review | `k-review` | **Looks great: commit, push, open PR** · the effect in a sentence ("Commits, pushes and opens a PR into main"); with a failed check **Do it anyway: …**, not filled (§6.1.1) | **Not quite…** · "You say why and the agent fixes it" (note) | Have an agent review it · Open diff · Open session |
+| Waits for you at a stop | `k-stop` | **All good** · "Goes on to “Build the docs”" | **Not quite…** · "The agent fixes it, then asks again" (note) | Skip this stop · Open |
+| Verify stop | `k-review` | **Verified** · "Goes on to “Open a PR”" | **Not verified…** · "The agent fixes it; Verify runs again" (note) | Skip · Open |
+| Paused at your stop | `k-paused` | **Carry on** · the stop's own effect ("Pushes the branch to origin") | **Wait a bit…** · "Stays paused; the agent gets your why" (note) [OD-7] | Skip this stop |
+| Failed stop | `k-failed` | **Please fix it** · "The agent fixes it, then “Run the tests” runs again" | **Stop here…** · "Ends the route here; the work and branch stay" (note) | **Run it again** (R) · **Skip this stop** — shown as buttons on the full card, in ⋯ on the compact card (below) · Open [OD-6, OD-51] |
+| Plan | `k-plan` | **Sounds good** · "Starts; only these 6 files" | **Let's change it…** · "It re-plans with your note" (note) | Go with zones (pop-up) |
+| Ship (asked to see first) | `k-ship` | **Push** · "Pushes to origin" | **Not yet…** · "Holds; the agent gets your why" (note) | Open session |
+| Pushed, ready for a PR | `k-ship` | **Open the PR** · "Into main, title from the commits" (no second dialog) | **Not yet…** · "The agent gets your why" (note) | Pick the base… |
+| Team run step | `k-plan` | the row's primary · its effect | **Not this…** · e.g. "Cancels the run" (note) | Steer the lead |
+| Scheduled run failed, or did not start | `k-failed` | **Try again** · "Starts it now in a new session" | **Leave it** · "Off the list" (no note: MindFlock's own) | Open in Incoming › Scheduled |
+| Agent closed (a session or a worker stopped by itself) | `st-offline` | **Restart it** · "Starts the agent again in the same session, with its history" | **Leave it closed** · "Stays closed; the work and the branch stay" (no note) | Open session |
+| Two sessions change one file | `merge` | **csv-export goes first** · "Nothing is merged now. billing-export is told to build on csv-export once that is merged" | **Leave both** · "Off the list. Each Diff still says who else changed the file" (no note) | Open both diffs |
+| Approval from Your list | `check` | **Approve: publish 2.4** (the label names the act) · "An agent publishes it once and reports back. It goes to every customer" (outward: clicked, no key; amber outline, not filled, when the server marks it `careful`) | **Not needed…** · "Closes it with your why" (note) | I'll do it myself |
+| Follow-up due | `k-followup` | **It worked** · "Closes the follow-up" | **Didn't work…** · "Back to its session, with why" (note) | Check again later · Drop |
+| Standalone Verify | `k-review` | **Verified** | **Not verified…** (note) | Verify again |
+| Account switch (Ask me mode) | `k-account` | **Continue on Work** · "4 sessions continue; their conversations come along" | **Wait for Personal (3:40 pm)** · "They wait and carry on at the reset" (no note) | — |
+| Memory move (Ask me mode) | `k-move` | **Let it move** · "search-index continues on mac-mini at its next pause" | **Don't move it** (no note) | — |
+
+A failed stop's buttons (on the full card, above the route line):
+
+| Button | What it does |
+|---|---|
+| **Please fix it** (Plain: Let the agent fix it) | The primary action: the agent fixes it, then the stop runs again |
+| **Run it again** (R) | Runs the stop again as it is, with no fix; the terminal says "↻ Running “Run the tests” again, as it is" |
+| **Skip this stop** | Moves on to the next stop. The skipped stop is drawn grey with its name struck through and "skipped" under it, never as done; the terminal says "↷ Skipped “Run the tests”; on to Second opinion" |
+| **Stop here…** (Plain: Stop the route…) | Ends the route here, with your why; the work and the branch stay |
+
+### The bars and what is in them
+
+| Say | Means | Not |
+|---|---|---|
+| **the upper bar** | the top row: logo, + New, the top box, the bell, More, Help, Settings, the window buttons; what you do, app-wide | the top bar (for either bar alone) |
+| **the lower bar** | the row under it: the views (Terminals ▾ · Incoming › Routes › Needs you) and the open view's own controls; where you are | the top bar (for either bar alone) |
+| **the bottom bar** | the quiet 30 px bar at the bottom: the focused session's facts at the left, the fleet, devices, memory and usage at the right; what is true right now | the status bar, footer |
+| **the usage item** | the bottom bar's far-right item: each agent in use, its logo and its 5-hour %; opens Usage | Usage pill, gauge |
+| **the devices item** | the bottom bar's item that names this computer and how many more are linked ("ethan-laptop +2"); opens Devices | Devices pill, gauge |
+| **the memory item** | the bottom bar's This computer item, shown only when this computer runs short: "● Memory tight" or "● CPU busy" (amber dot), "Eased · 1 moved" for 10 minutes after; opens the This computer popover | Memory pill, gauge, Mem |
+| **the top box** | the always-there box in the upper bar that splits and sends, or finds ("Dispatch" is its name in docs and Settings) | the Router |
+
+The bottom bar has no pills: its items are quiet text, and its only colour is
+an amber dot when memory is tight or usage is at 80% or more.
+
+### Say this, not that
+
+| Say | Not |
+|---|---|
+| Needs you (the one list); its groups: Waiting on you · Stopped or failing · To check · From your list | Decisions (in the UI), Queue, Inbox, waiting for you, your turn, perched |
+| **computer** (a machine that runs sessions): Your computers, This computer, Add a computer [round 5] | device, machine. "Your phone" stays its own item |
+| Memory: fine / **tight** · CPU: fine / **busy** · either: this computer **runs short** · calm: "All fine. Nothing to do." | low on memory, short on memory, under pressure, overloaded, hot |
+| **Move to** › · "To mac-mini at its next pause" · "Moving to mac-mini…" · "Moved to mac-mini…" · **Bring back** | Flew, offload, send away, Move it back |
+| **Don't move it** (this once) · **Never move this one** (the pin) | Keep it here (collides with Keep on screen) |
+| **Reports** (its tabs: Projects · Work · Sent back · Usage · Couldn't do), on the phone too | Repo stats, Workflow, Optimizer (as place names) |
+| **Your list** (chores for you, and Ideas), on the phone too | To-dos |
+| Join your flock; Back to your flock (bird words stay only where §3.3 lists them) | pair, link a device |
+| Asks you · Review it · Paused · Failed · Agent closed · Waits · 3:40 pm (tooltip and card words; never printed in rows) | Asks permission, Ready to check, Step failed, halted |
+| the agent's logo | agent mark, agent icon (in the UI); "mark" stays a docs word for the monogram fallback |
+| the usage, devices and memory items (bottom bar) | gauges, pills |
+| route, stop | flight, flyway, chain, plan (for a route), line (as a noun) |
+| Routes › Canvas | the Sky, the Overview (in the UI) |
+| the top box (the always-there box that splits and sends; "Dispatch" is its name in docs and Settings); `@name`; Send to <session> | the Router |
+| New; Incoming (Arrived · Scheduled); Your list › Ideas | Intake, templates (in the UI), New work (as a window name) |
+| Let the agent fix it | Ask agent to fix, fix it |
+| working | flying |
+| the upper bar, the lower bar, the bottom bar | the top bar (for either one alone), the status bar, footer |
+| Memory 11.8 / 25.4 GB | Mem |
+| account, pool (docs only), kept for sessions you start, left out of rotation | profile, reserve, paused (for accounts) |
+| moved for memory; Bring back | offloaded, handoff (in the UI) |
+| terminal | tmux (in the UI) |
+| **Running by itself** (the page of everything unattended); Stop | Running routes, Autopilot, background jobs, Kill |
+| **Run it again** | Retry, Rerun |
+| "Looks great: commit, push, open PR" (the word, a colon, how far) · "Do it anyway: …" when a check failed | Approve & ship, Ship it (alone), Force |
+| also changed by <session> · N files import it | conflict (before there is one), blast radius, the Map |
+| a team: the lead and its workers · Pause team · Close the lead and its 3 workers | swarm, children, sub-agents (in the UI) |
+| While you were away | Catch up, Digest, Recap |
+| About this page | Tour, Guide, Coach |
+| since when ("12 min" on a row that waits) | age, elapsed, running time |
+
+### Bird words
+
+Bird words stay only where they are already loved and harmless: theme names,
+"Welcome to your flock", "Back to your flock" (Settings), "Join your flock",
+"landed", "Your first bird is flying". Everywhere else plain words: "working",
+not "flying"; "paused", not "perched"; "route", not "flight" or "flyway";
+"Moved to mac-mini", not "Flew to mac-mini".
+
+## Words from 0.x
+
+The list decided by the owner on 2026-11-03 (it replaced
+`ux-lab/round-consolidate/VOCAB.md` of 2026-11-02). Its rows still hold where
+1.0 says nothing.
+
+### What 1.0 replaces
+
+| 0.x word (below) | 1.0 word |
+|---|---|
+| **Decisions** (the place) | **Needs you** (the one list); its groups: Waiting on you · Stopped or failing · To check · From your list |
+| "Waiting on you" in the *Never say* column of **Needs you** | allowed again as the name of a Needs you group |
+| **Step failed** | **Failed** (the state word); the card's buttons are in the word set |
+| **Retry** | **Run it again** |
+| **Skip** (on a stop) | **Skip this stop** |
+| **Stop the route** (cancel a running route) | **Stop** (the action); on a failed stop's card: Friendly **Stop here…**, Plain **Stop the route…** |
+| **Goes as far as** | "<word>: commit, push, open PR" on the review Yes (how far, after the colon); `--far` in the CLI |
+| **Overview** (and "the Sky") | **Routes › Canvas** |
+| **Find a session** | **the top box** |
+| **this device**, device | **computer**: Your computers, This computer, Add a computer ("Your phone" stays its own item) |
+| **Incoming work** | **Incoming** (Arrived · Scheduled) |
+| **Schedule** | **Incoming › Scheduled** |
+| **template** (in the UI) | **New**; **Your list › Ideas** |
+
+"The picture in one breath" below still says "the Overview". The 1.0 first-run
+copy replaces it; until then the code that pins it (`frontend/src/lib/onboarding.ts`)
+keeps the 0.x words.
+
+### The picture in one breath (0.x)
 
 > **MindFlock runs AI agents for you, several at once, side by side.** Each
 > **session** is one agent on one task, on its own branch (its own copy of the
@@ -34,7 +290,7 @@ The test for anything new in the Overview: does it show where work is, set the r
 a kind of work takes, or handle something that needs you? A stop must **move
 the work, check the work, or ask a person**.
 
-## The words
+### The 0.x words
 
 | Say (UI copy) | Means | Never say (in copy) |
 |---|---|---|
