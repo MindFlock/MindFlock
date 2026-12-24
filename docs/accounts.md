@@ -357,10 +357,35 @@ and neither do the pools that name them.
 | `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
 | `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
 | `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window | `90` |
-| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch`, or what you set in the old machine-wide limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`). This holds for a new install and for an updating one alike |
+| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch` for a new pool, `wait` for a pool you already had before this version (see "The default when an account hits its limit" below). What you set in the old machine-wide limit-swap option counts as your choice (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
 | `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json`. Reads `true` only while sharing is really on; `share_history_state` says `on`, `off` or `pending` (an account's own history waits for your yes). Setting it `true` is that yes | `true` |
+
+### The default when an account hits its limit
+
+Nobody gets automatic switching they did not choose. `on_limit` resolves in
+this order:
+
+1. your choice (`PUT …/pools/{agent}` with `on_limit`), never rewritten;
+2. the old machine-wide limit-swap option, if you ever set it (also a choice);
+3. the default stamped on the pool when it came into being: when you add an
+   account and the agent's pool grows from fewer than two accounts to two or
+   more (your own login counts when it is signed in or placed in the order),
+   MindFlock stores `new_pool_on_limit: "switch"` on the pool, in
+   `settings.json` (`auth_profiles.set_pool` keeps it, a restart reads it);
+4. `wait` for a pool with no stamp. A pool that already had two accounts when
+   you updated was never stamped, so it waits for the reset; adding a third
+   account to it stamps nothing and does not turn switching on.
+
+The pool view says which it is: `on_limit_default` is `true` when the value
+is the default (3 or 4) and `false` when it is a choice (1 or 2). A single
+account, or no pool, behaves as before: nothing switches. The stamp is
+written by `auth_profiles.stamp_new_pools`, called from
+`settings.set_auth_profiles` (every way of adding an account goes through it:
+the Accounts screen, `mindflock accounts add`, the API). If you remove
+accounts down to one and add a second again, that pool is new and switches,
+unless you chose otherwise.
 
 `GET /api/settings/auth-profiles/pools` returns every pool with the defaults
 filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields
@@ -481,8 +506,10 @@ a switch is under way the queue, the limit watch and the mail lane leave
 that session alone, so the continue line goes in first.
 `profile_home.LIMIT_SWAP_WIRED = False` turns all of it off; with it on the
 Accounts screen shows the old machine-wide option (*When a session hits its
-limit*), which pools without an `on_limit` of their own follow. It reads
-`auto` when unset, because that is what such pools do.
+limit*), which pools without an `on_limit` of their own follow. When unset it
+reads what those pools do by default: `auto` when one of them switches (or
+there is no pool yet, since a new pool switches), else `off` (an updater's
+pool waits).
 
 ## Where the credentials go
 

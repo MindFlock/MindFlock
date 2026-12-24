@@ -397,6 +397,7 @@ def test_pool_api_carries_the_switch_and_its_line(tmp_path, _home, monkeypatch):
     acct = _accounts(tmp_path, "work", "spare")["work"]
     _ensure("work")
     client = TestClient(server.app)
+    stored = S.load_settings().auth_profiles.to_dict().get("pools")
     pool = client.get("/api/settings/auth-profiles/pools").json()["pools"]["claude"]
     assert pool["share_history"] is True
     line = "Accounts in a pool share conversation history on this computer"
@@ -409,8 +410,11 @@ def test_pool_api_carries_the_switch_and_its_line(tmp_path, _home, monkeypatch):
     assert r.json()["pool"]["share_history"] is False
     assert not os.path.islink(acct / "projects")
     assert (real / "projects" / "-repo" / "own-1.jsonl").exists()
-    # Only the switch changed: no pool fields were written to settings.
-    assert not (S.load_settings().auth_profiles.pools or {}).get("claude")
+    # Only the switch changed: no pool fields were written to settings (the
+    # only one there is the new pool's on_limit stamp from adding accounts).
+    S.invalidate()
+    assert S.load_settings().auth_profiles.to_dict().get("pools") == stored
+    assert stored == {"claude": {"new_pool_on_limit": "switch"}}
 
     r = client.put(
         "/api/settings/auth-profiles/pools/claude", json={"share_history": "no"}

@@ -178,8 +178,9 @@ HISTORY_CARD_KIND = "share_history"
 _OFF_ENV = "MINDFLOCK_PROFILE_HOME"
 
 #: What happens when a session on an account hits its usage limit while
-#: another account of the same CLI has room: nothing (default), offer the move
-#: as a needs-you entry, or move it without asking.
+#: another account of the same CLI has room: nothing, offer the move as a
+#: needs-you entry, or move it without asking. Unset, each pool keeps its own
+#: default (``auth_profiles.pool``).
 LIMIT_SWAP_MODES = ("off", "ask", "auto")
 
 #: Whether the usage-limit hold in ``backend/web/core`` asks
@@ -792,11 +793,27 @@ def set_share_history(profile_id: str, on: bool) -> None:
 
 def limit_swap_mode() -> str:
     """The old machine-wide limit-swap option as the Accounts screen shows it.
-    Unset reads ``auto``: what a pool with no ``on_limit`` of its own does
-    then (``auth_profiles.pool``: ``switch``), so the screen never shows
-    "off" over a pool that switches."""
-    mode = str(_load_options().get("limit_swap") or "auto")
-    return mode if mode in LIMIT_SWAP_MODES else "auto"
+    Unset reads what the pools with no ``on_limit`` of their own do then
+    (``auth_profiles.pool``'s default): ``auto`` when any of them switches,
+    or when there is no pool yet (a new pool switches); else ``off`` (an
+    updater's pool waits). So the screen never shows "off" over a pool that
+    switches, nor "auto" over one that only waits."""
+    mode = str(_load_options().get("limit_swap") or "")
+    if mode in LIMIT_SWAP_MODES:
+        return mode
+    try:
+        from . import auth_profiles as ap
+
+        defaults = [
+            p["on_limit"]
+            for p in ap.pools().values()
+            if p.get("on_limit_default") and len(p.get("order") or []) >= 2
+        ]
+    except Exception:  # noqa: BLE001
+        defaults = []
+    if not defaults or "switch" in defaults:
+        return "auto"
+    return "off"
 
 
 def set_limit_swap_mode(mode: str) -> None:

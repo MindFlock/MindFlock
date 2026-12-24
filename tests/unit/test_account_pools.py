@@ -331,6 +331,7 @@ def test_pool_defaults(tmp_path):
         "reserve_default": True,
         "early_pct": 90,
         "on_limit": "switch",
+        "on_limit_default": True,
         "all_out": "wait",
         "left_out": [],
         "share_history": True,
@@ -397,10 +398,12 @@ def test_new_accounts_join_the_end_and_removed_ones_drop_out(tmp_path):
 )
 def test_set_pool_refuses_bad_values(tmp_path, changes, message):
     _accounts(tmp_path, "personal", "work")
+    before = S.load_settings().auth_profiles.to_dict().get("pools")
     with pytest.raises(ValueError) as err:
         ap.set_pool("claude", changes)
     assert str(err.value) == message
-    assert S.load_settings().auth_profiles.pools == {}
+    S.invalidate()
+    assert S.load_settings().auth_profiles.to_dict().get("pools") == before
 
 
 def test_set_pool_refuses_an_agent_without_pools():
@@ -410,7 +413,7 @@ def test_set_pool_refuses_an_agent_without_pools():
 
 def test_on_limit_follows_the_old_hidden_option_until_chosen(tmp_path):
     _accounts(tmp_path, "personal", "work")
-    assert ap.pool("claude")["on_limit"] == "switch"
+    assert ap.pool("claude")["on_limit"] == "switch"  # a new pool
     ph.set_limit_swap_mode("off")
     assert ap.pool("claude")["on_limit"] == "wait"
     ph.set_limit_swap_mode("auto")
@@ -487,3 +490,152 @@ def test_pools_api(tmp_path, monkeypatch):
     )
     assert ap.pool("claude")["left_out"] == ["work"]
     assert S.load_settings().auth_profiles.pools["claude"].policy == "in_order"
+
+
+# --------------------------------------------------------------------------- #
+# on_limit's default: nobody gets automatic switching they did not choose
+# (SPEC §14.3: Wait for reset for updaters until they add a second account;
+# Switch and continue for new pools)
+# --------------------------------------------------------------------------- #
+def _updater(tmp_path, *names, pools=None):
+    """settings.json as an install from before this version left it: the
+    accounts are there, the pools hold no stamp (written straight to disk,
+    not through :func:`S.set_auth_profiles`)."""
+    group = {
+        "profiles": [
+            dict(
+                id=n,
+                label=n.capitalize(),
+                kind="account",
+                provider="claude",
+                config_dir=str(tmp_path / "acct" / n),
+            )
+            for n in names
+        ]
+    }
+    if pools:
+        group["pools"] = pools
+    path = S.settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"auth_profiles": group}))
+    S.invalidate()
+    for n in names:
+        _login(tmp_path / "acct" / n, "rt-" + n)
+
+
+def _stored(agent="claude"):
+    S.invalidate()
+    return S.load_settings().auth_profiles.to_dict().get("pools", {}).get(agent, {})
+
+
+def test_an_updaters_pool_of_two_waits_by_default(tmp_path):
+    _updater(tmp_path, "personal", "work")
+    p = ap.pool("claude")
+    assert p["order"] == ["personal", "work"]
+    assert p["on_limit"] == "wait" and p["on_limit_default"] is True
+    assert _swap("personal")["on_limit"] == "wait"
+    assert ph.limit_swap_mode() == "off"  # the screen does not say "auto"
+
+
+def test_an_updater_with_the_own_login_and_one_account_waits(tmp_path, _home):
+    _login(_home / ".claude", "rt-own")
+    _updater(tmp_path, "work")
+    p = ap.pool("claude")
+    assert p["order"] == ["default", "work"]
+    assert p["on_limit"] == "wait" and p["on_limit_default"] is True
+
+
+@pytest.mark.parametrize(
+    "old, new", [("off", "wait"), ("ask", "ask"), ("auto", "switch")]
+)
+def test_the_old_option_still_maps_and_is_a_choice(tmp_path, old, new):
+    _updater(tmp_path, "personal", "work")
+    ph.set_limit_swap_mode(old)
+    p = ap.pool("claude")
+    assert p["on_limit"] == new and p["on_limit_default"] is False
+    # On a new pool too: the old option was the person's choice.
+    _accounts(tmp_path, "solo")
+    _accounts(tmp_path, "solo", "second")
+    assert _stored()["new_pool_on_limit"] == "switch"
+    p = ap.pool("claude")
+    assert p["on_limit"] == new and p["on_limit_default"] is False
+
+
+def test_a_second_account_added_from_now_on_makes_a_new_pool_that_switches(tmp_path):
+    _accounts(tmp_path, "personal")
+    p = ap.pool("claude")
+    assert p["order"] == ["personal"] and p["on_limit"] == "wait"
+    assert _stored() == {}  # one account: nothing stamped, nothing changes
+    _accounts(tmp_path, "personal", "work")
+    assert _stored() == {"new_pool_on_limit": "switch"}
+    p = ap.pool("claude")
+    assert p["on_limit"] == "switch" and p["on_limit_default"] is True
+    assert ph.limit_swap_mode() == "auto"
+
+
+def test_one_account_beside_a_signed_in_own_login_is_a_new_pool(tmp_path, _home):
+    _login(_home / ".claude", "rt-own")
+    _accounts(tmp_path, "work")
+    assert _stored() == {"new_pool_on_limit": "switch"}
+    assert ap.pool("claude")["on_limit"] == "switch"
+
+
+def test_a_third_account_does_not_flip_an_updaters_pool(tmp_path):
+    _updater(tmp_path, "personal", "work")
+    _accounts(tmp_path, "personal", "work", "spare")
+    assert "new_pool_on_limit" not in _stored()
+    p = ap.pool("claude")
+    assert p["order"] == ["personal", "work", "spare"]
+    assert p["on_limit"] == "wait" and p["on_limit_default"] is True
+
+
+def test_an_updaters_stored_pool_without_a_stamp_is_not_flipped_either(tmp_path):
+    # An updater who had already reordered: a pool is stored, with no stamp.
+    _updater(tmp_path, "personal", "work", pools={"claude": {"order": ["work"]}})
+    _accounts(tmp_path, "personal", "work", "spare")
+    assert _stored() == {"order": ["work"]}
+    assert ap.pool("claude")["on_limit"] == "wait"
+
+
+def test_an_explicit_choice_survives_everything(tmp_path):
+    _updater(tmp_path, "personal", "work")
+    ap.set_pool("claude", {"on_limit": "switch"})  # the updater opts in
+    _accounts(tmp_path, "personal", "work", "spare")
+    ph.set_limit_swap_mode("off")  # the old option never overrides a choice
+    assert _stored() == {"on_limit": "switch"}
+    p = ap.pool("claude")
+    assert p["on_limit"] == "switch" and p["on_limit_default"] is False
+
+
+def test_a_new_pools_choice_survives_removing_and_adding(tmp_path):
+    _accounts(tmp_path, "a")
+    _accounts(tmp_path, "a", "b")
+    ap.set_pool("claude", {"on_limit": "wait"})
+    _accounts(tmp_path, "a")
+    _accounts(tmp_path, "a", "b", "c")
+    assert _stored()["on_limit"] == "wait"
+    assert ap.pool("claude")["on_limit"] == "wait"
+    # Other pool edits keep the choice and the stamp.
+    ap.set_pool("claude", {"early_pct": 80})
+    assert _stored() == {
+        "on_limit": "wait",
+        "new_pool_on_limit": "switch",
+        "early_pct": 80,
+    }
+
+
+def test_the_default_survives_a_restart(tmp_path):
+    _updater(tmp_path, "personal", "work")
+    _accounts(tmp_path, "new")  # down to one account
+    _accounts(tmp_path, "new", "two")  # a second account: a new pool now
+    stored = S.settings_path().read_text()
+    S.invalidate()  # a restart reads only settings.json
+    assert "new_pool_on_limit" in stored
+    assert ap.pool("claude")["on_limit"] == "switch"
+    # Saving the same list again (a rename of a label, say) stamps nothing new.
+    S.set_auth_profiles([p.to_dict() for p in S.load_settings().auth_profiles.profiles])
+    assert _stored() == {"new_pool_on_limit": "switch"}
+    # And an updater's pool stays waiting across restarts: nothing was stored.
+    _updater(tmp_path, "personal", "work")
+    S.invalidate()
+    assert ap.pool("claude")["on_limit"] == "wait"
