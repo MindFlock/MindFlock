@@ -101,11 +101,6 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
 }
 
-/* The ⏩ fast-track picker (FastTrackMenu.css). */
-.light .pb-menu {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
-}
-
 /* Doctor warning chip (failures while sessions exist). */
 .light #doctor-warn {
   color: #9a6b00;

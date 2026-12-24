@@ -471,7 +471,6 @@ interface UiState {
    * the tab's badge counts results newer than this. Persisted. */
   threadLastSeen: Record<string, number>;
   /** The pane whose ⏩ fast-track picker is open. Transient. */
-  fastTrackMenu: FastTrackMenuState | null;
   /** Text the New dialog's describe box opens with, once — Intake's "Start
    * together…" hands its ticked tickets over this way. Transient. */
   newPrefill: string;
@@ -586,7 +585,6 @@ interface UiState {
   /** Record that the Thread tab of `title` was looked at (now, by default). */
   setThreadLastSeen(title: string, ts?: number): void;
   /** Open the ⏩ fast-track picker on a session's pane, or close it (null). */
-  setFastTrackMenu(menu: FastTrackMenuState | null): void;
   /** Open New with `text` already in its describe box: as a batch (list
    * mode — Intake's ticked tickets) unless `batch: false`, which opens it as
    * one sentence, as if typed (the palette's "New session: <text>"). */
@@ -618,10 +616,6 @@ export interface DiffFocus {
   title: string;
   path?: string;
   seq: number;
-}
-
-export interface FastTrackMenuState {
-  title: string;
 }
 
 /** How the store brings a session forward. The real one is
@@ -712,7 +706,6 @@ export const useUi = create<UiState>((set, get) => ({
   mapFocus: null,
   diffFocus: null,
   threadLastSeen: load<Record<string, number>>("mf_thread_seen", {}),
-  fastTrackMenu: null,
   newPrefill: "",
   newPrefillBatch: false,
   newPrefillForm: null,
@@ -1128,7 +1121,6 @@ export const useUi = create<UiState>((set, get) => ({
     }
     get().setLastTab(title, "thread");
     set({
-      fastTrackMenu: null,
       threadComposeTarget: { title, to: opts?.composeTo || title, seq: ++_threadSeq },
     });
   },
@@ -1160,7 +1152,6 @@ export const useUi = create<UiState>((set, get) => ({
     save("mf_thread_seen", threadLastSeen);
     set({ threadLastSeen });
   },
-  setFastTrackMenu: (menu) => set({ fastTrackMenu: menu }),
   openNewWith: (text, opts) =>
     set({
       newPrefill: text,

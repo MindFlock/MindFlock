@@ -83,7 +83,7 @@ describe("the stops chip", () => {
   it("reads as editable: a pencil, a pointer, and a tooltip naming what it edits and what it is now", () => {
     const pr = block(lane(), "prs:quickpay/quickpay");
     expect(pr).toContain('<span class="sky-lane-stops-edit" aria-hidden="true">✎</span>');
-    expect(pr).toContain('title="Edit the default route for quickpay/quickpay (goes as far as Open PR)"');
+    expect(pr).toContain('title="Edit the default route for quickpay/quickpay (route: Open PR)"');
     expect(stopsTip({ name: "Jira — payments", flyway: { id: "p", name: "Payments stops", own: true } })).toBe("Edit the default route for Jira — payments (its own: Payments stops)");
     const sheet = css("components/flights/IntakeLane.css");
     expect(cssRule(sheet, ".sky-lane-chips .sky-lane-flyway-btn")).toContain("cursor: pointer");

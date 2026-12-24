@@ -20,13 +20,12 @@ import {
 } from "./sessionActions";
 import {
   LANE_DESC,
-  LANE_LABEL,
   LANE_SHORT,
   askFirstApplies,
   laneChoice,
   type Lane,
 } from "./laneActions";
-import { autopilotChipTitle, mergeBlockerLabel } from "./autopilot";
+import { ROUTE_LABEL, autopilotChipTitle, mergeBlockerLabel } from "./autopilot";
 import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
 import { deriveSessionState, isPausedRouteChip, REASON_LABEL, SLEEPING_LABEL, STATE_LABEL, verifyOf, type SessionState } from "./sessionState";
@@ -313,7 +312,7 @@ export interface NextStep {
  * workflow (pre-commit hooks running) rendered as dead greyed-out text reading
  * "pre-commit". This replaces it with a small indicator that reads as active,
  * names the step, and — when a chain is armed — says what it is waiting on
- * (where it is heading is the ⏩ button's to say).
+ * (where it is heading is its route's to say).
  */
 
 export type StepTone = "work" | "blocked" | "ok" | "quiet";
@@ -507,9 +506,9 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
     };
 
   // An armed chain: say what it is waiting on, in the server's words. Where
-  // it is going is the ⏩ button's job (it names the target, filled while a
-  // run works), so the step never repeats it; with no note there is nothing
-  // the ⏩ doesn't already say and the step falls through. A halt falls
+  // it is going is its route's to say (the Route tab and the menu's note
+  // name it), so the step never repeats it; with no note there is nothing
+  // the route doesn't already say and the step falls through. A halt falls
   // through too: the ⏩ turns red with ✗ and carries the reason.
   const run = inst.autopilot;
   if (run && run.depth && run.state === "running" && run.note)
@@ -611,18 +610,15 @@ export function followAutopilot(
   return null;
 }
 
-/** The ⏩ button: THE per-session fast-track control.
+/** A session's lane route as the Route… menu row and the palette read it
+ * (1.0: the tile's ⏩ button and its picker are gone, T-042 / OD-24 — the
+ * four lanes are routes, switched in the session's Route tab).
  *
- * It SAYS where fast-track will carry this session ("⏩ off", "⏩ Commit",
- * "⏩ PR", "⏩ Merge"; `askFirst` adds the "ask me first" mark) and a click
- * opens the picker (grid/FastTrackMenu) — Off / Commit / Push / Open a PR /
- * Merge when green, and "Ask me before it ships". It is a control, never a
- * status chip (a `.stagechip` in a pane head is display:none by design).
- *
- * What it keeps from the old one-press toggle: it is visibly ON while a run is
- * working (`active`), says ✗ and why on a halt (`halted`), and an ARMED target
- * is never hidden — an intake-armed session spends its first minutes
- * provisioning, which is precisely when you might change your mind.
+ * It SAYS where the session's route carries it ("off", "Commit", "PR",
+ * "Merge"; `askFirst` adds the "ask me first" mark), is `active` while a run
+ * is working, says why on a halt (`halted`), and an ARMED route is never
+ * hidden — an intake-armed session spends its first minutes provisioning,
+ * which is precisely when you might change your mind.
  *
  * Returns null only when there is nothing it could set: no git, a session
  * that isn't there yet, a missing workspace, or a workspace still being made
@@ -662,8 +658,8 @@ export function fastTrackStep(inst: Partial<Instance>): FastTrackButton | null {
   }
 
   const ask = askFirstApplies(lane) && askFirst;
-  const where = LANE_LABEL[lane] + (ask ? ", asks first" : "");
-  const change = "\n\nClick to change how far it goes (Ctrl+K F).";
+  const where = ROUTE_LABEL[lane] + (ask ? ", asks first" : "");
+  const change = "\n\nPick another route in its Route tab (Ctrl+K F).";
   let tip: string;
   if (running && run) {
     const doing = run.note
@@ -672,18 +668,18 @@ export function fastTrackStep(inst: Partial<Instance>): FastTrackButton | null {
         ? " (last step: " + run.step + ")"
         : " (waits for the agent to finish)";
     const skipped = run.skipped?.length ? "\nSkipped hooks: " + run.skipped.join(", ") : "";
-    tip = "Goes as far as " + where + doing + skipped + change;
+    tip = "Route: " + where + doing + skipped + change;
   } else if (halted && run) {
     tip =
       "Shipping halted: " +
       (run.reason || "unknown reason") +
-      "\n\nClick to pick how far it goes again (Ctrl+K F).";
+      "\n\nPick its route again in its Route tab (Ctrl+K F).";
   } else if (lane === "leave") {
     tip =
-      "Goes as far as Agent only. Click to choose how far MindFlock carries this session once its " +
-      "agent is done — commit, push, open a PR, or merge when green (Ctrl+K F).";
+      "Just the agent. Pick a route in its Route tab for what MindFlock does once its agent is " +
+      "done — commit, push, open a PR, or merge when green (Ctrl+K F).";
   } else {
-    tip = "Goes as far as " + where + ": " + LANE_DESC[lane] + "." + change;
+    tip = "Route: " + where + ": " + LANE_DESC[lane] + "." + change;
   }
   return {
     lane,

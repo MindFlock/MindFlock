@@ -223,7 +223,7 @@ export function templateMeta(t: Template): string {
         : "separate worktree"
   );
   if (t.init_repo) bits.push("git init");
-  if (t.autopilot) bits.push("goes as far as " + (AUTOPILOT_THEN[t.autopilot] || t.autopilot));
+  if (t.autopilot) bits.push("route: " + (AUTOPILOT_THEN[t.autopilot] || t.autopilot));
   return bits.join(" · ");
 }
 
@@ -245,7 +245,7 @@ export function historyLine(h: TemplateRunEntry, now: Date = new Date()): string
   let line = bits.join(" · ");
   if (h.skipped) line += " — skipped: " + h.skipped;
   else if (failedRow(h)) line += " — failed: " + (h.error || "it couldn't start");
-  else if (h.session) line += " → " + h.session + (h.autopilot ? " (goes as far as " + levelWord(h.autopilot) + ")" : "");
+  else if (h.session) line += " → " + h.session + (h.autopilot ? " (route: " + levelWord(h.autopilot) + ")" : "");
   return line;
 }
 

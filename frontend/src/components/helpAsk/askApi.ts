@@ -43,7 +43,7 @@ export interface HelpAnswer extends HelpReply {
 export const STARTERS: readonly string[] = [
   "How do I schedule a template?",
   "Where do I change the theme?",
-  "What does Goes as far as do?",
+  "What do the Commit, Push and Open a PR routes do?",
   "How do I connect GitHub?",
 ];
 

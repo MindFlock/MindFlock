@@ -121,28 +121,15 @@ def test_guided_next_step_has_a_quiet_variant():
     )
 
 
-def test_fast_track_off_says_goes_as_far_as_while_there_is_room():
-    # Workspace sweep (2026-12-14): the bare ⏩ was found by 3 of 20 simulated
-    # people asked to make a session commit and push by itself, "⏩ Goes as
-    # far as…" by 19. The words go once the header is short of room
-    # (.head-tight / .head-icons); the screen-reader name is unchanged.
+def test_the_fast_track_button_and_its_words_are_gone():
+    # Workspace sweep (2026-12-14) gave the bare ⏩ its words ("Goes as far
+    # as…"); 1.0 (T-042, OD-24) removed the button: the four lanes are routes,
+    # picked in New and in the session's Route tab.
     pane = _read("components/grid/Pane.tsx")
-    # The glyph is the route icon now (T-026); the words still follow it.
-    assert re.search(
-        r'\{ft\.lane === "leave" && !ft\.halted \? \(\s*<>\s*'
-        r'<Icon name="route" size=\{14\} />\s*'
-        r'<span className="ft-word"> Goes as far as…</span>\s*</>',
-        pane,
-    )
-    assert '{ft.lane === "leave" && !ft.halted ? "⏩" : ft.label}' not in pane
-    assert not re.search(
-        r'\{ft\.lane === "leave" && !ft\.halted \? <Icon name="route"[^/]*/> :', pane
-    )
-    # lib/stage's label is the lane's word alone, so the name reads it as is.
-    assert '(ft.lane === "leave" ? "Agent only" : ft.label) +' in pane
-    assert "    label: LANE_SHORT[lane],\n" in _read("lib/stage.ts")
-    css = _read("components/grid/Pane.css")
-    assert ".pane-head.head-tight .nextstep-fast .ft-word," in css
+    assert "Goes as far as" not in pane
+    assert 'className="ft-word"' not in pane
+    assert "nextstep-fast" not in pane
+    assert "<FastTrackMenu" not in pane
 
 
 def test_pane_hide_is_a_minus_not_a_cross():

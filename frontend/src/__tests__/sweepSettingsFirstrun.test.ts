@@ -44,7 +44,7 @@ describe("settings search finds a setting by the job's words", () => {
     ["git author", "Your devices → You"],
     ["email", "Your devices → You"],
     ["pre-commit", "Workspace → Retryable pre-commit hooks"],
-    ["merge", "Workspace → Goes as far as"],
+    ["merge", "Workspace → Default route for batches"],
     ["yolo", "Agents → Extra flags for new sessions"],
     ["budgets, resume and sleep", "General → Cost, restarts, memory and sleep"],
     ["money", "General → Cost, restarts, memory and sleep"],

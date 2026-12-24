@@ -268,7 +268,7 @@ const JUMP_ITEM: StopMenuItem = { key: "jump", label: "Jump here", title: "Move 
 function boxItems(n: DiagramNode, ctx: StopMenuCtx): StopMenuItem[] {
   const { can } = ctx;
   if (n.kind === "add") return can.open ? [{ key: "tackon", label: "Add a stop", title: "Pick a stop to add at the end of the route" }] : [];
-  if (n.kind === "rung") return [note("Goes as far as — this stop moves as the session ships")];
+  if (n.kind === "rung") return [note("Route — this stop moves as the session ships")];
   if (n.kind === "group") return groupItems(n, ctx);
   if (n.kind !== "stop") return can.open ? [{ key: "open", label: "Open", title: n.session ? "Go to " + n.session : "Open it" }] : [];
   if (n.editable) {
