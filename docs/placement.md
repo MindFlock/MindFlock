@@ -515,9 +515,17 @@ of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
 the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
 
-Without fair-share, a small watch of placement's own (`placement_offload.tick`,
-every 30 s) does the same from the CPU and memory gauges. It stands down
-whenever fair-share is present, so a session is never offered twice.
+A small watch of placement's own (`placement_offload.tick`, every 30 s)
+covers the rest. **CPU:** only when fair-share is not running (it runs on
+Linux with its setting on, and then offers CPU moves itself), so a session is
+never offered twice. **Memory**, on every OS (fair-share never moves for
+memory): this is step 3 of the ladder. It acts when the agents' own machine
+has read *low* for 2 min and putting idle sessions to sleep cannot free what
+it takes to get back over the low line, or at once when it reads *critical*;
+the biggest movable session goes first. Never for a reading that is short on
+the Windows host's side only (inside WSL): moving a session would not give
+Windows its memory back. Each change of decision is one `offload ladder: …`
+line in the server log.
 
 ### Failure and trust
 

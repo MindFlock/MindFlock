@@ -1,12 +1,30 @@
-"""Moving work off an overloaded machine (docs/placement.md "Offload").
+"""Moving work off a computer that runs short (docs/placement.md "Offload").
 
-Two ways in, one decision:
+This is step 3 of the ladder (SPEC §13.1: 1 new starts wait, 2 idle
+sessions sleep, 3 move sessions to another device, 4 pause new turns). Two
+ways in, one decision:
 
-* fair-share (the local scheduler) calls :func:`placement.offer_offload`
-  with its ``heavy`` sessions that are background AND at a turn boundary,
-  when this machine stays overloaded;
-* without fair-share, :func:`tick` watches the headroom itself: CPU
+* **CPU.** fair-share (the local scheduler), when it is really running
+  (:func:`fair_share.enabled`: Linux, and the ``general.fair_share``
+  setting on), calls :func:`placement.offer_offload` with its ``heavy``
+  sessions that are background AND at a turn boundary, when this machine
+  stays overloaded. Otherwise :func:`tick` watches the CPU itself:
   ``overloaded`` (or no room for another session) for :data:`SUSTAIN` s.
+* **Memory**, on every OS, by :func:`tick` alone (fair-share never moves a
+  session for memory): the GUEST's level (the machine the agents run on),
+  through :func:`memory_due`. Step 3 is due when memory has read ``low``
+  for :data:`LOW_SUSTAIN` s and putting idle sessions to sleep (step 2)
+  cannot free what it takes to get back over the low line
+  (:func:`memory_shield.shed_need_mb`), or at once when it reads
+  ``critical``. Never for a critical (or low) that rests on the Windows
+  host alone (:func:`memory_shield.host_only_critical`): a moved session
+  frees memory inside the VM, which WSL hands back to Windows late if at
+  all — the same reason the shield sheds nothing there. Every change of
+  decision is one line in the server log (``offload ladder: …``).
+
+Before the 1.0 fix the memory check stood down whenever ``fair_share``
+imported, which is always: fair-share's own offer covers CPU only, so no
+session ever left for memory.
 
 :func:`consider` then asks placement where each candidate would run best.
 Only a candidate a remote device clearly does better (the scoring margin)
@@ -29,9 +47,13 @@ import asyncio
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
+#: CPU: overloaded this long (s) before this watch acts (without fair-share).
 SUSTAIN = 180.0
+#: Memory: the guest's level reads ``low`` this long (s) before step 3 may
+#: act (SPEC §13.1: "low for 2 min and step 2 can't free enough").
+LOW_SUSTAIN = 120.0
 COOLDOWN = 1800.0
 TICK = 30.0
 #: One automatic move per this many seconds, machine-wide.
@@ -39,6 +61,14 @@ PACE = 300.0
 
 _LOCK = threading.Lock()
 _STATE: Dict[str, Any] = {"over_since": 0.0, "last_move": 0.0}
+#: The memory side (:func:`memory_due`, :func:`memory_status`).
+_MEM: Dict[str, Any] = {
+    "low_since": None,
+    "decision": "",
+    "kind": "",
+    "step": None,
+    "logged": "",
+}
 _RECENT: Dict[str, float] = {}  # title → when last proposed/moved
 _PROPOSALS: Dict[str, Dict[str, Any]] = {}
 
@@ -68,9 +98,9 @@ def _task_for_row(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _fallback_candidates() -> List[Dict[str, Any]]:
+def _fallback_candidates(limit: int = 5) -> List[Dict[str, Any]]:
     """Without fair-share's measurements: idle sessions nobody has open,
-    agent-started ones first."""
+    agent-started ones first (``limit`` 0 = all)."""
     from backend.web.core import placement_handoff as _h
 
     out = []
@@ -87,7 +117,7 @@ def _fallback_candidates() -> List[Dict[str, Any]]:
             }
         )
     out.sort(key=lambda c: not c["spawned"])
-    return out[:5]
+    return out[:limit] if limit else out
 
 
 def proposals() -> List[Dict[str, Any]]:
@@ -137,9 +167,13 @@ def accept(pid: str, *, unchecked_ok: bool = False) -> Optional[Dict[str, Any]]:
 
 
 def consider(
-    heavy: List[Dict[str, Any]], *, mode: Optional[str] = None
+    heavy: List[Dict[str, Any]],
+    *,
+    mode: Optional[str] = None,
+    cause: str = "this machine is overloaded",
 ) -> List[Dict[str, Any]]:
-    """Decide for each candidate (see the module docstring). Returns the
+    """Decide for each candidate (see the module docstring). ``cause`` leads
+    each reason ("this computer is short on memory"). Returns the
     proposals/moves made: ``[{title, device, reason, mode, id?}]``."""
     from backend.web.core import placement as _placement
     from backend.web.core import placement_log as _log
@@ -164,7 +198,7 @@ def consider(
         decision = _placement.advise(_task_for_row(row))
         if not decision or decision.get("here") or decision.get("blocked"):
             continue
-        reason = "%s is overloaded; %s" % ("this machine", decision["reason"])
+        reason = "%s; %s" % (cause, decision["reason"])
         _RECENT[title] = now
         if mode == "off":
             _log.record(
@@ -185,6 +219,7 @@ def consider(
                 {
                     "title": title,
                     "device": decision["device"],
+                    "label": decision.get("label") or decision["device"],
                     "reason": reason,
                     "mode": "on",
                 }
@@ -218,28 +253,298 @@ def overloaded(h: Dict[str, Any]) -> bool:
     return cpu == "overloaded" or h.get("room_for") == 0
 
 
-def _fair_share_drives() -> bool:
+def _fair_share_handles_cpu() -> bool:
+    """Whether fair-share is running here and so offers CPU offloads itself
+    (``placement.offer_offload``): its loop runs (:func:`fair_share.enabled`)
+    and its setting is on. It never offers for memory, so this gates the
+    CPU watch only. Never raises."""
     try:
-        from backend.web.core import fair_share as _fs  # type: ignore[attr-defined]
+        from backend.web.core import fair_share as _fs
     except Exception:  # noqa: BLE001
         return False
-    return callable(getattr(_fs, "offload_candidates", None)) or callable(
-        getattr(_fs, "headroom", None)
+    try:
+        return bool(_fs.enabled() and _fs.setting_on())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# --------------------------------------------------------------------------- #
+# memory: when step 3 is due (guest distress only)
+# --------------------------------------------------------------------------- #
+_RANK = {"ok": 0, "low": 1, "critical": 2}
+
+
+def _info(fmt: str, *args) -> None:
+    try:
+        from backend import log as _log
+
+        logger = _log.InfoLog or _log.ErrorLog
+        if logger is not None:
+            logger.Printf("offload ladder: " + fmt, *args)
+    except Exception:  # noqa: BLE001 — a log line never breaks the watch
+        pass
+
+
+def _under_pytest() -> bool:
+    import os
+
+    return bool(os.environ.get("PYTEST_CURRENT_TEST"))
+
+
+def _signals(snap: Dict[str, Any]) -> str:
+    return "; ".join(str(w) for w in (snap.get("why") or []) if w)
+
+
+def guest_level(snap: Dict[str, Any]) -> str:
+    """The level of the machine the agents run on: ``guest_level`` inside
+    WSL, else ``level`` (a snapshot without ``guest_level`` is the guest's)."""
+    lvl = str(snap.get("level") or "unknown")
+    return str(snap.get("guest_level") or lvl)
+
+
+def guest_need_mb(snap: Dict[str, Any]) -> int:
+    """MB to free to bring the GUEST's available memory back over the low
+    line (:func:`memory_shield.shed_need_mb` without the Windows host's
+    shortfall: moving a session does not give Windows its memory back)."""
+    from backend.web.core import memory_shield as _shield
+
+    return _shield.shed_need_mb(dict(snap, host=None))
+
+
+def memory_due(
+    state: Dict[str, Any],
+    snap: Dict[str, Any],
+    now: float,
+    sleepable_mb: Callable[[], int],
+) -> Tuple[bool, str, str]:
+    """Whether step 3 is due for memory → ``(due, why, kind)``; updates
+    ``state["low_since"]`` (pure apart from that; ``sleepable_mb`` is only
+    called once low has held for :data:`LOW_SUSTAIN`). ``kind`` names the
+    decision for the log: ``ok``, ``host_only``, ``waiting``, ``covered``,
+    ``low``, ``critical``, ``unknown``.
+
+    * guest ``critical`` → due at once;
+    * guest ``low`` for :data:`LOW_SUSTAIN` s → due unless putting idle
+      sessions to sleep (``sleepable_mb()``, what step 2 can still free)
+      covers :func:`guest_need_mb`. A low with nothing to free in bytes (a
+      stall or swap-in) that held two minutes is not something sleep covers:
+      due;
+    * a level that rests on the Windows host alone → never (``host_only``).
+    """
+    lvl = str(snap.get("level") or "unknown")
+    guest = guest_level(snap)
+    host_only = _RANK.get(lvl, 0) > _RANK.get(guest, 0)
+    if guest not in ("low", "critical"):
+        state["low_since"] = None
+        if host_only:
+            return (
+                False,
+                "memory is %s on Windows' side only (%s): no session is moved, "
+                "which would not give Windows its memory back"
+                % (lvl, _signals(snap) or "host"),
+                "host_only",
+            )
+        if guest == "ok":
+            return False, "memory is ok", "ok"
+        return False, "memory can't be read", "unknown"
+    if state.get("low_since") is None:
+        state["low_since"] = now
+    sig = _signals(snap)
+    if guest == "critical":
+        return (
+            True,
+            "memory is critical%s" % (" (%s)" % sig if sig else ""),
+            "critical",
+        )
+    held = now - float(state["low_since"])
+    extra = (
+        "; Windows' side reads %s, which moving does not fix" % lvl if host_only else ""
+    )
+    if held < LOW_SUSTAIN:
+        return (
+            False,
+            "memory is low for %ds%s: step 3 waits until it has been low for "
+            "%ds" % (int(held), " (%s)" % sig if sig else "", int(LOW_SUSTAIN)),
+            "waiting",
+        )
+    need = guest_need_mb(snap)
+    free = max(0, int(sleepable_mb() or 0))
+    if need > 0 and free >= need:
+        return (
+            False,
+            "memory has been low for %ds, but putting idle sessions to sleep "
+            "can free ~%d MB of the ~%d MB needed: step 2 covers it"
+            % (int(held), free, need),
+            "covered",
+        )
+    if need > 0:
+        short = (
+            "putting idle sessions to sleep frees only ~%d MB of the ~%d MB needed"
+            % (
+                free,
+                need,
+            )
+        )
+    else:
+        short = "nothing step 2 frees ends it (%s)" % (sig or "a stall, not bytes")
+    return (
+        True,
+        "memory has been low for %ds and %s%s" % (int(held), short, extra),
+        "low",
     )
 
 
-def tick(now: Optional[float] = None) -> List[Dict[str, Any]]:
-    """One look at this machine (the loop calls it every :data:`TICK` s)."""
-    from backend.web.core import placement_headroom as _hr
-    from backend.web.core import placement_store as _store
+def _sleepable_mb(now: float, srv: Any = None) -> int:
+    """MB that putting idle sessions to sleep for memory (step 2, the sleep
+    sweep's own rules: :func:`sleep.veto` at the low-memory idle window) can
+    still free: each eligible session at its measured size, else the
+    learned cost of one. 0 when sleeping for memory is off or nothing reads
+    (step 2 then frees nothing to count on). Never raises."""
+    try:
+        from backend.web.core import events as _events
+        from backend.web.core import launch_gate as _gate
+        from backend.web.core import sleep as _sleep
 
-    now = time.time() if now is None else now
-    if _fair_share_drives():
-        # fair-share watches this machine and calls placement.offer_offload
-        # itself (docs/placement.md "The seam"): never both.
-        _STATE["over_since"] = 0.0
+        idle_s = _sleep.threshold_seconds("low")
+        if idle_s is None:
+            return 0
+        if srv is None:
+            if _under_pytest():
+                return 0
+            srv = _sleep._server()
+        rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
+        by_title = {r.get("title"): r for r in rows if not r.get("device")}
+        mb, peak = _gate.session_sizes()
+        cost = int(_gate.learned_cost(mb, peak)["session_mb"])
+        with srv.ENGINE.lock:
+            items = list(srv.ENGINE.instances.items())
+        total = 0
+        for title, inst in items:
+            row = by_title.get(title)
+            if row is None:
+                continue
+            try:
+                why = _sleep.veto(srv, inst, title, row, now, idle_s, rows=rows)
+            except Exception:  # noqa: BLE001 — one bad session can't stop it
+                continue
+            if why is None:
+                total += int(mb.get(title) or cost)
+        return total
+    except Exception as err:  # noqa: BLE001
+        _info("can't count what sleep would free (%s); counting 0", err)
+        return 0
+
+
+def _memory_snapshot() -> Dict[str, Any]:
+    from backend import memory_pressure
+
+    return memory_pressure.snapshot()
+
+
+def _memory_candidates() -> List[Dict[str, Any]]:
+    """:func:`_fallback_candidates`, the biggest by memory first."""
+    try:
+        from backend.web.core import launch_gate as _gate
+
+        mb, _peak = _gate.session_sizes()
+    except Exception:  # noqa: BLE001
+        mb = {}
+    cands = _fallback_candidates(limit=0)
+    cands.sort(key=lambda c: (-int(mb.get(c["title"]) or 0), not c["spawned"]))
+    return cands[:5]
+
+
+def _note(kind: str, text: str, key: str = "") -> None:
+    """Keep the decision for :func:`memory_status`; log it when it changes
+    (its ``kind`` + ``key``, so a ticking second count is not a new line)."""
+    with _LOCK:
+        _MEM["decision"], _MEM["kind"] = text, kind
+        _MEM["step"] = 3 if kind in ("low", "critical") else None
+        prev = _MEM["logged"]
+        first = prev != kind + "|" + key
+        _MEM["logged"] = kind + "|" + key
+    # "ok" is news only after something else (the server starting calm is not)
+    if first and kind != "unknown" and (kind != "ok" or prev):
+        _info("%s", text)
+
+
+def memory_tick(
+    now: float,
+    *,
+    snap: Optional[Dict[str, Any]] = None,
+    sleepable_mb: Optional[Callable[[], int]] = None,
+    srv: Any = None,
+) -> List[Dict[str, Any]]:
+    """The memory side of one look: step 3 when :func:`memory_due` says so,
+    on the biggest movable sessions → the proposals/moves made."""
+    try:
+        snap = _memory_snapshot() if snap is None else snap
+    except Exception as err:  # noqa: BLE001
+        _note("unknown", "memory can't be read (%s)" % err)
         return []
-    if _store.load().get("auto_move") == "off":
+    count = sleepable_mb or (lambda: _sleepable_mb(now, srv))
+    with _LOCK:
+        due, why, kind = memory_due(_MEM, snap, now, count)
+    if not due:
+        _note(kind, why)
+        return []
+    cands = _memory_candidates()
+    made = consider(cands, cause="this computer is short on memory")
+    if made:
+        m = made[0]
+        result = "%s %s to %s" % (
+            "moving" if m.get("mode") == "on" else "proposed moving",
+            m["title"],
+            m.get("label") or m["device"],
+        )
+        _note(
+            kind,
+            "step 3 (move sessions to another device): %s; %s" % (why, result),
+            result,
+        )
+    else:
+        _note(
+            kind,
+            "step 3 (move sessions to another device): %s; nothing moves now "
+            "(%s)"
+            % (
+                why,
+                (
+                    "%d session(s) between turns, but none has a device that "
+                    "takes it and does it clearly better, or each was "
+                    "considered in the last %d min" % (len(cands), COOLDOWN // 60)
+                    if cands
+                    else "no session may move: each is working, asking, open on "
+                    "screen or shared from a peer"
+                ),
+            ),
+            "none" if cands else "no-candidates",
+        )
+    return made
+
+
+def memory_status() -> Dict[str, Any]:
+    """The memory side's last decision: ``{"step": 3 | None, "kind",
+    "decision", "low_since"}`` (``step`` 3 while step 3 is due)."""
+    with _LOCK:
+        return {
+            "step": _MEM["step"],
+            "kind": _MEM["kind"],
+            "decision": _MEM["decision"],
+            "low_since": _MEM["low_since"],
+        }
+
+
+# --------------------------------------------------------------------------- #
+# the watch
+# --------------------------------------------------------------------------- #
+def _cpu_tick(now: float) -> List[Dict[str, Any]]:
+    """The CPU side of one look (only without fair-share)."""
+    from backend.web.core import placement_headroom as _hr
+
+    if _fair_share_handles_cpu():
+        # fair-share watches the CPU and calls placement.offer_offload
+        # itself (docs/placement.md "The seam"): never both.
         _STATE["over_since"] = 0.0
         return []
     h = _hr.headroom()
@@ -255,6 +560,29 @@ def tick(now: Optional[float] = None) -> List[Dict[str, Any]]:
         x for x in h.get("heavy") or [] if x.get("background") and x.get("turn_idle")
     ]
     return consider(heavy or _fallback_candidates())
+
+
+def tick(
+    now: Optional[float] = None,
+    *,
+    snap: Optional[Dict[str, Any]] = None,
+    sleepable_mb: Optional[Callable[[], int]] = None,
+) -> List[Dict[str, Any]]:
+    """One look at this machine (the loop calls it every :data:`TICK` s):
+    memory first (every OS), then the CPU (only without fair-share). One
+    move or proposal per look at most. ``snap``/``sleepable_mb``: tests."""
+    from backend.web.core import placement_store as _store
+
+    now = time.time() if now is None else now
+    if _store.load().get("auto_move") == "off":
+        _STATE["over_since"] = 0.0
+        with _LOCK:
+            _MEM["low_since"] = None
+        return []
+    made = memory_tick(now, snap=snap, sleepable_mb=sleepable_mb)
+    if made:
+        return made
+    return _cpu_tick(now)
 
 
 async def loop() -> None:
@@ -273,3 +601,4 @@ def _reset_for_tests() -> None:
         _PROPOSALS.clear()
     _RECENT.clear()
     _STATE.update(over_since=0.0, last_move=0.0)
+    _MEM.update(low_since=None, decision="", kind="", step=None, logged="")

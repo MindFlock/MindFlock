@@ -2412,12 +2412,14 @@ class TestOffload:
             "heavy": self.CAND,
         }
         monkeypatch.setattr(H, "headroom", lambda: hot)
-        monkeypatch.setattr(world.O, "_fair_share_drives", lambda: True)
+        # memory reads ok: this is the CPU watch alone
+        monkeypatch.setattr(world.O, "_memory_snapshot", lambda: {"level": "ok"})
+        monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: True)
         for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
             assert world.O.tick(now=1000.0 + t) == []
         assert world.moved == [] and world.O.proposals() == []
         # …and without fair share the same sustained overload proposes.
-        monkeypatch.setattr(world.O, "_fair_share_drives", lambda: False)
+        monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: False)
         world.O.tick(now=5000.0)
         made = world.O.tick(now=5000.0 + world.O.SUSTAIN + 1)
         assert made and world.O.proposals()
