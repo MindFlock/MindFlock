@@ -1053,6 +1053,19 @@ error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
+### Work box
+
+The work box (`frontend/src/components/work/WorkBox.tsx`, SPEC §8.2) offers
+four destinations for a typed task: Send to the session already on it, Start
+a new session, Save as an idea, Schedule it…. One route says where it can go
+(`backend/web/routes/work.py`); the actions go through the routes that
+already do them (`POST /api/router/send`, `POST /api/flights/start` for the
+new session's route, `POST /api/ideas`, `POST /api/templates`).
+
+| Method | Path | Returns |
+|---|---|---|
+| POST | `/api/work/destinations` | Body `{text, place?: "top"\|"new"}` → `{text, lines, match, others, preselect: "send"\|"new", ask_first, idea: {auto, rule}, agent, repo?}`. Nothing is sent. `match` is the Router's pick (`null` for none): `{title, agent, activity, limited_until, how, why, confidence}`, `why` being "You named it", "Picked by a small model" or "Matched on its task's words"; `limited_until` (epoch, 0 = not) is when a session stopped at its account limit runs again. `others` lists the other sessions ("Wrong one?"), the Router's next choices first. `preselect` is `send` only for a sure match in the top box with `ask_first` off. `idea.rule` is "Kept in Your list until you start it", or with the Ideas switch on "Starts by itself when Claude is under N%". `lines` counts the non-empty lines. `agent` is the default agent; `repo` (no sure match) where a new session would start. 400 for an empty text or an unknown `place`; **403** to a guest link |
+
 ### Ideas
 
 The idea backlog: ideas the person dumps in, started one at a time by

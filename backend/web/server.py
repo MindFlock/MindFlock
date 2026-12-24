@@ -13457,6 +13457,10 @@ app.include_router(_job_usage_routes.router)
 from backend.web.routes import router as _router_routes  # noqa: E402
 
 app.include_router(_router_routes.router)
+# --- The work box's four destinations: routes/work.py -----------------------
+from backend.web.routes import work as _work_routes  # noqa: E402
+
+app.include_router(_work_routes.router)
 # --- The idea backlog: routes/ideas.py (core.idea_backlog) -----------------
 from backend.web.routes import ideas as _ideas_routes  # noqa: E402
 
