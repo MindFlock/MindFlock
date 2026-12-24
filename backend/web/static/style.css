@@ -9137,80 +9137,6 @@ a.conn-docs {
   margin: 2px 0 6px 1.6em;
   color: var(--muted);
 }
-/* The route strip in a grid tile (flights/FlightStrip PaneFlightStrip).
-   Its own look is Flights.css, which FlightStrip.tsx imports — unlayered —
-   so these tile rules are unlayered too (Pane.tsx imports this file): in
-   Pane.css (@layer components) no specificity could beat them.
-
-   UX unity, pass 1: the line gets a full row and wraps between its parts, so
-   "Needs you · Read … · Look over…" no longer cuts words, and the actions
-   go on the row under it; no band or edge colour on a tile; the tick
-   boxes and Done are readable on the band. */
-
-.pane > .fl-strip .fl-strip-line {
-  flex-basis: 100%;
-}
-
-.pane > .fl-strip .fl-strip-text {
-  white-space: normal;
-  overflow: visible;
-}
-
-.pane > .fl-strip .fl-strip-parts {
-  flex-wrap: wrap;
-  row-gap: 1px;
-}
-
-.pane > .fl-strip .fl-strip-parts > .fl-strip-plan,
-.pane > .fl-strip .fl-strip-parts > .fl-strip-what {
-  flex-shrink: 1;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-}
-
-/* Never tinted on a tile (SPEC §4.3, §5.4): no amber or red band and no
-   coloured left edge, whether the route waits on you or halted. The status
-   line's icon and the route's dots carry the state. */
-.pane > .fl-strip,
-.pane > .fl-strip.fl-needs,
-.pane > .fl-strip.fl-state-halted {
-  background: var(--panel);
-  box-shadow: none;
-  border-bottom-color: var(--hair);
-}
-
-/* Tick boxes and Done readable on the band: an outlined box on the panel,
-   not a black square, and a Done that is outlined, not faded, until every
-   item is ticked (its tooltip says "Tick every item first"). */
-.pane > .fl-strip .fl-tick input[type="checkbox"]:not(:checked) {
-  background: var(--panel);
-  border-color: color-mix(in srgb, var(--text) 60%, transparent);
-}
-
-.pane > .fl-strip .fl-btn.fl-done:disabled {
-  opacity: 1;
-  background: transparent;
-  color: var(--text);
-  border-color: color-mix(in srgb, var(--text) 45%, transparent);
-}
-
-/* Purple follows focus (SPEC §4.3.1): only the focused tile fills its Yes.
-   On every other tile the strip's filled buttons are neutral outlines, the
-   secondary button's look, until you focus that tile. */
-.pane:not(.focused) > .fl-strip .btn.btn-primary {
-  border-color: var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-weight: var(--fw-regular);
-}
-
-/* A tile alone on screen draws the full line in its status block: the strip
-   drops its own line (no second drawing of the route, no bird) and keeps
-   only its actions, until the compact card holds them (T-038). */
-.pane > .tile-status-block:has(> .tile-full-line) ~ .fl-strip .fl-strip-line {
-  display: none;
-}
 /* The route picker's preview line (RoutePicker.tsx, SPEC §7.3): the stops'
  * glyphs in a row, then when the route will need you. The glyphs are muted:
  * colour lives only in status icons and route dots (SPEC §4.3). */
@@ -9230,6 +9156,293 @@ a.conn-docs {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
+ *
+ * The page is the body grid's second column, where #grid and #sky-view sit
+ * in the other views. Saved and Running read in one column (--col, SPEC §5.1
+ * "One content column") after Saved's 280 px list; the Canvas runs
+ * full-bleed, as the Overview did. */
+
+#routes-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* The Canvas fills the page under the bar, the size it had as a view. */
+#routes-page > #sky-view,
+#routes-page > .rp-canvas-wait {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---- the tabs, in the lower bar's middle --------------------------------- */
+
+.rp-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 100%;
+}
+
+.mf-bar-btn.rp-tab {
+  color: var(--muted);
+  font-weight: 500;
+}
+.mf-bar-btn.rp-tab:hover {
+  color: var(--text);
+}
+/* The active tab: text colour and the accent underline, no fill (SPEC §5.1:
+   the underline is the bar's only accent). */
+.mf-bar-btn.rp-tab.rp-tab-on,
+.mf-bar-btn.rp-tab.rp-tab-on:hover {
+  color: var(--text);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.rp-tab-n {
+  margin-left: var(--s1);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* ---- the list tabs ----------------------------------------------------------- */
+
+.rp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.rp-col {
+  width: 100%;
+  max-width: var(--col, 800px);
+  margin: 0 auto;
+  padding: var(--s5) var(--s4);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.rp-title {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+}
+.rp-line {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-sub {
+  margin: 0 0 var(--s4);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-count {
+  margin-left: var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+.rp-group {
+  margin: var(--s4) 0 var(--s2);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Saved: the list (280 px) and the picked route. */
+.rp-saved {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.rp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s2);
+  border-right: 1px solid var(--hair);
+  overflow-y: auto;
+  min-height: 0;
+}
+.rp-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.rp-item:hover {
+  background: var(--hover);
+}
+.rp-item.rp-item-on {
+  background: var(--press);
+}
+.rp-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.rp-item-name {
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-item-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-saved .rp-col {
+  overflow-y: auto;
+  margin: 0;
+  max-width: var(--col, 800px);
+}
+
+/* Running: one row per session on a route. */
+.rp-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.rp-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+  font-size: var(--fs-md);
+}
+.rp-row-name,
+.rp-row-route {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-row-route {
+  color: var(--muted);
+}
+.rp-row-line {
+  min-width: 0;
+}
+/* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
+   route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
+   colour only in the segments (the route's dots). The slot's row itself is
+   PaneStatus.css (.tile-status-route, .tile-route-strip). */
+
+.prs {
+  min-width: 0;
+}
+
+.prs .pl-strip-row {
+  height: auto;
+  font-size: var(--fs-micro);
+}
+
+/* The chip is ui/Chip's look, pressed for the switch menu. */
+.prs-chip {
+  flex: none;
+  gap: var(--s1);
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.prs-chip[aria-expanded="true"] {
+  background: var(--press);
+}
+
+/* A long route name never takes the row: it ends in an ellipsis (its full
+   name is the menu's checked row). */
+.prs-chip .ui-chip-label {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inline, in the status row while it works: thinner segments. The chip and
+   the segments are never cut (the sentence ends in an ellipsis instead);
+   "Step 2 of 5" goes first on a narrow tile, then the segments. */
+.prs-inline {
+  --pl-seg-w: 12px;
+  --pl-seg-h: 4px;
+}
+
+.tile-status:has(.prs-inline) {
+  container-type: inline-size;
+}
+
+.tile-status-route:has(> .prs-inline) {
+  flex-shrink: 0;
+  min-width: auto;
+}
+
+@container (max-width: 560px) {
+  .prs-inline .pl-words {
+    display: none;
+  }
+}
+
+@container (max-width: 340px) {
+  .prs-inline .pl-segs {
+    display: none;
+  }
+}
+
+/* Under a compact card: the strip fills its 22 px row. */
+.prs-strip {
+  flex: 1 1 auto;
+}
+
+.prs-lane {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Not on a route: a quiet "Put on a route ▾" that shows while the status line
+   is hovered or focused within, or while its menu is open. */
+.prs-put {
+  opacity: 0;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.tile-status:hover .prs-put,
+.prs-put:focus-visible,
+.prs-put.is-open {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prs-put {
+    opacity: 1;
+  }
 }
 /* The stop palette, the stop inspector, Describe a stop…, and a flyway's
  * trigger (FlywayInspector.tsx) — prefix fl-. Shared by the flyway card on
@@ -19930,197 +20143,412 @@ details.fl-group-waiting > summary {
   min-width: 140px;
   padding: 9px 22px;
 }
-/* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
- *
- * The page is the body grid's second column, where #grid and #sky-view sit
- * in the other views. Saved and Running read in one column (--col, SPEC §5.1
- * "One content column") after Saved's 280 px list; the Canvas runs
- * full-bleed, as the Overview did. */
+/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
+   Tokens only. Colour lives in the status icons on the tiles; the chosen
+   tile carries the selection (the accent edge, as the focus ring does);
+   Continue, in the card's footer, stays the screen's one filled button. */
 
-#routes-page {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-/* The Canvas fills the page under the bar, the size it had as a view. */
-#routes-page > #sky-view,
-#routes-page > .rp-canvas-wait {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-/* ---- the tabs, in the lower bar's middle --------------------------------- */
-
-.rp-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  height: 100%;
-}
-
-.mf-bar-btn.rp-tab {
-  color: var(--muted);
-  font-weight: 500;
-}
-.mf-bar-btn.rp-tab:hover {
-  color: var(--text);
-}
-/* The active tab: text colour and the accent underline, no fill (SPEC §5.1:
-   the underline is the bar's only accent). */
-.mf-bar-btn.rp-tab.rp-tab-on,
-.mf-bar-btn.rp-tab.rp-tab-on:hover {
-  color: var(--text);
-  background: transparent;
-  border-radius: 0;
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-.rp-tab-n {
-  margin-left: var(--s1);
-  color: var(--muted);
-  font-weight: 400;
-}
-
-/* ---- the list tabs ----------------------------------------------------------- */
-
-.rp-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-}
-
-.rp-col {
-  width: 100%;
-  max-width: var(--col, 800px);
-  margin: 0 auto;
-  padding: var(--s5) var(--s4);
-  box-sizing: border-box;
-  min-width: 0;
-}
-
-.rp-title {
-  margin: 0 0 var(--s1);
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  color: var(--text);
-}
-.rp-line {
-  margin: 0 0 var(--s3);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-sub {
-  margin: 0 0 var(--s4);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-count {
-  margin-left: var(--s1);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  color: var(--muted);
-}
-.rp-group {
-  margin: var(--s4) 0 var(--s2);
-  font-size: var(--fs-micro);
-  font-weight: 500;
-  color: var(--muted);
-}
-
-/* Saved: the list (280 px) and the picked route. */
-.rp-saved {
+.fr-agent-step {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
+  gap: var(--s3);
+  min-width: 0;
 }
-.rp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--s3) var(--s2);
-  border-right: 1px solid var(--hair);
-  overflow-y: auto;
-  min-height: 0;
+
+.fr-agent-note,
+.fr-agent-line,
+.fr-agent-aside,
+.fr-agent-consent,
+.fr-agent-title {
+  margin: 0;
 }
-.rp-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: var(--s2) var(--s3);
-  border: 0;
-  border-radius: var(--r8);
-  background: transparent;
+
+.fr-agent-note,
+.fr-agent-aside,
+.fr-agent-consent {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---- The tiles: the agent's logo at 40 px, its name, its state ---------- */
+
+.fr-agents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.fr-agent {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: var(--fs-md);
   text-align: left;
   cursor: pointer;
 }
-.rp-item:hover {
-  background: var(--hover);
+.fr-agent:hover {
+  background: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
-.rp-item.rp-item-on {
-  background: var(--press);
+.fr-agent:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-.rp-item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.rp-item-name {
-  font-weight: 500;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rp-item-sub {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-.rp-saved .rp-col {
-  overflow-y: auto;
-  margin: 0;
-  max-width: var(--col, 800px);
+.fr-agent.is-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
-/* Running: one row per session on a route. */
-.rp-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-}
-.rp-row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s3);
-  min-height: 44px;
-  padding: 0 var(--s3);
-  border: 1px solid var(--hair);
-  border-radius: var(--r8);
-  background: var(--panel);
-  font-size: var(--fs-md);
-}
-.rp-row-name,
-.rp-row-route {
+.fr-agent-name {
+  max-width: 100%;
   overflow: hidden;
+  font-weight: var(--fw-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rp-row-route {
+
+.fr-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
   color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
 }
-.rp-row-line {
+
+/* Show all: every agent, smaller, so 40-odd fit without a long scroll. */
+.fr-agents-all {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 320px;
+  overflow: auto;
+  padding: 2px;
+}
+.fr-agents-all .fr-agent {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+  padding: var(--s2);
+}
+.fr-agents-all .fr-agent > .mf-agent-logo {
+  grid-row: span 2;
+}
+
+.fr-card .fr-agent-more {
+  justify-self: start;
+  margin-left: calc(-1 * var(--s3));
+}
+
+/* ---- The sign-in panel, in place under the tiles ------------------------ */
+
+.fr-agent-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r8);
+  background: var(--hover);
+}
+
+.fr-agent-title {
+  font-weight: var(--fw-semibold);
+}
+
+.fr-agent-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  font-size: var(--fs-md);
+}
+
+.fr-agent-steps {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: var(--s5);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-agent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.fr-agent-aside {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.fr-agent-signin {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* The agent's own login screen: a real terminal, sized for its prompts. */
+.fr-agent-term {
+  height: 220px;
+  padding: var(--s2);
+  border-radius: var(--r6);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.fr-agent-keyform {
+  display: grid;
+  gap: var(--s1);
+}
+.fr-agent-keyfield {
+  flex: 1 1 220px;
+}
+
+/* ---- Taking a while: the commands to run by hand ------------------------ */
+
+.fr-agent-slow {
+  display: grid;
+  gap: var(--s2);
+}
+.fr-agent-cmds {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.fr-agent-pre {
+  flex: 1;
   min-width: 0;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A narrow window: two tiles a row. */
+@media (max-width: 600px) {
+  .fr-agents,
+  .fr-agents-all {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A link inside a sentence is text, underlined: the accent stays on
+   Continue, the focus ring and the chosen tile. */
+.fr-agent-step .linklike {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The first-run card (components/firstrun/FirstRun.tsx, SPEC §10.1). Tokens
+   only. The card hangs from a fixed line: its top edge and stepper sit
+   max(32px, 50vh − 372px) from the top on every step; only its height
+   changes (eased by the component; none under Reduce motion). The accent is
+   only on Continue, the screen's one filled button: the stepper is neutral.
+
+   Stacking: over the app and every older .modal (60–70), under ui/Dialog and
+   ui/Sheet (800), the folder picker window (900) and the toasts (1000), so a
+   step can open any of those over the card. */
+
+.fr-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 790;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(var(--s6), calc(50vh - 372px)) var(--s4) var(--s4);
+  background: var(--bg);
+  overflow: auto;
+}
+
+.fr-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 640px;
+  max-width: 100%;
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: fr-rise 120ms ease-out;
+}
+
+/* ---- The stepper: Agent · Project · First task, at the card's top edge -- */
+
+.fr-stepper {
+  /* The stepper's lines and open circles: --border vanishes on --dialog. */
+  --fr-edge: color-mix(in srgb, var(--muted) 45%, transparent);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s4) var(--s6) 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-st {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+
+/* The line between two steps. */
+.fr-st + .fr-st::before {
+  content: "";
+  width: var(--s5);
+  height: 1px;
+  background: var(--fr-edge);
+}
+
+.fr-n {
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--s4) + var(--s1));
+  height: calc(var(--s4) + var(--s1));
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--fr-edge);
+  font-size: var(--fs-micro);
+}
+
+.fr-st-on {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.fr-st-on .fr-n {
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
+}
+.fr-st-done .fr-n {
+  background: var(--press);
+  color: var(--text);
+  box-shadow: none;
+}
+
+/* ---- The step: welcome (step 1), the question, the body --------------- */
+
+.fr-top {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s5) var(--s6) var(--s5);
+}
+
+.fr-welcome,
+.fr-ask {
+  display: grid;
+  gap: var(--s1);
+}
+
+.fr-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: balance;
+}
+
+.fr-line,
+.fr-lead {
+  margin: 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.fr-line {
+  font-size: var(--fs-md);
+}
+
+.fr-q {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+}
+
+.fr-lead {
+  font-size: var(--fs-sm);
+}
+
+.fr-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/* ---- The footer: Back · Skip setup ……… Continue ------------------------ */
+
+.fr-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--hair);
+}
+
+/* The first quiet button lines its words up with the text above it. */
+.fr-foot > .btn-ghost:first-child {
+  margin-left: calc(-1 * var(--s3));
+}
+
+.fr-grow {
+  flex: 1;
+}
+
+@keyframes fr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-card {
+    animation: none;
+  }
+}
+
+/* A narrow window: the card takes the width, the stepper wraps. */
+@media (max-width: 600px) {
+  .fr-layer {
+    padding: var(--s3);
+  }
+  .fr-stepper {
+    flex-wrap: wrap;
+    row-gap: var(--s1);
+    padding: var(--s3) var(--s4) 0;
+  }
+  .fr-top {
+    padding: var(--s4);
+  }
+  .fr-foot {
+    flex-wrap: wrap;
+    padding: var(--s3) var(--s4);
+  }
 }
 /* History › What you answered (AnswerHistory.tsx). */
 .ans-history {
@@ -55526,413 +55954,6 @@ body:has(#topbar) #mf-winctl .mf-wbtn.mf-close:hover {
 }
 
 /* 190 */
-/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
-   Tokens only. Colour lives in the status icons on the tiles; the chosen
-   tile carries the selection (the accent edge, as the focus ring does);
-   Continue, in the card's footer, stays the screen's one filled button. */
-
-.fr-agent-step {
-  display: grid;
-  gap: var(--s3);
-  min-width: 0;
-}
-
-.fr-agent-note,
-.fr-agent-line,
-.fr-agent-aside,
-.fr-agent-consent,
-.fr-agent-title {
-  margin: 0;
-}
-
-.fr-agent-note,
-.fr-agent-aside,
-.fr-agent-consent {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* ---- The tiles: the agent's logo at 40 px, its name, its state ---------- */
-
-.fr-agents {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s2);
-}
-
-.fr-agent {
-  display: grid;
-  justify-items: start;
-  align-content: start;
-  gap: var(--s2);
-  min-width: 0;
-  padding: var(--s3);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.fr-agent:hover {
-  background: color-mix(in srgb, var(--bg), var(--text) 4%);
-}
-.fr-agent:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.fr-agent.is-on {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.fr-agent-name {
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: var(--fw-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fr-agent-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  line-height: var(--lh);
-}
-
-/* Show all: every agent, smaller, so 40-odd fit without a long scroll. */
-.fr-agents-all {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-height: 320px;
-  overflow: auto;
-  padding: 2px;
-}
-.fr-agents-all .fr-agent {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--s2);
-  row-gap: 0;
-  padding: var(--s2);
-}
-.fr-agents-all .fr-agent > .mf-agent-logo {
-  grid-row: span 2;
-}
-
-.fr-card .fr-agent-more {
-  justify-self: start;
-  margin-left: calc(-1 * var(--s3));
-}
-
-/* ---- The sign-in panel, in place under the tiles ------------------------ */
-
-.fr-agent-panel {
-  display: grid;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r8);
-  background: var(--hover);
-}
-
-.fr-agent-title {
-  font-weight: var(--fw-semibold);
-}
-
-.fr-agent-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  font-size: var(--fs-md);
-}
-
-.fr-agent-steps {
-  display: grid;
-  gap: var(--s1);
-  margin: 0;
-  padding-left: var(--s5);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.fr-agent-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s3);
-}
-
-.fr-agent-aside {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s1);
-}
-
-.fr-agent-signin {
-  display: grid;
-  gap: var(--s2);
-}
-
-/* The agent's own login screen: a real terminal, sized for its prompts. */
-.fr-agent-term {
-  height: 220px;
-  padding: var(--s2);
-  border-radius: var(--r6);
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.fr-agent-keyform {
-  display: grid;
-  gap: var(--s1);
-}
-.fr-agent-keyfield {
-  flex: 1 1 220px;
-}
-
-/* ---- Taking a while: the commands to run by hand ------------------------ */
-
-.fr-agent-slow {
-  display: grid;
-  gap: var(--s2);
-}
-.fr-agent-cmds {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-}
-.fr-agent-pre {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: var(--s2) var(--s3);
-  border-radius: var(--r6);
-  background: var(--bg);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-/* A narrow window: two tiles a row. */
-@media (max-width: 600px) {
-  .fr-agents,
-  .fr-agents-all {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* A link inside a sentence is text, underlined: the accent stays on
-   Continue, the focus ring and the chosen tile. */
-.fr-agent-step .linklike {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-/* The first-run card (components/firstrun/FirstRun.tsx, SPEC §10.1). Tokens
-   only. The card hangs from a fixed line: its top edge and stepper sit
-   max(32px, 50vh − 372px) from the top on every step; only its height
-   changes (eased by the component; none under Reduce motion). The accent is
-   only on Continue, the screen's one filled button: the stepper is neutral.
-
-   Stacking: over the app and every older .modal (60–70), under ui/Dialog and
-   ui/Sheet (800), the folder picker window (900) and the toasts (1000), so a
-   step can open any of those over the card. */
-
-.fr-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 790;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  box-sizing: border-box;
-  padding: max(var(--s6), calc(50vh - 372px)) var(--s4) var(--s4);
-  background: var(--bg);
-  overflow: auto;
-}
-
-.fr-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  width: 640px;
-  max-width: 100%;
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: fr-rise 120ms ease-out;
-}
-
-/* ---- The stepper: Agent · Project · First task, at the card's top edge -- */
-
-.fr-stepper {
-  /* The stepper's lines and open circles: --border vanishes on --dialog. */
-  --fr-edge: color-mix(in srgb, var(--muted) 45%, transparent);
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: 0;
-  padding: var(--s4) var(--s6) 0;
-  list-style: none;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.fr-st {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  white-space: nowrap;
-}
-
-/* The line between two steps. */
-.fr-st + .fr-st::before {
-  content: "";
-  width: var(--s5);
-  height: 1px;
-  background: var(--fr-edge);
-}
-
-.fr-n {
-  display: inline-grid;
-  place-items: center;
-  width: calc(var(--s4) + var(--s1));
-  height: calc(var(--s4) + var(--s1));
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--fr-edge);
-  font-size: var(--fs-micro);
-}
-
-.fr-st-on {
-  color: var(--text);
-  font-weight: var(--fw-medium);
-}
-.fr-st-on .fr-n {
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: none;
-}
-.fr-st-done .fr-n {
-  background: var(--press);
-  color: var(--text);
-  box-shadow: none;
-}
-
-/* ---- The step: welcome (step 1), the question, the body --------------- */
-
-.fr-top {
-  display: grid;
-  gap: var(--s4);
-  padding: var(--s5) var(--s6) var(--s5);
-}
-
-.fr-welcome,
-.fr-ask {
-  display: grid;
-  gap: var(--s1);
-}
-
-.fr-title {
-  margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: balance;
-}
-
-.fr-line,
-.fr-lead {
-  margin: 0;
-  color: var(--muted);
-  text-wrap: pretty;
-}
-
-.fr-line {
-  font-size: var(--fs-md);
-}
-
-.fr-q {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-}
-
-.fr-lead {
-  font-size: var(--fs-sm);
-}
-
-.fr-body {
-  display: grid;
-  gap: var(--s3);
-  min-width: 0;
-}
-
-/* ---- The footer: Back · Skip setup ……… Continue ------------------------ */
-
-.fr-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s6);
-  border-top: 1px solid var(--hair);
-}
-
-/* The first quiet button lines its words up with the text above it. */
-.fr-foot > .btn-ghost:first-child {
-  margin-left: calc(-1 * var(--s3));
-}
-
-.fr-grow {
-  flex: 1;
-}
-
-@keyframes fr-rise {
-  from {
-    opacity: 0;
-    transform: translateY(var(--s1));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fr-card {
-    animation: none;
-  }
-}
-
-/* A narrow window: the card takes the width, the stepper wraps. */
-@media (max-width: 600px) {
-  .fr-layer {
-    padding: var(--s3);
-  }
-  .fr-stepper {
-    flex-wrap: wrap;
-    row-gap: var(--s1);
-    padding: var(--s3) var(--s4) 0;
-  }
-  .fr-top {
-    padding: var(--s4);
-  }
-  .fr-foot {
-    flex-wrap: wrap;
-    padding: var(--s3) var(--s4);
-  }
-}
 /* The Behaviors board's ⋯ settings (docs/behaviors.md §3). Shares the
    card's type scale (--bh-s) and its form pieces (.bh-edit-actions,
    .bh-hint) from BehaviorsCard.css. */

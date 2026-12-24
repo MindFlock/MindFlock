@@ -434,7 +434,7 @@ export default function App() {
       <CommandPalette host={host} />
       <ShortcutsSheet />
       <WelcomeTour />
-      {/* The first run: one card, three steps (components/firstrun; a lazy chunk). */}
+      {/* The first run: one card, three steps (components/firstrun). */}
       <FirstRunGate />
       <WhatsNew />
       {/* The coach-mark tour on screen, if any (lib/tours): last, so its card

@@ -1,6 +1,6 @@
 /** The first-run card (SPEC §10.1): one full-window card, three steps
- * (Agent · Project · First task), one question each. A lazy chunk: only a
- * first run downloads it (./FirstRunGate decides, in the main bundle).
+ * (Agent · Project · First task), one question each. ./FirstRunGate decides
+ * whether it is on screen.
  *
  * The card owns the frame and nothing a step decides:
  *   - the stepper at its top edge, and "Welcome to your flock" with the
