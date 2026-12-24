@@ -192,6 +192,9 @@ minute per kind of run):
   once they have.
 
 The check is `claude_login_expires_within()` in `backend/providers/claude.py`.
+Its 10 minutes is `claude_usage_api.LOGIN_RENEW_MARGIN_S`, the same constant
+the usage reader keeps (see "Usage per account"), so the two rules cannot
+drift apart.
 
 ### Signing a Codex account in again
 
@@ -329,7 +332,9 @@ the pool's order); `?refresh=1` also reads the Claude accounts that are due.
   backs off on 429.
 - **Codex.** The newest rollout's `rate_limits` in that account's own
   `CODEX_HOME` (`codex_usage_api.account_usage`). A local file read; `auth.json`
-  is never opened.
+  is never opened. The pool's chooser reads it too (through
+  `CodexProvider.account_usage`), so a Codex account its rollout says is spent
+  is skipped like a Claude one.
 - **Kept 30 minutes.** A Claude account's reading is kept in
   `<run dir>/claude_usage_acct_<id>.json` and served for 30 minutes, also
   to the pool's chooser (through `ClaudeProvider.account_usage`), which
@@ -343,6 +348,63 @@ The same rule now applies to the meter of your own login. On macOS a
 second account's Claude login is in the Keychain under a name MindFlock cannot
 match to the account, so there only the statusline feed reports it
 (`unread: "keychain"`).
+
+The 10 minutes is `claude_usage_api.LOGIN_RENEW_MARGIN_S`, the one margin
+for both never-renew rules: helper runs read the same constant (see "Helper
+runs never renew a login"). The two checks stay separate because they read
+different things: the usage read looks at one account's access token, the
+helper check at the login a `claude` started now would use, and it also
+skips when that expiry can't be read.
+
+### What Ideas, scheduled runs and the work box read
+
+Everything that reads usage reads these per-account numbers, not the one
+login the server happens to run under (SPEC §8.5).
+
+**Ideas' start rule** ("start an idea only when the 5-hour window is under
+N % and the week under M %") reads one figure for the Claude pool
+(`idea_backlog.pool_figure`). Each account in the pool is put in one group:
+
+| Group | Which accounts | Counted |
+|---|---|---|
+| Not free | kept for sessions you start, left out of rotation, or signed out (a login MindFlock can't see, like a macOS Keychain one, counts as signed in) | no: automatic work never runs there |
+| Out | cooling down after a limit, a session on it stopped at its limit, or a reading that says a window is at 100 % | no: it has no room to spend |
+| In play, with a reading | the rest, whose reading is less than 30 minutes old | yes |
+| In play, unknown | the rest, with no reading that young | no: it neither helps nor blocks |
+
+The figure for each window is **the sum of the counted accounts' percents,
+divided by how many have that window**: the pool as one budget, each
+account an equal share. An account with no 5-hour window (a weekly-only
+plan) is left out of the 5-hour sum.
+
+- Personal out, Work at 20 %: the figure is 20 %, so an idea under a 50 %
+  rule starts.
+- Work 20 %, Spare 60 %: 40 %.
+- Work at 70 %, Spare kept for you at 0 %: 70 %. The kept account is never
+  counted, however much room it has.
+- One account: its own reading, as before pools.
+- Nothing counted (every account in play is unknown): usage can't be read,
+  and nothing starts.
+- No account in play: *Waiting: every Claude account ideas may use is at its
+  limit; Personal is back at 3:40 pm.* (the soonest known reset), or *Waiting:
+  no Claude account is free for ideas: Spare is kept for sessions you start;
+  Work is left out of rotation.*
+
+A Claude session stopped at its limit no longer holds every idea: it only
+puts its own account in the "out" group. A session on another agent, or one
+whose agent isn't known, still holds them. The readings are read from files;
+the rule never fetches one and never touches a login. Without a pool (no
+Claude account known here) it reads the machine's cached reading as before.
+
+**Scheduled runs** record the account they ran on and measure that
+account's meter (docs/web-api.md "Job usage"). A run that switched accounts
+at a limit is marked `switched` and gets no percents, because no one meter
+saw all of its work.
+
+**The work box** answers a send to a session stopped at its limit with when
+it carries on: *login-fix waits until 3:40 pm, when its account's limit
+resets.* The time is the queue's own hold, else that session's own account's
+cooling mark or spent window (`usage_api.limit_reset_at`).
 
 ## Picking the model (OpenRouter / key accounts)
 

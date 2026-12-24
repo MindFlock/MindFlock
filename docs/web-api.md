@@ -1046,7 +1046,7 @@ error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/api/router` | `{items: [line, …], ask_first}` — oldest first |
-| POST | `/api/router/route` | Body `{text}` → `{target, new, confidence: "high"\|"low", reason, choices: [≤ 3 titles], how: "name"\|"model"\|"words"\|"none", text, repo?}`. Nothing is sent. `text` is what to send (addressing words off: `tell docs to add a FAQ` → `Add a FAQ`). `new: true` is new work no session is on (always `low`). `repo` (`{kind, path, name, why}`, `core/repo_guess`) only on a low or new pick. 400 for an empty text |
+| POST | `/api/router/route` | Body `{text}` → `{target, new, confidence: "high"\|"low", reason, choices: [≤ 3 titles], how: "name"\|"model"\|"words"\|"none", text, repo?}`. Nothing is sent. `text` is what to send (addressing words off: `tell docs to add a FAQ` → `Add a FAQ`). `new: true` is new work no session is on (always `low`). `repo` (`{kind, path, name, why}`, `core/repo_guess`) only on a low or new pick. `waits` (`[{title, until, line}]`) only when a target is stopped at its usage limit: `until` is the queue's hold, else when the session's own account has room again (`usage_api.limit_reset_at`: its cooling mark, then a spent window in that account's kept reading; file reads only), `null` when neither is known; `line` says it (*"login-fix waits until 3:40 pm, when its account's limit resets."*). 400 for an empty text |
 | POST | `/api/router/send` | Body `{text, target? \| new: true, repo_path?, how?, reason?, confidence?, corrects?, start_anyway?}` → `{item, result}`. A `target` gets the text through `POST /api/instances/{title}/send` with `dialog_safe: true` (a dialog or the usage-limit menu on screen: queued); `result` is that route's body. `new` creates a session through `POST /api/instances` (named `title_from_prompt`, the text as its prompt, `repo_path` or `guess_place`). `corrects: <id>` marks that line `wrong: true`. A failed send is recorded (`status: "failed"`, `error`) and answered with the instance route's status; a low-memory **409** `{result: {memory_confirm: true, …}}` records nothing — resend with `start_anyway: true`. 400 without a text, or without exactly one of `target` / `new` |
 | POST | `/api/router/settings` | Body `{ask_first: bool}` → the state. 400 for a non-boolean |
 | DELETE | `/api/router` | The state, history emptied (`ask_first` kept) |
@@ -1077,14 +1077,20 @@ this device runs automation (a group's automation device; a lone device
 always); fewer than `settings.max_running` (default 1) backlog sessions are
 still busy (working, asking, at a limit, inside their first 3 minutes, or
 waiting in the launch gate; an idle one does not count); no session is at a
-usage limit; the Claude plan reading is known and its 5-hour window is under
-`settings.session_limit` % (default 60) and its week under
-`settings.weekly_limit` % (default 80); and the launch gate has room (its
-`capacity().room` is not 0) and memory is not critical. The usage reading is
-the machine's cached one, read from the shared cache file and never fetched
-by the picker; no reading means "unknown" and nothing starts. The decision is
-the pure `idea_backlog.plan_tick`, and its reason is the list's
-`status_line`.
+usage limit (a Claude session at its limit on a pool account only takes
+that account out of the figure); the Claude pool's figure is known and its
+5-hour window is under `settings.session_limit` % (default 60) and its week
+under `settings.weekly_limit` % (default 80); and the launch gate has room
+(its `capacity().room` is not 0) and memory is not critical. The figure
+(`idea_backlog.pool_figure`, see [accounts.md](accounts.md#what-ideas-scheduled-runs-and-the-work-box-read))
+is, per window, the sum of the percents of the Claude accounts automatic
+work may use now, over how many of them have a reading: kept, left-out,
+signed-out and out accounts are not counted, and an account without a
+reading neither helps nor blocks. The readings are the ones `/api/usage`
+serves under `pools`, read from files and never fetched by the picker;
+without a pool it is the machine's cached reading. No reading means
+"unknown" and nothing starts. The decision is the pure
+`idea_backlog.plan_tick`, and its reason is the list's `status_line`.
 
 A start goes through `core.session_create` with the person's default agent
 (the picker's through the launch gate, like a scheduled start; Start now
@@ -1096,7 +1102,7 @@ restart.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `session_open`: the idea's session is open on this machine |
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure, and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group; `session_open`: the idea's session is open on this machine |
 | POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
 | PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
 | DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
@@ -3399,6 +3405,17 @@ closes as `timed_out`. Open runs are in the store, so a restart loses none.
 On close the meter is read once through the shared cached reading
 (`claude_usage_api.live_usage`).
 
+A run records the **account** it ran on: `account` (the pool id, `default` =
+the agent's own login, `""` when no session of it was ever seen),
+`account_label`, and `accounts` (every one seen). Its meter is that
+account's: the own login's as above, another account's own kept reading
+(`claude_usage_api.account_reading`, a file read, never a fetch). The
+account is known at the tracker's first look at a session; if the start
+reading came from another account's meter, "before" is read again then.
+The share below is taken against the Claude sessions on the same account. A
+run that ran on more than one account (a switch at a limit) has `switched:
+true` and `null` percents.
+
 A run's share of each window (`session` = the 5-hour window, `weekly`): the
 meter's move over the run, × the job's share of every Claude session's work
 over the same time (its sessions' estimated cost ÷ the fleet's, by tokens when
@@ -3412,7 +3429,8 @@ A run: `{id, trigger, started_at, ended_at, duration_s, sessions, flight,
 tokens: {in, out, cache_read, cache_write, total, cost}, cost, agent, how:
 finished|closed|flight_<state>|timed_out, metered, session_pct, weekly_pct,
 session_raw_pct, weekly_raw_pct, share, fleet, shared, others_busy,
-meter_before, meter_after, session_reset?, weekly_reset?}`.
+meter_before, meter_after, session_reset?, weekly_reset?, account,
+account_label, accounts, switched?}`.
 
 | Method | Path | What |
 |---|---|---|
