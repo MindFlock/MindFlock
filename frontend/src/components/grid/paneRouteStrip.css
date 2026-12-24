@@ -1,74 +1,69 @@
-/* The route strip in a grid tile (flights/FlightStrip PaneFlightStrip).
-   Its own look is Flights.css, which FlightStrip.tsx imports — unlayered —
-   so these tile rules are unlayered too (Pane.tsx imports this file): in
-   Pane.css (@layer components) no specificity could beat them.
+/* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
+   route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
+   colour only in the segments (the route's dots). The slot's row itself is
+   PaneStatus.css (.tile-status-route, .tile-route-strip). */
 
-   UX unity, pass 1: the line gets a full row and wraps between its parts, so
-   "Needs you · Read … · Look over…" no longer cuts words, and the actions
-   go on the row under it; no band or edge colour on a tile; the tick
-   boxes and Done are readable on the band. */
-
-.pane > .fl-strip .fl-strip-line {
-  flex-basis: 100%;
+.prs {
+  min-width: 0;
 }
 
-.pane > .fl-strip .fl-strip-text {
-  white-space: normal;
-  overflow: visible;
+.prs .pl-strip-row {
+  height: auto;
+  font-size: var(--fs-micro);
 }
 
-.pane > .fl-strip .fl-strip-parts {
-  flex-wrap: wrap;
-  row-gap: 1px;
+/* The chip is ui/Chip's look, pressed for the switch menu. */
+.prs-chip {
+  flex: none;
+  gap: var(--s1);
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
 }
 
-.pane > .fl-strip .fl-strip-parts > .fl-strip-plan,
-.pane > .fl-strip .fl-strip-parts > .fl-strip-what {
-  flex-shrink: 1;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
+.prs-chip[aria-expanded="true"] {
+  background: var(--press);
 }
 
-/* Never tinted on a tile (SPEC §4.3, §5.4): no amber or red band and no
-   coloured left edge, whether the route waits on you or halted. The status
-   line's icon and the route's dots carry the state. */
-.pane > .fl-strip,
-.pane > .fl-strip.fl-needs,
-.pane > .fl-strip.fl-state-halted {
-  background: var(--panel);
-  box-shadow: none;
-  border-bottom-color: var(--hair);
+/* Inline, in the status row while it works: thinner segments, and the words
+   give way first. */
+.prs-inline {
+  --pl-seg-w: 12px;
+  --pl-seg-h: 4px;
 }
 
-/* Tick boxes and Done readable on the band: an outlined box on the panel,
-   not a black square, and a Done that is outlined, not faded, until every
-   item is ticked (its tooltip says "Tick every item first"). */
-.pane > .fl-strip .fl-tick input[type="checkbox"]:not(:checked) {
-  background: var(--panel);
-  border-color: color-mix(in srgb, var(--text) 60%, transparent);
+.prs-inline .pl-words {
+  flex: 0 1 auto;
 }
 
-.pane > .fl-strip .fl-btn.fl-done:disabled {
+/* Under a compact card: the strip fills its 22 px row. */
+.prs-strip {
+  flex: 1 1 auto;
+}
+
+.prs-lane {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Not on a route: a quiet "Put on a route ▾" that shows while the status line
+   is hovered or focused within, or while its menu is open. */
+.prs-put {
+  opacity: 0;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.tile-status:hover .prs-put,
+.prs-put:focus-visible,
+.prs-put.is-open {
   opacity: 1;
-  background: transparent;
-  color: var(--text);
-  border-color: color-mix(in srgb, var(--text) 45%, transparent);
 }
 
-/* Purple follows focus (SPEC §4.3.1): only the focused tile fills its Yes.
-   On every other tile the strip's filled buttons are neutral outlines, the
-   secondary button's look, until you focus that tile. */
-.pane:not(.focused) > .fl-strip .btn.btn-primary {
-  border-color: var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-weight: var(--fw-regular);
-}
-
-/* A tile alone on screen draws the full line in its status block: the strip
-   drops its own line (no second drawing of the route, no bird) and keeps
-   only its actions, until the compact card holds them (T-038). */
-.pane > .tile-status-block:has(> .tile-full-line) ~ .fl-strip .fl-strip-line {
-  display: none;
+@media (hover: none) {
+  .prs-put {
+    opacity: 1;
+  }
 }
