@@ -1,0 +1,19 @@
+The app's two typefaces, as their projects release them. Both are under the
+SIL Open Font License 1.1; each licence file sits beside its fonts. The build
+(frontend/, npm run build) copies this folder to backend/web/static/fonts/,
+served at /fonts/; frontend/src/styles/base.css declares the faces.
+
+Inter 4.1, https://github.com/rsms/inter/releases/tag/v4.1
+  Inter-4.1.zip (sha256 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e)
+  web/Inter-Regular.woff2   -> Inter-Regular.woff2
+  web/Inter-Medium.woff2    -> Inter-Medium.woff2
+  web/Inter-SemiBold.woff2  -> Inter-SemiBold.woff2
+  LICENSE.txt               -> Inter-LICENSE.txt
+
+JetBrains Mono 2.304, https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304
+  JetBrainsMono-2.304.zip (sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf)
+  fonts/webfonts/JetBrainsMono-Regular.woff2 -> JetBrainsMono-Regular.woff2
+  OFL.txt                                    -> JetBrainsMono-OFL.txt
+
+The files are byte-for-byte the released ones (only the licence files are
+renamed, so the two can sit in one folder).
