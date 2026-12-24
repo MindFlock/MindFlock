@@ -1,0 +1,141 @@
+/* The work box (WorkBox.tsx, SPEC §8.2): the task box, then the four
+ * destinations as rows (an icon or the agent's logo · the label · Enter on
+ * the selected one; the detail line under the label). The selected row has
+ * the selection tint; its chips or schedule fields open under it. No colour
+ * but the text's: state colour lives in status icons only (SPEC §4.3). */
+.wb {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+.wb-box {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r10);
+  padding: var(--s2) var(--s3);
+}
+.wb-box:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.wb-box::placeholder {
+  color: var(--muted);
+}
+.wb-label {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  color: var(--muted);
+  padding: var(--s2) var(--s2) 0;
+}
+.wb-dests {
+  display: grid;
+  gap: 2px;
+}
+.wb-dest {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 0 var(--s2);
+  align-items: center;
+  padding: var(--s2) var(--s2);
+  border-radius: var(--r8);
+  cursor: default;
+}
+.wb-dest:hover {
+  background: var(--hover);
+}
+.wb-dest.is-on {
+  background: var(--sel);
+}
+.wb-ic {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.wb-dest.is-on .wb-ic {
+  color: var(--text);
+}
+.wb-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-d {
+  grid-column: 2 / 4;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  min-width: 0;
+}
+.wb-wrong {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.wb-wrong:hover,
+.wb-wrong[aria-expanded="true"] {
+  color: var(--text);
+}
+.wb-wrong:focus-visible {
+  outline: none;
+  border-radius: var(--r4);
+  box-shadow: var(--focus-ring);
+}
+.wb-more {
+  grid-column: 2 / 4;
+  display: grid;
+  gap: var(--s2);
+  padding-top: var(--s2);
+}
+.wb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.wb-sched {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.wb-time {
+  width: 120px;
+}
+.wb-confirm {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+}
+.wb-grow {
+  flex: 1;
+}
+.wb-error {
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+  padding: 0 var(--s2);
+}
+.wb-foot {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  padding: var(--s1) var(--s2) 0;
+}
