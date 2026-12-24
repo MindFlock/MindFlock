@@ -276,6 +276,13 @@ How the grant is checked:
    computer was turned off moves only by hand (409 `boot_asleep`): only a
    person wakes it.
 
+   While it moves, its queued start keeps its place in the launch gate:
+   the gate does not try a start whose session is being moved out (its
+   input is held), and a start refused because a move began between its
+   admission and its launch goes back to the head of the queue instead of
+   being dropped. A move that is done cancels it; one that rolls back finds
+   it still waiting, and it starts here once, when memory allows.
+
    **What can't be checked is never assumed.** When the fence can't be read,
    or the agent's CLI can't read its prompt box (or the read fails), the
    check fails closed: an automatic move doesn't happen (409 `unchecked`),
@@ -581,7 +588,20 @@ Moving a running session is the one thing here that could surprise you, so
 the default is **ask**: one click, never silent. Accepting a proposal for a
 session in your own folder (`in_place`) or one with something MindFlock
 couldn't check asks "Move it anyway?" first (`{code, ask: true}`), and the
-proposal stays until you answer. **on** moves only sessions
+proposal stays until you answer. Accepting also checks the device the
+proposal named against the target rules again (see "Which devices may
+receive a move"): it may have gone offline, run short on memory or gone on
+battery since. If it fails them now, nothing moves, the answer is 409
+`{code: "target_refused"}` with the plain reason ("Not moved: mac-mini is
+on battery, so feat-x stays here"), and the proposal goes; **Move** still
+sends the session anywhere by hand.
+
+A proposal does not stand forever. It goes (logged as `move.expired`)
+once it is older than the 30 min cooldown, once its session is no longer
+here, and, for a proposal made because memory was short, once that memory
+episode ends (memory reads fine again). This holds across a restart too:
+the written-down proposals are checked the same way when read. **on**
+moves only sessions
 of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
 the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
@@ -878,7 +898,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
-| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks) |
+| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the device it named fails the target rules now) |
 | `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
 
 Events: `placement.decision` (every log row), `placement.moved`,

@@ -150,8 +150,87 @@ def _moves():
     return placement_moves
 
 
+def _session_gone(title: str) -> bool:
+    """Whether ``title`` is no longer a session here (closed, renamed away,
+    moved by another route). Unreadable is not gone: the move's own checks
+    still refuse a session that isn't there."""
+    try:
+        from backend.web.core import placement_handoff as _h
+
+        return _h._srv().ENGINE.instances.get(title) is None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _drop(pids: List[str], why: str) -> int:
+    """Take these proposals away (logged as ``move.expired``, written down)
+    → how many there were. Must not be called with :data:`_LOCK` held."""
+    with _LOCK:
+        gone = [p for p in (_PROPOSALS.pop(pid, None) for pid in pids) if p]
+    if not gone:
+        return 0
+    _moves().save_offload()
+    from backend.web.core import placement_log as _log
+
+    for p in gone:
+        _log.record(
+            "move.expired",
+            p["title"],
+            p["device"],
+            "not asked any more: " + why,
+            id=p["id"],
+        )
+    return len(gone)
+
+
+def expire(now: Optional[float] = None) -> int:
+    """Drop the proposals that no longer stand (T-105) → how many: one
+    older than :data:`COOLDOWN` (memory and devices have changed since; the
+    session may be proposed again by then), and one whose session is gone
+    from here. One made for a memory episode also goes when that episode
+    closes (:func:`episode_closed`). Never raises."""
+    now = time.time() if now is None else now
+    try:
+        _moves().ensure_loaded()
+        with _LOCK:
+            items = [dict(p) for p in _PROPOSALS.values()]
+        old = [p["id"] for p in items if now - float(p.get("at") or 0) >= COOLDOWN]
+        gone = [
+            p["id"] for p in items if p["id"] not in old and _session_gone(p["title"])
+        ]
+        return _drop(old, "it was made %d min ago" % (COOLDOWN // 60)) + _drop(
+            gone, "the session is no longer here"
+        )
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def episode_closed(ids: List[str], ended: float) -> int:
+    """A memory episode closed (core.memory_episode): its proposals go —
+    those it recorded (``ids``) and any other made for memory up to its end
+    (memory reads fine again; the reason no longer holds) → how many.
+    Never raises."""
+    try:
+        _moves().ensure_loaded()
+        want = set(i for i in ids or [] if i)
+        with _LOCK:
+            pids = [
+                p["id"]
+                for p in _PROPOSALS.values()
+                if p["id"] in want
+                or (
+                    "memory" in str(p.get("reason") or "").lower()
+                    and float(p.get("at") or 0) <= ended
+                )
+            ]
+        return _drop(pids, "memory reads fine again")
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def proposals() -> List[Dict[str, Any]]:
     _moves().ensure_loaded()
+    expire()
     with _LOCK:
         return sorted((dict(p) for p in _PROPOSALS.values()), key=lambda p: -p["at"])
 
@@ -178,18 +257,24 @@ def accept(pid: str, *, unchecked_ok: bool = False) -> Optional[Dict[str, Any]]:
     from backend.web.core import placement_handoff as _h
 
     _moves().ensure_loaded()
+    expire()
     with _LOCK:
         p = _PROPOSALS.get(pid)
     if not p:
         return None
+    inst = None
     try:
-        _h.checks(p["title"], unchecked_ok=unchecked_ok)
+        inst, _row = _h.checks(p["title"], unchecked_ok=unchecked_ok)
     except _h.Refusal as r:
         # A question, not a refusal: what couldn't be checked, or a session
         # in the person's own folder (``in_place``) — "Move it anyway?".
         if r.code in ("unchecked", "in_place") or r.extra.get("ask"):
             return dict(r.body(), ask=True, refused=True)
         # Any other refusal: the move below says it (and logs it).
+    if inst is not None:
+        refused = _target_refused(inst, p)
+        if refused is not None:
+            return refused
     with _LOCK:
         p = _PROPOSALS.pop(pid, None)
     if not p:
@@ -203,6 +288,46 @@ def accept(pid: str, *, unchecked_ok: bool = False) -> Optional[Dict[str, Any]]:
         reason=p["reason"] + " (you confirmed)",
         unchecked_ok=unchecked_ok,
     )
+
+
+def _target_refused(inst: Any, p: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Accepting re-checks the device the proposal named against the target
+    rules (placement_handoff._refuse_target: linked, answering, Can take
+    sessions on, memory ok, room, not on battery, the agent's pool has
+    room): it may have changed since. A device that fails them now refuses
+    the accept with the plain reason, and the proposal goes (it named a
+    device that no longer takes the session; Move picks one by hand) →
+    that refusal, or None when it still takes it."""
+    from backend.web.core import placement_handoff as _h
+    from backend.web.core import placement_log as _log
+
+    title, device = p["title"], p["device"]
+    try:
+        dev = {"key": device, "host": p.get("label") or device}
+        _h._refuse_target(inst, title, dev, None)
+        return None
+    except _h.Refusal as r:
+        label = str(r.extra.get("label") or p.get("label") or device)
+        why = str(r.extra.get("why") or r.message)
+        msg = "Not moved: %s %s, so %s stays here" % (label, why, title)
+    except Exception as err:  # noqa: BLE001 — can't tell: fail closed
+        msg = "Not moved: %s couldn't be checked (%s), so %s stays here" % (
+            p.get("label") or device,
+            err,
+            title,
+        )
+    with _LOCK:
+        _PROPOSALS.pop(p["id"], None)
+    _moves().save_offload()
+    _log.record("move.refused", title, device, msg, id=p["id"])
+    return {
+        "title": title,
+        "device": device,
+        "state": "refused",
+        "code": "target_refused",
+        "error": msg,
+        "refused": True,
+    }
 
 
 def consider(
@@ -220,6 +345,7 @@ def consider(
     mode = mode or _store.load().get("auto_move") or "ask"
     _moves().ensure_loaded()
     now = time.time()
+    expire(now)
     made: List[Dict[str, Any]] = []
     try:
         _consider(heavy, mode, cause, now, made)
@@ -349,6 +475,7 @@ def wake_there(title: str, why: str = "a message arrived") -> Optional[Dict[str,
         return None
     _moves().ensure_loaded()
     now = time.time()
+    expire(now)
     if now - _RECENT.get(title, 0.0) < COOLDOWN:
         return None
     with _LOCK:
@@ -743,6 +870,7 @@ def tick(
     from backend.web.core import placement_store as _store
 
     now = time.time() if now is None else now
+    expire()
     if _store.load().get("auto_move") == "off":
         _STATE["over_since"] = 0.0
         with _LOCK:

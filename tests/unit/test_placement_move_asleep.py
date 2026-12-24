@@ -58,6 +58,8 @@ def _iso(tmp_path, monkeypatch):
     monkeypatch.setattr(Hd, "_tmux_activity", lambda name: None)
     monkeypatch.setattr(X, "is_linked_key", lambda key: True)
     _here(monkeypatch)
+    # The sessions these proposals name are here (T-105 drops a gone one's).
+    monkeypatch.setattr(O, "_session_gone", lambda title: False)
     for mod in (C, X, Hd, O):
         mod._reset_for_tests()
     yield
@@ -511,3 +513,129 @@ class TestTargetRulesAtTheMove:
         w = self._world(tmp_path, monkeypatch)
         _rig_takes(monkeypatch, takes=False)
         assert w.move()["state"] == "done"
+
+
+# --------------------------------------------------------------------------- #
+# A memory waiter's queued start survives a move that rolls back (PR 580, 6)
+# --------------------------------------------------------------------------- #
+class TestQueuedStartSurvivesARollback:
+    """A session waiting for memory has its first start queued in the launch
+    gate. While it moves its input is held, and a launch then would be
+    refused (``MOVING_REFUSED``): the gate keeps the start queued instead of
+    trying it (and dropping it). A move that rolls back finds it still
+    waiting; it starts exactly once when memory allows."""
+
+    @pytest.fixture
+    def gate(self, monkeypatch):
+        from backend import cpu_pressure
+        from tests.unit.test_launch_gate import _memory
+
+        G._reset_for_tests()
+        monkeypatch.setattr(G, "AUTO_DRAIN", False)
+        monkeypatch.setenv("MINDFLOCK_AUTO_LAUNCH_SPACING", "0")
+        G.set_probe(lambda: [])
+        monkeypatch.setattr(
+            cpu_pressure,
+            "snapshot",
+            lambda fresh=False, proc_root=None: {"level": "ok", "psi": None},
+        )
+        _memory(monkeypatch, level="low", available=1024**3)
+        yield lambda **kw: _memory(monkeypatch, **kw)
+        from backend.web.core import input_hold as IH
+
+        IH.release("build")
+        G.set_probe(None)
+        G._reset_for_tests()
+
+    @staticmethod
+    def _queue_start(started):
+        """The start as the real launches answer: refused while the move
+        holds its input (agent_sessions), else it starts."""
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import input_hold as IH
+
+        def launch():
+            if IH.reason("build"):
+                return AS.MOVING_REFUSED
+            started.append("build")
+            return None
+
+        G.enqueue("build", launch, kind="wake")
+
+    def test_a_rolled_back_move_keeps_the_queued_start(
+        self, tmp_path, monkeypatch, gate
+    ):
+        started, drained = [], []
+
+        def memory_frees_and_a_message_arrives(w):
+            assert Hd.moving("build")
+            gate()  # memory reads fine: the gate drains
+            drained.append(G.drain_once())
+            M.post("build", "one more thing", sender="lead")  # → rolls back
+
+        w = _asleep_world(
+            tmp_path, monkeypatch, during=memory_frees_and_a_message_arrives
+        )
+        S.drop("build")
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
+        self._queue_start(started)
+        assert Hd.dormant("build") == Hd.DORMANT_WAITING
+        res = w.move(auto=True, reason="this computer is short on memory")
+        assert res["state"] == "rolled_back" and res["code"] == "changed", res
+        # Not tried while held, so not dropped: still waiting, nothing started.
+        assert drained == [None] and started == []
+        assert G.waiting("build") is not None
+        # The move is over: it starts here, once.
+        assert G.drain_once() == "build" and started == ["build"]
+        assert G.waiting("build") is None and G.drain_once() is None
+        assert started == ["build"]
+
+    def test_a_move_that_begins_after_admission_puts_it_back(self, gate):
+        """The narrow race: admitted, then the move holds its input before
+        the launch runs. The refused start goes back to the queue."""
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import input_hold as IH
+
+        started, begun = [], []
+
+        def launch():
+            if not begun:
+                begun.append(1)
+                IH.hold("build", "being moved to rig")  # the move begins
+            if IH.reason("build"):
+                return AS.MOVING_REFUSED
+            started.append("build")
+            return None
+
+        G.enqueue("build", launch, kind="wake")
+        gate()
+        assert G.drain_once() == "build"
+        assert started == [] and G.waiting("build") is not None
+        assert G.last_outcome("build") is None  # not recorded as failed
+        assert G.drain_once() is None  # held: it keeps its place, untried
+        IH.release("build")  # rolled back
+        assert G.drain_once() == "build" and started == ["build"]
+        assert G.drain_once() is None and started == ["build"]
+
+    def test_a_move_that_is_done_does_not_put_it_back(self, gate):
+        """Cancelled while its refused launch was in flight (the move was
+        done: the session lives there now): never re-queued, never started."""
+        from backend.web.core import agent_sessions as AS
+        from backend.web.core import input_hold as IH
+
+        started = []
+
+        def launch():
+            if IH.reason("build") or started:
+                started.append("again")
+                return None
+            IH.hold("build", "being moved to rig")
+            assert G.cancel("build") is False  # in flight: can't call it back
+            return AS.MOVING_REFUSED
+
+        G.enqueue("build", launch, kind="wake")
+        gate()
+        assert G.drain_once() == "build"
+        IH.release("build")
+        assert G.waiting("build") is None and G.drain_once() is None
+        assert started == []

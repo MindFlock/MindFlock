@@ -2716,6 +2716,8 @@ def _refuse_target(inst, title: str, dev: dict, run) -> None:
             "target_refused",
             "%s doesn't move to %s by itself: %s %s" % (title, label, label, why),
             device=key,
+            label=label,
+            why=why,
         )
 
 

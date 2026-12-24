@@ -34,6 +34,8 @@ def _iso(tmp_path, monkeypatch):
     )
     monkeypatch.setitem(L.FAIR_SHARE, "mod", False)
     monkeypatch.setattr(Hd, "_tmux_activity", lambda name: None)
+    # The sessions these proposals name are here (T-105 drops a gone one's).
+    monkeypatch.setattr(O, "_session_gone", lambda title: False)
     _restart()
     yield
     _restart()
@@ -284,6 +286,122 @@ class TestProposalsAndCooldowns:
         doc = _file(tmp_path)
         assert doc["proposals"][pid]["title"] == "suite-2"
         assert "suite-2" in doc["recent"] and "suite" not in doc["recent"]
+
+
+class TestProposalsExpire:
+    """PR 580 item 7: a written-down proposal does not stand forever, and
+    accepting it re-checks the device it named."""
+
+    def _kinds(self):
+        return [r["kind"] for r in L.rows()]
+
+    def test_one_past_the_cooldown_goes_even_after_a_restart(self, tmp_path, offload):
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        _restart()
+        doc = _file(tmp_path)
+        doc["proposals"][pid]["at"] = time.time() - O.COOLDOWN - 1
+        (tmp_path / "placement_moves.json").write_text(json.dumps(doc))
+        assert O.proposals() == []
+        assert _file(tmp_path)["proposals"] == {}
+        assert "move.expired" in self._kinds()
+        assert O.accept(pid) is None and offload.moved == []
+
+    def test_one_whose_session_is_gone_goes(self, tmp_path, offload, monkeypatch):
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        assert [p["id"] for p in O.proposals()] == [pid]
+        monkeypatch.setattr(O, "_session_gone", lambda title: title == "suite")
+        assert O.accept(pid) is None and offload.moved == []
+        assert O.proposals() == [] and _file(tmp_path)["proposals"] == {}
+
+    def test_the_memory_episode_closing_drops_its_proposals(
+        self, tmp_path, offload, monkeypatch
+    ):
+        from backend.web.core import memory_episode as E
+
+        ep = E.Episodes(
+            str(tmp_path / "episodes.json"),
+            emit=lambda *a, **k: None,
+            here=lambda: "me",
+        )
+        now = time.time()
+        ep.observe("low", now)
+        mem = O.consider(CAND, mode="ask", cause="this computer is short on memory")[0]
+        ep.on_event({"event": "placement.move_proposed", "ts": now, "data": dict(mem)})
+        # A CPU proposal is not the episode's: it stays.
+        cpu = O._propose(
+            "other",
+            {"device": "rig", "label": "rig"},
+            "this machine is overloaded",
+            now,
+        )
+        ep.observe("ok", now + 1)
+        assert {p["id"] for p in O.proposals()} == {mem["id"], cpu["id"]}
+        closed = ep.observe("ok", now + 1 + E.EASE_SECONDS)
+        assert closed is not None
+        assert [p["id"] for p in O.proposals()] == [cpu["id"]]
+        assert list(_file(tmp_path)["proposals"]) == [cpu["id"]]
+
+    def test_accept_rechecks_the_device_and_refuses_plainly(
+        self, tmp_path, offload, monkeypatch
+    ):
+        from backend.web.core import placement as P
+
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        monkeypatch.setattr(
+            Hd, "checks", lambda t, unchecked_ok=False: (SimpleNamespace(), {})
+        )
+        # rig is still there but now on battery (the real target rules).
+        monkeypatch.setattr(
+            P,
+            "candidates",
+            lambda: [{"device": "rig", "here": False, "linked": True}],
+        )
+        monkeypatch.setattr(P, "auto_target_refusal", lambda task, c: "is on battery")
+        got = O.accept(pid)
+        assert got["state"] == "refused" and got["code"] == "target_refused"
+        assert (
+            got["error"] == "Not moved: ML-Rig-2023 is on battery, so suite stays here"
+        )
+        assert offload.moved == []
+        assert O.proposals() == [] and "move.refused" in self._kinds()
+
+    def test_accept_moves_when_the_device_still_takes_it(self, offload, monkeypatch):
+        from backend.web.core import placement as P
+
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        monkeypatch.setattr(
+            Hd, "checks", lambda t, unchecked_ok=False: (SimpleNamespace(), {})
+        )
+        monkeypatch.setattr(
+            P,
+            "candidates",
+            lambda: [{"device": "rig", "here": False, "linked": True}],
+        )
+        monkeypatch.setattr(P, "auto_target_refusal", lambda task, c: "")
+        assert O.accept(pid)["state"] == "running"
+        assert offload.moved[0][:2] == ("suite", "rig")
+
+    def test_the_route_answers_a_refused_accept_with_409(self, offload, monkeypatch):
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        monkeypatch.setattr(
+            Hd, "checks", lambda t, unchecked_ok=False: (SimpleNamespace(), {})
+        )
+
+        def refuse(inst, title, dev, run):
+            raise Hd.Refusal(
+                409, "target_refused", "x", label="ML-Rig-2023", why="is offline"
+            )
+
+        monkeypatch.setattr(Hd, "_refuse_target", refuse)
+        r = TestClient(server.app).post("/api/placement/proposals/%s/accept" % pid)
+        assert r.status_code == 409 and r.json()["code"] == "target_refused"
+        assert "ML-Rig-2023 is offline" in r.json()["error"]
 
 
 # --------------------------------------------------------------------------- #

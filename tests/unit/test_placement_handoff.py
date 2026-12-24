@@ -2417,6 +2417,8 @@ class TestOffload:
         )
         # T-101: the ladder proposes only what may move by itself; here it may.
         monkeypatch.setattr(Hd, "stays", lambda title: "")
+        # The session is here (T-105 drops a gone one's proposal).
+        monkeypatch.setattr(O, "_session_gone", lambda title: False)
         yield SimpleNamespace(O=O, P=P, rows=rows, moved=moved, emitted=emitted)
         O._reset_for_tests()
 
@@ -2604,6 +2606,8 @@ class TestRoutes4:
             return SimpleNamespace(), {}
 
         monkeypatch.setattr(Hd, "checks", checks)
+        # The device still passes the target rules (re-checked on accept).
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
         monkeypatch.setattr(
             Hd,
             "start_background",
@@ -2616,7 +2620,7 @@ class TestRoutes4:
                 "title": "moved",
                 "device": "rig",
                 "reason": "busy",
-                "at": 1.0,
+                "at": time.time(),  # just made: not past the cooldown (T-105)
             }
         r = c.post("/api/placement/proposals/p1/accept")
         assert (
