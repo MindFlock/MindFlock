@@ -92,7 +92,6 @@ function render(inst: Instance): string {
   );
 }
 
-const dotClass = (html: string) => /class="dot ([^"]*)"/.exec(html)?.[1] || "";
 const chip = (html: string) => /<(span|button)[^>]*class="stagechip ([^"]*)"[^>]*>(.*?)<\/\1>/.exec(html);
 
 describe("deriveSessionState — a sleeping agent", () => {
@@ -148,10 +147,12 @@ describe("deriveSessionState — a sleeping agent", () => {
 });
 
 describe("the rail row", () => {
-  it("paints a muted dot and a Sleeping chip whose action is Wake", () => {
+  // The 1.0 row (SPEC §5.2): the muted waiting icon says Asleep in its
+  // tooltip; the Wake remedy is the chip in the row's hover card.
+  it("draws the muted Asleep icon, and a Sleeping chip whose action is Wake in its card", () => {
     const html = render(row({ title: "zz", activity: "offline", sleeping: asleep }));
-    expect(dotClass(html)).toContain("tone-muted");
-    expect(dotClass(html)).not.toContain("tone-broken");
+    expect(html).toMatch(/class="row-status" aria-label="Asleep · wakes on your next message"[^>]*>\s*<svg[^>]*data-icon="st-waiting"/);
+    expect(html).not.toContain('data-icon="st-offline"');
     const c = chip(html)!;
     expect(c[1]).toBe("button");
     expect(c[2]).toContain("chip-wake");
@@ -162,9 +163,8 @@ describe("the rail row", () => {
 
   it("a remote device's sleeping row is read-only here: no Wake button", () => {
     const html = render(row({ title: "rig::zz", device: "rig", activity: "offline", sleeping: asleep } as Partial<Instance>));
-    const c = chip(html)!;
-    expect(c[1]).toBe("span");
-    expect(c[3]).toBe("Sleeping");
+    expect(html).not.toContain("chip-wake");
+    expect(html).toContain('aria-label="Asleep · wakes on your next message"');
   });
 });
 

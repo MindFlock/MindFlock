@@ -16,10 +16,10 @@ import {
   deriveSessionState,
 } from "../lib/sessionState";
 import { chipState } from "../lib/stage";
+import { rowStatus } from "../components/sidebar/rowStatus";
 import { unconfirmedLine } from "../lib/sendOutcome";
 import { PRESENCE_EVERY_MS, presenceChanged, presenceReport } from "../lib/lookingPresence";
 import ROW from "../components/sidebar/SidebarRow.tsx?raw";
-import ROW_CSS from "../components/sidebar/SidebarRow.css?raw";
 import QUEUE from "../components/grid/QueueTab.tsx?raw";
 import TOASTS from "../components/EventToasts.tsx?raw";
 import NOTIF from "../components/settings/screens/Notifications.tsx?raw";
@@ -73,10 +73,13 @@ describe("honest end states", () => {
     expect(unc.cls).toContain("chip-end-unconfirmed");
   });
 
-  it("the rail dot takes its own shape, not only a colour", () => {
-    expect(ROW).toContain('(ss.end ? " end-" + ss.end : "")');
-    expect(ROW_CSS).toMatch(/\.inst \.dot\.end-stopped \{[^}]*border-radius: 1px/);
-    expect(ROW_CSS).toMatch(/\.inst \.dot\.end-unconfirmed \{[^}]*dashed/);
+  // The 1.0 row has no dot (SPEC §5.2): the status icon's words say which
+  // end it was — never a bare "your turn" for an end nobody confirmed.
+  it("the row's status words say which end it was", () => {
+    const st = (o: Partial<Instance>) => rowStatus(inst(o) as Instance, ss(o));
+    expect(st({ activity: "idle", stopped_by_you: 5 }).tip).toBe("Idle · stopped by you");
+    expect(st({ activity: "idle", end_unconfirmed: "no_report" }).tip).toBe("Idle · can't confirm it finished");
+    expect(ROW).toContain("rowStatus(inst, ss, noAgent)");
   });
 });
 

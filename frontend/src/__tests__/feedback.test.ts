@@ -3,6 +3,7 @@ import { destinationLine, pickDraft, sentLine, type FeedbackDraft } from "../lib
 import TOPBAR from "../components/TopBar.tsx?raw";
 import HELP from "../components/sidebar/HelpMenu.tsx?raw";
 import SIDEBAR from "../components/sidebar/Sidebar.tsx?raw";
+import FOOTER from "../components/sidebar/SidebarFooter.tsx?raw";
 import SIDEBAR_CSS from "../components/sidebar/Sidebar.css?raw";
 import PALETTE from "../components/palette/CommandPalette.tsx?raw";
 import LIBFEEDBACK from "../lib/feedback.ts?raw";
@@ -61,9 +62,10 @@ describe("? Help", () => {
     expect(TOPBAR).toMatch(/className="tb-version" title=\{aboutLine\}[^>]*onClick=\{openWhatsNew\}/);
   });
   it("sits in the foot's tools row, in place of the Shortcuts link", () => {
-    expect(SIDEBAR).toContain("<HelpMenu />");
-    expect(SIDEBAR).not.toContain('id="shortcuts-btn"');
-    expect(SIDEBAR.indexOf("<FooterCustomize />")).toBeLessThan(SIDEBAR.indexOf("<HelpMenu />"));
+    // The 1.0 footer lives in SidebarFooter (SPEC §5.3): … Customize · Help.
+    expect(FOOTER).toContain("<HelpMenu />");
+    expect(SIDEBAR + FOOTER).not.toContain('id="shortcuts-btn"');
+    expect(FOOTER.indexOf("<FooterCustomize />")).toBeLessThan(FOOTER.indexOf("<HelpMenu />"));
   });
   it("holds Send feedback…, Keyboard shortcuts and What's new, in that order — and no made-up Docs link", () => {
     const at = (label: string) => HELP.indexOf('label: "' + label + '"');

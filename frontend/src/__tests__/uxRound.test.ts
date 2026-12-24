@@ -69,10 +69,13 @@ describe("the rail's Find a session row (it replaced the filter box)", () => {
     expect(has(row, 'id="rail-find"')).toBe(true);
   });
 
-  it("never narrows the rail", () => {
+  it("has no name filter on the rail: Find is a magnifier in the 1.0 head", () => {
     expect(SIDEBAR).not.toContain("matchesFilter");
-    expect(has(SIDEBAR, "{findVisible && !toolsAbove.length && <RailFind />}")).toBe(true);
-    expect(has(SIDEBAR, "side={findVisible ? <RailFind /> : undefined}")).toBe(true);
+    // SPEC §5.2: the head is Sessions N · sort · filter; the Find button
+    // stays while Customize → Find a session is on.
+    const head = normCode("components/sidebar/SidebarHead.tsx");
+    expect(has(head, '{showFind && <RailFindButton className={btnClass("ghost", "sm") + " sb-head-btn"} />}')).toBe(true);
+    expect(has(head, "const showFind = useUi((s) => s.showFilter);")).toBe(true);
   });
 
   it("lets Customize → Filter box decide whether it shows, and persists that (mf_show_filter)", () => {

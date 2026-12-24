@@ -148,12 +148,9 @@ def test_bar_labels_are_the_intake_tab_names():
     assert '{ key: "issue-handling", label: "GitHub issues" }' in defs
     for old in ("Ticket Ingestion", "PR Review", "Issue Handling"):
         assert old not in defs, old
-    # The owner's out-of-the-box set, plus Shared files (a sidebar row since
-    # it left the top bar's ⋯).
-    assert (
-        'DEFAULT_VISIBLE_BARS = ["usage", "memory", "ingestion", "assistant", "hub"]'
-        in defs
-    )
+    # 1.0 (SPEC §5.2, OD-22): the Tools bars start off for a new install;
+    # Usage and Memory are the out-of-the-box set.
+    assert 'DEFAULT_VISIBLE_BARS = ["usage", "memory"]' in defs
 
 
 def test_each_bar_label_is_one_door_button_keeping_its_old_id():
@@ -230,8 +227,13 @@ def test_doctor_chip_waits_out_the_first_run_card():
     # "Setup 3/5" chip (no longer a fixed chip mounted by App).
     assert 'ui.openDialogFor("setup")' in side
     assert 'openDialogFor("settings", "doctor")' not in side
-    foot = side[side.index('<footer id="sidebar-footer">') :]
-    assert foot.index('id="doctor-warn"') < foot.index("<SetupChip />")
+    # The 1.0 footer (SidebarFooter, SPEC §5.3): the doctor row is one of
+    # its children, drawn above its tools row, which holds the setup chip's slot.
+    foot = side[side.index("<SidebarFooter") :]
+    assert "setupChip={!setupReqDone ? <SetupChip /> : null}" in foot
+    assert 'id="doctor-warn"' in foot[: foot.index("</SidebarFooter>")]
+    footer = _code("components/sidebar/SidebarFooter.tsx")
+    assert footer.index("{children}") < footer.index('className="setup-chip-slot"')
     assert "<SetupChip />" not in _code("App.tsx")
     for bid in (
         'id="doctor-warn"',
@@ -243,15 +245,17 @@ def test_doctor_chip_waits_out_the_first_run_card():
 
 def test_recently_closed_is_a_link_under_the_list_never_a_rail_row():
     side = _code("components/sidebar/Sidebar.tsx")
-    at = side.index('id="recent-btn"')
-    # It sits after the list closes, and its tag is a <button>, not an <li>
-    # (the rail's SSR tests split the markup on '<li class="').
-    assert side.index("</ul>") < at
-    tag = side[side.rindex("<", 0, at) :]
+    # The 1.0 footer (SPEC §5.3): an icon button in SidebarFooter, after the
+    # list closes, its tag a <button>, not an <li> (the rail's SSR tests split
+    # the markup on '<li class="').
+    assert side.index("</ul>") < side.index("<SidebarFooter")
+    assert "closedCount={closedCount}" in side
+    footer = _code("components/sidebar/SidebarFooter.tsx")
+    at = footer.index('id="recent-btn"')
+    tag = footer[footer.rindex("<", 0, at) :]
     assert tag.startswith("<button"), tag[:40]
-    assert "{closedCount > 0 && (" in side
-    assert 'className="foot-link recent-link"' in side
-    assert 'onClick={() => ui.openDialogFor("recent")}' in side
+    assert "{closedCount > 0 && (" in footer
+    assert 'onClick={() => openDialogFor("recent")}' in footer
     # Same key and endpoint as the Verify dialog, refreshed when a session closes.
     assert 'queryKey: ["recently-closed"]' in side
     assert '"/api/recently-closed"' in side

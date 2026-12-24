@@ -277,12 +277,10 @@ describe("a scope (a rail device header's count)", () => {
     setView("grid");
     setView("decisions");
     expect(useUi.getState().deckScope).toBeNull();
-    // The header's pill is its own button (not the fold toggle) wired to it,
-    // for this device and every other one.
+    // The 1.0 group label is a muted name and count (SPEC §5.2): no
+    // needs-you pill on it any more; a row's own status icon is its door.
     const rail = squash(code("components/sidebar/Sidebar.tsx"));
-    expect(rail).toContain('className={"dev-needs dev-needs-btn " + NEED_YOU_COUNT_CLASS}');
-    expect(rail).toContain('onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: "" } })}');
-    expect(rail).toContain('onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: dkey } })}');
+    expect(rail).not.toContain("dev-needs-btn");
   });
 });
 

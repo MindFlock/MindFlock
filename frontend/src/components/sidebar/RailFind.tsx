@@ -52,6 +52,27 @@ function FindGlyph() {
   );
 }
 
+/** The head's Find button (SidebarHead): the same finder, as a magnifier.
+ * Customize → Session list → Find a session hides it ("/" still opens it). */
+export function RailFindButton({ className }: { className?: string }) {
+  useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
+  const keys = usableShortcuts("filter");
+  const key = keys[0] || "";
+  return (
+    <button
+      id="rail-find"
+      type="button"
+      className={className}
+      title={"Find a session by name, branch, task or device" + (key ? " (" + keys.join(" / ") + ")" : "")}
+      aria-label="Find a session"
+      aria-keyshortcuts={key || undefined}
+      onClick={() => openSessionFinder()}
+    >
+      <Icon name="search" size={14} />
+    </button>
+  );
+}
+
 export function RailFind() {
   // The key off the live keymap, rebinds included ("/" by default).
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);

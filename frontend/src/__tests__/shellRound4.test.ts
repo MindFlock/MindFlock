@@ -125,7 +125,7 @@ describe("one per-session menu", () => {
     // The row's opener is an SVG ⋮ at its right end (a › read as
     // expand/collapse, a ⋯ glyph beside the name looked out of place).
     // The two openers have distinct accessible names (the row's names its session).
-    expect(code("components/sidebar/SidebarRow.tsx")).toMatch(/aria-label=\{"Session menu for " \+ shown\}[\s\S]{0,500}<KebabIcon \/>/);
+    expect(code("components/sidebar/SidebarRow.tsx")).toMatch(/aria-label=\{"Session menu for " \+ shown\}[\s\S]{0,500}<Icon name="more"/);
   });
 });
 
@@ -146,7 +146,7 @@ describe("the pane header", () => {
     expect(code("components/sidebar/TaskLine.tsx")).toContain(
       "inst.task_headline || inst.last_prompt || firstLine(inst.task)",
     );
-    expect(code("components/sidebar/SidebarRow.tsx")).toContain("taskLineOf(inst).text");
+    expect(code("components/sidebar/SidebarRow.tsx")).toContain("<TaskLine inst={inst} />");
     expect(firstLine("\n  add a README section\nwith details")).toBe("add a README section");
     expect(firstLine(null)).toBe("");
   });
@@ -321,14 +321,16 @@ describe("shortcut text matches the real keymap", () => {
 });
 
 describe("a quieter main screen", () => {
-  it("drops the row's duplicate status dot (the chip says it)", () => {
+  it("draws one status mark per row: the icon, never a dot beside a chip", () => {
+    // The 1.0 row (SPEC §5.2): the status icon says the state; no dot, no chip.
     const row = code("components/sidebar/SidebarRow.tsx");
-    expect(row).toContain("const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);");
-    expect(row).toContain('(dotShown ? "" : " dot-quiet")');
+    expect(row).toContain('<Icon name={status.icon} size={18} />');
+    expect(row).not.toContain("dotShown");
+    expect(row).not.toContain('className={"dot');
   });
 
   it("the Setup chip goes once the required steps are done (pass-1 m8)", () => {
-    expect(code("components/sidebar/Sidebar.tsx")).toContain("{!setupReqDone && (");
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("setupChip={!setupReqDone ? <SetupChip /> : null}");
   });
 
   it("Verify's ways in say Behaviors, one way", () => {

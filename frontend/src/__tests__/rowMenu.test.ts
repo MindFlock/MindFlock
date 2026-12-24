@@ -94,13 +94,15 @@ const controls = (html: string) =>
 describe("the row's actions button (⋮)", () => {
   it("sits at the right end, just before the ✕ — not between the number and the name", () => {
     const html = render(row({ title: "kebab" }));
-    const order = controls(html);
+    // ui/Tooltip's host spans are wrappers, not controls.
+    const order = controls(html).filter((c) => c !== "mf-tip-host");
     const kebab = order.findIndex((c) => c.startsWith("row-kebab"));
     const kill = order.findIndex((c) => c.startsWith("kill"));
     const title = order.findIndex((c) => c === "title");
-    const chip = order.findIndex((c) => c.startsWith("stagechip"));
+    const status = order.findIndex((c) => c.startsWith("row-status"));
+    expect(status).toBeGreaterThan(-1);
+    expect(status).toBeLessThan(title);
     expect(kebab).toBeGreaterThan(title);
-    expect(kebab).toBeGreaterThan(chip);
     expect(kill).toBe(kebab + 1);
     // The old text-glyph opener is gone.
     expect(html).not.toContain('class="chevron');
@@ -143,59 +145,40 @@ describe("the row's actions button (⋮)", () => {
 
   it("hidden by opacity where there is hover, so it stays in the Tab order", () => {
     const sheet = css("components/sidebar/SidebarRow.css");
-    const rule = /\.inst \.row-kebab \{([^}]*)\}/.exec(sheet)?.[1] || "";
+    const rule = /\.inst \.row-kebab,\s*\.inst \.kill \{([^}]*)\}/.exec(sheet)?.[1] || "";
     expect(rule).toContain("opacity: 0");
-    expect(rule).toContain("flex: none");
-    // Shown on hover, keyboard focus in the row, the selected row, while open.
-    for (const sel of [
-      ".inst-row:hover .row-kebab",
-      ".inst-row:has(:focus-visible) .row-kebab",
-      ".inst.active .row-kebab",
-      ".inst .row-kebab.open",
-    ])
+    // Hidden, they don't catch the pointer: the corner selects the row.
+    expect(rule).toContain("pointer-events: none");
+    // SPEC §5.2: × and ⋯ show on hover, keyboard focus in the row, while open.
+    for (const sel of [".inst-row:hover .row-kebab", ".inst-row:has(:focus-visible) .row-kebab", ".inst .row-kebab.open"])
       expect(sheet).toContain(sel);
-    // A window row holds the same slot, so its chip lines up.
+    // A window row's stand-in is not drawn: the 1.0 row keeps no slot.
     expect(code("components/sidebar/WindowList.tsx")).toContain('className="row-kebab-slot"');
-    expect(sheet).toMatch(/\.inst \.row-kebab-slot \{[^}]*width: 16px/);
+    expect(sheet).toMatch(/\.inst \.row-kebab-slot \{\s*display: none;/);
   });
 
   // The owner, 2026-12-15: the ⋮ and ✕ at the row's bottom-right (over the
   // workers line, far from the name) were "very unintuitive and unnatural".
-  // They sit at the TOP-RIGHT, on the name's line; at rest they still cost
-  // the name no width (the workspace sweep's win).
-  it("the ⋮ and ✕ sit at the top-right, on the name's line, and keep their room always", () => {
+  // They sit at the TOP-RIGHT, on the name's line, out of flow, so at rest
+  // they cost the name no width; the route dots step aside while they show.
+  it("the ⋮ and ✕ sit at the top-right, on the name's line, out of flow", () => {
     const sheet = css("components/sidebar/SidebarRow.css");
-    const m = sheet.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/);
-    expect(m, "a (hover: hover) block").toBeTruthy();
-    const block = m![1];
-    // Lined up with the name's line, never the row's foot.
-    expect(block).toMatch(/\.inst-row > \.row-kebab,\s*\.inst-row > \.kill \{[^}]*position: absolute;[^}]*top: calc\(var\(--row-pad-top\) - 2px\);/);
-    expect(sheet).not.toMatch(/\.inst-row > \.(row-kebab|kill)[^{]*\{[^}]*bottom:/);
-    expect(sheet).toMatch(/\.inst-row \{\s*(?:\/\*[\s\S]*?\*\/\s*)?--row-pad-top: var\(--sp-4\);\s*--row-act-w: 0px;/);
-    expect(sheet).toMatch(/\.inst-row\.has-wide-task \{\s*--row-pad-top: 5px;/);
-    // 24 px targets, ✕ at the right end, ⋮ left of it with a 4 px gap.
-    expect(block).toMatch(/width: 24px;\s*height: 24px;/);
-    expect(block).toMatch(/\.inst-row > \.kill \{\s*right: 4px;/);
-    expect(block).toMatch(/\.inst-row > \.row-kebab \{\s*right: 32px;/);
-    // Their room on the name's line is kept ALWAYS, drawn or not (rail-row
-    // layout, 2026-12-15): hovering or selecting a row never moves its chip
-    // or re-folds its marks. No hover/selection rule changes it.
-    expect(block).toMatch(/(^|\n)\s*\.inst-row \{\s*--row-act-w: 56px;[\s\S]*?padding-right: calc\(4px \+ var\(--row-act-w\)\);/);
-    expect(block).not.toMatch(/\.inst-row:hover,\s*\.inst-row:has\(:focus-visible\)[^{]*\{\s*--row-act-w/);
+    const rule = /\.inst \.row-kebab,\s*\.inst \.kill \{([^}]*)\}/.exec(sheet)![1];
+    expect(rule).toContain("position: absolute;");
+    expect(rule).toContain("top: 1px;");
+    expect(sheet).not.toMatch(/\.inst(-row)? (>\s*)?\.(row-kebab|kill)[^{]*\{[^}]*bottom:/);
+    // 24 px targets, ✕ at the right end, ⋮ left of it with a 2 px gap.
+    expect(rule).toMatch(/width: 24px;\s*height: 24px;/);
+    expect(sheet).toMatch(/\.inst \.kill \{\s*right: 4px;/);
+    expect(sheet).toMatch(/\.inst \.row-kebab \{\s*right: 30px;/);
+    expect(sheet).toContain(".inst-row:is(:hover, :has(:focus-visible), :has(.row-kebab.open)) .row-end {\n  visibility: hidden;");
     expect(sheet).not.toMatch(/:hover[^{]*\{[^}]*padding-right/);
-    // ...and the lines under the name take that width back: the actions are
-    // on the name's line only.
-    expect(block).toMatch(/\.inst \.inst-row > \.lineage\.task-line\.wide,\s*\.inst \.inst-row > \.row-sub \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);[\s\S]*?margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
-    expect(block).toMatch(/\.inst \.inst-row > \.roll-line \{\s*flex-basis: calc\(100% \+ var\(--row-act-w\)\);[\s\S]*?margin-right: calc\(-1 \* var\(--row-act-w\)\);/);
-    // Hidden, they don't catch the pointer: the corner selects the row.
-    expect(block).toMatch(/\.inst-row > \.row-kebab:not\(\.open\),\s*\.inst-row > \.kill:not\(\.cleanup\) \{\s*pointer-events: none;/);
-    expect(block).toContain(".inst.active .inst-row > .kill {\n    pointer-events: auto;");
   });
 
   it("touch (no hover): the selected row shows them; every row has its context menu", () => {
     const sheet = css("components/sidebar/SidebarRow.css");
-    expect(sheet).toMatch(/@media \(hover: none\) \{\s*\.inst-row > \.row-kebab,\s*\.inst-row > \.kill:not\(\.cleanup\) \{\s*display: none;/);
-    expect(sheet).toMatch(/\.inst\.active \.inst-row > \.row-kebab,\s*\.inst\.active \.inst-row > \.kill,\s*\.inst-row > \.row-kebab\.open \{\s*display: inline-flex;/);
+    expect(sheet).toMatch(/@media \(hover: none\) \{[\s\S]*?\.inst \.row-kebab,\s*\.inst \.kill:not\(\.cleanup\) \{\s*display: none;/);
+    expect(sheet).toMatch(/\.inst\.active \.row-kebab,\s*\.inst\.active \.kill,\s*\.inst \.row-kebab\.open \{\s*display: inline-flex;/);
     // A long press / right-click on any row opens the same menu.
     expect(code("components/sidebar/SidebarRow.tsx")).toContain("onContextMenu={onRowContextMenu}");
   });
