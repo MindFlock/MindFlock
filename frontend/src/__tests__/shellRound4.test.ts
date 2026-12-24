@@ -154,8 +154,10 @@ describe("the pane header", () => {
   it("has no Pause button — only ▶ Resume, on a paused session — and no Commit… with nothing to commit", () => {
     expect(pane).not.toContain("pane-pause");
     expect(pane).not.toContain("❚❚");
-    expect(pane).toContain('const canResume = sessionAction("resume").enabled(menuCtx);');
-    expect(pane).toMatch(/\{canResume && \(\s*<button\s+className="act pane-resume"/);
+    // ▶ Resume is the paused placeholder's own button and ⋯'s first row
+    // (SPEC §5.4 keeps the tile head to title · branch · chips · tabs · ⋯).
+    expect(pane).not.toContain("pane-resume");
+    expect(pane).toContain('<PausedBody key="paused" title={title} hidden={tab !== "agent"} />');
     // ...and none while a flight drives the session: its strip is the next step.
     expect(pane).toContain('flying || (ns && ns.label === "Commit…" && !hasUncommitted(inst)) ? null : ns');
   });

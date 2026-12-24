@@ -75,7 +75,9 @@ const TAB = () => src("components/grid/CodeMapTab.tsx");
 describe("the Map pane tab", () => {
   it("is a first-class pane tab, mounted like Diff and git-gated exactly like it", () => {
     const pane = src("components/grid/Pane.tsx");
-    expect(pane).toContain('data-tab="map"');
+    // The tile head (grid/PaneHead) draws each tab the pane describes.
+    expect(pane).toMatch(/map: \{\s*id: "map",/);
+    expect(src("components/grid/PaneHead.tsx")).toContain("data-tab={t.id}");
     expect(pane).toContain('<div className={"pane-map" + (tab !== "map" ? " hidden" : "")}>');
     expect(pane).toContain('"Code map — a picture of the code: where each agent is working, what could break, which folders an agent may touch"');
     // Mounted like DiffTab: {title, active}, active only while the tab shows.

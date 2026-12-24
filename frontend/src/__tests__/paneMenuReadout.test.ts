@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { paneMenuReadout } from "../lib/paneMenuReadout";
 import PANE from "../components/grid/Pane.tsx?raw";
-import PANE_CSS from "../components/grid/Pane.css?raw";
+import HEADER from "../lib/paneHeader.ts?raw";
 
 const inst = {
   provider: "claude",
@@ -29,9 +29,11 @@ describe("the ⋯ menu's read-outs", () => {
     expect(paneMenuReadout(inst, { cost: false, diff: true, mem: null }).map((r) => r.label)).toEqual(["Changes"]);
     expect(paneMenuReadout(inst, { cost: false, diff: false, mem: null })).toEqual([]);
   });
-  it("draw as a labelled list, the tooltip on the words and the number", () => {
-    expect(PANE).toContain('<dt title={r.tip}>{r.label}</dt>');
-    expect(PANE).toContain('<dd title={r.tip}>{r.value}</dd>');
-    expect(PANE_CSS).toMatch(/\.pane-more-summary \{\s*display: grid;/);
+  it("are ⋯'s Cost and Memory rows, the number as the row's detail (SPEC §5.4)", () => {
+    expect(PANE).toContain('const readouts = paneMenuReadout(inst, { cost: !shows("cost"), diff: false, mem: !shows("memory") ? mem : null });');
+    expect(PANE).toContain('cost: readout("Cost") ? { detail: readout("Cost")! } : null,');
+    expect(PANE).toContain('memory: readout("Memory") ?? null,');
+    expect(HEADER).toContain('if (x.cost) push({ id: "cost", label: "Cost", detail: x.cost.detail, onSelect: x.cost.run });');
+    expect(HEADER).toContain('if (x.memory) push({ id: "memory", label: "Memory", icon: "memory", detail: x.memory });');
   });
 });

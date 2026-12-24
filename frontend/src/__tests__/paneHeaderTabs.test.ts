@@ -57,31 +57,38 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
       'id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;',
     );
     expect(pane).toContain("? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }");
-    expect(pane).toContain(
-      '<div className="tabs" data-tour="pane-tabs" role="tablist" aria-label="Session views" onKeyDown={tabArrowKey}>'
+    // The tile head (grid/PaneHead) draws the tablist the pane describes.
+    expect(code("components/grid/PaneHead.tsx")).toContain(
+      '<div className="tile-tabs" data-tour="pane-tabs" role="tablist" aria-label="Session views" onKeyDown={tabArrowKey}>'
     );
-    expect(pane).toContain("{items.tabs.map((id) => tabEls[id])}");
+    expect(pane).toContain("tabs={items.tabs.map((id) => tabDefs[id])}");
     // The pane hands its drawn tabs to its ⋯ as visible, so the menu doesn't repeat them.
     expect(pane).toContain("const visibleTabs: string[] = items.tabs;");
   });
 
-  it("every tab is its icon at every width; the open tab adds its word while it fits", () => {
-    // Each tab's icon is a glyph of the set (TAB_ICON; grid/TabIcon is retired, T-026).
-    for (const t of ["agent", "shell", "diff", "map", "queue", "thread"])
-      expect(pane).toContain(`<Icon name={TAB_ICON.${t}} size={14} className="tab-icon" />`);
-    for (const w of ["Agent", "Terminal", "Diff", "Map", "Queue"])
-      expect(pane).toContain(`<span className="tab-label">${w}</span>`);
-    expect(pane).toContain('<span className="tab-label">{TEAM_RUN_LABEL}</span>');
-    const css = CSS["components/grid/Pane.css"];
-    expect(css).toMatch(/\.pane-head \.tabs \.tab-icon \{\s*display: block;/);
-    // One tab style: only the open tab shows its word; the others keep it
-    // for screen readers (and their title names them).
-    expect(css).toMatch(/\.pane-head \.tabs button:not\(\.active\) \.tab-label \{\s*position: absolute;/);
-    // Measured, not a breakpoint: the 760px query is gone.
-    expect(css).not.toContain("@container (max-width: 760px)");
-    expect(css).toMatch(/\.pane-head\.head-icons \.tabs \.tab-icon \{\s*display: block;/);
-    // The word stays for screen readers (visually hidden, not display:none).
-    expect(css).toMatch(/\.pane-head\.head-icons \.tabs \.tab-label \{\s*position: absolute;[\s\S]*?clip: rect\(0 0 0 0\);/);
+  it("every tab names itself while it fits; the tabs you are not on drop their word first (SPEC §5.4)", () => {
+    // The agent tab is the agent's own logo and name ("Claude"); the others
+    // are glyphs of the set (TAB_ICON; grid/TabIcon is retired, T-026).
+    expect(pane).toContain('icon: <AgentLogo agent={inst.provider || inst.program || ""} size={14} decorative />,');
+    expect(pane).toContain("label: agentWord,");
+    for (const t of ["shell", "diff", "map", "queue", "flight", "thread"])
+      expect(pane).toContain(`icon: <Icon name={TAB_ICON.${t}} size={14} />,`);
+    for (const w of ["Shell", "Map", "Queue", "Route"]) expect(pane).toContain(`label: "${w}",`);
+    expect(pane).toContain("label: diffWords.label,");
+    expect(pane).toContain('label: "Team " + family.children.length,');
+    const css = CSS["components/grid/PaneHead.css"];
+    // Every word while the head has room…
+    expect(css).toMatch(/\.pane-head\.tile-head \.tile-tab \.tab-label \{\s*display: inline;/);
+    // …the tabs you are not on drop theirs first, then all of them; the
+    // aria-label (the word) still names each one for screen readers.
+    expect(css).toMatch(
+      /\.pane-head\.tile-head\.head-tight \.tile-tab:not\(\.active\) \.tab-label,[^{]*\.pane-head\.tile-head\.head-icons \.tile-tab \.tab-label \{\s*display: none;/,
+    );
+    expect(code("components/grid/PaneHead.tsx")).toContain("aria-label={t.ariaLabel ?? t.label}");
+    // The tab you are on: its word in --text and a 2 px --text underline;
+    // never the accent (that underline is the lower bar's alone).
+    expect(css).toMatch(/\.pane-head\.tile-head \.tile-tab\.active \{\s*color: var\(--text\);\s*box-shadow: inset 0 -2px 0 var\(--text\);/);
+    expect(css.replace(/outline: 2px solid var\(--accent\)/, "")).not.toContain("--accent");
   });
 
   it("the pane ⋯ menu leaves the header's tabs to the header; the row menu keeps them", () => {
@@ -100,9 +107,10 @@ describe("no Pause button in the header; Pause and Resume in the menus", () => {
   it("the header has no Pause, and ▶ Resume only when Resume applies", () => {
     expect(pane).not.toContain("pane-pause");
     expect(pane).not.toContain('"Pause session"');
-    expect(pane).toContain('const canResume = sessionAction("resume").enabled(menuCtx);');
-    expect(pane).toMatch(/\{canResume && \(\s*<button\s+className="act pane-resume"/);
-    expect(pane).toContain('sessionAction("resume").run(title);');
+    // SPEC §5.4: the tile head holds no ▶ Resume either; a paused session's
+    // Agent tab is its placeholder with its own Resume, and ⋯ starts with it.
+    expect(pane).not.toContain("pane-resume");
+    expect(code("lib/paneHeader.ts")).toContain('if (resume) push(row(resume, x, "Resume"));');
     // The paused placeholder (with its own Resume) is still the Agent tab.
     expect(pane).toContain('<PausedBody key="paused" title={title} hidden={tab !== "agent"} />');
   });

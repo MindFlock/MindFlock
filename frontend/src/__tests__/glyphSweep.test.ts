@@ -188,11 +188,13 @@ describe("Terminals: a session's pane", () => {
     }),
   );
 
-  it("holds no retired glyph: its grip, tabs, Goes as far as and More are icons of the set", () => {
+  it("holds no retired glyph: its tabs, Goes as far as and More are icons of the set", () => {
     expect(bannedIn(html)).toEqual([]);
-    expect(html).toContain('data-icon="grip"');
+    // The tile head has no grip (SPEC §5.4: the whole head drags), and its
+    // agent tab carries the agent's own mark (SPEC §4.6), not a glyph.
+    expect(html).not.toContain('data-icon="grip"');
     expect(html).toContain('data-icon="more"');
-    expect(html).toContain('data-icon="agent"');
+    expect(html).toContain('class="mf-agent-logo');
     expect(html).toContain('data-icon="terminal"');
   });
 

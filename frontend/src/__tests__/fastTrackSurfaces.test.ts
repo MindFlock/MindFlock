@@ -296,7 +296,7 @@ describe("the ⏩ button and its picker", () => {
     expect(pane).toContain('className="ft-ask"');
     // A control, not a status chip (a .stagechip in a pane head is never drawn).
     let btn = pane.slice(pane.indexOf('"nextstep nextstep-fast"'));
-    btn = btn.slice(0, btn.indexOf("{rs && "));
+    btn = btn.slice(0, btn.indexOf("history: ("));
     expect(btn.length).toBeGreaterThan(0);
     expect(btn).not.toContain("stagechip");
     // The old one-press toggle is gone: a click never arms by itself.
@@ -365,10 +365,11 @@ describe("the ⏩ button and its picker", () => {
     const pane = norm(mod(PANE));
     const guided = pane.indexOf('"nextstep" + (shownStep.hint ?');
     const fast = pane.indexOf('"nextstep nextstep-fast"');
-    const live = pane.indexOf('className={"stepnow is-"');
     expect(guided).toBeGreaterThanOrEqual(0);
     expect(guided).toBeLessThan(fast);
-    expect(fast).toBeLessThan(live);
+    // The live step's free text left the tile head (SPEC §5.4: title ·
+    // branch · chips · tabs · ⋯); nothing follows a pinned ⏩ but ⋯.
+    expect(pane).not.toContain('className={"stepnow is-"');
   });
 
   it("the picker items are announced", () => {
@@ -386,7 +387,9 @@ describe("the ⏩ button and its picker", () => {
 describe("the other doors: row › menu, palette, chords", () => {
   it("row › menu items", () => {
     expect(mod("components/sidebar/SidebarRow.tsx")).toContain("<SessionMenu");
-    expect(mod(PANE)).toContain("<SessionMenu");
+    // The tile's ⋯ draws the same model, in SPEC §5.4's order (Git ▸ holds Ship).
+    expect(mod(PANE)).toContain("tileMenuEntries(menu(), {");
+    expect(mod(PANE)).toContain("sessionMenu(inst, menuCtx, {");
     const group = mod(ROW_ITEMS);
     // Fast-track… opens THE picker (the table's row), never a second copy of
     // its choices.

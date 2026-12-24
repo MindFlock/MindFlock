@@ -107,7 +107,7 @@ describe("it never takes over", () => {
     // openMap(arrived.focus) appears once, inside the tab's onClick.
     const uses = pane.split("openMap(title, arrived.focus)").length - 1;
     expect(uses).toBe(1);
-    const click = pane.indexOf("onClick={(e) => {", pane.indexOf('data-situation={arrived ? arrived.kind : undefined}'));
+    const click = pane.indexOf("onClick: () => {", pane.indexOf("situation: arrived ? arrived.kind : undefined,"));
     expect(pane.slice(click, click + 300)).toContain("useUi.getState().openMap(title, arrived.focus)");
     // No effect reacts to an arrival.
     expect(pane).not.toMatch(/useEffect\([^)]*\[[^\]]*arrived/);

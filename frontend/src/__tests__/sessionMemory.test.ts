@@ -120,28 +120,30 @@ describe("memoryTip", () => {
 });
 
 describe("the header item", () => {
-  it("is a button, on by default, beside the diff-stat", () => {
+  it("is a button, in ⋯ by default (SPEC §5.4), beside the diff-stat", () => {
     expect(paneItemDef("memory").kind).toBe("button");
-    expect(paneItemDef("memory").on).toBe(true);
+    expect(paneItemDef("memory").on).toBe(false);
     const r = resolvePaneHeader(null);
-    expect(r.shown.has("memory")).toBe(true);
+    expect(r.shown.has("memory")).toBe(false);
     expect(r.buttons.indexOf("memory")).toBe(r.buttons.indexOf("diffstat") + 1);
   });
 
-  it("hides and comes back in the same picker, like the diff-stat", () => {
-    const off = togglePaneItem(null, "memory");
+  it("is pinned to the head and back in the same picker, like the diff-stat", () => {
+    const on = togglePaneItem(null, "memory");
+    expect(on.hidden).not.toContain("memory");
+    expect(headerItems(on, ctx).buttons).toContain("memory");
+    const off = togglePaneItem(on, "memory");
     expect(off.hidden).toContain("memory");
     expect(headerItems(off, ctx).buttons).not.toContain("memory");
-    expect(headerItems(togglePaneItem(off, "memory"), ctx).buttons).toContain("memory");
   });
 
-  it("a choice saved before it existed shows it (its default), after the diff-stat", () => {
+  it("a choice saved before it existed takes its default (in ⋯), after the diff-stat", () => {
     const saved = {
       order: ["agent", "shell", "diff", "queue", "map", "thread", "fasttrack", "copy", "next", "history", "cost", "diffstat", "hide"],
       hidden: ["cost"],
     };
     const r = resolvePaneHeader(saved);
-    expect(r.shown.has("memory")).toBe(true);
+    expect(r.shown.has("memory")).toBe(false);
     expect(r.buttons.slice(-3)).toEqual(["diffstat", "memory", "hide"]);
   });
 });
@@ -156,8 +158,9 @@ describe("the pane's wiring (source)", () => {
     const chip = pane.slice(pane.indexOf('<span key="memory"'), pane.indexOf("</span>", pane.indexOf('<span key="memory"')));
     expect(chip).not.toContain("stagechip");
   });
-  it("hidden, it is still one click away at the top of ⋯", () => {
-    expect(pane).toContain('mem: !shows("memory") ? mem : null,');
+  it("hidden, it is still one click away: ⋯'s Memory row", () => {
+    expect(pane).toContain('mem: !shows("memory") ? mem : null });');
+    expect(pane).toContain('memory: readout("Memory") ?? null,');
   });
   it("outlasts the diff-stat in a 2×2 head; amber and red stay in any header", () => {
     const s = css("components/grid/contextPresets.css");

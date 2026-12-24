@@ -634,7 +634,8 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
 describe("the wiring outside Flights", () => {
   it("the pane has a Flight tab that draws the session diagram", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain('data-tab="flight"');
+    expect(pane).toMatch(/flight: \{\s*id: "flight",/);
+    expect(code("components/grid/PaneHead.tsx")).toContain("data-tab={t.id}");
     expect(pane).toContain("<SessionFlight inst={inst} />");
     // Every session's pane has the tab (the owner wants it on all of them).
     expect(pane).toContain("flight: true,");

@@ -237,7 +237,7 @@ describe("the line", () => {
     expect(html).toContain('class="pane pane-embedded"');
     expect(html).toContain('role="tablist"');
     expect(html).toMatch(/>Agent</);
-    expect(html).toMatch(/>Terminal</);
+    expect(html).toMatch(/>Shell</);
     expect(html).not.toContain('class="grip"');
     expect(html).not.toContain('aria-label="Hide window"');
     expect(html).toContain('aria-label="Fold me back into the route"');
@@ -272,15 +272,16 @@ describe("the embedded pane", () => {
   const render = (embedded: boolean) =>
     withClient(createElement(Pane, embedded ? { inst: rowOf("me"), embedded: true } : { inst: rowOf("me"), drag: { dragTitle: null, start() {}, hover() {}, commit() {}, end() {} }, dragging: false }));
 
-  it("keeps the tabs (Terminal too) and drops the grip, the drag and hide −", () => {
+  it("keeps the tabs (Shell too) and drops the drag and hide −", () => {
     const html = render(true);
     expect(html).toContain("pane-embedded");
-    expect(html).toMatch(/>Terminal</);
+    expect(html).toMatch(/>Shell</);
     expect(html).toContain("agent-term");
     expect(html).not.toContain('class="grip"');
     expect(html).not.toContain('draggable="true"');
     const grid = render(false);
-    expect(grid).toContain('class="grip"');
+    // No grip in any tile head (SPEC §5.4): the whole head is the handle.
+    expect(grid).not.toContain('class="grip"');
     expect(grid).toContain('draggable="true"');
     expect(grid).not.toContain("pane-embedded");
   });
