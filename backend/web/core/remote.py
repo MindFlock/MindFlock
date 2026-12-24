@@ -48,6 +48,17 @@ Tailscale network. The moving parts:
   Usage rows read another device's own numbers the same way, while one of its
   sessions is focused (:data:`_FWD_ALLOWED_GAUGES`, GET only).
 
+* **One session, wherever it runs.** Every session carries a stable
+  ``lineage_id`` (``Instance.LineageId``). A live move to another device
+  (core.placement_handoff) creates the copy there with the same id and a
+  ``moved`` record (:func:`move_kind`, :func:`carried_identity`), so what
+  points at a session follows its ``lineage_id``, not the namespaced title
+  (:func:`follow`). A remote row's ``moved`` gains its sentence
+  (:func:`moved_label`, "on mac-mini · moved for memory"), and the copy a
+  move is still making is left out of the merged rows while the original
+  runs here (:func:`without_arriving_copies`), so the row stays in one
+  place.
+
 * **One hop only.** A device answering a remote-flagged ``GET
   /api/instances`` lists only its OWN sessions (never the ones it mirrors),
   and a remote-flagged request is never proxied onward — otherwise two
@@ -1280,6 +1291,139 @@ async def shutdown() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Identity across devices (SPEC §13.1 "Identity")
+# --------------------------------------------------------------------------- #
+#: The words after "on <device> · " for each ``moved.reason``
+#: (session.instance.MOVE_REASONS; docs/vocabulary.md "moved for memory").
+_MOVED_WORDS = {
+    "memory": "moved for memory",
+    "cpu": "moved for CPU",
+    "short": "moved to free %(from)s",
+    "you": "moved by you",
+    "back": "brought back",
+}
+
+
+def move_kind(reason: str = "", auto: bool = False, kind: str = "") -> str:
+    """Why a move happens, as one of ``session.instance.MOVE_REASONS``.
+    ``kind`` when the caller names one; else read from the move's ``reason``
+    text: a move back is ``back``, a move nobody automated is ``you``, and an
+    automatic one is ``memory`` or ``cpu`` when its reason names which, else
+    ``short`` (the computer ran short, cause not given)."""
+    from backend.session.instance import MOVE_REASONS
+
+    if kind in MOVE_REASONS:
+        return kind
+    text = (reason or "").lower()
+    if "moved back" in text or "brought back" in text or "bring back" in text:
+        return "back"
+    if not auto:
+        return "you"
+    if "memory" in text:
+        return "memory"
+    if "cpu" in text or "busy" in text:
+        return "cpu"
+    return "short"
+
+
+def carried_identity(
+    payload: dict, placed: Optional[dict], now: Optional[float] = None
+) -> Tuple[str, dict]:
+    """``(lineage_id, moved)`` for a create, from its payload: the identity
+    a session moved here keeps. Only a handoff (``payload["handoff"]``) that
+    came over the device link (``placed``: the link's ``{device, ...}``, as
+    session_create's ``_PLACED_FROM`` holds it) carries one; any other
+    create is a new session: ``("", {})``. ``moved.from`` is the device the
+    LINK names, never the payload's claim; the reason is ``placed["kind"]``
+    (the sender's word) or read from its reason text (:func:`move_kind`)."""
+    from backend.session.instance import clean_lineage_id, clean_moved
+
+    if not isinstance(payload, dict) or payload.get("handoff") is None:
+        return "", {}
+    if not isinstance(placed, dict) or not placed.get("device"):
+        return "", {}
+    lineage = clean_lineage_id(payload.get("lineage_id"))
+    moved = clean_moved(
+        {
+            "from": str(placed.get("device") or ""),
+            "reason": move_kind(
+                str(placed.get("reason") or ""),
+                bool(placed.get("auto")),
+                str(placed.get("kind") or ""),
+            ),
+            "at": time.time() if now is None else now,
+        }
+    )
+    return lineage, moved
+
+
+def moved_label(moved: Optional[dict], device_label: str) -> str:
+    """The row's sentence for a session that moved to ``device_label``: "on
+    mac-mini · moved for memory". "" when ``moved`` says nothing."""
+    if not isinstance(moved, dict):
+        return ""
+    words = _MOVED_WORDS.get(str(moved.get("reason") or ""))
+    if not words:
+        return ""
+    src = str(moved.get("from") or "") or "another computer"
+    words = words % {"from": src} if "%(" in words else words
+    return "on %s · %s" % (device_label, words) if device_label else words
+
+
+def _arriving(row: dict) -> bool:
+    """A row that is the copy a move is still making (its ``handoff`` says
+    receiving): the original still runs where it came from."""
+    h = row.get("handoff")
+    return isinstance(h, dict) and bool(h.get("receiving"))
+
+
+def follow(lineage_id: str, rows: List[dict]) -> Optional[dict]:
+    """The row ``lineage_id`` lives in now, among ``rows`` (this device's
+    and the merged ones): what a thing that pointed at a session (a Needs
+    you card, a work-box target, an idea's "Running in", a bell entry, a
+    History entry) opens after the session moved. The original wins over a
+    copy a move is still making; None when no row has it."""
+    if not lineage_id:
+        return None
+    found = None
+    for r in rows:
+        if not isinstance(r, dict) or r.get("lineage_id") != lineage_id:
+            continue
+        if not _arriving(r):
+            return r
+        found = found or r
+    return found
+
+
+def _lineages_here(here) -> set:
+    """The lineage ids of this device's live sessions (``here``: Instances
+    or rows)."""
+    out = set()
+    for x in here or ():
+        lid = x.get("lineage_id") if isinstance(x, dict) else None
+        if lid is None:
+            lid = getattr(x, "LineageId", "")
+        if isinstance(lid, str) and lid:
+            out.add(lid)
+    return out
+
+
+def without_arriving_copies(rows: List[dict], here) -> List[dict]:
+    """``rows`` (merged rows of other devices) without the copies a move is
+    still making of a session that runs HERE (``here``: this device's
+    Instances or rows, matched by ``lineage_id``): until the move closes the
+    original here, the session's row is the original's, in its place."""
+    local = _lineages_here(here)
+    if not local:
+        return list(rows)
+    return [
+        r
+        for r in rows
+        if not (isinstance(r, dict) and r.get("lineage_id") in local and _arriving(r))
+    ]
+
+
+# --------------------------------------------------------------------------- #
 # API payloads
 # --------------------------------------------------------------------------- #
 def merged_instances() -> List[dict]:
@@ -1302,6 +1446,11 @@ def merged_instances() -> List[dict]:
             entry["display_title"] = entry["title"]
             entry["title"] = join_title(dev["key"], entry["title"])
             _namespace_refs(entry, dev["key"])
+            if isinstance(entry.get("moved"), dict):
+                entry["moved"] = dict(
+                    entry["moved"],
+                    label=moved_label(entry["moved"], entry["device_label"]),
+                )
             if "task_headline" not in entry:
                 # A device that predates the field: read its prompt here.
                 (

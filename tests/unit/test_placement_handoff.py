@@ -408,6 +408,31 @@ class TestMove:
         assert not {"profile_id", "launch_args", "auth", "token"} & set(body)
         assert L.rows()[0]["kind"] == "move.done"
 
+    def test_the_copy_there_is_the_same_session(self, tmp_path, monkeypatch):
+        """T-107: the create carries the session's lineage_id and why it
+        moves, so the copy there keeps its identity."""
+        w = _World(tmp_path, monkeypatch)
+        w.srv.ENGINE.instances["build"].LineageId = "lin-build"
+        res = w.move(auto=True, reason="this machine is short of memory")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        body = w.created[0]
+        assert body["lineage_id"] == "lin-build"
+        assert body["placed_by"]["auto"] is True
+        assert body["placed_by"]["kind"] == "memory"
+
+    def test_a_move_by_hand_says_so(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch)
+        w.move(reason="moved back (undo)")
+        assert w.created[0]["placed_by"]["kind"] == "back"
+        w2 = _World(tmp_path / "2", monkeypatch)
+        w2.move()
+        assert w2.created[0]["placed_by"] == {
+            "from": "laptop",
+            "reason": "moved by hand",
+            "auto": False,
+            "kind": "you",
+        }
+
     def test_the_target_failing_midway_rolls_back(self, tmp_path, monkeypatch):
         w = _World(tmp_path, monkeypatch, verify="rig stopped answering")
         res = w.move()

@@ -604,6 +604,15 @@ def _instance_json(inst: session.Instance, cheap: bool = False) -> dict:
         # "by": agent|person, "label"} — "from tripwire-send on
         # EthanLaptop2026" — or null. A cached file read.
         "origin": _origin_row(inst),
+        # The session's identity across devices and accounts (SPEC §13.1):
+        # the same through a rename, an account switch and a move to another
+        # device; what Needs you, the work box, Ideas, the bell and History
+        # follow. Attribute reads.
+        "lineage_id": getattr(inst, "LineageId", "") or "",
+        # {"from", "reason", "at"} when it arrived from another device
+        # (session.instance.clean_moved; a remote row adds "label", "on
+        # mac-mini · moved for memory"), else null.
+        "moved": dict(getattr(inst, "Moved", None) or {}) or None,
     }
 
 

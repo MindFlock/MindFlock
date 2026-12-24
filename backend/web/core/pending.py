@@ -332,6 +332,9 @@ def rows(engine=None) -> list:
                 "favorite": False,
                 # Not started from another device until it is live.
                 "origin": None,
+                # No session yet, so no identity and no move ("" / null).
+                "lineage_id": "",
+                "moved": None,
                 "stage": "provisioning",
                 "pr_url": None,
                 "merge_state": None,

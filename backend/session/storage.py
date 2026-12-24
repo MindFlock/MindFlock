@@ -302,6 +302,12 @@ class InstanceData:
     # ~/.mindflock/general — backend.session.general). Only emitted when
     # True, so ordinary entries serialize unchanged.
     general: bool = False
+    # Identity across devices and accounts (Instance.LineageId / Moved): the
+    # session's stable lineage id, and ``{"from", "reason", "at"}`` when it
+    # arrived from another device. Only emitted when set, so pre-feature
+    # entries serialize unchanged.
+    lineage_id: str = ""
+    moved: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """Build the JSON-ready dict, preserving Go field order exactly."""
@@ -344,6 +350,10 @@ class InstanceData:
             d["task"] = self.task
         if self.general:
             d["general"] = True
+        if self.lineage_id:
+            d["lineage_id"] = self.lineage_id
+        if self.moved:
+            d["moved"] = dict(self.moved)
         return d
 
     @classmethod
@@ -384,6 +394,10 @@ class InstanceData:
             ),
             task=(d.get("task") if isinstance(d.get("task"), str) else ""),
             general=bool(d.get("general", False)),
+            lineage_id=(
+                d.get("lineage_id") if isinstance(d.get("lineage_id"), str) else ""
+            ),
+            moved=(dict(d["moved"]) if isinstance(d.get("moved"), dict) else {}),
         )
 
 

@@ -2686,7 +2686,10 @@ def list_instances(request: Request) -> JSONResponse:
         []
         if _remote.from_remote(request)
         else _purpose_passthrough(
-            _remote.merged_instances() + _peer_session_routes.peer_rows()
+            _remote.without_arriving_copies(
+                _remote.merged_instances(), list(ENGINE.instances.values())
+            )
+            + _peer_session_routes.peer_rows()
         )
     )
     cached = _events.sessions_snapshot()
