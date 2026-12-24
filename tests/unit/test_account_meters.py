@@ -464,3 +464,88 @@ def test_api_usage_says_why_an_account_has_no_reading(tmp_path, monkeypatch):
     assert by["work"]["unread"] == "no_reading"
     assert by["spare"]["unread"] == "signed_out"
     assert by["spare"]["signed_in"] is False
+
+
+# --------------------------------------------------------------------------- #
+# Second read of 580, M3: with history shared every account's ``sessions`` is
+# the same folder, so "the newest rollout there" is the pool's, not the
+# account's. Only rollouts known to be the account's count; else unknown.
+# --------------------------------------------------------------------------- #
+T_WORK = "aaaaaaaa-0000-4000-8000-000000000001"
+T_OTHER = "bbbbbbbb-0000-4000-8000-000000000002"
+
+
+def _shared_codex_pool(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINDFLOCK_THREAD_MARKER_DIR", str(tmp_path / "threads"))
+    own = tmp_path / "home" / ".codex"
+    (own / "sessions").mkdir(parents=True)
+    accts = {}
+    for n in ("cx-work", "cx-spare"):
+        d = tmp_path / "acct" / n
+        d.mkdir(parents=True)
+        (d / "auth.json").write_text(json.dumps({"tokens": {"refresh_token": n}}))
+        os.symlink(own / "sessions", d / "sessions")  # what sharing makes
+        accts[n] = d
+    (own / "auth.json").write_text(json.dumps({"tokens": {"refresh_token": "own"}}))
+    S.set_auth_profiles(
+        [
+            dict(id=n, label=n, kind="account", provider="codex", config_dir=str(d))
+            for n, d in accts.items()
+        ]
+    )
+    future = time.time() + 3600
+    mine = _rollout(
+        own,
+        "2026-12-24T10-00-00-" + T_WORK,
+        {"primary": {"used_percent": 88, "window_minutes": 300, "resets_at": future}},
+    )
+    os.utime(mine, (OLD_MTIME, OLD_MTIME))
+    # The pool's newest rollout, written by an account nobody can name.
+    _rollout(
+        own,
+        "2026-12-24T11-00-00-" + T_OTHER,
+        {"primary": {"used_percent": 7, "window_minutes": 300, "resets_at": future}},
+    )
+    return own, accts
+
+
+def test_with_history_shared_a_codex_account_reads_only_its_own_rollouts(
+    tmp_path, monkeypatch
+):
+    from backend.providers import thread_markers as tm
+
+    _shared_codex_pool(tmp_path, monkeypatch)
+    tm.record("mindflock_w1", T_WORK, "cx-work")
+    work = cx.account_usage("cx-work")
+    assert work is not None and work["session"]["percent_used"] == 88
+    # Nothing in the shared folder is known to be Spare's or the own login's:
+    # unknown, never the pool's newest (7%) under their names.
+    assert cx.account_usage("cx-spare") is None
+    assert cx.account_usage("") is None
+
+
+def test_a_conversation_two_accounts_ran_counts_for_neither(tmp_path, monkeypatch):
+    from backend.providers import thread_markers as tm
+
+    _shared_codex_pool(tmp_path, monkeypatch)
+    tm.record("mindflock_w1", T_WORK, "cx-work")
+    tm.record("mindflock_w2", T_WORK, "cx-spare")  # carried from Work to Spare
+    assert cx.account_usage("cx-work") is None
+    assert cx.account_usage("cx-spare") is None
+
+
+def test_the_usage_view_says_a_shared_codex_account_is_unknown(tmp_path, monkeypatch):
+    from backend.providers import thread_markers as tm
+    from backend.web.core import usage_api
+
+    _shared_codex_pool(tmp_path, monkeypatch)
+    tm.record("mindflock_w1", T_WORK, "cx-work")
+    pool = usage_api.account_pools()["codex"]
+    by = {a["id"]: a for a in pool["accounts"]}
+    assert by["cx-work"]["reading"]["percent_used"] == 88
+    assert by["cx-spare"]["reading"] is None
+    assert by["cx-spare"]["unread"] == "shared_history"
+    assert by["default"]["unread"] == "shared_history"
+    # The chooser treats an unknown account as one it may use.
+    got = ph.limit_swap_target("codex", "cx-work")
+    assert got["profile_id"] in ("cx-spare", "default")

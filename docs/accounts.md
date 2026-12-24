@@ -187,18 +187,42 @@ when the switch changes.
   conversations moves them into the shared folder: a file that is not there
   moves in, the same file (or one the shared copy grew from) counts once,
   and a different file with the same name is kept in the account's
-  `.mindflock-history-kept/` folder. Nothing is deleted. While any
-  MindFlock session on that account has a live agent process (running, or
-  asleep with its process still there) the move waits for a later start, so
-  a line written mid-move cannot start a second file; a process that cannot
-  see the engine (not the server) does not move anything either. Prompt
-  history (`history.jsonl`) is merged line by line.
+  `.mindflock-history-kept/` folder. Nothing is deleted. A move never
+  writes over a file: a file that appears at its place meanwhile wins, and
+  the account's own is kept aside on the next start. Folders it creates in
+  your own home are private (mode 0700). Prompt history (`history.jsonl`)
+  is merged line by line, and a copy of the account's own file as it was is
+  kept in its `.mindflock-history-own/` folder for turning sharing off.
+- **Not while an agent writes under the account.** While any agent this
+  server runs was **launched** on that account and its process is still
+  there (running, or asleep with its process still there) the move waits
+  for a later start, so a line written mid-move cannot start a second file.
+  What counts is the account the live process was started on, not the one
+  its session's setting names today: changing the default account or a
+  session's pin takes effect only at its next launch. Every launch notes
+  the account on its tmux session (the session option `@mindflock-profile`,
+  `id:<account>`, or `id:` for your own login; the agent sessions, their
+  relaunches and the Assistant). An agent whose tmux session has no such
+  note (started before MindFlock noted it) counts as using **every**
+  account until it is relaunched, and so does one whose tmux does not
+  answer. A process that cannot see the engine (not the server) does not
+  move anything either. A `claude` or `codex` you run by hand against an
+  account's folder is not seen: close it before you say yes. A "busy"
+  answer is reused for 30 seconds (`profile_home.BUSY_KEEP`), so launches
+  while an account is busy do not ask tmux about every session each time;
+  your own yes or switch always asks again.
 - **Across filesystems** (your home and the MindFlock folder on different
   disks) each file is copied to a temporary name next to its place, synced
   to disk, renamed into place, and only then removed from the account. A
   copy that fails leaves the account's file where it was for the next start.
 - **One merge at a time**, across processes too: the merge holds an OS lock
-  on `profile_home.json.history-lock` beside the options file.
+  on `profile_home.json.history-lock` beside the options file. A launch
+  waits at most 2 seconds for it (`profile_home.LAUNCH_HISTORY_WAIT`), then
+  starts without its history step this time (`ensure` returns
+  `"history": "later"`; nothing of the history moves) and the next launch
+  tries again. Your own yes or switch waits as long as it takes. If a step
+  fails part way, what the earlier steps did is still written to the
+  account's `.mindflock-home.json`.
 - **Your own home is the one MindFlock was started with** (`$CLAUDE_CONFIG_DIR`
   / `$CODEX_HOME`, else `~/.claude` / `~/.codex`). If that is an account's
   folder, or anything under `~/.mindflock/accounts/` (a server started from
@@ -210,10 +234,18 @@ when the switch changes.
   copies of the conversations it brought in when it joined, and copies of
   the conversations its MindFlock sessions resume (each session's current
   one and the one it last had on that account), so a session started while
-  sharing was on carries on. While a session on the account has a live
-  agent process its link stays (`busy`) until a later start. Other
-  conversations written while sharing was on stay in your own home, and the
-  prompt history starts afresh (it holds every account's prompts by then).
+  sharing was on carries on. The account's own folder is put together
+  beside the link first (`<entry>.mf-unsharing`) and swapped in only once
+  every copy is made: a copy that fails (a full disk) leaves the link, and
+  the next start tries again. While an agent launched on the account is
+  still running its link stays (`busy`) until a later start. Other
+  conversations written while sharing was on stay in your own home. The
+  prompt history comes back as the account's own file as it was when it
+  joined (the shared one holds every account's prompts by then); prompts
+  typed while sharing was on stay in the shared one, and an account that
+  joined before MindFlock kept that copy starts afresh. History that a
+  merge set aside and never linked (MindFlock stopped part way) is put back
+  in place.
 - **With sharing off**, a switch copies the one transcript it needs:
   `profile_home.carry_transcript(agent, from_id, to_id, session_id,
   workdir)`. Claude: `projects/<folder>/<id>.jsonl`; Codex: the rollout under
@@ -427,7 +459,16 @@ the pool's order); `?refresh=1` also reads the Claude accounts that are due.
   `CODEX_HOME` (`codex_usage_api.account_usage`). A local file read; `auth.json`
   is never opened. The pool's chooser reads it too (through
   `CodexProvider.account_usage`), so a Codex account its rollout says is spent
-  is skipped like a Claude one.
+  is skipped like a Claude one. With history shared, every account's
+  `sessions` is the same folder, so its newest rollout may be another
+  account's: then only the conversations MindFlock's per-account thread
+  memories file under that account, and under no other, count (a
+  conversation carried from one account to another counts for neither).
+  With none, the account has no reading (`reading: null`, `unread:
+  "shared_history"`): unknown, which the chooser treats as an account it
+  may use, never another account's numbers. Your own login has a thread
+  memory only after a session swapped away from it, so it often reads
+  unknown while sharing is on.
 - **Kept 30 minutes.** A Claude account's reading is kept in
   `<run dir>/claude_usage_acct_<id>.json` and served for 30 minutes, also
   to the pool's chooser (through `ClaudeProvider.account_usage`), which

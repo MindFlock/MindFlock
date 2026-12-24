@@ -1352,6 +1352,12 @@ def save_account_homes(body: dict) -> JSONResponse:
     from backend.providers import auth_profiles as ap
     from backend.providers import profile_home as ph
 
+    if "share_history" in body and not isinstance(body["share_history"], bool):
+        # "false" is a non-empty string: read as truthy it would move an
+        # account's history on a no. Checked before anything is saved.
+        return JSONResponse(
+            {"error": "share_history must be true or false"}, status_code=400
+        )
     try:
         if "limit_swap" in body:
             ph.set_limit_swap_mode(str(body.get("limit_swap") or ""))
@@ -1374,7 +1380,7 @@ def save_account_homes(body: dict) -> JSONResponse:
         if "share_history" in body and body.get("agent"):
             # The pool's question answered (or the switch flipped) by agent.
             ph.set_pool_share_history(
-                str(body.get("agent") or ""), bool(body.get("share_history"))
+                str(body.get("agent") or ""), body["share_history"]
             )
         elif "share_history" in body:
             pid = str(body.get("profile_id") or "").strip()
@@ -1383,8 +1389,8 @@ def save_account_homes(body: dict) -> JSONResponse:
                 return JSONResponse(
                     {"error": "no CLI-account profile '%s'" % pid}, status_code=404
                 )
-            ph.set_share_history(pid, bool(body.get("share_history")))
-            res = ph.ensure(prof)
+            ph.set_share_history(pid, body["share_history"])
+            res = ph.ensure(prof, person=True)
             if not res.get("ok") and res.get("reason"):
                 view = account_homes_view()
                 view["warning"] = res["reason"]

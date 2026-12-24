@@ -83,9 +83,24 @@ def _sessions_dirs(ambient_only: bool = False) -> List:
     if ambient_only:
         return dirs
     ambient_home = _codex_home()
+
+    def real(p) -> str:
+        try:
+            return os.path.realpath(p)
+        except Exception:  # noqa: BLE001 — not a path: never a duplicate
+            return ""
+
+    seen = {real(dirs[0])}
     for home in _codex_homes():
         if home != ambient_home:
-            dirs.append(home / "sessions")
+            d = home / "sessions"
+            # With history shared every account's folder is a link to the
+            # same one: scanned once, or each rollout counts once per account.
+            r = real(d)
+            if r and r in seen:
+                continue
+            seen.add(r)
+            dirs.append(d)
     return dirs
 
 
@@ -238,12 +253,61 @@ def account_home(profile_id: str = "") -> Optional[Path]:
         return None
 
 
-def _rollouts_in(home: Path, limit: int = 8) -> List[Path]:
-    """Rollout files under ONE ``<home>/sessions``, newest mtime first."""
+def sessions_shared(home: Path) -> bool:
+    """Whether ``<home>/sessions`` is the same folder as another Codex
+    home's (history shared by the account pool: each account's ``sessions``
+    is a link to the own login's). Then "the newest rollout there" is the
+    pool's newest, written by whichever account ran last, not this
+    account's. A folder linked anywhere else (the person's own move to
+    another disk) is not shared. Never raises (unsure reads as shared)."""
+    try:
+        mine = os.path.realpath(home / "sessions")
+        me = os.path.realpath(home)
+        for other in _codex_homes():
+            if os.path.realpath(other) == me:
+                continue
+            if os.path.realpath(other / "sessions") == mine:
+                return True
+        return False
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _own_threads(profile_id: str) -> set:
+    """The Codex conversations known to be ``profile_id``'s alone (``""``:
+    the own login): the ids MindFlock's per-account thread memories file
+    under it and under no other account (a conversation carried from one
+    account to another holds readings of both, so it counts for neither)."""
+    try:
+        from . import thread_markers as tm
+
+        by = tm.remembered_by_account()
+        key = tm.account_key(profile_id)
+        mine = set(by.get(key) or ())
+        for other, ids in by.items():
+            if other != key:
+                mine -= ids
+        return mine
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def _rollout_id_in(path: Path, ids: set) -> bool:
+    """Whether a rollout file (``rollout-<time>-<id>.jsonl``) is one of
+    ``ids``."""
+    stem = path.stem
+    return any(stem.endswith("-" + tid) for tid in ids)
+
+
+def _rollouts_in(home: Path, limit: int = 8, only: Optional[set] = None) -> List[Path]:
+    """Rollout files under ONE ``<home>/sessions``, newest mtime first;
+    with ``only``, just the rollouts of those conversation ids."""
     try:
         files = [p for p in (home / "sessions").rglob("rollout-*.jsonl") if p.is_file()]
     except Exception:  # noqa: BLE001 — no sessions dir: no data
         return []
+    if only is not None:
+        files = [p for p in files if _rollout_id_in(p, only)]
 
     def _mtime(p: Path) -> float:
         try:
@@ -266,11 +330,12 @@ def _account_window(entry, now: float) -> Optional[dict]:
     return w
 
 
-def _account_fetch(home: Path) -> Optional[dict]:
-    """The newest rollout's last ``rate_limits`` under ``home``, in the
-    per-account shape, or None."""
+def _account_fetch(home: Path, only: Optional[set] = None) -> Optional[dict]:
+    """The newest rollout's last ``rate_limits`` under ``home`` (with
+    ``only``: among those conversation ids), in the per-account shape, or
+    None."""
     now = time.time()
-    for path in _rollouts_in(home):
+    for path in _rollouts_in(home, only=only):
         last_rl, last_ts = None, None
         for doc in _read_jsonl(path):
             rl = _rate_limits_of(doc)
@@ -319,6 +384,11 @@ def account_usage(profile_id: str = "", home: Optional[Path] = None) -> Optional
     """One Codex account's plan usage from the newest rollout in ITS OWN
     ``CODEX_HOME`` (``home``, default :func:`account_home`), or None.
 
+    With history shared (:func:`sessions_shared`) the folder holds every
+    account's rollouts, so only the conversations known to be this
+    account's count (:func:`_own_threads`); with none known the reading is
+    None (unknown), never another account's numbers.
+
     ``{session, weekly, window_kind, percent_used?, end?, plan?, fetched_at,
     stale, source: "rollout"}``: ``session`` the short (5-hour) window,
     ``weekly`` the long one; ``fetched_at`` is when Codex recorded it;
@@ -328,13 +398,18 @@ def account_usage(profile_id: str = "", home: Optional[Path] = None) -> Optional
         home = home if home is not None else account_home(profile_id)
         if home is None:
             return None
-        key = str(home)
+        only: Optional[set] = None
+        if sessions_shared(home):
+            only = _own_threads(profile_id)
+            if not only:
+                return None
+        key = str(home) if only is None else "shared:%s" % home
         with _acct_lock:
             cache = _acct_cache.setdefault(
                 key, {"at": 0.0, "good_at": 0.0, "good": None}
             )
         got = _usage_cache.serve(
-            cache, _acct_lock, _TTL, _GRACE, lambda: _account_fetch(home)
+            cache, _acct_lock, _TTL, _GRACE, lambda: _account_fetch(home, only)
         )
         if got is None:
             return None
