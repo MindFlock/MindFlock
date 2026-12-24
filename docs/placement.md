@@ -254,11 +254,27 @@ How the grant is checked:
    must not be flying a route, pinned, or fenced (a fence holds only on this
    device): its red zones, a fence a worker order set (also one kept for a
    folder not made yet), or membership in a team run. No move starts while a
-   move cut short by a restart is still being resolved. Its agent must be
-   running: a session waiting its turn in a worker order, waiting for
-   memory, paused or asleep is not offered (409 `not_running`, with which
-   of those it is), because a moving session's agent never launches. An
-   automatic move also needs that nobody is looking at it.
+   move cut short by a restart is still being resolved. A session waiting
+   its turn in a worker order, paused, or whose agent never started is not
+   offered (409 `not_running`, with which of those it is), because a moving
+   session's agent never launches. An automatic move also needs that nobody
+   is looking at it.
+
+   **Asleep or waiting for memory moves without its agent.** Memory pressure
+   makes exactly these sessions (the ladder's steps 1 and 2), so they may
+   move (`placement_handoff.dormant`). Nothing of theirs needs a live
+   process: the snapshot reads git, there is no prompt box to hold unsent
+   text and no agent process to serve a port, and the copy there launches
+   its own agent. No turn can be under way, so the turn-boundary check only
+   asks that the session is listed. What waits for it, its queued prompts
+   and unread messages, travels at the end of the brief ("While you were
+   asleep on the other device, this arrived for you…"). Once the move is
+   done they are taken off the original (queue items removed, messages
+   marked read), and its launch-gate wait and sleep record end. At step 8
+   the move stays here if its agent started meanwhile, or if a prompt or
+   message arrived that the brief did not carry. A session asleep since the
+   computer was turned off moves only by hand (409 `boot_asleep`): only a
+   person wakes it.
 
    **What can't be checked is never assumed.** When the fence can't be read,
    or the agent's CLI can't read its prompt box (or the read fails), the
@@ -515,6 +531,37 @@ changed, and which files were left here.
 target accepts it over the link only to send the session back to the device
 that placed it there.
 
+### What never moves by itself
+
+`placement_handoff.stays(title)` runs every check of an automatic move and
+answers "" (it may move) or the few words This computer shows after
+"stays:". The ladder never proposes or moves a session it names. Every
+refusal is a 409 with one of these codes:
+
+| Code | Stays: | By hand |
+|---|---|---|
+| `fenced` | it has a fence | refused |
+| `not_running` | its agent isn't running | refused |
+| `not_at_turn_boundary` | it is mid-turn | refused |
+| `draft` | text typed in its box | refused |
+| `in_flight` | at a running stop | refused |
+| `pinned` | you pinned it | refused |
+| `moving` / `recovering` | it is being moved / a move is still being resolved | refused |
+| `watched` | it's the one you're looking at | allowed |
+| `in_place` | works in your own folder | asked: "Move it anyway?" (`ask: true`) |
+| `moved_recently` | moved here in the last hour | allowed |
+| `bundle_only` | needs the bundle path | allowed (arrives as its own folder) |
+| `serving` | dev server on :5173 | allowed (its server stops here) |
+| `boot_asleep` | asleep since the computer was turned off | allowed |
+| `unchecked` | couldn't check it | asked: "Move it anyway?" (`ask: true`) |
+| `target_refused` | that device can't take it by itself | allowed |
+
+`target_refused` is the move's own copy of the target rules (see "Which
+devices may receive a move"): placement already applied them when step 3
+picked the device, and `move(auto=True)` checks them again against the
+device it was given. A device with no capability report, unlinked, offline,
+or failing a rule is refused, and nothing is sent.
+
 ### Overload: automatic moves
 
 fair-share calls `placement.offer_offload(candidates)` when the CPU has read
@@ -522,7 +569,8 @@ overloaded for 180 s despite demotion. Candidates are heavy, slowed,
 background sessions at a turn boundary. Placement then:
 
 - skips any session someone has open, any recently considered one (30 min
-  cooldown), and any with no better device;
+  cooldown), any with no better device, and any that never moves by itself
+  (`stays`, above);
 - acts on Settings → Placement → "When this computer stays overloaded":
   - **ask** (default): one proposal, a toast with "Move it";
   - **on**: moves at most one session per 5 min, announced with "Move it
@@ -530,7 +578,10 @@ background sessions at a turn boundary. Placement then:
   - **off**: logged only.
 
 Moving a running session is the one thing here that could surprise you, so
-the default is **ask**: one click, never silent. **on** moves only sessions
+the default is **ask**: one click, never silent. Accepting a proposal for a
+session in your own folder (`in_place`) or one with something MindFlock
+couldn't check asks "Move it anyway?" first (`{code, ask: true}`), and the
+proposal stays until you answer. **on** moves only sessions
 of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
 the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
@@ -542,10 +593,44 @@ never offered twice. **Memory**, on every OS (fair-share never moves for
 memory): this is step 3 of the ladder. It acts when the agents' own machine
 has read *low* for 2 min and putting idle sessions to sleep cannot free what
 it takes to get back over the low line, or at once when it reads *critical*;
-the biggest movable session goes first. Never for a reading that is short on
+the biggest movable session goes first. Candidates are idle sessions nobody
+has open, sessions waiting for memory, and asleep sessions with a queued
+prompt or an unread message (an asleep one with nothing waiting is left
+alone: moving it frees nothing). Never for a reading that is short on
 the Windows host's side only (inside WSL): moving a session would not give
 Windows its memory back. Each change of decision is one `offload ladder: …`
 line in the server log.
+
+### Wake it there
+
+An asleep session that gets a message while this computer's memory is tight
+wakes on another device instead of here (SPEC §13.1; step 1 of the ladder,
+"launch on a device with room", applied to a wake). `sleep.ensure_awake`
+asks `placement_offload.wake_there` when all of these hold:
+
+- the wake is for something that already waits for it: a message in its
+  inbox, or a prompt in its queue (`sleep.THERE_WHYS`: the mailbox lane,
+  `send_message` to a sleeper, and the queue drain). Paths that send their
+  text only after the wake (a route step, a PR note, a prompt a person
+  sends) wake it here;
+- no person is at its terminal (opening it wakes it here);
+- memory on the agents' machine reads low or critical (not the Windows host
+  alone);
+- placement picks another device for it under the target rules, it passes
+  `stays`, and it was not considered in the last 30 minutes.
+
+Then, by "When this computer stays overloaded":
+
+- **on**: it moves, still asleep, by `move(auto=True)` (every rule above,
+  the target rules included), with what waits for it in the brief, and
+  wakes there. The wake answers `sleep.WAKING_THERE` ("waking on mac-mini,
+  where there is memory…") and nothing starts here. Its input is held from
+  that moment, so nothing relaunches it here meanwhile. If the move is
+  refused or rolled back it stays asleep with its message waiting, and the
+  next wake (the cooldown) wakes it here;
+- **ask** (default): one proposal for it, and it wakes here through the
+  launch gate, where it waits for memory; accepting moves it from there;
+- **off**: it wakes here.
 
 ### Which devices may receive a move
 

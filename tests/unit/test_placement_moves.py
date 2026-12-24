@@ -209,6 +209,8 @@ def offload(monkeypatch):
         lambda t, d, **kw: moved.append((t, d, kw)) or {"state": "running"},
     )
     monkeypatch.setattr(Hd, "checks", lambda t, unchecked_ok=False: (None, {}))
+    # T-101: the ladder proposes only what may move by itself; here it may.
+    monkeypatch.setattr(Hd, "stays", lambda title: "")
     monkeypatch.setattr(events.BUS, "emit", lambda ev, **kw: None)
     return SimpleNamespace(moved=moved)
 

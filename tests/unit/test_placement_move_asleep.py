@@ -1,0 +1,513 @@
+"""Moving asleep and memory-waiting sessions (T-102; SPEC §13.1 step 3,
+"asleep with a new message, waiting for memory"; docs/placement.md "Moving a
+running session").
+
+What is pinned:
+
+- an asleep session and one waiting for memory are move candidates
+  (``_not_running`` lets them through, the never-move rules read no prompt
+  box and scan no port for them) and the ladder's fallback offers them; an
+  asleep one with nothing waiting is not offered (moving it frees nothing);
+- such a session moves with NO live process: its snapshot is git, what
+  waited for it (queued prompts, unread messages) rides in the copy's brief
+  and is taken off the original once the move is done;
+- "wake it there": an asleep session that gets a message while memory is
+  tight is moved to the opted-in device and wakes there; it wakes HERE when
+  no device is opted in, or memory is fine;
+- T-101 leftovers: a never-move session is never proposed; ``in_place`` on
+  accept is the "Move it anyway?" question;
+- T-104 defence in depth: an automatic move to a device that fails the
+  target rules is refused by the move itself.
+
+Fake devices (seeded exchange entries), tmp_path stores (tests/conftest.py);
+nothing here moves, sleeps, wakes or closes a real session.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from backend.web.core import launch_gate as G
+from backend.web.core import mailbox as M
+from backend.web.core import placement_caps as C
+from backend.web.core import placement_exchange as X
+from backend.web.core import placement_handoff as Hd
+from backend.web.core import placement_log as L
+from backend.web.core import placement_offload as O
+from backend.web.core import placement_store as PS
+from backend.web.core import sleep as S
+from tests.unit.test_placement_handoff import _World
+from tests.unit.test_placement_targets import _here, _peer
+
+
+@pytest.fixture(autouse=True)
+def _iso(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINDFLOCK_PLACEMENT_FILE", str(tmp_path / "placement.json"))
+    monkeypatch.setenv("MINDFLOCK_PLACEMENT_LOG", str(tmp_path / "placement_log.jsonl"))
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_RECENT_FILE", str(tmp_path / "placement_recent.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_GATE_FILE", str(tmp_path / "placement_gate.json")
+    )
+    monkeypatch.setitem(L.FAIR_SHARE, "mod", False)
+    monkeypatch.setattr(Hd, "_tmux_activity", lambda name: None)
+    monkeypatch.setattr(X, "is_linked_key", lambda key: True)
+    _here(monkeypatch)
+    for mod in (C, X, Hd, O):
+        mod._reset_for_tests()
+    yield
+    for mod in (C, X, Hd, O):
+        mod._reset_for_tests()
+
+
+def _asleep_world(tmp_path, monkeypatch, **kw):
+    """_World's session "build", put to sleep: no agent tmux session, its
+    row reads offline (what an asleep row says), its prompt box unreadable
+    (there is no box). Every port scan fails the test: an asleep session's
+    agent listens on nothing, so none is made."""
+    w = _World(tmp_path, monkeypatch, **kw)
+    # The real candidate rule, not _World's stub.
+    monkeypatch.setattr(Hd, "_not_running", _REAL_NOT_RUNNING)
+    w.srv._live_session_name = lambda name: None
+    w.srv._worker_order_driver = SimpleNamespace(agent_deferred=lambda i: False)
+    w.srv.ENGINE.instances["build"].Paused = lambda: False
+    w.launches = []
+    w.srv._ensure_agent_session = lambda inst, title: (
+        w.launches.append(title) or ("mf_build", None)
+    )
+    w.srv._republish_session = lambda title: None
+    w.srv._QUEUE_STATE = {}
+    monkeypatch.setattr(S, "_server", lambda: w.srv)
+    monkeypatch.setattr(
+        Hd,
+        "_row",
+        lambda t: {
+            "title": t,
+            "activity": "offline",
+            "status": "ready",
+            "sleeping": {},
+        },
+    )
+    monkeypatch.setattr(Hd, "_draft_in_box", lambda inst, t: None)
+
+    def no_scan(title):
+        raise AssertionError("a port scan for a session with no agent")
+
+    monkeypatch.setattr(Hd, "serving_ports", no_scan)
+    monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
+
+    async def has_repo(inst, title, dev, run):
+        return None
+
+    monkeypatch.setattr(Hd, "_refuse_bundle_only", has_repo)
+    S.mark("build", S.REASON_MEMORY, 900)
+    return w
+
+
+_REAL_NOT_RUNNING = Hd._not_running
+
+
+def _rig_takes(monkeypatch, *, takes=True, level="ok", mode="on"):
+    """rig (the device _World's moves go to) as an exchanged peer, switched
+    on to take sessions or not; this computer reads short on memory."""
+    _peer("rig", "ML-Rig-2023", level=level)
+    PS.update({"auto_move": mode, "targets": {"rig": {"takes": takes}}})
+
+
+def _tight(monkeypatch, level="low"):
+    monkeypatch.setattr(O, "_memory_snapshot", lambda: {"level": level})
+
+
+# --------------------------------------------------------------------------- #
+# Candidates
+# --------------------------------------------------------------------------- #
+class TestCandidates:
+    def test_an_asleep_session_may_move_by_itself(self, tmp_path, monkeypatch):
+        _asleep_world(tmp_path, monkeypatch)
+        assert Hd.dormant("build") == Hd.DORMANT_ASLEEP
+        inst, _row = Hd.checks("build", auto=True)
+        assert inst is not None
+        assert Hd.stays("build") == ""
+
+    def test_a_session_waiting_for_memory_may_move(self, tmp_path, monkeypatch):
+        _asleep_world(tmp_path, monkeypatch)
+        S.drop("build")
+        monkeypatch.setattr(G, "waiting", lambda t: {"title": t, "position": 1})
+        assert Hd.dormant("build") == Hd.DORMANT_WAITING
+        Hd.checks("build", auto=True)
+        assert Hd.stays("build") == ""
+
+    def test_asleep_since_a_shutdown_moves_only_by_hand(self, tmp_path, monkeypatch):
+        """Only a person wakes a boot-sleeper (core.sleep): a move by itself
+        would start it there by the back door."""
+        _asleep_world(tmp_path, monkeypatch)
+        S.mark("build", S.REASON_SHUTDOWN)
+        with pytest.raises(Hd.Refusal) as got:
+            Hd.checks("build", auto=True)
+        assert got.value.code == "boot_asleep"
+        assert Hd.stays("build") == "asleep since the computer was turned off"
+        Hd.checks("build")  # by hand it may
+
+    def test_a_paused_or_never_started_session_still_stays(self, tmp_path, monkeypatch):
+        w = _asleep_world(tmp_path, monkeypatch)
+        S.drop("build")
+        assert Hd.stays("build") == "its agent isn't running"
+        S.mark("build", S.REASON_MEMORY)
+        w.srv.ENGINE.instances["build"].Paused = lambda: True
+        assert Hd.stays("build") == "its agent isn't running"
+
+    def test_the_ladder_offers_sleepers_with_work_and_memory_waiters(self, monkeypatch):
+        rows = [
+            {"title": "idle", "activity": "idle"},
+            {"title": "nap", "activity": "offline", "sleeping": {}},
+            {"title": "nap-mail", "activity": "offline", "sleeping": {}},
+            {
+                "title": "nap-queue",
+                "activity": "offline",
+                "sleeping": {},
+                "queue": {"pending": 1},
+            },
+            {"title": "held", "activity": "offline"},
+            {"title": "dead", "activity": "offline"},
+        ]
+        monkeypatch.setattr(O, "_rows", lambda: [dict(r) for r in rows])
+        asleep = {"nap", "nap-mail", "nap-queue"}
+        monkeypatch.setattr(S, "is_sleeping", lambda t: t in asleep)
+        monkeypatch.setattr(G, "waiting", lambda t: {"at": 1} if t == "held" else None)
+        monkeypatch.setattr(Hd, "_unread", lambda t: 1 if t == "nap-mail" else 0)
+        got = {c["title"] for c in O._fallback_candidates(limit=0)}
+        assert got == {"idle", "nap-mail", "nap-queue", "held"}
+
+
+# --------------------------------------------------------------------------- #
+# The move, with no live process
+# --------------------------------------------------------------------------- #
+class TestMoveWithoutAnAgent:
+    def test_an_asleep_session_moves_and_takes_what_waited(self, tmp_path, monkeypatch):
+        w = _asleep_world(tmp_path, monkeypatch)
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
+        w.queue["build"]["items"] = [{"id": "q1", "text": "also run the linter"}]
+        removed = []
+        w.srv._prompt_queue.remove_item = staticmethod(
+            lambda t, i: removed.append((t, i))
+        )
+        msg = M.post("build", "the API changed, rebase first", sender="lead")
+        res = w.move(auto=True, reason="this computer is short on memory")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        assert w.launches == []  # never woken here
+        assert w.closed_here == [("build", False)]
+        brief = w.created[0]["prompt"]
+        assert "While you were asleep" in brief
+        assert "Queued prompt: also run the linter" in brief
+        assert "Message from lead: the API changed, rebase first" in brief
+        # Taken off the original (a reopened one never sends them twice).
+        assert removed == [("build", "q1")]
+        assert M.unread_count("build") == 0 and M.get("build", msg["id"])
+        assert not S.is_sleeping("build")
+
+    def test_a_memory_waiter_moves_and_leaves_the_gate(self, tmp_path, monkeypatch):
+        w = _asleep_world(tmp_path, monkeypatch)
+        S.drop("build")
+        monkeypatch.setattr(G, "waiting", lambda t: {"title": t, "position": 1})
+        cancelled = []
+        monkeypatch.setattr(G, "cancel", lambda t: cancelled.append(t) or True)
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
+        res = w.move(auto=True, reason="this computer is short on memory")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        assert cancelled == ["build"] and w.launches == []
+        assert "While you were waiting for memory" not in w.created[0]["prompt"]
+
+    @pytest.mark.parametrize("what", ["prompt", "message", "agent"])
+    def test_anything_new_during_the_move_keeps_it_here(
+        self, tmp_path, monkeypatch, what
+    ):
+        def arrive(w):
+            assert Hd.moving("build")
+            if what == "prompt":
+                w.queue["build"]["items"] = [{"id": "q9", "text": "and this"}]
+            elif what == "message":
+                M.post("build", "one more thing", sender="lead")
+            else:
+                w.srv._live_session_name = lambda name: name
+
+        w = _asleep_world(tmp_path, monkeypatch, during=arrive)
+        res = w.move()
+        assert res["state"] == "rolled_back" and res["code"] == "changed", res
+        assert w.closed_here == [] and w.rolled_back == ["build"]
+        assert S.is_sleeping("build")  # still asleep here, nothing lost
+
+
+# --------------------------------------------------------------------------- #
+# Wake it there
+# --------------------------------------------------------------------------- #
+def _wake(w, why="a message arrived", *, auto=True, settle=10.0):
+    """ensure_awake from a worker thread (as the mailbox lane calls it),
+    with the server's loop running; waits for a move it started to end."""
+
+    async def main():
+        Hd.remember_loop()
+        got = await asyncio.to_thread(
+            S.ensure_awake,
+            w.srv.ENGINE.instances["build"],
+            "build",
+            why,
+            w.srv,
+            auto=auto,
+        )
+        deadline = time.monotonic() + settle
+        await asyncio.sleep(0.05)
+        while Hd.moving("build") and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+        return got
+
+    return asyncio.run(main())
+
+
+class TestWakeItThere:
+    @pytest.fixture
+    def asleep(self, tmp_path, monkeypatch):
+        w = _asleep_world(tmp_path, monkeypatch)
+        monkeypatch.setattr(G, "gate_auto", lambda *a, **k: None)  # room here
+        monkeypatch.setattr(
+            O,
+            "_rows",
+            lambda: [{"title": "build", "path": "", "program": "claude", "task": "x"}],
+        )
+        M.post("build", "please rebase on main", sender="lead")
+        return w
+
+    def test_a_message_while_memory_is_tight_wakes_it_on_the_opted_in_device(
+        self, asleep, monkeypatch
+    ):
+        w = asleep
+        _rig_takes(monkeypatch)
+        _peer("other", "work-pc")  # linked, fine, but not switched on
+        _tight(monkeypatch)
+        woke, err = _wake(w)
+        assert woke is False and err == S.WAKING_THERE % "ML-Rig-2023"
+        assert w.launches == []  # its agent never started here
+        assert w.closed_here == [("build", False)]
+        body = w.created[0]
+        assert body["placed_by"]["auto"] is True
+        assert "Message from lead: please rebase on main" in body["prompt"]
+        assert not Hd.moving("build")  # the hold ended with the move
+        done = [r for r in L.rows() if r["kind"] == "move.done"]
+        assert done and done[0]["device"] == "rig"
+
+    def test_no_device_opted_in_wakes_it_here(self, asleep, monkeypatch):
+        _rig_takes(monkeypatch, takes=False)
+        _tight(monkeypatch)
+        woke, err = _wake(asleep)
+        assert (woke, err) == (True, None)
+        assert asleep.launches == ["build"] and asleep.created == []
+
+    def test_memory_fine_wakes_it_here(self, asleep, monkeypatch):
+        _rig_takes(monkeypatch)
+        _tight(monkeypatch, level="ok")
+        assert _wake(asleep) == (True, None)
+        assert asleep.launches == ["build"] and asleep.created == []
+
+    def test_only_on_moves_ask_proposes_and_wakes_it_here(self, asleep, monkeypatch):
+        """The default stays ask: one proposal, and it wakes here (through
+        the launch gate, where it waits for memory)."""
+        _rig_takes(monkeypatch, mode="ask")
+        _tight(monkeypatch)
+        assert _wake(asleep) == (True, None)
+        assert asleep.created == []
+        props = O.proposals()
+        assert [p["title"] for p in props] == ["build"]
+        assert props[0]["device"] == "rig"
+
+    def test_a_person_opening_it_or_a_later_send_wakes_it_here(
+        self, asleep, monkeypatch
+    ):
+        _rig_takes(monkeypatch)
+        _tight(monkeypatch)
+
+        # A terminal opened (a person): here.
+        async def main():
+            return await asyncio.to_thread(
+                S.ensure_awake,
+                asleep.srv.ENGINE.instances["build"],
+                "build",
+                "terminal opened",
+                asleep.srv,
+                auto=True,
+                person=True,
+            )
+
+        assert asyncio.run(main()) == (True, None)
+        assert asleep.created == []
+
+    def test_nothing_waiting_wakes_it_here(self, asleep, monkeypatch):
+        _rig_takes(monkeypatch)
+        _tight(monkeypatch)
+        M.mark_read("build", all_unread=True)
+        assert _wake(asleep) == (True, None)
+        assert asleep.created == []
+
+    def test_a_failed_move_leaves_it_asleep_and_the_next_wake_is_here(
+        self, asleep, monkeypatch
+    ):
+        _rig_takes(monkeypatch)
+        _tight(monkeypatch)
+
+        async def bundle_only(inst, title, dev, run):
+            raise Hd.Refusal(409, "bundle_only", "no copy there")
+
+        monkeypatch.setattr(Hd, "_refuse_bundle_only", bundle_only)
+        woke, err = _wake(asleep)
+        assert woke is False and err.startswith("waking on ")
+        assert asleep.created == [] and not Hd.moving("build")
+        assert S.is_sleeping("build") and M.unread_count("build") == 1
+        # The cooldown: the next wake does not try again, it wakes here.
+        assert _wake(asleep) == (True, None)
+        assert asleep.launches == ["build"]
+
+    def test_a_wake_while_it_moves_is_refused(self, asleep):
+        from backend.web.core import input_hold as IH
+        from backend.web.core.agent_sessions import MOVING_REFUSED
+
+        IH.hold("build", "being moved to rig")
+        try:
+            assert S.ensure_awake(
+                asleep.srv.ENGINE.instances["build"], "build", "x", asleep.srv
+            ) == (False, MOVING_REFUSED)
+        finally:
+            IH.release("build")
+        assert asleep.launches == []
+
+    def test_without_a_known_loop_it_wakes_here(self, asleep, monkeypatch):
+        _rig_takes(monkeypatch)
+        _tight(monkeypatch)
+        Hd._LOOP["loop"] = None
+        got = S.ensure_awake(
+            asleep.srv.ENGINE.instances["build"],
+            "build",
+            "a message arrived",
+            asleep.srv,
+            auto=True,
+        )
+        assert got == (True, None) and not Hd.moving("build")
+
+
+# --------------------------------------------------------------------------- #
+# T-101 leftovers and T-104's defence in depth
+# --------------------------------------------------------------------------- #
+class TestNeverMoveLeftovers:
+    def test_a_never_move_session_is_never_proposed(self, monkeypatch):
+        from backend.web.core import placement as P
+
+        rows = [
+            {"title": "web", "activity": "idle", "path": "", "program": "claude"},
+            {"title": "api", "activity": "idle", "path": "", "program": "claude"},
+        ]
+        monkeypatch.setattr(O, "_rows", lambda: [dict(r) for r in rows])
+        monkeypatch.setattr(
+            P,
+            "advise",
+            lambda task: {
+                "device": "rig",
+                "label": "ML-Rig-2023",
+                "here": False,
+                "blocked": False,
+                "reason": "Auto → ML-Rig-2023",
+            },
+        )
+        monkeypatch.setattr(
+            Hd, "stays", lambda t: "dev server on :5173" if t == "web" else ""
+        )
+        cands = [
+            {"title": t, "background": True, "turn_idle": True} for t in ("web", "api")
+        ]
+        made = O.consider(cands, mode="ask")
+        assert [m["title"] for m in made] == ["api"]
+        assert [p["title"] for p in O.proposals()] == ["api"]
+        # Only "web" offered: nothing at all is proposed.
+        made = O.consider(cands[:1], mode="ask")
+        assert made == [] and [p["title"] for p in O.proposals()] == ["api"]
+
+    def test_a_stays_check_that_fails_proposes_nothing(self, monkeypatch):
+        monkeypatch.setattr(
+            Hd, "stays", lambda t: (_ for _ in ()).throw(RuntimeError("git hung"))
+        )
+        assert O._stays("x").startswith("couldn't check it")
+
+    def test_in_place_on_accept_is_the_move_anyway_question(self, monkeypatch):
+        O._PROPOSALS["p1"] = {
+            "id": "p1",
+            "title": "mine",
+            "device": "rig",
+            "label": "ML-Rig-2023",
+            "reason": "short on memory",
+            "at": time.time(),
+        }
+
+        def checks(title, unchecked_ok=False):
+            if not unchecked_ok:
+                raise Hd._in_place_ask(SimpleNamespace(Path="/home/me/api"), title, [])
+            return None, {}
+
+        started = []
+        monkeypatch.setattr(Hd, "checks", checks)
+        monkeypatch.setattr(
+            Hd,
+            "start_background",
+            lambda t, d, **kw: started.append((t, d, kw)) or {"state": "running"},
+        )
+        got = O.accept("p1")
+        assert got["code"] == "in_place" and got["ask"] is True
+        assert "Move it anyway?" in got["error"]
+        assert started == [] and O.proposals()  # the proposal stays
+        got = O.accept("p1", unchecked_ok=True)
+        assert got["state"] == "running" and started[0][2]["unchecked_ok"] is True
+
+
+class TestTargetRulesAtTheMove:
+    def _world(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch)
+        monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
+        monkeypatch.setattr(Hd, "serving_ports", lambda title: [])
+
+        async def has_repo(inst, title, dev, run):
+            return None
+
+        monkeypatch.setattr(Hd, "_refuse_bundle_only", has_repo)
+        return w
+
+    @pytest.mark.parametrize(
+        "how, why",
+        [
+            ("off", "is not switched on to take sessions"),
+            ("low", "its memory is low"),
+            ("unknown", "has sent no capability report"),
+        ],
+    )
+    def test_an_automatic_move_to_a_device_failing_the_rules_is_refused(
+        self, tmp_path, monkeypatch, how, why
+    ):
+        w = self._world(tmp_path, monkeypatch)
+        if how != "unknown":
+            _rig_takes(
+                monkeypatch, takes=how != "off", level=how if how == "low" else "ok"
+            )
+        res = w.move(auto=True, reason="this computer is short on memory")
+        assert res["state"] == "refused" and res["code"] == "target_refused", res
+        assert why in res["error"]
+        assert w.created == [] and not Hd.moving("build")
+
+    def test_a_device_passing_the_rules_takes_it(self, tmp_path, monkeypatch):
+        w = self._world(tmp_path, monkeypatch)
+        _rig_takes(monkeypatch)
+        res = w.move(auto=True, reason="this computer is short on memory")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+
+    def test_a_move_by_hand_is_not_held_to_them(self, tmp_path, monkeypatch):
+        w = self._world(tmp_path, monkeypatch)
+        _rig_takes(monkeypatch, takes=False)
+        assert w.move()["state"] == "done"

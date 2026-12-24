@@ -421,6 +421,8 @@ class TestMove:
             return None
 
         monkeypatch.setattr(Hd, "_refuse_bundle_only", _has_repo)
+        # T-104: rig passes the target rules (the real check: TestAsleep).
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
         res = w.move(auto=True, reason="this machine is short of memory")
         assert res["state"] == "done", (res.get("code"), res.get("error"))
         body = w.created[0]
@@ -1836,7 +1838,7 @@ class TestRound4:
         with pytest.raises(RuntimeError, match="went on to launch"):
             AS._ensure_agent_session(arriving.inst, "moved")
 
-    @pytest.mark.parametrize("why", ["paused", "memory", "turn", "asleep"])
+    @pytest.mark.parametrize("why", ["paused", "turn", "not started"])
     def test_a_source_whose_agent_isnt_running_is_not_offered(self, monkeypatch, why):
         from backend.web.core import launch_gate
 
@@ -1847,23 +1849,44 @@ class TestRound4:
             ),
         )
         monkeypatch.setattr(Hd, "_srv", lambda: srv)
-        monkeypatch.setattr(
-            launch_gate, "waiting", lambda t: {"at": 1} if why == "memory" else None
-        )
+        monkeypatch.setattr(launch_gate, "waiting", lambda t: None)
         inst = SimpleNamespace(Paused=lambda: why == "paused")
         got = Hd._not_running(inst, "w")
         assert (
             got
             == {
                 "paused": "it is paused",
-                "memory": "it is waiting for memory to start its agent",
                 "turn": "it is waiting its turn in its worker order",
-                "asleep": "its agent isn't running (asleep, or not started yet)",
+                "not started": "its agent isn't running (not started yet)",
             }[why]
         )
         srv._live_session_name = lambda n: n
-        if why in ("turn", "asleep"):
+        if why in ("turn", "not started"):
             assert Hd._not_running(inst, "w") == ""
+
+    @pytest.mark.parametrize("why", ["memory", "asleep"])
+    def test_asleep_and_waiting_for_memory_may_move(self, monkeypatch, why):
+        """T-102: memory pressure makes exactly these, and nothing of theirs
+        needs a live process; a paused one still never moves."""
+        from backend.web.core import launch_gate
+        from backend.web.core import sleep as S
+
+        srv = SimpleNamespace(
+            _live_session_name=lambda n: None,
+            _worker_order_driver=SimpleNamespace(agent_deferred=lambda i: False),
+        )
+        monkeypatch.setattr(Hd, "_srv", lambda: srv)
+        monkeypatch.setattr(
+            launch_gate, "waiting", lambda t: {"at": 1} if why == "memory" else None
+        )
+        monkeypatch.setattr(S, "is_sleeping", lambda t: why == "asleep")
+        inst = SimpleNamespace(Paused=lambda: False)
+        assert Hd._not_running(inst, "w") == ""
+        assert Hd.dormant("w") == (
+            Hd.DORMANT_WAITING if why == "memory" else Hd.DORMANT_ASLEEP
+        )
+        inst.Paused = lambda: True
+        assert Hd._not_running(inst, "w") == "it is paused"
 
     def test_a_move_whose_agent_isnt_running_is_refused(self, tmp_path, monkeypatch):
         """R7: the check every move runs (and Settings shows the reason)."""
@@ -2392,6 +2415,8 @@ class TestOffload:
         monkeypatch.setattr(
             events.BUS, "emit", lambda ev, **kw: emitted.append((ev, kw))
         )
+        # T-101: the ladder proposes only what may move by itself; here it may.
+        monkeypatch.setattr(Hd, "stays", lambda title: "")
         yield SimpleNamespace(O=O, P=P, rows=rows, moved=moved, emitted=emitted)
         O._reset_for_tests()
 
