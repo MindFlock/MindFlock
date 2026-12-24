@@ -38,6 +38,7 @@ import {
 import { Button } from "../ui/Button";
 import { ModalPortal, enterRunsVerb, trapTab, useModalFocus } from "../ui/Dialog";
 import type { FirstRunExit } from "./FirstRunGate";
+import StepAgent from "./StepAgent";
 import "./firstRun.css";
 
 /** What the card hands a step's body. */
@@ -52,7 +53,7 @@ export interface FirstRunStepProps {
 
 /** Each step's body; a step without one shows its question alone. */
 export const STEP_BODIES: Record<FirstRunStep, ComponentType<FirstRunStepProps> | null> = {
-  1: null,
+  1: StepAgent,
   2: null,
   3: null,
 };

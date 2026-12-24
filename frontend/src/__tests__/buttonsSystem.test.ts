@@ -78,6 +78,7 @@ const ALLOWED: Record<string, string> = {
   "prompt-card-del": "icon ✕ on a prompt card",
   "rb-item": "a folder row in the folder browser",
   "setup-chip": "the top bar's 'Finish setup' status chip",
+  "fr-agent": "a first-run agent tile (firstrun/StepAgent): the whole tile picks that agent",
   "chip-noagent": "a pane's 'agent missing' status chip",
   "notif-waiting": "the bell's 'waiting in Decisions' line: a whole row",
   "path-cand": "a Tab-completion candidate chip",
