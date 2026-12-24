@@ -995,6 +995,8 @@ egress = ["api.mycli.dev"]               # hosts it needs on 443
 config_dir = ".mycli"                    # its config dir under ~
 config_env = "MYCLI_HOME"                # …and the env var that moves it
 seed_files = ["auth.json"]               # login files under that dir
+seed_keep = { "auth.json" = ["api_key"] } # only these parts go in (never a token that renews)
+login_fix = "Set MYCLI_API_KEY where MindFlock runs, then start the shared session again."
 env = { MYCLI_NO_UPDATE = "1" }          # fixed env inside
 tmpdir_env = ["MYCLI_TMPDIR"]            # vars pointed at the sandbox's temp dir
 # How the MCP attaches — any of these; templates take {command},
@@ -1007,7 +1009,12 @@ mcp_home_file = { path = ".mycli/mcp.json", content = "…" }   # only if it rea
 ```
 
 Without `egress` and some way to attach, the CLI can't run a shared session
-(refused before anything starts). Prefer an attach that keeps other MCP
+(refused before anything starts). A login file that holds a sign-in that
+renews itself must have `seed_keep` rules: the sandbox writes only the parts
+they name and refuses the launch, with `login_fix`, when no login is left
+(see [peer-link.md](peer-link.md), "A login that renews itself is never
+copied in"). `seed_expiry = ["auth.json", "expires"]` also refuses a kept
+access token with under 10 minutes left. Prefer an attach that keeps other MCP
 servers — the user's, or one planted in the shared folder — from loading.
 
 ### Reading a dialog (`parse_dialog`)

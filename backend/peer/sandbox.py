@@ -26,6 +26,7 @@ See ``docs/peer-link.md`` ("The sandbox — CONTRACT").
 from __future__ import annotations
 
 import functools
+import json
 import os
 import re
 import secrets
@@ -47,6 +48,7 @@ __all__ = [
     "build_options",
     "build_seatbelt",
     "install_links",
+    "keep_parts",
     "prepare_home",
     "egress_allow",
     "safe_write",
@@ -125,6 +127,21 @@ def profile_for(provider: str):
     for rel in prof.seed_files:
         if not _safe_rel(rel):
             raise SandboxError(f"provider {provider}: bad seed file {rel!r}")
+    for pair in getattr(prof, "seed_keep", ()) or ():
+        if (
+            not isinstance(pair, (tuple, list))
+            or len(pair) != 2
+            or pair[0] not in prof.seed_files
+            or _parse_rule(pair[1]) is None
+        ):
+            raise SandboxError(f"provider {provider}: bad seed rule {pair!r}")
+    expiry = getattr(prof, "seed_expiry", ()) or ()
+    if expiry and (
+        len(expiry) != 2
+        or expiry[0] not in {f for f, _r in prof.seed_keep}
+        or _parse_rule(expiry[1]) is None
+    ):
+        raise SandboxError(f"provider {provider}: bad seed expiry {expiry!r}")
     for _k, v in prof.env:
         if not isinstance(v, str) or "\0" in v:
             raise SandboxError(f"provider {provider}: bad env value")
@@ -976,15 +993,264 @@ def _read_capped(path: str, cap: int) -> bytes | None:
     return data if len(data) <= cap else None
 
 
+# --------------------------------------------------------------------------
+# login seeding: only what can't renew itself
+
+#: A kept access token must have at least this long left (as claude's does).
+_MIN_TOKEN_LIFE_S = 600
+_SEG_RE = re.compile(r"([^.\[\]]+)((?:\[[^\[\]]+\])*)")
+_COND_RE = re.compile(r"\[(!?)([^\[\]=!]+)(?:(!?=)([^\[\]]*))?\]")
+
+
+def _parse_rule(rule):
+    """``"providers.*[tokenSource!=oauth][!settings.auth]"`` →
+    ``(optional, [(glob, [(neg, keypath, op, value), …]), …])``, or ``None``
+    when the rule is malformed."""
+    if not isinstance(rule, str) or not rule or len(rule) > 256 or "\0" in rule:
+        return None
+    optional = rule.startswith("?")
+    body = rule[1:] if optional else rule
+    segs, pos = [], 0
+    while pos < len(body):
+        m = _SEG_RE.match(body, pos)
+        if not m:
+            return None
+        conds = []
+        for c in _COND_RE.finditer(m.group(2)):
+            neg, key, op, val = c.group(1), c.group(2), c.group(3), c.group(4)
+            if neg and op:  # "[!k=v]" means nothing
+                return None
+            conds.append((bool(neg), key.split("."), op or "", val or ""))
+        if "".join(c.group(0) for c in _COND_RE.finditer(m.group(2))) != m.group(2):
+            return None
+        segs.append((m.group(1), conds))
+        pos = m.end()
+        if pos < len(body):
+            if body[pos] != ".":
+                return None
+            pos += 1
+            if pos == len(body):
+                return None
+    return (optional, segs) if segs else None
+
+
+def _dig(node, keypath):
+    for k in keypath:
+        if not isinstance(node, dict) or k not in node:
+            return None
+        node = node[k]
+    return node
+
+
+def _cond_ok(value, conds) -> bool:
+    for neg, keypath, op, want in conds:
+        got = _dig(value, keypath)
+        if neg:
+            if got is not None:
+                return False
+        elif op == "=" and got != want:
+            return False
+        elif op == "!=" and got == want:
+            return False
+        elif not op and got is None:
+            return False
+    return True
+
+
+def _pick(node, segs):
+    if not segs:
+        return None if node in (None, "", {}, []) else node
+    if not isinstance(node, dict):
+        return None
+    import fnmatch
+
+    glob, conds = segs[0]
+    out = {}
+    for key, val in node.items():
+        if not isinstance(key, str) or not fnmatch.fnmatchcase(key, glob):
+            continue
+        if conds and not (isinstance(val, dict) and _cond_ok(val, conds)):
+            continue
+        sub = _pick(val, segs[1:])
+        if sub is not None:
+            out[key] = sub
+    return out or None
+
+
+def _merge(into: dict, add: dict) -> None:
+    for k, v in add.items():
+        if isinstance(v, dict) and isinstance(into.get(k), dict):
+            _merge(into[k], v)
+        else:
+            into[k] = v
+
+
+def keep_parts(doc, rules) -> tuple[dict, bool]:
+    """The parts of ``doc`` that ``rules`` keep, and whether any of them is a
+    login (kept by a rule without the ``?`` mark).
+
+    A rule is a path of key globs (``fnmatch``, case-sensitive) joined by
+    ``.``; each step may test the value it matched with ``[key=value]``,
+    ``[key!=value]``, ``[key]`` (present) or ``[!key]`` (absent), where
+    ``key`` may itself be a dotted path. Empty values (``null``, ``""``)
+    are never kept. Everything no rule names is dropped."""
+    out: dict = {}
+    login = False
+    for rule in rules:
+        parsed = _parse_rule(rule)
+        if parsed is None:
+            raise SandboxError(f"bad seed rule {rule!r}")
+        optional, segs = parsed
+        got = _pick(doc, segs)
+        if got:
+            _merge(out, got)
+            login = login or not optional
+    return out, login
+
+
+def _is_yaml(rel: str) -> bool:
+    return rel.lower().endswith((".yaml", ".yml"))
+
+
+def _flat_yaml(text: str) -> dict:
+    """The top-level ``KEY: scalar`` lines of a flat YAML map (goose's
+    ``secrets.yaml``). Nested or multi-line values are skipped, not guessed."""
+    out: dict = {}
+    for line in text.splitlines():
+        if not line or line[0] in " \t#-" or ":" not in line:
+            continue
+        key, _sep, val = line.partition(":")
+        key, val = key.strip(), val.strip()
+        if key[:1] in ("'", '"'):
+            continue
+        if not val or val[0] in "|>{[&*!":
+            continue
+        if val[0] == '"':
+            try:
+                parsed = json.loads(val)
+            except ValueError:
+                continue
+            if isinstance(parsed, str):
+                out[key] = parsed
+        elif val[0] == "'":
+            if len(val) < 2 or val[-1] != "'":
+                continue
+            out[key] = val[1:-1].replace("''", "'")
+        else:
+            out[key] = val.split(" #", 1)[0].rstrip()
+    return out
+
+
+def _dump(rel: str, doc: dict) -> bytes:
+    if _is_yaml(rel):
+        # JSON strings are YAML double-quoted scalars.
+        return "".join(
+            f"{k}: {json.dumps(v if isinstance(v, str) else str(v))}\n"
+            for k, v in doc.items()
+        ).encode()
+    return json.dumps(doc, indent=2).encode() + b"\n"
+
+
+def _parse(rel: str, data: bytes):
+    try:
+        text = data.decode("utf-8")
+        return _flat_yaml(text) if _is_yaml(rel) else json.loads(text)
+    except (UnicodeDecodeError, ValueError):
+        return None
+
+
+def _seconds_left(value) -> float | None:
+    """Seconds until ``value`` — an RFC 3339 time, or epoch seconds or ms."""
+    import datetime
+    import time
+
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        secs = value / 1000 if value > 1e11 else value
+        return secs - time.time()
+    if isinstance(value, str) and value:
+        try:
+            when = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=datetime.timezone.utc)
+        return when.timestamp() - time.time()
+    return None
+
+
+def _safe_unlink(base: str, rel: str) -> bool:
+    """Remove ``base/rel`` (a file, or a symlink itself) without following any
+    symlink under ``base``. False when it wasn't there."""
+    parts = [p for p in rel.split("/") if p]
+    if not parts or any(p in (".", "..") for p in parts):
+        raise SandboxError("bad relative path")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open(base, flags)
+    try:
+        for comp in parts[:-1]:
+            try:
+                nfd = os.open(comp, flags, dir_fd=fd)
+            except OSError:
+                return False
+            os.close(fd)
+            fd = nfd
+        try:
+            os.unlink(parts[-1], dir_fd=fd)
+        except FileNotFoundError:
+            return False
+        except IsADirectoryError:
+            raise SandboxError(f"{parts[-1]} is a directory") from None
+        return True
+    finally:
+        os.close(fd)
+
+
+def _label(provider: str) -> str:
+    from backend import providers
+
+    p = providers.get(provider)
+    return getattr(getattr(p, "cfg", None), "label", "") or provider
+
+
+def _no_login_message(provider: str, fix: str) -> str:
+    name = _label(provider)
+    return (
+        f"{name} can't start in the shared folder: it needs a login that"
+        " doesn't renew itself, such as an API key, and this computer has"
+        f" none saved for it. A sign-in that renews itself is never copied"
+        f" into a shared folder, because a copy that renewed would sign {name}"
+        f" out on this computer. {fix}"
+    ).rstrip()
+
+
+def _expiring_message(provider: str, fix: str) -> str:
+    name = _label(provider)
+    return (
+        f"{name}'s sign-in on this computer is about to expire, and the part"
+        " that renews it is never copied into a shared folder. "
+        f"{fix}"
+    ).rstrip()
+
+
 def prepare_home(share, provider: str) -> list[str]:
     """Seed ``<home>`` with only what ``provider`` needs to log in (0600).
 
-    The profile's ``seed_files`` are copied from the CLI's host config dir
+    The profile's ``seed_files`` come from the CLI's host config dir
     (``$config_env``, else ``~/config_dir``) to the same place under the
-    sandbox home, each capped in size and skipped when absent; then the
+    sandbox home, each capped in size and skipped when absent. A file with
+    ``seed_keep`` rules is never copied whole: only the parts the rules keep
+    (an API key, a bare access token) are written into a fresh file, and an
+    earlier copy is removed when nothing is kept. A login that renews itself
+    rotates its refresh token, so a copy that renewed would sign the CLI out
+    on this computer. When the profile has rules, none keeps a login and no
+    ``passthrough_env`` is set, the launch is refused (``SandboxError``)
+    with a sentence saying why and the provider's ``login_fix``; likewise
+    when ``seed_expiry`` says the kept token is about to run out. Then the
     provider's :meth:`sandbox_extra_seed` (e.g. claude's minimal
-    ``.claude.json``). Returns the written paths. Never copies history,
-    projects, settings or any other provider state.
+    ``.claude.json`` and access-only credentials). Returns the written paths.
+    Never copies history, projects, settings or any other provider state.
     """
     from backend import providers
 
@@ -992,6 +1258,11 @@ def prepare_home(share, provider: str) -> list[str]:
     d = share_dirs(share)
     home = d["home"]
     written: list[str] = []
+    keep: dict[str, list[str]] = {}
+    for rel, rule in prof.seed_keep:
+        keep.setdefault(rel, []).append(rule)
+    expiry = tuple(prof.seed_expiry)
+    has_login = any(os.environ.get(k) for k in prof.passthrough_env)
     if prof.seed_files:
         host_dir = ""
         if prof.config_env:
@@ -999,10 +1270,29 @@ def prepare_home(share, provider: str) -> list[str]:
         if not host_dir and prof.config_dir:
             host_dir = os.path.join(os.path.expanduser("~"), prof.config_dir)
         for rel in prof.seed_files:
+            dest = os.path.join(prof.config_dir, rel) if prof.config_dir else rel
             data = _read_capped(os.path.join(host_dir, rel), _MAX_CREDENTIAL)
-            if data is not None:
-                dest = os.path.join(prof.config_dir, rel) if prof.config_dir else rel
-                written.append(safe_write(home, dest, data))
+            if rel not in keep:
+                if data is not None:
+                    written.append(safe_write(home, dest, data))
+                continue
+            doc = _parse(rel, data) if data is not None else None
+            kept, login = keep_parts(doc, keep[rel]) if doc is not None else ({}, False)
+            if login and expiry and expiry[0] == rel:
+                left = _seconds_left(_dig(kept, expiry[1].split(".")))
+                if left is not None and left < _MIN_TOKEN_LIFE_S:
+                    login, kept = False, {}
+                    if not has_login:
+                        _safe_unlink(home, dest)
+                        raise SandboxError(_expiring_message(provider, prof.login_fix))
+            if login:
+                written.append(safe_write(home, dest, _dump(rel, kept)))
+                has_login = True
+            else:
+                # Never leave an earlier whole copy (or a half login) behind.
+                _safe_unlink(home, dest)
+    if keep and not has_login:
+        raise SandboxError(_no_login_message(provider, prof.login_fix))
     extra = providers.get(provider).sandbox_extra_seed(d["work"]) or {}
     for rel, data in sorted(extra.items()):
         if not _safe_rel(rel) or not isinstance(data, (bytes, bytearray)):

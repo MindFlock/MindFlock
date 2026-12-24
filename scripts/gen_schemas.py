@@ -435,6 +435,19 @@ def _provider_key_schema(
             ],
             "examples": ["chat"],
         }
+    elif field == "sandbox_seed_keep":
+        # [peer] seed_keep = { "auth.json" = ["OPENAI_API_KEY"] }: a file's
+        # rules, one string or a list (backend/peer/sandbox.keep_parts).
+        schema = {
+            "type": "object",
+            "additionalProperties": {
+                "anyOf": [
+                    {"type": "string"},
+                    {"type": "array", "items": {"type": "string"}},
+                ]
+            },
+            "examples": [{"auth.json": ["OPENAI_API_KEY", "?version"]}],
+        }
     elif "parse_patterns" in wrappers:
         # [[classify.start_failures]] (providers/start_failures.parse_patterns)
         from backend.providers import start_failures as sf

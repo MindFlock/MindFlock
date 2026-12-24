@@ -697,10 +697,12 @@ def test_prepare_home_expiring_login_fails_closed(share, env):
 
 
 def test_prepare_home_codex(share, env):
+    """The host's auth.json holds ChatGPT tokens only (no saved API key):
+    nothing of it goes in; OPENAI_API_KEY in the env is the sandbox's login.
+    (Was: auth.json copied whole — the rotating-login copy T-121 removes.)"""
     written = sandbox.prepare_home(share, "codex")
-    auth = os.path.join(share["home"], ".codex", "auth.json")
-    assert written == [auth] and _mode(auth) == 0o600
-    assert os.listdir(os.path.join(share["home"], ".codex")) == ["auth.json"]
+    assert written == []
+    assert not os.path.exists(os.path.join(share["home"], ".codex", "auth.json"))
 
 
 def test_prepare_home_does_not_follow_planted_symlinks(share, env, tmp_path):
