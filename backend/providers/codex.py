@@ -104,6 +104,19 @@ class CodexProvider(GenericProvider):
         except Exception:  # noqa: BLE001 — live is enrichment only
             return None
 
+    def account_usage(self, profile_id: str = "") -> Optional[dict]:
+        """One Codex account's plan usage (``""`` = this computer's own
+        login) from the newest rollout in that account's own ``CODEX_HOME``:
+        the reading the pool's chooser counts an account spent on
+        (``profile_home.limit_swap_target``). A local file read; ``auth.json``
+        is never opened."""
+        try:
+            from . import codex_usage_api
+
+            return codex_usage_api.account_usage(profile_id)
+        except Exception:  # noqa: BLE001 — a meter never breaks its caller
+            return None
+
     def usage_periods(self) -> Optional[dict]:
         """Rolling day/week/month/year token+cost totals from Codex's rollout
         history (parity with Claude's transcript-derived breakdown)."""
