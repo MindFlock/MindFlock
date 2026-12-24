@@ -25,6 +25,8 @@ The pages:
 - [H] [UNMutableNotificationContent](https://developer.apple.com/documentation/usernotifications/unmutablenotificationcontent)
 - [I] [UNNotificationServiceExtension](https://developer.apple.com/documentation/usernotifications/unnotificationserviceextension)
 - [J] [com.apple.developer.usernotifications.filtering](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.usernotifications.filtering)
+- [K] [Communicate with APNs using authentication tokens](https://developer.apple.com/help/account/capabilities/communicate-with-apns-using-authentication-tokens/) (Apple Developer account help)
+- [L] [Create a private key to access a service](https://developer.apple.com/help/account/keys/create-a-private-key/) (Apple Developer account help)
 
 ## Connection and request
 
@@ -54,7 +56,7 @@ The pages:
 | JWT claims | `{"iss": <10-character Team ID>, "iat": <seconds>}` | confirmed | [C] `iss`: "the 10-character Team ID"; `iat`: "seconds since Epoch, in UTC … no more than one hour from the current time" |
 | Signature form | ES256 as JOSE `r‖s` (64 bytes), base64url | inferred | [C] "Base64URL-encoded JWT format"; JOSE ES256 is RFC 7518 §3.4 |
 | Refresh | renew at 40 minutes; after `ExpiredProviderToken`, renew and retry once, but only if the token is at least 20 minutes old | confirmed | [C] "Refresh your token no more than once every 20 minutes and no less than once every 60 minutes."; [B] 429 `TooManyProviderTokenUpdates`: "Update the authentication token no more than once every 20 minutes." |
-| Keys per team | at most two per environment (so rotation is: add the second, switch, revoke the first) | confirmed | [C] "Each environment can have a maximum of two keys." |
+| Keys per environment | the relay uses one **team-scoped** key; there may be at most two per environment, so rotation is: add the second, switch, revoke the first | confirmed for team-scoped keys (re-checked 2026-12-24 after a reviewer recalled "two per team"; no page read says that) | [C], section on team-scoped keys: "Use team-scoped keys to generate authentication tokens for sending notifications to any topic in a team. These keys restrict usage to either Sandbox or Production, enhancing security. They apply to all existing and new topics in the team. Each environment can have a maximum of two keys." Topic-specific keys have other limits: "You can create a maximum of 200 keys for Sandbox and 200 for Production, with up to 400 topics per topic-based key." [L] offers both types: "choose the environment configuration and type of key (Team Scoped or Topic Specific)". **Conflict:** [K] still says "The signing key works for both the development and production environments." and names no limit; [C] also says older team-scoped keys "that work in both the Sandbox and Production environments" stay supported. Whether one key may cover both environments therefore depends on when and how it was made: check the portal when creating it (OPERATIONS.md §5) |
 | Revoking a key | close connections and open new ones (a restart does it) | confirmed | [A] "if you revoke your authentication token, close all connections to APNs, fix the problem, and then open new connections." |
 
 ## Answers from Apple
@@ -62,13 +64,13 @@ The pages:
 | Answer | What the relay does | Status | Source and quote |
 |---|---|---|---|
 | 200 | sent; the registration's "last used" time is updated | confirmed | [B] status table |
-| 410 `Unregistered` / `ExpiredToken` | the push address is dead: delete every registration holding it, unless it was registered again after Apple's `timestamp` | confirmed | [B] 410 "The device token is no longer active for the topic."; `Unregistered`: "There is no need to send further pushes to the same device token"; `ExpiredToken`: "The device token has expired."; `timestamp`: "milliseconds since Epoch, at which APNs confirmed the token was no longer valid … included only when … 410" |
-| 400 `BadDeviceToken` | treated as dead too (bad or wrong-environment address); the phone registers again on its next launch | confirmed (meaning); deleting is our choice | [B] "The specified device token is invalid. Verify that the request contains a valid token and that the token matches the environment."; "Don't retry … BadDeviceToken" |
+| 410 `Unregistered` / `ExpiredToken` | the push address is dead in this environment: delete every registration holding it **in the same environment**, unless it was registered again after Apple's `timestamp` | confirmed | [B] 410 "The device token is no longer active for the topic."; `Unregistered`: "There is no need to send further pushes to the same device token"; `ExpiredToken`: "The device token has expired."; `timestamp`: "milliseconds since Epoch, at which APNs confirmed the token was no longer valid … included only when … 410" |
+| 400 `BadDeviceToken` | delete **only the registration that sent** (bad or wrong-environment address; anyone could register someone else's production address as development and cause this answer); the phone registers again on its next launch | confirmed (meaning); deleting is our choice | [B] "The specified device token is invalid. Verify that the request contains a valid token and that the token matches the environment."; "Don't retry … BadDeviceToken" |
 | 400 `DeviceTokenNotForTopic` | **not** deleted: if the relay were set up for the wrong app, deleting would wipe every phone; answered 502 for the operator to notice | confirmed (meaning) | [B] "The device token doesn't match the specified topic." |
 | 429 `TooManyRequests` | answered 429 with `Retry-After: 60` | confirmed | [B] "Too many requests were made consecutively to the same device token."; may be retried "with a delay" |
-| 403 (`InvalidProviderToken`, `ExpiredProviderToken`, …) | 502 to the sender; the operator's alert (OPERATIONS.md §6) | confirmed | [B] 403 "There was an error with the certificate or with the provider's authentication token." |
+| 403 (`InvalidProviderToken`, `ExpiredProviderToken`, …) | 502 to the sender; nothing more goes to Apple for 60 seconds (each such push answered 502, logged `apple=held`); the operator's alert (OPERATIONS.md §6) | confirmed (code); the 60-second pause is our choice | [B] 403 "There was an error with the certificate or with the provider's authentication token." |
 | 413, 5xx, network failure | 502 to the sender; no retry by the relay (the computer decides) | confirmed (codes) | [B] 413 "The notification payload was too large."; "After 15 minutes, you can retry … 5XX." |
-| `reason` passed on | only Apple's own listed reason codes; anything else is dropped | our choice | [B] reason table |
+| `reason` | read only to decide what an answer means (dead address, renew the token); only Apple's own listed codes are kept, anything else is dropped; the sender never sees a reason, only the relay's own error codes | our choice | [B] reason table |
 
 ## Notifications the phone decrypts
 

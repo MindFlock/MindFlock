@@ -1,8 +1,9 @@
 # The push relay's client contract
 
-What the computer (T-153), the pairing (T-151) and the iPhone app (T-155, T-157,
-T-158) must do so that the relay can carry pushes it cannot read. The words
-**must**, **must not** and **should** are used in their plain sense.
+**Contract version 2.** What the computer (T-153), the pairing (T-151) and the
+iPhone app (T-155, T-157, T-158) must do so that the relay can carry pushes it
+cannot read. The words **must**, **must not** and **should** are used in their
+plain sense.
 
 The reference code is in `mindflock_relay/`: `e2e.py` (keys, sealing, the phone's
 checks) and `client.py` (the computer's and the phone's calls, and the off
@@ -13,6 +14,19 @@ CryptoKit) byte for byte.
 **Not built here:** the computer's off switch and its sending code (T-153), the
 pairing fields (T-151), and everything on the phone (T-155, T-157, T-158). This
 document is what they must follow; the relay's side is built and tested.
+
+## Versions
+
+The version is the `v` inside every sealed message, and the `vN` in every AAD.
+
+- **2** (2026-12-24, after the second security read): pairing binds both public
+  keys to a secret only the QR carries, and both checks are a **must** (§2.6); a
+  Live Activity state is sealed for its activity (in the AAD), carries its event and
+  a counter, and the phone shows only the newest (§3.2–§3.4); the phone's seen ids
+  and Live Activity memory live in the app group (§3.4); `clear` carries
+  `card.id` (§3.3). The HKDF salt (`mindflock-push/v1`) and the blob's version byte
+  (`0x01`) did not change: they name the key derivation and the blob layout.
+- **1**: never shipped.
 
 ## 1. Who does what
 
@@ -34,10 +48,10 @@ The relay is never part of pairing and never sees an answer.
    (`notes/iphone-spikes.md`: readable while locked, never leaves the device).
 2. The pair request (T-151, `POST /api/mobile/pair`) carries
    `push_public_key`: the raw 32-byte public key as 64 lowercase hex characters.
-3. The computer makes a new X25519 key pair for this phone, keeps the private key
-   in its own store (mode 0600 under the MindFlock home; never in `settings.json`,
-   never in logs), and returns its `push_public_key` the same way in the pair
-   response.
+3. The computer makes a new X25519 key pair for this phone when the pair request
+   arrives, keeps the private key in its own store (mode 0600 under the MindFlock
+   home; never in `settings.json`, never in logs), and returns its
+   `push_public_key` the same way in the pair response.
 4. Both compute `shared = X25519(own private, other public)` and **must refuse an
    all-zero result** (a low-order key).
 5. Both derive, with HKDF-SHA256 (RFC 5869), salt `"mindflock-push/v1"` (ASCII),
@@ -49,12 +63,38 @@ The relay is never part of pairing and never sees an answer.
    CryptoKit: `sharedSecret.hkdfDerivedSymmetricKey(using: SHA256.self, salt:
    "mindflock-push/v1".data(using: .ascii)!, sharedInfo: label + cpub + ppub,
    outputByteCount: 32)`.
-6. **Should:** the pairing QR carries the first 16 bytes (hex) of SHA-256 of the
-   computer's push public key, and the phone checks the pair response against it.
-   Then even a party that can alter the pairing traffic (the shared link's tunnel
-   provider, say) cannot slip in its own key. If T-151 makes one push key pair
-   per QR screen, two phones paired from the same screen still get different
-   keys, because their own halves differ.
+6. **Must: both public keys are checked against the QR** (reference:
+   `e2e.new_push_secret`, `phone_key_proof`, `computer_key_proof`,
+   `check_phone_key`, `check_computer_key`; vectors in `contract/vectors.toml`).
+   Without this, a party that can alter the pairing traffic (the shared link's
+   tunnel provider, say) can put its own key in the pair request, derive the
+   computer's lock key and sender token, register its own device and read every
+   note. For T-151 and T-155:
+   1. Each QR screen makes a new **push secret**: 32 bytes from a secure random
+      source. The QR carries it (`push_secret`, 64 lowercase hex). It is never
+      sent over any network, never written to `settings.json` or a log, and the
+      computer deletes it when that QR screen closes or expires.
+   2. The pair request carries, beside `push_public_key`,
+      `push_key_proof` = HMAC-SHA256(key = push secret,
+      `"mindflock-push/v2|phone key|"` ‖ phone public key), as 64 lowercase hex.
+   3. The computer **must** recompute it and compare in constant time
+      (`hmac.compare_digest`, CryptoKit `HMAC.isValidAuthenticationCode`); on a
+      mismatch it refuses the whole pairing, not only push, and makes no key.
+   4. The pair response carries, beside the computer's `push_public_key`,
+      `push_key_proof` = HMAC-SHA256(key = push secret,
+      `"mindflock-push/v2|computer key|"` ‖ computer public key ‖ phone public key).
+      It covers the phone key the computer received, so the phone also learns that
+      its own key arrived unchanged.
+   5. The phone **must** check it the same way and, on a mismatch, refuse the
+      pairing and delete its new key pair.
+   6. Labels are ASCII; keys are the raw 32 bytes. A pairing that does not come
+      from scanning the QR (a typed code, a link) has no push secret and **must
+      not** set up push; it can pair without notifications.
+   What stays open: a person who can both read the QR (over a shoulder, from a
+   screenshot) and alter the pairing traffic can still pair in the phone's place;
+   so can a second phone paired from the same QR screen, which holds the same
+   secret. Two phones paired from one screen still get different keys, because
+   their own halves differ.
 7. Signing a phone out on the computer deletes that pairing's private key and
    tokens on the computer, and the computer sends `/v1/unregister` once (if the
    switch is on).
@@ -69,8 +109,8 @@ padded = uint16 big-endian length of the JSON ‖ the JSON (UTF-8) ‖ zero byte
 ```
 
 `padded` is exactly one of the allowed sizes: the smallest that fits.
-Notifications: 256, 512, 1024 or 2048 bytes. Live Activity blobs: 256, 512 or
-1024 (a start push carries two). A message that does not fit **must** be
+Notifications: 256, 512, 1024 or 2048 bytes (four sizes). Live Activity blobs:
+256, 512 or 1024 (three sizes; a start push carries two blobs). A message that does not fit **must** be
 shortened by the computer (cut the headline, drop the Look at line); the relay
 refuses any other size. The blob is sent as standard base64 with padding (so
 `Data(base64Encoded:)` reads it), and CryptoKit's `AES.GCM.SealedBox(combined:)`
@@ -83,18 +123,20 @@ one.
 
 | Where | AAD (ASCII) |
 |---|---|
-| A notification of card kind `K` (alert or background) | `mindflock-push/v1\|notify\|K` |
-| A Live Activity's `content-state` | `mindflock-push/v1\|activity-state` |
-| A Live Activity's `attributes` | `mindflock-push/v1\|activity-attributes` |
+| A notification of card kind `K` (alert or background) | `mindflock-push/v2\|notify\|K` |
+| A Live Activity's `content-state`, activity id `A` (32 hex) | `mindflock-push/v2\|activity-state\|A` |
+| A Live Activity's `attributes` | `mindflock-push/v2\|activity-attributes` |
 
 The phone builds the AAD from the push it received (`k`, or which field it is
-reading). A relay that moves a blob to another kind or field makes it fail to open.
+reading); for a Live Activity state it takes `A` from the activity's opened
+attributes. A relay that moves a blob to another kind or field, or one activity's
+state to another activity, makes it fail to open.
 
 ### 3.3 Inside every message
 
 | Field | Meaning |
 |---|---|
-| `v` | `1` |
+| `v` | `2` (the contract version) |
 | `mid` | 16 random bytes, hex: the message's own id |
 | `iat` | when the computer made it, UNIX seconds |
 | `exp` | after this the phone drops it (cards: `iat` + 24 h; Live Activities: + 8 h) |
@@ -104,18 +146,53 @@ defines it: id, session, computer, headline, Look at, button words, `outward`,
 `careful`), and optionally `badge` (the one count, SPEC §6.4) and `thread`
 (groups a session's notifications). **The badge and thread go only here**: the
 relay never sets `aps.badge` or `aps.thread-id`, so it cannot learn how many
-cards wait or which pushes belong together. The `clear` kind carries the
-`card_id` of a card answered elsewhere.
+cards wait or which pushes belong together. The `clear` kind's `card` holds only
+`id`, the id of a card answered elsewhere (reference: `ComputerClient.send_clear`).
 
-Live Activity messages add `aid` (the activity id, §4.4) and `state` or the static
-attributes.
+A Live Activity's attributes add `aid` (the activity id, §4.4) and the static
+attributes. Each Live Activity state adds `aid`, `event` (`start`, `update` or
+`end`: the same as the push's event, but sealed, so the relay cannot change what
+the phone shows as final), `seq` (an integer: `0` for the start, one more for each
+later state of that activity) and `state`. The computer **must** keep each
+activity's last `seq` with its activity id on disk, so a restart never reuses a
+number, and **must** give every state of one activity the same lifetime (`exp` −
+`iat`).
 
-### 3.4 What the phone checks (reference: `e2e.PhoneInbox`)
+### 3.4 What the phone checks
 
-After opening a blob the phone **must** refuse it unless: `v` is 1; `iat` is not
-more than 5 minutes in the future; `exp` has not passed; `mid` was not seen before
-(keep seen ids until their `exp`); for a notification, `kind` equals the push's
-`k`; for a Live Activity start, the state's `aid` equals the attributes' `aid`.
+**Notifications** (reference: `e2e.PhoneInbox`). After opening a blob the phone
+**must** refuse it unless: `v` is 2; `iat` is not more than 5 minutes in the
+future; `exp` has not passed; `mid` was not seen before; `kind` equals the push's
+`k`. The seen ids (each kept until its `exp`) **must** live in the app group the
+app and its extensions share: a notification service extension is a new process
+for each push, so a set in memory would forget every id.
+
+**Live Activities** (reference: `e2e.ActivityView`). The widget opens the
+attributes and the state on every redraw, so a seen-id rule cannot work; order
+does. On every draw the phone **must**:
+
+1. open the attributes; refuse unless `v` is 2, `aid` is 32 hex and `iat` is not
+   more than 5 minutes in the future (and, the first time this activity is drawn,
+   `exp` has not passed);
+2. open the state with the AAD built from that `aid` (§3.2); refuse unless `v` is
+   2, its `aid` equals the attributes' `aid`, `event` is `start`, `update` or `end`,
+   `seq` is a whole number of 0 or more, and `iat` is not more than 5 minutes in the
+   future;
+3. keep, per activity id, the newest state opened (highest `seq`) and its `exp`, in
+   the app group, so the widget's and the app's processes share it; draw that
+   newest state whenever the state opened now has a lower or equal `seq`, and
+   always the `end` once an `end` has been opened; refuse a state that would be
+   the newest but whose `exp` has passed;
+4. drop an activity's entry once its newest state's `exp` has passed (every older
+   state has expired by then too);
+5. in the app, end at once any activity started by push whose id already has an
+   entry: it is a replay of a start the phone has already shown.
+
+The relay can still drop a push, delay it, or end an activity early by sending
+`end` with an update's blob (as it can drop any push); it cannot make the phone
+show another activity's state, an older state, a state the computer did not seal
+as final as the end, or bring back an activity that has ended.
+
 A refused or unopenable note leaves the relay's fixed alert ("MindFlock · A
 session needs you") on screen; tapping it opens the app, which fetches the real
 card from the computer. (Hiding it needs Apple's filtering entitlement, which the
@@ -132,13 +209,15 @@ under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON
 | Answer | Meaning | The caller should |
 |---|---|---|
 | 200 / 202 `ok` | done | — |
-| 400 `bad_request`, `bad_json`, `missing_field`, `unknown_field`, `bad_kind`, `bad_blob`, `bad_env`, `bad_device_token`, `bad_start_token`, `bad_event`, `bad_activity_id`, `bad_token` | the caller's mistake | fix the code; do not retry |
+| 400 `bad_request`, `bad_json`, `missing_field`, `unknown_field`, `bad_kind`, `bad_blob`, `bad_env`, `bad_device_token`, `bad_start_token`, `bad_event`, `bad_activity_id`, `bad_token` | the caller's mistake (`bad_env` for `development` also when the relay does not accept development builds, its default) | fix the code; do not retry |
 | 401 `unauthorized` | no or malformed token | fix the code |
+| 408 `timeout` | the body did not arrive within 10 seconds | drop this call |
 | 404 `not_registered` / `no_activity` | the phone has not registered (yet), or was removed | computer: show "Your phone is not set up for notifications" on the phone's row; phone: register again |
 | 409 `no_start_address` / `too_many_activities` | no Live Activity start address; more than 8 Live Activities | computer: do not start one by push |
+| 409 `too_many_pairings` | this push address already has 32 registrations | phone: tell the person to remove a computer they no longer use |
 | 410 `gone` | Apple says the phone's address is dead; the relay deleted it | computer: stop sending to this phone until it registers again |
 | 413 `too_large` | over the byte cap | fix the code |
-| 429 `rate_limited` | too many calls; `Retry-After` says when | drop this push (cards are also on the computer); never queue |
+| 429 `rate_limited` | too many calls; `Retry-After` says when. On register it can also mean the relay is taking new registrations slowly for everyone | computer: drop this push (cards are also on the computer); never queue. Phone: register again at the next launch |
 | 502 `apple` | Apple refused or could not be reached | drop this push |
 | 503 `full` | the relay holds too many registrations | phone: try again on the next launch |
 
@@ -148,6 +227,19 @@ under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON
 (`la_start_token` only when the phone has one, iOS 17.2+). A full replace,
 idempotent. The phone **must** call it for each paired computer at every launch
 and whenever Apple gives it a new address (Apple may change it). Cap 1024 bytes.
+The relay accepts `development` only when its operator turned development builds
+on (`MFR_ALLOW_DEVELOPMENT=1`; off by default).
+
+A registration counts as **proven** once Apple has accepted one notification
+(`/v1/send`) for its push address. One that is never proven is deleted a day
+after its push address was registered, and registering the same address again
+does not restart that day (a new address does). So that a phone whose computer
+has nothing to say for its first day stays registered, the phone **should**, after
+a register answered `200` for a pairing it has not yet seen a notification from,
+tell the computer through the computer's own API (T-153), and the computer
+**should** then send one `clear` note (`send_clear` with an empty id is fine). A
+proven registration is kept until 30 days pass with no register and no
+notification.
 
 ### 4.2 `POST /v1/unregister` (phone or computer)
 
@@ -174,6 +266,10 @@ also the notification's category, so the app (T-157) **must** register one
 - `POST /v1/activity/send` (computer), update or end:
   `{"event": "update" | "end", "activity_id": "<32 hex>", "c": "<sealed state>"}`.
   After `end` the relay forgets the activity.
+- Every state is sealed for its activity and numbered (§3.2, §3.3): the computer's
+  `seq` for the activity, one more than the last, with the same `event` as the
+  push. A Live Activity push does not prove a registration (§4.1): it reaches
+  another push address.
 
 The Live Activity's `ContentState` and attributes in the app are each
 `{ c: String }`; the widget extension opens `c` while drawing (an assumption to

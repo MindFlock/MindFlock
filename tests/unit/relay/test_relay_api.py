@@ -62,7 +62,17 @@ async def test_computer_can_unregister_too(phone, computer, store, keys):
     assert store.count() == 0
 
 
-async def test_register_is_an_idempotent_replace(phone, store, keys):
+async def test_register_is_an_idempotent_replace(apple, store, clock, keys):
+    app = create_app(
+        Config(topic=TOPIC, fake_apple=True, allow_development=True),
+        apple,
+        store=store,
+        clock=clock,
+        maintain_every=None,
+    )
+    from mindflock_relay.client import PhoneClient
+
+    phone = PhoneClient(BASE, keys[1], Recorder(app))
     await phone.register(DEVICE, la_start_token=START)
     await phone.register(DEVICE_2, env="development")
     reg = store.get(e2e.token_hash(keys[1].sender_token))
@@ -199,14 +209,6 @@ async def test_body_size_limits(http, keys, relay):
     assert r.json() == {"error": "bad_json"}
     r = await http.post("/v1/register", headers=auth(token), content=b"\xff\xfe")
     assert r.json() == {"error": "bad_json"}
-
-
-async def test_every_post_route_has_a_cap(app):
-    from mindflock_relay import app as appmod
-
-    assert (
-        max(appmod.CAP_REGISTER, appmod.CAP_SMALL, appmod.CAP_SEND) <= Limits().max_body
-    )
 
 
 async def test_largest_allowed_pushes_fit_apples_limit(phone, computer, apple, keys):
@@ -395,10 +397,11 @@ async def test_live_activity_start_update_end(phone, computer, apple, store, key
         "attributes",
         "alert",
     }
-    state, attrs = e2e.PhoneInbox(keys[1]).open_activity(
-        p["content-state"]["c"], p["attributes"]["c"]
-    )
+    view = e2e.ActivityView(keys[1])
+    state = view.draw(p["attributes"]["c"], p["content-state"]["c"])
+    attrs = e2e.open_sealed(keys[1], e2e.AAD_ACTIVITY_ATTRIBUTES, p["attributes"]["c"])
     assert state["aid"] == attrs["aid"] == aid and attrs["title"] == "t"
+    assert (state["event"], state["seq"], state["state"]) == ("start", 0, {"step": 1})
 
     # The phone reports the started activity's own push address.
     assert await phone.activity_token(aid, ACTIVITY_TOKEN) == 200
@@ -425,8 +428,9 @@ async def test_live_activity_start_needs_a_start_address(phone, computer):
 async def test_live_activity_validation(http, phone, keys):
     await phone.register(DEVICE, la_start_token=START)
     t = auth(keys[0].sender_token)
-    c = e2e.seal(keys[0], e2e.AAD_ACTIVITY_STATE, {"x": 1}, e2e.ACTIVITY_SIZES)
-    big = e2e.seal(keys[0], e2e.AAD_ACTIVITY_STATE, {"x": "y" * 1500}, e2e.NOTIFY_SIZES)
+    aad = e2e.aad_activity_state("a" * 32)
+    c = e2e.seal(keys[0], aad, {"x": 1}, e2e.ACTIVITY_SIZES)
+    big = e2e.seal(keys[0], aad, {"x": "y" * 1500}, e2e.NOTIFY_SIZES)
     for body, code in (
         ({"event": "pause", "c": c}, "bad_event"),
         ({"event": "start", "c": c}, "missing_field"),
@@ -517,5 +521,6 @@ def test_forgetting_after_an_hour_loses_no_limit():
         (lim.send_burst, lim.send_rate),
         (lim.source_burst, lim.source_rate),
         (lim.register_burst, lim.register_rate),
+        (lim.new_registration_burst, lim.new_registration_rate),
     ):
         assert burst / rate <= lim.forget_after

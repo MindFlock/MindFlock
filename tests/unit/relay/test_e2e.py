@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import json
 import tomllib
 
 import pytest
@@ -67,7 +68,7 @@ def test_blob_cannot_be_moved_to_another_kind_or_field():
     blob = e2e.seal(ck, e2e.aad_notify("k-question"), msg, e2e.NOTIFY_SIZES)
     for aad in (
         e2e.aad_notify("k-ship"),
-        e2e.AAD_ACTIVITY_STATE,
+        e2e.aad_activity_state("a" * 32),
         e2e.AAD_ACTIVITY_ATTRIBUTES,
     ):
         with pytest.raises(e2e.E2EError):
@@ -145,23 +146,190 @@ def test_phone_inbox_refuses_replay_expired_future_and_wrong_kind():
     assert len(inbox.seen) == 1
 
 
-def test_activity_state_and_attributes_must_match():
-    ck, pk = pair()
-    inbox = e2e.PhoneInbox(pk)
-    state = e2e.seal(
-        ck,
-        e2e.AAD_ACTIVITY_STATE,
-        e2e.new_message({"aid": "a" * 32}, ttl=60),
-        e2e.ACTIVITY_SIZES,
-    )
-    attrs = e2e.seal(
+# --- Live Activities (M5): bound to the activity, the event and an order ---------
+
+
+AID_A, AID_B = "a" * 32, "b" * 32
+
+
+def la_blobs(ck, aid, event, seq, *, now, ttl=3600, attrs=None, **over):
+    state = {
+        **e2e.new_message(
+            {"aid": aid, "event": event, "seq": seq, "state": {"n": seq}},
+            ttl=ttl,
+            now=now,
+        ),
+        **over,
+    }
+    c = e2e.seal(ck, e2e.aad_activity_state(aid), state, e2e.ACTIVITY_SIZES)
+    a = e2e.seal(
         ck,
         e2e.AAD_ACTIVITY_ATTRIBUTES,
-        e2e.new_message({"aid": "b" * 32}, ttl=60),
+        attrs or e2e.new_message({"aid": aid, "title": "t"}, ttl=ttl, now=now),
         e2e.ACTIVITY_SIZES,
     )
-    with pytest.raises(e2e.E2EError, match="different activities"):
-        inbox.open_activity(state, attrs)
+    return a, c
+
+
+def test_m5_a_state_cannot_be_moved_to_another_activity():
+    ck, pk = pair()
+    clock = Clock(1_000_000)
+    view = e2e.ActivityView(pk, clock=clock)
+    a_attrs, a_state = la_blobs(ck, AID_A, "start", 0, now=clock())
+    b_attrs, b_state = la_blobs(ck, AID_B, "start", 0, now=clock())
+    assert view.draw(a_attrs, a_state)["aid"] == AID_A
+    with pytest.raises(e2e.E2EError):
+        view.draw(b_attrs, a_state)  # A's state on B's activity does not open
+
+
+def test_m5_the_event_is_inside_the_sealed_state():
+    ck, pk = pair()
+    clock = Clock(1_000_000)
+    view = e2e.ActivityView(pk, clock=clock)
+    a, c = la_blobs(ck, AID_A, "update", 3, now=clock())
+    assert view.draw(a, c)["event"] == "update"  # whatever the push's event said
+    a, bad = la_blobs(ck, AID_A, "pause", 4, now=clock())
+    with pytest.raises(e2e.E2EError, match="event"):
+        view.draw(a, bad)
+
+
+def test_m5_an_older_state_never_replaces_a_newer_one_and_redraws_work():
+    ck, pk = pair()
+    clock = Clock(1_000_000)
+    app_group: dict = {}
+    a, s0 = la_blobs(ck, AID_A, "start", 0, now=clock())
+    _, s1 = la_blobs(ck, AID_A, "update", 1, now=clock())
+    view = e2e.ActivityView(pk, clock=clock, memory=app_group)
+    assert view.draw(a, s0)["seq"] == 0
+    assert view.draw(a, s0)["seq"] == 0  # the widget redraws the same state
+    assert view.draw(a, s1)["seq"] == 1
+    # A replay of the start, drawn by a fresh widget process over the same storage.
+    again = e2e.ActivityView(pk, clock=clock, memory=app_group)
+    assert again.draw(a, s0)["seq"] == 1
+
+
+def test_m5_an_ended_activity_cannot_be_reopened_by_an_old_start():
+    ck, pk = pair()
+    clock = Clock(1_000_000)
+    view = e2e.ActivityView(pk, clock=clock)
+    a, s0 = la_blobs(ck, AID_A, "start", 0, now=clock())
+    _, s9 = la_blobs(ck, AID_A, "end", 9, now=clock())
+    view.draw(a, s0)
+    view.draw(a, s9)
+    assert view.draw(a, s0)["event"] == "end"
+    assert view.known(AID_A) and view.ended(AID_A)
+
+
+def test_m5_expired_future_or_unknown_version_states_are_refused():
+    ck, pk = pair()
+    clock = Clock(1_000_000)
+    view = e2e.ActivityView(pk, clock=clock)
+    a, old = la_blobs(ck, AID_A, "start", 0, now=clock() - 7200, ttl=3600)
+    with pytest.raises(e2e.E2EError, match="expired"):
+        view.draw(a, old)
+    a, fut = la_blobs(ck, AID_A, "start", 0, now=clock() + e2e.CLOCK_SKEW + 5)
+    with pytest.raises(e2e.E2EError):
+        view.draw(a, fut)
+    a, v1 = la_blobs(ck, AID_A, "start", 0, now=clock(), v=1)
+    with pytest.raises(e2e.E2EError, match="version"):
+        view.draw(a, v1)
+    _, s = la_blobs(ck, AID_A, "start", 0, now=clock())
+    bad_attrs = e2e.seal(
+        ck,
+        e2e.AAD_ACTIVITY_ATTRIBUTES,
+        {**e2e.new_message({"aid": AID_A}, ttl=60, now=clock()), "v": 1},
+        e2e.ACTIVITY_SIZES,
+    )
+    with pytest.raises(e2e.E2EError, match="version"):
+        view.draw(bad_attrs, s)
+
+
+def test_m5_memory_is_dropped_once_everything_for_the_activity_has_expired():
+    ck, pk = pair()
+    clock = Clock(1_000_000)
+    view = e2e.ActivityView(pk, clock=clock)
+    a, s0 = la_blobs(ck, AID_A, "start", 0, now=clock(), ttl=60)
+    view.draw(a, s0)
+    clock.advance(61)
+    view.prune()
+    assert not view.known(AID_A)
+    with pytest.raises(e2e.E2EError, match="expired"):
+        view.draw(a, s0)
+
+
+async def test_m5_the_computer_numbers_each_activitys_states():
+    from mindflock_relay.client import ComputerClient
+
+    ck, pk = pair()
+    sent = []
+
+    async def post(url, headers, body):
+        sent.append(json.loads(body))
+        return 202, b""
+
+    client = ComputerClient("https://relay.invalid", ck, post, lambda: True)
+    for event in ("start", "update", "update", "end"):
+        await client.activity(event, AID_A, {"x": 1}, {"title": "t"})
+    view = e2e.ActivityView(pk)
+    attrs = sent[0]["a"]
+    drawn = [view.draw(attrs, b["c"]) for b in sent]
+    assert [(d["event"], d["seq"]) for d in drawn] == [
+        ("start", 0),
+        ("update", 1),
+        ("update", 2),
+        ("end", 3),
+    ]
+
+
+# --- pairing (M6): both public keys bound to the QR's secret ----------------------
+
+
+def pairing():
+    secret = e2e.new_push_secret()
+    c, p = X25519PrivateKey.generate(), X25519PrivateKey.generate()
+    return secret, c, p, e2e.public_bytes(c), e2e.public_bytes(p)
+
+
+def test_m6_an_honest_pairing_passes_both_checks():
+    secret, c, p, c_pub, p_pub = pairing()
+    assert len(secret) == 32
+    proof = e2e.phone_key_proof(secret, p_pub)  # in the pair request
+    e2e.check_phone_key(secret, p_pub, proof)  # the computer
+    answer = e2e.computer_key_proof(secret, c_pub, p_pub)  # in the pair response
+    e2e.check_computer_key(secret, c_pub, p_pub, answer)  # the phone
+    ck = e2e.derive(c, p_pub, computer_public=c_pub, phone_public=p_pub)
+    pk = e2e.derive(p, c_pub, computer_public=c_pub, phone_public=p_pub)
+    assert ck == pk
+
+
+def test_m6_a_swapped_phone_key_is_refused_by_the_computer():
+    secret, _, _, _, p_pub = pairing()
+    proof = e2e.phone_key_proof(secret, p_pub)
+    mallory = e2e.public_bytes(X25519PrivateKey.generate())
+    with pytest.raises(e2e.E2EError, match="phone"):
+        e2e.check_phone_key(secret, mallory, proof)
+    with pytest.raises(e2e.E2EError, match="phone"):  # its own proof, wrong secret
+        e2e.check_phone_key(secret, mallory, e2e.phone_key_proof(bytes(32), mallory))
+
+
+def test_m6_a_swapped_computer_key_is_refused_by_the_phone():
+    secret, _, _, c_pub, p_pub = pairing()
+    mallory = e2e.public_bytes(X25519PrivateKey.generate())
+    with pytest.raises(e2e.E2EError, match="computer"):
+        e2e.check_computer_key(
+            secret, mallory, p_pub, e2e.computer_key_proof(secret, c_pub, p_pub)
+        )
+    # The computer's proof also covers the phone key the computer received.
+    other_phone = e2e.public_bytes(X25519PrivateKey.generate())
+    with pytest.raises(e2e.E2EError, match="computer"):
+        e2e.check_computer_key(
+            secret, c_pub, p_pub, e2e.computer_key_proof(secret, c_pub, other_phone)
+        )
+
+
+def test_m6_the_secret_must_be_32_bytes():
+    with pytest.raises(e2e.E2EError):
+        e2e.phone_key_proof(b"short", bytes(32))
 
 
 def _load_vector_maker():
@@ -182,3 +350,16 @@ def test_committed_vectors_match_the_code():
     keys = e2e.PushKeys(bytes.fromhex(v["aead_key_hex"]), v["sender_token_hex"])
     opened = e2e.open_sealed(keys, v["aad_ascii"].encode(), v["blob_base64"])
     assert opened["card"]["headline"] == "Example headline"
+    assert opened["v"] == e2e.VERSION == v["contract_version"]
+    state = e2e.open_sealed(
+        keys, v["activity_state_aad_ascii"].encode(), v["activity_state_blob_base64"]
+    )
+    assert state["aid"] == v["activity_id"] and state["seq"] == 1
+    secret = bytes.fromhex(v["push_secret_hex"])
+    c_pub, p_pub = bytes.fromhex(v["computer_public_hex"]), bytes.fromhex(
+        v["phone_public_hex"]
+    )
+    e2e.check_phone_key(secret, p_pub, bytes.fromhex(v["phone_key_proof_hex"]))
+    e2e.check_computer_key(
+        secret, c_pub, p_pub, bytes.fromhex(v["computer_key_proof_hex"])
+    )

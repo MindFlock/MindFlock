@@ -2,8 +2,8 @@
 
 The iPhone app (SPEC §11.1) gets a notification when a session needs you, through one
 small service MindFlock runs: the push relay. Your computer seals each notification
-for your phone, the relay passes the sealed note to Apple, and only your phone can
-open it. This is not the peer-link relay ([peer-link.md](peer-link.md)), which carries
+for your phone, the relay passes the sealed note to Apple, and only your phone (and
+your computer, which sealed it) can open it. This is not the peer-link relay ([peer-link.md](peer-link.md)), which carries
 traffic between two people's MindFlocks; the push relay carries only sealed
 notifications to your own phone.
 
@@ -11,7 +11,7 @@ notifications to your own phone.
 
 This paragraph is the one the app shows in Settings › About, word for word:
 
-Apple delivers notifications to an iPhone app only from a server that holds the app maker's key, and your computer cannot hold it. So MindFlock runs one small push relay between your computer and Apple. When you pair your phone, your computer and your phone make a key that only the two of them have. Your computer locks each notification with that key; the relay hands the locked note to Apple, and only your phone can open it. The relay never sees a session name, a headline, code, or anything else you or your agents wrote. It keeps your phone's push addresses from Apple (with a random label for each Live Activity), whether the app is a test build, a check value that lets it recognise calls from your computer (your key cannot be worked out from it), and when these were last used. For each notification it sees the kind of card (such as "asks you" or "ready to review"), the time, and the locked note's size, rounded up to one of four sizes; for a Live Activity, whether it starts, updates or ends. Like any server, it sees the internet address your computer and phone call from: it uses it only to limit how often one address can call, never writes it down, and forgets it an hour after the last call. Apple sees what the relay sends it. Your answers go straight from your phone to your computer, never through the relay. A push address is deleted when Apple says it no longer works, and at the latest after 30 days without use. You can turn the relay off on your computer: it then stops calling the relay, your phone asks the relay to delete its push addresses, and notifications come only while the app is open. The relay's code is published, so you can read it or run your own.
+Apple delivers notifications to an iPhone app only from a server that holds the app maker's key, and your computer cannot hold it. So MindFlock runs one small push relay between your computer and Apple. When you pair your phone, your computer and your phone make a key that only the two of them have. Your computer locks each notification with that key; the relay hands the locked note to Apple, and only your phone and your computer can open it. The relay never sees a session name, a headline, code, or anything else you or your agents wrote. It keeps your phone's push addresses from Apple (with a random label for each Live Activity), whether the app is a test build, a check value that lets it recognise calls from your computer (your key cannot be worked out from it), and when these were registered and last used. For each notification it sees the kind of card (such as "asks you" or "ready to review"), the time, and the locked note's size, rounded up to one of four sizes; for a Live Activity, whether it starts, updates or ends, and the size of each locked part, rounded up to one of three sizes. Its log has one line for each call: which call it was, the kind of card, the result, how long it took and the time, with no internet address, push address, label or check value, so no line points to your phone; the relay deletes its log files after 14 days. Like any server, it sees the internet address your computer and phone call from: it uses it only to limit how often one address can call, never writes it down, and forgets it about an hour after the last call. Apple sees what the relay sends it. Your answers go straight from your phone to your computer, never through the relay. A push address is deleted when Apple says it no longer works, and at the latest after 30 days without use. The relay's code is published, so you can read it or run your own.
 
 Each sentence is held to the code by a test; the table is in
 [relay/WHAT-THE-RELAY-SEES.md](../relay/WHAT-THE-RELAY-SEES.md).
@@ -19,8 +19,9 @@ Each sentence is held to the code by a test; the table is in
 ## How it fits together
 
 1. **Pairing.** When the phone pairs with a computer, each makes a key pair and they
-   swap public keys. From them both derive the same lock key and a sender token. The
-   relay is not part of pairing.
+   swap public keys, each checked against a secret that only the QR carries. From
+   them both derive the same lock key and a sender token. The relay is not part of
+   pairing.
 2. **The phone registers** its Apple push address with the relay, using the sender
    token. The relay keeps the address and a hash of the token.
 3. **A card opens** on the computer. The computer seals the card (session, headline,
@@ -33,15 +34,18 @@ Each sentence is held to the code by a test; the table is in
    with its two buttons. An answer goes straight to the computer.
 
 Live Activities (a followed session on the Lock Screen) work the same way, with the
-activity's state sealed.
+activity's state sealed, tied to that activity and numbered, so the phone always
+shows the newest.
 
 ## Turning it off
 
-The relay is on by default, with a plain off switch on the computer (OD-69). Off
-means the computer sends the relay nothing at all, keeps nothing to send later, and
-the phone asks the relay to delete its push addresses; notifications then come only
-while the app is open. The switch is part of the computer's notification settings
-(T-153); [relay/CONTRACT.md](../relay/CONTRACT.md) §6 defines exactly what it must do.
+OD-69 asks for the relay on by default, with a plain off switch on the computer.
+**Not built yet:** the switch is T-153's and the phone's side T-157's, so the app
+does not offer it today, and the paragraph above leaves it out until both ship. Off
+will mean the computer sends the relay nothing at all, keeps nothing to send later,
+and the phone asks the relay to delete its push addresses; notifications then come
+only while the app is open. [relay/CONTRACT.md](../relay/CONTRACT.md) §6 defines
+exactly what the switch must do.
 
 ## Running your own
 

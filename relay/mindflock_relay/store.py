@@ -5,7 +5,10 @@ the columns):
 
 * ``registrations``: the SHA-256 of the sender token (``reg_key``), Apple's
   environment, the phone's push address for notifications, its Live Activity
-  start address if any, and two times (last registered, last used).
+  start address if any, and two times: ``updated_at``, when the push address
+  was last registered, and ``used_at``, when Apple last accepted a
+  notification for it (0 until the first one: the registration is then
+  "unproven" and is deleted a day after it was registered, DECISIONS.md D13).
 * ``activities``: per registration, a random activity id, that Live Activity's
   push address, and when it was last updated.
 
@@ -28,7 +31,7 @@ CREATE TABLE IF NOT EXISTS registrations (
     device_token TEXT NOT NULL,
     la_start_token TEXT,
     updated_at INTEGER NOT NULL,
-    used_at INTEGER NOT NULL
+    used_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS registrations_device ON registrations(device_token);
 CREATE INDEX IF NOT EXISTS registrations_used ON registrations(used_at);
@@ -84,6 +87,12 @@ class Store:
         ).fetchone()
         return Registration(*row) if row else None
 
+    def count_device(self, device_token: str) -> int:
+        return self._x(
+            "SELECT COUNT(*) FROM registrations WHERE device_token = ?",
+            (device_token,),
+        ).fetchone()[0]
+
     def upsert(
         self,
         reg_key: bytes,
@@ -92,18 +101,31 @@ class Store:
         la_start_token: Optional[str],
         now: int,
     ) -> None:
+        """Register or replace. A new or changed push address starts unproven
+        (``used_at`` 0) with ``updated_at`` now. The same address registered
+        again refreshes ``updated_at`` only once it is proven, so re-registering
+        cannot keep a row nobody sends to alive past its first day."""
         self._x(
             "INSERT INTO registrations"
             " (reg_key, env, device_token, la_start_token, updated_at, used_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT(reg_key) DO UPDATE SET env = excluded.env,"
-            " device_token = excluded.device_token,"
+            " VALUES (?, ?, ?, ?, ?, 0)"
+            " ON CONFLICT(reg_key) DO UPDATE SET"
             " la_start_token = excluded.la_start_token,"
-            " updated_at = excluded.updated_at, used_at = excluded.used_at",
-            (reg_key, env, device_token, la_start_token, now, now),
+            " updated_at = CASE"
+            "  WHEN registrations.env = excluded.env"
+            "   AND registrations.device_token = excluded.device_token"
+            "   AND registrations.used_at = 0"
+            "  THEN registrations.updated_at ELSE excluded.updated_at END,"
+            " used_at = CASE"
+            "  WHEN registrations.env = excluded.env"
+            "   AND registrations.device_token = excluded.device_token"
+            "  THEN registrations.used_at ELSE 0 END,"
+            " env = excluded.env, device_token = excluded.device_token",
+            (reg_key, env, device_token, la_start_token, now),
         )
 
     def touch(self, reg_key: bytes, now: int) -> None:
+        """Apple accepted a notification for this registration's push address."""
         self._x(
             "UPDATE registrations SET used_at = ? WHERE reg_key = ?", (now, reg_key)
         )
@@ -125,24 +147,29 @@ class Store:
         ]
         return sum(self.delete(bytes(k)) for k in keys)
 
-    def gone_device(self, device_token: str, not_after: Optional[int]) -> int:
-        """Apple said this push address is dead: drop every registration with it.
+    def gone_device(self, device_token: str, env: str, not_after: Optional[int]) -> int:
+        """Apple answered 410 for this push address in ``env``: drop every
+        registration holding it in that environment (one phone, several
+        computers). Never another environment: a development push answered for
+        a production address says nothing about it (DECISIONS.md D17).
 
         ``not_after`` (seconds) is when Apple found it dead; a registration
         refreshed after that moment is the phone registering again, and stays.
         """
-        sql = "SELECT reg_key FROM registrations WHERE device_token = ?"
-        args: tuple = (device_token,)
+        sql = "SELECT reg_key FROM registrations WHERE device_token = ? AND env = ?"
+        args: tuple = (device_token, env)
         if not_after is not None:
             sql += " AND updated_at <= ?"
             args += (not_after,)
         keys = [bytes(k) for (k,) in self._x(sql, args).fetchall()]
         return sum(self.delete(k) for k in keys)
 
-    def gone_start_token(self, token: str) -> None:
+    def gone_start_token(self, reg_key: bytes, token: str) -> None:
+        """The sending registration's start address is dead; no other row changes."""
         self._x(
-            "UPDATE registrations SET la_start_token = NULL WHERE la_start_token = ?",
-            (token,),
+            "UPDATE registrations SET la_start_token = NULL"
+            " WHERE reg_key = ? AND la_start_token = ?",
+            (reg_key, token),
         )
 
     # --- activities ------------------------------------------------------------
@@ -181,19 +208,29 @@ class Store:
             (reg_key, activity_id),
         )
 
-    def gone_activity_token(self, token: str) -> None:
-        self._x("DELETE FROM activities WHERE token = ?", (token,))
+    def gone_activity_token(self, reg_key: bytes, token: str) -> None:
+        """The sending registration's activity address is dead; no other row changes."""
+        self._x(
+            "DELETE FROM activities WHERE reg_key = ? AND token = ?", (reg_key, token)
+        )
 
     # --- retention -------------------------------------------------------------
 
-    def purge(self, now: int, registration_ttl: int, activity_ttl: int) -> int:
-        """Delete what has not been used within the retention windows."""
-        cutoff = now - registration_ttl
+    def purge(
+        self, now: int, registration_ttl: int, activity_ttl: int, unproven_ttl: int
+    ) -> int:
+        """Delete what has not been used within the retention windows: a
+        registration with no register and no notification for
+        ``registration_ttl``, one that never carried a notification
+        ``unproven_ttl`` after its push address was registered."""
         with self._lock:
             old = [
                 bytes(k)
                 for (k,) in self._db.execute(
-                    "SELECT reg_key FROM registrations WHERE used_at < ?", (cutoff,)
+                    "SELECT reg_key FROM registrations"
+                    " WHERE (used_at = 0 AND updated_at < ?)"
+                    " OR MAX(updated_at, used_at) < ?",
+                    (now - unproven_ttl, now - registration_ttl),
                 ).fetchall()
             ]
         removed = sum(self.delete(k) for k in old)

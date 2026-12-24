@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
@@ -58,6 +58,9 @@ class ComputerClient:
     keys: e2e.PushKeys
     post: Post
     is_on: Callable[[], bool]
+    #: Per activity id, the last ``seq`` sent. T-153 keeps this with the
+    #: activity id on disk, so it survives a restart (CONTRACT.md §3.3).
+    seqs: Dict[str, int] = field(default_factory=dict)
 
     async def _call(self, path: str, body: Dict[str, Any]) -> Result:
         if not self.is_on():  # read now, every call; never cached
@@ -90,6 +93,11 @@ class ComputerClient:
         blob = e2e.seal(self.keys, e2e.aad_notify(kind), message, e2e.NOTIFY_SIZES)
         return await self._call("/v1/send", {"kind": kind, "c": blob})
 
+    async def send_clear(self, card_id: str, *, now: Optional[float] = None) -> Result:
+        """A card was answered elsewhere: a background push whose sealed card
+        holds only its id (CONTRACT.md §3.3)."""
+        return await self.send_card("clear", {"id": card_id}, now=now)
+
     async def activity(
         self,
         event: str,
@@ -98,15 +106,30 @@ class ComputerClient:
         attributes: Optional[Dict[str, Any]] = None,
         now: Optional[float] = None,
     ) -> Result:
-        """Start, update or end a Live Activity. ``activity_id``: 32 random hex."""
+        """Start, update or end a Live Activity. ``activity_id``: 32 random hex.
+
+        Every state is sealed with the activity id (in its AAD and inside), the
+        event, and ``seq``: 0 at the start, one more for each later state, so
+        the phone shows only the newest (e2e.ActivityView)."""
         if not self.is_on():
             return Result.OFF
+        seq = 0 if event == "start" else self.seqs.get(activity_id, -1) + 1
+        self.seqs[activity_id] = seq
+        if event == "end":
+            del self.seqs[activity_id]
         msg = e2e.new_message(
-            {"aid": activity_id, "state": state}, ttl=ACTIVITY_TTL, now=now
+            {"aid": activity_id, "event": event, "seq": seq, "state": state},
+            ttl=ACTIVITY_TTL,
+            now=now,
         )
         body: Dict[str, Any] = {
             "event": event,
-            "c": e2e.seal(self.keys, e2e.AAD_ACTIVITY_STATE, msg, e2e.ACTIVITY_SIZES),
+            "c": e2e.seal(
+                self.keys,
+                e2e.aad_activity_state(activity_id),
+                msg,
+                e2e.ACTIVITY_SIZES,
+            ),
         }
         if event == "start":
             attrs = e2e.new_message(

@@ -1,5 +1,12 @@
 """End-to-end encryption between a computer and a phone (CONTRACT.md §2, §3).
 
+Contract version 2 (CONTRACT.md "Versions"): messages carry ``"v": 2``, every
+AAD starts ``mindflock-push/v2``, a Live Activity state is bound to its
+activity, event and order (``ActivityView``), and pairing binds both public keys
+to the QR's secret (``phone_key_proof``, ``computer_key_proof``). The HKDF salt
+and the blob's version byte are unchanged: they name the key derivation and the
+blob layout, which did not change.
+
 This module is the reference for both ends. The relay itself never calls
 ``seal`` or ``open_sealed`` and never holds a key: it only checks that a blob
 has the shape below (``blob_shape_ok``). The computer (T-153) may copy this file
@@ -25,7 +32,8 @@ A sealed blob (CONTRACT.md §3), sent base64 (standard alphabet, with padding):
              filled up to the smallest allowed size (256, 512, 1024 or 2048)
 
 The AAD names where the blob may be used, so a relay cannot move a blob from
-one kind or field to another without the phone refusing it.
+one kind or field to another, or a Live Activity state from one activity to
+another, without the phone refusing it.
 """
 
 from __future__ import annotations
@@ -33,8 +41,10 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import hmac
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -48,7 +58,9 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import (
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-VERSION = 1
+#: The contract version, inside every message as ``v`` (CONTRACT.md "Versions").
+VERSION = 2
+#: The blob layout's version byte (unchanged since contract version 1).
 VERSION_BYTE = b"\x01"
 SALT = b"mindflock-push/v1"
 LABEL_AEAD = b"c2p aead key"
@@ -74,13 +86,25 @@ class E2EError(ValueError):
 # --- AAD ----------------------------------------------------------------------
 
 
+AAD_PREFIX = b"mindflock-push/v2|"
+
+
 def aad_notify(kind: str) -> bytes:
     """AAD for a notification (alert or background) of card kind ``kind``."""
-    return b"mindflock-push/v1|notify|" + kind.encode("ascii")
+    return AAD_PREFIX + b"notify|" + kind.encode("ascii")
 
 
-AAD_ACTIVITY_STATE = b"mindflock-push/v1|activity-state"
-AAD_ACTIVITY_ATTRIBUTES = b"mindflock-push/v1|activity-attributes"
+def aad_activity_state(activity_id: str) -> bytes:
+    """AAD for one Live Activity's ``content-state``: names the activity, so a
+    state sealed for one activity does not open as another's."""
+    return AAD_PREFIX + b"activity-state|" + activity_id.encode("ascii")
+
+
+AAD_ACTIVITY_ATTRIBUTES = AAD_PREFIX + b"activity-attributes"
+
+#: Events a Live Activity state may carry, sealed inside it.
+ACTIVITY_EVENTS = ("start", "update", "end")
+ACTIVITY_ID = re.compile(r"[0-9a-f]{32}")
 
 
 # --- keys ---------------------------------------------------------------------
@@ -144,6 +168,52 @@ def derive(
 def token_hash(sender_token: str) -> bytes:
     """What the relay stores for a sender token: SHA-256 of its 32 raw bytes."""
     return hashlib.sha256(bytes.fromhex(sender_token)).digest()
+
+
+# --- pairing: both public keys bound to the QR's secret (CONTRACT.md §2.6) ---------
+
+PUSH_SECRET_LEN = 32
+LABEL_PHONE_KEY = AAD_PREFIX + b"phone key|"
+LABEL_COMPUTER_KEY = AAD_PREFIX + b"computer key|"
+
+
+def new_push_secret() -> bytes:
+    """The QR's push secret: 32 random bytes, shown only in the QR."""
+    return os.urandom(PUSH_SECRET_LEN)
+
+
+def _mac(secret: bytes, data: bytes) -> bytes:
+    if len(secret) != PUSH_SECRET_LEN:
+        raise E2EError("the push secret is 32 bytes")
+    return hmac.new(secret, data, hashlib.sha256).digest()
+
+
+def phone_key_proof(secret: bytes, phone_public: bytes) -> bytes:
+    """Sent by the phone with its public key in the pair request."""
+    return _mac(secret, LABEL_PHONE_KEY + phone_public)
+
+
+def computer_key_proof(
+    secret: bytes, computer_public: bytes, phone_public: bytes
+) -> bytes:
+    """Sent by the computer with its public key in the pair response; it covers
+    the phone key the computer received, too."""
+    return _mac(secret, LABEL_COMPUTER_KEY + computer_public + phone_public)
+
+
+def check_phone_key(secret: bytes, phone_public: bytes, proof: bytes) -> None:
+    """The computer's check of the pair request. Refuse the pairing if it raises."""
+    if not hmac.compare_digest(phone_key_proof(secret, phone_public), proof):
+        raise E2EError("the phone's key does not match the QR")
+
+
+def check_computer_key(
+    secret: bytes, computer_public: bytes, phone_public: bytes, proof: bytes
+) -> None:
+    """The phone's check of the pair response. Refuse the pairing if it raises."""
+    expected = computer_key_proof(secret, computer_public, phone_public)
+    if not hmac.compare_digest(expected, proof):
+        raise E2EError("the computer's key does not match the QR")
 
 
 # --- padding ------------------------------------------------------------------
@@ -238,12 +308,29 @@ def new_message(
     return {"v": VERSION, "mid": os.urandom(16).hex(), "iat": t, "exp": t + ttl, **body}
 
 
+def _check_common(message: Dict[str, Any], now: int, *, fresh: bool) -> None:
+    """``v``, the types of ``mid``/``iat``/``exp``, and (if ``fresh``) the times."""
+    if message.get("v") != VERSION:
+        raise E2EError("unknown version")
+    mid, iat, exp = message.get("mid"), message.get("iat"), message.get("exp")
+    if not isinstance(mid, str) or not isinstance(iat, int) or not isinstance(exp, int):
+        raise E2EError("missing mid, iat or exp")
+    if iat > now + CLOCK_SKEW:
+        raise E2EError("from the future")
+    if fresh and exp < now:
+        raise E2EError("expired")
+
+
 @dataclass
 class PhoneInbox:
-    """The checks a phone makes after opening a blob (reference for T-157/T-158).
+    """The checks a phone makes after opening a notification (reference for T-157).
 
     Refuses a message that is expired, from the future, of another kind than
     the push said, or already seen (a replay by anyone on the way).
+
+    ``seen`` is storage, not process memory: a notification service extension
+    starts afresh for each push, so on a phone it lives in the app group shared
+    by the app and its extensions (CONTRACT.md §3.4).
     """
 
     keys: PushKeys
@@ -254,22 +341,10 @@ class PhoneInbox:
         now = int(self.clock())
         for stale in [m for m, exp in self.seen.items() if exp < now]:
             del self.seen[stale]
-        if message.get("v") != VERSION:
-            raise E2EError("unknown version")
-        mid, iat, exp = message.get("mid"), message.get("iat"), message.get("exp")
-        if (
-            not isinstance(mid, str)
-            or not isinstance(iat, int)
-            or not isinstance(exp, int)
-        ):
-            raise E2EError("missing mid, iat or exp")
-        if iat > now + CLOCK_SKEW:
-            raise E2EError("from the future")
-        if exp < now:
-            raise E2EError("expired")
-        if mid in self.seen:
+        _check_common(message, now, fresh=True)
+        if message["mid"] in self.seen:
             raise E2EError("seen before")
-        self.seen[mid] = exp
+        self.seen[message["mid"]] = message["exp"]
         return message
 
     def open_notify(self, kind: str, blob: str) -> Dict[str, Any]:
@@ -278,11 +353,68 @@ class PhoneInbox:
             raise E2EError("kind does not match the push")
         return self._accept(message)
 
-    def open_activity(self, state_blob: str, attributes_blob: Optional[str] = None):
-        state = self._accept(open_sealed(self.keys, AAD_ACTIVITY_STATE, state_blob))
-        if attributes_blob is None:
-            return state, None
+
+@dataclass
+class ActivityView:
+    """What a phone draws for a Live Activity (reference for T-158).
+
+    The widget opens ``attributes.c`` and ``content-state.c`` on every redraw,
+    so a seen-id rule cannot work; order does instead. Each state carries the
+    activity id (also in its AAD), the event and a counter ``seq`` that the
+    computer raises by one for every state of that activity. ``draw`` returns
+    the state to show: the one with the highest ``seq`` this phone has opened
+    for the activity, and once an ``end`` has been opened, that end.
+
+    ``memory`` maps an activity id to ``{"seq", "exp", "state"}`` of the newest
+    state opened. On a phone it lives in the app group, so the widget's and the
+    app's processes share it (CONTRACT.md §3.4). An entry is dropped once its
+    newest state has expired: every older state of that activity has expired
+    by then too, because the computer gives each state the same lifetime.
+    """
+
+    keys: PushKeys
+    clock: Callable[[], float] = time.time
+    memory: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+
+    def prune(self) -> None:
+        now = int(self.clock())
+        for aid in [a for a, m in self.memory.items() if m["exp"] < now]:
+            del self.memory[aid]
+
+    def known(self, activity_id: str) -> bool:
+        """The app ends at once a push-started activity whose id is known: it is
+        a replay of a start this phone has already shown."""
+        return activity_id in self.memory
+
+    def ended(self, activity_id: str) -> bool:
+        entry = self.memory.get(activity_id)
+        return bool(entry) and entry["state"].get("event") == "end"
+
+    def draw(self, attributes_blob: str, state_blob: str) -> Dict[str, Any]:
+        now = int(self.clock())
+        self.prune()
         attrs = open_sealed(self.keys, AAD_ACTIVITY_ATTRIBUTES, attributes_blob)
-        if attrs.get("aid") != state.get("aid"):
+        aid = attrs.get("aid")
+        if not isinstance(aid, str) or not ACTIVITY_ID.fullmatch(aid):
+            raise E2EError("attributes carry no activity id")
+        known = self.memory.get(aid)
+        # The attributes' own lifetime counts when the activity first shows;
+        # after that they are static and only the states' lifetimes matter.
+        _check_common(attrs, now, fresh=known is None)
+        state = open_sealed(self.keys, aad_activity_state(aid), state_blob)
+        _check_common(state, now, fresh=False)
+        if state.get("aid") != aid:
             raise E2EError("state and attributes are for different activities")
-        return state, attrs
+        if state.get("event") not in ACTIVITY_EVENTS:
+            raise E2EError("unknown event")
+        seq = state.get("seq")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
+            raise E2EError("missing seq")
+        if known is not None and (
+            seq <= known["seq"] or known["state"].get("event") == "end"
+        ):
+            return known["state"]  # older, the same, or after the end: show newest
+        if state["exp"] < now:
+            raise E2EError("expired")
+        self.memory[aid] = {"seq": seq, "exp": state["exp"], "state": state}
+        return state

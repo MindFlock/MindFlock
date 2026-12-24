@@ -1,12 +1,14 @@
 """Run the relay, or one operator command (OPERATIONS.md).
 
-    python -m mindflock_relay serve [--host 0.0.0.0] [--port 8080]
+    python -m mindflock_relay serve [--host 127.0.0.1] [--port 8080]
     python -m mindflock_relay purge                 # retention, now
     python -m mindflock_relay forget --push-id HEX  # delete one phone's pairing
     python -m mindflock_relay stats                 # counts only
 
-Settings come from the environment (config.py). ``serve`` turns uvicorn's
-access log off: it would write every caller's address and path.
+Settings come from the environment (config.py). ``serve`` speaks plain HTTP
+for a TLS proxy on the same machine, so it listens on 127.0.0.1 unless told
+otherwise (``MFR_HOST``), and turns uvicorn's access log off: it would write
+every caller's address and path.
 """
 
 from __future__ import annotations
@@ -18,45 +20,69 @@ import sys
 import time
 
 QUIET_LOGGERS = ("httpx", "httpcore", "hpack", "h2", "uvicorn.access")
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
 
-def setup_logging() -> None:
+def setup_logging(cfg=None) -> None:
     """Our one line per request at INFO; everything else at WARNING.
 
     httpx logs each request's URL at INFO, and an Apple URL holds the push
-    address, so it is held to WARNING here (test_disclosure checks it).
+    address, so it is held to WARNING here (test_disclosure checks it). With a
+    config whose ``log_dir`` is not ``-``, lines go to daily files that the
+    relay deletes after ``Limits.log_days`` days (logfiles.py), not to stderr.
     """
-    logging.basicConfig(
-        level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s %(message)s"
-    )
+    handlers = None
+    if cfg is not None and cfg.log_dir not in ("", "-"):
+        from .logfiles import DailyFiles
+
+        handler = DailyFiles(cfg.log_dir, cfg.limits.log_days)
+        handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        handlers = [handler]
+    logging.basicConfig(level=logging.WARNING, format=LOG_FORMAT, handlers=handlers)
     logging.getLogger("mindflock_relay").setLevel(logging.INFO)
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
     logging.getLogger("uvicorn.access").disabled = True
 
 
+def startup_warnings(cfg) -> list:
+    """Settings that work but should not be used in production."""
+    out = []
+    if cfg.fake_apple:
+        out.append("MFR_FAKE_APPLE=1: nothing is sent to Apple (local trials only)")
+    elif cfg.key_source == "env":
+        out.append(
+            "the Apple key came from MFR_APNS_KEY, which docker inspect and "
+            "/proc show; mount it as a file and use MFR_APNS_KEY_FILE"
+        )
+    if cfg.allow_development:
+        out.append(
+            "MFR_ALLOW_DEVELOPMENT=1: development builds accepted; turn it off "
+            "once only store builds are used"
+        )
+    if cfg.log_dir == "-":
+        out.append("MFR_LOG_DIR=-: logging to stderr, which nothing here deletes")
+    return out
+
+
 def build(cfg):
     from .apns import FakeApns, HttpApns
     from .app import create_app
 
+    for warning in startup_warnings(cfg):
+        logging.getLogger("mindflock_relay").warning(warning)
     if cfg.fake_apple:
-        logging.getLogger("mindflock_relay").warning(
-            "MFR_FAKE_APPLE=1: nothing is sent to Apple (local trials only)"
-        )
         apple = FakeApns()
     else:
         apple = HttpApns.production(cfg.apns_key_pem, cfg.key_id, cfg.team_id)
     return create_app(cfg, apple)
 
 
-def main(argv=None) -> int:
-    from .config import from_env
-    from .store import Store
-
+def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mindflock_relay")
     sub = p.add_subparsers(dest="cmd")
     s = sub.add_parser("serve")
-    s.add_argument("--host", default=os.environ.get("MFR_HOST", "0.0.0.0"))
+    s.add_argument("--host", default=os.environ.get("MFR_HOST", "127.0.0.1"))
     s.add_argument("--port", type=int, default=int(os.environ.get("MFR_PORT", "8080")))
     sub.add_parser("purge")
     f = sub.add_parser("forget")
@@ -64,24 +90,35 @@ def main(argv=None) -> int:
         "--push-id", required=True, help="the push id the phone shows (16+ hex)"
     )
     sub.add_parser("stats")
-    args = p.parse_args(argv)
+    return p
+
+
+def serve_options(cfg, args) -> dict:
+    """uvicorn's settings for ``serve`` (a test holds them)."""
+    return dict(
+        host=getattr(args, "host", "127.0.0.1"),
+        port=getattr(args, "port", 8080),
+        access_log=False,
+        server_header=False,
+        proxy_headers=True,
+        forwarded_allow_ips=cfg.forwarded_allow_ips,
+        limit_concurrency=cfg.limits.max_concurrency,
+        log_config=None,
+    )
+
+
+def main(argv=None) -> int:
+    from .config import from_env
+    from .store import Store
+
+    args = parser().parse_args(argv)
 
     if args.cmd in (None, "serve"):
         import uvicorn
 
-        setup_logging()
-
         cfg = from_env()
-        uvicorn.run(
-            build(cfg),
-            host=getattr(args, "host", "0.0.0.0"),
-            port=getattr(args, "port", 8080),
-            access_log=False,
-            server_header=False,
-            proxy_headers=True,
-            forwarded_allow_ips=os.environ.get("MFR_FORWARDED_ALLOW_IPS", "127.0.0.1"),
-            log_config=None,
-        )
+        setup_logging(cfg)
+        uvicorn.run(build(cfg), **serve_options(cfg, args))
         return 0
 
     db = os.environ.get("MFR_DB", "relay.db")
@@ -92,7 +129,12 @@ def main(argv=None) -> int:
 
             lim = Limits()
             print(
-                store.purge(int(time.time()), lim.registration_ttl, lim.activity_ttl),
+                store.purge(
+                    int(time.time()),
+                    lim.registration_ttl,
+                    lim.activity_ttl,
+                    lim.unproven_ttl,
+                ),
                 "removed",
             )
         elif args.cmd == "forget":

@@ -1,7 +1,9 @@
 # Security decisions in the push relay
 
 T-152, 2026-12-24. Each entry: what was decided, why, and what was turned down.
-Where a decision is held by a test, the test is named.
+Where a decision is held by a test, the test is named. D26–D30 and the changes to
+D2, D4–D6, D11, D13, D15, D17 and D21 came from the second security read
+(`tests/unit/relay/test_second_read.py`).
 
 ## Who can read a push
 
@@ -15,7 +17,8 @@ have to hold the phone's key.
 **D2. Key agreement: X25519 between key pairs the phone and the computer each make at
 pairing, then HKDF-SHA256.** Why: only public keys cross the pairing channel, so a
 party that can read the pairing traffic but not change it (the shared link's tunnel
-terminates TLS at a third party; the tailnet is encrypted) learns nothing. CryptoKit
+terminates TLS at a third party; the tailnet is encrypted) learns nothing. A party
+that can change it is stopped by D28. CryptoKit
 offers X25519 (`Curve25519.KeyAgreement`) and HKDF on the iOS versions the app supports
 (iOS 17 and later, OD-74; not re-checked against Apple's pages here). Rejected:
 (a) the phone sends a random symmetric key at pairing: anyone who can read the pairing
@@ -27,34 +30,44 @@ separate P-256 key for TLS anyway (`notes/iphone-spikes.md` spike 3).
 
 **D3. A fresh key pair per pairing on both ends, not one per computer.** Why: signing
 one phone out deletes exactly its keys; a leak of one pairing's secret exposes no other
-phone. The QR may still carry one computer key per QR screen (CONTRACT.md §2.6): two
-phones from the same screen get different secrets because their halves differ.
+phone. The computer makes its key pair when the pair request arrives (CONTRACT.md
+§2.3), so two phones from the same QR screen get different keys.
 
 **D4. AES-256-GCM with a random 96-bit nonce, a version byte, and an AAD that names the
 kind or field.** Why: AES-GCM is in CryptoKit and `cryptography`, and is the cipher the
 spike notes already counted for export compliance (`notes/iphone-spikes.md` item 11:
 encryption within Apple's OS, exempt). The AAD stops a relay from moving a blob to
-another kind (which would put a "Push" button on a question) or from a Live Activity
-into an alert. `test_e2e.py::test_blob_cannot_be_moved_to_another_kind_or_field`.
+another kind (which would put a "Push" button on a question), from a Live Activity
+into an alert, or from one Live Activity to another (the state's AAD names the
+activity, D27). `test_e2e.py::test_blob_cannot_be_moved_to_another_kind_or_field`,
+`test_m5_a_state_cannot_be_moved_to_another_activity`.
 Random nonces are safe: one pairing sends far fewer than 2^32 notes. Rejected:
 ChaCha20-Poly1305 (equally good; AES-GCM matches the export-compliance note);
 deterministic or counter nonces (a counter needs state that survives restarts on both
 ends; a reused nonce breaks GCM).
 
-**D5. Padding to one of four sizes, and the relay refuses any other.** Why: without it
+**D5. Padding to fixed sizes, and the relay refuses any other.** Why: without it
 the relay would see each note's exact length, which leaks headline length. With it the
-relay sees one of 256/512/1024/2048. The relay checking the size also catches a client
+relay sees one of four sizes for a notification (256/512/1024/2048) and one of three
+for each Live Activity blob (256/512/1024, so a start's two blobs fit Apple's 4 KB). The relay checking the size also catches a client
 that forgot to seal (plain text is not padded and has no version byte).
 `test_e2e.py::test_blob_shape_check_is_strict`, `test_relay_api.py::test_blob_must_be_padded_and_sealed_shape`.
 Rejected: one fixed size (2048 for every card wastes Apple's 4 KB and the phone's
 battery on nothing); no padding.
 
-**D6. A relay cannot forge a readable push, and cannot replay one.** Forging needs the
-pairing's key (D1, D4). Replay: each note carries a random `mid`, `iat` and `exp`; the
-phone refuses a seen `mid`, an expired note, or one from more than 5 minutes in the
-future. `test_e2e.py::test_phone_inbox_refuses_replay_expired_future_and_wrong_kind`.
-What a relay operator (or a thief of Apple's key) *can* still do: send a push that
-shows the relay's fixed alert, or drop pushes. Hiding a note that will not open needs
+**D6. A relay cannot forge a readable push; it cannot get a notification shown twice,
+or an old Live Activity state shown over a newer one.** Forging needs the pairing's
+key (D1, D4). Notifications: each note carries a random `mid`, `iat` and `exp`; the
+phone refuses a seen `mid` (kept in the app group, since the service extension is a
+new process per push), an expired note, or one from more than 5 minutes in the
+future. `test_e2e.py::test_phone_inbox_refuses_replay_expired_future_and_wrong_kind`,
+`test_second_read.py::test_minor_the_seen_set_is_shared_storage_not_one_process`.
+Live Activities: a seen-id rule cannot work in a widget that opens the same state on
+every redraw, so a relay *can* re-send an older state or an old start; the phone then
+draws the newest state it has (D27), so the replay changes nothing on screen. What a
+relay operator (or a thief of Apple's key) *can* still do: send a push that shows the
+relay's fixed alert, drop or delay pushes, or end a Live Activity early (Apple acts on
+the push's own `event`; the phone still shows the last state the computer sealed). Hiding a note that will not open needs
 Apple's filtering entitlement (APPLE.md); the owner may apply for it.
 
 **D7. The badge count and the thread id travel only inside the sealed note.** Why: a
@@ -97,10 +110,11 @@ registration by proving it knows the token. The computer can also unregister (it
 phones out). Known gap, accepted: someone who learns a phone's Apple push address could
 register it under their own token and send fixed alerts to it. Apple push addresses are
 known only to the phone, Apple and the relay, and such pushes cannot show readable text
-(D6). Rejected for 1.0: proving the phone owns the address with a challenge push (Apple
-does not guarantee delivery of background pushes, APPLE.md [G], so registration would
-fail at random) and App Attest (a large addition for the app; listed as a later
-hardening).
+(D6). Such a registration never makes the real phone's registrations go away (D17), and
+it holds one of the 32 places for that address (D13). Rejected for 1.0: proving the
+phone owns the address with a challenge push (Apple does not guarantee delivery of
+background pushes, APPLE.md [G], so registration would fail at random) and App Attest
+(a large addition for the app; listed as a later hardening).
 
 **D12. Strict request shapes.** Exact field sets, a fixed error vocabulary, no error or
 response repeats input, unknown fields refused. Why: a careless client cannot attach a
@@ -111,23 +125,46 @@ validation errors that echo input (FastAPI's do).
 
 ## Abuse limits
 
-**D13. Rate limits: per registration (30 burst, 1 per 2 s), per source address (120
-burst, 2/s, any call), and a tighter one for register/unregister/activity-token (20
-burst, 1/min).** Why: one computer cannot flood its phone or the relay; one address
-cannot fill the database. IPv6 addresses are cut to /64 so a host cannot dodge the
-limit by changing its last bits. `test_relay_api.py::test_rate_limit_*`. Rejected: a
-shared rate-limit store (Redis): one instance is enough for this load, and a second
-service holding addresses would undo D15.
+**D13. Rate limits and junk registrations.** Per registration (30 burst, 1 per 2 s),
+per source address (120 burst, 2/s, any call), a tighter one for
+register/unregister/activity-token (20 burst, 1/min), and for registrations the
+relay has not seen before, one bucket for all callers together (1000 burst, 1/s).
+IPv6 addresses are cut to /48 (a site is usually given a /48 or /56, so it cannot
+dodge the limit by moving between its 65 536 /64s); IPv4 to the single address.
+Anyone can register a well-formed random token, so the table is protected by how
+long junk lives rather than by who may register: a registration that Apple has never
+accepted a notification for is deleted a day after its push address was registered,
+and registering the same address again does not restart that day. Only a
+notification proves a registration (a Live Activity push reaches another address),
+and one push address holds at most 32 registrations, so a single real phone cannot
+keep a pile of junk alive. Numbers: at 1 new registration per second, unproven rows
+can never exceed 1 × 86 400 + 1000 = 87 400, under a fifth of the 500 000 cap,
+whatever the attacker does; filling the rest with proven rows needs about 15 600
+real push addresses. The global bucket is a lever too: someone who keeps it empty
+slows new pairings (they get 429 and retry at the next launch) for as long as they
+keep at it, but phones already registered are not touched, which is the trade for
+no 30-day outage. When a rate-limit table is full the least recently used entry goes,
+so losing a busy caller's state needs more than 100 000 other networks active since
+its last call. `test_relay_api.py::test_rate_limit_*`, `test_second_read.py::test_m3_*`.
+Rejected: a shared rate-limit store (Redis): one instance is enough for this load,
+and a second service holding addresses would undo D15; /64 for IPv6 (one /48
+customer has 65 536 of them); a challenge push at registration (D11).
 
 **D14. Size limits on every body** (1024 bytes register, 512 small calls, 4096 sends;
-streamed bodies are cut at the cap too), and a cap on registrations (500 000) and Live
-Activities per registration (8). `test_relay_api.py::test_body_size_limits`,
-`test_capacity_refuses_new_registrations_only`, `test_activity_tokens_are_capped_per_registration`.
+streamed bodies are cut at the cap too), 10 seconds to send a body (408 after),
+at most 256 requests at once (uvicorn answers 503 past it), and caps on registrations
+(500 000), registrations per push address (32) and Live Activities per registration
+(8). `test_relay_api.py::test_body_size_limits`,
+`test_capacity_refuses_new_registrations_only`, `test_activity_tokens_are_capped_per_registration`,
+`test_second_read.py::test_minor_every_post_route_enforces_its_cap`,
+`test_minor_a_slow_body_is_cut_off`, `test_m1_serve_options_carry_the_trusted_proxy_and_a_concurrency_cap`.
 
 **D15. Network addresses are never stored.** The rate-limit tables are keyed by an HMAC
 of the address under a key made at each start, and entries are dropped an hour after
-their last use (every bucket refills well within the hour, so forgetting loses nothing:
-`test_relay_api.py::test_forgetting_after_an_hour_loses_no_limit`). Uvicorn's access log
+their last use by a sweep that runs every minute (every bucket refills well within the
+hour, so forgetting loses nothing:
+`test_relay_api.py::test_forgetting_after_an_hour_loses_no_limit`,
+`test_second_read.py::test_minor_rate_limit_tables_are_swept_every_minute`). Uvicorn's access log
 is off; httpx is held to WARNING because it logs Apple URLs, which hold push addresses.
 `test_disclosure.py::test_network_addresses_are_kept_only_scrambled_and_forgotten_in_an_hour`,
 `test_with_the_relays_logging_no_line_holds_an_address_or_token`.
@@ -138,11 +175,19 @@ is off; httpx is held to WARNING because it logs Apple URLs, which hold push add
 over an httpx mock transport.** Why: no test can reach Apple; the real client's exact
 URL, headers and JWT are still checked. `test_apns.py`.
 
-**D17. Dead addresses.** 410 (`Unregistered`, `ExpiredToken`) and 400 `BadDeviceToken`
-delete every registration with that address, unless it was registered again after
-Apple's 410 timestamp. 400 `DeviceTokenNotForTopic` does **not** delete: a relay set up
-with the wrong bundle id would otherwise wipe every phone. Deleting is always safe to
-undo: the phone registers again at its next launch.
+**D17. Dead addresses, and nobody deletes another person's registration.** 410
+(`Unregistered`, `ExpiredToken`) deletes every registration holding that address **in
+the same environment**, unless it was registered again after Apple's 410 timestamp:
+one phone paired with several computers loses them all at once, as it should. 400
+`BadDeviceToken` deletes **only the registration that sent**: anyone who knows a
+phone's address can register it as `development` and send, and Apple's sandbox then
+answers BadDeviceToken for a production address; before this fix that deleted the
+real owner's registration. Dead Live Activity start and activity addresses are
+cleared only on the registration that sent. Development builds are refused unless the
+operator turns them on (`MFR_ALLOW_DEVELOPMENT=1`). 400 `DeviceTokenNotForTopic` does
+**not** delete: a relay set up with the wrong bundle id would otherwise wipe every
+phone. Deleting is always safe to undo: the phone registers again at its next launch.
+`test_second_read.py::test_m4_*`.
 
 **D18. No retries and no queue in the relay.** A failed push answers 502/429 at once;
 the computer drops it (the card is still on the computer). Why: a queue would hold
@@ -159,10 +204,16 @@ less than once every 60 (APPLE.md). `test_apns.py::test_provider_token_*`,
 blob. SQLite with `secure_delete` so deleted rows are overwritten in the file.
 `test_disclosure.py::test_what_is_stored_is_exactly_what_the_paragraph_lists`.
 
-**D21. Retention: 30 days without use for a registration, 24 hours for a Live
-Activity's address, logs 14 days (operator setting), no database backups.** Why: phones
-register again at every launch, so nothing is lost by deleting, and a backup would keep
-deleted phones' data. `test_relay_api.py::test_retention_deletes_unused_registrations_and_old_activities`.
+**D21. Retention: 30 days without use for a registration, a day for one that never
+carried a notification (D13), 24 hours for a Live Activity's address, log files 14
+days, no database backups.** Why: phones register again at every launch, so nothing is
+lost by deleting, and a backup would keep deleted phones' data. The relay deletes its
+own log files (one per UTC day, `logfiles.py`) instead of trusting the host's rotation,
+which for Docker's default driver is by size, not age. The clean-up loop logs an error
+by its type and keeps going, so one failing run cannot stop the 30-day promise.
+`test_relay_api.py::test_retention_deletes_unused_registrations_and_old_activities`,
+`test_disclosure.py::test_log_files_are_deleted_after_14_days`,
+`test_second_read.py::test_minor_the_maintenance_loop_survives_an_error`.
 
 **D22. Deleting one phone's data**: the phone unregisters (Settings in the app), or the
 operator deletes by the push id the app shows (`forget --push-id`, at least 16 hex so a
@@ -190,3 +241,49 @@ by default, against D21).
 be plainly true, and a deletion request from the phone is better for the person than a
 push address left for 30 days. The switch is T-153's to build; the reference client and
 `test_off_switch.py` define it.
+
+## From the second security read
+
+**D26. The caller's address comes only from a proxy the operator names.** uvicorn
+believes X-Forwarded-For only from `MFR_FORWARDED_ALLOW_IPS` (default `127.0.0.1`).
+The relay refuses to start with `*` or a /0 network: uvicorn then takes the leftmost
+entry, which a proxy that appends leaves under the caller's control, so one machine
+could use a new address per request. A request from a private address that still
+carries X-Forwarded-For is logged once as a warning (without either address): it
+means the proxy is not trusted and every caller shares its limits, as with Caddy
+reaching a container through Docker's bridge. The documented deployment runs the
+container on the host's network, listening on 127.0.0.1, so Caddy arrives from
+127.0.0.1. `serve` listens on 127.0.0.1 unless told otherwise. `test_second_read.py::test_m1_*`,
+`test_m2_forwarded_allow_ips_star_is_refused`. Rejected: reading a platform's own
+client-address header (one more setting to get wrong; no platform is chosen yet).
+
+**D27. A Live Activity state is bound to its activity, its event and an order.** The
+state's AAD names the activity id; the state carries the id, the event and `seq`
+(0 at the start, +1 per state, kept on disk by the computer); the phone draws the
+newest state it has opened for that activity (kept in the app group) and the end once
+it has one, and the app ends a push-started activity whose id it already knows.
+Contract version 2. `test_e2e.py::test_m5_*`. Rejected: putting the event in the AAD
+(the widget does not see the push's event, so it could not build it); a seen-id rule
+(breaks redraws); a time instead of a counter (a computer clock that steps back would
+hide new states).
+
+**D28. Pairing binds both public keys to a secret only the QR carries.** The phone
+sends an HMAC of its key under the QR's 32-byte push secret; the computer answers with
+an HMAC of both keys; both checks are a **must** (CONTRACT.md §2.6). The secret never
+crosses a network, so a party that can alter the pairing traffic cannot swap either
+key. `test_e2e.py::test_m6_*`. Rejected: only a fingerprint of the computer's key in
+the QR (it leaves the phone's key open to a swap, and needs the computer's key before
+the request); reusing the pair code (it travels in the pair request, so whoever swaps
+the key also has it). Open: someone who can read the QR and alter the traffic, or a
+second phone paired from the same QR screen.
+
+**D29. After Apple answers 403, nothing goes to Apple for 60 seconds.** A refused
+provider token or key fails every push the same way; the relay answers 502 at once
+(logged `apple=held`) instead of hammering Apple, and tries again after the minute.
+`test_second_read.py::test_minor_apple_403_opens_a_short_breaker`.
+
+**D30. Small strictness fixes.** Every pattern is matched with `fullmatch` (`$` with
+`match` let a trailing newline into a stored push address); a parser that recurses too
+deep answers `bad_json`, not 500; the Apple key read from `MFR_APNS_KEY` (visible in
+`docker inspect` and `/proc`) logs a startup warning that names the file setting.
+`test_second_read.py::test_minor_*`.

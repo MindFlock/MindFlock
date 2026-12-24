@@ -19,6 +19,7 @@ read it (SPEC §11.1, OD-69).
 | `mindflock_relay/apns.py` | Apple behind an interface: the real HTTP/2 client and a fake |
 | `mindflock_relay/store.py` | the SQLite store: exactly what the paragraph lists |
 | `mindflock_relay/ratelimit.py` | rate limits in memory |
+| `mindflock_relay/logfiles.py` | the relay's daily log files, deleted after 14 days |
 | `mindflock_relay/disclosure.py` | the paragraph's source text |
 | `contract/vectors.toml` | fixed inputs and outputs of the crypto, for another implementation to check against |
 
@@ -36,16 +37,19 @@ derived at pairing; the relay keeps only its SHA-256). Details: CONTRACT.md §4.
 | `POST /v1/send` | computer | `kind` (fixed list), `c` (sealed note) |
 | `POST /v1/activity/send` | computer | `event` (`start` with `c` + `a`; `update`/`end` with `c` + `activity_id`) |
 
+Contract version 2 (CONTRACT.md "Versions").
+
 ## Run it locally (no Apple)
 
 ```bash
 cd relay
 uv sync
-MFR_FAKE_APPLE=1 MFR_DB=/tmp/relay-trial.db uv run python -m mindflock_relay serve --port 8080
+MFR_FAKE_APPLE=1 MFR_DB=/tmp/relay-trial.db MFR_LOG_DIR=- uv run python -m mindflock_relay serve --port 8080
 curl -s localhost:8080/v1/health
 ```
 
-`MFR_FAKE_APPLE=1` sends nothing anywhere. With real Apple settings it needs the
+`MFR_FAKE_APPLE=1` sends nothing anywhere; `MFR_LOG_DIR=-` logs to the terminal
+instead of daily files (a startup warning says nothing deletes those lines). With real Apple settings it needs the
 owner's key (OPERATIONS.md); never put a real key in the repository.
 
 ## Tests

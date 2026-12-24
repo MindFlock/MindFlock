@@ -1,10 +1,17 @@
 """Rate limits in memory: token buckets per registration and per source.
 
 A source is the caller's network address cut to its network (IPv4 /32, IPv6
-/64, so one IPv6 host cannot dodge the limit by changing its last bits). The
-address is not kept: the table key is an HMAC of it under a key made fresh at
-every start, and an entry idle for ``forget_after`` seconds is dropped
-(WHAT-THE-RELAY-SEES.md: "forgets it an hour after its last call").
+/48: a home or office is usually given a /48 or a /56, so one site cannot
+dodge the limit by moving between its /64s). The address is not kept: the
+table key is an HMAC of it under a key made fresh at every start, and an entry
+idle for ``forget_after`` seconds is dropped by the next sweep, which runs at
+least every ``Limits.sweep_every`` seconds (WHAT-THE-RELAY-SEES.md: "forgets it
+about an hour after the last call").
+
+When a table is full the least recently used entry goes first. Losing a
+partly spent bucket that way needs more than ``max_entries`` other sources
+active since that bucket's last call (100 000 networks by default); the
+global cap on new registrations still holds then (DECISIONS.md D13).
 """
 
 from __future__ import annotations
@@ -26,7 +33,7 @@ def source_network(host: Optional[str]) -> str:
     except ValueError:
         return "unknown"
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is None:
-        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+        return str(ipaddress.IPv6Network((ip, 48), strict=False))
     if isinstance(ip, ipaddress.IPv6Address):
         ip = ip.ipv4_mapped
     return str(ip)

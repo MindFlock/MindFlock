@@ -35,6 +35,8 @@ def build() -> dict:
         "computer": "mindflock-push test vector: computer private key",
         "phone": "mindflock-push test vector: phone private key",
         "nonce": "mindflock-push test vector: nonce",
+        "activity_nonce": "mindflock-push test vector: activity nonce",
+        "push_secret": "mindflock-push test vector: QR push secret",  # pragma: allowlist secret
     }
     c_priv = X25519PrivateKey.from_private_bytes(_seed(labels["computer"]))
     p_priv = X25519PrivateKey.from_private_bytes(_seed(labels["phone"]))
@@ -42,7 +44,7 @@ def build() -> dict:
     keys = e2e.derive(c_priv, p_pub, computer_public=c_pub, phone_public=p_pub)
     kind = "k-permission"
     message = {
-        "v": 1,
+        "v": e2e.VERSION,
         "mid": "00112233445566778899aabbccddeeff",  # pragma: allowlist secret
         "iat": 1767225600,
         "exp": 1767312000,
@@ -51,8 +53,29 @@ def build() -> dict:
     }
     nonce = _seed(labels["nonce"])[: e2e.NONCE_LEN]
     blob = e2e.seal(keys, e2e.aad_notify(kind), message, e2e.NOTIFY_SIZES, nonce=nonce)
+    aid = "0123456789abcdef0123456789abcdef"  # pragma: allowlist secret
+    state = {
+        "v": e2e.VERSION,
+        "mid": "ffeeddccbbaa99887766554433221100",  # pragma: allowlist secret
+        "iat": 1767225600,
+        "exp": 1767254400,
+        "aid": aid,
+        "event": "update",
+        "seq": 1,
+        "state": {"step": "Example step"},
+    }
+    la_nonce = _seed(labels["activity_nonce"])[: e2e.NONCE_LEN]
+    la_blob = e2e.seal(
+        keys,
+        e2e.aad_activity_state(aid),
+        state,
+        e2e.ACTIVITY_SIZES,
+        nonce=la_nonce,
+    )
+    secret = _seed(labels["push_secret"])
     return {
-        "about": "Test vectors for CONTRACT.md sections 2-3. Private keys are SHA-256 of the labels; test use only.",
+        "about": "Test vectors for CONTRACT.md sections 2-3. Private keys and the push secret are SHA-256 of the labels; test use only.",
+        "contract_version": e2e.VERSION,
         "labels": labels,
         "computer_private_hex": _seed(labels["computer"]).hex(),
         "computer_public_hex": c_pub.hex(),
@@ -71,6 +94,17 @@ def build() -> dict:
         "padded_size": 256,
         "nonce_hex": nonce.hex(),
         "blob_base64": blob,
+        "activity_id": aid,
+        "activity_state_aad_ascii": e2e.aad_activity_state(aid).decode(),
+        "activity_state_json": json.dumps(
+            state, separators=(",", ":"), ensure_ascii=False
+        ),
+        "activity_state_padded_size": 256,
+        "activity_nonce_hex": la_nonce.hex(),
+        "activity_state_blob_base64": la_blob,
+        "push_secret_hex": secret.hex(),
+        "phone_key_proof_hex": e2e.phone_key_proof(secret, p_pub).hex(),
+        "computer_key_proof_hex": e2e.computer_key_proof(secret, c_pub, p_pub).hex(),
     }
 
 
@@ -85,7 +119,10 @@ def to_toml(data: dict) -> str:
     for key, value in data.items():
         if isinstance(value, dict):
             lines += ["", f"[{key}]"]
-            lines += [f"{k} = {json.dumps(v)}" for k, v in value.items()]
+            lines += [
+                f"{k} = {json.dumps(v)}  # pragma: allowlist secret"
+                for k, v in value.items()
+            ]
     return "\n".join(lines) + "\n"
 
 

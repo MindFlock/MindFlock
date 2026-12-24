@@ -35,10 +35,17 @@ HOSTS = {
 TOKEN_RENEW_AFTER = 40 * 60
 TOKEN_MIN_AGE = 20 * 60
 
+#: After Apple answers 403 (the provider token or key is refused), send nothing
+#: to Apple for this long: every push would be refused the same way, and the
+#: operator's alert is the one ``apple=403`` line (OPERATIONS.md §6).
+BREAKER_SECONDS = 60
+
 #: Reasons that mean "this push address is dead": stop using it.
 DEAD_REASONS = frozenset({"Unregistered", "ExpiredToken", "BadDeviceToken"})
 
-#: Reasons passed back to the sender as they are (Apple's codes, no user data).
+#: Apple's own reason codes, kept in ``ApnsResult`` to decide what a failure
+#: means. Anything else Apple writes is dropped. The sender never sees a
+#: reason: it gets only the relay's fixed error codes (app.py).
 KNOWN_REASONS = frozenset(
     {
         "BadCollapseId",
@@ -178,7 +185,9 @@ class HttpApns:
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._http = http
+        self._clock = clock
         self._tokens = TokenCache(key, key_id, team_id, clock)
+        self._held_until = 0.0
 
     @classmethod
     def production(cls, pem: bytes, key_id: str, team_id: str) -> "HttpApns":
@@ -200,6 +209,8 @@ class HttpApns:
         return await self._http.post(url, headers=headers, content=push.payload)
 
     async def send(self, push: ApnsPush) -> ApnsResult:
+        if self._clock() < self._held_until:
+            return ApnsResult(status=0, reason="held")  # breaker open: not sent
         try:
             resp = await self._post(push)
             result = _parse(resp.status_code, resp.content)
@@ -211,6 +222,8 @@ class HttpApns:
                 result = _parse(resp.status_code, resp.content)
         except Exception as exc:  # network: the sender sees 502, Apple saw nothing
             return ApnsResult(status=0, reason=f"network:{type(exc).__name__}")
+        if result.status == 403:
+            self._held_until = self._clock() + BREAKER_SECONDS
         return result
 
     async def aclose(self) -> None:
@@ -238,17 +251,19 @@ def _parse(status: int, body: bytes) -> ApnsResult:
 
 @dataclass
 class FakeApns:
-    """Records every push; answers from ``answers`` (by token) or 200."""
+    """Records every push; answers from ``answers`` (by ``(env, token)``, then
+    by token) or 200."""
 
     sent: List[ApnsPush] = field(default_factory=list)
-    answers: Dict[str, ApnsResult] = field(default_factory=dict)
+    answers: Dict[object, ApnsResult] = field(default_factory=dict)
     delay: float = 0.0
 
     async def send(self, push: ApnsPush) -> ApnsResult:
         if self.delay:
             await asyncio.sleep(self.delay)
         self.sent.append(push)
-        return self.answers.get(push.token, ApnsResult(200))
+        answer = self.answers.get((push.env, push.token))
+        return answer or self.answers.get(push.token, ApnsResult(200))
 
     async def aclose(self) -> None:
         return None

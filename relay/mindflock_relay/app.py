@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
 import logging
 import re
@@ -42,11 +43,30 @@ log = logging.getLogger("mindflock_relay")
 
 APPLE_MAX_PAYLOAD = 4096
 
-HEX_TOKEN = re.compile(r"^[0-9a-f]{64}$")
-PUSH_ADDRESS = re.compile(r"^(?:[0-9a-f]{2}){32,100}$")
-ACTIVITY_ID = re.compile(r"^[0-9a-f]{32}$")
+#: Always used with ``fullmatch``: ``$`` with ``match`` accepts a trailing newline.
+HEX_TOKEN = re.compile(r"[0-9a-f]{64}")
+PUSH_ADDRESS = re.compile(r"(?:[0-9a-f]{2}){32,100}")
+ACTIVITY_ID = re.compile(r"[0-9a-f]{32}")
 
-#: Byte caps per route (all under Limits.max_body).
+#: Where an untrusted proxy usually sits: loopback, private and link-local
+#: ranges, and carrier-grade NAT (Docker's bridge is 172.17.0.0/16). Python's
+#: ``is_private`` also counts the documentation ranges, so the list is explicit.
+PROXY_NETWORKS = tuple(
+    ipaddress.ip_network(n)
+    for n in (
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "169.254.0.0/16",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
+
+#: Byte caps per route.
 CAP_REGISTER = 1024
 CAP_SMALL = 512
 CAP_SEND = 4096
@@ -89,7 +109,12 @@ class Relay:
         self.per_source = mk(lim.source_burst, lim.source_rate)
         self.per_source_register = mk(lim.register_burst, lim.register_rate)
         self.per_registration = mk(lim.send_burst, lim.send_rate)
+        #: One bucket for every caller together: new registrations (M3).
+        self.new_registrations = mk(
+            lim.new_registration_burst, lim.new_registration_rate
+        )
         self.source_key = SourceKeys()
+        self.proxy_warned = False
 
     def now(self) -> int:
         return int(self.clock())
@@ -99,10 +124,51 @@ class Relay:
     def maintain(self) -> int:
         """Retention and forgetting; runs hourly and at start."""
         lim = self.cfg.limits
-        removed = self.store.purge(self.now(), lim.registration_ttl, lim.activity_ttl)
-        for table in (self.per_source, self.per_source_register, self.per_registration):
-            table.sweep()
+        removed = self.store.purge(
+            self.now(), lim.registration_ttl, lim.activity_ttl, lim.unproven_ttl
+        )
+        self.sweep()
+        if self.cfg.log_dir not in ("", "-"):
+            from .logfiles import prune
+
+            prune(self.cfg.log_dir, lim.log_days, self.clock())
         return removed
+
+    def sweep(self) -> None:
+        """Forget idle rate-limit entries (every ``Limits.sweep_every`` seconds)."""
+        for table in (
+            self.per_source,
+            self.per_source_register,
+            self.per_registration,
+            self.new_registrations,
+        ):
+            table.sweep()
+
+    def check_proxy(self, request: Request) -> None:
+        """Warn once when a proxy's forwarded address is being ignored (M1).
+
+        uvicorn replaces the client with the X-Forwarded-For address only for a
+        proxy in MFR_FORWARDED_ALLOW_IPS. A request that still carries the
+        header and comes from a private address is almost always a proxy that
+        is not trusted, such as Caddy reaching a container through Docker's
+        bridge: every caller then shares that proxy's rate limits. Neither
+        address is written down.
+        """
+        if self.proxy_warned or "x-forwarded-for" not in request.headers:
+            return
+        try:
+            peer = ipaddress.ip_address(_host(request) or "")
+        except ValueError:
+            return
+        if isinstance(peer, ipaddress.IPv6Address) and peer.ipv4_mapped:
+            peer = peer.ipv4_mapped
+        if any(peer in net for net in PROXY_NETWORKS):
+            self.proxy_warned = True
+            log.warning(
+                "proxy: a request from a private address carries X-Forwarded-For "
+                "that is not trusted, so every caller shares one rate limit; set "
+                "MFR_FORWARDED_ALLOW_IPS to the proxy's address (OPERATIONS.md §3)"
+            )
 
     # --- request plumbing ------------------------------------------------------
 
@@ -115,13 +181,12 @@ class Relay:
     def auth(request: Request) -> Tuple[str, bytes]:
         value = request.headers.get("authorization", "")
         scheme, _, token = value.partition(" ")
-        if scheme.lower() != "bearer" or not HEX_TOKEN.match(token):
+        if scheme.lower() != "bearer" or not HEX_TOKEN.fullmatch(token):
             raise Refuse(401, "unauthorized")
         return token, e2e.token_hash(token)
 
-    @staticmethod
     async def body(
-        request: Request, cap: int, allow_empty: bool = False
+        self, request: Request, cap: int, allow_empty: bool = False
     ) -> Dict[str, Any]:
         declared = request.headers.get("content-length")
         if declared is not None:
@@ -130,15 +195,22 @@ class Relay:
             if int(declared) > cap:
                 raise Refuse(413, "too_large")
         raw = bytearray()
-        async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > cap:
-                raise Refuse(413, "too_large")
+
+        async def read() -> None:
+            async for chunk in request.stream():
+                raw.extend(chunk)
+                if len(raw) > cap:
+                    raise Refuse(413, "too_large")
+
+        try:
+            await asyncio.wait_for(read(), self.cfg.limits.body_timeout)
+        except asyncio.TimeoutError:
+            raise Refuse(408, "timeout") from None
         if not raw and allow_empty:
             return {}
         try:
             data = json.loads(bytes(raw))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             raise Refuse(400, "bad_json") from None
         if not isinstance(data, dict):
             raise Refuse(400, "bad_json")
@@ -185,7 +257,10 @@ class Relay:
         self, push: ApnsPush, out: Outcome, on_dead: Callable[[ApnsResult], None]
     ) -> None:
         result = await self.apple.send(push)
-        out.apple = str(result.status) if result.status else "network"
+        if result.status:
+            out.apple = str(result.status)
+        else:  # not sent: the network failed, or the 403 breaker is open
+            out.apple = "held" if result.reason == "held" else "network"
         if result.ok:
             return
         if result.dead:
@@ -210,6 +285,7 @@ def endpoint(event: str, handler: Handler):
         start = time.monotonic()
         retry = None
         try:
+            relay.check_proxy(request)
             relay.limit(relay.per_source, relay.source_key(_host(request)))
             status, data = await handler(relay, request, out)
         except Refuse as refuse:
@@ -255,17 +331,25 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
         raise Refuse(400, "bad_env")
     device = data["device_token"]
     start = data.get("la_start_token")
-    if not isinstance(device, str) or not PUSH_ADDRESS.match(device):
+    if not isinstance(device, str) or not PUSH_ADDRESS.fullmatch(device):
         raise Refuse(400, "bad_device_token")
     if start is not None and (
-        not isinstance(start, str) or not PUSH_ADDRESS.match(start)
+        not isinstance(start, str) or not PUSH_ADDRESS.fullmatch(start)
     ):
         raise Refuse(400, "bad_start_token")
-    if (
-        relay.store.get(reg_key) is None
-        and relay.store.count() >= relay.cfg.limits.max_registrations
-    ):
-        raise Refuse(503, "full")
+    lim = relay.cfg.limits
+    known = relay.store.get(reg_key)
+    if known is None:
+        # Every caller shares this bucket, so junk cannot outgrow the table:
+        # at most rate x unproven_ttl + burst rows that nobody sends to. It also
+        # bounds how often the count below runs.
+        relay.limit(relay.new_registrations, b"new")
+        if relay.store.count() >= lim.max_registrations:
+            raise Refuse(503, "full")
+    if (known is None or known.device_token != device) and relay.store.count_device(
+        device
+    ) >= lim.max_per_device:
+        raise Refuse(409, "too_many_pairings")
     relay.store.upsert(reg_key, env, device, start, relay.now())
     return 200, {"ok": True}
 
@@ -285,9 +369,9 @@ async def h_activity_token(relay: Relay, request: Request, out: Outcome):
     data = await relay.body(request, CAP_SMALL)
     relay.fields(data, {"activity_id", "token"})
     aid, token = data["activity_id"], data["token"]
-    if not isinstance(aid, str) or not ACTIVITY_ID.match(aid):
+    if not isinstance(aid, str) or not ACTIVITY_ID.fullmatch(aid):
         raise Refuse(400, "bad_activity_id")
-    if not isinstance(token, str) or not PUSH_ADDRESS.match(token):
+    if not isinstance(token, str) or not PUSH_ADDRESS.fullmatch(token):
         raise Refuse(400, "bad_token")
     relay.registration(reg_key)
     if (
@@ -330,11 +414,18 @@ async def h_send(relay: Relay, request: Request, out: Outcome):
         )
 
     def dead(result: ApnsResult) -> None:
-        ts = result.timestamp_ms // 1000 if result.timestamp_ms else None
-        relay.store.gone_device(reg.device_token, ts)
+        if result.status == 410:
+            # Apple: the address is no longer active in this environment.
+            ts = result.timestamp_ms // 1000 if result.timestamp_ms else None
+            relay.store.gone_device(reg.device_token, reg.env, ts)
+        else:
+            # 400 BadDeviceToken: wrong or malformed for this environment, which
+            # anyone can cause by registering someone's address as development.
+            # Only the registration that sent loses it (DECISIONS.md D17).
+            relay.store.delete(reg_key)
 
     await relay.deliver(push, out, dead)
-    relay.store.touch(reg_key, relay.now())
+    relay.store.touch(reg_key, relay.now())  # Apple took it: the row is proven
     return 202, {"ok": True}
 
 
@@ -354,7 +445,9 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
     if event == "start" and not e2e.blob_shape_ok(data["a"], e2e.ACTIVITY_SIZES):
         raise Refuse(400, "bad_blob")
     aid = data.get("activity_id")
-    if event != "start" and (not isinstance(aid, str) or not ACTIVITY_ID.match(aid)):
+    if event != "start" and (
+        not isinstance(aid, str) or not ACTIVITY_ID.fullmatch(aid)
+    ):
         raise Refuse(400, "bad_activity_id")
     reg = relay.registration(reg_key)
     relay.limit(relay.per_registration, reg_key)
@@ -376,7 +469,7 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
         priority = 10
 
         def dead(result: ApnsResult) -> None:
-            relay.store.gone_start_token(token)
+            relay.store.gone_start_token(reg_key, token)
 
     else:
         token = relay.store.get_activity(reg_key, aid)
@@ -385,7 +478,7 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
         priority = 10 if event == "end" else 5
 
         def dead(result: ApnsResult) -> None:
-            relay.store.gone_activity_token(token)
+            relay.store.gone_activity_token(reg_key, token)
 
     push = relay.push(
         reg.env,
@@ -396,8 +489,9 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
         relay.cfg.limits.activity_expiry,
     )
     await relay.deliver(push, out, dead)
+    # Not ``touch``: a Live Activity push reaches another address, so it does
+    # not prove the registration's notification address (M3).
     now = relay.now()
-    relay.store.touch(reg_key, now)
     if event == "end":
         relay.store.delete_activity(reg_key, aid)
     elif event == "update":
@@ -406,6 +500,24 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
 
 
 # --- app ------------------------------------------------------------------------
+
+
+async def maintenance_loop(relay, purge_every: float, sweep_every: float) -> None:
+    """Retention every ``purge_every`` seconds, rate-limit sweep every
+    ``sweep_every``. An error is logged by type only (its message could hold a
+    path or data) and the loop goes on: the 30-day promise depends on it."""
+    last_purge = None
+    while True:
+        try:
+            now = time.monotonic()
+            if last_purge is None or now - last_purge >= purge_every:
+                last_purge = now
+                relay.maintain()
+            else:
+                relay.sweep()
+        except Exception as exc:
+            log.error("event=maintain error=%s", type(exc).__name__)
+        await asyncio.sleep(min(purge_every, sweep_every))
 
 
 def create_app(
@@ -423,13 +535,9 @@ def create_app(
     async def lifespan(app):
         task = None
         if maintain_every:
-
-            async def loop():
-                while True:
-                    relay.maintain()
-                    await asyncio.sleep(maintain_every)
-
-            task = asyncio.create_task(loop())
+            task = asyncio.create_task(
+                maintenance_loop(relay, maintain_every, cfg.limits.sweep_every)
+            )
         try:
             yield
         finally:

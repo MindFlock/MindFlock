@@ -251,7 +251,7 @@ async def test_with_the_relays_logging_no_line_holds_an_address_or_token(world, 
         ours = [l for l in lines if l.startswith("event=")]
         assert ours and all(
             re.fullmatch(
-                r"event=[a-z-]+ kind=[a-z0-9-]+ status=\d{3} apple=(\d{3}|-|network) ms=\d+",
+                r"event=[a-z-]+ kind=[a-z0-9-]+ status=\d{3} apple=(\d{3}|-|network|held) ms=\d+",
                 l,
             )
             for l in ours
@@ -362,16 +362,57 @@ def test_numbers_in_the_paragraph_match_the_code():
     text = disclosure.WHAT_THE_RELAY_SEES
     lim = Limits()
     assert "one of four sizes" in text and len(e2e.NOTIFY_SIZES) == 4
+    assert "one of three sizes" in text and len(e2e.ACTIVITY_SIZES) == 3
     assert set(e2e.ACTIVITY_SIZES) <= set(e2e.NOTIFY_SIZES)
-    assert "an hour after the last call" in text and lim.forget_after == 3600
+    assert "about an hour after the last call" in text and lim.forget_after == 3600
+    assert lim.sweep_every <= 60  # "about": forgotten within a minute of the hour
     assert "30 days without use" in text and lim.registration_ttl == 30 * 86400
+    assert lim.unproven_ttl <= lim.registration_ttl
     assert lim.activity_ttl <= lim.registration_ttl
+    assert "log files after 14 days" in text and lim.log_days == 14
+    assert "only your phone and your computer can open it" in text
     assert (
         '"asks you"' in text
         and "k-permission" in DEFAULT_KINDS
         and "k-question" in DEFAULT_KINDS
     )
     assert '"ready to review"' in text and "k-review" in DEFAULT_KINDS
+
+
+def test_the_off_switch_sentence_waits_for_t153_and_t157():
+    """Not true of the app until the computer's switch and the phone's side exist."""
+    text = disclosure.WHAT_THE_RELAY_SEES
+    assert disclosure.OFF_SWITCH_SENTENCE not in text
+    assert "turn the relay off" not in text.lower()
+
+
+def test_log_files_are_deleted_after_14_days(tmp_path):
+    from mindflock_relay.logfiles import DailyFiles, prune
+
+    clock = Clock(1_800_000_000.0)
+    handler = DailyFiles(str(tmp_path), Limits().log_days, clock=clock)
+    log = logging.getLogger("mindflock_relay.test_logfiles")
+    log.addHandler(handler)
+    log.propagate = False
+    try:
+        for _ in range(20):
+            log.warning("event=send kind=k-review status=202 apple=200 ms=1")
+            clock.advance(86400)
+    finally:
+        log.removeHandler(handler)
+    files = sorted(p.name for p in tmp_path.iterdir())
+    assert len(files) == 14, files
+    clock.advance(14 * 86400)
+    assert prune(str(tmp_path), 14, clock()) == 14  # a quiet relay deletes them too
+    assert not list(tmp_path.iterdir())
+
+
+def test_serve_logs_to_files_by_default():
+    from mindflock_relay.config import from_env
+
+    cfg = from_env({"MFR_FAKE_APPLE": "1", "MFR_DB": "/data/relay.db"})
+    assert cfg.log_dir == "/data/logs"
+    assert from_env({"MFR_FAKE_APPLE": "1", "MFR_LOG_DIR": "-"}).log_dir == "-"
 
 
 @pytest.mark.parametrize("path", ["relay/WHAT-THE-RELAY-SEES.md", "docs/push-relay.md"])

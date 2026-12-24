@@ -7,8 +7,9 @@ check against that host's current documentation before running.
 
 ## 1. What runs
 
-One small Python service (`python -m mindflock_relay serve`, port 8080) and one
-SQLite file on a disk that survives restarts. **One instance only**: rate limits live
+One small Python service (`python -m mindflock_relay serve`, plain HTTP on
+127.0.0.1:8080 behind a TLS proxy) and one SQLite file on a disk that survives
+restarts, with its log files beside it. **One instance only**: rate limits live
 in its memory. Memory use is tens of megabytes; one shared CPU is plenty. It needs
 outbound HTTPS to Apple (`api.push.apple.com`, `api.sandbox.push.apple.com`, port 443)
 and inbound HTTPS from the internet.
@@ -53,6 +54,13 @@ Caddy writes no access log unless told to.
 
    No `log` directive: Caddy then keeps no access log. Caddy sets `X-Forwarded-For`;
    the relay trusts it only from `127.0.0.1` (the default of `MFR_FORWARDED_ALLOW_IPS`).
+   That is why §5.3 runs the container with `--network host`: with Docker's usual
+   `-p 127.0.0.1:8080:8080`, Caddy's connection reaches the container from the
+   bridge's gateway (typically `172.17.0.1`), not from `127.0.0.1`, so the relay
+   would ignore `X-Forwarded-For` and every caller in the world would share one
+   rate limit. The relay logs `proxy: … not trusted …` once if that happens. (If
+   you must use the bridge, set `MFR_FORWARDED_ALLOW_IPS` to the gateway's address,
+   from `docker network inspect bridge`, and publish the port on 127.0.0.1 only.)
 4. Build and run the relay (§5).
 5. Turn on unattended security updates (`unattended-upgrades`).
 
@@ -61,8 +69,15 @@ Fly.io: `fly launch --no-deploy` in `relay/`, `fly volumes create relay_data --s
 `fly certs add push.mindflock.ai`, `fly secrets set …`, `fly deploy`). Less to look
 after, but the platform's edge proxy sits in front of the relay: read its privacy terms
 for what it keeps about requests, and if it keeps addresses, say so next to the
-paragraph. Set `MFR_FORWARDED_ALLOW_IPS` to the platform's proxy range (or `*` if the
-container is reachable only through the proxy).
+paragraph. Set `MFR_HOST=0.0.0.0` (the platform's proxy reaches the container from
+outside it) and `MFR_FORWARDED_ALLOW_IPS` to the address range the platform's own
+documentation gives for its proxy. The relay refuses `*` and any /0 network: with
+them uvicorn takes the leftmost `X-Forwarded-For` entry, which a proxy that appends
+leaves to the caller, so anyone could pick a new address for each request and pass
+every per-address limit. If the platform publishes no proxy range, use Option A.
+Mount the Apple key as a file if the platform can (`MFR_APNS_KEY_FILE`); a key in
+`MFR_APNS_KEY` works but logs a startup warning, since environment variables show in
+the platform's inspect commands and in `/proc`.
 
 Either way: no database backups (§7), and only the owner has shell access.
 
@@ -78,8 +93,10 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | `MFR_APNS_KEY_FILE` | path to the `.p8` key, mounted from the secret store (preferred), **or** |
 | `MFR_APNS_KEY` | the `.p8` file's text itself, from the secret store |
 | `MFR_DB` | the SQLite file, on the persistent disk, e.g. `/data/relay.db` |
-| `MFR_FORWARDED_ALLOW_IPS` | which proxy may set the caller's address (default `127.0.0.1`) |
-| `MFR_ALLOW_DEVELOPMENT` | `1` (default) accepts development builds (Xcode); `0` once only store builds are used |
+| `MFR_FORWARDED_ALLOW_IPS` | which proxy may set the caller's address (default `127.0.0.1`); `*` and /0 networks are refused |
+| `MFR_HOST`, `MFR_PORT` | where `serve` listens (default `127.0.0.1`, `8080`) |
+| `MFR_LOG_DIR` | the relay's log files, one per UTC day, deleted after 14 days (default: `logs` beside `MFR_DB`, e.g. `/data/logs`); `-` writes to stderr instead and nothing deletes it: local trials only |
+| `MFR_ALLOW_DEVELOPMENT` | `0` (default) refuses development builds (Xcode); `1` accepts them while you test with Xcode builds, with a startup warning. With it on, someone who knows a phone's push address can register it as development; the relay then deletes only that person's registration (DECISIONS.md D17) |
 | `MFR_KINDS`, `MFR_BACKGROUND_KINDS` | the card kinds (defaults match SPEC §6.1.2 and `clear`); change only with the app's categories |
 | `MFR_ACTIVITY_ATTRIBUTES_TYPE` | the Live Activity attributes type name in the app (default `SessionActivityAttributes`) |
 | `MFR_FAKE_APPLE` | `1` sends nothing to Apple: local trials only, never in production |
@@ -91,7 +108,10 @@ All from the environment. The relay refuses to start if an Apple setting is miss
    tick **Apple Push Notifications service (APNs)** › configure for **Sandbox &
    Production** (or the team-scoped option the page offers) › Continue › Register.
    **Download** the `AuthKey_<KEYID>.p8` file: Apple lets you download it once. Note the
-   Key ID. Apple allows at most two such keys per environment (APPLE.md).
+   Key ID. Choose a **team-scoped** key: Apple allows at most two team-scoped keys per
+   environment. Apple's pages disagree on whether a new key can cover both Sandbox and
+   Production (APPLE.md, "Keys per environment"); the relay needs Production for store
+   and TestFlight builds, and Sandbox only while `MFR_ALLOW_DEVELOPMENT=1`.
 2. **Put it in the secret store, nowhere else.**
    - Option A: `sudo install -m 0400 -o root AuthKey_<KEYID>.p8 /etc/mindflock-relay/apns.p8`
      and mount it read-only into the container (`-v /etc/mindflock-relay/apns.p8:/run/secrets/apns.p8:ro`,
@@ -107,18 +127,28 @@ All from the environment. The relay refuses to start if an Apple setting is miss
    cd relay
    docker build -t mindflock-relay .
    sudo mkdir -p /srv/relay-data && sudo chown 10001 /srv/relay-data
-   docker run -d --name relay --restart unless-stopped -p 127.0.0.1:8080:8080 \
+   docker run -d --name relay --restart unless-stopped --network host \
+     -e MFR_HOST=127.0.0.1 \
      -v /srv/relay-data:/data \
      -v /etc/mindflock-relay/apns.p8:/run/secrets/apns.p8:ro \
      -e MFR_APNS_KEY_FILE=/run/secrets/apns.p8 -e MFR_APNS_KEY_ID=<KEYID> \
      -e MFR_APNS_TEAM_ID=<TEAMID> -e MFR_APNS_TOPIC=<bundle id> \
-     --log-opt max-size=10m --log-opt max-file=14 \
+     --log-opt max-size=1m --log-opt max-file=2 \
      mindflock-relay
    ```
+
+   `--network host` with `MFR_HOST=127.0.0.1`: the relay listens on the VM's own
+   loopback only, so Caddy's requests arrive from `127.0.0.1`, the one proxy the relay
+   trusts (§3), and port 8080 is not reachable from outside even without the firewall.
+   The relay writes its own log to `/srv/relay-data/logs/relay-<UTC date>.log` and
+   deletes files older than 14 days; Docker's log holds only what Python prints to
+   stderr (a startup error), so it is kept small.
 4. **Check**: `curl https://push.mindflock.ai/v1/health` → `{"ok":true}`. Then, with
    a TestFlight build on the owner's iPhone paired to a computer with T-153: a card
-   opens on the computer, the phone shows it; `docker logs relay` shows one line
-   `event=send kind=k-… status=202 apple=200 ms=…` and nothing else about it.
+   opens on the computer, the phone shows it;
+   `tail /srv/relay-data/logs/relay-$(date -u +%F).log` shows one line
+   `event=send kind=k-… status=202 apple=200 ms=…` and nothing else about it, and no
+   `proxy:` warning (§3).
 
 ## 6. Monitoring
 
@@ -127,15 +157,25 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 - **Log alerts** (the relay writes one line per request:
   `event=<route> kind=<kind> status=<code> apple=<Apple's status> ms=<n>`):
   - any `apple=403`: the Apple key is wrong, revoked or expired. Act at once (§9).
+    For the next 60 seconds the relay sends nothing to Apple and logs `apple=held`.
+  - a `proxy:` line: the proxy in front is not trusted and every caller shares one
+    rate limit (§3). Fix `MFR_FORWARDED_ALLOW_IPS` or the network setup.
+  - an `event=maintain error=…` line: the hourly clean-up failed once (it keeps
+    running); if it repeats, retention is not happening, find out why.
   - `apple=network` or `status=502` on more than 5 % of sends in 10 minutes: Apple or
     the host's network; check Apple's System Status page.
   - any `status=503` (`full`): the registration cap was reached; look for abuse before
     raising `max_registrations`.
   - any `status=500`: a bug; the line names only the exception type.
-  - a jump in `status=429`: someone is hammering one address or one phone.
+  - a jump in `status=429`: someone is hammering one address or one phone; many
+    `event=register … status=429` lines from everywhere mean someone is using up the
+    shared budget for new registrations (DECISIONS.md D13): new pairings wait, phones
+    already registered are fine.
 - **Disk**: the database is small (well under 1 GB for 500 000 phones); alert at 80 %.
-- Log retention: 14 days (the `docker run` above keeps 14 files of 10 MB). The lines
-  hold no address, push address, token or card text; they do hold card kinds and times.
+- Log retention: 14 days, enforced by the relay (one file per UTC day under
+  `MFR_LOG_DIR`, older files deleted when a day's first line is written and by the
+  hourly clean-up). The lines hold no address, push address, token or card text; they
+  do hold card kinds and times.
 - Patching: rebuild the image monthly (`docker build --pull`) for Python and library
   security fixes; refresh `relay/uv.lock` with `uv lock --upgrade` when doing so.
 
@@ -143,11 +183,11 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 
 | What | Kept | Where it goes |
 |---|---|---|
-| A registration (push addresses, test-build flag, check value, times) | until 30 days with no register and no send | deleted by the hourly clean-up (`purge`) |
+| A registration (push addresses, test-build flag, check value, times) | until 30 days with no register and no notification; one that Apple never accepted a notification for, a day after its push address was registered | deleted by the hourly clean-up (`purge`) |
 | A Live Activity's push address | until it ends, or 24 h after its last update | deleted |
-| A push address Apple calls dead | until Apple says so on the next send | deleted at once |
-| A caller's internet address | never stored; a scrambled form in memory until an hour after its last call | dropped from memory |
-| Log lines (kind, time, status) | 14 days | rotated away |
+| A push address Apple calls dead | until Apple says so on the next send | deleted at once (410: every registration with it in that environment; 400: the registration that sent) |
+| A caller's internet address | never stored; a scrambled form of its network in memory until an hour after its last call (swept every minute) | dropped from memory |
+| Log lines (route, kind, status, time) | 14 days | the relay deletes the day files |
 | Backups | **none**: phones register again at every launch, and a backup would keep deleted phones' data | — |
 
 SQLite runs with `secure_delete`, so deleted rows are overwritten in the file.
@@ -171,7 +211,7 @@ The operator cannot look a person up by name or email: the relay has neither.
 
 **Rotation** (yearly, and whenever someone with access to it leaves):
 
-1. Create a second APNs key (§5.1); Apple allows two per environment.
+1. Create a second APNs key (§5.1); Apple allows two team-scoped keys per environment.
 2. Put it in the secret store under the same variable names; restart the relay.
 3. Check one push reaches the owner's phone and the logs show `apple=200`.
 4. Revoke the old key in the developer portal; delete its copy from the password manager.
