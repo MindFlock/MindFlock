@@ -62,7 +62,7 @@ describe("settings registry, as the browser reads it", () => {
     expect(keys.has(TIPS_ON_KEY)).toBe(true);
     expect(keys.has(VOICE_PREFS_KEY)).toBe(true);
     // Keys that are not exported: the literal must still be in its module.
-    expect(await read("../lib/cardFace.ts")).toContain('"mf-card-words"');
+    expect(await read("../lib/buttonWords.ts")).toContain('"mf-card-words"');
     expect(keys.has("mf-card-words")).toBe(true);
     expect(await read("../components/settings/screens/Notifications.tsx")).toContain('"mindflock.notify.enabled"');
     expect(keys.has("mindflock.notify.enabled")).toBe(true);

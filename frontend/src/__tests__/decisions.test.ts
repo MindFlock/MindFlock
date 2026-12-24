@@ -166,20 +166,21 @@ describe("each source becomes a card", () => {
     expect(c.kind).toBe("question");
     expect(c.prep.question).toBe("Should I also update the README?");
     expect(c.approve.op).toBeNull();
-    expect(c.approve.why).toMatch(/answer it with Steer/);
+    expect(c.approve.why).toMatch(/answer it in words/);
     expect(c.reject.op).toEqual({ op: "dismiss_question" });
     expect(c.steer.op).toEqual({ op: "send" });
     expect(c.steer.label).toBe("Reply");
     expect(titlesToRead({ instances: [i] })).toEqual([]);
   });
 
-  it("a ship you asked to see first: Approve ships (named for the step); no reject exists", () => {
+  it("a ship you asked to see first: Yes ships (named for the step); No is Not yet…, words to the agent", () => {
     const w: OutboxWaiting = { key: "approve:web", title: "web", kind: "approve", step: "push", since: NOW - 5, preview: { commit_message: "Fix login\n\nbody", files: 3, add: 40, del: 2 }, actions: ["ship", "diff"] };
     const [c] = decisionCards({ instances: [inst("web")], waiting: [w] });
     expect(c.kind).toBe("ship");
     expect(c.approve).toMatchObject({ label: "Push", op: { op: "ship_now" } });
-    expect(c.reject.op).toBeNull();
-    expect(c.reject.why).toMatch(/Later/);
+    // SPEC §6.2: Not yet… holds it and the agent gets your why — never a
+    // "Later" that decides nothing.
+    expect(c.reject).toMatchObject({ label: "Not yet…", op: { op: "send" } });
     expect(c.prep.message).toBe("Fix login\n\nbody");
     expect(c.prep.diff).toEqual({ files: 3, add: 40, del: 2 });
     expect(c.steer.op).toEqual({ op: "send" });
@@ -217,15 +218,17 @@ describe("each source becomes a card", () => {
     expect(b.steer.op).toBeNull();
   });
 
-  it("a route stop on you: Done / Skip; a Verify stop's Steer asks the agent to fix", () => {
+  it("a route stop on you: All good / Not quite… (words), Skip this stop an extra; a Verify stop: Verified / Not verified…", () => {
     const [c] = decisionCards({ instances: [inst("r", { flight: flightRow("waiting_you") })] });
     expect(c.kind).toBe("route_step");
-    expect(c.approve).toMatchObject({ label: "Done", op: { op: "flight", verb: "done" } });
-    expect(c.reject).toMatchObject({ label: "Skip", op: { op: "flight", verb: "skip" } });
+    expect(c.approve).toMatchObject({ label: "All good", op: { op: "flight", verb: "done" } });
+    expect(c.reject).toMatchObject({ label: "Not quite…", op: { op: "send" } });
+    expect(c.extras).toEqual([expect.objectContaining({ label: "Skip this stop", op: { op: "flight", verb: "skip" } })]);
     expect(c.flight).toMatchObject({ id: "f_waiting_you", step_id: "s2", verify: false });
     const [v] = decisionCards({ instances: [inst("r", { flight: flightRow("waiting_you", "verify", "Verify") })] });
     expect(v.want).toBe("Wants you to check its work (Verify)");
-    expect(v.steer.label).toBe("Ask agent to fix");
+    expect(v.approve.label).toBe("Verified");
+    expect(v.reject.label).toBe("Not verified…");
     expect(v.steer.op).toEqual({ op: "send" });
   });
 
@@ -250,38 +253,56 @@ describe("each source becomes a card", () => {
     expect(c.key).toBe("step:f1:s2");
   });
 
-  it("a halted route: Retry / Skip; paused at a halt point: Carry on / Skip", () => {
+  it("a failed stop: fix it / stop the route, Run it again (R) and Skip this stop shown on the full card; paused: Carry on / Wait a bit… (words), Skip an extra", () => {
     const [h] = decisionCards({ instances: [inst("r", { flight: flightRow("halted") })] });
     expect(h.kind).toBe("halted");
     expect(h.chip).toEqual({ label: "Step failed", tone: "failed" });
-    expect(h.approve.op).toEqual({ op: "flight", verb: "retry" });
-    expect(h.reject.op).toEqual({ op: "flight", verb: "skip" });
-    expect(h.steer.label).toBe("Ask agent to fix");
+    // OD-6: Yes is the server's op/fix — the agent fixes it, then the stop
+    // runs again by itself.
+    expect(h.approve).toMatchObject({ label: "Please fix it", op: { op: "flight", verb: "fix" } });
+    expect(h.reject).toMatchObject({ label: "Stop here…", op: { op: "flight", verb: "cancel" } });
+    // OD-51: the two other actions are extras, marked for the full card.
+    expect(h.extras).toEqual([
+      expect.objectContaining({ label: "Run it again", op: { op: "flight", verb: "retry" }, key: "R", show_on_full: true }),
+      expect.objectContaining({ label: "Skip this stop", op: { op: "flight", verb: "skip" }, show_on_full: true }),
+    ]);
+    expect(h.want).not.toMatch(/retry or skip/);
     const paused = { ...flightRow("paused"), reason: "halt point" } as Instance["flight"];
     const [p] = decisionCards({ instances: [inst("r", { flight: paused })] });
     expect(p.kind).toBe("route_paused");
     expect(p.approve.op).toEqual({ op: "flight", verb: "resume" });
-    expect(p.reject.op).toEqual({ op: "flight", verb: "skip_paused" });
+    // OD-7: Hold it… — it stays paused and the agent gets your why.
+    expect(p.reject).toMatchObject({ label: "Wait a bit…", op: { op: "send" } });
+    expect(p.extras).toEqual([expect.objectContaining({ label: "Skip this stop", op: { op: "flight", verb: "skip_paused" } })]);
   });
 
   it("another of your devices' route: its buttons act from here (the device moves it on)", () => {
     const [c] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("waiting_you"), device: "mini" })] });
     expect(c.device).toBe("mini");
     expect(c.approve.op).toEqual({ op: "flight", verb: "done" });
-    expect(c.reject.op).toEqual({ op: "flight", verb: "skip" });
+    expect(c.extras?.[0].op).toEqual({ op: "flight", verb: "skip" });
     expect(c.flight).toMatchObject({ id: "f_waiting_you", step_id: "s2", verify: false });
     // Words still reach the session (the send path forwards).
     expect(c.steer.op).toEqual({ op: "send" });
+    expect(c.reject.op).toEqual({ op: "send" });
+    // A failed stop there: Run it again and Skip move it on from here; the
+    // fix and ending the route happen on that device.
     const [h] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("halted"), device: "mini" })] });
-    expect(h.approve.op).toEqual({ op: "flight", verb: "retry" });
-    expect(h.reject.op).toEqual({ op: "flight", verb: "skip" });
+    expect(h.approve.op).toBeNull();
+    expect(h.approve.why).toMatch(/mini/);
+    expect(h.extras?.map((x) => x.op)).toEqual([
+      { op: "flight", verb: "retry" },
+      { op: "flight", verb: "skip" },
+    ]);
   });
 
   it("a device that isn't answering keeps the route's buttons: the click says so", () => {
     const [c] = decisionCards({ instances: [inst("mini::r", { flight: flightRow("halted"), device: "mini" })] });
     const away = D.withPresence(c, "away", { repo: "", repoPath: "", branch: "", provider: "" });
-    expect(away.approve.op).toEqual({ op: "flight", verb: "retry" });
-    expect(away.reject.op).toEqual({ op: "flight", verb: "skip" });
+    expect(away.extras?.map((x) => x.op)).toEqual([
+      { op: "flight", verb: "retry" },
+      { op: "flight", verb: "skip" },
+    ]);
   });
 
   it("a peer's shared session stays read-only: its route's buttons are off, naming the peer", () => {
@@ -309,7 +330,7 @@ describe("each source becomes a card", () => {
     expect(c.reason).toBe("Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry");
     expect(c.failure).toEqual(failure);
     expect(c.since).toBe(1765800000);
-    expect(c.approve.why).toBe("Retry starts the agent again with the same task");
+    expect(c.extras?.[0]).toMatchObject({ label: "Run it again", why: "Retry starts the agent again with the same task" });
     // The deck card draws the facts, not the agent quote.
     const { failureFacts } = U;
     expect(failureFacts(c.failure, 1765800000 + 7200).map((f) => f.label)).toEqual(["What happened", "Stopped at", "When", "What to do", "Retry"]);
@@ -366,11 +387,11 @@ describe("each source becomes a card", () => {
     expect(decisionCards({ instances: [], reviews: [{ ...card, verdict: { state: "looks_good" } }] })).toEqual([]);
   });
 
-  it("pushed, ready for a PR: Open PR… opens the PR dialog (a further choice)", () => {
+  it("pushed, ready for a PR: Open PR… opens the PR dialog (a further choice); No is Not yet…", () => {
     const [c] = decisionCards({ instances: [inst("pr", { stage: "pushed" })] });
     expect(c.kind).toBe("ready_for_pr");
     expect(c.approve).toMatchObject({ label: "Open PR…", op: { op: "make_pr" }, opens: true });
-    expect(c.reject.op).toBeNull();
+    expect(c.reject).toMatchObject({ label: "Not yet…", op: { op: "send" } });
   });
 
   it("no card when nothing waits — a working session, or a provider that never classifies a prompt", () => {

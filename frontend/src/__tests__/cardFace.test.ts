@@ -46,11 +46,11 @@ describe("the word table", () => {
     storage.clear();
     expect(CARD_WORDS.permission.friendly).toEqual(["Sure, just this once", "No thanks…"]);
     expect(CARD_WORDS.permission.plain).toEqual(["Allow once", "Don't allow…"]);
-    expect(CARD_WORDS.failed.friendly).toEqual(["Please fix it", "Stop here…"]);
+    expect(CARD_WORDS.failed_stop.friendly).toEqual(["Please fix it", "Stop here…"]);
     expect(CARD_WORDS.stop.friendly).toEqual(["All good", "Not quite…"]);
     expect(CARD_WORDS.paused.casual).toEqual(["Carry on", "Hold up…"]);
     expect(CARD_WORDS.plan.friendly).toEqual(["Sounds good", "Let's change it…"]);
-    for (const [kind, sets] of Object.entries(CARD_WORDS)) for (const s of WORD_SETS) if (kind !== "scheduled") expect(sets[s][1], kind + "/" + s).toMatch(/…$/);
+    for (const [kind, sets] of Object.entries(CARD_WORDS)) for (const s of WORD_SETS) if (kind !== "scheduled_failure") expect(sets[s][1], kind + "/" + s).toMatch(/…$/);
   });
 
   it("no button on any card says Reject, Approve or Steer, in any set", () => {
@@ -189,13 +189,15 @@ describe("a route stop", () => {
   it("failed: Please fix it / Stop here…, with Run it again (R) and Skip this stop beside them", () => {
     const f = cardFace(decisionCards({ instances: [inst("r", { flight: flight("halted", "failed") })] })[0]);
     expect(f.tone).toBe("failed");
+    // The agent fixes it, then the stop runs again by itself (op/fix).
     expect(f.yes).toMatchObject({ label: "Please fix it", key: "Y" });
-    expect(f.yes?.run).toMatchObject({ do: "say" });
+    expect(f.yes?.run).toMatchObject({ do: "approve" });
+    expect(f.yes?.effect).toMatch(/runs again$/);
     expect(f.no).toMatchObject({ label: "Stop here…", effect: "Ends the route here. The work and the branch stay" });
     expect(f.no?.note?.then).toBe("end_route");
-    expect(f.quiet.map((b) => [b.label, b.key])).toEqual([
-      ["Run it again", "R"],
-      ["Skip this stop", ""],
+    expect(f.quiet.map((b) => [b.label, b.key, b.run])).toEqual([
+      ["Run it again", "R", { do: "route", verb: "retry" }],
+      ["Skip this stop", "", { do: "route", verb: "skip" }],
     ]);
     expect(keyHints(f).map((h) => h.key)).toContain("R");
   });
