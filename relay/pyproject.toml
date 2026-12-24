@@ -1,0 +1,28 @@
+[project]
+name = "mindflock-relay"
+version = "0.1.0"
+description = "MindFlock's push relay: forwards sealed notifications from a person's computer to Apple for their iPhone, without being able to read them"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+# Kept apart from the app's own pyproject.toml so the `mindflock` install does
+# not grow (relay/DECISIONS.md D23). Everything here but h2 (pulled in by
+# httpx[http2]: Apple accepts HTTP/2 only) is already in the app's dev/web sets,
+# which is how tests/unit/relay runs in the app's environment.
+dependencies = [
+    "starlette>=1.0",
+    "uvicorn>=0.30",
+    "cryptography>=41",
+    "httpx[http2]>=0.27",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio"]
+
+[build-system]
+requires = ["uv_build>=0.11.6,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "mindflock_relay"
+module-root = ""

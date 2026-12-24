@@ -1,0 +1,31 @@
+# Write relay/contract/vectors.toml: fixed inputs and outputs of the push crypto.
+#
+# For the phone (CryptoKit) and the computer to check that they agree with
+# ``mindflock_relay/e2e.py`` byte for byte. The private keys are not secrets:
+# each is SHA-256 of a public label below, so anyone can rebuild them, and they
+# must never be used outside tests.
+#
+#     cd relay && python contract/make_vectors.py      # rewrite vectors.toml
+# ``tests/unit/relay/test_e2e.py`` fails if the committed file differs.
+
+about = "Test vectors for CONTRACT.md sections 2-3. Private keys are SHA-256 of the labels; test use only."  # pragma: allowlist secret
+computer_private_hex = "7cc65c242f0322fd7eee40e7804597d02f2501602814c7ed3d2b0deca02bfaf5"  # pragma: allowlist secret
+computer_public_hex = "6c1d986f6180067bf0e07a10b9094295cb20916054d6c36af5115fd587ba2f60"  # pragma: allowlist secret
+phone_private_hex = "4d623ca3bddfd0413da998a2475bbbeddb7198eb0a03a0cae841e708ac8b1c57"  # pragma: allowlist secret
+phone_public_hex = "5fab7b8526f4ecdfadb4ffeb42161a7ffd8fe257177bb9f8750abb20275e7759"  # pragma: allowlist secret
+shared_secret_hex = "607bff11d8c2b6f45045bf5e8604d79bf52acb901d32278248b390fe3fc3ab30"  # pragma: allowlist secret
+hkdf_salt_ascii = "mindflock-push/v1"  # pragma: allowlist secret
+aead_key_hex = "d8994b8b94dcb2ee71b7c8ab78fccede997297113b8afc875da91daa17145053"  # pragma: allowlist secret
+sender_token_hex = "3ef35897306b86cf02f23069571cfb8284b514c8bb56e581bf679eac520425a7"  # pragma: allowlist secret
+sender_token_sha256_hex = "7d8282c13adc885ed2e81409b4d7921ff42e54859f6fc980f66f6affd9fce4bc"  # pragma: allowlist secret
+kind = "k-permission"  # pragma: allowlist secret
+aad_ascii = "mindflock-push/v1|notify|k-permission"  # pragma: allowlist secret
+message_json = "{\"v\":1,\"mid\":\"00112233445566778899aabbccddeeff\",\"iat\":1767225600,\"exp\":1767312000,\"kind\":\"k-permission\",\"card\":{\"id\":\"c_example\",\"headline\":\"Example headline\"}}"  # pragma: allowlist secret
+padded_size = 256  # pragma: allowlist secret
+nonce_hex = "d0309d69c2f9ee31ab8c6372"  # pragma: allowlist secret
+blob_base64 = "AdAwnWnC+e4xq4xjcu8yhtZwYKzCO1Pmt+e18xcHEU714l+hznDBkSECWFTcnCK742ZNuMmDSGuiTgE87GU+c8jTvmP0MbuFU9wWEJaazGtgCRFS4gCdPBJv5tUAtL30pTZruGp13oh5BaEIVTaru9Gw02Iop+XL9/BWHKEh0eFQp44D1U6+Ldufs3TcPWTxqBH2PyU8wSCURrCSziYM7kZX/kqgLGCn7PbtDuoVlqOVaNRszIr/AKwkK4yDTrXRivlyYYOvjtZixFfgOyWDJwzzAx7iMHslsCFmYSBc169xk8HZJSK37stg+bmkeMb0Bn9JG1ZgV8ztnIkTa5LPFuh0Lq0DEKl3Nn+uJWU6InKNMXv6YfZYGLi7pGoU"  # pragma: allowlist secret
+
+[labels]
+computer = "mindflock-push test vector: computer private key"
+phone = "mindflock-push test vector: phone private key"
+nonce = "mindflock-push test vector: nonce"
