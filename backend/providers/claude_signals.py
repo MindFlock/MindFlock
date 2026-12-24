@@ -81,6 +81,50 @@ FAILURE_KINDS = {
     "account_on_hold": "billing",
 }
 
+#: What a failed turn's own words say about its cause, for a turn whose kind
+#: is ``error`` (:func:`failure_cause`). ``refused``: the vendor refused the
+#: conversation itself: a 403 / ``permission_error``, or words about another
+#: organization (the vendor docs: "continuing a conversation from another
+#: organization can cause a 403 error"; docs/notes/spike-resume.md B0).
+#: ``transient``: the service was overloaded or the network failed; the same
+#: turn may work a moment later.
+REFUSED_PATTERNS = (
+    r"\b403\b",
+    r"permission[_ ]error",
+    r"\bforbidden\b",
+    r"another organi[sz]ation",
+    r"organi[sz]ation.{0,60}(?:conversation|does not match|mismatch)",
+    r"conversation.{0,60}organi[sz]ation",
+)
+TRANSIENT_ERRORS = ("server_error",)
+TRANSIENT_PATTERNS = (
+    r"overloaded",
+    r"\b5(?:00|02|03|04|29)\b",
+    r"timed? ?out",
+    r"network",
+    r"connection (?:error|reset|refused|closed)",
+    r"econnreset|etimedout|enotfound|socket hang up",
+    r"try again",
+)
+
+
+def failure_cause(error: str, text: str = "") -> str:
+    """``refused`` | ``transient`` | "" for a failed turn of kind ``error``
+    (its ``StopFailure.error`` and its own words: details and last message).
+    "" for every other kind, and when nothing says which."""
+    import re
+
+    err = str(error or "")
+    if FAILURE_KINDS.get(err, "error") != "error":
+        return ""
+    words = ("%s %s" % (err, text or "")).lower()
+    if any(re.search(p, words) for p in REFUSED_PATTERNS):
+        return "refused"
+    if err in TRANSIENT_ERRORS or any(re.search(p, words) for p in TRANSIENT_PATTERNS):
+        return "transient"
+    return ""
+
+
 #: A failure older than this is history, whatever the marker says.
 FAILURE_MAX_AGE = 6 * 3600.0
 #: How old a statusline drop may be and still describe the account.
@@ -477,7 +521,12 @@ def turn_failure(
 
         {"kind": "limit" | "auth" | "billing" | "error",
          "error": "<StopFailure.error>", "ts": epoch,
-         "message": str, "details": str, "profile": str}
+         "message": str, "details": str, "profile": str,
+         "cause": "refused" | "transient" | ""}
+
+    ``cause`` (:func:`failure_cause`) says, for kind ``error``, whether the
+    turn's own words show the vendor refused the conversation or a passing
+    fault (overloaded, the network).
 
     Current means: the failure is younger than :data:`FAILURE_MAX_AGE`, not
     older than ``since`` (the tmux incarnation's start), and the activity
@@ -503,13 +552,16 @@ def turn_failure(
         if marker.get("state") != "idle" or mts is None or int(mts) > int(ts):
             return None
         err = str(doc.get("error") or "unknown")
+        message = str(doc.get("message") or "")
+        details = str(doc.get("details") or "")
         return {
             "kind": FAILURE_KINDS.get(err, "error"),
             "error": err,
             "ts": ts,
-            "message": str(doc.get("message") or ""),
-            "details": str(doc.get("details") or ""),
+            "message": message,
+            "details": details,
             "profile": str(doc.get("profile") or ""),
+            "cause": failure_cause(err, details + " " + message),
         }
     except Exception:  # noqa: BLE001 — a signal never breaks a poll
         return None

@@ -183,6 +183,32 @@ def test_turn_failure_kinds(env, error, kind):
     assert f["kind"] == kind and f["error"] == error
 
 
+@pytest.mark.parametrize(
+    "error,message,cause",
+    [
+        ("unknown", 'API Error: 403 {"type":"permission_error"}', "refused"),
+        (
+            "invalid_request",
+            "This conversation came from another organization",
+            "refused",
+        ),
+        ("permission_error", "", "refused"),
+        ("server_error", "", "transient"),
+        ("unknown", "API Error: 529 Overloaded", "transient"),
+        ("unknown", "Request timed out", "transient"),
+        ("unknown", "", ""),
+        ("max_output_tokens", "", ""),
+        ("rate_limit", "403", ""),  # a limit is a limit, whatever it says
+        ("authentication_failed", "organization", ""),
+    ],
+)
+def test_turn_failure_says_a_refused_conversation_from_a_passing_fault(
+    env, error, message, cause
+):
+    _write_failure(env["markers"], "mindflock_c", error, time.time(), message)
+    assert cs.turn_failure("mindflock_c")["cause"] == cause
+
+
 def test_turn_failure_is_superseded_by_any_later_event(env):
     now = time.time()
     _write_failure(env["markers"], "mindflock_s", "rate_limit", now - 30)

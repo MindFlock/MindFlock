@@ -35,7 +35,11 @@ summary, or in a prepared workspace (its launcher resumes ``--last`` by
 itself), it waits and says so. A Claude continue whose first turn fails
 (the vendor may refuse a conversation from another organization: a
 ``StopFailure`` other than a limit or a login) falls back to the summary on
-the same account, once.
+the same account, once, but only on evidence that the vendor refused it
+(the provider's ``turn_failure`` says ``cause: refused``: a 403 /
+``permission_error`` or words about another organization); any other failed
+first turn types the continue line once more, and a passing fault
+(overloaded, the network) never costs the conversation.
 
 Acts ONLY when every one of these holds (:func:`_consider`):
 
@@ -46,14 +50,20 @@ Acts ONLY when every one of these holds (:func:`_consider`):
   folder session, and it sits on MindFlock's own limit hold
   (``queue_driver._LIMIT_STATE``) with activity ``limit`` — never under a
   turn in progress (the reading is taken fresh right before acting);
-* MindFlock drives it: MindFlock would carry it on by itself at the reset
-  (its queue is on with something in it, or ``general.resume_on_usage_reset``
-  is on);
+* MindFlock drives it (:func:`_driven`): it has something of its own to run
+  for the session (a queued prompt, a running route, autopilot, a turn
+  waiting out a pause). A session a person drives by hand never switches by
+  itself, whatever ``on_limit`` says: it waits with the reset sentence and is
+  offered the switch on the Ask-me card;
 * nobody typed into its terminal within the human hold
   (``queue_driver._human_at_keys``);
 * it is a FRESH limit: the session has done a turn since its last switch
   (a stale limit marker after a relaunch is not a second limit);
-* at most :data:`PACE_N` switches start per :data:`PACE_S` seconds.
+* at most :data:`PACE_N` switches start per :data:`PACE_S` seconds;
+* new turns are not paused (core.turn_pause: memory or CPU). Only NEW
+  switches and Yes answers wait for a pause: a switch already under way goes
+  on through it, its continue line (a new turn) waiting for the release with
+  the paused time not counted toward :data:`TYPE_GIVE_UP_S`.
 
 Never signs in, signs out, renews or copies a login: the chooser only
 names accounts that are already signed in, and switching relaunches the
@@ -62,7 +72,11 @@ chooser's sentence.
 
 Every step is journalled in ``limit_switch.json`` (per session: ``stage``
 ``decided`` → ``relaunched`` → ``typing`` → ``done``), so a restart finishes
-a switch it was in the middle of and never starts the same one again.
+a switch it was in the middle of and never starts the same one again. A
+relaunch that keeps failing is given up after :data:`RELAUNCH_TRIES` tries
+(the session waits for its limit like any other). The continue line is never
+dropped: one that can't be typed within :data:`TYPE_GIVE_UP_S` goes first in
+the session's prompt queue, summary and all.
 """
 
 from __future__ import annotations
@@ -103,10 +117,12 @@ PACE_S = 10.0
 #: Sessions switched off one account within this long share one batch (one
 #: bell entry).
 BATCH_S = 120.0
-#: A relaunched agent that never shows its prompt: after this long the
-#: continue line is given up (the session's own revival takes it from there).
-#: Time the line waits while new turns are paused for memory
-#: (core.turn_pause, ladder step 4) does not count.
+#: A relaunched agent that never shows a prompt the line can go into (it
+#: reads busy, a CLI dialog stays up): after this long the switch stops
+#: typing it itself and parks the line first in the session's prompt queue,
+#: whose drain types it once the agent is ready (:func:`_park_line`). Time
+#: the line waits while new turns are paused (core.turn_pause, memory or
+#: CPU) does not count.
 TYPE_GIVE_UP_S = 600.0
 #: What the switch's continue line asks core.turn_pause to hold.
 PAUSE_WHAT = "switch"
@@ -115,6 +131,9 @@ PAUSE_WHAT = "switch"
 REFUSE_WATCH_S = 600.0
 #: A switch the profile route could not finish is retried after this long.
 RETRY_S = 30.0
+#: Relaunch tries (the first included) before a switch stuck at ``decided``
+#: is given up: the session then waits for its limit like any other.
+RELAUNCH_TRIES = 4
 
 #: The words the terminal line and the continue line open with.
 LINE = "⟳ Continued on %s (%s hit its limit)"
@@ -426,8 +445,13 @@ def _pin_value(profile_id: str) -> str:
 
 
 def _driven(title: str) -> bool:
-    """MindFlock would carry this session on by itself at the reset: its
-    queue is on with something in it, or the limit watch resumes it."""
+    """MindFlock has something of its own to run for this session: a queued
+    prompt (queue on, not held by a worker order), a route on it that is
+    running, autopilot on (a running record), or a turn it already holds for
+    the session while new turns are paused (core.turn_pause). The usage-reset
+    nudge (``general.resume_on_usage_reset``) does not count: it is on for
+    every session by default, so it would count a session a person drives by
+    hand. Never raises (False when unsure)."""
     from backend.web.core import prompt_queue as _pq
 
     try:
@@ -436,7 +460,30 @@ def _driven(title: str) -> bool:
             return True
     except Exception:  # noqa: BLE001
         pass
-    return bool(_qd()._resume_on_usage_reset())
+    try:
+        from backend.web.core import flights as _flights
+
+        f = _flights.for_session(title)
+        if f and f.get("state") == "running":
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import autopilot as _autopilot
+
+        run = _autopilot.get(title)
+        if run and (run.get("state") or "") == "running":
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import turn_pause as _turn_pause
+
+        if (_turn_pause.waiting(title) or {}).get("what"):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
 
 
 def _local_and_free(srv, inst, title: str) -> bool:
@@ -512,11 +559,27 @@ def _known_reset(title: str) -> Optional[float]:
 # --------------------------------------------------------------------------- #
 # the pass
 # --------------------------------------------------------------------------- #
-def tick(srv=None, now: Optional[float] = None) -> List[str]:
+def _paused_now() -> bool:
+    try:
+        from backend.web.core import turn_pause as _turn_pause
+
+        return bool(_turn_pause.engaged())
+    except Exception:  # noqa: BLE001 — unsure: not paused
+        return False
+
+
+def tick(
+    srv=None, now: Optional[float] = None, paused: Optional[bool] = None
+) -> List[str]:
     """One pass, from the prompt-queue drain (after its limit hold has read
     every limited session): move switches along, then look at every session
     that sits at a limit. Returns the titles whose switch started. Never
-    raises."""
+    raises.
+
+    ``paused``: new turns are paused (core.turn_pause; None = read it). A
+    switch under way still moves along (its continue line waits inside
+    :func:`_type_continue`, the paused time not counted); no NEW switch
+    starts and no Yes answer is carried out until the release."""
     from backend.providers import profile_home as ph
 
     if not ph.LIMIT_SWAP_WIRED:
@@ -531,13 +594,16 @@ def tick(srv=None, now: Optional[float] = None) -> List[str]:
                 _advance(srv, title, now)
             except Exception:  # noqa: BLE001 — one bad session can't stop the pass
                 continue
-        _answered_batches(srv, now, started)
-        for title in _limited_titles(srv):
-            try:
-                if _consider(srv, title, now):
-                    started.append(title)
-            except Exception:  # noqa: BLE001
-                continue
+        if paused is None:
+            paused = _paused_now()
+        if not paused:
+            _answered_batches(srv, now, started)
+            for title in _limited_titles(srv):
+                try:
+                    if _consider(srv, title, now):
+                        started.append(title)
+                except Exception:  # noqa: BLE001
+                    continue
         _tidy(srv)
     except Exception:  # noqa: BLE001
         pass
@@ -590,7 +656,7 @@ def _consider(srv, title: str, now: float) -> bool:
     pool = ap.pool(agent)
     if not pool or len(pool.get("order") or []) < 2:
         return False  # one account (or none): exactly as before
-    if not _local_and_free(srv, inst, title) or not _driven(title):
+    if not _local_and_free(srv, inst, title):
         return False
     from_id = _launch_account(inst, title)
     if from_id is None or from_id not in pool["order"]:
@@ -600,6 +666,8 @@ def _consider(srv, title: str, now: float) -> bool:
         return False  # a switch under way
     if rec and not rec.get("worked") and rec.get("to") == from_id:
         return False  # no turn since the switch: the same limit, not a new one
+    if rec and rec.get("gave_up") and not rec.get("worked"):
+        return False  # its relaunch was given up: it waits for this limit
     for b in _batches().values():
         if title in (b.get("titles") or {}) and b.get("from") == from_id:
             return False  # asked already (the batch pass handles it)
@@ -607,6 +675,11 @@ def _consider(srv, title: str, now: float) -> bool:
     from_label = labels.get(from_id, from_id)
     reset_at = _known_reset(title)
     mode = pool.get("on_limit") or "wait"
+    by_hand = mode == "switch" and not _driven(title)
+    if by_hand:
+        # A person drives it: never relaunched under them (an unsent draft
+        # would be lost). It waits for the reset and is offered the switch.
+        mode = "ask"
     if mode == "wait":
         _set_wait(title, wait_sentence(from_label, reset_at, now))
         return False
@@ -646,7 +719,12 @@ def _consider(srv, title: str, now: float) -> bool:
         "automatic": automatic,
     }
     if mode == "ask":
-        _join_batch(title, plan, now)
+        _join_batch(
+            title,
+            plan,
+            now,
+            sentence=wait_sentence(from_label, reset_at, now) if by_hand else "",
+        )
         return False
     return _try_switch(srv, inst, title, plan, now, batch="")
 
@@ -754,6 +832,7 @@ def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
     from backend.providers import auth_profiles as ap
 
     rec["tried_at"] = now
+    rec["tries"] = int(rec.get("tries") or 0) + 1
     pin_saved = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "") == (
         "" if rec["to"] == ap.AMBIENT_ID else rec["to"]
     )
@@ -767,7 +846,7 @@ def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
             except Exception as e:  # noqa: BLE001
                 err = str(e)
             if err is not None:
-                _save()
+                _relaunch_failed(title, rec, now, str(err))
                 return
         _relaunched(srv, title, rec, now)
         return
@@ -780,8 +859,7 @@ def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
     if status >= 500:
         # The pin is saved but the agent did not come back: the next pass
         # relaunches it (the pin-saved branch above).
-        _info("limit-switch: %s: relaunch failed: %s", title, data.get("error"))
-        _save()
+        _relaunch_failed(title, rec, now, str(data.get("error") or ""))
         return
     if status >= 400:
         with _LOCK:
@@ -794,6 +872,35 @@ def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
         )
         return
     _relaunched(srv, title, rec, now)
+
+
+def _relaunch_failed(title: str, rec: dict, now: float, err: str) -> None:
+    """A relaunch that did not bring the agent back: tried again after
+    :data:`RETRY_S`, at most :data:`RELAUNCH_TRIES` times in all. Then the
+    switch is given up: its record leaves the in-flight stages (the drain,
+    the limit watch and the mail lane take the session back), a plain wait
+    sentence says why, and the same limit never starts it again."""
+    _info("limit-switch: %s: relaunch failed (%s)", title, err)
+    if int(rec.get("tries") or 0) < RELAUNCH_TRIES:
+        _save()
+        return
+    with _LOCK:
+        rec.update(stage="done", typed=False, typed_at=now, gave_up=True)
+        rec.pop("summary", None)
+    _save()
+    _info("limit-switch: %s: given up after %d tries", title, rec["tries"])
+    to = rec.get("to_label") or rec.get("to") or ""
+    if rec.get("fallback"):
+        sentence = (
+            "Couldn't restart it on %s with a summary; it stays in the "
+            "conversation it has." % to
+        )
+    else:
+        sentence = "Couldn't restart it on %s. %s" % (
+            to,
+            wait_sentence(rec.get("from_label") or "", rec.get("reset_at"), now),
+        )
+    _set_wait(title, sentence)
 
 
 def _relaunched(srv, title: str, rec: dict, now: float) -> None:
@@ -892,8 +999,10 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
     if _paused_for_memory(title, rec, now):
         return  # the line is a turn MindFlock starts by itself: it waits
     if now - since - float(rec.get("paused_s") or 0.0) >= TYPE_GIVE_UP_S:
-        _done(rec, now, typed=False)
+        _park_line(title, rec, now)
         return
+    if now < float(rec.get("retry_at") or 0.0):
+        return  # typing it again after a failed turn: give the fault a moment
     q = qd._QUEUE_STATE.setdefault(
         title, {"armed": True, "sent_at": 0.0, "rebooted_at": since, "idle_since": None}
     )
@@ -920,9 +1029,36 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         _done(rec, now, typed=True)
 
 
+def _park_line(title: str, rec: dict, now: float) -> None:
+    """The continue line could not be typed within :data:`TYPE_GIVE_UP_S`
+    (not counting a pause): it is never dropped. It goes FIRST in the
+    session's prompt queue, summary and all, so the queue drain types it once
+    the agent is ready (its own idle, dialog and pause checks) and before any
+    other queued prompt or message: the next prompt never lands in a new
+    conversation without the summary. (A queued prompt switches the queue on,
+    unless a worker order holds it.) A queue that can't take it (full) keeps
+    the summary on the record and leaves a wait sentence."""
+    from backend.web.core import prompt_queue as _pq
+
+    try:
+        _pq.enqueue(title, continue_text(rec), index=0)
+        parked = True
+    except Exception as err:  # noqa: BLE001 — the queue is full, say
+        parked = False
+        _info("limit-switch: %s: continue line not queued (%s)", title, err)
+    rec["parked"] = parked
+    _done(rec, now, typed=False, keep_summary=not parked)
+    if not parked:
+        _set_wait(
+            title,
+            "Couldn't type the line that continues it on %s; its prompt queue is "
+            "full." % (rec.get("to_label") or ""),
+        )
+
+
 def _paused_for_memory(title: str, rec: dict, now: float) -> bool:
-    """Whether new turns are paused for memory (core.turn_pause, ladder step
-    4) so the continue line must wait. The time it waits is added to
+    """Whether new turns are paused (core.turn_pause: memory or CPU) so the
+    continue line must wait. The time it waits is added to
     ``paused_s``, which :data:`TYPE_GIVE_UP_S` does not count: a pause longer
     than the give-up never costs the line. Never raises."""
     try:
@@ -953,19 +1089,29 @@ def _paused_for_memory(title: str, rec: dict, now: float) -> bool:
     return False
 
 
-def _done(rec: dict, now: float, typed: bool) -> None:
+def _done(rec: dict, now: float, typed: bool, keep_summary: bool = False) -> None:
     with _LOCK:
         rec["stage"] = "done"
         rec["typed"] = bool(typed)
         rec["typed_at"] = now
-        rec.pop("summary", None)
+        if not keep_summary:
+            rec.pop("summary", None)
     _save()
 
 
 def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
-    """A continued conversation whose first turn failed (not a limit, not a
-    login): the other account refused it. Start fresh from a summary on the
-    same account, once."""
+    """The first turn of a continued conversation failed (kind ``error``: not
+    a limit, not a login). The provider's ``turn_failure`` says the cause:
+
+    * ``refused`` (the vendor refused the conversation: a 403, words about
+      another organization): start fresh from a summary on the same
+      account, once;
+    * anything else: type the continue line once more, after
+      :data:`RETRY_S`. If that turn fails too, only ``refused`` evidence or
+      a cause the provider can't name moves it to the summary; a passing
+      fault (``transient``: overloaded, the network) never does: the session
+      stays in its conversation.
+    """
     if rec.get("how") != "resume" or rec.get("fallback") or not rec.get("typed"):
         return
     typed_at = float(rec.get("typed_at") or 0)
@@ -980,6 +1126,22 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
         return
     if not fail or fail.get("kind") != "error":
         return
+    cause = str(fail.get("cause") or "")
+    if cause != "refused":
+        if not rec.get("retried"):
+            _info("limit-switch: %s: first turn failed (%s): again", title, fail)
+            with _LOCK:
+                rec.update(
+                    stage="relaunched",
+                    relaunched_at=now,
+                    retried=True,
+                    retry_at=now + RETRY_S,
+                    paused_s=0.0,
+                )
+            _save()
+            return
+        if cause == "transient":
+            return  # a passing fault: it keeps its conversation
     summary = _summary(inst)
     if not summary:
         return
@@ -992,6 +1154,7 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
             fallback=True,
             worked=False,
             tried_at=now,
+            tries=1,
         )
     _save()
     status, data = _route_switch(
@@ -1006,9 +1169,10 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
 # --------------------------------------------------------------------------- #
 # Ask me: one card per batch
 # --------------------------------------------------------------------------- #
-def _join_batch(title: str, plan: dict, now: float) -> None:
+def _join_batch(title: str, plan: dict, now: float, sentence: str = "") -> None:
     """Put ``title`` on the open question for its account's limit, or open a
-    new one."""
+    new one. ``sentence``: what the session shows meanwhile (default: it
+    waits for the answer)."""
     with _LOCK:
         for b in _batches().values():
             if (
@@ -1027,7 +1191,8 @@ def _join_batch(title: str, plan: dict, now: float) -> None:
     _save()
     _set_wait(
         title,
-        "Waits for your answer: continue on %s, or wait for %s's limit to reset."
+        sentence
+        or "Waits for your answer: continue on %s, or wait for %s's limit to reset."
         % (plan["to_label"], plan["from_label"]),
     )
     try:
