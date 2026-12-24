@@ -144,7 +144,7 @@ describe("SetupChecklist", () => {
     setupData.current = status({ tools: { done: true }, agent_login: { done: true }, repo: { done: true } });
     const html = render();
     const repo = html.slice(html.indexOf('data-step="repo"'), html.indexOf('data-step="github"'));
-    expect(repo).toContain("✓ done");
+    expect(repo).toMatch(/data-icon="check"[^>]*>[\s\S]*?<\/svg> done/);
     expect(repo).not.toContain("+ New session");
     expect(repo).not.toContain("setup-step-body");
   });

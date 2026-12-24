@@ -118,7 +118,7 @@ describe("jobChipText", () => {
   it("stuck stays 'job stuck ✕', its tooltip the server's reason", () => {
     const reason = "expected ~6h, now 9h 10m in and quiet for 3h";
     const t = jobChipText(sixH("stuck", { reason }), NOW);
-    expect(t.label).toBe("job stuck ✕");
+    expect(t.label).toBe("job stuck");
     expect(t.cls).toBe("bgchip bg-stuck");
     expect(t.title).toContain(reason);
   });

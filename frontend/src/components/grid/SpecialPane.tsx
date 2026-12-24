@@ -16,6 +16,7 @@ import { TODO_PANE_KEY, openTodoAsDialog } from "../../lib/todoHub";
 import { selectWindow } from "../../lib/sessionActions";
 import { dropSideFor } from "./layout";
 import { sentinel, type DragCtx, type SpecialPaneDesc } from "./TerminalGrid";
+import { Icon } from "../../icons";
 
 export function SpecialPane({ desc, drag }: { desc: SpecialPaneDesc; drag: DragCtx }) {
   const title = sentinel(desc.kind, (desc.kind === "ext" ? desc.extKey : desc.session) || "");
@@ -107,7 +108,7 @@ function CloseBtn({ desc }: { desc: Pick<SpecialPaneDesc, "kind" | "session" | "
           else useUi.getState().toggleSpecial(desc.kind);
         }}
       >
-        ✕
+        <Icon name="x" size={14} />
       </button>
     </div>
   );
@@ -140,7 +141,9 @@ function VerifyBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadD
   return (
     <>
       <div className="pane-head" {...headDrag}>
-        <span className="grip" title="Drag to move this window">⠿</span>
+        <span className="grip" title="Drag to move this window">
+          <Icon name="grip" size={14} />
+        </span>
         <span className="title">Verifying</span>
         <span className="branch">{session}</span>
         <span className="state">{state}</span>
@@ -148,7 +151,7 @@ function VerifyBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadD
           {/* The way back. Watch is a ONE-WAY trip without it: the run is
               opened from the Behaviors card in the Overview, and this pane lives in
               Terminals — so the button flies back to the card it came from
-              (openBehaviors, docs/behaviors.md §4). (The head's ✕ closes the
+              (openBehaviors, docs/behaviors.md §4). (The head's Close closes the
               window; the run keeps going either way.) */}
           <button
             className="act verify-pane-back"
@@ -176,7 +179,9 @@ function LogsBody({ headDrag }: { headDrag: HeadDrag }) {
   return (
     <>
       <div className="pane-head" {...headDrag}>
-        <span className="grip" title="Drag to move this window">⠿</span>
+        <span className="grip" title="Drag to move this window">
+          <Icon name="grip" size={14} />
+        </span>
         <span className="title">MindFlock logs</span>
         <span className="branch">logs/mindflock-ui.log</span>
         <span className="state">{state}</span>
@@ -202,7 +207,9 @@ function ChatBody({ headDrag }: { headDrag: HeadDrag }) {
   return (
     <>
       <div className="pane-head" {...headDrag}>
-        <span className="grip" title="Drag to move this window">⠿</span>
+        <span className="grip" title="Drag to move this window">
+          <Icon name="grip" size={14} />
+        </span>
         <span className="title">Assistant</span>
         <span className="state">{state}</span>
         {/* Its standing instructions, from the window they shape (the
@@ -250,7 +257,9 @@ function ExtBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadDrag
   return (
     <>
       <div className="pane-head" {...headDrag}>
-        <span className="grip" title="Drag to move this window">⠿</span>
+        <span className="grip" title="Drag to move this window">
+          <Icon name="grip" size={14} />
+        </span>
         <span className="title">{desc.title}</span>
         <div className="actions">
           {extKey === TODO_PANE_KEY && (
@@ -352,7 +361,9 @@ function SysLogsBody({ headDrag }: { headDrag: HeadDrag }) {
   return (
     <>
       <div className="pane-head" {...headDrag}>
-        <span className="grip" title="Drag to move this window">⠿</span>
+        <span className="grip" title="Drag to move this window">
+          <Icon name="grip" size={14} />
+        </span>
         <span className="title">System logs</span>
         <select
           className="syslogs-source"

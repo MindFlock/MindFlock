@@ -126,7 +126,7 @@ export function jobChipText(job: BackgroundJob, now: number): JobChipText {
   if (job.state === "stuck")
     return {
       kind: "stuck",
-      label: "job stuck ✕",
+      label: "job stuck",
       cls: "bgchip bg-stuck",
       title: "Background job stuck (" + (job.reason || "no CPU or output for " + formatSpan(quiet)) + "): " + cmd,
     };

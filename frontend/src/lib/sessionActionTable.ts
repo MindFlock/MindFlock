@@ -10,7 +10,7 @@
  *            the letter is also the chord's stable id)
  *   note     one line on what it does: the palette hint after the keys, and
  *            the row menu's sub-line
- *   external ends in the browser (GitHub's own page) — the row adds ↗
+ *   external ends in the browser (GitHub's own page) — the row adds the external glyph
  *   enabled  whether the action applies to this session right now. The palette
  *            and the row menu leave out an action that doesn't; a chord
  *            refuses with a toast.
@@ -169,7 +169,8 @@ export const SESSION_ACTIONS = {
     run: (t) => void mergeSession(t),
   },
   viewPr: {
-    label: "View PR ↗",
+    label: "View PR",
+    external: () => true,
     enabled: (c) => gitHere(c) && !!c.inst?.pr_url,
     run: (t) => {
       const url = instances().find((r) => r.title === t)?.pr_url;

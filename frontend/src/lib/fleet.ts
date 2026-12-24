@@ -801,13 +801,13 @@ export function matchText(match: FleetStatus["match"]): string {
   return bits.length ? "Match your other devices: " + bits.join(" + ") : "";
 }
 
-/** The phone-link host row: 'Phone link "mindflock": hosted by mac-mini ✓,
- * rig ✓ · laptop ⚠ awaiting approval'. `here` is true when THIS device
+/** The phone-link host row: 'Phone link "mindflock": hosted by mac-mini,
+ * rig · laptop awaiting approval'. `here` is true when THIS device
  * doesn't host it yet (the row offers Host here). */
 export function phoneLinkLine(pl: FleetPhoneLink | null | undefined): { text: string; hostHere: boolean } | null {
   if (!pl || !pl.name) return null;
-  const hosting = pl.hosts.filter((h) => h.state === "hosting").map((h) => (h.host || h.key) + " \u2713");
-  const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " \u26a0 awaiting approval");
+  const hosting = pl.hosts.filter((h) => h.state === "hosting").map((h) => h.host || h.key);
+  const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " awaiting approval");
   const off = pl.hosts.filter((h) => h.state === "off").map((h) => (h.host || h.key) + " not hosting");
   const unknown = pl.hosts.filter((h) => h.state === "unknown").map((h) => (h.host || h.key) + " ?");
   const parts = [hosting.length ? "hosted by " + hosting.join(", ") : "no device hosts it yet", ...waiting, ...off, ...unknown];

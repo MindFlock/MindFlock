@@ -19,6 +19,7 @@ import { pollWhileVisible } from "../grid/visiblePoll";
 import { feedGuestFocus, installGuestFocusEvents } from "../../lib/guestFocus";
 import { useConfig } from "../../state/queries";
 import { killedText } from "../settings/screens/peer/GuestLinks";
+import { Icon } from "../../icons";
 
 const POLL_MS = 10_000;
 
@@ -87,7 +88,7 @@ export function GuestBar() {
         title="Revoke every guest link and close the public address — open guest terminals close at once"
         onClick={() => void kill()}
       >
-        ⏻ Kill
+        <Icon name="stop" size={12} /> Kill
       </button>
     </div>
   );

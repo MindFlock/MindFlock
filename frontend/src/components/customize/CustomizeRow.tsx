@@ -4,6 +4,7 @@
  * one is. DOM only (no window.prompt / confirm: the desktop app has none). */
 
 import { useState, type ReactNode } from "react";
+import { Icon } from "../../icons";
 
 /** The drag payload type: rows only accept rows from their own list. */
 const ROW_MIME = "application/x-mf-customize-row";
@@ -69,7 +70,7 @@ export function CustomizeRow({
           e.dataTransfer.effectAllowed = "move";
         }}
       >
-        ⠿
+        <Icon name="grip" size={14} />
       </span>
       <label className="cz-switch" htmlFor={inputId} title={locked ? lockedWhy : on ? "Shown — click to hide" : "Hidden — click to show"}>
         <input

@@ -20,6 +20,7 @@ import { useUi } from "../../state/store";
 import { actionCtx } from "../../lib/sessionActionTable";
 import { workersModes } from "../../lib/sessionMenu";
 import { toast } from "../../lib/toast";
+import { Icon } from "../../icons";
 
 export function WorkersMenu({
   title,
@@ -190,7 +191,7 @@ export function WorkersMenu({
         >
           <span className="pb-name">
             <span className="ft-check" aria-hidden="true">
-              {m.checked ? "✓" : ""}
+              {m.checked && <Icon name="check" size={14} />}
             </span>
             {m.label}
           </span>

@@ -9,6 +9,7 @@
 import { useState, type DragEvent } from "react";
 import { useTearDrag } from "./tearOff";
 import "./TearOffEdge.css";
+import { Icon } from "../../icons";
 
 export function TearOffEdge() {
   const active = useTearDrag((s) => s.active);
@@ -40,7 +41,7 @@ export function TearOffEdge() {
       }}
     >
       <span className="tear-off-glyph" aria-hidden="true">
-        ⧉
+        <Icon name="popout" size={14} />
       </span>
       <span className="tear-off-words">
         Drop to open <b>{active.label}</b> in a new window

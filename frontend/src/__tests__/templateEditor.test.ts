@@ -66,13 +66,13 @@ describe("the template editor draws the New form's parts", () => {
     const html = editor();
     expect(html).toContain('id="tpl-repo-path"');
     expect(html).toContain('role="combobox"');
-    expect(html).toMatch(/<span class="repo-path-row"><input[^>]*id="tpl-repo-path"[^>]*>.*?id="tpl-browse" class="btn btn-secondary repo-browse"[^>]*><span aria-hidden="true">📁 <\/span>Browse…<\/button>/);
+    expect(html).toMatch(/<span class="repo-path-row"><input[^>]*id="tpl-repo-path"[^>]*>.*?id="tpl-browse" class="btn btn-secondary repo-browse"[^>]*><svg class="mf-icon" data-icon="folder"[^>]*>[\s\S]*?<\/svg> Browse…<\/button>/);
     // One line of one-click folders, said as an action ("Use: 📦 app"), not
     // a status ("Started in", "Recent") — r5-schedule finding 13. Only repos
     // and recent folders: a stray notes folder isn't offered.
     expect(html).toContain('id="tpl-suggest"');
     expect(html).toContain('class="nf-suggest nf-folders tpl-use"');
-    expect(html).toMatch(/<span class="nf-suggest-label">Use:<\/span><button[^>]*data-path="\/home\/me\/projects\/app"[^>]*>📦 app<\/button>/);
+    expect(html).toMatch(/<span class="nf-suggest-label">Use:<\/span><button[^>]*data-path="\/home\/me\/projects\/app"[^>]*><svg class="mf-icon" data-icon="branch"[^>]*>[\s\S]*?<\/svg> app<\/button>/);
     expect(html).not.toContain('data-path="/home/me/notes"');
     expect(html).not.toMatch(/>(Started in|Recent)</);
     // The old bare text box is gone.

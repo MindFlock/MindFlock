@@ -56,6 +56,7 @@ import { SECRET_MASK, SettingField, useSettings, type SettingsModel } from "../u
 import { AdvancedFold } from "../settingsMode";
 import { InfoTip } from "../../InfoTip";
 import "./voice.css";
+import { Icon } from "../../../icons";
 
 /** GET /api/voice: where the phone page runs speech, the server's verdict on
  * the saved backend fields (core/speech.py describe()) and the built-in
@@ -752,14 +753,14 @@ function PhoneWhere({ kind, title }: { kind: VoiceKind; title: string }) {
   );
 }
 
-/** A ✓ / ✗ status line in a hint (the readiness verdict, an install's end, a
+/** A check / failed status line in a hint (the readiness verdict, an install's end, a
  * Try-it result): the glyph in the colours the phone-setup checklist uses
  * (`.mobile-row-glyph`). */
 function StatusText({ ok, text }: { ok: boolean; text: string }) {
   return (
     <>
       <span className={"mobile-row-glyph st-" + (ok ? "ok" : "fail")} aria-hidden="true">
-        {ok ? "✓ " : "✗ "}
+        <Icon name={ok ? "check" : "st-failed"} size={12} />{" "}
       </span>
       {text}
     </>
@@ -1428,7 +1429,7 @@ function AssistantBlock({ model, view, install }: { model: SettingsModel; view: 
             aria-label="Play a sample of this voice"
             onClick={() => void play()}
           >
-            {playing ? "…" : "▶"}
+            {playing ? "…" : <Icon name="play" size={12} />}
           </button>
         </span>
         {sample ? (

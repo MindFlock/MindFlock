@@ -107,6 +107,7 @@ import { BirdMarker, StopIcon } from "./Bird";
 import { StopMenu, type SkyMenuItem, type SkyMenuKey } from "./StopMenu";
 import "./FlywayCanvas.css";
 import "./StopEditing.css";
+import { Icon } from "../../icons";
 
 /** Below this width the line runs top to bottom. */
 const VERTICAL_BELOW_PX = 520;
@@ -242,7 +243,7 @@ function HaltTool({ n, onToggle }: { n: DiagramNode; onToggle(n: DiagramNode): v
   const on = !!t.pressed;
   return (
     <button type="button" className={"fl-icon-btn fl-tool fl-tool-halt" + (on ? " fl-tool-on" : "")} aria-pressed={on} aria-label={t.label + " — “" + n.title + "”"} title={t.title} onClick={() => onToggle(n)}>
-      ⏸
+      <Icon name="pause" size={14} />
     </button>
   );
 }
@@ -288,10 +289,10 @@ export function formationAt(leader: { x: number; y: number }, slot: { dx: number
   return vertical ? { x: leader.x + slot.dy * step, y: leader.y + slot.dx * step } : { x: leader.x + slot.dx * step, y: leader.y + slot.dy * step };
 }
 
-const STATE_GLYPH: Partial<Record<DiagramNode["state"], string>> = {
-  done: "✓",
+const STATE_GLYPH: Partial<Record<DiagramNode["state"], ReactNode>> = {
+  done: <Icon name="check" size={12} />,
   skipped: "–",
-  failed: "✗",
+  failed: <Icon name="st-failed" size={12} />,
   halted: "!",
 };
 
@@ -994,6 +995,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
           const m = w.loop;
           const n = w.via;
           const text = loopPill(m) || loopIdlePill(m, n);
+          const idle = !loopPill(m);
           const title = (m.state === "pending" && m.runs === 0 ? "Loop: " + (n?.sub || text) : loopPillTitle(m)) + (n ? " — click to change it" : "");
           return (
             <span
@@ -1023,7 +1025,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                   : undefined
               }
             >
-              {text}
+              {idle && <><Icon name="stop-loop" size={12} />{" "}</>}{text}
             </span>
           );
         })}
@@ -1046,7 +1048,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                   title="Fold its stops into one"
                   onClick={() => p.onToggleGroup!(f.id)}
                 >
-                  ▾
+                  <Icon name="chev-d" size={12} />
                 </button>
               )}
               {f.name}
@@ -1083,7 +1085,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                 }}
               >
                 <span className="fl-box-glyph fl-glyph-done" aria-hidden="true">
-                  ✓
+                  <Icon name="check" size={12} />
                 </span>
                 <span className="fl-box-title">{n.title}</span>
               </div>
@@ -1183,7 +1185,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                   onPointerDown={(e) => startLoop(e, "new", n, n.id)}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  ↻
+                  <Icon name="restart" size={12} />
                 </span>
               )}
               {n.risk && n.risk.length > 0 && !open && (
@@ -1197,7 +1199,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
               )}
               {mark && !open && (
                 <span className="fl-halt-mark" title={mark.title} aria-hidden="true">
-                  {mark.glyph}
+                  <Icon name={mark.glyph} size={12} />
                 </span>
               )}
               {tools && n.kind === "group" && (
@@ -1212,7 +1214,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                       title={hold.title}
                       onClick={() => void controlFlight(p.diagram.flightId, hold.key as "pause" | "resume")}
                     >
-                      {hold.key === "pause" ? "⏸" : "▶"}
+                      <Icon name={hold.key === "pause" ? "pause" : "play"} size={12} />
                     </button>
                   )}
                   {(p.onEdit || p.onSelect) && (
@@ -1245,7 +1247,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                       title={hold.title}
                       onClick={() => void controlFlight(p.diagram.flightId, hold.key as "pause" | "resume")}
                     >
-                      {hold.key === "pause" ? "⏸" : "▶"}
+                      <Icon name={hold.key === "pause" ? "pause" : "play"} size={12} />
                     </button>
                   )}
                   {haltable && <HaltTool n={n} onToggle={p.onToggleHalt!} />}
@@ -1292,7 +1294,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                   )}
                   {p.onDuplicate && (
                     <button type="button" className="fl-icon-btn fl-tool" aria-label={"Duplicate “" + n.title + "”"} title="Duplicate: the same stop again, right after this one" onClick={() => p.onDuplicate!(n)}>
-                      ⧉
+                      <Icon name="copy" size={14} />
                     </button>
                   )}
                   {haltable && <HaltTool n={n} onToggle={p.onToggleHalt!} />}
@@ -1332,7 +1334,7 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
                           p.onToggleGroup!(n.group!.id);
                         }}
                       >
-                        ▸
+                        <Icon name="chev-r" size={12} />
                       </button>
                     )}
                     <span className="fl-box-icon">

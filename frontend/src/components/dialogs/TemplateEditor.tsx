@@ -70,6 +70,7 @@ import {
   StrategyPicker,
   WorksInGroup,
 } from "./newSession/WorkspaceFold";
+import { Icon } from "../../icons";
 
 /** The fields the form edits, in the shape POST /api/templates stores. */
 export interface TemplateForm {
@@ -780,7 +781,7 @@ export function TemplateEditor(p: TemplateEditorProps) {
                 title={x.path}
                 onClick={() => folderDo({ t: "user-set", path: x.path })}
               >
-                {(x.is_git ? "📦 " : "📁 ") + x.name}
+                <Icon name={x.is_git ? "branch" : "folder"} size={14} /> {x.name}
               </button>
             );
           })}

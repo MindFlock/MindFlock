@@ -1198,7 +1198,7 @@ describe("checkTally / stepCheck", () => {
     expect(stepCheck(p, "s1")).toBe("pass");
     expect(stepCheck(p, "s2")).toBe("pending");
     expect(stepCheck(p, "s3")).toBe("yours");
-    expect(CHECK_MARK[stepCheck(p, "s1")]).toBe("✓");
+    expect(CHECK_MARK[stepCheck(p, "s1")]).toBe("check");
   });
 
   it("keeps asking while a shipped checklist is being rewritten", () => {

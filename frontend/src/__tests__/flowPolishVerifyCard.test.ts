@@ -75,7 +75,7 @@ describe("one vocabulary: every surface maps verify.state through sessionState's
     expect(w).toMatchObject({ key: "verifying", tone: "busy", pane: S.VERIFYING_LABEL });
     expect(w.title).toBe("Verify: Verifying — 3 of 5 steps done. Click to see its steps.");
     expect(chipWords(verify({ state: "failed", failed_steps: [{ id: "a", text: "x", note: "" }] }), plan())!.pane).toBe(S.REASON_LABEL.verify_failed);
-    expect(verifyWords(verify({ state: "passed" })).glyph).toBe("✓");
+    expect(verifyWords(verify({ state: "passed" })).glyph).toBe("check");
   });
 
   it("with no verify the chip says the plan's verdict and the card's own sentence", () => {

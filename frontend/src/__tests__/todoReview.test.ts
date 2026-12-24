@@ -338,7 +338,7 @@ describe("the card", () => {
     expect(out).toContain("Open session");
     expect(out).toContain("Have an agent check all");
     expect(out).toContain("Send back…");
-    expect(out).toContain("✓ Looks good");
+    expect(out).toMatch(/data-icon="check"[^>]*>[\s\S]*?<\/svg> Looks good/);
     expect(out).toContain("Commits and pushes it to origin");
   });
 

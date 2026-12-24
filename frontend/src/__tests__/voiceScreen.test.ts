@@ -403,7 +403,7 @@ describe("VoiceSectionView", () => {
     expect(html).toMatch(/data-field="stt_model"[^>]*placeholder="auto"/);
     expect(field(html, "tts_model")).toBe(false);
     expect(html).toMatch(/data-field="tts_voice"[^>]*placeholder="en_US-lessac-medium"/);
-    expect(html).toMatch(/id="voice-ready-tts"[^>]*>.*✗/);
+    expect(html).toMatch(/id="voice-ready-tts"[^>]*>.*data-icon="st-failed"/);
   });
 
   it("Try it is disabled with the reason until an engine is ready", () => {
@@ -480,7 +480,7 @@ describe("the layout is the shared Settings one", () => {
     expect(html).toMatch(
       /<div class="set-row onboarding-action" id="voice-install" data-offer="basic"><div class="onboarding-action-text"><span class="set-label">Local models<\/span><span class="set-hint" id="voice-install-why">/
     );
-    expect(html).toMatch(/<span class="set-hint" id="voice-install-status" role="status"><span class="mobile-row-glyph st-fail"[^>]*>✗ <\/span>Couldn/);
+    expect(html).toMatch(/<span class="set-hint" id="voice-install-status" role="status"><span class="mobile-row-glyph st-fail"[^>]*><svg[^>]*data-icon="st-failed"[^>]*>[\s\S]*?<\/svg> <\/span>Couldn/);
     expect(html).toMatch(/<\/div><button type="button" class="test-btn" id="voice-install-btn"/);
     for (const k of ["say", "hear"])
       expect(html, k).toMatch(
@@ -488,7 +488,7 @@ describe("the layout is the shared Settings one", () => {
       );
     // The readiness lines carry the same glyph.
     // The verdict is plain words; the server's sentence is its ⓘ.
-    expect(html).toMatch(/<p class="set-hint" id="voice-ready-stt"><span class="mobile-row-glyph st-ok" aria-hidden="true">✓ <\/span>Recognition is ready\. <button[^>]*id="voice-ready-stt-detail"/);
+    expect(html).toMatch(/<p class="set-hint" id="voice-ready-stt"><span class="mobile-row-glyph st-ok" aria-hidden="true"><svg class="mf-icon" data-icon="check"[^>]*>[\s\S]*?<\/svg> <\/span>Recognition is ready\. <button[^>]*id="voice-ready-stt-detail"/);
     expect(html).toMatch(/id="voice-ready-stt-detail-tip"[^>]*>Server recognition ready/);
   });
 });

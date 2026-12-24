@@ -11,6 +11,7 @@
 
 import { useState } from "react";
 import { resumeSession } from "../../lib/sessionActions";
+import { Icon } from "../../icons";
 
 /** The sentence under "Paused". */
 export const PAUSED_TEXT = "The agent is stopped; your worktree and conversation are kept.";
@@ -37,7 +38,7 @@ export function PausedBody({ title, hidden }: { title: string; hidden: boolean }
             void resumeSession(title).finally(() => setBusy(false));
           }}
         >
-          {busy ? "Resuming…" : "▶ Resume"}
+          {busy ? "Resuming…" : <><Icon name="play" size={12} /> Resume</>}
         </button>
       </div>
     </div>

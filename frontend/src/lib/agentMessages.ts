@@ -54,14 +54,9 @@ function resultStatus(d: MessageEventData): string {
   return String(d.status || "").trim().toLowerCase();
 }
 
-/** ✓ for done (or unknown), ⚠ for blocked / failed. */
-function resultMark(status: string): string {
-  return status === "blocked" || status === "failed" ? "⚠" : "✓";
-}
-
 /** The toast line for a `session.message` event (`recipient` is the event's
  * session), e.g. "✉ orch → w1: rebase onto main first" or
- * "✓ worker w1 reported: done — tests pass". */
+ * "Worker w1 reported: done — tests pass". */
 export function messageToastText(
   recipient: string,
   data: MessageEventData | null | undefined,
@@ -72,7 +67,7 @@ export function messageToastText(
   const body = snippet(d.text);
   if (d.kind === "result") {
     const status = resultStatus(d);
-    const head = resultMark(status) + " worker " + from + " reported";
+    const head = "Worker " + from + " reported";
     if (status) return head + ": " + status + (body ? " — " + body : "");
     return head + (body ? ": " + body : "");
   }
@@ -117,7 +112,7 @@ export function lineageMark(
   if (!p && origin && origin.label) {
     const agent = origin.by === "agent";
     return {
-      text: "↳ " + origin.label,
+      text: origin.label,
       title:
         (agent
           ? "Started by the agent in “" + origin.session + "” on " + origin.device_name +
@@ -132,7 +127,7 @@ export function lineageMark(
   if (p) {
     const name = nameOf(p);
     return {
-      text: "↳ " + name,
+      text: "from " + name,
       title: s
         ? "Spawned by the agent in “" + name + "”"
         : "Child of “" + name + "” (adopted)",
@@ -140,7 +135,7 @@ export function lineageMark(
     };
   }
   return {
-    text: "↳ agent",
+    text: "from an agent",
     title: "Spawned by an agent — its parent session is gone, or it was an external MCP client",
     spawned: true,
   };
@@ -247,10 +242,10 @@ export function workerLine(
     text = "? needs you · question";
     cls = "rep-ask";
   } else if (state === "blocked" || state === "failed") {
-    text = "✗ " + state;
+    text = state;
     cls = "rep-blocked";
   } else if (state === "done") {
-    text = "✓ reported";
+    text = "reported";
     cls = "rep-done";
   } else if (state === "limit") {
     text = "usage limit — waiting";
@@ -286,7 +281,7 @@ export function workerLine(
     detail = "MindFlock holds its task until its turn" + (row.order?.detail ? " (" + row.order.detail + ")" : "");
   else detail = "stopped without reporting back";
   return {
-    text: opts.nested || !parent ? text : "↳ " + parent + " · " + text,
+    text: opts.nested || !parent ? text : "from " + parent + " · " + text,
     cls,
     title: (parent ? "Worker of “" + parent + "” — " : "") + detail,
     state,
@@ -519,11 +514,11 @@ export function prNumber(row: ShipRow): string {
   return m ? m[1] : "";
 }
 
-/** "checks ✓" / "checks ✗" / "checks…" for an open PR, "" when unknown. */
+/** "checks pass" / "checks failed" / "checks…" for an open PR, "" when unknown. */
 export function checksText(row: ShipRow): { text: string; bad: boolean } {
   const c = String(row.merge_state?.checks || "");
-  if (c === "ok") return { text: "checks ✓", bad: false };
-  if (c === "failed") return { text: "checks ✗", bad: true };
+  if (c === "ok") return { text: "checks pass", bad: false };
+  if (c === "failed") return { text: "checks failed", bad: true };
   if (c === "pending") return { text: "checks…", bad: false };
   return { text: "", bad: false };
 }
@@ -614,10 +609,10 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
   // A one-for-all / split line merges back into its lead's branch: that IS
   // its outcome (its own lane is only "commit"), so say so before the lane.
   if (tstate === "integrated" && task?.sameFolder)
-    return line("✓ committed", "", "rep-done", "shipped", "MindFlock committed its paths on its lead's branch.");
+    return line("committed", "", "rep-done", "shipped", "MindFlock committed its paths on its lead's branch.");
   if (tstate === "integrating" && task?.sameFolder)
     return line("⇡ committing", "", "rep-ship", "shipping", "MindFlock is committing its paths on its lead's branch.");
-  if (tstate === "integrated") return line("✓ merged back", "", "rep-done", "shipped", "Merged back into its lead's branch.");
+  if (tstate === "integrated") return line("merged back", "", "rep-done", "shipped", "Merged back into its lead's branch.");
   if (tstate === "integrating" && (reason === "conflict" || !!task?.conflict))
     return line(
       "! conflict",
@@ -627,7 +622,7 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
       "Merging it back conflicted — its lead is resolving it; the lead's Team run tab shows where it is."
     );
   if (tstate === "integrating")
-    return line("⇄ merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");
+    return line("merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");
 
   // The lane is reached: say what it produced.
   const rank = LANE_RANK[target] ?? 0;
@@ -644,11 +639,11 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
       const n = prNumber(row);
       const pr = n ? "PR #" + n : "PR";
       if (target === "merge" && ap?.state === "done" && ap.step === "merge")
-        return line("✓ merged", n ? " · " + pr : "", "rep-done", "shipped", "Merged.");
+        return line("merged", n ? " · " + pr : "", "rep-done", "shipped", "Merged.");
       const ck = checksText(row);
-      return { ...line("✓ " + pr, ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."), restCls: ck.bad ? "bad" : "" };
+      return { ...line(pr + " open", ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."), restCls: ck.bad ? "bad" : "" };
     }
-    return line(target === "push" ? "✓ pushed" : "✓ committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
+    return line(target === "push" ? "pushed" : "committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
   }
 
   // MindFlock is carrying it now: the next outward step, by what git says.

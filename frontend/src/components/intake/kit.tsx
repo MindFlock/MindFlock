@@ -57,6 +57,7 @@ import {
   effortTitle,
   supportsEffort,
 } from "../../lib/effort";
+import { Icon } from "../../icons";
 
 /** A workspace an earlier run of a work item left on THIS machine, as the
  * server found it (see backend/web/core/reopen.py). Present on a row only when
@@ -293,7 +294,7 @@ export function TestButton({
       </button>
       {/* A live region, so the verdict is read out when it lands. */}
       <span className={"test-result" + (state.msg ? (state.ok ? " ok" : " bad") : "")} role="status">
-        {state.testing ? "testing…" : state.msg ? (state.ok ? "✓ " : "✗ ") + state.msg : ""}
+        {state.testing ? "testing…" : state.msg ? <><Icon name={state.ok ? "check" : "st-failed"} size={12} /> {state.msg}</> : ""}
       </span>
     </>
   );
@@ -400,7 +401,9 @@ export function WorkGroup({
         >
           {/* One glyph, rotated by CSS on aria-expanded — a turn is motion the
               eye catches, where swapping ▸ for ▾ is a shape you have to read. */}
-          <span className="tk-caret">▸</span>
+          <span className="tk-caret">
+            <Icon name="chev-r" size={12} />
+          </span>
           <span className="tk-bucket-name">{name}</span>
           {count !== undefined ? <span className="tk-bucket-count">{count}</span> : null}
           {detail && !onDetail ? (
@@ -428,7 +431,7 @@ export function WorkGroup({
             aria-label={"Hide " + name}
             onClick={onHide}
           >
-            ✕
+            <Icon name="x" size={12} />
           </button>
         )}
         {action}
@@ -652,7 +655,7 @@ export function GithubSetupCard({
       <ol className="ik-setup-steps">
         {steps.map((s, i) => (
           <li key={s.key} className={"ik-setup-step" + (s.done ? " done" : "")} data-step={s.key}>
-            <span className="ik-step-num">{s.done ? "✓" : i + 1}</span>
+            <span className="ik-step-num">{s.done ? <Icon name="check" size={12} /> : i + 1}</span>
             <span className="ik-setup-label">{s.label}</span>
             <span className="ik-setup-body">{s.body}</span>
           </li>
@@ -757,7 +760,7 @@ export function AddFlowShell({
             const state = n < step ? "done" : n === step ? "cur" : "todo";
             return (
               <li key={label} className={"ik-step " + state} aria-current={state === "cur" ? "step" : undefined}>
-                <span className="ik-step-num">{state === "done" ? "✓" : n}</span>
+                <span className="ik-step-num">{state === "done" ? <Icon name="check" size={12} /> : n}</span>
                 {label}
               </li>
             );
@@ -1059,7 +1062,7 @@ export function RowMore({
         title="More actions"
         onClick={onToggle}
       >
-        ⋯
+        <Icon name="more" size={14} />
       </button>
       {open ? <div className="ik-row-more-list">{children}</div> : null}
     </div>

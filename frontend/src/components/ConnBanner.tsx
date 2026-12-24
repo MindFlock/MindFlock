@@ -11,6 +11,7 @@ import { memoryConnText } from "../lib/memorySlow";
 import type { MemoryReading } from "../api/types";
 import { useUpdateRestart } from "../lib/updateRestart";
 import { vLabel } from "../lib/updates";
+import { Icon } from "../icons";
 
 declare global {
   interface Window {
@@ -127,7 +128,7 @@ export function ConnBanner() {
   if (!lost) return null;
 
   let text: string;
-  let head = "⚠ Connection to MindFlock lost";
+  let head = "Connection to MindFlock lost";
   let fixLabel: string | undefined;
   // The last memory reading before things went quiet: a server stalled on
   // memory is slow, not stopped (lib/memorySlow). WSL's own states win, and
@@ -170,7 +171,9 @@ export function ConnBanner() {
 
   return (
     <div id="conn-banner" role={updating ? "status" : "alert"} data-updating={updating ? "" : undefined}>
-      <div className="conn-head">{head}</div>
+      <div className="conn-head">
+        <Icon name="st-failed" size={14} /> {head}
+      </div>
       <div className="conn-detail" id="conn-detail">{text}</div>
       <div className="conn-foot">
         <span id="conn-elapsed">{elapsed}</span>

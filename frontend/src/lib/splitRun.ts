@@ -80,12 +80,12 @@ export function pieceStatus(t: RunTask, leadName: string, mode?: SplitMode): Pie
   const tests = testsLabel(t.tests);
   const files = (t.conflict?.files || []).join(", ");
   if (mode === "same_folder") {
-    if (t.state === "integrated") return { word: "committed ✓", cls: "ok", detail: tests };
+    if (t.state === "integrated") return { word: "committed", cls: "ok", detail: tests };
     if (t.state === "integrating") return { word: "committing…", cls: "work", detail: "" };
   }
   switch (t.state) {
     case "integrated":
-      return { word: "merged back ✓", cls: "ok", detail: tests };
+      return { word: "merged back", cls: "ok", detail: tests };
     case "integrating":
       if (t.reason === "conflict" || t.conflict)
         return {
@@ -454,10 +454,10 @@ export function releaseOutcome(run: RunDTO): {
   if (r?.state === "done" && r.pr_url) {
     const m = r.pr_url.match(/\/pull\/(\d+)/);
     return {
-      text: "✓ " + (m ? "PR #" + m[1] : "PR") + " opened",
+      text: (m ? "PR #" + m[1] : "PR") + " opened",
       cls: "ok",
       url: r.pr_url,
-      link: "View PR ↗",
+      link: "View PR",
     };
   }
   // Pushed into a folder on this machine: say where, and that no PR exists —
@@ -482,7 +482,7 @@ export function releaseOutcome(run: RunDTO): {
         : "Pushed — MindFlock couldn't open the PR here: copy its title and body below into a PR on your host",
       cls: "idle",
       url: r.compare_url || "",
-      link: r.compare_url ? "Open the compare page ↗" : "",
+      link: r.compare_url ? "Open the compare page" : "",
     };
   if (r?.state === "failed")
     return {
@@ -493,7 +493,7 @@ export function releaseOutcome(run: RunDTO): {
     };
   if (r?.state === "done")
     return {
-      text: lane === "push" ? "✓ pushed" : "✓ released",
+      text: lane === "push" ? "pushed" : "released",
       cls: "ok",
       url: "",
       link: "",
@@ -577,7 +577,7 @@ export function leadLine(
   }
   if (run.release?.state === "done" && run.release.pr_url) {
     const m = run.release.pr_url.match(/\/pull\/(\d+)/);
-    return { text: "✓ " + (m ? "PR #" + m[1] : "PR"), cls: "ok", url: run.release.pr_url };
+    return { text: (m ? "PR #" + m[1] : "PR") + " opened", cls: "ok", url: run.release.pr_url };
   }
   // The release pushed but couldn't open the PR here (no gh, no token): that
   // is how it is meant to end without them — the PR is one click away, never

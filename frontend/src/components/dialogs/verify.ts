@@ -1124,15 +1124,15 @@ export function planVerdict(plan: TestPlan): PlanVerdict {
   if (plan.state === "running") return v("checking", VERIFYING_LABEL, "busy", "\u2026");
   if (isSelfBlocked(plan)) return v("blocked", REASON_LABEL.verify_blocked + " — its agent wrote no steps", "bad", "!", REASON_LABEL.verify_blocked);
   // Grey, not red: nothing about the change is known yet (M4).
-  if (!steps.length || isGenerationStalled(plan)) return v("unwritten", "No steps yet", "wait", "\u25cb");
+  if (!steps.length || isGenerationStalled(plan)) return v("unwritten", "No steps yet", "wait", "st-idle");
   const verdict = verdictOf(plan);
-  if (verdict === "fail") return v("failed", REASON_LABEL.verify_failed, "bad", "\u2717");
+  if (verdict === "fail") return v("failed", REASON_LABEL.verify_failed, "bad", "st-failed");
   if (verdict === "pass") {
     const by = passedBy(plan);
     const who = by ? " \u00b7 by " + by : "";
     return plan.live_at
-      ? v("live", VERIFIED_LABEL + " live" + who, "ok", "\u2713", VERIFIED_LABEL + " live")
-      : v("branch", VERIFIED_LABEL + who, "ok", "\u2713", VERIFIED_LABEL);
+      ? v("live", VERIFIED_LABEL + " live" + who, "ok", "check", VERIFIED_LABEL + " live")
+      : v("branch", VERIFIED_LABEL + who, "ok", "check", VERIFIED_LABEL);
   }
   if (!latestRun(plan) && plan.merged_at && !plan.live_at)
     return v("shipping", "Waiting to ship", "wait", "\u25f7");
@@ -1272,13 +1272,14 @@ export function stepCheck(plan: TestPlan, stepId: string): CheckState {
 }
 
 /** The one glyph per state, shared by the rows and the tally so a legend can
- * never describe a mark the list does not use. */
+ * never describe a mark the list does not use: an icon name, or a character
+ * (components/Mark draws either). */
 export const CHECK_MARK: Record<CheckState, string> = {
-  pass: "\u2713",
-  fail: "\u2717",
+  pass: "check",
+  fail: "st-failed",
   cant: "\u2013",
-  yours: "\u25cf",
-  pending: "\u25cb",
+  yours: "dot",
+  pending: "st-idle",
 };
 
 // The session-identity half lives in verifySession.ts; re-exported so the

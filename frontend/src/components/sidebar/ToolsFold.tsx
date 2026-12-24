@@ -22,6 +22,7 @@
  * nothing and is not counted. */
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "../../icons";
 
 /** The bar keys (`data-bar`) of the slots under `root` that draw something:
  * a slot always holds its grip, so one with nothing else is an empty bar. */
@@ -136,7 +137,7 @@ export function ToolsFold({
           onClick={() => setOpen((v) => !v)}
         >
           <span className="rt-caret" aria-hidden="true">
-            {open ? "▾" : "▸"}
+            <Icon name={open ? "chev-d" : "chev-r"} size={12} />
           </span>
           <span className="rt-word">Tools</span>
           <span className="rt-count" aria-label={drawn.length + (drawn.length === 1 ? " tool" : " tools")}>

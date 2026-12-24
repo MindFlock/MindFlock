@@ -36,6 +36,7 @@ import { PEER_SCREEN } from "../../../../lib/peer";
 import { openSettings } from "../../../../lib/openSettings";
 import { usePeerLinks } from "../../../../state/queries";
 import "./JointCheck.css";
+import { Mark } from "../../../Mark";
 
 const RESULT_TEXT: Record<string, string> = { pass: "Pass", fail: "Fail", blocked: "Can't check", "": "Not yet" };
 const ANSWERS: Array<[CheckResult, string]> = [
@@ -173,7 +174,7 @@ export function JointCheck({
         {steps.length ? (
           <span className="vchip peer-joint-verdict" data-verdict={verdict} data-tone={look.tone}>
             <span className="vchip-glyph" aria-hidden="true">
-              {look.glyph}
+              <Mark mark={look.glyph} />
             </span>
             {verdictLine(check, name)}
           </span>
@@ -293,7 +294,7 @@ export function JointVerdictChip({
       onMouseDown={(e) => e.stopPropagation()}
     >
       <span className="vchip-glyph" aria-hidden="true">
-        {chip.glyph}
+        <Mark mark={chip.glyph} />
       </span>
       {where === "pane" ? chip.short : null}
     </button>

@@ -248,7 +248,7 @@ describe("every button in Decisions is the design system's", () => {
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
     expect(html).toContain('class="rv-detail"');
     expect(html).toContain(">Works<");
-    expect(html).toMatch(/class="btn btn-primary"[^>]*>✓ Looks good</);
+    expect(html).toMatch(/class="btn btn-primary"[^>]*><svg class="mf-icon" data-icon="check"[^>]*>[\s\S]*?<\/svg> Looks good</);
     expect(strays(html)).toEqual([]);
   });
 

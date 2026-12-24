@@ -31,7 +31,7 @@ describe("the Map tour", () => {
     expect(tree).not.toContain("ct-part-scaffold");
     // the owner's words, not the old picture's
     const words = MAP_TOUR.map((s) => renderToStaticMarkup(createElement("p", null, s.body))).join(" ");
-    for (const w of ["root tip", "tests", "docs, CI and config", "under the trunk", "lit wood", "gold", "⛔ Keep out", "✓ Only here"]) expect(words, w).toContain(w);
+    for (const w of ["root tip", "tests", "docs, CI and config", "under the trunk", "lit wood", "gold", "⛔ Keep out", "<b>Only here</b>"]) expect(words, w).toContain(w);
     expect(words).not.toMatch(/pile|on the ground|underground|scaffold|lift|plank/);
     // nor anywhere else the tree is put into words (the legend, the cards, the screen-reader summary)
     for (const f of ["components/grid/codemap/CodeTree.tsx", "components/grid/codemap/TreeCards.tsx", "components/grid/codemap/BirdIndex.tsx", "components/grid/CodeMapTab.tsx"])
@@ -47,7 +47,7 @@ describe("the Map tour", () => {
     expect(MAP_TOUR_MAX).toBe(6);
     const last = busy[busy.length - 1];
     expect(last.target).toBe(".ct-next");
-    expect(renderToStaticMarkup(createElement("p", null, last.body))).toContain("5 changed — start with ⚠ Could break");
+    expect(renderToStaticMarkup(createElement("p", null, last.body))).toContain("5 changed — start with Could break");
     // nothing changed (the whole-tree, no-changes view): the birds card says every leaf is grey for now
     const calm = mapTourSteps({ changed: 0, next: { kind: "ask-plan" } });
     expect(titles(calm)).toEqual([
@@ -209,7 +209,7 @@ describe("one vocabulary, and no noise", () => {
     expect(panel).toContain("Rules <span");
     // the file card shows the rule it carries, like the folder card
     expect(cards).toContain("Remove ⛔ keep out");
-    expect(cards).toContain("Remove ✓ only here");
+    expect(cards).toContain("Remove only here");
     expect(cards).not.toContain("⛔ Keep agents out");
   });
 });

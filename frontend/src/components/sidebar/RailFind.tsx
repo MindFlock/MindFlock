@@ -10,6 +10,7 @@ import { RAIL_SORT_LABEL, type RailSortMode } from "../../lib/railSort";
 import { openSessionFinder } from "../../lib/sessionFinder";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
+import { Icon } from "../../icons";
 
 /** The order control: Manual (the default) or Needs you first (lib/
  * railSort). One press flips it; Customize → Session list has the same
@@ -36,7 +37,7 @@ export function RailSortToggle() {
       }
       onClick={() => setMode(next)}
     >
-      <span aria-hidden="true">⇅</span>
+      <Icon name="sort" size={14} />
     </button>
   );
 }

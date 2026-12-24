@@ -25,6 +25,7 @@ import { relTime } from "../../../lib/format";
 import { ExemptPrompt } from "./AddZoneRow";
 import { zoneLocked, zoneWhere } from "../../../lib/codetree/zones";
 import { isShared, sharedWhere } from "./sharedZone";
+import { Icon } from "../../../icons";
 
 export interface PanelModel {
   live: CodeMapLive | null;
@@ -119,10 +120,10 @@ function AllowBtn({ path, busy, onAllow }: { path: string; busy: string; onAllow
       type="button"
       className="cm-row-act cm-allow"
       disabled={busy === "busy" || busy === "done"}
-      title={`Add ${anchoredZonePath(path)} to ✓ Only here (this worktree) and tell the agent`}
+      title={`Add ${anchoredZonePath(path)} to Only here (this worktree) and tell the agent`}
       onClick={() => onAllow(path)}
     >
-      {busy === "busy" ? "Allowing…" : busy === "done" ? "Allowed ✓" : "Allow this file"}
+      {busy === "busy" ? "Allowing…" : busy === "done" ? <>Allowed <Icon name="check" size={12} /></> : "Allow this file"}
     </button>
   );
 }
@@ -137,9 +138,9 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
         </h4>
         <p className="cm-hint">
           {m.breaches.every((b) => b.kind === "green")
-            ? "Changed outside ✓ Only here."
+            ? "Changed outside Only here."
             : m.breaches.some((b) => b.kind === "green")
-              ? "Changed inside ⛔ Keep out or outside ✓ Only here."
+              ? "Changed inside ⛔ Keep out or outside Only here."
               : "Changed inside ⛔ Keep out."}{" "}
           Pushing, PRs and merges are blocked until these are reverted{m.green ? " or allowed" : ""}.
         </p>
@@ -204,7 +205,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
           {m.recent.map((r) => {
             if (r.kind === "fence" && r.fence) {
               const loud = ["widened", "replaced", "lifted", "removed"].includes(r.fence.event);
-              const paths = [...(r.fence.only || []).map((p) => "✓ " + p), ...(r.fence.keep_out || []).map((p) => "⛔ " + p)];
+              const paths = [...(r.fence.only || []).map((p) => "only here " + p), ...(r.fence.keep_out || []).map((p) => "⛔ " + p)];
               return (
                 <li key={recKey(r)}>
                   <div className="cm-row" title={paths.join("  ") || undefined}>
@@ -241,7 +242,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
                     ) : null}
                     {r.breach && r.breach.length ? <span className="cm-badge bad">breach</span> : null}
                     {peeks.length ? (
-                      <span className="cm-badge soft-warn" title={"Read outside ✓ Only here (allowed): " + peeks.join(", ")}>
+                      <span className="cm-badge soft-warn" title={"Read outside Only here (allowed): " + peeks.join(", ")}>
                         peeked outside scope
                       </span>
                     ) : null}
@@ -302,7 +303,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
                 <button type="button" className={"cm-row plan-" + (st || "untouched")} onClick={() => a.selectPath(it.path)} title={it.intent}>
                   <span className="cm-row-main">
                     <span className="cm-plan-mark" aria-hidden="true">
-                      {st === "done" ? "✓" : it.new ? "+" : "○"}
+                      {st === "done" ? <Icon name="check" size={12} /> : it.new ? "+" : <Icon name="st-idle" size={12} />}
                     </span>
                     <span className="cm-target">{it.path}</span>
                     {cls === "blocked" && <span className="cm-badge bad">⛔ keep out</span>}
@@ -363,7 +364,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
             className="btn btn-secondary btn-sm cm-primary green"
             disabled={m.clarify || !!m.busy || !scope.length}
             title={
-              "Go, and make the plan the scope: only these may change (✓ Only here, this worktree) — " +
+              "Go, and make the plan the scope: only these may change (Only here, this worktree) — " +
               scope.slice(0, 12).join(", ") +
               (scope.length > 12 ? ` +${scope.length - 12} more` : "")
             }
@@ -450,12 +451,12 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
       </h4>
       {m.green && (
         <p className="cm-hint">
-          Edits outside ✓ Only here are blocked and the agent is told why. Reads are allowed (shown as “peeked”).
+          Edits outside Only here are blocked and the agent is told why. Reads are allowed (shown as “peeked”).
         </p>
       )}
       {!m.zones.length ? (
         <p className="cm-empty-line">
-          None yet. Click a folder on the tree, then “⛔ Keep out” or “✓ Only here” — or use + Rule.
+          None yet. Click a folder on the tree, then “⛔ Keep out” or “Only here” — or use + Rule.
         </p>
       ) : (
         <ul className="cm-list">
@@ -467,7 +468,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
                 <button type="button" className="cm-row" onClick={() => a.previewZone(z)} title={z.note || z.pattern}>
                   <span className="cm-row-main">
                     <span className={"cm-zone-mark " + (g ? "green" : "red")} aria-hidden="true">
-                      {g ? "✓" : "⛔"}
+                      {g ? <Icon name="check" size={12} /> : "⛔"}
                     </span>
                     <span className="cm-target">{z.name || z.pattern}</span>
                     <span className={"cm-row-kind " + (g ? "green" : "red")}>{g ? "only here" : "keep out"}</span>
@@ -531,12 +532,12 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
                     <span className="cm-target">{c.path}</span>
                     {m.offPlan.includes(c.path) && <span className="cm-badge warn">off-plan</span>}
                     {cls === "companion" && (
-                      <span className="cm-badge soft-warn" title="Outside ✓ Only here but allowed: a companion (lockfile, snapshot, test, derived output)">
+                      <span className="cm-badge soft-warn" title="Outside Only here but allowed: a companion (lockfile, snapshot, test, derived output)">
                         companion
                       </span>
                     )}
                     {cls === "outside" && m.exempt.has(c.path) && (
-                      <span className="cm-badge" title="Changed before ✓ Only here was set — exempt while unchanged">
+                      <span className="cm-badge" title="Changed before Only here was set — exempt while unchanged">
                         exempt
                       </span>
                     )}
@@ -602,7 +603,7 @@ export function SessionPanel({ m, a }: { m: PanelModel; a: PanelActions }) {
                 <span className="cm-row-sub">
                   {f.only.map((p) => (
                     <button type="button" key={"o" + p} className="cm-fence only" title="Show it on the tree" onClick={() => a.selectPath(p.replace(/^\//, "").replace(/\/?\*\*.*$/, ""))}>
-                      ✓ {p}
+                      <Icon name="check" size={12} /> {p}
                     </button>
                   ))}
                   {f.keep_out.map((p) => (

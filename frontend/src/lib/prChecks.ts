@@ -130,9 +130,10 @@ export function durationWord(seconds: number | null | undefined): string {
   return Math.floor(s / 3600) + "h " + String(Math.floor((s % 3600) / 60)).padStart(2, "0") + "m";
 }
 
-/** The mark a check row wears; the word stays beside it for screen readers. */
+/** The mark a check row wears (an icon name, or a character; components/Mark
+ * draws either); the word stays beside it for screen readers. */
 export function checkGlyph(state: string): string {
-  return state === "failed" ? "✗" : state === "pending" ? "…" : state === "passed" ? "✓" : "–";
+  return state === "failed" ? "st-failed" : state === "pending" ? "…" : state === "passed" ? "check" : "–";
 }
 
 export type ChecksActionKey = "fix" | "resolve" | "watch" | "details";
@@ -182,7 +183,7 @@ export function checksStripView(
   else line = "Checks";
   if (unresolved) line += " · " + plural(unresolved, "review thread") + " open";
   const tone: ChecksStripView["tone"] = verdict === "failed" ? "failed" : verdict === "pending" ? "pending" : verdict === "ok" ? "ok" : "quiet";
-  const glyph = verdict === "failed" ? "✗" : verdict === "pending" ? "…" : verdict === "ok" ? "✓" : "·";
+  const glyph = verdict === "failed" ? "st-failed" : verdict === "pending" ? "…" : verdict === "ok" ? "check" : "·";
   const ns = doc?.next_step;
   const showNext = !!ns && !!ns.label && ns.step !== "none" && ns.step !== "fix_checks" && ns.step !== "resolve_comments";
   const actions: ChecksAction[] = [];

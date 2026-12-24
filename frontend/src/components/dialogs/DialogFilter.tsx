@@ -9,6 +9,7 @@
  * exactly one of these, so the shortcut always belongs to the dialog on screen. */
 
 import { useEffect, useRef } from "react";
+import { Icon } from "../../icons";
 
 interface Props {
   value: string;
@@ -71,7 +72,7 @@ export function DialogFilter({ value, onChange, placeholder, id, onEscape }: Pro
             ref.current?.focus();
           }}
         >
-          ✕
+          <Icon name="x" size={12} />
         </button>
       )}
     </div>

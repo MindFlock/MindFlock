@@ -31,6 +31,7 @@ import { useUi } from "../../state/store";
 import { openAgentSettings } from "../settings/screens/CodingCli";
 import { installTarget } from "../setup/AgentBlocked";
 import { SETUP_KEY } from "../setup/useSetup";
+import { Icon } from "../../icons";
 
 /** The placeholder's sentence when the held session's agent isn't installed. */
 export function heldMissingLine(name: string): string {
@@ -119,7 +120,7 @@ export function HeldBody({
                 });
               }}
             >
-              {busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart}
+              {busy ? "Restarting…" : <><Icon name="play" size={12} /> {ACTION_WORDS.restart}</>}
             </button>
           </>
         )}

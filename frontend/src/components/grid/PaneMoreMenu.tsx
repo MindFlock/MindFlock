@@ -23,6 +23,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { placeMenu, refitMenu, type MenuPlacement } from "../../lib/menuPlace";
+import { Icon } from "../../icons";
 
 /** The menu's height with nothing scrolled away: a clamped child (the
  * session items scroll inside it) counts at its full height. */
@@ -103,14 +104,14 @@ export function PaneMoreMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Actions for this session"
-        title="Actions for this session — the same menu as its sidebar row's ⋯"
+        title="Actions for this session — the same menu as its sidebar row's More"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((v) => !v);
         }}
       >
-        ⋯
+        <Icon name="more" size={14} />
       </button>
       {open &&
         createPortal(

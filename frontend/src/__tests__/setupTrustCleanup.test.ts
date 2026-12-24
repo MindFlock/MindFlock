@@ -151,6 +151,6 @@ describe("the words for what waits on you", () => {
     expect(liveStep(declined as never)?.label).toBe("checks declined");
     expect(checkChip(declined as never)?.label).toBe("Checks declined");
     // An ordinary failure still reads as a failure.
-    expect(checkChip({ check: { state: "failed", rc: 1 } } as never)?.label).toBe("Checks ✗");
+    expect(checkChip({ check: { state: "failed", rc: 1 } } as never)?.label).toBe("Checks failed");
   });
 });

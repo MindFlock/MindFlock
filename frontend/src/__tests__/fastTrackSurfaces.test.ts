@@ -303,7 +303,9 @@ describe("the ⏩ button and its picker", () => {
     expect(pane).not.toContain("ft.run()");
     expect(btn).not.toContain("aria-pressed");
     const step = fn("fastTrackStep");
-    expect(has(step, 'label: "⏩ " + LANE_SHORT[lane] + (halted ? " ✗" : "")')).toBe(true);
+    // Words only: the pane draws the route icon before them and the failed
+    // icon after them while halted (T-026: no ⏩ / ✗ glyphs in the label).
+    expect(has(step, "label: LANE_SHORT[lane],")).toBe(true);
     expect(step).toContain("Click to change how far it goes (Ctrl+K F).");
     expect(LANE_SHORT).toEqual({ leave: "off", commit: "Commit", push: "Push", pr: "PR", merge: "Merge" });
   });
@@ -311,7 +313,7 @@ describe("the ⏩ button and its picker", () => {
   it("the picker offers every rung and ask-first", () => {
     const menu = mod(MENU);
     expect(menu).toContain('id="fast-track-menu"');
-    expect(menu).toContain("<b>⏩ Goes as far as</b>");
+    expect(menu).toMatch(/<b>\s*<Icon name="route" size=\{14\} \/> Goes as far as\s*<\/b>/);
     expect(menu).toContain(">When the agent is done, it goes as far as<");
     expect(menu).toContain("ASK_FIRST_LABEL");
     expect(menu).toContain("fastTrackModel(inst || {})");

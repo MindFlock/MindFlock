@@ -59,9 +59,9 @@ export function verifyStateLabel(state: SessionVerifyState): string {
 /** The one mark per verify state (chip, Ship menu note). */
 export const VERIFY_GLYPH: Record<SessionVerifyState, string> = {
   verifying: "\u2026",
-  needs_you: "\u25cf",
-  passed: "\u2713",
-  failed: "\u2717",
+  needs_you: "dot",
+  passed: "check",
+  failed: "st-failed",
   blocked: "!",
 };
 

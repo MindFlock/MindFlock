@@ -20,7 +20,7 @@ export const INTAKE_TOUR: TourDef = {
     {
       target: '[data-tour="intake-token"]',
       title: "Paste a token",
-      body: "Create a token ↗ opens the tracker's page for one; Test & continue checks it, and nothing is saved until Finish.",
+      body: "Create a token opens the tracker's page for one; Test & continue checks it, and nothing is saved until Finish.",
     },
     {
       target: '[data-tour="intake-repo"]',

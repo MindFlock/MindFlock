@@ -66,7 +66,9 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
   });
 
   it("every tab is its icon at every width; the open tab adds its word while it fits", () => {
-    for (const t of ["agent", "shell", "diff", "map", "queue", "thread"]) expect(pane).toContain(`<TabIcon name="${t}" />`);
+    // Each tab's icon is a glyph of the set (TAB_ICON; grid/TabIcon is retired, T-026).
+    for (const t of ["agent", "shell", "diff", "map", "queue", "thread"])
+      expect(pane).toContain(`<Icon name={TAB_ICON.${t}} size={14} className="tab-icon" />`);
     for (const w of ["Agent", "Terminal", "Diff", "Map", "Queue"])
       expect(pane).toContain(`<span className="tab-label">${w}</span>`);
     expect(pane).toContain('<span className="tab-label">{TEAM_RUN_LABEL}</span>');

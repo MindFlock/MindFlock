@@ -47,7 +47,7 @@ describe("the offline banner is one compact row (M11)", () => {
     expect(src).toContain('offline.length + " offline"');
     expect(src).toContain("title={tip(sentence)}");
     // Restart for one, Restart all for several (common.md: Offline's action is Restart).
-    expect(src).toContain('many ? "▶ Restart all" : "▶ Restart"');
+    expect(src).toContain('<Icon name="play" size={12} /> {many ? "Restart all" : "Restart"}');
   });
 
   it("never wraps", () => {

@@ -142,7 +142,7 @@ describe("the flyway canvas", () => {
       "fl-st-pending",
       "fl-st-pending",
     ]);
-    expect(html).toMatch(/fl-box-glyph fl-glyph-done" aria-hidden="true">✓/);
+    expect(html).toMatch(/fl-box-glyph fl-glyph-done" aria-hidden="true"><svg class="mf-icon" data-icon="check"/);
     expect(html).toContain('class="fl-box-pulse"');
     // No drag without onMove.
     expect(html).not.toContain("fl-draggable");

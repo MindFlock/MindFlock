@@ -40,7 +40,7 @@ export const SCHEDULE_TOUR: TourDef = {
     {
       target: '[data-tour="schedule-run"]',
       title: "Try it once now",
-      body: "▶ Run now starts a new session in the sidebar, and the card logs it under Last run.",
+      body: "Run now starts a new session in the sidebar, and the card logs it under Last run.",
     },
   ],
 };

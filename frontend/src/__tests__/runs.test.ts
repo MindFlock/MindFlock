@@ -388,7 +388,7 @@ describe("Sidebar: run groups never renumber the rail", () => {
     useUi.setState({ collapsedRuns: new Set(["r1"]) });
     const r = renderRail(SIX(), [runInfo()]);
     expect(r[1].cls).toContain("is-folded");
-    expect(r[1].html).toContain("▸");
+    expect(r[1].html).toContain('data-icon="chev-r"');
     const rows = r.filter((x) => x.cls.startsWith("inst"));
     expect(rows.map((x) => [x.title, x.idx])).toEqual([
       ["d", "1"],

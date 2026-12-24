@@ -31,6 +31,7 @@ import { useAskHelp } from "../../lib/helpAsk";
 import { askHelp, STARTERS, takeAskSlot, goToPlace, type HelpAnswer } from "./askApi";
 import { isWhereQuestion, type HelpPlace } from "../../lib/helpPlaces";
 import "./AskHelp.css";
+import { Icon } from "../../icons";
 
 /** Longest question typed (the server cuts at 400). */
 const QUESTION_MAX = 300;
@@ -221,7 +222,7 @@ export function AskHelp() {
       <div className="ask-head">
         <h3 id="ask-help-title">Ask how something works</h3>
         <button type="button" className="ask-x" aria-label="Close" title="Close (Esc)" onClick={close}>
-          ✕
+          <Icon name="x" size={14} />
         </button>
       </div>
       <form

@@ -13,6 +13,7 @@ import {
 import { useUi } from "../../../state/store";
 import type { FolderAction } from "../newSession";
 import type { Lane } from "../../../lib/laneActions";
+import { Icon } from "../../../icons";
 
 /** A template as the server stores it, fast-track included (lib/templates'
  * Template predates the field). */
@@ -124,7 +125,9 @@ export function TemplatesStrip({
           Templates{" "}
           <span className="muted">
             {acts
-              ? "— ▶ runs one now · ⏰ schedules it · its name fills the form"
+              ? <>
+                  — <Icon name="play" size={12} /> runs one now · <Icon name="schedule" size={12} /> schedules it · its name fills the form
+                </>
               : "— click one to fill the form"}
           </span>
         </span>
@@ -166,7 +169,7 @@ export function TemplatesStrip({
                   disabled={!!problem}
                   onClick={() => onRun(t)}
                 >
-                  ▶
+                  <Icon name="play" size={12} />
                 </button>
               )}
               {onSchedule && (
@@ -181,7 +184,8 @@ export function TemplatesStrip({
                   }
                   onClick={() => onSchedule(t)}
                 >
-                  ⏰{sched && <span className="nt-sched-at"> {sched}</span>}
+                  <Icon name="schedule" size={12} />
+                  {sched && <span className="nt-sched-at"> {sched}</span>}
                 </button>
               )}
             </span>

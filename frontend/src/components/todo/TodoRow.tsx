@@ -38,6 +38,7 @@ import { waitingActions } from "../outbox/outbox";
 import { blockingName } from "./BlockingRow";
 import { isQuestion, rowAsk, rowChip } from "./todoWords";
 import { ACTION_WORDS } from "../../lib/stateWords";
+import { Icon } from "../../icons";
 
 /** The session behind a row (undefined: a route or a team-run item with no
  * session here). */
@@ -173,7 +174,7 @@ export function TodoRow({ it, onSelect, leave, selected, flashing }: TodoRowProp
           title={more ? "Fewer actions" : "More actions: the other choices, Skip, Open"}
           onClick={() => setMore((m) => !m)}
         >
-          {more ? "‹" : "⋯"}
+          <Icon name={more ? "chev-l" : "more"} size={14} />
         </button>
       </div>
     </div>

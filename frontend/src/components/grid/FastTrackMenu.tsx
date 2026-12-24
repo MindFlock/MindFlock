@@ -39,6 +39,7 @@ import {
   type Lane,
 } from "../../lib/laneActions";
 import { toast } from "../../lib/toast";
+import { Icon } from "../../icons";
 
 /** One row of the picker: a rung, or the ask-first toggle — or, while the
  * session's stops decide, a door to them (its Flight tab, the Sky). */
@@ -266,7 +267,7 @@ export function FastTrackMenu({
       >
         <span className="pb-name">
           <span className="ft-check" aria-hidden="true">
-            {checked ? "✓" : ""}
+            {checked && <Icon name="check" size={14} />}
           </span>
           {label}
         </span>
@@ -290,7 +291,9 @@ export function FastTrackMenu({
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="pb-head">
-        <b>⏩ Goes as far as</b>
+        <b>
+          <Icon name="route" size={14} /> Goes as far as
+        </b>
         <span className="muted">→ {name}</span>
       </div>
       {reach ? (
@@ -313,7 +316,7 @@ export function FastTrackMenu({
           {row(entries[entries.length - 1], entries.length - 1)}
           <div className="pb-foot">
             Acts right away — nothing is typed into the agent. To do one of these yourself, use the
-            button beside <b>⏩</b>. New sessions start at Settings → Workspace's default.
+            button beside <b>Goes as far as</b>. New sessions start at Settings → Workspace's default.
           </div>
         </>
       )}

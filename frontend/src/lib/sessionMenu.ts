@@ -60,6 +60,7 @@ import { showInSky } from "./viewMode";
 import { isAutoClosable, setKeepOpen } from "./autoClose";
 import { favoriteMenuLabel, setFavorite } from "./favorites";
 import { leadsTeamRun } from "./thread";
+import type { IconName } from "../icons";
 
 export interface MenuItem {
   /** Stable id (data-menu): tests and the pane/row tell items apart by it. */
@@ -69,10 +70,13 @@ export interface MenuItem {
   /** A muted line under the label (where the session goes, what it opens). */
   note?: string;
   title?: string;
-  /** Ends in the browser: drawn with ↗. */
+  /** Ends in the browser: drawn with the external glyph after the label. */
   external?: boolean;
-  /** A switch's state (Workers on every prompt): the label carries the ✓. */
+  /** A switch's state (Keep open, Favorites): on draws the check glyph before
+   * the label, in place of `icon`. */
   checked?: boolean;
+  /** A glyph of the icon set drawn before the label (Close's x). */
+  icon?: IconName;
   /** Drawn, greyed, and says why in its title. */
   disabled?: boolean;
   danger?: boolean;
@@ -108,7 +112,7 @@ export interface SessionMenuOpts {
   onCopyHistory?: () => void;
   /** Pane-only: the guided next step its header doesn't show (Commit…,
    * Push, Open PR, Re-commit…), so it is one click away here instead. */
-  onNextStep?: { label: string; title?: string; disabled?: boolean; run(): unknown };
+  onNextStep?: { label: string; title?: string; disabled?: boolean; external?: boolean; run(): unknown };
   /** Row-only: pick the row for the bulk bar. */
   onSelect?: () => void;
   picked?: boolean;
@@ -285,6 +289,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
             note: "next step",
             title: next.title,
             disabled: !!next.disabled,
+            external: !!next.external,
             run: () => void next.run(),
           },
           ...ship,
@@ -347,7 +352,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     // work merged (lib/autoClose); this switch keeps this one open.
     isAutoClosable(inst) && {
       key: "keep-open",
-      label: (inst.auto_close?.keep_open ? "✓ " : "") + "Keep open",
+      label: "Keep open",
       checked: !!inst.auto_close?.keep_open,
       note: inst.auto_close?.keep_open ? "won't close by itself" : undefined,
       title: inst.auto_close?.keep_open
@@ -356,16 +361,17 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       run: () => setKeepOpen(title, !inst.auto_close?.keep_open),
     },
     // Favorites (lib/favorites): a session you keep coming back to — listed
-    // under the sidebar's ★ Favorites open or closed, never closed by itself.
+    // under the sidebar's Favorites open or closed, never closed by itself.
     !remote &&
       !peer &&
       !inst.pending && {
         key: "favorite",
         label: favoriteMenuLabel(inst),
         checked: !!inst.favorite,
+        icon: "pin",
         title: inst.favorite
           ? "In Favorites. Click to remove it (the session itself is not touched)"
-          : "Keep coming back to this session: list it under ★ Favorites, open or closed, and never close it by itself",
+          : "Keep coming back to this session: list it under Favorites, open or closed, and never close it by itself",
         run: () => void setFavorite(title, !inst.favorite),
       },
     // The "Couldn't do" list (lib/couldntDo): what it did not finish, kept to
@@ -492,7 +498,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
   const danger = keep([
     {
       key: "close",
-      label: "✕ " + sessionAction("close").short,
+      label: sessionAction("close").short || "Close",
+      icon: "x",
       keys: sessionAction("close").keys,
       note: actionNote("close", ctx),
       title: "Stops the agent and moves the session to Recently closed; reopen it from there (Ctrl+Shift+T)",

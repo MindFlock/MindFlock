@@ -214,7 +214,7 @@ export function Workspace({ gotoScreen }: ScreenProps) {
           />
           <span className="set-hint">
             <strong>New sessions start at Agent only; batches and ticket runs start at this default.</strong>{" "}
-            Change one session any time with its <strong>⏩</strong> button.
+            Change one session any time with its <strong>Goes as far as</strong> button.
             <InfoTip>
               A batch is a list in the New dialog or Incoming work's <em>Start together</em>. MindFlock
               waits for the agent to finish, then commits, pushes and carries on to this step. A

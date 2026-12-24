@@ -27,8 +27,8 @@ describe("favorites", () => {
   });
 
   it("the menu item reads as a switch", () => {
-    expect(favoriteMenuLabel({ favorite: true })).toBe("★ In favorites");
-    expect(favoriteMenuLabel({})).toBe("☆ Add to favorites");
+    expect(favoriteMenuLabel({ favorite: true })).toBe("In favorites");
+    expect(favoriteMenuLabel({})).toBe("Add to favorites");
   });
 
   it("is wired: menu item, row star, footer link beside Recently closed, dialog mounted", () => {

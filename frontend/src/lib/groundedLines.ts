@@ -309,8 +309,8 @@ export function runChip(f: Pick<Flight, "state" | "reason" | "steps" | "cursor" 
   }
   if (f.state === "paused")
     return f.reason
-      ? { label: "Paused", tone: "muted", title: "Paused: " + f.reason + " — Carry on (in ⋯, or on its stop) to go on" }
-      : { label: PAUSED_BY_YOU_LABEL, tone: "muted", title: "Paused by you: Carry on (in ⋯, or on its stop) to go on" };
+      ? { label: "Paused", tone: "muted", title: "Paused: " + f.reason + " — Carry on (in More, or on its stop) to go on" }
+      : { label: PAUSED_BY_YOU_LABEL, tone: "muted", title: "Paused by you: Carry on (in More, or on its stop) to go on" };
   if (f.state === "running") return { label: "Running", tone: "working", title: "Running" + (step ? " “" + step.title + "”" : "") };
   return { label: f.state === "ready" ? "Ready" : f.state === "done" ? "Done" : f.state === "cancelled" ? "Stopped" : "Not started", tone: "muted", title: "" };
 }
