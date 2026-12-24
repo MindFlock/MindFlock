@@ -50,9 +50,10 @@ describe("the shape and control scale", () => {
     expect(bad).toEqual([]);
   });
 
-  it("a button with no size of its own takes 13px at one line height, not the browser's", () => {
+  it("a button with no size of its own takes 13px (--fs-md) at one line height, not the browser's", () => {
     const base = sheets.find((s) => s.path === "styles/base.css")!.text;
-    expect(base).toMatch(/\nbutton \{\s*font-size: 13px;\s*line-height: 1\.2;\s*\}/);
+    expect(base).toMatch(/\nbutton \{\s*font-size: var\(--fs-md\);\s*line-height: 1\.2;\s*\}/);
+    expect(tokens).toContain("--fs-md: 13px;");
   });
 
   it("each control size pairs its padding with its height", () => {
