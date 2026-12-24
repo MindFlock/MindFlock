@@ -593,7 +593,11 @@ def _track_pr_state(title: str, branch: str, info) -> None:
             session=title,
             old=old,
             new=state,
-            data={"url": (info or {}).get("url") or ""},
+            data={
+                "url": (info or {}).get("url") or "",
+                # The branch it went into: the "landed" toast says it.
+                "base": (info or {}).get("base") or "",
+            },
         )
     except Exception:  # noqa: BLE001 — an event never breaks the stage probe
         pass

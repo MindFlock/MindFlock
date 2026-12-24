@@ -752,12 +752,15 @@ def _release(idea_id: str, err: str, auto: bool, now: float) -> None:
     _emit("edited", id=idea_id)
 
 
-def _set_session(idea_id: str, title: str) -> dict:
+def _set_session(idea_id: str, title: str, auto: bool = False) -> dict:
     def fn(idea: dict, _doc: dict) -> None:
         idea["session"] = title
 
     out = _edit(idea_id, fn)
-    _emit("started", id=idea_id, session=title)
+    # An idea that started by itself says so, with its words: the bell's
+    # "Started from Ideas: …" row (no toast, SPEC §8.4.3).
+    extra = {"auto": True, "text": str(out.get("text") or "")} if auto else {}
+    _emit("started", id=idea_id, session=title, **extra)
     return out
 
 
@@ -834,7 +837,7 @@ async def start_idea(
     except Exception as err:  # noqa: BLE001 — never leave a claim dangling
         status, body = 500, {"error": str(err)}
     if 200 <= status < 300 and body.get("title"):
-        out = await asyncio.to_thread(_set_session, idea_id, str(body["title"]))
+        out = await asyncio.to_thread(_set_session, idea_id, str(body["title"]), auto)
         return 202, {"idea": out, "session": out["session"], "create": body}
     err = str(body.get("error") or "couldn't start (%s)" % status)
     await asyncio.to_thread(_release, idea_id, err, auto, now)

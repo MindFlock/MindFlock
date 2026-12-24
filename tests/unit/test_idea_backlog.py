@@ -350,6 +350,30 @@ class TestStart:
         status, _ = asyncio.run(ib.start_idea(a["id"], create=create))
         assert status == 409
 
+    def test_a_start_by_itself_says_so_with_its_words(self, placed, events):
+        """The bell's "Started from Ideas: …" row (SPEC §8.4.3, no toast)
+        reads ``auto`` and ``text`` off the started event; a person's own
+        Start now carries neither."""
+
+        async def create(payload, auto):
+            return 202, {"title": payload["title"]}
+
+        a = ib.add("Add a dark mode to settings")
+        asyncio.run(ib.start_idea(a["id"], auto=True, create=create))
+        b = ib.add("Fix the login page")
+        asyncio.run(ib.start_idea(b["id"], create=create))
+        started = [
+            e["data"]
+            for e in events
+            if e["event"] == "ideas.changed"
+            and e["data"].get("what") == "started"
+            and e["data"].get("session")
+        ]
+        by_id = {d["id"]: d for d in started}
+        assert by_id[a["id"]]["auto"] is True
+        assert by_id[a["id"]]["text"] == "Add a dark mode to settings"
+        assert "auto" not in by_id[b["id"]] and "text" not in by_id[b["id"]]
+
     def test_failure_puts_it_back_and_holds_auto_retries(self, placed):
         a = ib.add("broken")
 
