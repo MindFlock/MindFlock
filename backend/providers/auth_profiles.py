@@ -351,6 +351,28 @@ def overlay_for(
 #: are filed correctly; never set for a session on the ambient login.
 PROFILE_ID_ENV = "MINDFLOCK_PROFILE_ID"
 
+#: The tmux session option that records which account a session's agent
+#: process was LAUNCHED as: ``id:<profile id>``, ``id:`` for the ambient
+#: login. Every launch site sets it right after it creates the tmux session
+#: (:func:`launch_record`), and every relaunch makes a new tmux session, so
+#: the record lives and dies with that one agent process (it survives a
+#: server restart; it is never re-derived from today's settings). A session
+#: without it was started before it existed, or by something else: unknown.
+LAUNCH_RECORD_OPTION = "@mindflock-profile"
+
+
+def launch_record(env: Optional[Dict[str, str]]) -> Tuple[str, str]:
+    """``(option, value)`` to set on the tmux session of an agent launched
+    with ``env`` (the env its process really got)."""
+    return LAUNCH_RECORD_OPTION, "id:" + str((env or {}).get(PROFILE_ID_ENV) or "")
+
+
+def launched_as(value: str) -> Optional[str]:
+    """The profile id a :func:`launch_record` value names (``""`` = the
+    ambient login), or None when ``value`` is not one (no record)."""
+    value = (value or "").strip()
+    return value[3:] if value.startswith("id:") else None
+
 
 #: How each CLI takes a model when NO auth profile applies — the same routes
 #: the api-key profile uses below, so a model reads the same either way.

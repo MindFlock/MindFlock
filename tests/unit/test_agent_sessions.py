@@ -666,3 +666,28 @@ def test_literal_keys_argv_round_trips_through_real_tmux(tmp_path):
         assert "echo a; b;" in screen
     finally:
         subprocess.run(base + ["kill-session", "-t", "t"], env=env)
+
+
+# --------------------------------------------------------------------------- #
+# Second read of 580, M2: a relaunch records the account its agent runs as
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "env, want",
+    [
+        ({"MINDFLOCK_PROFILE_ID": "work", "CLAUDE_CONFIG_DIR": "/a/w"}, "id:work"),
+        ({}, "id:"),
+    ],
+)
+def test_ensure_agent_records_the_launch_account(rec, monkeypatch, env, want):
+    rec.responses = {"has-session": FakeProc(1), "new-session": FakeProc(0)}
+    _wire_agent(monkeypatch, FakeProvider(natural=True, cmd="claude"), marker=0)
+    monkeypatch.setattr(
+        agent_sessions.providers.launch_script,
+        "profile_overlay",
+        lambda prog, pid, model: (dict(env), ()),
+    )
+    agent_sessions._ensure_agent_session(FakeInst(), "Title")
+    opts = {(c[-2], c[-1]) for c in rec.argvs("set-option")}
+    assert ("@mindflock-profile", want) in opts
+    rec_cmd = [c for c in rec.argvs("set-option") if c[-2] == "@mindflock-profile"][0]
+    assert rec_cmd[2:4] == ["-t", "=mindflock_Title:"]

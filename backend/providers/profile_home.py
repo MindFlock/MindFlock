@@ -42,10 +42,13 @@ What happens to each entry is DATA, one :class:`HomeSpec` per CLI
     :func:`history_cards` asks once per pool; an account with a folder the
     person picked needs a yes naming that folder): then its files move INTO
     the shared folder (a file of the same name with different content is
-    kept aside in the account dir, never deleted), never while a MindFlock
-    session on that account has a live agent. Turning sharing off swaps each
-    link for a folder of the account's own, with copies of what it brought
-    in and of the conversations its sessions resume. With sharing off (or
+    kept aside in the account dir, never deleted), never while an agent
+    LAUNCHED on that account is still running (the account each launch
+    noted on its tmux session; an agent with no note counts for every
+    account). Turning sharing off swaps each link for a folder of the
+    account's own, with copies of what it brought in (its prompt-history
+    file as it was when it joined) and of the conversations its sessions
+    resume. With sharing off (or
     where this computer cannot link folders) :func:`carry_transcript` copies
     the one transcript a switch needs.
 ``never``
@@ -148,9 +151,18 @@ HISTORY_NAME = ".mindflock-history.json"
 #: of the same name in the shared folder. Kept here, never deleted.
 KEPT_NAME = ".mindflock-history-kept"
 
+#: Per account dir: its own prompt-history file as it was when it joined
+#: (the shared one holds every account's prompts after that). Turning
+#: sharing off gives it back.
+OWN_PROMPTS_NAME = ".mindflock-history-own"
+
 #: An account's own history entry renamed aside while it merges into the
 #: shared folder (a run that stops midway finishes on the next one).
 _MERGING = ".mf-merging"
+
+#: The account's own entry being put together when sharing goes off; swapped
+#: in for the link only once every copy is made.
+_UNSHARING = ".mf-unsharing"
 
 #: The privacy line under each pool's switch (SPEC §13.2).
 SHARE_HISTORY_LINE = "Accounts in a pool share conversation history on this computer"
@@ -274,6 +286,7 @@ CLAUDE = HomeSpec(
         STATE_NAME,
         HISTORY_NAME,
         KEPT_NAME,
+        OWN_PROMPTS_NAME,
     ),
     credential_file=".credentials.json",
     refresh_path=("claudeAiOauth", "refreshToken"),
@@ -317,6 +330,7 @@ CODEX = HomeSpec(
         STAGING_NAME,
         HISTORY_NAME,
         KEPT_NAME,
+        OWN_PROMPTS_NAME,
     ),
     credential_file="auth.json",
     refresh_path=("tokens", "refresh_token"),
@@ -728,7 +742,7 @@ def set_pool_share_history(agent: str, on: bool) -> Dict[str, dict]:
         doc["share_history_pools"] = pools
 
     _update_options(change)
-    return {p.id: ensure(p) for p in _pool_accounts(name)}
+    return {p.id: ensure(p, person=True) for p in _pool_accounts(name)}
 
 
 def set_folder_share_history(profile_id: str, folder: str) -> dict:
@@ -758,7 +772,7 @@ def set_folder_share_history(profile_id: str, folder: str) -> dict:
         doc["share_history_dirs"] = dirs
 
     _update_options(change)
-    return ensure(prof)
+    return ensure(prof, person=True)
 
 
 def share_history(profile_id: str) -> bool:
@@ -833,12 +847,22 @@ def _filtered_base(spec: HomeSpec, base: dict) -> dict:
     return out
 
 
-def ensure(profile, now: Optional[float] = None) -> dict:
+#: How long a launch waits for another account's history merge before it
+#: leaves its own history step for the next launch (seconds).
+LAUNCH_HISTORY_WAIT = 2.0
+
+
+def ensure(profile, now: Optional[float] = None, person: bool = False) -> dict:
     """Provision ``profile``'s account dir from the real home. Idempotent,
     cheap when nothing changed, never raises. Returns
-    ``{"ok": bool, "reason": str, "changed": [names]}``."""
+    ``{"ok": bool, "reason": str, "changed": [names]}`` (plus ``"history":
+    "later"`` when another merge held the history step past
+    :data:`LAUNCH_HISTORY_WAIT`: nothing of the history moved, the next
+    launch tries again). ``person``: a person's switch (the share card, the
+    pool's on/off), which waits for a running merge and probes the sessions
+    fresh instead of reusing a recent busy answer."""
     try:
-        return _ensure(profile)
+        return _ensure(profile, person)
     except Exception as err:  # noqa: BLE001 — never break a launch
         return {
             "ok": False,
@@ -860,7 +884,7 @@ def _profile_dirs(profile) -> Tuple[Optional[HomeSpec], str, str, str]:
     return spec, home, prof_dir, _guard_refusal(spec, home, prof_dir)
 
 
-def _ensure(profile) -> dict:
+def _ensure(profile, person: bool = False) -> dict:
     spec, home, prof_dir, refusal = _profile_dirs(profile)
     if spec is None or refusal:
         return {"ok": False, "reason": refusal, "changed": []}
@@ -879,49 +903,74 @@ def _ensure(profile) -> dict:
         state = _load_state(prof_dir)
         before = json.dumps(_pruned(state), sort_keys=True)
         changed: List[str] = []
+        try:
+            later = _ensure_steps(profile, spec, home, prof_dir, state, changed, person)
+        finally:
+            # Whatever went wrong part way, what was synced and merged up to
+            # there is on disk: its digests must be too.
+            if json.dumps(_pruned(state), sort_keys=True) != before:
+                state = _pruned(state)
+                state["v"] = 1
+                _write_json(os.path.join(prof_dir, STATE_NAME), state)
+        out = {"ok": True, "reason": "", "changed": changed}
+        if later:
+            out["history"] = "later"
+        return out
 
-        for name in spec.link:
-            if _ensure_link(
-                os.path.join(home, name), os.path.join(prof_dir, name), state
-            ):
-                changed.append(name)
-        for name in spec.sync:
-            if _ensure_sync(
-                os.path.join(home, name), os.path.join(prof_dir, name), name, state
-            ):
-                changed.append(name)
-        for name in spec.merge_json:
-            if _ensure_merge(
-                spec,
-                os.path.join(home, name),
-                os.path.join(prof_dir, name),
-                name,
-                state,
-            ):
-                changed.append(name)
-        for name in spec.import_md:
-            if _ensure_import(
-                os.path.join(home, name), os.path.join(prof_dir, name), name, state
-            ):
-                changed.append(name)
-        if spec.state_file and spec.state_keys:
-            src = (
-                spec.state_source()
-                if spec.state_source
-                else os.path.join(home, spec.state_file)
+
+def _ensure_steps(
+    profile,
+    spec: HomeSpec,
+    home: str,
+    prof_dir: str,
+    state: dict,
+    changed: List[str],
+    person: bool,
+) -> bool:
+    """Every provisioning step of :func:`_ensure`, adding to ``changed``.
+    Returns True when the history step was left for later (another merge
+    held it past :data:`LAUNCH_HISTORY_WAIT`)."""
+    for name in spec.link:
+        if _ensure_link(os.path.join(home, name), os.path.join(prof_dir, name), state):
+            changed.append(name)
+    for name in spec.sync:
+        if _ensure_sync(
+            os.path.join(home, name), os.path.join(prof_dir, name), name, state
+        ):
+            changed.append(name)
+    for name in spec.merge_json:
+        if _ensure_merge(
+            spec,
+            os.path.join(home, name),
+            os.path.join(prof_dir, name),
+            name,
+            state,
+        ):
+            changed.append(name)
+    for name in spec.import_md:
+        if _ensure_import(
+            os.path.join(home, name), os.path.join(prof_dir, name), name, state
+        ):
+            changed.append(name)
+    if spec.state_file and spec.state_keys:
+        src = (
+            spec.state_source()
+            if spec.state_source
+            else os.path.join(home, spec.state_file)
+        )
+        if _ensure_state_keys(
+            spec, src, os.path.join(prof_dir, spec.state_file), state
+        ):
+            changed.append(spec.state_file)
+    try:
+        guard = _history_guard(None if person else LAUNCH_HISTORY_WAIT)
+        with guard:
+            changed += _ensure_histories(
+                profile, spec, home, prof_dir, state, fresh=person
             )
-            if _ensure_state_keys(
-                spec, src, os.path.join(prof_dir, spec.state_file), state
-            ):
-                changed.append(spec.state_file)
-        with _history_guard():
-            changed += _ensure_histories(profile, spec, home, prof_dir, state)
-
-        if json.dumps(_pruned(state), sort_keys=True) != before:
-            state = _pruned(state)
-            state["v"] = 1
-            _write_json(os.path.join(prof_dir, STATE_NAME), state)
-        return {"ok": True, "reason": "", "changed": changed}
+    except _HistoryLater:
+        return True
+    return False
 
 
 def _take_empty_dir(dst: str) -> bool:
@@ -1097,9 +1146,7 @@ def _copy_across(src: str, dst: str) -> None:
             shutil.copystat(src, tmp)
             if os.path.getsize(tmp) != os.path.getsize(src):
                 raise OSError("copy of %s came out short" % src)
-        if os.path.lexists(dst):
-            raise FileExistsError(dst)
-        os.rename(tmp, dst)
+        _rename_new(tmp, dst)
         tmp = ""
         _fsync_dir(d)
     except BaseException:
@@ -1112,14 +1159,65 @@ def _copy_across(src: str, dst: str) -> None:
     os.unlink(src)
 
 
-def _move(src: str, dst: str) -> None:
-    """Move one file (or link) to a path that does not exist yet. Across
-    filesystems (EXDEV) it is copied safely first (:func:`_copy_across`)."""
+def _private_dirs(path: str) -> None:
+    """``os.makedirs(path, exist_ok=True)``, except that every folder it
+    creates is 0700 (``makedirs``' own mode reaches only the last one):
+    conversation history is private, also where it lands in the real
+    home."""
+    path = os.path.abspath(path)
+    missing: List[str] = []
+    while not os.path.isdir(path):
+        missing.append(path)
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    for p in reversed(missing):
+        try:
+            os.mkdir(p, 0o700)
+        except FileExistsError:
+            if not os.path.isdir(p):
+                raise
+
+
+def _rename_new(src: str, dst: str) -> None:
+    """Give ``src`` the name ``dst`` only if ``dst`` does not exist, in one
+    step that never replaces a file that appeared there meanwhile
+    (``os.rename`` replaces on POSIX): a hard link (or a new symlink) made
+    with ``EEXIST`` checked by the OS, then the old name removed. A crash
+    in between leaves the same file under both names, which the next merge
+    drops as a duplicate. Windows' rename never replaces; a filesystem with
+    no hard links falls back to a check then a rename."""
     import errno
 
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    try:
+    if os.name == "nt":
         os.rename(src, dst)
+        return
+    if os.path.islink(src):
+        os.symlink(os.readlink(src), dst)
+    else:
+        try:
+            os.link(src, dst)
+        except OSError as err:
+            if err.errno in (errno.EEXIST, errno.EXDEV):
+                raise
+            if os.path.lexists(dst):
+                raise FileExistsError(errno.EEXIST, "already there", dst)
+            os.rename(src, dst)
+            return
+    os.unlink(src)
+
+
+def _move(src: str, dst: str) -> None:
+    """Move one file (or link) to a path that does not exist yet, never over
+    one that appears meanwhile (:func:`_rename_new`; ``FileExistsError``).
+    Across filesystems (EXDEV) it is copied safely first
+    (:func:`_copy_across`). Folders it creates are 0700."""
+    import errno
+
+    _private_dirs(os.path.dirname(dst))
+    try:
+        _rename_new(src, dst)
     except OSError as err:
         if err.errno != errno.EXDEV:
             raise
@@ -1159,9 +1257,48 @@ def _keep_aside(prof_dir: str, name: str, rel: str, path: str) -> None:
     _move(path, target)
 
 
+def _copy_whole(src: str, out: str, replace: bool = False) -> None:
+    """Copy ``src`` to ``out`` through a temp file in ``out``'s folder,
+    synced, then renamed into place: ``out`` is never a partial copy (one
+    that fails part way leaves nothing). ``replace``: ``out`` may be
+    replaced (MindFlock's own copies only)."""
+    fd, tmp = tempfile.mkstemp(prefix=".mf-copy-", dir=os.path.dirname(out) or ".")
+    try:
+        with os.fdopen(fd, "wb") as dst, open(src, "rb") as f:
+            shutil.copyfileobj(f, dst, 1 << 20)
+            dst.flush()
+            os.fsync(dst.fileno())
+        shutil.copystat(src, tmp)
+        if replace:
+            os.replace(tmp, out)
+        else:
+            _rename_new(tmp, out)
+        tmp = ""
+    finally:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def _keep_own_prompts(name: str, mine: str, prof_dir: str) -> None:
+    """Keep a copy of the account's own prompt-history file, as it is when
+    it joins, for :func:`_unshare` to give back (one per entry: a later
+    join keeps the newer one)."""
+    if _is_link(mine) or not os.path.isfile(mine):
+        return
+    keep = os.path.join(prof_dir, OWN_PROMPTS_NAME, name)
+    _private_dirs(os.path.dirname(keep))
+    _copy_whole(mine, keep, replace=True)
+
+
 def _merge_file(name: str, mine: str, shared: str, prof_dir: str) -> List[str]:
     """Merge an account's own prompt-history file into the shared one: new
-    lines are appended, nothing is dropped. Returns what was brought in."""
+    lines are appended, nothing is dropped; a copy of the account's file is
+    kept for turning sharing off (:func:`_keep_own_prompts`). Returns what
+    was brought in."""
+    _keep_own_prompts(name, mine, prof_dir)
     if not os.path.lexists(shared):
         _move(mine, shared)
         return [""]
@@ -1270,6 +1407,76 @@ def _engine_sessions(profile_id: str) -> Optional[List[dict]]:
 _session_source: Callable[[str], Optional[List[dict]]] = _engine_sessions
 
 
+def _engine_agents() -> Optional[List[dict]]:
+    """``[{"title", "tmux"}]`` of EVERY agent this server runs, whatever
+    account its setting names today: each engine session, and the Assistant.
+    None when this process holds no engine (it cannot tell)."""
+    srv = sys.modules.get("backend.web.server")
+    engine = getattr(srv, "ENGINE", None) if srv is not None else None
+    insts = getattr(engine, "instances", None) if engine is not None else None
+    if not isinstance(insts, dict):
+        return None
+    out: List[dict] = []
+    for title, inst in list(insts.items()):
+        try:
+            tm = getattr(getattr(inst, "_tmux_session", None), "sanitized_name", "")
+            if not tm:
+                from backend.session.tmux.tmux import to_mindflock_tmux_name
+
+                tm = to_mindflock_tmux_name(str(title))
+            out.append({"title": str(title), "tmux": tm})
+        except Exception:  # noqa: BLE001 — one odd row: count it as in use
+            out.append({"title": str(title), "tmux": ""})
+    assistant = sys.modules.get("backend.web.addons.assistant")
+    name = getattr(assistant, "ASSIST_TMUX", "") if assistant is not None else ""
+    if name:
+        out.append({"title": "Assistant", "tmux": str(name)})
+    return out
+
+
+#: Who answers "which agents run on this computer": the engine. Tests
+#: replace it.
+_agent_source: Callable[[], Optional[List[dict]]] = _engine_agents
+
+
+def _launch_profile(tmux_name: str) -> Optional[str]:
+    """The account the live agent in tmux session ``tmux_name`` was launched
+    as (``""`` = the ambient login), from the record its launch left on the
+    session (``auth_profiles.LAUNCH_RECORD_OPTION``); None when there is no
+    record or tmux did not answer (unknown)."""
+    if not tmux_name:
+        return None
+    try:
+        import subprocess
+
+        from backend.session import mux
+        from backend.session.tmux.tmux import exact_pane_target
+
+        from . import auth_profiles as ap
+
+        cp = mux.run(
+            [
+                "tmux",
+                "show-options",
+                "-t",
+                exact_pane_target(tmux_name),
+                "-qv",
+                ap.LAUNCH_RECORD_OPTION,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        if cp.returncode != 0:
+            return None
+        out = cp.stdout or b""
+        if isinstance(out, bytes):
+            out = out.decode("utf-8", "replace")
+        return ap.launched_as(str(out))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _session_live(tmux_name: str) -> bool:
     """Whether the session's agent process is there (running, or asleep with
     its process still alive). Unsure counts as live."""
@@ -1283,18 +1490,66 @@ def _session_live(tmux_name: str) -> bool:
         return True
 
 
-def _busy_reason(profile_id: str) -> str:
-    """Why this account's history must not move right now, or ``""``: a
-    MindFlock session on it has a live agent process (it may be writing a
-    transcript), or this process cannot see the sessions at all. The move
-    waits for a later launch."""
-    sessions = _session_source(profile_id)
-    if sessions is None:
+#: How long a "busy" answer is reused before the agents are probed again
+#: (seconds). Only busy is kept: "free" is always probed fresh, so a session
+#: launched a moment ago is never missed.
+BUSY_KEEP = 30.0
+
+#: ``{profile_id: (monotonic time, reason)}`` of recent busy answers.
+_busy_memo: Dict[str, Tuple[float, str]] = {}
+
+
+def _busy_reason(profile_id: str, fresh: bool = False) -> str:
+    """Why this account's history must not move right now, or ``""``: an
+    agent this server runs was LAUNCHED on it and its process is still
+    there (it may be writing a transcript under the account's folder), an
+    agent's launch account is unknown (started before launches were
+    recorded, or tmux did not say: counted as using every account), or this
+    process cannot see the agents at all. Decided by what each live process
+    runs as, never by the account its session's setting names today (a
+    changed default or pin takes effect only at the next launch). The move
+    waits for a later launch. A busy answer is reused for
+    :data:`BUSY_KEEP` seconds, so launches while an account is busy do not
+    probe every session each time."""
+    now = time.monotonic()
+    kept = _busy_memo.get(profile_id)
+    if not fresh and kept is not None and now - kept[0] < BUSY_KEEP:
+        return kept[1]
+    reason = _probe_busy(profile_id)
+    if reason:
+        _busy_memo[profile_id] = (now, reason)
+    else:
+        _busy_memo.pop(profile_id, None)
+    return reason
+
+
+def _probe_busy(profile_id: str) -> str:
+    agents = _agent_source()
+    if agents is None:
         return "cannot see which sessions use this account from here"
-    live = [s.get("title") or "?" for s in sessions if _session_live(s.get("tmux", ""))]
+    live: List[str] = []
+    unknown: List[str] = []
+    for a in agents:
+        tm = a.get("tmux", "")
+        if not _session_live(tm):
+            continue
+        ran_as = _launch_profile(tm)
+        if ran_as is None:
+            unknown.append(a.get("title") or "?")
+        elif ran_as == profile_id:
+            live.append(a.get("title") or "?")
+
+    def names(titles: List[str]) -> str:
+        more = " and %d more" % (len(titles) - 3) if len(titles) > 3 else ""
+        return ", ".join("'%s'" % t for t in titles[:3]) + more
+
     if live:
-        more = " and %d more" % (len(live) - 3) if len(live) > 3 else ""
-        return "in use by %s%s" % (", ".join("'%s'" % t for t in live[:3]), more)
+        return "in use by %s" % names(live)
+    if unknown:
+        return (
+            "%s may be using it (MindFlock cannot tell which account it was started on)"
+            % names(unknown)
+        )
     return ""
 
 
@@ -1345,23 +1600,48 @@ def _history_home_refusal(spec: HomeSpec, home: str) -> str:
     return ""
 
 
+class _HistoryLater(Exception):
+    """Another merge held the history lock past the wait: the history step
+    is left for the next launch."""
+
+
 class _history_guard:
     """One merge at a time: the thread lock, then an OS lock on a side file
     next to ``profile_home.json`` (the pipeline child is another process,
     and two servers can share one MindFlock home). Its own file, not the
     options file's lock: a merge can take a while and must not hold up a
-    cooling mark."""
+    cooling mark. ``wait``: give up after that many seconds
+    (:class:`_HistoryLater`), so a launch never stalls behind a long merge
+    of another account; None waits as long as it takes (a person's
+    switch)."""
+
+    def __init__(self, wait: Optional[float] = None):
+        self._wait = wait
 
     def __enter__(self):
         from backend import compat
 
-        _history_lock.acquire()
+        deadline = None if self._wait is None else time.monotonic() + self._wait
+        if deadline is None:
+            _history_lock.acquire()
+        elif not _history_lock.acquire(timeout=max(0.0, self._wait)):
+            raise _HistoryLater()
         self._fd = -1
         try:
             path = _options_path() + ".history-lock"
             os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
             self._fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-            compat.flock(self._fd, compat.LOCK_EX)
+            if deadline is None:
+                compat.flock(self._fd, compat.LOCK_EX)
+            else:
+                while True:
+                    try:
+                        compat.flock(self._fd, compat.LOCK_EX | compat.LOCK_NB)
+                        break
+                    except OSError:  # BlockingIOError: held elsewhere
+                        if time.monotonic() >= deadline:
+                            raise _HistoryLater()
+                        time.sleep(0.05)
         except BaseException:
             if self._fd >= 0:
                 os.close(self._fd)
@@ -1380,9 +1660,17 @@ class _history_guard:
         return False
 
 
-def _ensure_histories(profile, spec: HomeSpec, home: str, prof_dir: str, state: dict):
+def _ensure_histories(
+    profile,
+    spec: HomeSpec,
+    home: str,
+    prof_dir: str,
+    state: dict,
+    fresh: bool = False,
+):
     """Bring every history entry of an account in line with its pool's
-    switch (under :class:`_history_guard`). Returns the names changed."""
+    switch (under :class:`_history_guard`). Returns the names changed.
+    ``fresh``: probe the sessions now, never reuse a recent busy answer."""
     marks = state.setdefault("history", {})
     refusal = _history_home_refusal(spec, home)
     if refusal:
@@ -1398,10 +1686,16 @@ def _ensure_histories(profile, spec: HomeSpec, home: str, prof_dir: str, state: 
 
     def busy() -> str:
         if not busy_memo:
-            busy_memo.append(_busy_reason(profile.id))
+            busy_memo.append(_busy_reason(profile.id, fresh=fresh))
         return busy_memo[0]
 
     if _pool_choice(opts, spec.provider) is False:
+        for name in spec.history:
+            # A merge that stopped between its rename aside and the link
+            # (or an unshare between its copies and the swap): the entry is
+            # gone, its contents sit beside it. Put them back.
+            if _restore_absent(name, os.path.join(prof_dir, name)):
+                changed.append(name)
         linked = [
             n
             for n in spec.history
@@ -1410,13 +1704,13 @@ def _ensure_histories(profile, spec: HomeSpec, home: str, prof_dir: str, state: 
         if not linked:
             for name in spec.history:
                 marks.pop(name, None)
-            return []
+            return changed
         if busy():
             # A live session on the account reads the shared folder: taking
             # the link away under it would strand what it writes next.
             for name in linked:
                 marks[name] = "busy"
-            return []
+            return changed
         for name in spec.history:
             marks.pop(name, None)
             if _unshare(
@@ -1484,7 +1778,7 @@ def _ensure_history(
     if os.path.lexists(dst) and os.path.isdir(dst) != is_dir:
         return False  # not the kind of entry the CLI writes: leave it
     if is_dir:
-        os.makedirs(shared, exist_ok=True)
+        _private_dirs(shared)
     if not os.path.lexists(dst):
         if not is_dir and not os.path.exists(shared):
             return False  # no prompt history anywhere yet
@@ -1512,34 +1806,75 @@ def _ensure_history(
     return True
 
 
+def _restore_absent(name: str, dst: str) -> bool:
+    """Sharing off, and the account's entry is not there at all: put back
+    what a run that stopped part way left beside it — a merge's staging
+    (renamed aside, never linked) or a finished :func:`_unshare` build
+    (copied, never swapped in). Returns whether anything came back."""
+    if os.path.lexists(dst):
+        return False
+    for side in (dst + _MERGING, dst + _UNSHARING):
+        if os.path.lexists(side):
+            os.rename(side, dst)
+            return True
+    return False
+
+
 def _unshare(name: str, shared: str, dst: str, prof_dir: str, is_dir: bool) -> bool:
-    """Sharing off: replace MindFlock's link with a folder of the account's
+    """Sharing off: replace MindFlock's link with an entry of the account's
     own, holding copies of the files it brought in when it joined (if they
-    are still there). The shared folder is not touched."""
+    are still there) and, for the prompt history, its own file as it was
+    when it joined. Everything is put together beside the link first
+    (``<entry>.mf-unsharing``, or the staging of a merge that stopped
+    midway) and swapped in only when every copy is made: a copy that fails
+    (a full disk) leaves the link as it was, for the next run. The shared
+    folder is not touched."""
     if not _is_link_to(dst, shared):
         return False
-    _remove_link(dst)
     staging = dst + _MERGING
-    if os.path.lexists(staging):
-        os.rename(staging, dst)  # a merge that stopped midway: its rest is back
+    build = dst + _UNSHARING
     doc = _history_record(prof_dir)
     rec = doc.get("brought") if isinstance(doc.get("brought"), dict) else {}
-    brought = rec.pop(name, None) or []
+    brought = list(rec.get(name) or [])
     if is_dir:
-        os.makedirs(dst, mode=0o700, exist_ok=True)
+        # A merge that stopped midway: its rest is the start of the folder.
+        if os.path.lexists(staging) and not os.path.lexists(build):
+            os.rename(staging, build)
+        _private_dirs(build)
         for rel in brought:
             src = os.path.join(shared, rel)
-            out = os.path.normpath(os.path.join(dst, rel))
-            if not out.startswith(os.path.normpath(dst) + os.sep):
+            out = os.path.normpath(os.path.join(build, rel))
+            if not out.startswith(os.path.normpath(build) + os.sep):
                 continue  # a record that points outside: ignore it
             if os.path.basename(out) in _LOGIN_FILES:
                 continue
             if _is_link(src) or not os.path.isfile(src) or os.path.lexists(out):
                 continue
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            shutil.copy2(src, out)
-    # The prompt-history file holds every account's lines by now: the
-    # account starts a new one rather than take the others' prompts.
+            _private_dirs(os.path.dirname(out))
+            _copy_whole(src, out)
+    else:
+        # The shared prompt history holds every account's lines by now: the
+        # account gets back its own file as it was when it joined.
+        own = os.path.join(prof_dir, OWN_PROMPTS_NAME, name)
+        if os.path.lexists(staging) and not os.path.lexists(build):
+            os.rename(staging, build)
+        elif os.path.isfile(own) and not os.path.lexists(build):
+            _copy_whole(own, build)
+    # Every copy is made: swap the link for the account's own entry.
+    _remove_link(dst)
+    if os.path.lexists(build):
+        os.rename(build, dst)
+    elif is_dir:
+        _private_dirs(dst)
+    if not is_dir:
+        own = os.path.join(prof_dir, OWN_PROMPTS_NAME, name)
+        if os.path.lexists(own):
+            os.unlink(own)  # given back: a later join keeps a fresh copy
+            try:
+                os.rmdir(os.path.dirname(own))
+            except OSError:
+                pass
+    rec.pop(name, None)
     doc["brought"] = rec
     _save_history_record(prof_dir, doc)
     return True

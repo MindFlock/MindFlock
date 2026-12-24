@@ -283,6 +283,7 @@ def test_history_keeps_the_profiles_own_transcripts(tmp_path, _home, monkeypatch
     # the history out of this folder of its own (test_share_history pins
     # that nothing moves without that yes).
     monkeypatch.setattr(ph, "_session_source", lambda pid: [])
+    monkeypatch.setattr(ph, "_agent_source", lambda: [])
     ph._update_options(
         lambda doc: doc.__setitem__("share_history_dirs", {"work": str(d)})
     )

@@ -714,6 +714,8 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
     # output scrolls into tmux history — that's what makes "Copy all" (and
     # wheel-scroll through real history) work for EVERY cli tool, not just ones
     # with their own transcript files.
+    from backend.providers import auth_profiles as _ap
+
     for opt, val in (
         ("mouse", "on"),
         ("history-limit", "10000"),
@@ -721,6 +723,8 @@ def _ensure_agent_session(inst, title: str, start_retry: bool = False):
         ("alternate-screen", "off"),
         # no tmux status bar: the pane head already says what it is
         ("status", "off"),
+        # which account THIS agent process runs as (a history merge reads it)
+        _ap.launch_record(prof_env),
     ):
         _proc.run_capped(
             ["tmux", "set-option", "-t", exact_pane_target(name), opt, val],

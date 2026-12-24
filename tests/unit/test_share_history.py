@@ -32,6 +32,10 @@ from backend.config import settings as S
 from backend.providers import auth_profiles as ap
 from backend.providers import profile_home as ph
 
+#: The real probes, before the autouse fixture stands in for them.
+REAL_SESSION_LIVE = ph._session_live
+REAL_LAUNCH_PROFILE = ph._launch_profile
+
 OLD = 1_000_000_000  # an mtime long ago: no session is writing to the file
 SID = "11111111-2222-4333-8444-555555555555"
 
@@ -50,7 +54,12 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.setenv("MINDFLOCK_HOME", str(home / ".mindflock"))
     # No MindFlock session runs on any account unless a test says so.
     monkeypatch.setattr(ph, "_session_source", lambda pid: [], raising=False)
+    monkeypatch.setattr(ph, "_agent_source", lambda: [], raising=False)
     monkeypatch.setattr(ph, "_session_live", lambda name: False, raising=False)
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: None, raising=False)
+    # A busy answer is probed again each time unless a test says otherwise.
+    monkeypatch.setattr(ph, "BUSY_KEEP", 0.0, raising=False)
+    getattr(ph, "_busy_memo", {}).clear()
     getattr(ph, "_asked_since", {}).clear()
     S.invalidate()
     yield home
@@ -263,28 +272,20 @@ def test_history_waits_while_a_session_on_the_account_is_live(
     _yes()
     acct = _accounts(tmp_path, "work")["work"]
     t = _w(acct / "projects" / "-repo" / "idle.jsonl", "a\n")  # written long ago
-    seen = []
-    monkeypatch.setattr(
-        ph,
-        "_session_source",
-        lambda pid: seen.append(pid)
-        or [{"title": "w1", "tmux": "mf_w1", "workdir": ""}],
-    )
+    monkeypatch.setattr(ph, "_agent_source", lambda: [{"title": "w1", "tmux": "mf_w1"}])
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: "work")
     live = {"mf_w1": True}
     monkeypatch.setattr(ph, "_session_live", lambda name: live.get(name, True))
     _ensure("work")
-    assert seen == ["work"]
     assert not os.path.islink(acct / "projects")  # not moved under a writer
     assert t.read_text() == "a\n"
     assert _states("work")["projects"] == "busy"
     # Cannot see the sessions (no engine in this process): waits too.
-    monkeypatch.setattr(ph, "_session_source", lambda pid: None)
+    monkeypatch.setattr(ph, "_agent_source", lambda: None)
     _ensure("work")
     assert not os.path.islink(acct / "projects")
     # Its process is gone (asleep, or closed): the next launch merges.
-    monkeypatch.setattr(
-        ph, "_session_source", lambda pid: [{"title": "w1", "tmux": "mf_w1"}]
-    )
+    monkeypatch.setattr(ph, "_agent_source", lambda: [{"title": "w1", "tmux": "mf_w1"}])
     live["mf_w1"] = False
     _ensure("work")
     assert os.path.islink(acct / "projects")
@@ -868,17 +869,24 @@ def test_the_pool_api_says_pending(tmp_path, _home, monkeypatch):
 # review 580 item 2: a move to another filesystem never loses a transcript
 # --------------------------------------------------------------------------- #
 def _cross_device(monkeypatch, real, log):
-    """Renames from an account into the shared folder fail with EXDEV."""
+    """Renames (and hard links: a move never replaces, so it links then
+    unlinks) from an account into the shared folder fail with EXDEV."""
     real_rename = os.rename
+    real_link = os.link
     real_fsync = os.fsync
     real_unlink = os.unlink
     shared = os.path.realpath(real)
+    inside = lambda p: os.path.realpath(os.path.dirname(p)).startswith(shared)
 
     def rename(src, dst):
-        inside = lambda p: os.path.realpath(os.path.dirname(p)).startswith(shared)
         if inside(dst) and not inside(src):
             raise OSError(errno.EXDEV, "Invalid cross-device link")
         return real_rename(src, dst)
+
+    def link(src, dst, *a, **k):
+        if inside(dst) and not inside(src):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        return real_link(src, dst, *a, **k)
 
     def fsync(fd):
         log.append(("fsync", fd))
@@ -889,6 +897,7 @@ def _cross_device(monkeypatch, real, log):
         return real_unlink(path, *a, **k)
 
     monkeypatch.setattr(ph.os, "rename", rename)
+    monkeypatch.setattr(ph.os, "link", link)
     monkeypatch.setattr(ph.os, "fsync", fsync)
     monkeypatch.setattr(ph.os, "unlink", unlink)
 
@@ -1005,6 +1014,8 @@ def test_off_copies_back_the_conversations_its_sessions_resume(
     _w(real / "projects" / slug / "someone-else.jsonl", "private\n")
     session = {"title": "w1", "tmux": "mf_w1", "workdir": str(work)}
     monkeypatch.setattr(ph, "_session_source", lambda pid: [session])
+    monkeypatch.setattr(ph, "_agent_source", lambda: [session])
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: "work")
     monkeypatch.setattr(
         ph, "_thread_ids", lambda tm, pid: [SID] if tm == "mf_w1" else []
     )
@@ -1036,7 +1047,11 @@ def test_a_merge_in_another_process_is_waited_for(tmp_path, _home):
     fd = os.open(str(tmp_path / "opts.json") + ".history-lock", os.O_RDWR | os.O_CREAT)
     compat.flock(fd, compat.LOCK_EX)
     try:
-        t = threading.Thread(target=_ensure, args=("work",))
+        # A person's switch waits for it (a launch does not: second read
+        # m7, test_a_launch_does_not_wait_for_another_merge).
+        t = threading.Thread(
+            target=ph.ensure, args=(ap.get_profile("work"),), kwargs={"person": True}
+        )
         t.start()
         time.sleep(0.3)
         assert t.is_alive()  # waiting on the other process's merge
@@ -1061,3 +1076,367 @@ def test_a_stuck_merge_is_shown_not_called_own(tmp_path, _home):
     assert after == before  # a person looks: nothing is guessed
     assert not os.path.islink(acct / "projects")
     assert _states("work")["projects"] == "stuck"
+
+
+# --------------------------------------------------------------------------- #
+# Second read of 580, M2: "is an agent writing under this account" is decided
+# by what each live agent process was LAUNCHED as, not by the account its
+# session's setting names today.
+# --------------------------------------------------------------------------- #
+def _agents(monkeypatch, launched, live=None):
+    """Agents ``{tmux name: launch record}`` (None = no record), all live
+    unless ``live`` says otherwise."""
+    monkeypatch.setattr(
+        ph, "_agent_source", lambda: [{"title": t, "tmux": t} for t in launched]
+    )
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: launched.get(name))
+    live = live if live is not None else {}
+    monkeypatch.setattr(ph, "_session_live", lambda name: live.get(name, True))
+
+
+def test_an_agent_launched_on_an_account_holds_it_after_its_setting_moved(
+    tmp_path, _home, monkeypatch
+):
+    """S was launched on Work (it followed the default); the default is now
+    Spare, so S's setting resolves to Spare, but its process still writes
+    under Work's folder until it is relaunched."""
+    real = _real(_home)
+    _yes()
+    accts = _accounts(tmp_path, "work", "spare")
+    t = _w(accts["work"] / "projects" / "-repo" / "live.jsonl", "a\n")
+    _w(accts["spare"] / "projects" / "-repo" / "s.jsonl", "s\n")
+    # What the session's setting says today: Spare. Nothing asks it.
+    monkeypatch.setattr(
+        ph,
+        "_session_source",
+        lambda pid: [{"title": "S", "tmux": "mf_S"}] * (pid == "spare"),
+    )
+    _agents(monkeypatch, {"mf_S": "work"})
+    _ensure("work")
+    assert not os.path.islink(accts["work"] / "projects")  # not under a writer
+    assert t.read_text() == "a\n"
+    assert _states("work")["projects"] == "busy"
+    _ensure("spare")  # nothing launched on Spare runs: it joins
+    assert os.path.islink(accts["spare"] / "projects")
+    assert (real / "projects" / "-repo" / "s.jsonl").read_text() == "s\n"
+
+
+def test_a_live_agent_with_no_launch_record_holds_every_account(
+    tmp_path, _home, monkeypatch
+):
+    _real(_home)
+    _yes()
+    accts = _accounts(tmp_path, "work", "spare")
+    for n, d in accts.items():
+        _w(d / "projects" / "-repo" / (n + ".jsonl"), n + "\n")
+    _agents(monkeypatch, {"mf_old": None})  # launched before records existed
+    for n in accts:
+        _ensure(n)
+        assert not os.path.islink(accts[n] / "projects")
+        assert _states(n)["projects"] == "busy"
+    assert "cannot tell" in ph._busy_reason("work")
+    # Its process is gone: nothing holds either account any more.
+    _agents(monkeypatch, {"mf_old": None}, live={"mf_old": False})
+    for n in accts:
+        _ensure(n)
+        assert os.path.islink(accts[n] / "projects")
+
+
+def test_an_agent_on_the_own_login_holds_no_account(tmp_path, _home, monkeypatch):
+    """Launched on the ambient login (record ``id:``) it writes the shared
+    folder itself, never an account's: the account may join."""
+    _real(_home)
+    _yes()
+    acct = _accounts(tmp_path, "work")["work"]
+    _w(acct / "projects" / "-repo" / "w.jsonl", "w\n")
+    _agents(monkeypatch, {"mf_own": "", "mf_spare": "spare"})
+    _ensure("work")
+    assert os.path.islink(acct / "projects")
+
+
+def test_an_unanswered_probe_counts_as_live(monkeypatch):
+    from backend.web.core import agent_sessions as _as
+
+    monkeypatch.setattr(
+        _as, "session_probe", lambda name, timeout=10: _as.PROBE_UNKNOWN
+    )
+    assert REAL_SESSION_LIVE("mf_x") is True
+    monkeypatch.setattr(_as, "session_probe", lambda name, timeout=10: _as.PROBE_GONE)
+    assert REAL_SESSION_LIVE("mf_x") is False
+
+
+def test_the_launch_record_is_read_from_the_tmux_session(monkeypatch):
+    import subprocess
+
+    from backend.session import mux
+
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        out, rc = answers[argv[3]]
+        return subprocess.CompletedProcess(argv, rc, out, b"")
+
+    answers = {
+        "=mf_a:": (b"id:work\n", 0),
+        "=mf_b:": (b"id:\n", 0),
+        "=mf_c:": (b"", 0),  # no record
+        "=mf_d:": (b"", 1),  # tmux did not answer
+    }
+    monkeypatch.setattr(mux, "run", run)
+    assert REAL_LAUNCH_PROFILE("mf_a") == "work"
+    assert REAL_LAUNCH_PROFILE("mf_b") == ""
+    assert REAL_LAUNCH_PROFILE("mf_c") is None
+    assert REAL_LAUNCH_PROFILE("mf_d") is None
+    assert REAL_LAUNCH_PROFILE("") is None
+    assert calls[0] == [
+        "tmux",
+        "show-options",
+        "-t",
+        "=mf_a:",
+        "-qv",
+        ap.LAUNCH_RECORD_OPTION,
+    ]
+
+    def boom(argv, **kw):
+        raise subprocess.TimeoutExpired(argv, 5)
+
+    monkeypatch.setattr(mux, "run", boom)
+    assert REAL_LAUNCH_PROFILE("mf_a") is None
+
+
+def test_every_agent_is_asked_whatever_its_setting(monkeypatch):
+    class Inst:
+        def __init__(self, pin, name):
+            self.ProfileId = pin
+            self._tmux_session = types.SimpleNamespace(sanitized_name=name)
+
+    engine = types.SimpleNamespace(
+        instances={"a": Inst("work", "mf_a"), "b": Inst("", "mf_b")}
+    )
+    monkeypatch.setitem(
+        sys.modules, "backend.web.server", types.SimpleNamespace(ENGINE=engine)
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "backend.web.addons.assistant",
+        types.SimpleNamespace(ASSIST_TMUX="mf_assistant"),
+    )
+    assert ph._engine_agents() == [
+        {"title": "a", "tmux": "mf_a"},
+        {"title": "b", "tmux": "mf_b"},
+        {"title": "Assistant", "tmux": "mf_assistant"},
+    ]
+    monkeypatch.setitem(sys.modules, "backend.web.server", types.SimpleNamespace())
+    assert ph._engine_agents() is None
+
+
+def test_launch_records_name_what_the_process_got():
+    assert ap.launch_record({ap.PROFILE_ID_ENV: "work", "X": "1"}) == (
+        ap.LAUNCH_RECORD_OPTION,
+        "id:work",
+    )
+    assert ap.launch_record({}) == (ap.LAUNCH_RECORD_OPTION, "id:")
+    assert ap.launched_as("id:work") == "work"
+    assert ap.launched_as("id:") == ""
+    assert ap.launched_as("") is None and ap.launched_as("work") is None
+
+
+# --------------------------------------------------------------------------- #
+# m3: turning sharing off never loses the copies when one fails
+# --------------------------------------------------------------------------- #
+def test_off_with_a_copy_that_fails_keeps_the_link_and_finishes_later(
+    tmp_path, _home, monkeypatch
+):
+    real = _real(_home)
+    _yes()
+    acct = _accounts(tmp_path, "work")["work"]
+    _w(acct / "projects" / "-a" / "one.jsonl", "1\n")
+    _w(acct / "projects" / "-b" / "two.jsonl", "2\n")
+    _ensure("work")
+    assert os.path.islink(acct / "projects")
+
+    def full(*a, **k):  # the disk filled up mid-copy
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ph.shutil, "copy2", full)
+        mp.setattr(ph.shutil, "copyfileobj", full)
+        res = ph.set_pool_share_history("claude", False)
+    assert not res["work"]["ok"]
+    assert os.path.islink(acct / "projects")  # nothing taken away yet
+    # The next launch makes every copy, then swaps the link out.
+    _ensure("work")
+    assert not os.path.islink(acct / "projects")
+    assert (acct / "projects" / "-a" / "one.jsonl").read_text() == "1\n"
+    assert (acct / "projects" / "-b" / "two.jsonl").read_text() == "2\n"
+    assert not os.path.lexists(str(acct / "projects") + ph._UNSHARING)
+    assert (real / "projects" / "-a" / "one.jsonl").read_text() == "1\n"
+
+
+# --------------------------------------------------------------------------- #
+# m4: the account's own prompt history comes back when sharing goes off
+# --------------------------------------------------------------------------- #
+def test_off_gives_back_the_accounts_own_prompt_history(tmp_path, _home):
+    real = _real(_home)
+    _yes()
+    accts = _accounts(tmp_path, "work", "spare")
+    _w(accts["work"] / "history.jsonl", '{"p":"work-1"}\n{"p":"work-2"}\n')
+    _ensure("work")
+    _ensure("spare")
+    assert os.path.islink(accts["work"] / "history.jsonl")
+    assert '"work-1"' in (real / "history.jsonl").read_text()
+    shared_before = (real / "history.jsonl").read_text()
+
+    ph.set_pool_share_history("claude", False)
+    mine = accts["work"] / "history.jsonl"
+    assert not os.path.islink(mine)
+    assert mine.read_text() == '{"p":"work-1"}\n{"p":"work-2"}\n'
+    assert not os.path.lexists(accts["spare"] / "history.jsonl")  # had none
+    assert (real / "history.jsonl").read_text() == shared_before
+    assert not os.path.lexists(accts["work"] / ph.OWN_PROMPTS_NAME)
+
+
+# --------------------------------------------------------------------------- #
+# m5: a merge that stopped before its link, then sharing off
+# --------------------------------------------------------------------------- #
+def test_off_puts_back_history_a_stopped_merge_left_aside(tmp_path, _home):
+    _real(_home)
+    acct = _accounts(tmp_path, "work")["work"]
+    # Renamed aside, then the process died before the link was made.
+    _w(acct / ("projects" + ph._MERGING) / "-repo" / "mine.jsonl", "m\n")
+    ph.set_pool_share_history("claude", False)
+    assert (acct / "projects" / "-repo" / "mine.jsonl").read_text() == "m\n"
+    assert not os.path.lexists(str(acct / "projects") + ph._MERGING)
+    assert _states("work")["projects"] == "own"
+
+
+# --------------------------------------------------------------------------- #
+# m6: a move never replaces a file that is already there
+# --------------------------------------------------------------------------- #
+def test_a_move_never_replaces_a_file_that_appeared(tmp_path):
+    src = _w(tmp_path / "a" / "x.jsonl", "mine\n")
+    dst = _w(tmp_path / "b" / "x.jsonl", "theirs\n")
+    with pytest.raises(FileExistsError):
+        ph._move(str(src), str(dst))
+    assert dst.read_text() == "theirs\n" and src.read_text() == "mine\n"
+    free = tmp_path / "b" / "y.jsonl"
+    ph._move(str(src), str(free))
+    assert free.read_text() == "mine\n" and not src.exists()
+
+
+def test_a_merge_keeps_aside_a_file_that_appeared_meanwhile(
+    tmp_path, _home, monkeypatch
+):
+    """A transcript written into the shared folder between the check and
+    the move is not overwritten: the account's file stays for the next run,
+    which keeps it aside."""
+    real = _real(_home)
+    _yes()
+    acct = _accounts(tmp_path, "work")["work"]
+    _w(acct / "projects" / "-repo" / "race.jsonl", "account\n")
+    target = real / "projects" / "-repo" / "race.jsonl"
+    real_move = ph._move
+
+    def move(src, dst):
+        if dst == str(target):
+            _w(target, "appeared\n")  # a live writer got there first
+        return real_move(src, dst)
+
+    monkeypatch.setattr(ph, "_move", move)
+    _ensure("work")
+    assert target.read_text() == "appeared\n"
+    monkeypatch.setattr(ph, "_move", real_move)
+    _ensure("work")  # finishes the stopped merge
+    assert target.read_text() == "appeared\n"
+    kept = acct / ph.KEPT_NAME / "projects" / "-repo" / "race.jsonl"
+    assert kept.read_text() == "account\n"
+
+
+# --------------------------------------------------------------------------- #
+# m7: a launch never stalls behind another account's long merge
+# --------------------------------------------------------------------------- #
+def test_a_launch_does_not_wait_for_another_merge(tmp_path, _home, monkeypatch):
+    real = _real(_home)
+    _yes()
+    acct = _accounts(tmp_path, "work")["work"]
+    _w(acct / "projects" / "-repo" / "w.jsonl", "w\n")
+    monkeypatch.setattr(ph, "LAUNCH_HISTORY_WAIT", 0.2)
+    fd = os.open(str(tmp_path / "opts.json") + ".history-lock", os.O_RDWR | os.O_CREAT)
+    compat.flock(fd, compat.LOCK_EX)  # another process is merging
+    try:
+        t0 = time.monotonic()
+        res = ph.ensure(ap.get_profile("work"))
+        assert time.monotonic() - t0 < 3
+        assert res["ok"] and res.get("history") == "later"
+        assert not os.path.islink(acct / "projects")  # nothing moved
+    finally:
+        compat.flock(fd, compat.LOCK_UN)
+        os.close(fd)
+    _ensure("work")  # the next launch does it
+    assert (real / "projects" / "-repo" / "w.jsonl").read_text() == "w\n"
+
+
+def test_a_busy_answer_is_reused_briefly(tmp_path, _home, monkeypatch):
+    _real(_home)
+    _yes()
+    acct = _accounts(tmp_path, "work")["work"]
+    _w(acct / "projects" / "-repo" / "w.jsonl", "w\n")
+    probes = []
+    monkeypatch.setattr(ph, "BUSY_KEEP", 30.0)
+    monkeypatch.setattr(
+        ph,
+        "_agent_source",
+        lambda: probes.append(1) or [{"title": "S", "tmux": "mf_S"}],
+    )
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: "work")
+    monkeypatch.setattr(ph, "_session_live", lambda name: True)
+    _ensure("work")
+    _ensure("work")
+    assert len(probes) == 1  # the second launch reused the busy answer
+    # A person's switch always looks again.
+    ph.set_pool_share_history("claude", True)
+    assert len(probes) == 2
+
+
+# --------------------------------------------------------------------------- #
+# m8: what a run did is recorded even when a later step fails
+# --------------------------------------------------------------------------- #
+def test_a_failing_history_step_still_records_the_other_steps(
+    tmp_path, _home, monkeypatch
+):
+    real = _real(_home)
+    (real / "keybindings.json").write_text('{"bindings": []}')
+    acct = _accounts(tmp_path, "work")["work"]
+
+    def broken(*a, **k):
+        raise RuntimeError("history step broke")
+
+    monkeypatch.setattr(ph, "_ensure_histories", broken)
+    res = ph.ensure(ap.get_profile("work"))
+    assert not res["ok"] and "history step broke" in res["reason"]
+    assert (acct / "keybindings.json").read_text() == '{"bindings": []}'
+    state = json.loads((acct / ph.STATE_NAME).read_text())
+    assert state["synced"]["keybindings.json"]
+
+
+# --------------------------------------------------------------------------- #
+# m9: folders a merge creates in the real home are private
+# --------------------------------------------------------------------------- #
+def test_folders_a_merge_creates_are_private(tmp_path, _home):
+    old = os.umask(0o022)
+    try:
+        real = _home / ".claude"
+        _cred(real, "rt-own")  # a home with no history folders yet
+        _yes()
+        acct = _accounts(tmp_path, "work")["work"]
+        _w(acct / "projects" / "-new" / "deep" / "w.jsonl", "w\n")
+        _ensure("work")
+    finally:
+        os.umask(old)
+    for d in (
+        real / "projects",
+        real / "projects" / "-new",
+        real / "projects" / "-new" / "deep",
+    ):
+        assert (d.stat().st_mode & 0o777) == 0o700, d
