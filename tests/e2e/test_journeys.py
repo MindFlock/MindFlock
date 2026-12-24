@@ -11,6 +11,7 @@ silently. See ``conftest.py`` for the fixtures and ``docs/development.md`` →
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.request
 
@@ -171,10 +172,15 @@ def test_new_session(mf_server, page, open_app):
         timeout=SESSION_UP_TIMEOUT_MS
     )
 
-    chip = row.locator("span.stagechip").first
-    expect(chip).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
-    expect(chip).not_to_have_text("", timeout=SESSION_UP_TIMEOUT_MS)
-    assert chip.inner_text().strip(), "state chip has no label"
+    # 1.0 sidebar row: the state is an icon, and its words are the icon
+    # button's name (also its tooltip), not a chip on the row.
+    status = row.locator("button.row-status").first
+    expect(status).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
+    expect(status.locator("svg").first).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
+    expect(status).to_have_attribute(
+        "aria-label", re.compile(r"\S"), timeout=SESSION_UP_TIMEOUT_MS
+    )
+    assert (status.get_attribute("aria-label") or "").strip(), "state icon has no name"
 
     assert title in _titles(mf_server)
     assert mf_server.settings().get("general", {}).get("onboarded") is True
@@ -199,7 +205,8 @@ def test_close_and_reopen(mf_server, page, open_app):
 
     recent_btn = page.locator("#recent-btn")
     expect(recent_btn).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
-    expect(recent_btn).to_contain_text("Recently closed")
+    # 1.0 footer: an icon button named "Recently closed".
+    expect(recent_btn).to_have_attribute("aria-label", "Recently closed")
     recent_btn.click()
 
     dialog = page.locator("#recent-dialog")
