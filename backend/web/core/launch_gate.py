@@ -1839,20 +1839,18 @@ def _finish(it: dict) -> Optional[str]:
         err = str(exc) or exc.__class__.__name__
     if err:
         unnote_start(it["title"])
-    # Refused because a move began between its admission and its launch
-    # (core.input_hold): it goes back to the head of the queue, not away —
-    # unless it was cancelled meanwhile (the move is done; it lives there).
-    back = _moving_refused(err) and not it.get("cancelled")
-    if not back:
-        _record(it["title"], err is None, err or "")
-    if back:
-        _log("%s waits: %s", it["title"], err)
-    elif err:
-        _log("%s could not start: %s", it["title"], err)
-    else:
-        _log("%s started (waited %ds)", it["title"], int(time.time() - it["since"]))
+    moving = _moving_refused(err)
     done = it.get("done")
     with _LOCK:
+        # Refused because a move began between its admission and its launch
+        # (core.input_hold): it goes back to the head of the queue, not away
+        # — unless it was cancelled meanwhile (the move is done; it lives
+        # there). Read under the lock :func:`cancel` sets it under, so a
+        # cancel lands either before this (not put back) or after it (finds
+        # it queued and takes it off).
+        back = moving and not it.get("cancelled")
+        if not back:
+            _record(it["title"], err is None, err or "")
         for i, x in enumerate(_INFLIGHT):
             if x is it:
                 _INFLIGHT.pop(i)
@@ -1863,6 +1861,12 @@ def _finish(it: dict) -> Optional[str]:
             # outcome (``done``, ``error``).
             skip = ("inflight", "tmux", "done", "error", "cancelled")
             _QUEUE.insert(0, {k: v for k, v in it.items() if k not in skip})
+    if back:
+        _log("%s waits: %s", it["title"], err)
+    elif err:
+        _log("%s could not start: %s", it["title"], err)
+    else:
+        _log("%s started (waited %ds)", it["title"], int(time.time() - it["since"]))
     if done is not None:
         done.set()
     _save()

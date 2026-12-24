@@ -268,11 +268,20 @@ How the grant is checked:
    its own agent. No turn can be under way, so the turn-boundary check only
    asks that the session is listed. What waits for it, its queued prompts
    and unread messages, travels at the end of the brief ("While you were
-   asleep on the other device, this arrived for you…"). Once the move is
-   done they are taken off the original (queue items removed, messages
-   marked read), and its launch-gate wait and sleep record end. At step 8
-   the move stays here if its agent started meanwhile, or if a prompt or
-   message arrived that the brief did not carry. A session asleep since the
+   asleep on the other device, this arrived for you…"), each one whole:
+   nothing a person or agent wrote is cut or left behind by a move. So a
+   move is refused before anything is sent (409 `too_much_waiting`) when
+   more than 50 unread messages wait for it, or its queued prompts and
+   unread messages come to more than 100,000 characters together (the
+   brief becomes one prompt; that is the house cap on a generated prompt).
+   A queue or inbox that can't be read refuses it the same way. Woken
+   here, it reads them; or shorten its queue and move it then. Once
+   the move is done the carried ones are taken off the original (queue
+   items removed, but only one whose text is still what the brief carried;
+   messages marked read), and its launch-gate wait and sleep record end.
+   At step 8 the move stays here if its agent started meanwhile, if a
+   prompt or message arrived that the brief did not carry, or if a queued
+   prompt it carried was edited. A session asleep since the
    computer was turned off moves only by hand (409 `boot_asleep`): only a
    person wakes it.
 
@@ -417,7 +426,10 @@ the cooldowns (not the same session again within 30 min, one automatic move
 per 5 min), so "Move it back", a proposal's card and the cooldowns survive a
 restart. A move a restart resolves as done is offered "Move it back" too.
 Cooldowns already over are dropped when the file is read; a missing or
-unreadable file reads as empty. The file is read before this process
+unreadable file reads as empty. Each write reads the file, replaces its own
+section and writes it back through a temp file of its own, under an OS lock
+on `placement_moves.json.lock`, so two servers on one MindFlock home take
+turns instead of overwriting each other's write. The file is read before this process
 first writes it, so a move started soon after a restart never drops an
 older one, and new moves are refused until the older ones are resolved.
 After a restart mid-move each one resolves to:
@@ -560,6 +572,7 @@ refusal is a 409 with one of these codes:
 | `bundle_only` | needs the bundle path | allowed (arrives as its own folder) |
 | `serving` | dev server on :5173 | allowed (its server stops here) |
 | `boot_asleep` | asleep since the computer was turned off | allowed |
+| `too_much_waiting` | too much waiting for it to carry | refused |
 | `unchecked` | couldn't check it | asked: "Move it anyway?" (`ask: true`) |
 | `target_refused` | that device can't take it by itself | allowed |
 
