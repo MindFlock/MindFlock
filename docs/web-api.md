@@ -77,6 +77,12 @@ List all sessions. Each item:
   "favorite": false,           // starred (core.favorites): listed under ★ Favorites, never auto-closed
                                // finished workers close themselves (mcp.md#finished-workers-close-themselves);
                                // orphan_of names a closed parent ("parent closed — review or close")
+  "lineage_id": "9f1c2a…",     // the session's identity across devices and accounts: the same through a
+                               // rename, an account switch and a move to another device ("Identity across
+                               // devices" below). Key on it, not on the title, to follow a session
+  "moved": null,               // or {"from": "ethan-laptop", "reason": "memory"|"cpu"|"short"|"you"|"back",
+                               // "at": <epoch>}: it arrived from another device; a remote row adds
+                               // "label": "on mac-mini · moved for memory"
   // "held_offline": true, "held_since": 1762300000.0, "held_reason": "the server restarted"
   //                            // only while held offline after a crash (omitted otherwise)
   "has_origin": true,          // L2: workspace has an `origin` remote (cached ~30s)
@@ -3494,7 +3500,7 @@ Card:
                                  // agent_closed | approval | followup | verify | memory
   "glyph": "k-review",           // the icon (SPEC §4.5)
   "band": "to_check",            // blocked | trouble | to_check | yours
-  "session": {"title": "csv-export", "lineage_id": "csv-export", "agent": "claude",
+  "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
               "agent_logo": "/agents/claude.svg", "device": "", "lead": "…"?},  // null: about no session
   "subject": "csv-export",       // who the card is about, for a toast ("Your list", "“Nightly docs”")
   "since": 1798070000.0,         // when it asked or finished (the queue orders by it)
@@ -4300,6 +4306,28 @@ The capability report, scoring, Auto and live handoff are covered in
   answers 409 `{code: "closing", error}`.
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves.
+
+#### Identity across devices
+
+A session is one session wherever it runs. Every row carries `lineage_id`, a
+stable id the session keeps through a rename, an account switch (the same
+session relaunches) and a live move: the handoff's create sends `lineage_id`
+and `placed_by: {from, reason, auto, kind}`, and the copy there is created
+with the same `lineage_id` and `moved: {from, reason, at}`. `from` is the
+device the device link names, never the body's claim; `reason` is `kind`
+when the sender gives one of `memory`, `cpu`, `short`, `you`, `back`, else
+read from its reason text (`remote.move_kind`). Only a create that carries
+`handoff` and came over the device link keeps an id; any other create gets a
+new one. A session saved before lineage ids existed gets one derived from
+its saved title and creation time, written down at its next save.
+
+On the merged list a remote row's `moved` adds `label` ("on mac-mini · moved
+for memory"), and the copy a move is still making (`handoff.receiving`) is
+left out while the original with the same `lineage_id` still runs here, so the
+row stays in one place until the move is done. Needs you cards
+(`session.lineage_id`), the work box, Ideas, the bell, History (a Recently
+closed entry keeps `data.lineage_id`) and Reports follow `lineage_id`;
+`remote.follow(lineage_id, rows)` gives the row it lives in now.
 
 ### Your devices (fleet)
 

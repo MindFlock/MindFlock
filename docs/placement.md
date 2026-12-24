@@ -398,6 +398,19 @@ After a restart mid-move each one resolves to:
   by the move's id (written down before the create, so a crash before its
   name came back is covered too).
 
+### The same session on the other device
+
+The copy is not a new session. The create sends the session's `lineage_id`
+and `placed_by: {from, reason, auto, kind}` (`kind`: `memory`, `cpu`,
+`short`, `you` or `back`, from `remote.move_kind`), and the copy is created
+with that `lineage_id` and `moved: {from, reason, at}`, `from` being the
+device the link names. Both persist with the session and ride on its row.
+Until the original here is closed, the merged list leaves out the copy there
+(`remote.without_arriving_copies`), so the session keeps one row; after
+that its row is under the other device, its `moved.label` reading "on
+mac-mini · moved for memory". Anything that points at the session follows
+the `lineage_id` (docs/web-api.md, "Identity across devices").
+
 ### Input during a move
 
 One hold per session (`core/input_hold.py`) covers both ends: the source for
