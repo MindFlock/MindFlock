@@ -31,6 +31,7 @@ import {
 } from "../newSession";
 import { useFolderPickerWhile } from "../../../lib/folderPicker";
 import { usePathCompletion } from "../../PathField";
+import { Icon } from "../../../icons";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -319,7 +320,7 @@ function SuggestRow({
                 setOpen(false);
               }}
             >
-              {(s.is_git ? "📦 " : "📁 ") + s.name}
+              <Icon name={s.is_git ? "branch" : "folder"} size={14} /> {s.name}
             </button>
           );
         }),
@@ -552,8 +553,7 @@ export function FolderField({
             )
           }
         >
-          <span aria-hidden="true">📁 </span>
-          Browse…
+          <Icon name="folder" size={14} /> Browse…
         </button>
       </span>
       {comp.aids}
@@ -665,7 +665,9 @@ export function FolderAids({
                   onMouseMove={() => setSearchSel(i)}
                   onClick={() => pickMatch(m.path)}
                 >
-                  <span className="nf-search-name">{(m.is_git ? "📦 " : "📁 ") + m.name}</span>
+                  <span className="nf-search-name">
+                    <Icon name={m.is_git ? "branch" : "folder"} size={14} /> {m.name}
+                  </span>
                   <span className="nf-search-path">
                     {homeRelative(m.path, searchHits.home || homePath)}
                   </span>

@@ -51,6 +51,7 @@ import { STATE_WORDS } from "../../lib/stateWords";
 import { fmtMb } from "../../lib/sessionMemory";
 import { allowanceMb, allowSelf, budgetSelf, keepSelf, leaveSelf, restartSelf } from "../../lib/selfMemory";
 import { btnClass } from "../ui/Button";
+import { Icon } from "../../icons";
 
 /** Take the user to a session's pane (optionally a tab of it), closing any
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
@@ -251,6 +252,12 @@ export function WaitingRow({
                 }}
               >
                 {a.label}
+                {a.go && (
+                  <>
+                    {" "}
+                    <Icon name="external" size={12} />
+                  </>
+                )}
               </button>
             ))}
           </div>
@@ -360,6 +367,12 @@ function HelperRow({ w }: { w: OutboxWaiting }) {
               }}
             >
               {a.label}
+              {a.go && (
+                <>
+                  {" "}
+                  <Icon name="external" size={12} />
+                </>
+              )}
             </button>
           ))}
         </div>
@@ -767,7 +780,7 @@ function FlightYouRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; sho
           {fl && !gone && ask === "unread" && <StopRouteButton id={fl.id} busy={busy} run={run} title="End this route here — its session stays" />}
           {row && (
             <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
-              Open ↗
+              Open <Icon name="external" size={12} />
             </button>
           )}
         </div>
@@ -854,7 +867,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
             })}
           {row && (
             <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
-              Open ↗
+              Open <Icon name="external" size={12} />
             </button>
           )}
         </div>
@@ -918,7 +931,7 @@ function FlightPausedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
           {fl && gone && <StopRouteButton id={fl.id} busy={busy} run={run} />}
           {row && (
             <button type="button" className="test-btn" onClick={() => openSession(w.title)}>
-              Open ↗
+              Open <Icon name="external" size={12} />
             </button>
           )}
         </div>

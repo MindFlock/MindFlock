@@ -26,6 +26,7 @@ import { refreshAuthProfiles, useAuthProfiles } from "../../../state/queries";
 import { AgentSignIn } from "../../dialogs/AgentSignIn";
 import { InlineConfirm, SECRET_MASK } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
+import { Icon } from "../../../icons";
 
 const KINDS: Array<{ id: string; label: string; hint: string }> = [
   {
@@ -408,10 +409,15 @@ export function Accounts(_: ScreenProps) {
                         ? "testing…"
                         : probe
                           ? probe.ok
-                            ? `✓ spent $${Number(probe.usage ?? 0).toFixed(2)}` +
-                              (probe.limit != null ? ` of $${probe.limit}` : "") +
-                              ` · ${models.length} models`
-                            : "✗ " + (probe.error || "failed")
+                            ? <>
+                                <Icon name="check" size={12} />{" "}
+                                {`spent $${Number(probe.usage ?? 0).toFixed(2)}` +
+                                  (probe.limit != null ? ` of $${probe.limit}` : "") +
+                                  ` · ${models.length} models`}
+                              </>
+                            : <>
+                                <Icon name="st-failed" size={12} /> {probe.error || "failed"}
+                              </>
                           : ""}
                     </span>
                   </span>

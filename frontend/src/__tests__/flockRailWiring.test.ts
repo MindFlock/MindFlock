@@ -92,14 +92,14 @@ describe("status line, roll-up, chip", () => {
   it("ships the worker status and roll-up phrases", () => {
     for (const phrase of [
       '"? needs you · question"',
-      '"✓ reported"',
+      '"reported"',
       '"idle — no report"',
       '"working · "',
       '" needs you"',
       '" of "',
       '" reported"',
       '" working"',
-      '"↳ "',
+      '"from "',
     ])
       expect(MSGS, phrase).toContain(phrase);
     // Coloured by state on the rail row.

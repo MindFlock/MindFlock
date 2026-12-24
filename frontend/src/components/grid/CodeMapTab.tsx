@@ -93,6 +93,7 @@ import type { TreeCtl } from "./codemap/treeCtl";
 import { MapTour } from "./codemap/MapTour";
 import { MapGuideContext, type MapGuide } from "./codemap/mapGuide";
 import "./codemap/guidance.css";
+import { Icon } from "../../icons";
 
 // --- Module-level state (survives tab switches and pane remounts) ----------
 
@@ -851,7 +852,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
       const r = await apiRemoveZone(title, z.id);
       applyZones(r.zones);
       if (undoable)
-        showToast({ text: `Removed ${isGreen(z) ? "✓ only here" : "⛔ keep out"} · ${z.name || z.pattern}`, undo: () => void readd(z) });
+        showToast({ text: `Removed ${isGreen(z) ? "only here" : "⛔ keep out"} · ${z.name || z.pattern}`, undo: () => void readd(z) });
       return true;
     } catch (x) {
       showToast({ text: "Couldn't remove that rule: " + errMsg(x), bad: true });
@@ -939,12 +940,12 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
       const zid = r.zone?.id;
       // one line (what was set, who it bites now); the whole story on hover
       const short =
-        `${tool === "keep" ? "⛔ Keep out" : "✓ Only here"}: ${pat.label}` +
+        `${tool === "keep" ? "⛔ Keep out" : "Only here"}: ${pat.label}` +
         (hit.length ? ` · ${hit.length} agent${hit.length === 1 ? "" : "s"} ${tool === "keep" ? "in there" : "outside"} — next edit there blocked` : "") +
         (nEx ? ` · ${nEx} exempt` : "");
       showToast({
         text: short,
-        detail: `${tool === "keep" ? "⛔ Keep out" : "✓ Only here"} set on ${pat.label} (${what})${hit.length ? " · " + hit.slice(0, 2).join("; ") : ""}${ex}${told}`,
+        detail: `${tool === "keep" ? "⛔ Keep out" : "Only here"} set on ${pat.label} (${what})${hit.length ? " · " + hit.slice(0, 2).join("; ") : ""}${ex}${told}`,
         // "Undone" only once the rule is really gone (removeZone toasts its own failure)
         undo: zid ? () => void removeZone({ ...(r.zone as RedZone) }, false).then((ok) => ok && showToast({ text: "Undone", ms: 1800 })) : undefined,
         ms: 12000,
@@ -1178,7 +1179,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
       <>
         {next.risky > 0 ? (
           <button type="button" className="ct-link" onClick={() => openPanel("risk")} title="Show on the map which folders import the changed files, and rank the changed files">
-            Review: ⚠ Could break ({next.risky})
+            Review: <Icon name="st-failed" size={12} /> Could break ({next.risky})
           </button>
         ) : (
           <span>{next.changed} changed</span>
@@ -1304,13 +1305,14 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
                   setTick((x) => x + 1);
                 }}
               >
-                ✓<span className="lbl"> Only here</span>
+                <Icon name="check" size={14} />
+                <span className="lbl"> Only here</span>
               </button>
             </span>
             <button
               type="button"
               className="btn btn-secondary btn-sm cm-btn"
-              title="Type a rule instead of painting one: ⛔ Keep out or ✓ Only here on a path or pattern"
+              title="Type a rule instead of painting one: ⛔ Keep out or Only here on a path or pattern"
               onClick={() => (add ? setAdd(null) : openAdd("red", ""))}
             >
               {add ? "Close" : "+ Rule…"}

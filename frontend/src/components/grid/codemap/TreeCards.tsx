@@ -17,6 +17,7 @@ import { STATUS_TXT } from "../../../lib/codetree/live";
 import { helperLine } from "../../../lib/codetree/subagents";
 import { zoneOfFile, zoneWhere } from "../../../lib/codetree/zones";
 import type { AgentState, Badge, Hit, TZone } from "../../../lib/codetree/types";
+import { Icon } from "../../../icons";
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const linesTxt = (f: TFile) => (f.kind === "a" ? "asset" : `~${(f.lines || 1).toLocaleString()} lines`);
@@ -84,7 +85,7 @@ export function LegendCard({ open, onToggle, primary }: { open: boolean; onToggl
     <div className={"ct-card ct-legend" + (open ? "" : " collapsed")}>
       <h4>
         <button type="button" className="ct-tog" aria-expanded={open} onClick={onToggle}>
-          Legend <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+          Legend <Icon name={open ? "chev-d" : "chev-r"} size={12} />
         </button>
       </h4>
       {open && (
@@ -215,7 +216,7 @@ export function activityRows(M: Model, agents: AgentState[], feed: FeedRecord[],
     }
   }
   for (const z of zones)
-    if (z.created) out.push({ key: "z" + z.id, ts: z.created, A: null, path: "", bad: false, rule: isGreen(z) ? "only" : "keep", text: `${isGreen(z) ? "✓ only here" : "⛔ keep out"} set on ${z.name || z.pattern}` });
+    if (z.created) out.push({ key: "z" + z.id, ts: z.created, A: null, path: "", bad: false, rule: isGreen(z) ? "only" : "keep", text: `${isGreen(z) ? "only here" : "⛔ keep out"} set on ${z.name || z.pattern}` });
   out.sort((a, b) => b.ts - a.ts);
   // the branch's changes the feed never saw (made before the map armed, or by hand): say so, last — never "Nothing yet"
   // beside a tree full of changed leaves
@@ -394,10 +395,10 @@ export function FileCard(p: FileCardProps) {
       {who}
       {zf ? (
         <div className="ct-who block">
-          ⛔ {zf.type === "keep" ? "inside keep out" : "outside ✓ only here"} ({zf.z.label}) — {zf.type === "keep" ? "reads allowed, edits blocked" : "edits blocked here"}
+          ⛔ {zf.type === "keep" ? "inside keep out" : "outside only here"} ({zf.z.label}) — {zf.type === "keep" ? "reads allowed, edits blocked" : "edits blocked here"}
         </div>
       ) : hasOnly ? (
-        <div className="ct-who only">✓ inside ✓ only here — edits allowed</div>
+        <div className="ct-who only"><Icon name="check" size={12} /> inside only here — edits allowed</div>
       ) : null}
       {p.fvErr && !p.fv ? <p className="ct-muted">Couldn't read its outline: {p.fvErr}</p> : !p.fv ? <p className="ct-muted">Reading its outline…</p> : null}
       {cls.length > 0 && (
@@ -464,15 +465,15 @@ export function FileCard(p: FileCardProps) {
         )}
         {onlyZ ? (
           <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onOnly} title="Agents may edit outside this file again">
-            Remove ✓ only here
+            Remove only here
           </button>
         ) : p.outside ? (
           <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onAllow} disabled={p.allowState === "busy" || p.allowState === "done"} title="Add this file to the green zones (this worktree) and tell the agent">
-            {p.allowState === "busy" ? "Allowing…" : p.allowState === "done" ? "Allowed ✓" : "Allow this file"}
+            {p.allowState === "busy" ? "Allowing…" : p.allowState === "done" ? <>Allowed <Icon name="check" size={12} /></> : "Allow this file"}
           </button>
         ) : (
           <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onOnly} title="Agents may edit only this file; everything else dims">
-            ✓ Only here
+            <Icon name="check" size={12} /> Only here
           </button>
         )}
       </div>
@@ -538,7 +539,7 @@ export function NodeCard(p: NodeCardProps) {
   }
   const hasOnly = p.zones.some((z) => z.type === "only" && !z.waived);
   if (!keepZ && !onlyZ && !inherited && hasOnly && !isTrunk)
-    inherited = n.lit ? <div className="ct-who only">✓ inside ✓ only here — edits allowed</div> : <div className="ct-who block">⛔ outside ✓ only here — edits blocked here</div>;
+    inherited = n.lit ? <div className="ct-who only"><Icon name="check" size={12} /> inside only here — edits allowed</div> : <div className="ct-who block">⛔ outside only here — edits blocked here</div>;
   const kids = (n.kids || []).filter((k) => k.nFiles).slice().sort((a, b) => b.nFiles - a.nFiles);
   return (
     <>
@@ -577,17 +578,17 @@ export function NodeCard(p: NodeCardProps) {
           {p.serverZones.length ? (
             p.serverZones.map((z) => (
               <div className={"ct-who " + (isGreen(z) ? "only" : "keep")} key={z.id}>
-                {isGreen(z) ? "✓ only here" : "⛔ keep out"} · {z.name || z.pattern}
+                {isGreen(z) ? <><Icon name="check" size={12} /> only here</> : "⛔ keep out"} · {z.name || z.pattern}
               </div>
             ))
           ) : (
-            <p className="ct-muted">no rules yet — ⛔ Keep out / ✓ Only here paint one on a branch</p>
+            <p className="ct-muted">no rules yet — ⛔ Keep out / Only here paint one on a branch</p>
           )}
         </>
       )}
       {who}
       {keepZ && <div className="ct-who keep">⛔ keep out · {zoneWhere(keepZ.z, keepZ.waived)}</div>}
-      {onlyZ && <div className="ct-who only">✓ only here · {onlyZ.z.scope === "session" ? zoneWhere(onlyZ.z) : "this worktree"}</div>}
+      {onlyZ && <div className="ct-who only"><Icon name="check" size={12} /> only here · {onlyZ.z.scope === "session" ? zoneWhere(onlyZ.z) : "this worktree"}</div>}
       {inherited}
       {kids.length > 0 && (
         <>
@@ -624,11 +625,11 @@ export function NodeCard(p: NodeCardProps) {
         {!isTrunk &&
           (onlyZ ? (
             <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={() => p.onRemove(onlyZ.z)}>
-              Remove ✓ only here
+              Remove only here
             </button>
           ) : (
             <button type="button" className="btn btn-secondary btn-sm cm-btn green" onClick={p.onOnly} title="The one place agents may edit; everything else dims">
-              ✓ Only here
+              <Icon name="check" size={12} /> Only here
             </button>
           ))}
       </div>
@@ -710,7 +711,7 @@ export function TipBody({ M, hit, agents, zones, tool, folded }: { M: Model; hit
     tool === "keep" ? (
       <span className="act keep">click to paint ⛔ keep out on {shortName(n.path || n.name)} · {plural(n.nFiles, "file")}</span>
     ) : tool === "only" ? (
-      <span className="act only">click to paint ✓ only here on {shortName(n.path || n.name)} · {plural(n.nFiles, "file")}</span>
+      <span className="act only">click to paint only here on {shortName(n.path || n.name)} · {plural(n.nFiles, "file")}</span>
     ) : folded ? (
       <i>folded — click to unfold</i>
     ) : (
@@ -748,9 +749,9 @@ export function TipBody({ M, hit, agents, zones, tool, folded }: { M: Model; hit
         </div>
         {rows}
         {zf && zf.type === "keep" && <div className="keep">⛔ inside keep out ({zf.z.label}) — reads allowed, edits blocked</div>}
-        {zf && zf.type === "only" && <div className="keep">⛔ outside ✓ only here ({zf.z.label}) — edits here are blocked</div>}
-        {!zf && zones.some((z) => z.type === "only" && !z.waived) && <div className="only">✓ inside ✓ only here — edits allowed</div>}
-        <div>{tool !== "explore" ? <span className={"act " + tool}>click to paint {tool === "keep" ? "⛔ keep out" : "✓ only here"} on this file</span> : <i>click for details</i>}</div>
+        {zf && zf.type === "only" && <div className="keep">⛔ outside only here ({zf.z.label}) — edits here are blocked</div>}
+        {!zf && zones.some((z) => z.type === "only" && !z.waived) && <div className="only"><Icon name="check" size={12} /> inside only here — edits allowed</div>}
+        <div>{tool !== "explore" ? <span className={"act " + tool}>click to paint {tool === "keep" ? "⛔ keep out" : "only here"} on this file</span> : <i>click for details</i>}</div>
       </>
     );
   }
@@ -797,7 +798,7 @@ export function TipBody({ M, hit, agents, zones, tool, folded }: { M: Model; hit
     return (
       <>
         <b>
-          {hit.tag.type === "keep" ? "⛔ keep out" : "✓ only here"} · {hit.tag.label}
+          {hit.tag.type === "keep" ? "⛔ keep out" : <><Icon name="check" size={12} /> only here</>} · {hit.tag.label}
         </b>{" "}
         <i>{zoneWhere(hit.tag.z, hit.tag.waived)}</i>
         <div>

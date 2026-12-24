@@ -21,7 +21,7 @@ import { deriveSessionState } from "../../lib/sessionState";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Bird } from "../flights/Bird";
-import { DecisionsGlyph, GridGlyph } from "../ViewGlyphs";
+import { Icon } from "../../icons";
 import { effectiveViewMode, useUi, windowKey, type ViewMode } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { canDisconnect } from "../../lib/devices";
@@ -199,13 +199,13 @@ export function ViewRow({ calm }: { calm: boolean }) {
             {v === "sky" ? (
               <Bird size={12} className="vt-icon" />
             ) : v === "decisions" ? (
-              <DecisionsGlyph className="vt-icon" />
+              <Icon name="st-asks" size={12} className="vt-icon" />
             ) : (
-              <GridGlyph className="vt-icon" />
+              <Icon name="v-terminals" size={12} className="vt-icon" />
             )}
             {v === "sky" && skyOut && (
               <span className="vt-out" aria-label="in its own window">
-                ⧉
+                <Icon name="popout" size={12} />
               </span>
             )}
             {v === "sky" && perch.count > 0 && (
@@ -1154,7 +1154,7 @@ export function Sidebar({ onOpenChat }: Props) {
                       title="Sessions you starred to come back to: open one, or reopen a closed one as it was"
                       onClick={() => ui.openDialogFor("favorites")}
                     >
-                      ★ Favorites
+                      <Icon name="pin" size={12} /> Favorites
                     </button>
                   )}
                   {closedCount > 0 && (
@@ -1180,7 +1180,9 @@ export function Sidebar({ onOpenChat }: Props) {
         <div className="foot-row foot-setup">
           {doctorWarn.failing && !doctorWarn.dismissed && !firstRunCard && !setupChip && (
             <div id="doctor-warn">
-              <span className="dw-text">⚠ setup issues —</span>
+              <span className="dw-text">
+                <Icon name="st-failed" size={12} /> setup issues —
+              </span>
               <button
                 type="button"
                 id="doctor-warn-open"
@@ -1196,7 +1198,7 @@ export function Sidebar({ onOpenChat }: Props) {
                 aria-label="Dismiss setup warning"
                 onClick={doctorWarn.dismiss}
               >
-                ✕
+                <Icon name="x" size={12} />
               </button>
             </div>
           )}
@@ -1214,7 +1216,7 @@ export function Sidebar({ onOpenChat }: Props) {
         {/* "Add more bars" is the opposite of what a first hour needs. */}
         {!calm && (
           <Hint id="customize" className="hint-footer">
-            More sidebar bars — like <b>Prompts</b> — are under <b>⚙ Customize</b>.
+            More sidebar bars — like <b>Prompts</b> — are under <b>Customize</b>.
           </Hint>
         )}
         <div className="foot-row foot-tools">
@@ -1301,7 +1303,7 @@ function DeviceHeader(props: {
           onClick={props.onToggle}
         >
           <span className="dev-caret" aria-hidden="true">
-            {props.collapsed ? "▸" : "▾"}
+            <Icon name={props.collapsed ? "chev-r" : "chev-d"} size={12} />
           </span>
           {props.peer && (
             // Connected / offline, before the name — the row chips' dot.
@@ -1310,7 +1312,7 @@ function DeviceHeader(props: {
           <span className="dev-name">{props.label}</span>
           {props.peer && (
             <span className="dev-peer" title={`Shared by ${props.peer} over a peer link`} aria-hidden="true">
-              ⇄
+              <Icon name="device" size={12} />
             </span>
           )}
           <span className="dev-counts" aria-hidden="true">
@@ -1354,7 +1356,7 @@ function DeviceHeader(props: {
               setArmed(false);
             }}
           >
-            ⋯
+            <Icon name="more" size={14} />
           </button>
         )}
       </li>

@@ -102,7 +102,8 @@ describe("the sidebar's View row: one calm line — Terminals' pane counts only 
     expect(sky).toContain('aria-pressed="false"');
     expect(html).toContain('data-view="decisions"');
     // Icons only — four panes, the bird, the card stack — named by aria-label.
-    expect(html).toMatch(/<svg class="vt-icon"[^>]*><rect/);
+    expect(html).toMatch(/<svg class="mf-icon vt-icon" data-icon="v-terminals"/);
+    expect(html).toMatch(/<svg class="mf-icon[^"]* vt-icon" data-icon="st-asks"/);
     expect(html).toMatch(/<svg class="fl-bird vt-icon"/);
     expect(html).not.toContain("vt-word");
     expect(grid).toContain('aria-label="Terminals"');
@@ -221,10 +222,13 @@ describe("the top bar wears the toggle only on a phone-narrow window", () => {
     expect(top).toMatch(/barViews && \{\s*key: "view",/);
   });
 
-  it("GridGlyph is one shared glyph, not two copies", () => {
-    expect(code("components/ViewGlyphs.tsx")).toContain("export function GridGlyph(");
-    expect(code("components/TopBar.tsx")).toContain('import { DecisionsGlyph, GridGlyph } from "./ViewGlyphs";');
-    expect(code("components/sidebar/Sidebar.tsx")).toContain('import { DecisionsGlyph, GridGlyph } from "../ViewGlyphs";');
-    expect(code("components/TopBar.tsx")).not.toContain("function GridGlyph");
+  it("the view glyphs are the icon set's, not copies of their own (ViewGlyphs is retired, T-026)", () => {
+    for (const f of ["components/TopBar.tsx", "components/sidebar/Sidebar.tsx"]) {
+      const src = code(f);
+      expect(src).toContain('<Icon name="v-terminals" size={12}');
+      expect(src).toContain('<Icon name="st-asks" size={12}');
+      expect(src).not.toContain("ViewGlyphs");
+      expect(src).not.toContain("function GridGlyph");
+    }
   });
 });

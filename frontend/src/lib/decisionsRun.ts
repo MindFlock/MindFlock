@@ -2,7 +2,9 @@
  * Every op goes through the helper its own surface already uses: the
  * AnswerStrip's fresh-read answer, the ask pop-up's dialog-safe /send and
  * select sequences, the bell's Waiting-row buttons, the route stops' Done /
- * Skip / Retry / Carry on, To-do's check-card verdicts. Nothing here talks
+ * Carry on / Skip and a failed stop's fix (op/fix: the agent fixes it, then
+ * the stop runs again by itself) / Run it again, To-do's check-card
+ * verdicts. Nothing here talks
  * to the server a new way. Resolves true when the decision went through. */
 
 import type { Dialog, Instance, OutboxWaiting } from "../api/types";
@@ -13,7 +15,7 @@ import { isMemoryCancel, sleptLine, withMemoryConfirm } from "./memoryConfirm";
 import { answerFresh, fetchDialog, whatChanged } from "./flockActions";
 import { dismissQuestion, sendAnswer } from "./ask";
 import { answerSelect, runSelect, selectPosts, type SelectPost } from "./askSelect";
-import { controlFlight, stepDone, stepFix, stepRetry, stepSkip } from "./flightsApi";
+import { controlFlight, flightPath, refreshFlightsOnly, stepDone, stepPath } from "./flightsApi";
 import { cancelRun } from "./runsApi";
 import { makePrSession } from "./sessionActions";
 import { confirmVerified, dismissVerify, fixInSession } from "./verifyActions";
@@ -36,7 +38,8 @@ export interface RunContext {
   /** The prompt the card showed and when it was read (permission / choice). */
   dialog?: Dialog | null;
   loadedAt?: number;
-  /** The words typed into the Steer box. */
+  /** The words typed into the note form (a No's why, "Tell it
+   * something…"). */
   text?: string;
   /** Bring the session back first (the action's `revive`). */
   revive?: boolean;
@@ -158,6 +161,35 @@ async function startFresh(card: DecisionCard, text: string): Promise<boolean> {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** What a failed stop's three ops say once the server took them (SPEC
+ * §6.2): the stop's name, and what happens next. */
+export function stopOpLine(verb: "fix" | "retry" | "skip", stepTitle = ""): string {
+  const stop = stepTitle ? "“" + stepTitle + "”" : "The stop";
+  if (verb === "fix") return "The agent is fixing it. " + stop + " runs again by itself after";
+  if (verb === "retry") return "Running " + (stepTitle ? stop : "the stop") + " again, as it is";
+  return "Skipped " + (stepTitle ? stop : "the stop") + ". The route goes on";
+}
+
+/** A failed stop's op from its card: Please fix it (op/fix — the agent
+ * fixes it, then the stop runs again by itself, no second visit), Run it
+ * again, Skip this stop. The endpoints the route's own buttons use; a
+ * refusal comes back onto the card (`onFail`), not as a pop-up over
+ * whatever the person reads by then. */
+async function stopOp(ctx: RunContext, f: NonNullable<DecisionCard["flight"]>, verb: "fix" | "retry" | "skip"): Promise<boolean> {
+  const path = verb === "fix" ? flightPath(f.id, "/steps/" + encodeURIComponent(f.step_id) + "/op/fix") : stepPath(f.id, f.step_id, verb);
+  try {
+    await api(path, { json: {} });
+  } catch (e) {
+    return fail(ctx, (verb === "fix" ? "Couldn't hand it to the agent" : verb === "retry" ? "Couldn't run it again" : "Couldn't skip it") + (f.stepTitle ? " — " + f.stepTitle : ""), errMsg(e));
+  } finally {
+    void refreshFlightsOnly();
+  }
+  const line = stopOpLine(verb, f.stepTitle);
+  if (ctx.onDone) ctx.onDone({ line });
+  else toast(line);
+  return true;
+}
+
 /** The waiting row behind a team / ship card, from the bell's cache. */
 function waitingRow(card: DecisionCard): OutboxWaiting | null {
   const outbox = queryClient.getQueryData<OutboxResponse | null>(["outbox"]);
@@ -277,10 +309,8 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         // Ending a route is offered only for a route on this device.
         // Sending a stop's words to the agent stays on its own device too.
         if (card.device) return op.verb === "cancel" || op.verb === "fix" ? false : await remoteRouteAct(card, op.verb);
-        if (op.verb === "fix") return await stepFix(f.id, f.step_id);
+        if (op.verb === "fix" || op.verb === "retry" || op.verb === "skip") return await stopOp(ctx, f, op.verb);
         if (op.verb === "done") return await stepDone(f.id, f.step_id);
-        if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
-        if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
         if (op.verb === "resume") return await controlFlight(f.id, "resume");
         if (op.verb === "cancel") {
           // Stop here: the agent reads why first, then the route ends. The

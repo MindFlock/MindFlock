@@ -59,6 +59,7 @@ import { jobPastExpectedRow } from "../lib/jobExpectation";
 import { longSpan, longUse } from "../lib/longCommandWords";
 import { openBehaviors } from "../lib/behaviorsFocus";
 import { bellCount, bellOrder, notifClass } from "../lib/notifClass";
+import { Icon } from "../icons";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
@@ -304,7 +305,7 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
     }
     case "session.check_finished":
       return env.new === "ok"
-        ? { text: "checks passed ✓", cls: "n-done" }
+        ? { text: "checks passed", cls: "n-done" }
         : { text: REASON_LABEL.checks_failing + " (exit " + ((d as { rc?: number }).rc ?? "?") + ")", cls: "n-warn" };
     // Red zones (SPEC §3). `detail` is the server's own sentence ("blocked 3
     // edits to config.toml"), so the bell says what happened, not just that
@@ -835,7 +836,7 @@ export function NotificationsBell() {
                   openSettings("notifications");
                 }}
               >
-                ⚙
+                <Icon name="gear" size={14} />
               </button>
               <button
                 className="btn btn-ghost btn-sm notif-clear"

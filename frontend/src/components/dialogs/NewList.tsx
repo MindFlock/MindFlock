@@ -38,6 +38,7 @@ import {
   type ItemRow,
   type PreviewResponse,
 } from "../../lib/runStart";
+import { Icon } from "../../icons";
 
 /** How long the box must sit still before the server is asked to read it. */
 export const PREVIEW_DEBOUNCE_MS = 300;
@@ -260,7 +261,7 @@ export function useRunDraft(o: {
         const refs = bad.map((b) => b.ref || b.id || b.text || "?").join(", ");
         return {
           ok: false,
-          error: `${refs} couldn't be found — remove ${bad.length === 1 ? "it" : "them"} (✕) or fix the ID first.`,
+          error: `${refs} couldn't be found — remove ${bad.length === 1 ? "it" : "them"} or fix the ID first.`,
         };
       }
       const req = requestItems(data);
@@ -356,7 +357,7 @@ export function RunItems({ rows, onRemove }: { rows: ItemRow[]; onRemove(row: It
             title="Take this one out of the list"
             onClick={() => onRemove(r)}
           >
-            ✕
+            <Icon name="x" size={12} />
           </button>
         </div>
       ))}

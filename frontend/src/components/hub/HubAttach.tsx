@@ -32,6 +32,7 @@ import {
   type HubItem,
 } from "../../lib/hub";
 import { useConfig } from "../../state/queries";
+import { Icon } from "../../icons";
 
 interface Opts {
   box: RefObject<HTMLTextAreaElement | null>;
@@ -226,12 +227,13 @@ export function useHubComposer({ box, value, setValue, title }: Opts): HubCompos
                 type="button"
                 className="hub-att-x"
                 aria-label={"Take " + (it ? it.name : ref) + " out of the message"}
+                title="Take it out of the message"
                 onClick={() => {
                   setValue(removeRef(valueRef.current, ref));
                   setTimeout(() => box.current?.focus(), 0);
                 }}
               >
-                ✕
+                <Icon name="x" size={12} />
               </button>
             </span>
           );

@@ -146,9 +146,9 @@ describe("the sky and the word", () => {
   it("the word: ☁ for usage (attention past 85 %), ☾ for quiet hours, nothing in clear weather", () => {
     const html = (usagePct: number, hour: number) => renderToStaticMarkup(createElement(WeatherLabel, { weather: weatherFor({ usagePct, hour, quiet: NIGHT }) }));
     expect(html(87, 12)).toContain('class="sky-weather-word is-storm"');
-    expect(html(87, 12)).toContain("☁</span> usage 87 %");
+    expect(html(87, 12)).toMatch(/data-icon="cloud"[^>]*>[\s\S]*?<\/svg> usage 87 %/);
     expect(html(70, 12)).toContain('class="sky-weather-word is-cloudy"');
-    expect(html(10, 23)).toContain("☾</span> quiet hours");
+    expect(html(10, 23)).toMatch(/data-icon="moon"[^>]*>[\s\S]*?<\/svg> quiet hours/);
     expect(html(10, 12)).toBe("");
     // Outside the app's query client (a static render) it says nothing.
     expect(renderToStaticMarkup(createElement(WeatherWord))).toBe("");

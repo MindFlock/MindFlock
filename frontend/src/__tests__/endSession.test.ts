@@ -293,7 +293,7 @@ describe("the row menu ends a session in exactly two ways", () => {
     expect(SESSION_ACTIONS.close.note).toBe("stops the agent and moves it to Recently closed");
     const close = danger()[0];
     expect(close.key).toBe("close");
-    expect(close.label).toBe("✕ Close");
+    expect(close.label).toBe("Close");
     expect(close.keys).toBe("Ctrl+W");
     expect(close.note).toBe("stops the agent and moves it to Recently closed");
     // The note is drawn under the verb.

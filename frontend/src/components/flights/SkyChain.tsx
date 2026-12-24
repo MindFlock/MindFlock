@@ -57,6 +57,7 @@ import { BirdMarker } from "./Bird";
 import { TileIcon, nodeFamily } from "./StopIcons";
 import "./FlywayCanvas.css";
 import "./SkyChain.css";
+import { Icon } from "../../icons";
 
 /** The keys that open a focused element's menu: ContextMenu, or Shift+F10. */
 export function isMenuKey(e: { key: string; shiftKey: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): boolean {
@@ -708,12 +709,12 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           {isHead && head.kind !== "none" && <span className="sky-head-dot" aria-hidden="true" />}
           {bhTile && bh && (bh.tone === "ok" || bh.tone === "bad") && (
             <span className={"sky-badge " + (bh.tone === "ok" ? "sky-badge-done" : "sky-badge-failed")} aria-hidden="true">
-              {bh.tone === "ok" ? "✓" : "!"}
+              {bh.tone === "ok" ? <Icon name="check" size={12} /> : "!"}
             </span>
           )}
           {!isHead && dn.state === "done" && (
             <span className="sky-badge sky-badge-done" aria-hidden="true">
-              ✓
+              <Icon name="check" size={12} />
             </span>
           )}
           {!isHead && dn.state === "failed" && (
@@ -723,7 +724,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           )}
           {halt && (
             <span className="sky-badge sky-badge-halt" title={halt.title} aria-label={halt.title} role="img">
-              {halt.glyph}
+              <Icon name={halt.glyph} size={12} />
             </span>
           )}
           {!isHead && dn.when && (
@@ -777,7 +778,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
                   p.onMenu?.(dn, { clientX: r.left, clientY: r.bottom });
                 }}
               >
-                ⋯
+                <Icon name="more" size={14} />
               </button>
             </div>
           )
@@ -870,7 +871,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
               else r.onRun();
             }}
           >
-            {r.running ? "■" : "▶"}
+            <Icon name={r.running ? "stop" : "play"} size={12} />
           </button>
         );
       })()}
@@ -921,6 +922,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
         const m = w.loop;
         const v = w.via;
         const text = loopPill(m) || loopIdlePill(m, v);
+        const idle = !loopPill(m);
         const title = (m.state === "pending" && m.runs === 0 ? "Loop: " + (v?.sub || text) : loopPillTitle(m)) + (v ? " — click to change it" : "");
         const cls = ["sky-loop-pill", "sky-loop-" + m.state, v ? "st-" + v.state : "", v && p.selected === v.id ? "is-selected" : ""].filter(Boolean).join(" ");
         const style = { left: w.mid.x, top: w.mid.y };
@@ -961,11 +963,11 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
               }
             }}
           >
-            {text}
+            {idle && <><Icon name="stop-loop" size={12} />{" "}</>}{text}
           </span>
         ) : (
           <span key={"pill:" + w.id} className={cls} style={style} title={title} aria-label={title} role="img">
-            {text}
+            {idle && <><Icon name="stop-loop" size={12} />{" "}</>}{text}
           </span>
         );
       })}

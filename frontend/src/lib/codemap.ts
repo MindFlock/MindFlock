@@ -415,7 +415,7 @@ export function guardPill(
     const base = `Agents may only change files inside ${g}. Everything else is read-only.` + how;
     return {
       cls: "g-green" + (state === "guarded" || state === "none" ? "" : " " + cls),
-      label: "✓ Only here: " + g,
+      label: "Only here: " + g,
       title: d && PILL_BASE(d) !== PILL_BASE(label) ? d : base,
     };
   }
@@ -921,7 +921,7 @@ export function nextStepText(s: NextStep): string {
     case "review-plan":
       return `A plan of ${s.files} file${s.files === 1 ? "" : "s"} is waiting — review it, then Go.`;
     case "review-changes":
-      return `${s.changed} changed — ${s.risky ? "start with ⚠ Could break, then open the diff" : "open the diff to review them"}.`;
+      return `${s.changed} changed — ${s.risky ? "start with Could break, then open the diff" : "open the diff to review them"}.`;
     case "ask-plan":
       return "Nothing changed yet — ask for a plan to see every file it means to touch, before it touches them.";
     default:

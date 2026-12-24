@@ -25,6 +25,7 @@ import {
   upsertUserPreset,
   type Preset,
 } from "../../lib/presets";
+import { Icon } from "../../icons";
 
 /** Undo of a deleted saved prompt: put it back where it was in the CURRENT
  * list (anything saved since stays), unless one by that name is back already. */
@@ -166,7 +167,7 @@ export function PromptsPanel({
                     setPop((cur) => (cur?.key === key ? null : { anchor, text: p.prompt, key }));
                   }}
                 >
-                  ⋮
+                  <Icon name="more" size={14} />
                 </button>
                 {deletable && (
                   <button
@@ -196,7 +197,7 @@ export function PromptsPanel({
                       });
                     }}
                   >
-                    ✕
+                    <Icon name="x" size={12} />
                   </button>
                 )}
               </div>

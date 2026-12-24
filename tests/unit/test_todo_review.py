@@ -433,7 +433,9 @@ def test_looks_good_without_fast_track_only_marks_it(client, work, monkeypatch):
     ).json()
     assert body["shipping"] is None and calls == []
     assert body["card"]["verdict"]["state"] == "looks_good"
-    assert "Fast-track is off" in body["detail"]
+    # SPEC §6.3 / OD-52: it says nothing ships, never "is on its way".
+    assert body["detail"] == R.NOTHING_SHIPS == "Marked reviewed — nothing ships"
+    assert body["card"]["verdict"]["outcome"] == R.NOTHING_SHIPS
     assert R.open_count() == 0
     # A turn end (a ship's commit) does not bring it back; a new report does.
     work[LIVE] = {"head": "e" * 40}
@@ -465,6 +467,120 @@ def test_looks_good_carries_it_as_far_as_fast_track_says(
     assert calls == [(LIVE, {"depth": depth})]
     assert body["shipping"] == depth
     assert body["card"]["verdict"]["note"] == "nice"
+
+
+def _armed(monkeypatch, depth):
+    async def arm(title, payload=None):
+        return JSONResponse({"ok": True})
+
+    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": depth})
+
+
+def _outcomes(bus):
+    return [
+        (e["data"]["outcome"], e["data"]["final"])
+        for e in _reviews(bus)
+        if e["data"].get("reason") == "outcome"
+    ]
+
+
+def _step(**data):
+    R.handle({"event": "session.autopilot_changed", "session": LIVE, "data": data})
+
+
+def test_the_effect_line_follows_the_fast_track_rung(client, work, monkeypatch):
+    _report(client)
+    ship = _cards(client)[0]["ship"]
+    assert ship == {"far": "", "effect": "Marks it reviewed — nothing ships"}
+    monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": "pr"})
+    ship = _cards(client)[0]["ship"]
+    assert ship == {"far": "pr", "effect": "Commits, pushes and opens a PR into main"}
+    # A closed session ships nothing, whatever its old record says.
+    monkeypatch.delitem(server.ENGINE.instances, LIVE)
+    assert _cards(client)[0]["ship"]["far"] == ""
+
+
+@pytest.mark.parametrize(
+    "depth, said",
+    [
+        ("commit", "Marked reviewed. Committing it on mindflock/zz-review-live"),
+        ("push", "Marked reviewed. Committing and pushing mindflock/zz-review-live"),
+        ("pr", "Marked reviewed. Committing, pushing and opening a PR into main"),
+        (
+            "merge",
+            "Marked reviewed. Committing, pushing and opening a PR into main; "
+            "it merges when checks pass",
+        ),
+    ],
+)
+def test_a_ship_says_what_it_starts(client, work, monkeypatch, depth, said):
+    _armed(monkeypatch, depth)
+    cid = _report(client).json()["card"]["id"]
+    body = client.post(
+        "/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"}
+    ).json()
+    assert body["detail"] == said and "nothing ships" not in said
+    assert body["card"]["verdict"]["shipping"] == depth
+    assert body["card"]["verdict"]["outcome"] == ""
+
+
+def test_the_outcome_lands_step_by_step(client, work, monkeypatch, bus):
+    _armed(monkeypatch, "pr")
+    cid = _report(client).json()["card"]["id"]
+    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    _step(state="running", step="")  # armed: nothing to say yet
+    _step(state="running", step="commit")  # started in the shell, not landed
+    _step(state="running", step="push")
+    _step(state="running", step="push")  # the same step again: quiet
+    _step(state="running", step="pr", url="https://github.com/o/r/pull/412")
+    _step(state="done", step="pr", url="https://github.com/o/r/pull/412")
+    assert _outcomes(bus) == [
+        ("Pushed mindflock/zz-review-live to origin", False),
+        ("PR #412 opened into main", True),
+    ]
+    card = _cards(client, all_=True)[0]
+    assert card["verdict"]["outcome"] == "PR #412 opened into main"
+    assert LIVE not in R._FOLLOWING
+    # A later run of the same session is not this card's outcome.
+    _step(state="done", step="merge")
+    assert len(_outcomes(bus)) == 2
+
+
+def test_the_outcome_of_a_merge_into_an_open_pr(client, work, monkeypatch, bus):
+    _armed(monkeypatch, "merge")
+    work[LIVE] = {"pr": {"number": 9, "url": "https://x/pull/9", "state": "OPEN"}}
+    cid = _report(client).json()["card"]["id"]
+    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    _step(state="running", step="pr", url="https://x/pull/9")
+    _step(state="done", step="merge")
+    assert _outcomes(bus) == [
+        ("PR #9 is open into main", False),
+        ("PR #9 merged into main", True),
+    ]
+
+
+def test_a_ship_that_stops_says_why(client, work, monkeypatch, bus):
+    _armed(monkeypatch, "pr")
+    cid = _report(client).json()["card"]["id"]
+    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    _step(state="halted", step="push", reason="needs gh or a GitHub token")
+    assert _outcomes(bus) == [
+        ("Stopped before it was done: needs gh or a GitHub token", True)
+    ]
+
+
+def test_a_ship_that_already_finished_says_so_at_once(client, work, monkeypatch, bus):
+    async def arm(title, payload=None):
+        return JSONResponse({"ok": True})
+
+    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(
+        _autopilot, "get", lambda t: {"depth": "commit", "state": "done", "step": ""}
+    )
+    cid = _report(client).json()["card"]["id"]
+    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    assert _outcomes(bus) == [("Committed on mindflock/zz-review-live", True)]
 
 
 def test_looks_good_refuses_when_the_ship_cant_start(client, work, monkeypatch):

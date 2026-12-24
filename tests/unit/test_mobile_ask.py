@@ -303,7 +303,7 @@ def test_the_phone_keys_an_ask_on_its_number_and_paints_from_the_push():
 def test_the_phone_sheet_is_the_one_card_shape():
     """A Yes / No prompt shows exactly two buttons on the phone too — No at
     the left, Yes at the right and the only filled one, each with what it
-    does — in the SAME words as the desktop card (frontend lib/cardFace),
+    does — in the SAME words as the desktop card (frontend lib/buttonWords),
     and the prompt's other answers under More answers."""
     import re
 
@@ -316,8 +316,9 @@ def test_the_phone_sheet_is_the_one_card_shape():
     )
     assert 'sum.textContent = "More answers";' in render
     # The words are the desktop's, set by set.
-    face = (ROOT / "frontend" / "src" / "lib" / "cardFace.ts").read_text()
-    block = face[face.index("  permission: {") : face.index("  failed: {")]
+    words = (ROOT / "frontend" / "src" / "lib" / "buttonWords.ts").read_text()
+    table = words[words.index("export const BUTTON_WORDS") :]
+    block = table[table.index("  permission: {") : table.index("  failed_stop: {")]
     for name in ("plain", "friendly", "casual"):
         ts = re.search(name + r': \["([^"]+)", "([^"]+)"\]', block)
         mob = re.search(name + r': \["([^"]+)", "([^"]+)"\]', js)

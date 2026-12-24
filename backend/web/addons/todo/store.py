@@ -122,9 +122,10 @@ WAIT_STATES = ("waiting", "met", "cancelled")
 WAIT_ON_PR = ("pr_merged", "live")
 MAX_DELAY_MIN = 7 * 24 * 60
 MAX_SEEN = 300
-#: ``approval`` on the item: ``{what, approved_at?, declined_at?}`` — the one
-#: outward action (in plain words) the check would take, which the person
-#: approves once before any agent starts.
+#: ``approval`` on the item: ``{what, approved_at?, declined_at?, note?}`` —
+#: the one outward action (in plain words) the check would take, which the
+#: person approves once before any agent starts (``note``: their why, when
+#: they turned it down as not needed).
 MAX_APPROVAL = 300
 
 _KNOWN = frozenset(
@@ -445,8 +446,8 @@ def norm_wait(raw) -> dict:
 
 
 def norm_approval(raw) -> dict:
-    """A stored ``approval`` → ``{what, approved_at?, declined_at?}``, or
-    ``{}`` without a ``what``."""
+    """A stored ``approval`` → ``{what, approved_at?, declined_at?, note?}``,
+    or ``{}`` without a ``what``."""
     if not isinstance(raw, dict):
         return {}
     what = _opt_str(raw.get("what"))[:MAX_APPROVAL]
@@ -457,6 +458,9 @@ def norm_approval(raw) -> dict:
         val = num(raw.get(key))
         if val:
             out[key] = val
+    note = _opt_str(raw.get("note"))[:MAX_MESSAGE]
+    if note and out.get("declined_at"):
+        out["note"] = note
     return out
 
 
@@ -2514,11 +2518,14 @@ def mark_approved(
     return _transact(fn)
 
 
-def decline(tid: str) -> Optional[dict]:
+def decline(tid: str, note: str = "", close: bool = False) -> Optional[dict]:
     """The person declined ``tid``'s one action → the item, or None: it
     stays open as theirs (a waiting wait is cancelled: nothing would run
-    when it happens). Raises :class:`WaitConflict` when there is nothing to
-    decline (no approval, or already approved)."""
+    when it happens) — "I'll do it myself". ``close`` is "Not needed": the
+    to-do is checked off too, and ``note`` (their why) is kept on the
+    approval. Raises :class:`WaitConflict` when there is nothing to decline
+    (no approval, or already approved)."""
+    note = str(note or "").strip()[:MAX_MESSAGE]
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -2532,8 +2539,13 @@ def decline(tid: str) -> Optional[dict]:
         if approval.get("approved_at"):
             raise WaitConflict("already approved")
         item["approval"] = {"what": approval["what"], "declined_at": tx.now}
+        if note:
+            item["approval"]["note"] = note
         _cancel_wait(item)
-        tx.changed("declined", tid)
+        if close and not item.get("done"):
+            item["done"] = True
+            item["done_at"] = tx.now
+        tx.changed("done" if close else "declined", tid)
         return dict(item)
 
     return _transact(fn)

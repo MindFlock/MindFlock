@@ -95,33 +95,65 @@ export function filesLabel(n: number): string {
   return n + (n === 1 ? " file" : " files");
 }
 
-/** What ✓ Looks good will do for this session, by its Fast-track rung. */
-export function looksGoodNote(lane: string | null | undefined): string {
+/** What a Looks good says when it ships nothing (SPEC §6.3, OD-52): the
+ * server's `NOTHING_SHIPS`, never "is on its way". */
+export const NOTHING_SHIPS = "Marked reviewed — nothing ships";
+
+/** How long the toast keeps the answer's own line before the server's
+ * outcome replaces it (SPEC §6.3: "for 4 s; then the toast updates"). */
+export const OUTCOME_HOLD_MS = 4000;
+
+/** The effect line for a Fast-track rung: the same sentences the server
+ * writes (decisions.py `_lane_effect`). */
+export function laneEffect(lane: string | null | undefined, base = "", branch = ""): string {
   const l: Lane | "" = normalizeLane(lane);
-  const what: Record<Lane, string> = {
-    leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
-    commit: "commits it — as far as this session's Fast-track (Commit) goes",
-    push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
-    pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
-    merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge",
-  };
-  return "Looks good " + what[l || "leave"] + ".";
+  const into = base || "its base branch";
+  if (l === "commit") return "Commits the work" + (branch ? " on " + branch : "");
+  if (l === "push") return "Commits and pushes it to origin";
+  if (l === "pr") return "Commits, pushes and opens a PR into " + into;
+  if (l === "merge") return "Commits, pushes, opens a PR into " + into + " and merges it when checks pass";
+  return "Marks it reviewed — nothing ships";
 }
 
-/** The toast after a verdict: the server's own sentence when it sent one. */
+/** What ✓ Looks good will do for this card: the server's own effect line
+ * when it sent one (computed from the session's Fast-track and route), else
+ * the same words from `lane` (the session's Fast-track rung). */
+export function looksGoodNote(lane: string | null | undefined, card?: Pick<ReviewCard, "ship" | "base" | "branch"> | null): string {
+  const said = card?.ship?.effect;
+  if (typeof said === "string" && said.trim()) return said;
+  return laneEffect(lane, card?.base || "", card?.branch || "");
+}
+
+/** The toast after a verdict: the server's own sentence (`detail`) when it
+ * sent one. A Looks good with no word from the server says what its reply
+ * shows: shipping started, or nothing ships. */
 export function verdictToast(verdict: ReviewVerdict, card: Pick<ReviewCard, "title" | "session">, reply?: unknown): string {
-  if (reply && typeof reply === "object") {
-    const r = reply as Record<string, unknown>;
-    for (const k of ["message", "summary", "did"]) {
+  const r = reply && typeof reply === "object" ? (reply as Record<string, unknown>) : null;
+  if (r) {
+    for (const k of ["detail", "message", "summary", "did"]) {
       if (typeof r[k] === "string" && (r[k] as string).trim()) return r[k] as string;
     }
   }
   const name = card.title || card.session;
   if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
   if (verdict === "dismiss") return "Dismissed “" + name + "”";
-  // Nothing in the reply says it shipped: it is marked, and that is all
-  // ("is on its way" read as pushed).
-  return "Marked “" + name + "” as checked. Nothing is committed or pushed";
+  if (verdict === "reopen") return "Back on your list";
+  // Only a reply that names a rung started a ship ("is on its way" read as
+  // pushed when nothing was).
+  if (r && typeof r.shipping === "string" && r.shipping) return "Marked reviewed. Fast-track carries “" + name + "” on";
+  return NOTHING_SHIPS;
+}
+
+/** One `todo.review` event's outcome for card `id`: the line a ship a
+ * Looks good started has reached ("Pushed feat/x to origin", "PR #412
+ * opened into main"), and whether it is the last. Null for any other
+ * event. */
+export function outcomeOf(id: string, data: unknown): { line: string; final: boolean } | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  if (d.reason !== "outcome" || d.id !== id) return null;
+  const line = typeof d.outcome === "string" ? d.outcome.trim() : "";
+  return line ? { line, final: !!d.final } : null;
 }
 
 /** The answer's word in the record and on Undo's label. */

@@ -335,7 +335,7 @@ describe("the Sky guide says the current product", () => {
     expect(stops).not.toMatch(/behaviors/);
     expect(stops).toContain("<b>Let the agent fix it</b> hands the failure to the agent and runs the stop again (up to 2 rounds, then it halts)");
     const halt = html("halt");
-    expect(halt).toContain("<b>⏸ Pause</b>");
+    expect(halt).toContain("<b>Pause</b>");
     expect(halt).toContain("<b>Add halt point</b>");
     expect(halt).toContain("<b>Remove halt point</b>");
     expect(halt).toContain("A <b>halted</b> route is different");

@@ -52,6 +52,7 @@ import type { SplitMode } from "../../api/types";
 import { AnswerStrip } from "../AnswerStrip";
 import { StagesDiagram } from "./OrderDiagram";
 import { runStages } from "../../lib/order";
+import { Icon } from "../../icons";
 
 const nameOf = (t: string) => displayName(t);
 
@@ -491,7 +492,7 @@ export function RunLeadPanel({
                 <span className={"rb-status th-" + outcome.cls}>{outcome.text}</span>
                 {outcome.url && (
                   <a className="th-btn" href={outcome.url} target="_blank" rel="noreferrer">
-                    {outcome.link}
+                    {outcome.link} <Icon name="external" size={12} />
                   </a>
                 )}
                 {(run.release?.state === "handoff" || (run.release?.state === "done" && !!run.release.local_origin)) &&

@@ -127,7 +127,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
       autopilot: run(),
     });
     expect(s).not.toBeNull();
-    expect(s!.label).toBe("⏩ PR");
+    expect(s!.label).toBe("PR");
     expect(s!.lane).toBe("pr");
     expect(s!.active).toBe(true);
     expect(s!.halted).toBe(false);
@@ -138,7 +138,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
   it("reads 'off' with no target, and says what a click does", () => {
     const s = fastTrackStep({ title: "t", status: "running", stage: "agent" });
     expect(s).not.toBeNull();
-    expect(s!.label).toBe("⏩ off");
+    expect(s!.label).toBe("off");
     expect(s!.lane).toBe("leave");
     expect(s!.active).toBe(false);
     expect(s!.title).toMatch(/^Goes as far as Agent only\. Click to choose/);
@@ -153,10 +153,10 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
         lane: { target, ask_first: false, owner: "t" },
       })!.label;
     expect(["commit", "push", "pr", "merge"].map(label)).toEqual([
-      "⏩ Commit",
-      "⏩ Push",
-      "⏩ PR",
-      "⏩ Merge",
+      "Commit",
+      "Push",
+      "PR",
+      "Merge",
     ]);
   });
 
@@ -183,7 +183,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
     expect(s).not.toBeNull();
     expect(s!.active).toBe(false);
     expect(s!.halted).toBe(true);
-    expect(s!.label).toBe("⏩ PR ✗");
+    expect(s!.label).toBe("PR");
     expect(s!.title).toContain("checks failed");
   });
 
@@ -220,7 +220,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
       autopilot: run({ state: "done" }),
     });
     expect(s?.active).toBe(false);
-    expect(s?.label).toBe("⏩ PR");
+    expect(s?.label).toBe("PR");
   });
 
   it("still surfaces a halted run while provisioning", () => {
@@ -229,7 +229,7 @@ describe("the ⏩ control: THE per-session fast-track control", () => {
       status: "loading",
       autopilot: run({ state: "halted", reason: "checks failed" }),
     });
-    expect(s?.label).toBe("⏩ PR ✗");
+    expect(s?.label).toBe("PR");
   });
 });
 
@@ -302,7 +302,7 @@ describe("liveStep (the pane header's live step)", () => {
     // The ⏩ is where the halt is said.
     const ft = fastTrackStep({ title: "t", status: "running", stage: "agent", autopilot: halted });
     expect(ft?.halted).toBe(true);
-    expect(ft?.label).toContain("✗");
+    expect(ft?.label).toBe("PR");
     expect(ft?.title).toContain("checks failed");
   });
 
@@ -415,7 +415,7 @@ describe("the Merge button refuses to lie", () => {
   });
 
   it("distinguishes a failing required check from a missing review", () => {
-    expect(mergeBlockerLabel(ms({ state: "blocked", checks: "failed" }))).toBe("checks ✗");
+    expect(mergeBlockerLabel(ms({ state: "blocked", checks: "failed" }))).toBe("checks failed");
     expect(mergeBlockerLabel(ms({ state: "blocked", checks: "pending" }))).toBe("checks…");
     expect(mergeBlockerLabel(ms({ state: "blocked", checks: "ok" }))).toBe("review needed");
   });

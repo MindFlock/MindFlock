@@ -219,7 +219,7 @@ describe("the work lists group by source", () => {
     // One glyph rotated by state, not two glyphs swapped.
     expect(INTAKE_CSS).toContain('.ik-groups [aria-expanded="true"] .tk-caret');
     expect(INTAKE_CSS).toContain("rotate(90deg)");
-    expect(KIT).toContain('<span className="tk-caret">▸</span>');
+    expect(KIT).toMatch(/<span className="tk-caret">\s*<Icon name="chev-r" size=\{12\} \/>\s*<\/span>/);
     // Keyboard users get the same target.
     expect(INTAKE_CSS).toContain(".ik-groups .tk-bucket-toggle:focus-visible");
   });

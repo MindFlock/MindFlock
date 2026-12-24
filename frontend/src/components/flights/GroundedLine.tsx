@@ -457,7 +457,7 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
   const run = chainRunFor(flight, head.kind, () => ({
     running,
     starting,
-    label: running ? "Stop this run" : starting ? "Starting…" : "Run these stops (⋯ Run on a session… to pick where)",
+    label: running ? "Stop this run" : starting ? "Starting…" : "Run these stops (More › Run on a session… to pick where)",
     onRun: () => {
       if (starting) return;
       setStarting(true);

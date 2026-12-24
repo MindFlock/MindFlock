@@ -86,9 +86,9 @@ describe("the strip", () => {
     // The session's NAME, newest first, three folded, the PR a link.
     const names = [...html.matchAll(/class="sky-landing-flight-name" title="([^"]+)">([^<]+)</g)].map((m) => m[1] + "=" + m[2]);
     expect(names).toEqual(["sc-9=sc-9", "fix-login=Login fix", "bump-deps=bump-deps"]);
-    expect(html).toContain('<a class="sky-landing-pr" href="https://github.com/o/r/pull/12" target="_blank" rel="noreferrer" title="https://github.com/o/r/pull/12" data-no-drag="true">PR ↗</a>');
+    expect(html).toContain('<a class="sky-landing-pr" href="https://github.com/o/r/pull/12" target="_blank" rel="noreferrer" title="https://github.com/o/r/pull/12" data-no-drag="true">PR <svg class="mf-icon" data-icon="external"');
     expect(html).toContain('<li class="sky-landing-landed-cap" aria-hidden="true">Merged today</li>');
-    expect(html).toContain('<li class="sky-landing-more">+1 more — expand ▸</li>');
+    expect(html).toContain('<li class="sky-landing-more">+1 more — expand</li>');
     expect(html).not.toContain("sc-8");
     useUi.setState({ aliases: {} });
   });
@@ -169,7 +169,8 @@ describe("hidden by default; the ⋯ toggle", () => {
     expect(v).toContain('writePref(FINISHED_KEY, v ? "1" : "0");');
   });
   it("the Overview's ⋯ carries 'Show the Finished strip' (checked when on); the strip's × turns it off", () => {
-    expect(v).toContain('label: (finishedOn ? "✓ " : "") + "Show the Finished strip",');
+    expect(v).toContain('label: "Show the Finished strip",');
+    expect(v).toContain("checked: finishedOn,");
     expect(v).toContain("onSelect: () => setFinishedOn(!finishedOn),");
     expect(v).toContain("cloneElement(drawn as ReactElement<LandingStripProps>, { onHide: () => setFinishedOn(false) })");
   });

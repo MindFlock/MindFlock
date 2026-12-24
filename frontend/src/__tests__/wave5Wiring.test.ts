@@ -225,8 +225,10 @@ describe("ssh-friendly-github — the GitHub CLI is optional in every UI surface
   it("gates PR entry points on an explicit github === false; the step stays runnable", () => {
     expect(code("lib/sessionActions.ts")).toContain("github !== false");
     const stage = code("lib/stage.ts");
-    expect(stage).toContain("Open PR ↗");
-    expect(stage).toContain("Merge on GitHub ↗");
+    expect(stage).toContain('label: "Open PR"');
+    expect(stage).toContain('"Merge on GitHub"');
+    // The leaving-the-app mark is the external icon now, not a ↗ in the words (T-026).
+    expect(stage).toContain("external: true");
     expect(code("lib/sessionActions.ts")).toContain("opens GitHub");
   });
 

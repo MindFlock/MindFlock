@@ -2410,7 +2410,7 @@ def _b(
 
 
 #: Settings kept only in this browser's localStorage. The keys are the
-#: frontend's own (lib/cardFace.ts, lib/featureTips.ts, lib/voiceDesktop.ts,
+#: frontend's own (lib/buttonWords.ts, lib/featureTips.ts, lib/voiceDesktop.ts,
 #: settings/screens/Notifications.tsx); settingsSchema.test.ts pins them.
 _BROWSER: Tuple[SettingDef, ...] = (
     _b(

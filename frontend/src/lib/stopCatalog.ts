@@ -281,7 +281,7 @@ export function cardMenu(plan: Pick<FlightPlan, "id" | "builtin">, shelved: bool
     ...(renamable(plan) ? [{ key: "rename" as const, label: "Rename" }] : []),
     ...(opts.edit ? [{ key: "edit" as const, label: "Edit its stops" }] : []),
     { key: "takeoff", label: "What starts it…" },
-    { key: "shelf", label: (shelved ? "★" : "☆") + " On the shelf" },
+    { key: "shelf", label: shelved ? "Take off the shelf" : "Put on the shelf" },
     { key: "export", label: "Export to a file" },
     plan.builtin ? { key: "reset", label: "Reset to default" } : { key: "delete", label: "Delete", danger: true },
   ];

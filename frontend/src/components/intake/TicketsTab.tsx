@@ -137,6 +137,7 @@ import type {
   TicketingSource,
   TicketingWorkflowState,
 } from "../../api/types";
+import { Icon } from "../../icons";
 
 // The catalog and source shapes live in api/types, shared with the query cache
 // that holds them (state/queries) — the form below renders straight off the
@@ -1020,7 +1021,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
                 id="ik-add-test-note"
               >
                 {tests[draft.id]?.ok
-                  ? "✓ " + tests[draft.id]?.msg
+                  ? <><Icon name="check" size={12} /> {tests[draft.id]?.msg}</>
                   : "Not connected yet — Finish saves it and tests it again."}
               </span>
             )}
@@ -1240,7 +1241,7 @@ function StatePicker({
                   aria-label={"Remove auto-start " + noun + " " + (name || id)}
                   onClick={() => commit(selected.filter((x) => x !== id))}
                 >
-                  ✕
+                  <Icon name="x" size={12} />
                 </button>
               </span>
             );
@@ -2481,7 +2482,7 @@ function TicketSourceEditor({
       : save?.state === "failed"
         ? "Not saved"
         : save?.state === "saved"
-          ? "Saved ✓"
+          ? "Saved"
           : "";
   const name = sourceDisplayName(source, catalog);
   // The editor under a heading is the add flow's steps again, one at a time:
@@ -2885,7 +2886,7 @@ function CatalogInput({
           rel="noopener noreferrer"
           data-tk-token-link={source.provider}
         >
-          Create a token ↗
+          Create a token <Icon name="external" size={12} />
         </a>
       ) : null}
     </label>

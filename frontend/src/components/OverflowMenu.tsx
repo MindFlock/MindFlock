@@ -1,8 +1,9 @@
-/** The app's ⋯ overflow menu. Lives in components/ (not dialogs/) because it is
+/** The app's More overflow menu. Lives in components/ (not dialogs/) because it is
  * a primitive, not a Verify screen; its look is the `.vf-menu` rules in
  * dialogs/VerifyDialog.css, where it was first cut. */
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../icons";
 
 /** One entry in a ⋯ menu. */
 export interface MenuItem {
@@ -13,6 +14,8 @@ export interface MenuItem {
   danger?: boolean;
   /** Extra classes for an item some test pins by name (see "Cancel run"). */
   className?: string;
+  /** A switch that is on: drawn with the check glyph before its label. */
+  checked?: boolean;
   onSelect(): void;
 }
 
@@ -86,7 +89,7 @@ export function OverflowMenu({
           setOpen(next);
         }}
       >
-        ⋯
+        <Icon name="more" size={14} />
       </summary>
       <div className="vf-menu-list">
         {items.map((item) => (
@@ -99,12 +102,19 @@ export function OverflowMenu({
               (item.className ? " " + item.className : "")
             }
             title={item.title}
+            aria-pressed={item.checked === undefined ? undefined : item.checked}
             onClick={() => {
               setOpen(false);
               item.onSelect();
             }}
           >
-            {item.label}
+            {item.checked ? (
+              <>
+                <Icon name="check" size={14} /> {item.label}
+              </>
+            ) : (
+              item.label
+            )}
           </button>
         ))}
       </div>

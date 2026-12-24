@@ -17,6 +17,7 @@ import { HubBar } from "./HubBar";
 import { PrReviewBar } from "./PrReviewBar";
 import { PromptsBar } from "./PromptsBar";
 import { useUi } from "../../state/store";
+import { Icon } from "../../icons";
 
 /** DataTransfer type that marks a drag as a section (bar) move. */
 export const SECTION_MIME = "application/x-mf-section";
@@ -153,7 +154,9 @@ export function BarSlot({
         onLeave(barKey);
       }}
     >
-      <span className="bar-grip" title="Drag to move this section">⠿</span>
+      <span className="bar-grip" title="Drag to move this section">
+        <Icon name="grip" size={14} />
+      </span>
       {children}
     </div>
   );

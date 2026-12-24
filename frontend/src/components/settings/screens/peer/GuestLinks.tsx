@@ -39,6 +39,7 @@ import { InstallMissing, type InstallStep } from "../../../dialogs/InstallTermin
 import { InlineConfirm } from "../../../InlineConfirm";
 import { Modal } from "../../../Modal";
 import { errText } from "./useAct";
+import { Icon } from "../../../../icons";
 
 /** One line per link: who (the name they picked when they opened it, else
  * "Guest · not opened yet"), which sessions. */
@@ -287,7 +288,7 @@ export function GuestLinks() {
             title="Revoke every guest link and close the public address — open guest terminals close at once"
             onClick={() => void kill()}
           >
-            ⏻ Kill the connection
+            <Icon name="stop" size={12} /> Kill the connection
           </button>
         </div>
       )}

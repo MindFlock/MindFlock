@@ -20,6 +20,7 @@ import {
 import { api } from "../api/client";
 import { closeFolderPicker, openFolderPicker, type FolderPickerRequest } from "../lib/folderPicker";
 import { completionHint, cycle, tabComplete, type Listing } from "../lib/pathComplete";
+import { Icon } from "../icons";
 
 /** The picker request a PathField's Browse… sends: seeded with the field's
  * value (the window walks up to the nearest folder that exists, then home),
@@ -342,8 +343,7 @@ export function PathField({
           browse();
         }}
       >
-        <span aria-hidden="true">📁 </span>
-        {browseLabel}
+        <Icon name="folder" size={14} /> {browseLabel}
       </button>
       {comp.aids}
     </span>

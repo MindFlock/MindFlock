@@ -216,7 +216,7 @@ def test_no_welcome_hint_and_the_customize_hint_points_at_prompts():
     assert "More sidebar bars" in side and "Prompts" in side
     assert "Outbox" not in side
     footer = _code("components/sidebar/FooterCustomize.tsx")
-    assert "⚙ Customize" in footer
+    assert '<Icon name="gear" size={12} /> Customize' in footer
     assert "Choose which bars the sidebar shows" in footer
 
 
@@ -280,13 +280,22 @@ def test_the_view_buttons_and_footer_icons_are_back():
     assert 'className={"vt" + (ui.view === v ? " active" : "")}' in side
     assert 'data-tour={v === "sky" ? "view-sky" : undefined}' in side
     assert "onClick={() => setView(v)}" in side
-    # Grid · Sky · Decisions: each view's own glyph (Decisions, lib/decisions).
+    # Grid · Sky · Decisions: each view's own glyph (the icon set since T-026:
+    # Decisions is the "Asks you" mark, Terminals the v-terminals tile), the
+    # same three the top bar's view switch draws.
     for glyph in (
         '<Bird size={12} className="vt-icon" />',
-        '<DecisionsGlyph className="vt-icon" />',
-        '<GridGlyph className="vt-icon" />',
+        '<Icon name="st-asks" size={12} className="vt-icon" />',
+        '<Icon name="v-terminals" size={12} className="vt-icon" />',
     ):
         assert glyph in side
+    top = _code("components/TopBar.tsx")
+    for glyph in (
+        '<Bird size={12} className="tb-view-icon" />',
+        '<Icon name="st-asks" size={12} className="tb-view-icon" />',
+        '<Icon name="v-terminals" size={12} className="tb-view-icon" />',
+    ):
+        assert glyph in top
     # The Sky badge counts the one Needs-you list (lib/needsYou, round 21).
     assert "const perch = needsYouBadge(useNeedsYou());" in side
     assert "vm-sky" not in side
@@ -396,7 +405,10 @@ def test_merge_keeps_its_browser_fallback_mark():
     table = _code("lib/sessionActionTable.ts")
     merge = table[table.index("  merge: {") :]
     assert "external: (c) => !c.prSupport," in merge[: merge.index("\n  },")]
-    assert '{it.external ? " ↗" : ""}' in menu
+    # The "opens elsewhere" mark is the external icon since T-026, still drawn.
+    assert (
+        '{it.external && <Icon name="external" size={12} className="sm-ext" />}' in menu
+    )
     assert "title: ext ? PR_FALLBACK_HINT : undefined," in model
 
 

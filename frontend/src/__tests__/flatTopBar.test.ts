@@ -338,7 +338,7 @@ describe("Schedule lists the scheduled chains", () => {
     expect(late).toContain('<span class="sch-next">in 12h</span>');
     expect(late).toContain("Last run");
     expect(late).toContain("nightly-oct14");
-    expect(late).toContain(">▶ Run now</button>");
+    expect(late).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Run now<\/button>/);
     expect(late).toContain(">Edit</button>");
     expect(late).toContain(">Change schedule</button>");
     expect(late).toContain(">Skip next</button>");

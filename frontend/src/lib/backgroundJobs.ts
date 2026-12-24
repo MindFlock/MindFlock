@@ -46,7 +46,7 @@ export function backgroundChip(
     // A row proxied from another device is stopped on that device.
     if (!local) return { label: stuck.length > 1 ? stuck.length + " jobs stuck" : "job stuck", cls: t.cls, title: t.title };
     return {
-      label: stuck.length > 1 ? stuck.length + " jobs stuck ✕" : t.label,
+      label: stuck.length > 1 ? stuck.length + " jobs stuck" : t.label,
       cls: t.cls,
       title:
         t.title + " — click to stop it or say how long it should take" +

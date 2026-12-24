@@ -23,6 +23,7 @@ import type { SessionVerify, SessionVerifyFailedStep, SessionVerifyHumanStep, Se
 import { confirmVerified } from "../../lib/verifyActions";
 import { PasteBox } from "./PasteBox";
 import "./BehaviorsCard.css";
+import { Icon } from "../../icons";
 
 export type StepMarks = Record<string, SessionVerifyStepAnswer>;
 
@@ -56,21 +57,23 @@ export function HumanSteps({
                   type="button"
                   className="btn btn-secondary vc-mark-pass"
                   aria-pressed={mark === "pass"}
+                  aria-label="It behaved"
                   title="It behaved as expected"
                   disabled={disabled}
                   onClick={() => onMark(st.id, "pass")}
                 >
-                  ✓
+                  <Icon name="check" size={14} />
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary vc-mark-fail"
                   aria-pressed={mark === "fail"}
+                  aria-label="It didn't behave"
                   title="It didn't behave — say what you saw below"
                   disabled={disabled}
                   onClick={() => onMark(st.id, "fail")}
                 >
-                  ✗
+                  <Icon name="x" size={14} />
                 </button>
               </span>
             ) : null}
@@ -173,7 +176,7 @@ export function NotVerifiedNote({
       <input
         type="text"
         className="fl-input vc-note"
-        placeholder={placeholder ?? (required ? "What did you see? (needed for a ✗)" : "What did you see?")}
+        placeholder={placeholder ?? (required ? "What did you see? (needed for a fail)" : "What did you see?")}
         aria-label="What wasn't verified"
         aria-required={required || undefined}
         autoComplete="off"

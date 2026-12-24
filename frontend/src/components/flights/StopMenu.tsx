@@ -8,6 +8,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { StopMenuItem, StopMenuKey } from "../../lib/stopEditing";
 import "./StopMenu.css";
+import { Icon } from "../../icons";
 
 /** The menu's keys: lib/stopEditing's, plus the canvas's own `rewind` (round
  * 15: a flown checkpoint's "Rewind to here", confirmed inline on the stage). */
@@ -100,6 +101,12 @@ export function StopMenu(p: StopMenuProps) {
             onClick={() => p.onPick(it.key)}
           >
             {it.label}
+            {it.external && (
+              <>
+                {" "}
+                <Icon name="external" size={12} />
+              </>
+            )}
           </button>
         )
       )}

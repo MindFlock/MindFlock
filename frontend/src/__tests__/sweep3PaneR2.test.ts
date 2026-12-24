@@ -72,7 +72,7 @@ describe("#3 a worker waiting its turn", () => {
     expect(termCover("connected", true, 0)).toBe("none");
     const html = renderToStaticMarkup(createElement(TermCover, { title: "w", kind: "agent", state: "waiting", booted: true }));
     expect(html).toContain("Waiting its turn");
-    expect(html).toContain("▶ Start now");
+    expect(html).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Start now/);
     expect(html).not.toContain("Loading session");
   });
 
@@ -238,7 +238,7 @@ describe("#19 Merge blocked", () => {
     w.open = open;
     try {
       const s = at({ merge_state: ms(), pr_url: "https://x.test/pr/1" });
-      expect(s?.label).toBe("Merge blocked ↗");
+      expect(s?.label).toBe("Merge blocked");
       expect(s?.hint).toBe(true);
       expect(s?.disabled).toBeFalsy();
       expect(s?.title).toContain("the branch has merge conflicts with its base");

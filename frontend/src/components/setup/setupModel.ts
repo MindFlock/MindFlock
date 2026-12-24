@@ -11,6 +11,7 @@
  *   Connect your work  github · tracker              (optional, counted)
  *   Optional, later    phone                         (folded, not counted) */
 
+import type { IconName } from "../../icons";
 import type {
   DoctorCheckItem,
   SetupGroup,
@@ -57,7 +58,9 @@ export function stepGroup(step: Pick<SetupStep, "id" | "group">): SetupGroup {
   return STEP_GROUP[step.id as SetupStepId] || "later";
 }
 
-export const STATUS_GLYPH: Record<string, string> = { done: "✓", skipped: "–", todo: "•" };
+/** Each step state's glyph of the icon set: done the check, skipped the
+ * chevron past it, still to do a dot. */
+export const STATUS_ICON: Record<string, IconName> = { done: "check", skipped: "chev-r", todo: "dot" };
 
 /** The steps in order, filled in from the payload; a missing one draws as
  * to-do under its known title. */

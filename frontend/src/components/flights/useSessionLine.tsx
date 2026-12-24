@@ -504,7 +504,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
         // chip (ReadyHead) is how to also start it on the next prompt.
         const f = await tackOnNew(title, [step], NEW_ROUTE_STARTS_ON);
         if (f) {
-          toast("Ready: " + (f.plan_name || "a new route") + " — it runs when you press ▶ Run");
+          toast("Ready: " + (f.plan_name || "a new route") + " — it runs when you press Run");
           if (openIt) setSelectIndex(f.steps.length - 1);
         }
       }

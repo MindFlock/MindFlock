@@ -95,7 +95,7 @@ describe("the words", () => {
   it("the control, its tooltip and the toggle's label", () => {
     // One word: "Workers", with a ✓ while every prompt asks for them.
     expect(W.flockChipLabel()).toBe("Workers");
-    expect(W.flockChipLabel(true)).toBe("Workers ✓");
+    expect(W.flockChipLabel(true)).toBe("Workers");
     const tip = W.flockTooltip(false);
     expect(tip).toContain("Workers — let the agent split this now, ask for workers once, or on every prompt");
     expect(tip).toContain("(Alt+G asks once; Alt+Shift+G turns every prompt on or off)");

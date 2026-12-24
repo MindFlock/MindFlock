@@ -57,16 +57,16 @@ describe("shipLine: what the rail says about a session's lane", () => {
   it("says what the lane produced once it is reached: ✓ PR #318 · checks ✓", () => {
     const ms = { number: 318, url: "", state: "clean", mergeable: true, checks: "ok", can_merge: true, blockers: [] };
     const l = shipLine(row({ lane: lane("pr"), stage: "pr", pr_url: "https://x/pull/318", merge_state: ms }))!;
-    expect(l.lead).toBe("✓ PR #318");
-    expect(l.rest).toBe(" · checks ✓");
+    expect(l.lead).toBe("PR #318 open");
+    expect(l.rest).toBe(" · checks pass");
     expect(l.cls).toBe("rep-done");
     const red = shipLine(row({ lane: lane("pr"), stage: "pr", merge_state: { ...ms, checks: "failed" } }))!;
-    expect(red.rest).toBe(" · checks ✗");
+    expect(red.rest).toBe(" · checks failed");
     expect(red.restCls).toBe("bad");
-    expect(shipLine(row({ lane: lane("commit"), stage: "committed" }))!.lead).toBe("✓ committed");
-    expect(shipLine(row({ lane: lane("push"), stage: "pr" }))!.lead).toBe("✓ pushed");
+    expect(shipLine(row({ lane: lane("commit"), stage: "committed" }))!.lead).toBe("committed");
+    expect(shipLine(row({ lane: lane("push"), stage: "pr" }))!.lead).toBe("pushed");
     const merged = shipLine(row({ lane: lane("merge"), stage: "agent", pr_url: "https://x/pull/9", autopilot: ap({ depth: "merge", state: "done", step: "merge" }) }))!;
-    expect(merged.lead).toBe("✓ merged");
+    expect(merged.lead).toBe("merged");
     expect(merged.rest).toBe(" · PR #9");
   });
 

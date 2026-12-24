@@ -39,7 +39,22 @@
  *
  * Also here: `fitDecision`, the text → icons switch (see there). Pure. */
 
+import type { IconName } from "../icons";
+
 export type PaneTabId = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
+
+/** Each header tab's glyph of the icon set (SPEC §4.5), drawn where the head
+ * is too narrow for the words (Pane.tsx's measured fit sets .head-icons) and
+ * in Customize → Pane header's preview. */
+export const TAB_ICON: Record<PaneTabId, IconName> = {
+  agent: "agent",
+  shell: "terminal",
+  diff: "diff",
+  map: "k-plan",
+  queue: "queue",
+  flight: "route",
+  thread: "send",
+};
 export type PaneButtonId = "fasttrack" | "copy" | "history" | "next" | "cost" | "diffstat" | "memory" | "hide";
 export type PaneItemId = PaneTabId | PaneButtonId;
 
@@ -71,13 +86,13 @@ export const PANE_TABS: PaneItemDef[] = [
     id: "flight",
     kind: "tab",
     label: "Route",
-    note: "The session's live diagram: its route — how far it goes — and its workers — once it has one (⋯ → Add a stop… always opens it)",
+    note: "The session's live diagram: its route — how far it goes — and its workers — once it has one (More → Add a stop… always opens it)",
     on: true,
   },
 ];
 
 export const PANE_BUTTONS: PaneItemDef[] = [
-  { id: "fasttrack", kind: "button", label: "Goes as far as ⏩", note: "Where the session goes when its turn ends: commit, push, PR…", on: true },
+  { id: "fasttrack", kind: "button", label: "Goes as far as", note: "Where the session goes when its turn ends: commit, push, PR…", on: true },
   { id: "copy", kind: "button", label: "Copy entire history", note: "The open terminal tab's whole scrollback to the clipboard", on: true },
   { id: "next", kind: "button", label: "Next step (Commit…)", note: "The guided button: Commit…, then Push, then Open PR", on: false },
   { id: "history", kind: "button", label: "History", note: "Scroll and select the full history like a page", on: false },

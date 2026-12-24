@@ -55,6 +55,7 @@ joins and no colour of its own, add it to `sprite.svg` under its family, to
 | `help` | Places | a ? in a ring: Help | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `bell` | Places | a bell: notifications | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `mic` | Places | a microphone | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
+| `folder` | Places | a folder: a folder on disk (the folder pickers) | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
 | `agent` | Actions | a four-point spark: an agent | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `terminal` | Actions | a window with a prompt | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `search` | Actions | a magnifier | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
@@ -79,6 +80,8 @@ joins and no colour of its own, add it to `sprite.svg` under its family, to
 | `sort` | Actions | an up and a down arrow | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `keyboard` | Actions | a keyboard: shortcuts | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `undo` | Actions | an arrow turning back | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
+| `grip` | Actions | two columns of three dots: drag to move or reorder | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
+| `dot` | Actions | a filled dot: a mark, a stop that has run | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
 | `device` | Bar pills and popovers | a laptop: a device | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `phone` | Bar pills and popovers | a phone | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `queue` | Bar pills and popovers | lines with an arrow: the queue | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
@@ -88,6 +91,8 @@ joins and no colour of its own, add it to `sprite.svg` under its family, to
 | `update` | Bar pills and popovers | an arrow down into a tray: update | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `account` | Bar pills and popovers | a person: an account | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `flock` | Bar pills and popovers | three birds in flight: the count of agents at work | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
+| `cloud` | Bar pills and popovers | a cloud: usage weather (an account near its limit) | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
+| `moon` | Bar pills and popovers | a crescent: quiet hours | original, drawn for MindFlock | Apache-2.0 | 2026-12-24 | MindFlock (T-026) |
 | `send-back` | Decisions | an arrow turning back: No that returns work | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `k-permission` | Decisions | a shield with a keyhole: a permission | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |
 | `k-review` | Decisions | an eye: a review | original, drawn for MindFlock | Apache-2.0 | 2026-12-23 | MindFlock (T-003) |

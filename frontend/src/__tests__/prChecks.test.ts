@@ -120,8 +120,8 @@ describe("helpers", () => {
     expect(durationWord(185)).toBe("3m 05s");
     expect(durationWord(3720)).toBe("1h 02m");
     expect(durationWord(null)).toBe("");
-    expect(checkGlyph("failed")).toBe("✗");
-    expect(checkGlyph("passed")).toBe("✓");
+    expect(checkGlyph("failed")).toBe("st-failed");
+    expect(checkGlyph("passed")).toBe("check");
     expect(checksRefetchMs(doc([row("a", "pending")]))).toBe(20_000);
     expect(checksRefetchMs(undefined)).toBe(120_000);
     expect(checksRowShown({ stage: "pr" })).toBe(true);

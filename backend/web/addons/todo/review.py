@@ -101,12 +101,23 @@ SCAN_PROBES = 6
 TASK_MAX = 18000
 
 WATCHED = frozenset(
-    {"session.turn_ended", "session.deleted", "session.pr_state_changed"}
+    {
+        "session.turn_ended",
+        "session.deleted",
+        "session.pr_state_changed",
+        "session.autopilot_changed",
+    }
 )
 
 _LOCK = threading.RLock()
 #: title → the (branch, diff stat) the scan last probed it at.
 _SEEN: Dict[str, tuple] = {}
+#: Sessions whose Looks good started a ship that has not said how it ended:
+#: their ``session.autopilot_changed`` events become the card's outcome
+#: lines (:func:`on_autopilot`). In memory: the toast that shows them is too.
+_FOLLOWING: set = set()
+#: How long a ship's outcome is followed after the Looks good.
+FOLLOW_S = 24 * 3600.0
 
 
 class ReviewError(Exception):
@@ -214,6 +225,10 @@ def _mutate(fn: Callable[[dict, float], Optional[Tuple[str, str, str]]]):
 def _emit(reason: str, cid: str, card: dict, new: str, n: int) -> None:
     session = str(card.get("session") or "")
     data = {"reason": reason, "id": cid, "session": session, "open": n}
+    if reason == "outcome":
+        verdict = card.get("verdict") or {}
+        data["outcome"] = str(verdict.get("outcome") or "")
+        data["final"] = bool(verdict.get("outcome_final"))
     if new == "ready":
         data["detail"] = "%s finished “%s” on %s: ready for you to check." % (
             session,
@@ -279,6 +294,9 @@ def rename_session(old: str, new: str) -> None:
         if old in data["checkers"]:
             data["checkers"][new] = data["checkers"].pop(old)
             changed = True
+        if old in _FOLLOWING:
+            _FOLLOWING.discard(old)
+            _FOLLOWING.add(new)
         if changed:
             _save(data)
 
@@ -748,9 +766,10 @@ def _public(card: dict) -> dict:
     out["diff"] = out["diff"] or {"files": 0, "added": 0, "removed": 0}
     out["claims"] = out["claims"] or []
     out["steps"] = out["steps"] or []
-    out["verdict"] = {
-        k: (out["verdict"] or _blank_verdict()).get(k) for k in ("state", "at", "note")
-    }
+    verdict = out["verdict"] or _blank_verdict()
+    out["verdict"] = {k: verdict.get(k) for k in ("state", "at", "note")}
+    out["verdict"]["shipping"] = verdict.get("shipping") or None
+    out["verdict"]["outcome"] = verdict.get("outcome") or ""
     out["ahead"] = int(out["ahead"] or 0)
     out["finished_at"] = _num(out["finished_at"])
     out["closed"] = out["closed"] or None
@@ -777,6 +796,8 @@ def list_cards(include_closed: bool = False) -> List[dict]:
             continue
         row = _public(card)
         row["live"] = row["session"] in live
+        if _is_open(card):
+            row["ship"] = ship_block(card, row["live"])
         out.append(row)
     out.sort(
         key=lambda c: (
@@ -984,12 +1005,82 @@ async def _ship(title: str, depth: str) -> Tuple[bool, str]:
     return True, ""
 
 
-_DEPTH_WORDS = {
-    "commit": "committed",
-    "push": "pushed",
-    "pr": "taken to a pull request",
-    "merge": "merged",
-}
+#: What a Looks good says when it ships nothing (the session's Fast-track
+#: has no rung): SPEC §6.3, OD-52 — never "is on its way".
+NOTHING_SHIPS = "Marked reviewed — nothing ships"
+
+
+def _into(card: dict) -> str:
+    return str(card.get("base") or "") or "its base branch"
+
+
+def _on_branch(card: dict) -> str:
+    return str(card.get("branch") or "") or "its branch"
+
+
+def ship_block(card: dict, live: bool) -> dict:
+    """``{far, effect}``: how far a Looks good carries this card's work now
+    (the session's Fast-track rung — the record a route's ship stop arms
+    too — or ``""``), and the effect line under the button in words. The
+    same sentence ``GET /api/decisions`` puts under the review Yes."""
+    from backend.web.core import decisions as _decisions
+
+    title = str(card.get("session") or "")
+    far = _autopilot_depth(title) if live else ""
+    return {
+        "far": far,
+        "effect": _decisions._lane_effect(
+            far, str(card.get("base") or ""), str(card.get("branch") or "")
+        ),
+    }
+
+
+def _on_its_way(depth: str, card: dict) -> str:
+    """The verdict's ``detail`` the moment a Looks good starts a ship; the
+    outcome lines (:func:`outcome_line`) follow as each step lands."""
+    if depth == "commit":
+        return "Marked reviewed. Committing it on %s" % _on_branch(card)
+    if depth == "push":
+        return "Marked reviewed. Committing and pushing %s" % _on_branch(card)
+    if depth == "pr":
+        return "Marked reviewed. Committing, pushing and opening a PR into %s" % (
+            _into(card)
+        )
+    return (
+        "Marked reviewed. Committing, pushing and opening a PR into %s; it "
+        "merges when checks pass" % _into(card)
+    )
+
+
+def outcome_line(card: dict, data: dict) -> Tuple[str, bool]:
+    """``(line, final)``: what a ship a Looks good started has really done,
+    from one ``session.autopilot_changed`` event's data ("Committed on
+    feat/x", "Pushed feat/x to origin", "PR #412 opened into main"). ``""``
+    while there is nothing new to say; ``final`` once it finished or
+    stopped."""
+    verdict = card.get("verdict") or {}
+    depth = str(verdict.get("shipping") or "")
+    state = str(data.get("state") or "")
+    step = str(data.get("step") or "")
+    done = state == "done"
+    if state == "halted":
+        reason = _one_line(data.get("reason"), 200) or "it stopped"
+        return "Stopped before it was done: %s" % reason, True
+    url = str(data.get("url") or "") or str((card.get("pr") or {}).get("url") or "")
+    num = _pr_number(url)
+    pr = ("PR #%d" % num) if num else "A PR"
+    if step == "merge":
+        return "%s merged into %s" % (pr, _into(card)), True
+    if step == "pr":
+        before = str(verdict.get("pr_before") or "")
+        verb = "is open into" if (before and before == url) else "opened into"
+        return "%s %s %s" % (pr, verb, _into(card)), done or depth == "pr"
+    if step == "push":
+        return "Pushed %s to origin" % _on_branch(card), done
+    if done:
+        # Finished at the commit rung (or with nothing left to do there).
+        return "Committed on %s" % _on_branch(card), True
+    return "", False
 
 
 def send_back_text(card: dict, note: str, provider: str) -> str:
@@ -1106,13 +1197,9 @@ async def set_verdict(cid: str, verdict, note=None) -> dict:
                     409, "ship_failed", "Couldn't carry it on (%s): %s" % (depth, err)
                 )
             shipping = depth
-            detail = "Marked reviewed; Fast-track carries it on until it is %s." % (
-                _DEPTH_WORDS[depth]
-            )
+            detail = _on_its_way(depth, card)
         else:
-            detail = (
-                "Marked reviewed. Its Fast-track is off, so nothing ships by itself."
-            )
+            detail = NOTHING_SHIPS
     elif state == "sent_back":
         if not live:
             raise ReviewError(
@@ -1135,11 +1222,26 @@ async def set_verdict(cid: str, verdict, note=None) -> dict:
             "note": note,
             "head": stored.get("head") or "",
             "shipping": shipping,
+            "outcome": "" if shipping else detail if state == "looks_good" else "",
+            # A PR that was open already is "open into", not "opened into".
+            "pr_before": str((stored.get("pr") or {}).get("url") or ""),
         }
         stored["updated_at"] = now
         return ("verdict", cid, "changed")
 
     out = await asyncio.to_thread(_mutate, fn)
+    if shipping:
+        _FOLLOWING.add(title)
+        # A ship that had nothing left to do may have finished already,
+        # before anything was following it: read where it stands once.
+        try:
+            from backend.web.core import autopilot as _autopilot
+
+            rec = _autopilot.get(title) or {}
+        except Exception:  # noqa: BLE001
+            rec = {}
+        if rec:
+            await asyncio.to_thread(on_autopilot, title, rec)
     # The Workflow report's "Sent back" share (never raises).
     from backend.web.core import rework as _rework
 
@@ -1359,6 +1461,55 @@ def on_pr_state(title: str, new: str, url: str = "") -> None:
     _mutate(fn)
 
 
+def on_autopilot(title: str, data: dict) -> None:
+    """A Fast-track step landed for ``title``: when a Looks good started that
+    ship, the card's ``verdict.outcome`` becomes what it really did and a
+    ``todo.review`` event (``reason: "outcome"``, ``data.outcome``,
+    ``data.final``) carries the line to the toast."""
+    if title not in _FOLLOWING:
+        return
+    box = {"final": False, "line": ""}
+
+    def fn(data_: dict, now: float):
+        hit = ""
+        for cid, card in data_["cards"].items():
+            verdict = card.get("verdict") or {}
+            if (
+                card.get("session") != title
+                or verdict.get("state") != "looks_good"
+                or not verdict.get("shipping")
+                or verdict.get("outcome_final")
+                or now - _num(verdict.get("at")) > FOLLOW_S
+            ):
+                continue
+            line, final = outcome_line(card, data)
+            if not line or (line == verdict.get("outcome") and not final):
+                continue
+            verdict["outcome"] = line
+            verdict["outcome_final"] = bool(final)
+            card["updated_at"] = now
+            box["line"], box["final"] = line, bool(final)
+            hit = cid
+        return ("outcome", hit, "changed") if hit else None
+
+    card = _mutate(fn)
+    if card is None:
+        # Nothing new; stop following once no card is left waiting on it.
+        with _LOCK:
+            cards = list(_load()["cards"].values())
+        now = time.time()
+        if not any(
+            c.get("session") == title
+            and (c.get("verdict") or {}).get("shipping")
+            and not (c.get("verdict") or {}).get("outcome_final")
+            and now - _num((c.get("verdict") or {}).get("at")) <= FOLLOW_S
+            for c in cards
+        ):
+            _FOLLOWING.discard(title)
+    elif box["final"]:
+        _FOLLOWING.discard(title)
+
+
 def handle(env: dict) -> None:
     event = env.get("event")
     title = str(env.get("session") or "")
@@ -1371,6 +1522,9 @@ def handle(env: dict) -> None:
     elif event == "session.pr_state_changed":
         data = env.get("data") if isinstance(env.get("data"), dict) else {}
         on_pr_state(title, str(env.get("new") or ""), str(data.get("url") or ""))
+    elif event == "session.autopilot_changed":
+        data = env.get("data") if isinstance(env.get("data"), dict) else {}
+        on_autopilot(title, data)
 
 
 def _scan_key(row: dict) -> tuple:

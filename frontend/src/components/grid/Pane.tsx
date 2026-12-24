@@ -89,12 +89,13 @@ import {
   type FitSteps,
   type PaneButtonId,
   type PaneTabId,
+  TAB_ICON,
 } from "../../lib/paneHeader";
+import { Icon } from "../../icons";
 import { paneMenuReadout } from "../../lib/paneMenuReadout";
 import { codemapSeenAt, redZoneChip, subscribeCodemapSeen } from "../../lib/codemapSeen";
 import { mapTabBadge } from "../../lib/mapEntry";
 import { arrivedTitle, dismissMapSituation, dismissedFor, mapSituation, subscribeMapDismissed } from "../../lib/mapSituation";
-import { TabIcon } from "./TabIcon";
 import { hereWords, isPeerRow, peerPaneStrip } from "../../lib/peerSessions";
 import { guestName, isPeerFocus, useGuestFocus } from "../../lib/guestFocus";
 import { chordLabel, keymapVersion, shortcutLabels, subscribeKeymap } from "../../lib/keymap";
@@ -820,7 +821,11 @@ function PaneImpl({
         {...paneDrag}
       >
         <div className="pane-head" {...headDrag}>
-          {!embedded && <span className="grip" title="Drag to move this window">⠿</span>}
+          {!embedded && (
+            <span className="grip" title="Drag to move this window">
+              <Icon name="grip" size={14} />
+            </span>
+          )}
           <span className="title" title={nameTip}>{titleText}</span>
           <span className="stagechip s-missing" title="Workspace directory no longer exists">
             missing workspace
@@ -876,7 +881,11 @@ function PaneImpl({
         {...paneDrag}
       >
         <div className="pane-head" {...headDrag}>
-          {!embedded && <span className="grip" title="Drag to move this window">⠿</span>}
+          {!embedded && (
+            <span className="grip" title="Drag to move this window">
+              <Icon name="grip" size={14} />
+            </span>
+          )}
           <span className="title" title={nameTip}>{titleText}</span>
           <span className="branch">{inst.branch ? "(" + displayBranch(inst) + ")" : ""}</span>
           <span className="state">provisioning…</span>
@@ -1098,7 +1107,7 @@ function PaneImpl({
         title="Agent — the session's agent CLI"
         onClick={(e) => { e.stopPropagation(); showTab("agent"); }}
       >
-        <TabIcon name="agent" />
+        <Icon name={TAB_ICON.agent} size={14} className="tab-icon" />
         <span className="tab-label">Agent</span>
       </button>
     ),
@@ -1112,7 +1121,7 @@ function PaneImpl({
         title="Terminal — a shell in this session's folder"
         onClick={(e) => { e.stopPropagation(); showTab("shell"); }}
       >
-        <TabIcon name="shell" />
+        <Icon name={TAB_ICON.shell} size={14} className="tab-icon" />
         <span className="tab-label">Terminal</span>
       </button>
     ),
@@ -1127,7 +1136,7 @@ function PaneImpl({
         aria-label={notesUnsent ? `Diff, ${notesUnsent} unsent review note${notesUnsent === 1 ? "" : "s"}` : undefined}
         onClick={(e) => { e.stopPropagation(); showTab("diff"); }}
       >
-        <TabIcon name="diff" />
+        <Icon name={TAB_ICON.diff} size={14} className="tab-icon" />
         <span className="tab-label">Diff</span>
         {notesUnsent > 0 && (
           <span
@@ -1163,7 +1172,7 @@ function PaneImpl({
             else showTab("map");
           }}
         >
-          <TabIcon name="map" />
+          <Icon name={TAB_ICON.map} size={14} className="tab-icon" />
           <span className="tab-label">Map</span>
           {arrived ? (
             <span className="map-arrived-dot" aria-hidden="true" />
@@ -1213,11 +1222,11 @@ function PaneImpl({
         }
         onClick={(e) => { e.stopPropagation(); showTab("queue"); }}
       >
-        <TabIcon name="queue" />
+        <Icon name={TAB_ICON.queue} size={14} className="tab-icon" />
         <span className="tab-label">Queue</span>
         {(pending > 0 || holding) && (
           <span className="queue-tab-badge">
-            {holding ? "⏳" : pending > 99 ? "99+" : String(pending)}
+            {holding ? <Icon name="st-waiting" size={12} label="Holding" /> : pending > 99 ? "99+" : String(pending)}
           </span>
         )}
       </button>
@@ -1235,7 +1244,7 @@ function PaneImpl({
         }
         onClick={(e) => { e.stopPropagation(); showTab("flight"); }}
       >
-        <TabIcon name="flight" />
+        <Icon name={TAB_ICON.flight} size={14} className="tab-icon" />
         <span className="tab-label">Route</span>
       </button>
     ),
@@ -1253,7 +1262,7 @@ function PaneImpl({
         }
         onClick={(e) => { e.stopPropagation(); showTab("thread"); }}
       >
-        <TabIcon name="thread" />
+        <Icon name={TAB_ICON.thread} size={14} className="tab-icon" />
         <span className="tab-label">{TEAM_RUN_LABEL}</span>
         {badge.count > 0 && (
           <span className={"queue-tab-badge thread-badge" + (badge.needs ? " needs" : "")}>
@@ -1283,6 +1292,12 @@ function PaneImpl({
         }}
       >
         {shownStep.label}
+        {shownStep.external && (
+          <>
+            {" "}
+            <Icon name="external" size={12} />
+          </>
+        )}
       </button>
     ) : null,
     fasttrack: ft ? (
@@ -1303,7 +1318,8 @@ function PaneImpl({
         aria-expanded={!!ftMenu}
         aria-label={
           "Goes as far as: " +
-          (ft.lane === "leave" ? "Agent only" : ft.label.replace(/^⏩ /, "")) +
+          (ft.lane === "leave" ? "Agent only" : ft.label) +
+          (ft.halted ? ", halted" : "") +
           (ft.askFirst ? ", asks first" : "")
         }
         title={ft.title}
@@ -1313,17 +1329,21 @@ function PaneImpl({
           useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
         }}
       >
-        {/* Off: the glyph and what it is, "⏩ Goes as far as…", while the
+        {/* Off: the glyph and what it is, "Goes as far as…", while the
             header has room; just the glyph once it is icons. The bare glyph
             was found by 3 of 20 simulated people asked to make a session
             commit and push by itself, the words by 19 (workspace sweep,
             2026-12-14). The aria-label says "Goes as far as: Agent only". */}
         {ft.lane === "leave" && !ft.halted ? (
           <>
-            ⏩<span className="ft-word"> Goes as far as…</span>
+            <Icon name="route" size={14} />
+            <span className="ft-word"> Goes as far as…</span>
           </>
         ) : (
-          ft.label
+          <>
+            <Icon name="route" size={14} /> {ft.label}
+            {ft.halted && <Icon name="st-failed" size={12} />}
+          </>
         )}
         {ft.askFirst && (
           <span className="ft-ask" aria-hidden="true">
@@ -1447,7 +1467,11 @@ function PaneImpl({
         data-fit-key={fitKeyNow}
         {...headDrag}
       >
-        {!embedded && <span className="grip" title="Drag to move this window">⠿</span>}
+        {!embedded && (
+            <span className="grip" title="Drag to move this window">
+              <Icon name="grip" size={14} />
+            </span>
+          )}
         <span className="title" title={nameTip}>
           {titleText}
         </span>
@@ -1474,7 +1498,7 @@ function PaneImpl({
         {inst.general && (
           // No repo, no branch: what the row is, said once (Move to repo… in
           // its ⋯ menu gives it one).
-          <span className="title-general" title="General — no repo; it works in a folder of its own. ⋯ → Move to repo… gives it one">
+          <span className="title-general" title="General — no repo; it works in a folder of its own. More → Move to repo… gives it one">
             General
           </span>
         )}
@@ -1532,8 +1556,8 @@ function PaneImpl({
               / "Watching — take control", only once someone else is here. */}
           <DriveButton inst={inst} me={me} />
           {/* Workers (lib/workersRequest): opens the Workers… picker — let
-              the agent split this now, ask once, on every prompt ("Workers ✓"
-              while that is on). A CONTROL like ⏩, never a .stagechip (those
+              the agent split this now, ask once, on every prompt ("Workers" with a
+              check while that is on). A CONTROL like ⏩, never a .stagechip (those
               are hidden in a pane head). */}
           {flockShown && (
             <button
@@ -1555,6 +1579,7 @@ function PaneImpl({
             >
               <span className="flock-bird" aria-hidden="true" />
               <span className="wk-word">{flockChipLabel(flockOn)}</span>
+              {flockOn && <Icon name="check" size={12} label="on every prompt" />}
             </button>
           )}
           {/* The person's buttons, in their order (Customize → Pane header). */}
@@ -1576,7 +1601,8 @@ function PaneImpl({
             }}
           >
             {/* Glyph only where the header is short of room. */}
-            {icons ? "▶" : "▶ Resume"}
+            <Icon name="play" size={12} />
+            {icons ? null : " Resume"}
           </button>
         )}
         {/* The New tour's last step points here (and at the tabs). */}
@@ -1998,7 +2024,7 @@ export function TermCover({
             });
           }}
         >
-          {busy ? "Starting…" : "▶ Start anyway"}
+          {busy ? "Starting…" : <><Icon name="play" size={12} /> Start anyway</>}
         </button>
       </div>
     );
@@ -2022,7 +2048,7 @@ export function TermCover({
             });
           }}
         >
-          {busy ? "Starting…" : "▶ Start now"}
+          {busy ? "Starting…" : <><Icon name="play" size={12} /> Start now</>}
         </button>
       </div>
     );

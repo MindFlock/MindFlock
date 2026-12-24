@@ -97,6 +97,7 @@ import { StateChip } from "../ui/StateChip";
 import { deriveSessionState } from "../../lib/sessionState";
 import "./Decisions.css";
 import { FailureFacts } from "../unattended/FailureFacts";
+import { Icon } from "../../icons";
 
 export { UNDO_MS };
 /** The queue's heading over what was decided in this visit. */
@@ -879,7 +880,7 @@ function Deck({
             {doneRows.map((x) => (
                 <li key={x.key} className="dc-q dc-q-done">
                   <span className="dc-q-mark" aria-hidden="true">
-                    ✓
+                    <Icon name="check" size={12} />
                   </span>
                   <span className="dc-q-name">{x.title ? windowName(x.title) : "Done"}</span>
                   <span className="dc-q-words">{x.words || ""}</span>
@@ -1167,7 +1168,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const menu = (
     <details className="todo-menu dc-menu" id="dc-menu" ref={menuRef}>
       <summary className={btnClass("ghost", "md")} title="More" aria-label="More Decisions options">
-        ⋯
+        <Icon name="more" size={14} />
       </summary>
       <div className="todo-menu-pop" role="group" aria-label="More Decisions options">
         {!windowed && viewPopoutSupported() && (
@@ -1179,7 +1180,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
             onClick={() => popOutView("todo")}
             {...viewTearProps("todo")}
           >
-            <span aria-hidden="true">⧉ </span>New window
+            <Icon name="popout" size={14} /> New window
           </button>
         )}
         {!windowed && (
@@ -1493,8 +1494,14 @@ function DecisionCardView(p: CardProps) {
       title: "What it did",
       counts: checks.length ? (
         <>
-          {pass > 0 && <span className="dc-fold-ok">{pass}✓</span>}
-          {fail > 0 && <span className="dc-fold-bad">{fail}✗</span>}
+          {pass > 0 && <span className="dc-fold-ok">
+              {pass}
+              <Icon name="check" size={12} label="passed" />
+            </span>}
+          {fail > 0 && <span className="dc-fold-bad">
+              {fail}
+              <Icon name="st-failed" size={12} label="failed" />
+            </span>}
         </>
       ) : undefined,
       body: checks.length ? (
@@ -1602,7 +1609,7 @@ function DecisionCardView(p: CardProps) {
         {face.extras.length > 0 && (
           <div className="dc-more-wrap" ref={menuRef}>
             <button type="button" className={btnClass("ghost") + " dc-more-btn"} aria-label="More answers" aria-haspopup="menu" aria-expanded={menu} title="More answers" onClick={() => setMenu((v) => !v)}>
-              ⋯
+              <Icon name="more" size={14} />
             </button>
             {menu && (
               <div className="dc-more-pop" role="menu" aria-label="More answers">
@@ -1657,7 +1664,7 @@ function DecisionCardView(p: CardProps) {
           {face.lookAt.code ? <CommandBlock command={face.lookAt.text} /> : <span className="dc-look-text">{face.lookAt.text}</span>}
           {card.hasDiff && !face.lookAt.code && (
             <button type="button" className="dc-look-open linklike" onClick={() => p.onPress({ label: "Open the diff", effect: "", key: "D", run: { do: "diff" } })}>
-              Open ↗
+              Open <Icon name="external" size={12} />
             </button>
           )}
         </div>

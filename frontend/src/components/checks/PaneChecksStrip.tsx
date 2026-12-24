@@ -33,6 +33,8 @@ import {
 } from "../../lib/prChecks";
 import { toast } from "../../lib/toast";
 import "./PaneChecksStrip.css";
+import { Icon } from "../../icons";
+import { Mark } from "../Mark";
 
 type StripInst = Pick<Instance, "title"> & Partial<Pick<Instance, "stage" | "merge_state" | "pr_url">>;
 
@@ -66,7 +68,7 @@ function CheckRows({ title, doc }: { title: string; doc: PrChecksDoc }): JSX.Ele
         <li key={r.id} className={"pc-check is-" + r.state}>
           <div className="pc-check-line">
             <span className="pc-check-glyph" aria-hidden="true">
-              {checkGlyph(r.state)}
+              <Mark mark={checkGlyph(r.state)} />
             </span>
             <span className="pc-check-name" title={r.summary ? r.name + " — " + r.summary : r.name}>
               {r.name}
@@ -85,8 +87,8 @@ function CheckRows({ title, doc }: { title: string; doc: PrChecksDoc }): JSX.Ele
               </button>
             ) : null}
             {r.url ? (
-              <a className="pc-link" href={r.url} target="_blank" rel="noreferrer" title="Open on GitHub">
-                ↗
+              <a className="pc-link" href={r.url} target="_blank" rel="noreferrer" title="Open on GitHub" aria-label="Open on GitHub">
+                <Icon name="external" size={12} />
               </a>
             ) : null}
           </div>
@@ -160,7 +162,7 @@ export function PaneChecksStrip({ inst }: { inst: StripInst }): JSX.Element | nu
     <div className={"pc-strip is-" + view.tone} role="group" aria-label="Pull request checks" data-no-drag onMouseDown={(e) => e.stopPropagation()}>
       <div className="pc-row">
         <span className="pc-glyph" aria-hidden="true">
-          {view.glyph}
+          <Mark mark={view.glyph} />
         </span>
         <span className="pc-text" title={view.line} aria-live="polite">
           {view.line}

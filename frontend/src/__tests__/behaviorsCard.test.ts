@@ -180,7 +180,7 @@ describe("who does it", () => {
     const handed = plan({ state: "done", steps: [step("a")], runs: [run({ results: results({ a: "blocked" }) })] });
     expect(whoOf(handed, handed.steps[0])).toMatchObject({ you: true, handed: true, label: "🙋 you" });
     expect(whoOf(FAILED, FAILED.steps[0])).toMatchObject({ you: false, label: "🤖 agent" });
-    expect(rowChip(handed, "a")).toEqual({ state: "yours", glyph: "●", label: "Your step" });
+    expect(rowChip(handed, "a")).toEqual({ state: "yours", glyph: "dot", label: "Your step" });
   });
 });
 
@@ -200,7 +200,7 @@ describe("the ⋯ menu", () => {
       "Open the work session",
       "View diff",
       "What could break",
-      "Open PR ↗",
+      "Open PR",
       "Delete these steps",
     ]);
     const del = cardMenuItems(FAILED, { summary: behaviorSummary(FAILED) }).at(-1);

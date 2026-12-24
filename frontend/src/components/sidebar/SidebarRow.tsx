@@ -107,6 +107,7 @@ import { VerdictChip } from "../dialogs/VerdictChip";
 import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
 import { owedGroups, owedNoteOf, owedTip } from "../../lib/stopAsks";
 import { PortChips } from "./PortChips";
+import { Icon } from "../../icons";
 
 /** After an inline rename ends, a click this soon is the same gesture (the
  * click that blurred the input) and must not also act on the row. */
@@ -680,7 +681,7 @@ export const SidebarRow = memo(function SidebarRow({
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <span className="fold-caret" aria-hidden="true">
-            {folded ? "▸" : "▾"}
+            <Icon name={folded ? "chev-r" : "chev-d"} size={12} />
           </span>
           {workersText(kids.length)}
         </button>
@@ -1166,7 +1167,7 @@ export const SidebarRow = memo(function SidebarRow({
     >
       {chip.label}
       <span className="chip-act" aria-hidden="true">
-        ↻ {ss.restartLabel || "Restart"}
+        <Icon name="restart" size={12} /> {ss.restartLabel || "Restart"}
       </span>
     </button>
   ) : inst.sleeping && !inst.device && !paused ? (
@@ -1335,9 +1336,11 @@ export const SidebarRow = memo(function SidebarRow({
           onContextMenu={onRowContextMenu}
         >
           {(nested || nest.stem) && <NestLines nest={nest} part="row" />}
-          <span className="grip" title="Drag to reorder">⠿</span>
+          <span className="grip" title="Drag to reorder">
+            <Icon name="grip" size={14} />
+          </span>
           <span className="idx" title={num ? `Ctrl+${num} / Alt+${num} to focus` : ""}>
-            {picking ? (picked ? "✓" : "") : num}
+            {picking ? picked ? <Icon name="check" size={12} /> : "" : num}
           </span>
           {/* The chip already says the state: the dot draws only where it says
               something the chip doesn't — a dropped terminal socket, or a node
@@ -1426,10 +1429,10 @@ export const SidebarRow = memo(function SidebarRow({
                 {/* Truncated at the END (round 5, m13: chips squeezed
                     "fix-typo-readme" to "fi…eadme"); middle-truncated only
                     when a "-2" / "(3)" suffix is what tells two rows apart. */}
-                {/* Starred (lib/favorites): listed under ★ Favorites. */}
+                {/* Starred (lib/favorites): listed under Favorites. */}
                 {inst.favorite && (
                   <span className="fav-mark" title="In Favorites" aria-label="Favorite">
-                    ★{" "}
+                    <Icon name="pin" size={12} />{" "}
                   </span>
                 )}
                 {/(-\d+|\(\d+\))$/.test(shown) ? <MidName text={shown} /> : shown}
@@ -1492,7 +1495,7 @@ export const SidebarRow = memo(function SidebarRow({
                 }, e)
               }
             >
-              {missing ? "Delete" : "✕"}
+              {missing ? "Delete" : <Icon name="x" size={14} />}
             </button>
           )}
           {/* The sub-line (rail-row layout, 2026-12-15): ONE line under the
@@ -1568,7 +1571,8 @@ export const SidebarRow = memo(function SidebarRow({
                           title={lline.url}
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {" ↗"}
+                          {" "}
+                          <Icon name="external" size={12} />
                         </a>
                       )}
                     </span>
@@ -1790,14 +1794,16 @@ export const SidebarRow = memo(function SidebarRow({
                   onClick={(e) => act(() => void focusPopout(title), e)}
                   onDoubleClick={(e) => e.stopPropagation()}
                 >
-                  ⧉
+                  <Icon name="popout" size={14} />
                 </button>
               )}
               {/* Who else is on this session (lib/presence): drawn only once
                   someone besides you watches or drives it. */}
               {!pending && <PresenceDots inst={inst} me={me} />}
               {inst.shared_branch && (
-                <span className="shared-branch-mark" title={"Shared branch " + (inst.branch || "") + " — others push to it too"} aria-label="shared branch">⑂</span>
+                <span className="shared-branch-mark" title={"Shared branch " + (inst.branch || "") + " — others push to it too"} aria-label="shared branch">
+                  <Icon name="branch" size={12} />
+                </span>
               )}
               {/* A guest link's visitor looking at this session (lib/guestFocus):
                   their name, click to follow them around. */}
@@ -1888,7 +1894,7 @@ export const SidebarRow = memo(function SidebarRow({
                 title="Dismiss"
                 onClick={(e) => act(() => setInUse(null), e)}
               >
-                ✕
+                <Icon name="x" size={14} />
               </button>
             </div>
           )}
@@ -2136,7 +2142,7 @@ export function JobMenu({
         <span className="sm-verb">
           <span className="sm-label">Expected to take…</span>
           <span className="sm-caret" aria-hidden="true">
-            {open ? "▾" : "▸"}
+            <Icon name={open ? "chev-d" : "chev-r"} size={12} />
           </span>
         </span>
         {expect != null && (

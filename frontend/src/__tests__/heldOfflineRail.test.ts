@@ -102,7 +102,7 @@ describe("the rail row of a held session", () => {
 
   it("a plain crashed agent keeps its Restart", () => {
     const html = render(row({ title: "dead", activity: "offline" }));
-    expect(html).toContain("↻ Restart");
+    expect(html).toMatch(/data-icon="restart"[^>]*>[\s\S]*?<\/svg> Restart/);
     expect(html).not.toContain("chip-held");
   });
 });

@@ -49,7 +49,7 @@ describe("backgroundChip", () => {
     expect(c.title).toContain("git commit -q -F");
     expect(c.title).toContain("click to stop it");
     const two = backgroundChip({ background: [job("stuck", { pid: 2 }), job("stuck", { pid: 3 })] })!;
-    expect(two.label).toBe("2 jobs stuck ✕");
+    expect(two.label).toBe("2 jobs stuck");
     // A proxied row is stopped on its own device: no button here.
     const remote = backgroundChip({ device: "rig", background: [job("stuck")] })!;
     expect(remote.stopPid).toBeUndefined();

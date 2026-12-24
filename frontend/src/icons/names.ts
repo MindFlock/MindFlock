@@ -16,7 +16,7 @@ export const ICON_FAMILIES = {
     "st-landed",
   ],
   "Git and shipping": ["branch", "commit", "push", "pr", "merge", "ci", "diff"],
-  Places: ["plus", "incoming", "send", "idea", "schedule", "shared", "gear", "help", "bell", "mic"],
+  Places: ["plus", "incoming", "send", "idea", "schedule", "shared", "gear", "help", "bell", "mic", "folder"],
   Actions: [
     "agent",
     "terminal",
@@ -42,8 +42,10 @@ export const ICON_FAMILIES = {
     "sort",
     "keyboard",
     "undo",
+    "grip",
+    "dot",
   ],
-  "Bar pills and popovers": ["device", "phone", "queue", "port", "memory", "cpu", "update", "account", "flock"],
+  "Bar pills and popovers": ["device", "phone", "queue", "port", "memory", "cpu", "update", "account", "flock", "cloud", "moon"],
   Decisions: [
     "send-back",
     "k-permission",

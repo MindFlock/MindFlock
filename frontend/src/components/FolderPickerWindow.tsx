@@ -29,6 +29,7 @@ import {
   useFolderPicker,
   type PickerRect,
 } from "../lib/folderPicker";
+import { Icon } from "../icons";
 
 /** Escape, for the window: true when it took the key. Exported for the test. */
 export function pickerEscape(e: Pick<KeyboardEvent, "key"> & { target: EventTarget | null }): boolean {
@@ -207,7 +208,7 @@ export function FolderPickerWindow() {
           title="Close without picking (Esc)"
           onClick={() => closeFolderPicker(req.id)}
         >
-          ✕
+          <Icon name="x" size={14} />
         </button>
       </div>
       <div className="fpw-body">

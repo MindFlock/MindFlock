@@ -1079,91 +1079,6 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
     )
 
 
-def _unattended_card(ctx: _Ctx, w: dict) -> dict:
-    """A run that started by itself and failed, or never started."""
-    u = w.get("unattended") if isinstance(w.get("unattended"), dict) else {}
-    ukey = str(u.get("key") or "")
-    title = str(w.get("title") or "")
-    reason = u.get("reason") if isinstance(u.get("reason"), dict) else {}
-    upath = "/api/unattended/%s" % _enc(ukey)
-    acts: Dict[str, List[dict]] = {"no": [_post(upath + "/dismiss")]}
-    yes_w, no_w = _words("scheduled_failure", ctx.words)
-    actions = list(w.get("actions") or [])
-    yes = None
-    if "run_now" in actions:
-        acts["yes"] = [_post(upath + "/run")]
-        yes = _yes(yes_w, "Starts it now in a new session")
-    extras = []
-    if title:
-        acts["open"] = [_open(title)]
-        extras.append({"label": "Open session", "op": "open"})
-    fix = str(reason.get("fix") or "")
-    return _card(
-        ctx,
-        "scheduled_failure",
-        "unattended:%s" % ukey,
-        title,
-        _num(reason.get("at")) or _num(w.get("since")),
-        _first(reason.get("text"), w.get("text"), "A scheduled run did not start"),
-        "trouble",
-        yes=yes,
-        no=_no(no_w, "Off the list"),
-        acts=acts,
-        look_at={"text": fix} if fix else None,
-        folds=[
-            _details(
-                ctx.by_title.get(title),
-                [("Run", u.get("name") or ""), ("Device", u.get("device") or "")],
-            )
-        ],
-        extras=extras,
-        subject=title or ("“%s”" % u.get("name") if u.get("name") else "this run"),
-    )
-
-
-def _todo_card(ctx: _Ctx, w: dict) -> dict:
-    """A to-do of Your list that waits on you: an approval, or one whose
-    check came back."""
-    t = w.get("todo") if isinstance(w.get("todo"), dict) else {}
-    tid = str(t.get("id") or "")
-    what = str(t.get("what") or "")
-    text = str(w.get("text") or "a to-do")
-    ipath = "/api/todo/items/%s" % _enc(tid)
-    acts: Dict[str, List[dict]] = {}
-    if t.get("why") == "approval":
-        acts["yes"] = [
-            {"method": "APPROVE", "path": tid, "json": {"what": what}, "if_note": False}
-        ]
-        acts["no"] = [_post(ipath + "/decline")]
-        yes = _yes(
-            "Approve: %s" % _one_line(what or text, 80),
-            "An agent does it once and reports back",
-            outward=True,
-            careful=True,
-        )
-        no = _no("Not needed", "Turns it down; it stays on Your list as yours")
-        headline = _first(text)
-    else:
-        acts["yes"] = [_post(ipath + "/check")]
-        yes = _yes("Check again", "An agent checks it again and reports back")
-        no = None
-        headline = _first(w.get("reason"), text)
-    return _card(
-        ctx,
-        "approval",
-        "todo:%s@%s" % (tid, w.get("since") or ""),
-        "",
-        _num(w.get("since")),
-        headline,
-        "yours",
-        yes=yes,
-        no=no,
-        acts=acts,
-        look_at={"text": what} if what and what != text else None,
-        subject="Your list",
-    )
-
-
 def _helper_card(ctx: _Ctx, w: dict) -> dict:
     """One of MindFlock's own processes holds too much memory."""
     h = w.get("helper") if isinstance(w.get("helper"), dict) else {}
@@ -1319,181 +1234,6 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
     )
 
 
-def _verify_card(ctx: _Ctx, row: dict) -> Optional[dict]:
-    """The session's own Verify waiting on a person, or failed."""
-    v = row.get("verify") if isinstance(row.get("verify"), dict) else None
-    if not v or not v.get("plan"):
-        return None
-    state = str(v.get("state") or "")
-    if state not in ("needs_you", "failed", "blocked"):
-        return None
-    title = str(row.get("title") or "")
-    plan = str(v["plan"])
-    ppath = "/api/test-plans/%s" % _enc(plan)
-    acts: Dict[str, List[dict]] = {"open": [_open(title)]}
-    since = _num(v.get("at")) or _num(row.get("activity_since"))
-    if state == "needs_you":
-        steps = [s for s in v.get("human_steps") or [] if isinstance(s, dict)]
-        acts["yes"] = [_post(ppath + "/confirm", {"verified": True})]
-        acts["no"] = [_post(ppath + "/confirm", {"verified": False, "note": NOTE})]
-        first = steps[0] if steps else {}
-        n = len(steps)
-        return _card(
-            ctx,
-            "verify",
-            "verify:%s@%s:%s" % (plan, v.get("at") or "", state),
-            title,
-            since,
-            _first(
-                v.get("detail"),
-                (
-                    (
-                        "Verify left %d %s only a person can try"
-                        % (n, "step" if n == 1 else "steps")
-                    )
-                    if n
-                    else ""
-                ),
-                "Verify waits for you to confirm it works",
-            ),
-            "to_check",
-            yes=_yes("Verified", "Marks it verified: you tried it and it works"),
-            no=_no(
-                "Not verified…", "The agent gets what you saw and fixes it", note=True
-            ),
-            acts=acts,
-            look_at=(
-                {
-                    "text": str(first.get("text") or "")
-                    + (" " + str(first["expect"]) if first.get("expect") else "")
-                }
-                if first
-                else None
-            ),
-            folds=[
-                (
-                    {
-                        "id": "how",
-                        "title": "How to check",
-                        "counts": str(n),
-                        "body": "\n".join(str(s.get("text") or "") for s in steps),
-                    }
-                    if steps
-                    else None
-                ),
-                _details(row),
-            ],
-            extras=[{"label": "Open session", "op": "open"}],
-        )
-    failed = [s for s in v.get("failed_steps") or [] if isinstance(s, dict)]
-    f0 = failed[0] if failed else {}
-    acts["yes"] = [_post(ppath + "/fix", {"in_session": True})]
-    acts["no"] = [_post(ppath + "/dismiss")]
-    reason = _first(
-        (
-            (
-                str(f0.get("text") or "")
-                + (": " + str(f0["note"]) if f0.get("note") else "")
-            )
-            if f0
-            else ""
-        ),
-        v.get("detail"),
-    )
-    return _card(
-        ctx,
-        "verify",
-        "verify:%s@%s:%s" % (plan, v.get("at") or "", state),
-        title,
-        since,
-        (
-            (
-                "Verify could not finish: %s"
-                if state == "blocked"
-                else "Verify failed: %s"
-            )
-            % reason
-            if reason
-            else ("Verify could not finish" if state == "blocked" else "Verify failed")
-        ),
-        "trouble",
-        yes=_yes(
-            "Please fix it",
-            "Its agent gets what failed, fixes it, then Verify runs again",
-        ),
-        no=_no("Leave it", "Off the list"),
-        acts=acts,
-        look_at={"text": reason} if reason else None,
-        folds=[_details(row)],
-        extras=[{"label": "Open session", "op": "open"}],
-    )
-
-
-def _followup_card(ctx: _Ctx, f: dict) -> dict:
-    fid = str(f.get("id") or "")
-    title = str(f.get("session") or "")
-    live = title in ctx.by_title
-    checks = [c for c in f.get("checks") or [] if isinstance(c, dict)]
-    last = checks[-1] if checks else {}
-    fpath = "/api/followups/%s" % _enc(fid)
-    acts: Dict[str, List[dict]] = {
-        "yes": [_post(fpath + "/close", {"outcome": "worked"})],
-        "no": [_post(fpath + "/close", {"outcome": "didnt_work", "note": NOTE})]
-        + (
-            [
-                _send(
-                    title,
-                    "The follow-up “%s” did not work: %s"
-                    % (f.get("title") or "", NOTE),
-                )
-            ]
-            if live
-            else []
-        ),
-        "later": [_post(fpath + "/snooze", {"when": "tomorrow"})],
-        "drop": [_post(fpath + "/close", {"outcome": "dropped"})],
-    }
-    extras = [
-        {"label": "Check again later", "op": "later"},
-        {"label": "Drop", "op": "drop"},
-    ]
-    if live:
-        acts["open"] = [_open(title)]
-        extras.append({"label": "Open session", "op": "open"})
-    question = str(f.get("question") or "")
-    return _card(
-        ctx,
-        "followup",
-        "followup:%s@%s" % (fid, last.get("at") or f.get("updated_at") or ""),
-        title if live else "",
-        _num(last.get("at")) or _num(f.get("updated_at")),
-        _first(
-            last.get("summary"),
-            question and "Did it work? %s" % question,
-            f.get("title"),
-        ),
-        "to_check",
-        yes=_yes("It worked", "Closes the follow-up"),
-        no=_no(
-            "Didn't work…",
-            "Closes it as not working"
-            + ("; its session gets your why" if live else ", with your why"),
-            note=True,
-        ),
-        acts=acts,
-        look_at={"text": question} if question else None,
-        folds=[
-            {
-                "id": "details",
-                "title": "Details",
-                "body": "Follow-up: %s" % (f.get("title") or fid),
-            }
-        ],
-        extras=extras,
-        subject=title if live else "“%s”" % (f.get("title") or "a follow-up"),
-    )
-
-
 def _agent_closed(row: dict) -> bool:
     """Its agent stopped and stays down until a person acts."""
     if str(row.get("activity") or "") != "offline":
@@ -1601,8 +1341,6 @@ _WAITING_BUILDERS: Dict[str, Callable[[_Ctx, dict], Optional[dict]]] = {
     "question": _question_card,
     "approve": _ship_card,
     "flight_you": _stop_card,
-    "unattended": _unattended_card,
-    "todo": _todo_card,
     "helper_memory": _helper_card,
 }
 
@@ -1620,6 +1358,7 @@ def build(
     dismissed: Iterable[str] = (),
     session: str = "",
     cards_in: Iterable[dict] = (),
+    plans: Iterable[dict] = (),
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -1634,7 +1373,13 @@ def build(
     ``dismissed``: card ids the person left ("Leave it closed").
     ``cards_in``: cards built elsewhere in this contract (core.placement's
     "Can <device> take sessions…?", core.memory_episode's Ask-me move,
-    providers.profile_home's "Share conversation history…?")."""
+    providers.profile_home's "Share conversation history…?").
+    ``plans``: the Verify checklists (a standalone Verify is a card,
+    :func:`decisions_extra.standalone_verify_cards`). The follow-ups, to-dos,
+    Verify, plans, scheduled failures and failing checks are built in
+    :mod:`backend.web.core.decisions_extra`."""
+    from backend.web.core import decisions_extra as _extra
+
     rows = [r for r in rows if isinstance(r, dict)]
     by_title: Dict[str, dict] = {}
     for r in rows:
@@ -1655,7 +1400,7 @@ def build(
         if not isinstance(w, dict):
             continue
         kind = str(w.get("kind") or "")
-        fn = _WAITING_BUILDERS.get(kind)
+        fn = _extra.WAITING_BUILDERS.get(kind) or _WAITING_BUILDERS.get(kind)
         try:
             add(fn(ctx, w) if fn else _team_card(ctx, w))
         except Exception:  # noqa: BLE001 — one odd row never empties the list
@@ -1677,7 +1422,7 @@ def build(
     for f in followups or ():
         if isinstance(f, dict) and f.get("status") == "needs_you":
             try:
-                add(_followup_card(ctx, f))
+                add(_extra.followup_card(ctx, f))
             except Exception:  # noqa: BLE001
                 continue
     for c in cards_in or ():
@@ -1687,12 +1432,19 @@ def build(
         if r.get("device") or r.get("pending"):
             continue
         try:
-            add(_verify_card(ctx, r))
+            for card in _extra.row_cards(ctx, r):
+                add(card)
             if _agent_closed(r):
                 add(_closed_card(ctx, r))
             add(_ready_for_pr(ctx, r))
         except Exception:  # noqa: BLE001
             continue
+
+    try:
+        for card in _extra.standalone_verify_cards(ctx, plans or (), rows):
+            add(card)
+    except Exception:  # noqa: BLE001
+        pass
 
     gone = set(dismissed or ())
     seen_ids = set()
@@ -1894,6 +1646,12 @@ def decisions(session: str = "") -> List[dict]:
         device_asks = list(device_asks) + _profile_home.history_cards()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from backend.web.core import test_plans as _test_plans
+
+        plans = _test_plans.list_plans()
+    except Exception:  # noqa: BLE001
+        plans = []
     return build(
         rows,
         waiting,
@@ -1906,6 +1664,7 @@ def decisions(session: str = "") -> List[dict]:
         dismissed=dismissed(),
         session=session,
         cards_in=device_asks,
+        plans=plans,
     )
 
 

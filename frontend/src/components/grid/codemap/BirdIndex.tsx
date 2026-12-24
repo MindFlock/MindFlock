@@ -27,6 +27,7 @@ import type { AgentState, AgentStatus, TZone } from "../../../lib/codetree/types
 import { BirdIcon, LegendCard, dispName, nodeName, subLine } from "./TreeCards";
 import { isShared, sharedWhere } from "./sharedZone";
 import { MapGuideContext } from "./mapGuide";
+import { Icon } from "../../../icons";
 
 const clip = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -335,11 +336,11 @@ export function BirdIndex(p: BirdIndexProps) {
             <button
               type="button"
               className={"ct-rail-tile" + (nKeep ? " keep" : nOnly ? " only" : "")}
-              title={rules.map((z) => (isGreen(z) ? "✓ only here " : "⛔ keep out ") + (z.name || z.pattern) + (nBlocked(p.agents, z) ? " · " + blockedTxt(nBlocked(p.agents, z)) : "")).join("\n")}
+              title={rules.map((z) => (isGreen(z) ? "only here " : "⛔ keep out ") + (z.name || z.pattern) + (nBlocked(p.agents, z) ? " · " + blockedTxt(nBlocked(p.agents, z)) : "")).join("\n")}
               onClick={() => setRailOpen(true)}
             >
               <b>
-                {nOnly ? "✓" : "⛔"}
+                {nOnly ? <Icon name="check" size={12} /> : "⛔"}
                 {rules.length}
               </b>{" "}
               {rules.length === 1 ? "rule" : "rules"}
@@ -450,20 +451,20 @@ function AgentRow({ p, A, subs, open, onToggle }: { p: BirdIndexProps; A: AgentS
           title={open ? "Less" : "Details · changed files ranked by what depends on them"}
           onClick={onToggle}
         >
-          {open ? "▾" : "▸"}
+          <Icon name={open ? "chev-d" : "chev-r"} size={12} />
         </button>
       </div>
       {/* a rule over where it works rides on this same line (never a new one): a ⛔ / ✓ click below never moves
           the row under the pointer */}
-      <div className={"ct-bix-now" + (zf ? " warn" : "")} title={zf ? `${st === "reading" ? "Reading" : "Working"} ${zf.type === "keep" ? "inside ⛔ keep out" : "outside ✓ only here"} (${zf.z.label}) — ${st === "reading" ? "reads are fine, an edit here is blocked" : "the next edit here is blocked"}` : undefined}>
+      <div className={"ct-bix-now" + (zf ? " warn" : "")} title={zf ? `${st === "reading" ? "Reading" : "Working"} ${zf.type === "keep" ? "inside ⛔ keep out" : "outside only here"} (${zf.z.label}) — ${st === "reading" ? "reads are fine, an edit here is blocked" : "the next edit here is blocked"}` : undefined}>
         {f && st !== "blocked" ? (
           <>
-            {zf ? "⚠ " : ""}
+            {zf && <Icon name="st-failed" size={12} />}{zf ? " " : ""}
             {st === "reading" ? "reading" : st === "creating" ? "creating" : "editing"}{" "}
             <button type="button" className="ct-link" onClick={() => p.onFile(f)}>
               {dispName(M, f)}
             </button>
-            {zf && <span className="zw">{zf.type === "keep" ? " · in ⛔ keep out" : " · outside ✓ only here"}</span>}
+            {zf && <span className="zw">{zf.type === "keep" ? " · in ⛔ keep out" : " · outside only here"}</span>}
           </>
         ) : (
           <span className={st === "blocked" ? "bad" : ""}>{now}</span>
@@ -589,7 +590,7 @@ function Rules({ p }: { p: BirdIndexProps }) {
                   title={(drawn ? "Zoom there — " : "Matches no file on the tree yet — ") + z.pattern + (z.note ? "\n" + z.note : "")}
                 >
                   <span className="sw" aria-hidden="true">
-                    {g ? "✓" : "⛔"}
+                    {g ? <Icon name="check" size={12} /> : "⛔"}
                   </span>
                   <span className="tx" title={full}>
                     {z.name || tailPath(full)}
@@ -670,7 +671,7 @@ function Changes({
           }
           onClick={onRisk}
         >
-          ⚠ Could break
+          <Icon name="st-failed" size={12} /> Could break
         </button>
       </div>
       {noteLines}
@@ -733,7 +734,9 @@ function Changes({
       <div className="ct-bix-fcap" aria-hidden="true">
         <span>folders</span>
         <span className="k">⛔ keep out</span>
-        <span className="o">✓ only here</span>
+        <span className="o">
+          <Icon name="check" size={12} /> only here
+        </span>
       </div>
       <ul className="ct-bix-folders" role="list" aria-label="Changed folders">
         {shownFolders(sum.folders, allFolders, (cf) => live.some((t) => isUnder(cf.n, t.node!))).map((cf) => {
@@ -745,7 +748,7 @@ function Changes({
           const exempt = hasOnly && !only && !otherWt;
           const canPaint = n.depth >= 1;
           const zoneBtn = (kind: "keep" | "only", t: TZone | null) => {
-            const sign = kind === "keep" ? "⛔" : "✓";
+            const sign = kind === "keep" ? "⛔ " : "";
             const what = kind === "keep" ? "Keep out" : "Only here";
             const exact = !!t && t.node === n;
             return (
@@ -756,17 +759,17 @@ function Changes({
                 aria-label={(exact ? "Remove " + what + " on " : t ? what + " already covers " : what + " on ") + cf.label}
                 title={
                   exact
-                    ? `${sign} ${what} is on here — click to remove it`
+                    ? `${sign}${what} is on here — click to remove it`
                     : t
-                      ? `${sign} inside ${what.toLowerCase()} · ${t.label}`
+                      ? `${sign}inside ${what.toLowerCase()} · ${t.label}`
                       : kind === "keep"
                         ? `⛔ Keep agents out of ${cf.label}`
-                        : `✓ Agents may edit only in ${cf.label}`
+                        : `Agents may edit only in ${cf.label}`
                 }
                 disabled={!canPaint || (!!t && !exact) || (exact && p.zoneBusy === t!.z.id)}
                 onClick={() => (exact ? p.onRemoveZone(t!.z) : p.onPaint(kind, n))}
               >
-                {sign}
+                {kind === "keep" ? "⛔" : <Icon name="check" size={12} />}
               </button>
             );
           };
@@ -789,12 +792,12 @@ function Changes({
                 {keep ? (
                   <span className="keep">⛔ kept out · agents may only read</span>
                 ) : otherWt ? (
-                  <span className="other" title="✓ Only here binds this session's worktree; the other session edits in its own worktree">
+                  <span className="other" title="Only here binds this session's worktree; the other session edits in its own worktree">
                     other worktree · not affected
                   </span>
                 ) : exempt ? (
-                  <span className="exempt" title="Outside ✓ only here, but changed before it was set: kept exempt, so these files may still be edited">
-                    already changed · exempt from ✓
+                  <span className="exempt" title="Outside only here, but changed before it was set: kept exempt, so these files may still be edited">
+                    already changed · exempt from only here
                   </span>
                 ) : (
                   <span>
