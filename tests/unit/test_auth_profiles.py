@@ -988,6 +988,19 @@ def test_swap_persists_the_pin_and_restarts_the_agent(swapping):
     assert calls == [("kill", "swap-me"), ("ensure", "swap-me")]
 
 
+def test_a_swap_keeps_the_session_and_its_lineage(swapping):
+    """T-107: switching account relaunches the SAME session: everything that
+    follows its lineage_id still finds it."""
+    from backend.web import server
+
+    client, inst, calls = swapping
+    inst.LineageId = "lin-swap-me"
+    r = client.post("/api/instances/swap-me/profile", json={"profile_id": "work"})
+    assert r.status_code == 200
+    assert server.ENGINE.instances["swap-me"] is inst
+    assert inst.LineageId == "lin-swap-me"
+
+
 def test_swap_to_the_same_account_is_a_no_op_not_a_restart(swapping):
     """Re-picking the active row must not spend a working agent's resume
     position to arrive back where it started."""

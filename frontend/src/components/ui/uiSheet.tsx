@@ -5,7 +5,16 @@
  * a checked row, a row dimmed with its reason and a red last row; a context
  * menu; a menu opened in the window's bottom-right corner (it flips); a bar
  * pill's popover; icon buttons with tooltips. `?open=…` opens one on load
- * for a screenshot. Later ui tickets add their own sections. */
+ * for a screenshot. Later ui tickets add their own sections.
+ *
+ * The form kit (T-007): Button, Segment, Switch, Chip, Field, Kbd, Empty,
+ * Card with Rows and a More options fold, Picker and ChipPicker.
+ * `?density=compact` draws it in Compact; `?open=picker&q=cod` opens the
+ * agent Picker with a search typed; `?open=more` opens the ChipPicker's
+ * More list; a link to `#sessions-env` (on the page) lands in the fold.
+ *
+ * The entry is uiSheet.tsx, not sheet.tsx: on a case-insensitive disk
+ * sheet.tsx and ui/Sheet.tsx are one file. */
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Icon } from "../../icons";
@@ -13,6 +22,7 @@ import { ContextMenu, Menu, useContextMenu, useMenuTrigger, type MenuEntry, type
 import { Popover, usePopoverTrigger } from "./Popover";
 import { btnClass } from "./Button";
 import { Tooltip } from "./Tooltip";
+import { FormKit } from "./sheet/formKit";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../styles/system.css";
@@ -21,6 +31,8 @@ const params = new URLSearchParams(location.search);
 const light = params.get("theme") === "light";
 if (light) document.documentElement.classList.add("light");
 const OPEN = params.get("open") ?? "";
+const compact = params.get("density") === "compact";
+if (compact) document.documentElement.dataset.density = "compact";
 
 const CSS = `
   body { margin: 0; display: block; height: auto; min-height: 100vh; overflow: auto; background: var(--bg); color: var(--text); font: var(--fs-md)/var(--lh) Inter, system-ui, sans-serif; }
@@ -79,7 +91,7 @@ function press(...keys: string[]) {
   }
 }
 
-function Sheet() {
+function UiSheet() {
   const [said, setSaid] = useState("");
   const [pinned, setPinned] = useState(true);
   const say = (s: string) => setSaid("Picked: " + s);
@@ -117,7 +129,7 @@ function Sheet() {
       <style>{CSS}</style>
       <main className="sheet">
         <h1>
-          ui sheet <span>· floating surfaces · {light ? "light" : "dark"}</span>
+          ui sheet <span>· floating surfaces and the form kit · {light ? "light" : "dark"} · {compact ? "compact" : "comfortable"}</span>
         </h1>
 
         <section>
@@ -197,6 +209,7 @@ function Sheet() {
             </Tooltip>
           </div>
         </section>
+        <FormKit open={OPEN} query={params.get("q") ?? ""} />
       </main>
 
       <button id="corner-trigger" className={btnClass("secondary") + " corner"} {...corner.triggerProps}>
@@ -207,4 +220,4 @@ function Sheet() {
   );
 }
 
-createRoot(document.getElementById("sheet")!).render(<Sheet />);
+createRoot(document.getElementById("sheet")!).render(<UiSheet />);

@@ -1840,8 +1840,9 @@ def other_computers(plans: Dict[str, List[tuple]]) -> Callable:
 def _moved(title: str) -> Dict[str, Any]:
     """What a session moved for memory carries (SPEC §13.1): the computer it
     left (filled in when it is served), why, when, and the lineage id that
-    keeps it the same session. Provisional field names until the move
-    tickets (T-105, T-107) settle them."""
+    keeps it the same session — the row fields ``lineage_id`` and ``moved``
+    a real moved session has (session.instance.clean_moved; this computer's
+    merged list adds ``moved.label``, "on mac-mini · moved for memory")."""
     return {
         "lineage_id": "lin-" + title,
         "moved": {"from": "", "reason": "memory", "at": 0},

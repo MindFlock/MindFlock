@@ -398,6 +398,19 @@ After a restart mid-move each one resolves to:
   by the move's id (written down before the create, so a crash before its
   name came back is covered too).
 
+### The same session on the other device
+
+The copy is not a new session. The create sends the session's `lineage_id`
+and `placed_by: {from, reason, auto, kind}` (`kind`: `memory`, `cpu`,
+`short`, `you` or `back`, from `remote.move_kind`), and the copy is created
+with that `lineage_id` and `moved: {from, reason, at}`, `from` being the
+device the link names. Both persist with the session and ride on its row.
+Until the original here is closed, the merged list leaves out the copy there
+(`remote.without_arriving_copies`), so the session keeps one row; after
+that its row is under the other device, its `moved.label` reading "on
+mac-mini · moved for memory". Anything that points at the session follows
+the `lineage_id` (docs/web-api.md, "Identity across devices").
+
 ### Input during a move
 
 One hold per session (`core/input_hold.py`) covers both ends: the source for
@@ -515,9 +528,17 @@ of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
 the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
 
-Without fair-share, a small watch of placement's own (`placement_offload.tick`,
-every 30 s) does the same from the CPU and memory gauges. It stands down
-whenever fair-share is present, so a session is never offered twice.
+A small watch of placement's own (`placement_offload.tick`, every 30 s)
+covers the rest. **CPU:** only when fair-share is not running (it runs on
+Linux with its setting on, and then offers CPU moves itself), so a session is
+never offered twice. **Memory**, on every OS (fair-share never moves for
+memory): this is step 3 of the ladder. It acts when the agents' own machine
+has read *low* for 2 min and putting idle sessions to sleep cannot free what
+it takes to get back over the low line, or at once when it reads *critical*;
+the biggest movable session goes first. Never for a reading that is short on
+the Windows host's side only (inside WSL): moving a session would not give
+Windows its memory back. Each change of decision is one `offload ladder: …`
+line in the server log.
 
 ### Failure and trust
 

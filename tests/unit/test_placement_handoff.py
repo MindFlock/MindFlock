@@ -408,6 +408,39 @@ class TestMove:
         assert not {"profile_id", "launch_args", "auth", "token"} & set(body)
         assert L.rows()[0]["kind"] == "move.done"
 
+    def test_the_copy_there_is_the_same_session(self, tmp_path, monkeypatch):
+        """T-107: the create carries the session's lineage_id and why it
+        moves, so the copy there keeps its identity."""
+        w = _World(tmp_path, monkeypatch)
+        w.srv.ENGINE.instances["build"].LineageId = "lin-build"
+        # T-101: a move by itself needs a remote and no listening port.
+        monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
+        monkeypatch.setattr(Hd, "serving_ports", lambda title: [])
+
+        async def _has_repo(inst, title, dev, run):
+            return None
+
+        monkeypatch.setattr(Hd, "_refuse_bundle_only", _has_repo)
+        res = w.move(auto=True, reason="this machine is short of memory")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        body = w.created[0]
+        assert body["lineage_id"] == "lin-build"
+        assert body["placed_by"]["auto"] is True
+        assert body["placed_by"]["kind"] == "memory"
+
+    def test_a_move_by_hand_says_so(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch)
+        w.move(reason="moved back (undo)")
+        assert w.created[0]["placed_by"]["kind"] == "back"
+        w2 = _World(tmp_path / "2", monkeypatch)
+        w2.move()
+        assert w2.created[0]["placed_by"] == {
+            "from": "laptop",
+            "reason": "moved by hand",
+            "auto": False,
+            "kind": "you",
+        }
+
     def test_the_target_failing_midway_rolls_back(self, tmp_path, monkeypatch):
         w = _World(tmp_path, monkeypatch, verify="rig stopped answering")
         res = w.move()
@@ -2412,12 +2445,14 @@ class TestOffload:
             "heavy": self.CAND,
         }
         monkeypatch.setattr(H, "headroom", lambda: hot)
-        monkeypatch.setattr(world.O, "_fair_share_drives", lambda: True)
+        # memory reads ok: this is the CPU watch alone
+        monkeypatch.setattr(world.O, "_memory_snapshot", lambda: {"level": "ok"})
+        monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: True)
         for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
             assert world.O.tick(now=1000.0 + t) == []
         assert world.moved == [] and world.O.proposals() == []
         # …and without fair share the same sustained overload proposes.
-        monkeypatch.setattr(world.O, "_fair_share_drives", lambda: False)
+        monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: False)
         world.O.tick(now=5000.0)
         made = world.O.tick(now=5000.0 + world.O.SUSTAIN + 1)
         assert made and world.O.proposals()

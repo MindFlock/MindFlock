@@ -1,0 +1,693 @@
+/* The form kit (SPEC §4.7): Button sizes, Segment, Switch, Chip, Field,
+   Kbd, Empty, Card, Row, Picker and ChipPicker. Settings, New work and
+   Routes draw their controls with these, so no screen keeps a form sheet of
+   its own.
+
+   Tokens only (styles/tokens.css): no colour, size, radius or spacing value
+   of its own. Colour only where the spec puts it: the accent on the one
+   primary button, the focus ring and the selection tint (--sel); a switch
+   that is on is a strong neutral (the text colour), never the accent.
+
+   Density (SPEC §4.2): `data-density="compact"` on any ancestor (the app
+   sets it on <html>) tightens rows, fields and type; the default is
+   Comfortable. */
+
+.ui-form-scope,
+.ui-card-wrap,
+.ui-picker,
+.ui-picker-menu,
+.ui-cpick {
+  --ui-row-min: var(--row-h);
+  --ui-row-pad-y: calc(var(--s2) + var(--s1) / 4);
+  --ui-row-pad-x: calc(var(--s3) + var(--s1) / 2);
+  --ui-body: var(--fs-md);
+  --ui-field-h: var(--field-h);
+}
+
+[data-density="compact"] .ui-form-scope,
+[data-density="compact"] .ui-card-wrap,
+[data-density="compact"] .ui-picker,
+[data-density="compact"] .ui-picker-menu,
+[data-density="compact"] .ui-cpick,
+[data-density="compact"].ui-form-scope {
+  --ui-row-min: calc(var(--s6) + var(--s1));
+  --ui-row-pad-y: var(--s1);
+  --ui-row-pad-x: var(--s3);
+  --ui-body: var(--fs-sm);
+  --ui-field-h: var(--button-h);
+}
+
+/* --- Button: the large size and the parts the system sheet leaves out ---- */
+.btn.btn-lg {
+  min-height: var(--button-h-lg);
+  padding: 0 var(--s4);
+  font-size: var(--fs-md);
+}
+.btn .mf-icon {
+  flex: none;
+}
+/* An icon-only button is square at its height. */
+.btn.btn-icon {
+  width: var(--button-h);
+  padding: 0;
+}
+.btn.btn-icon.btn-sm {
+  width: var(--button-h-sm);
+}
+.btn.btn-icon.btn-lg {
+  width: var(--button-h-lg);
+}
+/* A key shown on a button takes the button's own ink. */
+.btn .ui-kbd {
+  margin-left: var(--s1);
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* --- Kbd ------------------------------------------------------------------ */
+.ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(var(--s4) + var(--s1) / 2);
+  padding: 0 var(--s1);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--r4);
+  font-family: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.ui-kbds {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--s1) / 2);
+}
+
+/* --- Segment (2–4 options) --------------------------------------------- */
+.ui-seg {
+  display: inline-flex;
+  flex: none;
+  gap: calc(var(--s1) / 2);
+  padding: calc(var(--s1) / 2);
+  border-radius: var(--r6);
+  background: var(--hover);
+}
+.ui-seg-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  box-sizing: border-box;
+  height: var(--button-h-sm);
+  padding: 0 calc(var(--s2) + var(--s1) / 2);
+  margin: 0;
+  border: 0;
+  border-radius: calc(var(--r6) - 1px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-seg-opt:hover:not(:disabled) {
+  color: var(--text);
+}
+.ui-seg-opt.is-on {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.ui-seg-opt:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ui-seg-opt:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --- Switch: on is the text colour, never the accent ---------------------- */
+.ui-switch {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: calc(var(--s6) - var(--s1) / 2);
+  height: calc(var(--s4) + var(--s1) / 2);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--r10);
+  background: var(--press);
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.ui-switch-knob {
+  position: absolute;
+  top: calc(var(--s1) / 2);
+  left: calc(var(--s1) / 2);
+  width: calc(var(--s4) - var(--s1) / 2);
+  height: calc(var(--s4) - var(--s1) / 2);
+  border-radius: 50%;
+  background: var(--muted);
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms ease-out;
+}
+.ui-switch[aria-checked="true"] {
+  background: var(--text);
+}
+.ui-switch[aria-checked="true"] .ui-switch-knob {
+  transform: translateX(calc(var(--s3)));
+  background: var(--bg);
+}
+.ui-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ui-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-switch,
+  .ui-switch-knob {
+    transition: none;
+  }
+}
+.reduce-motion .ui-switch,
+.reduce-motion .ui-switch-knob {
+  transition: none;
+}
+
+/* --- Chip: 22 px, radius 4, no box border --------------------------------- */
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s1);
+  box-sizing: border-box;
+  height: calc(var(--s5) - var(--s1) / 2);
+  max-width: 20em;
+  padding: 0 var(--s2);
+  margin: 0;
+  border: 0;
+  border-radius: var(--r4);
+  background: var(--hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.ui-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ui-chip .mf-icon,
+.ui-chip-lead {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+button.ui-chip {
+  cursor: pointer;
+}
+button.ui-chip:hover:not(:disabled) {
+  background: var(--press);
+}
+.ui-chip.is-sel,
+button.ui-chip.is-sel:hover {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+/* The outline chip: `changed`, a scope that differs from the section's. */
+.ui-chip.is-outline {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--muted);
+}
+.ui-chip.is-outline.is-strong {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+.ui-chip-n {
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+button.ui-chip:focus-visible,
+.ui-chip-x:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+button.ui-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ui-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: var(--s4);
+  height: var(--s4);
+  padding: 0;
+  margin: 0 calc(-1 * var(--s1)) 0 0;
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-chip-x:hover {
+  background: var(--press);
+  color: var(--text);
+}
+.ui-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
+/* --- Field: 32 px (28 compact) ------------------------------------------- */
+.ui-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  box-sizing: border-box;
+  height: var(--ui-field-h, var(--field-h));
+  min-width: 0;
+  padding: 0 calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--ui-body, var(--fs-md));
+}
+.light .ui-field {
+  background: var(--panel);
+}
+.ui-field:hover:not(.is-disabled) {
+  border-color: var(--border);
+}
+.ui-field:focus-within {
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.ui-field.is-invalid {
+  border-color: var(--danger);
+}
+.ui-field.is-disabled {
+  opacity: 0.55;
+}
+.ui-field > .mf-icon {
+  flex: none;
+  color: var(--muted);
+}
+.ui-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+/* The box draws the ring (:focus-within); the input inside draws none,
+   whatever order the base sheet's :focus-visible loads in. */
+.ui-field .ui-field-input:focus-visible,
+.ui-picker-search input:focus-visible {
+  outline: none;
+}
+.ui-field-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.ui-field-end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+/* Inside a Row the field sits at the right, at a usable width. */
+.ui-row-ctl > .ui-field {
+  width: calc(var(--s6) * 7);
+  max-width: 100%;
+}
+
+/* --- Empty ---------------------------------------------------------------- */
+.ui-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--s2);
+  padding: var(--s6) var(--s5);
+  text-align: center;
+  color: var(--muted);
+}
+.ui-empty-icon {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  margin-bottom: var(--s1);
+}
+.ui-empty-flock .mf-icon {
+  width: calc(var(--s6) + var(--s4));
+  height: calc(var(--s6) + var(--s4));
+  color: var(--text);
+}
+.ui-empty-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+}
+.ui-empty-line {
+  margin: 0;
+  max-width: 44ch;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+.ui-empty-act {
+  margin-top: var(--s2);
+}
+
+/* --- Card: the title outside, rows divided by hairlines ------------------- */
+.ui-card-wrap {
+  display: block;
+  margin: 0;
+}
+.ui-card-wrap + .ui-card-wrap {
+  margin-top: var(--s5);
+}
+.ui-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  margin: 0 0 var(--s2);
+  min-width: 0;
+}
+.ui-card-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+}
+.ui-card-sub {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-card-action {
+  margin-left: auto;
+  flex: none;
+  align-self: center;
+}
+.ui-card {
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+  overflow: hidden;
+}
+.ui-card > * + *,
+.ui-card-fold > * + * {
+  border-top: 1px solid var(--hair);
+}
+.ui-card-more {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--s6) + var(--s2));
+  padding: 0 var(--ui-row-pad-x);
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.ui-card-more:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.ui-card-more:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+.ui-card-more .mf-icon {
+  flex: none;
+  transition: transform 120ms ease-out;
+}
+.ui-card-more[aria-expanded="true"] .mf-icon {
+  transform: rotate(90deg);
+}
+.ui-card-more-label {
+  flex: none;
+  font-weight: var(--fw-medium);
+}
+.ui-card-more-sum {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-card-fold {
+  display: block;
+}
+.ui-card-fold[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-card-more .mf-icon {
+    transition: none;
+  }
+}
+
+/* --- Row: label · one line of help · control right · chips ---------------- */
+.ui-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s4);
+  row-gap: calc(var(--s1) / 2);
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--ui-row-min, var(--row-h));
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+  font-size: var(--ui-body, var(--fs-md));
+  scroll-margin: var(--s6);
+  transition: background-color 600ms ease-out;
+}
+.ui-row-text {
+  display: grid;
+  gap: calc(var(--s1) / 2);
+  min-width: 0;
+}
+.ui-row-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+.ui-row-label {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh);
+}
+.ui-row-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-row-ctl {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-width: 0;
+}
+/* A row a deep link, a search or Changed from default landed on: the
+   selection tint for 3 s, then it fades (SPEC §9.2). */
+.ui-row.is-landed {
+  background: var(--sel);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-row {
+    transition: none;
+  }
+}
+
+/* --- Picker: a 32 px field that opens a searchable list ------------------ */
+.ui-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  box-sizing: border-box;
+  height: var(--ui-field-h, var(--field-h));
+  min-width: calc(var(--s6) * 5);
+  max-width: 100%;
+  padding: 0 var(--s2) 0 calc(var(--s2) + var(--s1) / 2);
+  margin: 0;
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--ui-body, var(--fs-md));
+  text-align: left;
+  cursor: pointer;
+}
+.ui-picker:hover:not(:disabled) {
+  border-color: var(--border);
+}
+.ui-picker:focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.ui-picker:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ui-picker-lead {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.ui-picker-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-picker-value.is-empty {
+  color: var(--muted);
+}
+.ui-picker > .mf-icon:last-child {
+  flex: none;
+  color: var(--muted);
+}
+
+/* The list: the Menu surface (float.css .mf-float.mf-menu) with a search
+   row first. Rows are the Menu's own row (.mf-mrow). */
+.ui-picker-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.ui-picker-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--ui-field-h, var(--field-h));
+  padding: 0 var(--s3);
+  border-bottom: 1px solid var(--hair);
+  color: var(--muted);
+}
+.ui-picker-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+.ui-picker-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.ui-picker-box {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ui-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(var(--menu-item-h) * 11);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s1);
+}
+.ui-picker-list .mf-mrow {
+  cursor: pointer;
+}
+.ui-picker-list .mf-mrow.is-disabled {
+  cursor: default;
+}
+/* A logo in the icon column is drawn at its own size, unmodified. */
+.ui-picker-list .mf-mrow-ic img {
+  display: block;
+}
+.ui-picker-none {
+  padding: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.ui-picker-foot {
+  flex: none;
+  padding: var(--s1);
+  border-top: 1px solid var(--hair);
+}
+.ui-picker-foot .mf-mrow {
+  cursor: pointer;
+}
+
+/* --- ChipPicker: the starred items as chips, then More ▾ ----------------- */
+.ui-cpick {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+.ui-cpick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+.ui-cpick-chips:focus-within .ui-chip-n {
+  color: var(--text);
+}
+.ui-cpick-preview {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

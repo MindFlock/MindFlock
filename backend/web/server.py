@@ -2686,7 +2686,10 @@ def list_instances(request: Request) -> JSONResponse:
         []
         if _remote.from_remote(request)
         else _purpose_passthrough(
-            _remote.merged_instances() + _peer_session_routes.peer_rows()
+            _remote.without_arriving_copies(
+                _remote.merged_instances(), list(ENGINE.instances.values())
+            )
+            + _peer_session_routes.peer_rows()
         )
     )
     cached = _events.sessions_snapshot()
@@ -13474,6 +13477,9 @@ app.include_router(_user_guards_routes.router)
 from backend.web.routes import session_ports as _session_ports_routes  # noqa: E402
 
 app.include_router(_session_ports_routes.router)
+from backend.web.routes import ports as _ports_routes  # noqa: E402  (GET /api/ports)
+
+app.include_router(_ports_routes.router)
 
 # --- Add a device over SSH (owner-only; its router's lifespan adopts/stops the
 # supervised ssh forwards): routes/ssh_device.py, core/ssh_device.py ----------

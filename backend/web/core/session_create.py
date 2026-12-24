@@ -627,6 +627,14 @@ async def _create(
         setup_cfg, _dep_steps = await asyncio.to_thread(_setup_plan)
         if prompt and not setup_cfg.holds_prompts:
             prompt += srv._wt_setup.prompt_note(_dep_steps)
+    # A session moved here from another device keeps its identity
+    # (remote.carried_identity); any other create is a new one.
+    from backend.web.core import remote as _remote_id
+
+    placed = _PLACED_FROM.get()
+    lineage_id, moved = _remote_id.carried_identity(
+        payload, dict(placed, **(_PLACED_WHY.get() or {})) if placed else None
+    )
     inst = srv.session.NewInstance(
         srv.session.InstanceOptions(
             title=title,
@@ -650,6 +658,8 @@ async def _create(
             peer_share=peer_share,
             carry_ref=carry_ref if base_ref else "",
             general=general,
+            lineage_id=lineage_id,
+            moved=moved,
         )
     )
     # O4: every session gets a deterministic dev-server port block, injected
@@ -2205,6 +2215,11 @@ _PLACED_LINK: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
 _PLACED_FROM: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
     "placed_from", default=None
 )
+#: Why the placement in ``_PLACED_FROM`` happens (its ``placed_by``'s
+#: ``{reason, auto, kind}``): a handoff copy's ``moved`` record.
+_PLACED_WHY: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "placed_why", default=None
+)
 
 
 async def _note_placed(resp, link: dict) -> None:
@@ -2301,10 +2316,20 @@ async def create_requested(
                     "verified": bool(placed_link.get("verified")),
                 }
             )
+            # Why it moved, for a handoff's ``moved`` record
+            # (remote.carried_identity).
+            _PLACED_WHY.set(
+                {
+                    "reason": str(placed_by.get("reason") or "")[:300],
+                    "auto": placed_by.get("auto") is True,
+                    "kind": str(placed_by.get("kind") or "")[:16],
+                }
+            )
             try:
                 resp = await create_requested(payload, person=person)
             finally:
                 _PLACED_FROM.set(None)
+                _PLACED_WHY.set(None)
             await _note_placed(resp, placed_link)
             return resp
     start_anyway = payload.pop("start_anyway", None) is True

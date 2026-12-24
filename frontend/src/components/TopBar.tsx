@@ -55,6 +55,8 @@ import { openSessionFinder } from "../lib/sessionFinder";
 import { engineVersion } from "./sidebar/engineVersion";
 import { FeatureTips } from "./tips/FeatureTips";
 import { TopGauges } from "./usage/TopGauges";
+import { registerBarItem } from "./bars/registry";
+import { useBarItemShown, useBarMenu } from "./bars/BarItem";
 import { useLeftovers } from "./tidy/useLeftovers";
 import { leftoverCount } from "./tidy/tidyModel";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
@@ -111,6 +113,18 @@ export function barTight(w: BarWidths, fit: BarFit): boolean {
   return kept + (fit.shown < w.items.length ? w.more : 0) > w.room + 0.5;
 }
 
+// The upper bar's first optional item (T-009): the mic, until T-019 draws
+// the bar from the registry. Right-click on the bar turns it off or on.
+registerBarItem({
+  id: "upper.mic",
+  bar: "upper",
+  zone: "right",
+  order: 20,
+  label: "Mic",
+  optional: true,
+  render: TopBarMic,
+});
+
 export function TopBar() {
   // Only the fields the bar reads: a bare useUi() re-rendered it on every
   // store write (a filter keystroke, a tab switch, a Thread "seen" mark).
@@ -123,6 +137,8 @@ export function TopBar() {
       openDialogFor: s.openDialogFor,
     }))
   );
+  const showMic = useBarItemShown("upper.mic");
+  const barMenu = useBarMenu("upper");
   // In the store, not local state: Settings → Appearance → Mode drives the
   // same value (lib/theme.ts), so the moon and the Mode buttons always agree.
   const light = useUi((s) => s.themeLight);
@@ -507,6 +523,7 @@ export function TopBar() {
       className={tight ? "tb-tight" : undefined}
       data-mac={mac ? "" : undefined}
       data-mac-lights={mac && !fullScreen ? "" : undefined}
+      {...barMenu.targetProps}
     >
       <div className="tb-start" ref={startRef}>
         <div className="tb-left">
@@ -535,7 +552,7 @@ export function TopBar() {
           {!mac && <NotificationsBell />}
           {/* The mic sits beside the bell (TopBarMic): talk to the focused
               session — the bell says what needs you, the mic answers it. */}
-          {!mac && <TopBarMic />}
+          {!mac && showMic && <TopBarMic />}
         </div>
         <nav className="tb-menu" ref={menuRef} aria-label="Main actions">
           <button
@@ -810,7 +827,7 @@ export function TopBar() {
           corner, the way it does on the left everywhere else. */}
       {mac && (
         <div className="tb-end">
-          <TopBarMic />
+          {showMic && <TopBarMic />}
           <NotificationsBell />
           {themeToggle}
           {logo}
@@ -818,6 +835,7 @@ export function TopBar() {
       )}
       {/* Feature tips (lib/featureTips): one card at a time, portalled. */}
       <FeatureTips />
+      {barMenu.menu}
     </div>
   );
 }

@@ -618,6 +618,7 @@ def rename_received(old: str, new: str) -> None:
     refuses while it moves); an EXPIRED one can be, and its record (and its
     To-do) must follow it, or a sender that comes back would release or abort
     the wrong session."""
+    _rename_recent(old, new)
     _load_received()
     moved = []
     with _LOCK:
@@ -1118,7 +1119,11 @@ def arm_receive(
         if st.get("state") != "applied":
             _drop_received(hid)
             return str(st.get("error") or "the handoff did not apply")
+        note_moved(inst, title, sender)
         return ""
+    # Moved here: it stays put for an hour (a copy that never comes to life
+    # is closed, and session_removal's forget_received drops this again).
+    note_moved(inst, title, sender)
     prev = getattr(inst, "OnWorktreeReady", None)
 
     def _hook(wt: str, _prev=prev) -> None:
@@ -1568,7 +1573,9 @@ def drop_received(hid: str) -> None:
 
 
 def forget_received(title: str) -> None:
-    """A received session closed: its handoff record (and hold) goes too."""
+    """A received session closed: its handoff record (and hold) goes too,
+    and so does its "moved here in the last hour"."""
+    _forget_recent(title)
     _load_received()
     with _LOCK:
         hids = [k for k, r in _RECEIVED.items() if r.get("title") == title]
@@ -1620,6 +1627,369 @@ def turn_boundary(row: Dict[str, Any]) -> str:
     return ""
 
 
+# --------------------------------------------------------------------------- #
+# Never moved by itself (SPEC §13.1 "Never moved automatically")
+# --------------------------------------------------------------------------- #
+#: A session that arrived here less than this long ago never moves by itself
+#: (no ping-pong; a move a person made is left alone).
+RECENT_S = 3600.0
+_RECENT_LOCK = threading.Lock()
+
+
+def recent_path() -> str:
+    """``$MINDFLOCK_PLACEMENT_RECENT_FILE``, else
+    ``<config dir>/placement_recent.json``: the sessions moved here in the
+    last hour, so a restart doesn't make them movable again."""
+    env = os.environ.get("MINDFLOCK_PLACEMENT_RECENT_FILE", "").strip()
+    if env:
+        return os.path.expanduser(env)
+    from backend.config import home_guard
+    from backend.config.config import GetConfigDir
+
+    return home_guard.guard(
+        os.path.join(GetConfigDir(), "placement_recent.json"), "recent moves"
+    )
+
+
+def _load_recent(now: Optional[float] = None) -> Dict[str, Dict[str, Any]]:
+    """``{title: {at, created, from}}`` of the last hour (read from disk:
+    small, and read only when a move is weighed)."""
+    import json
+
+    now = time.time() if now is None else now
+    try:
+        with open(recent_path(), encoding="utf-8") as f:
+            got = json.load(f)
+    except Exception:  # noqa: BLE001 — none yet, unreadable, or guarded
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    for title, rec in (got.items() if isinstance(got, dict) else []):
+        try:
+            if isinstance(rec, dict) and now - float(rec.get("at") or 0) < RECENT_S:
+                out[str(title)] = dict(rec)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _save_recent(recs: Dict[str, Dict[str, Any]]) -> None:
+    """Write the last hour's moves (atomic). Never raises."""
+    import json
+
+    try:
+        path = recent_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(recs, f)
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def note_moved(inst, title: str, sender: str = "") -> None:
+    """A session was moved here (by hand or by itself): it stays put for
+    :data:`RECENT_S`. Bound to its creation time, so a later session of the
+    same name is not it."""
+    with _RECENT_LOCK:
+        recs = _load_recent()
+        recs[title] = {"at": time.time(), "created": _created(inst)}
+        if sender:
+            recs[title]["from"] = sender[:63]
+        _save_recent(recs)
+
+
+def moved_ago(inst, title: str) -> Optional[float]:
+    """Seconds since ``title`` was moved here, when that was in the last
+    hour; None otherwise."""
+    rec = _load_recent().get(title)
+    if not rec or not _is_copy(rec, inst):
+        return None
+    return max(0.0, time.time() - float(rec.get("at") or 0))
+
+
+def _rename_recent(old: str, new: str) -> None:
+    with _RECENT_LOCK:
+        recs = _load_recent()
+        if old in recs:
+            recs[new] = recs.pop(old)
+            _save_recent(recs)
+
+
+def _forget_recent(title: str) -> None:
+    with _RECENT_LOCK:
+        recs = _load_recent()
+        if recs.pop(title, None) is not None:
+            _save_recent(recs)
+
+
+def _own_folder(inst) -> bool:
+    """Whether the session works IN PLACE in the person's own folder (not a
+    worktree of its own). A folder MindFlock made under its home (a branch
+    that arrived as a bundle, a General session's folder) is not theirs."""
+    if not getattr(inst, "InPlace", False):
+        return False
+    try:
+        from backend.config.config import GetConfigDir
+
+        home = os.path.realpath(GetConfigDir())
+        path = os.path.realpath(str(getattr(inst, "Path", "") or ""))
+        if path == home or path.startswith(home + os.sep):
+            return False
+    except Exception:  # noqa: BLE001
+        pass
+    return True
+
+
+def _has_remote(inst) -> Optional[bool]:
+    """Whether the session's branch has a remote to push to (the git way);
+    False = it could only travel as a bundle; None = can't tell. Reads git
+    the way :func:`send_session.local_facts` does."""
+    from backend.web.core import send_session as _send
+
+    try:
+        wt = inst.GetWorktreePath() or ""
+    except Exception:  # noqa: BLE001
+        return None
+    if not wt or not os.path.isdir(wt):
+        return None
+    rc, branch, _ = _send._git(wt, "symbolic-ref", "--quiet", "--short", "HEAD")
+    branch = branch.strip()
+    if rc != 0 or not branch:
+        return None
+    remote = _send._out(wt, "config", "--get", "branch.%s.remote" % branch)
+    if not remote or remote == ".":
+        remote = "origin"
+    rc, url, _ = _send._git(wt, "remote", "get-url", remote)
+    if rc == -1:
+        return None
+    return rc == 0 and bool(url.strip())
+
+
+def _pid_tree(roots: List[int]) -> Optional[set]:
+    """``roots`` and all their descendants, from one ``ps``; None when ``ps``
+    can't be read."""
+    from backend.web.core import proc as _proc
+
+    try:
+        cp = _proc.run_capped(
+            ["ps", "-A", "-o", "pid=,ppid="],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except OSError:
+        return None
+    if cp.returncode != 0:
+        return None
+    kids: Dict[int, List[int]] = {}
+    for ln in (cp.stdout or "").splitlines():
+        parts = ln.split()
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            kids.setdefault(int(parts[1]), []).append(int(parts[0]))
+    seen: set = set()
+    stack = list(roots)
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        stack.extend(kids.get(pid, ()))
+    return seen
+
+
+def _port_of(addr: str) -> Optional[int]:
+    """The port of a local address as lsof/netstat print it: ``*:5173``,
+    ``127.0.0.1:5173``, ``[::1]:5173``, ``*.5173``, ``::1.5173``."""
+    tail = addr.rsplit(":", 1)[-1] if ":" in addr else ""
+    if not tail.isdigit():
+        tail = addr.rsplit(".", 1)[-1] if "." in addr else ""
+    return int(tail) if tail.isdigit() else None
+
+
+def _lsof_ports(pids: set) -> Optional[set]:
+    """TCP ports ``pids`` listen on, from ``lsof``; None when it can't run."""
+    from backend.web.core import proc as _proc
+
+    if not pids:
+        return set()
+    try:
+        cp = _proc.run_capped(
+            [
+                "lsof",
+                "-nP",
+                "-a",
+                "-iTCP",
+                "-sTCP:LISTEN",
+                "-p",
+                ",".join(str(p) for p in sorted(pids)),
+                "-Fn",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except OSError:
+        return None
+    out = cp.stdout or ""
+    # lsof exits 1 when it found nothing (and says nothing).
+    if cp.returncode not in (0, 1) or (cp.returncode == 1 and cp.stderr.strip()):
+        return None
+    ports = set()
+    for ln in out.splitlines():
+        if ln.startswith("n"):
+            port = _port_of(ln[1:].split("->", 1)[0])
+            if port:
+                ports.add(port)
+    return ports
+
+
+def _netstat_ports(pids: set) -> Optional[set]:
+    """TCP ports ``pids`` listen on, from ``netstat`` (macOS ``-anv``:
+    ``proc:pid``; Linux ``-ltnp``: ``pid/proc``; Windows ``-ano``: a bare pid
+    last); None when it can't run or names no processes."""
+    from backend.web.core import proc as _proc
+    import re
+    import sys
+
+    if not pids:
+        return set()
+    if sys.platform == "darwin":
+        argv = ["netstat", "-anv", "-p", "tcp"]
+    elif sys.platform.startswith("win"):
+        argv = ["netstat", "-ano", "-p", "TCP"]
+    else:
+        argv = ["netstat", "-ltnp"]
+    try:
+        cp = _proc.run_capped(argv, capture_output=True, text=True, timeout=10)
+    except OSError:
+        return None
+    if cp.returncode != 0:
+        return None
+    ports = set()
+    listens = named = False
+    for ln in (cp.stdout or "").splitlines():
+        parts = ln.split()
+        if len(parts) < 2 or not parts[0].lower().startswith("tcp"):
+            continue
+        at = next((i for i, p in enumerate(parts) if p in ("LISTEN", "LISTENING")), -1)
+        if at < 0:
+            continue
+        listens = True
+        pid = None
+        for tok in parts[at + 1 :]:
+            m = re.match(r"^(\d+)/\S+$", tok) or re.match(r"^\S+:(\d+)$", tok)
+            if m:
+                pid = int(m.group(1))
+                break
+        if pid is None and parts[at] == "LISTENING" and parts[-1].isdigit():
+            pid = int(parts[-1])
+        if pid is None:
+            continue
+        named = True
+        # Linux/macOS: proto recv-q send-q LOCAL …; Windows: proto LOCAL …
+        local = parts[1] if not parts[1].isdigit() else parts[3]
+        port = _port_of(local) if pid in pids else None
+        if port:
+            ports.add(port)
+    if not listens:
+        return set()
+    return ports if named else None
+
+
+def serving_ports(title: str) -> Optional[List[int]]:
+    """The TCP ports the processes in ``title``'s panes LISTEN on (lowest
+    first, MindFlock's own server left out); None when that can't be read.
+    Linux reads ``/proc`` (:func:`session_ports.scan`); elsewhere ``lsof``,
+    then ``netstat``. Blocking."""
+    from backend.session import tmux as _tmux
+    from backend.web.core import memory_watch as _mw
+    from backend.web.core import session_ports as _sp
+
+    pids = _mw.pane_pids().get(_tmux.to_mindflock_tmux_name(title)) or []
+    if not pids:
+        return None  # its agent runs, but no pane was read: can't tell
+    skip = set(_sp._server_ports())
+    me = os.getpid()
+    if _sp.supported():
+        got = _sp.scan({title: pids}, exclude_ports=skip, exclude_pids=[me])
+        return sorted({int(p["port"]) for p in got.get(title) or []})
+    tree = _pid_tree(pids)
+    if tree is None:
+        return None
+    tree.discard(me)
+    for read in (_lsof_ports, _netstat_ports):
+        got = read(tree)
+        if got is not None:
+            return sorted(p for p in got if p not in skip)
+    return None
+
+
+def ports_phrase(ports: List[int]) -> str:
+    """``dev server on :5173`` (the "stays: …" words)."""
+    return "dev server on " + ", ".join(":%d" % p for p in ports)
+
+
+#: The short "stays: …" words for the refusals that have no ``stays`` of
+#: their own (This computer's list, SPEC §13.1).
+STAYS_WORDS = {
+    "moving": "it is being moved",
+    "recovering": "a move is still being resolved",
+    "fenced": "it has a fence",
+    "not_running": "its agent isn't running",
+    "not_at_turn_boundary": "it is mid-turn",
+    "draft": "text typed in its box",
+    "unchecked": "couldn't check it",
+    "in_flight": "at a running stop",
+    "watched": "it's the one you're looking at",
+    "pinned": "you pinned it",
+}
+
+
+def stays(title: str) -> str:
+    """ "" when ``title`` may move by itself now, else why it stays, in a few
+    words ("dev server on :5173", "works in your own folder"). Blocking (it
+    reads git and the ports)."""
+    try:
+        checks(title, auto=True)
+    except Refusal as r:
+        return str(r.extra.get("stays") or STAYS_WORDS.get(r.code) or r.message)
+    return ""
+
+
+async def _refuse_bundle_only(inst, title: str, dev: dict, run) -> None:
+    """An automatic move travels only the git way: refuse one that would
+    need the bundle path (no remote, or the device has no checkout)."""
+    from backend.web.core import send_session as _send
+
+    facts = await run(lambda: _send.local_facts(inst, title, allow_dirty=True))
+    path = ""
+    if facts.get("url"):
+        try:
+            path, _there, _matched = await _send.find_repo(dev, facts)
+        except Refusal as r:
+            if r.code != "repo_missing":
+                raise
+            path = ""
+    if not path:
+        raise Refusal(
+            409,
+            "bundle_only",
+            "%s could reach %s only as a bundle (%s), so it doesn't move by "
+            "itself; move it by hand and it arrives as its own folder there"
+            % (
+                title,
+                dev.get("host") or dev["key"],
+                (
+                    "its repository has no remote"
+                    if not facts.get("url")
+                    else "that computer has no copy of its repository"
+                ),
+            ),
+            stays="needs the bundle path",
+        )
+
+
 def checks(
     title: str, *, auto: bool = False, unchecked_ok: bool = False
 ) -> Tuple[Any, Dict[str, Any]]:
@@ -1628,7 +1998,14 @@ def checks(
     What can't be checked fails closed: a fence or a prompt box that can't
     be read refuses an automatic move outright, and a manual one with
     ``unchecked`` (what could not be checked) until the person says move
-    anyway (``unchecked_ok``)."""
+    anyway (``unchecked_ok``).
+
+    An automatic move (``auto``) also never takes a session that works in
+    the person's own folder (in place), was moved here in the last hour,
+    could travel only as a bundle, or serves a port (SPEC §13.1); each
+    refusal carries ``stays``, the few words This computer shows. By hand, an
+    in-place session is asked about (``code: "in_place", ask: true``) until
+    the person says move anyway (``unchecked_ok``)."""
     srv = _srv()
     if "::" in title:
         raise Refusal(
@@ -1685,22 +2062,6 @@ def checks(
         )
     if draft is None:
         unknown.append("whether its prompt box holds text you typed and did not send")
-    if unknown and (auto or not unchecked_ok):
-        what = "; ".join(unknown)
-        if auto:
-            raise Refusal(
-                409,
-                "unchecked",
-                "%s does not move by itself: couldn't check %s" % (title, what),
-                unchecked=unknown,
-            )
-        raise Refusal(
-            409,
-            "unchecked",
-            "Couldn't check %s for %s. Move it anyway?" % (what, title),
-            unchecked=unknown,
-            ask=True,
-        )
     if row.get("flight") and str((row.get("flight") or {}).get("state") or "") in (
         "running",
         "flying",
@@ -1728,7 +2089,103 @@ def checks(
             "%s's repository is pinned to this device (Settings → Your devices → Placement)"
             % title,
         )
+    own = _own_folder(inst)
+    if auto:
+        _never_by_itself(inst, title, own, unknown)
+    if unknown and (auto or not unchecked_ok):
+        what = "; ".join(unknown)
+        if auto:
+            raise Refusal(
+                409,
+                "unchecked",
+                "%s does not move by itself: couldn't check %s" % (title, what),
+                unchecked=unknown,
+            )
+        if own:
+            raise _in_place_ask(inst, title, unknown)
+        raise Refusal(
+            409,
+            "unchecked",
+            "Couldn't check %s for %s. Move it anyway?" % (what, title),
+            unchecked=unknown,
+            ask=True,
+        )
+    if own and not unchecked_ok:
+        raise _in_place_ask(inst, title, [])
     return inst, row
+
+
+def _in_place_ask(inst, title: str, unknown: List[str]) -> Refusal:
+    """A person moving an in-place session is asked first: the move pushes
+    the branch of THEIR folder and closes the session here."""
+    msg = (
+        "%s works in your own folder (%s), not in a worktree of its own. "
+        "Moving it pushes its branch and closes it here; your folder and its "
+        "files stay as they are." % (title, getattr(inst, "Path", "") or "?")
+    )
+    if unknown:
+        msg += " MindFlock also couldn't check %s." % "; ".join(unknown)
+    return Refusal(
+        409,
+        "in_place",
+        msg + " Move it anyway?",
+        ask=True,
+        in_place=True,
+        stays="works in your own folder",
+        **({"unchecked": unknown} if unknown else {}),
+    )
+
+
+def _never_by_itself(inst, title: str, own: bool, unknown: List[str]) -> None:
+    """The rules only an automatic move has (SPEC §13.1): in place, moved
+    here in the last hour, the bundle path, serving a port. What can't be
+    read goes to ``unknown`` (the caller refuses it). Cheap reads first; the
+    port scan only when nothing else already said no."""
+    if own:
+        raise Refusal(
+            409,
+            "in_place",
+            "%s works in your own folder, not in a worktree of its own: it never "
+            "moves by itself (you can move it by hand)" % title,
+            in_place=True,
+            stays="works in your own folder",
+        )
+    ago = moved_ago(inst, title)
+    if ago is not None:
+        raise Refusal(
+            409,
+            "moved_recently",
+            "%s was moved here %d min ago: a session moved in the last hour "
+            "doesn't move by itself" % (title, int(ago // 60)),
+            stays="moved here in the last hour",
+        )
+    remote = _has_remote(inst)
+    if remote is False:
+        raise Refusal(
+            409,
+            "bundle_only",
+            "%s's repository has no remote, so it could travel only as a bundle "
+            "(its own folder on the other computer): it doesn't move by itself; "
+            "move it by hand" % title,
+            stays="needs the bundle path",
+        )
+    if remote is None:
+        unknown.append("whether its repository has a remote to push to")
+    if unknown:
+        return
+    ports = serving_ports(title)
+    if ports is None:
+        unknown.append("whether it serves a port")
+    elif ports:
+        raise Refusal(
+            409,
+            "serving",
+            "%s serves %s: a session serving a port never moves by itself. Move "
+            "it by hand if you like; its server stops here and you start it "
+            "again there" % (title, ", ".join(":%d" % p for p in ports)),
+            ports=ports,
+            stays=ports_phrase(ports),
+        )
 
 
 async def _wait_verified(
@@ -2139,6 +2596,8 @@ async def move(
     try:
         inst, _row_now = checks(title, auto=auto, unchecked_ok=unchecked_ok)
         dev = _send.resolve_device(device)
+        if auto:
+            await _refuse_bundle_only(inst, title, dev, run)
     except Refusal as r:
         # With what couldn't be checked (``unchecked``, ``ask``): a move back
         # asked over the device link carries the question to that device.
@@ -2251,7 +2710,11 @@ async def move(
             placed_by={
                 "from": str(_remote.self_identity().get("key") or ""),
                 "reason": reason or "moved by hand",
+                "auto": bool(auto),
+                "kind": _remote.move_kind(reason, auto),
             },
+            # The copy there is the same session (remote.carried_identity).
+            lineage_id=str(getattr(inst, "LineageId", "") or ""),
         )
         program = str(getattr(inst, "Program", "") or "")
         if program:

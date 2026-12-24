@@ -1502,6 +1502,77 @@ def test_a_handoff_copy_knows_the_device_it_came_from(create, monkeypatch):
     assert Hd.received("abc123def456")["from"] == "laptop"
 
 
+def _handoff_over_link(create, monkeypatch, **body):
+    from backend.web.core import remote_origin as RO
+
+    monkeypatch.setattr(
+        RO,
+        "link_of",
+        lambda request: {"device": "laptop", "device_name": "Laptop", "verified": True},
+    )
+    monkeypatch.setattr(RO, "note_created", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(RO, "note_placed", lambda *a, **k: None)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    for k in ("enqueue", "set_flags"):
+        monkeypatch.setattr(server._prompt_queue, k, lambda *a, **kw: None)
+    monkeypatch.setattr(server._prompt_queue, "list_queue", lambda t: [])
+    return create.post(
+        title="h",
+        program="claude",
+        prompt="You are continuing build.",
+        handoff={
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+        **body,
+    )
+
+
+def test_a_handoff_copy_is_the_same_session(create, monkeypatch):
+    """T-107: the copy a move makes here keeps the session's lineage_id and
+    records where it came from (the link's device, not the payload's claim)
+    and why."""
+    r = _handoff_over_link(
+        create,
+        monkeypatch,
+        lineage_id="lin-build",
+        placed_by={
+            "from": "somebody-else",
+            "reason": "this machine is short of memory",
+            "auto": True,
+            "kind": "memory",
+        },
+    )
+    assert r.status_code == 202, r.text
+    (opts,) = create.captured
+    assert opts.lineage_id == "lin-build"
+    assert opts.moved["from"] == "laptop" and opts.moved["reason"] == "memory"
+    assert opts.moved["at"] > 0
+
+
+def test_an_older_senders_handoff_reads_its_reason(create, monkeypatch):
+    """A sender from before ``kind``: the reason text decides."""
+    r = _handoff_over_link(
+        create,
+        monkeypatch,
+        lineage_id="lin-build",
+        placed_by={"from": "laptop", "reason": "moved by hand"},
+    )
+    assert r.status_code == 202, r.text
+    assert create.captured[0].moved["reason"] == "you"
+
+
+def test_a_lineage_id_outside_a_handoff_is_ignored(create):
+    """Only a move keeps an identity: a plain create naming one gets none
+    (the engine gives it a fresh id)."""
+    r = create.post(title="plain", lineage_id="lin-build")
+    assert r.status_code == 202, r.text
+    (opts,) = create.captured
+    assert opts.lineage_id == "" and opts.moved == {}
+
+
 def test_a_queued_placed_create_carries_its_link(create, monkeypatch):
     """Review S2: a placed create the launch gate queues keeps the link that
     placed it (saved with the queue, for a restart too), so its record is

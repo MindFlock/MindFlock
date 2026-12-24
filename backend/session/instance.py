@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import dataclasses as _dataclasses
 import datetime as _datetime
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -60,12 +62,74 @@ __all__ = [
     "MoveError",
     "MoveWorkspace",
     "CheckMoveDest",
+    "MOVE_REASONS",
+    "new_lineage_id",
+    "clean_lineage_id",
+    "clean_moved",
 ]
 
 
 def _err_text(err: BaseException) -> str:
     """Render an exception like Go's ``err.Error()`` (its message only)."""
     return str(err)
+
+
+# --------------------------------------------------------------------------- #
+# Identity across devices and accounts (no Go original; SPEC §13.1 "Identity")
+# --------------------------------------------------------------------------- #
+#: Why a session last changed computer (``Instance.Moved["reason"]``):
+#: ``memory`` / ``cpu`` — the computer it left ran short of that; ``short`` —
+#: it ran short and the sender did not say of what; ``you`` — a person moved
+#: it; ``back`` — it was brought back.
+MOVE_REASONS = ("memory", "cpu", "short", "you", "back")
+
+_LINEAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+_DEVICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,62}$")
+
+
+def new_lineage_id() -> str:
+    """A fresh lineage id: 32 random hex digits."""
+    import uuid
+
+    return uuid.uuid4().hex
+
+
+def clean_lineage_id(value) -> str:
+    """``value`` when it is a well-formed lineage id, else ""."""
+    if isinstance(value, str) and _LINEAGE_RE.match(value):
+        return value
+    return ""
+
+
+def clean_moved(value) -> dict:
+    """``{"from", "reason", "at"}`` from ``value`` when it is a well-formed
+    move record, else ``{}``. ``from`` is the device the session left, ``at``
+    whole epoch seconds; the keys are always in that order (state.json is a
+    byte-exact contract)."""
+    if not isinstance(value, dict):
+        return {}
+    src = value.get("from")
+    reason = value.get("reason")
+    at = value.get("at")
+    if not isinstance(src, str) or not _DEVICE_RE.match(src):
+        return {}
+    if reason not in MOVE_REASONS:
+        return {}
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0:
+        at = 0
+    return {"from": src, "reason": reason, "at": int(at)}
+
+
+def _derived_lineage_id(title: str, created_at) -> str:
+    """The lineage id of a session saved before lineage ids existed: stable
+    for that saved entry (its title and creation time), and written down at
+    its next save, so a later rename keeps it."""
+    try:
+        stamp = created_at.isoformat() if created_at is not None else ""
+    except Exception:  # noqa: BLE001
+        stamp = ""
+    raw = "%s\0%s" % (title or "", stamp)
+    return "l" + hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()[:31]
 
 
 # Seconds to wait on the short ``git rev-parse`` / ``symbolic-ref`` probes used to
@@ -115,6 +179,11 @@ class InstanceOptions:
       * ``spawned``            - True when an agent (not a human) created it.
       * ``playbook``           - the playbook the session was created with
         ("split" = an orchestrator from its first prompt), "" = none.
+      * ``lineage_id``         - the identity of the session this one
+        continues (a session moved here from another device keeps the one it
+        had there); "" = a new session, which gets a fresh one.
+      * ``moved``              - ``{"from", "reason", "at"}`` when this
+        session arrived from another device (:func:`clean_moved`).
     """
 
     def __init__(
@@ -143,6 +212,8 @@ class InstanceOptions:
         peer_share: str = "",
         carry_ref: str = "",
         general: bool = False,
+        lineage_id: str = "",
+        moved=None,
     ) -> None:
         self.title = title
         self.path = path
@@ -196,6 +267,9 @@ class InstanceOptions:
         # Instance.General: no repo — the session runs in place in a fresh
         # folder of its own under ~/.mindflock/general (``path`` is ignored).
         self.general = general
+        # Instance.LineageId / Instance.Moved.
+        self.lineage_id = lineage_id
+        self.moved = moved
 
 
 class Instance:
@@ -275,6 +349,17 @@ class Instance:
         # under <config dir>/general (backend.session.general), made by its
         # first Start. Set at create time; cleared by MoveToRepo. Persisted.
         self.General: bool = False
+        # Identity across devices and accounts (SPEC §13.1). LineageId stays
+        # the same for the life of the session: through a rename, an account
+        # switch (the same Instance relaunches), and a move to another of the
+        # person's devices (the copy there is created with it). Everything
+        # that points at a session and must follow it (Needs you, the work
+        # box, Ideas, the bell, History, Reports) keys on it, never on the
+        # title, which a move namespaces as ``<device>::<title>``. Moved is
+        # ``{"from", "reason", "at"}`` (clean_moved) when the session arrived
+        # here from another device, else {}. Both persisted.
+        self.LineageId: str = ""
+        self.Moved: dict = {}
 
         # Unexported fields.
         self._diff_stats: Optional[git.DiffStats] = None
@@ -336,6 +421,8 @@ class Instance:
             peer_share=getattr(self, "PeerShare", "") or "",
             task=getattr(self, "Task", "") or "",
             general=bool(getattr(self, "General", False)),
+            lineage_id=getattr(self, "LineageId", "") or "",
+            moved=clean_moved(getattr(self, "Moved", None)),
         )
 
         if self._git_worktree is not None:
@@ -1635,6 +1722,10 @@ def new_instance(opts: InstanceOptions) -> Instance:
     inst.Spawned = bool(getattr(opts, "spawned", False))
     inst.Playbook = getattr(opts, "playbook", "") or ""
     inst.PeerShare = getattr(opts, "peer_share", "") or ""
+    inst.LineageId = (
+        clean_lineage_id(getattr(opts, "lineage_id", "")) or new_lineage_id()
+    )
+    inst.Moved = clean_moved(getattr(opts, "moved", None))
     # A General session always runs in place, never provisioned.
     inst.General = bool(getattr(opts, "general", False)) and not inst.PeerShare
     if inst.General:
@@ -1848,6 +1939,10 @@ def from_instance_data(data: InstanceData, attach: bool = True) -> Instance:
     inst.PeerShare = getattr(data, "peer_share", "") or ""
     inst.Task = getattr(data, "task", "") or ""
     inst.General = bool(getattr(data, "general", False))
+    inst.LineageId = clean_lineage_id(
+        getattr(data, "lineage_id", "")
+    ) or _derived_lineage_id(data.title, data.created_at)
+    inst.Moved = clean_moved(getattr(data, "moved", None))
     inst._git_worktree = _worktree_from_data(data)
     inst._diff_stats = git.DiffStats(
         added=data.diff_stats.added,
