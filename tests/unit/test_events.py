@@ -186,6 +186,7 @@ def test_event_names_vocabulary_is_complete():
         "peer.session_shared",
         "peer.session_unshared",
         "system.memory_changed",
+        "system.cpu_changed",
         "system.sessions_held",
         "system.sessions_slept",
         "system.memory_eased",

@@ -2464,9 +2464,13 @@ class TestOffload:
         assert world.O.consider(fg, mode="on") == []
         assert world.moved == []
 
-    def test_own_watch_stands_down_when_fair_share_watches(self, world, monkeypatch):
-        """Fair share calls offer_offload itself: the overload watch here must
-        not act too, or a session could be proposed (or moved) twice."""
+    def test_cpu_watch_and_fair_share_never_offer_one_session_twice(
+        self, world, monkeypatch
+    ):
+        """Fair share calls offer_offload itself, and since T-146 the ladder's
+        CPU watch here acts on a busy CPU on every OS: whichever offers a
+        session first, the other never offers it again (the cooldown)."""
+        from backend.web.core import cpu_level as C
         from backend.web.core import placement_headroom as H
 
         hot = {
@@ -2478,14 +2482,17 @@ class TestOffload:
         # memory reads ok: this is the CPU watch alone
         monkeypatch.setattr(world.O, "_memory_snapshot", lambda: {"level": "ok"})
         monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: True)
-        for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
-            assert world.O.tick(now=1000.0 + t) == []
-        assert world.moved == [] and world.O.proposals() == []
-        # …and without fair share the same sustained overload proposes.
-        monkeypatch.setattr(world.O, "_fair_share_handles_cpu", lambda: False)
-        world.O.tick(now=5000.0)
-        made = world.O.tick(now=5000.0 + world.O.SUSTAIN + 1)
-        assert made and world.O.proposals()
+        C._reset_for_tests()
+        try:
+            assert world.P.offer_offload(self.CAND)  # fair share offered it
+            C._force("busy", since=1000.0)
+            for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
+                world.O.tick(now=1000.0 + t)
+            titles = [p["title"] for p in world.O.proposals()]
+            assert titles.count(self.CAND[0]["title"]) == 1
+            assert world.moved == []
+        finally:
+            C._reset_for_tests()
 
 
 class TestRoutes4:

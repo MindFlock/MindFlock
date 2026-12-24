@@ -97,7 +97,7 @@ dynamic parts for 20 s. It reports:
 | Field | What | From |
 |---|---|---|
 | `cpu`, `ram_mb` | cores, total memory | os |
-| `headroom` | CPU level, use percentage (`util_pct`) and free cores, memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`) |
+| `headroom` | CPU level, use percentage (`util_pct`) and free cores, the ladder's CPU level (`cpu.ladder`: ok, busy or unknown; see "CPU: the same ladder"), memory level, available and free memory (`available_mb`, `free_mb`), room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`); `cpu.ladder` from `core/cpu_level.py` |
 | `gpu` | present, **on**, kind, VRAM | `nvidia-smi` (also WSL's `/usr/lib/wsl/lib`), Metal on a Mac. "Driver present but no GPU answering" counts as **switched off** |
 | `power` | battery, on battery, percent | sysfs, pmset, or Win32_Battery from WSL |
 | `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
@@ -661,9 +661,11 @@ or failing a rule is refused, and nothing is sent.
 
 ### Overload: automatic moves
 
-fair-share calls `placement.offer_offload(candidates)` when the CPU has read
-overloaded for 180 s despite demotion. Candidates are heavy, slowed,
-background sessions at a turn boundary. Placement then:
+Two ways in. Step 3 of the ladder (below) proposes a move when memory runs
+short or the CPU stays busy. fair-share, where it runs, also calls
+`placement.offer_offload(candidates)` when the CPU has read overloaded for
+180 s despite demotion; its candidates are heavy, slowed, background
+sessions at a turn boundary. Either way, placement then:
 
 - skips any session someone has open, any recently considered one (30 min
   cooldown), any with no better device, and any that never moves by itself
@@ -688,8 +690,8 @@ sends the session anywhere by hand.
 
 A proposal does not stand forever. It goes (logged as `move.expired`)
 once it is older than the 30 min cooldown, once its session is no longer
-here, and, for a proposal made because memory was short, once that memory
-episode ends (memory reads fine again). This holds across a restart too:
+here, and, for a proposal made because memory was short or the CPU busy,
+once that episode ends (this computer reads fine again). This holds across a restart too:
 the written-down proposals are checked the same way when read. **on**
 moves only sessions
 of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
@@ -697,10 +699,13 @@ the line under that setting names them); a proposal for any other agent
 asks "Couldn't check … Move anyway?" when you press Move it.
 
 A small watch of placement's own (`placement_offload.tick`, every 30 s)
-covers the rest. **CPU:** only when fair-share is not running (it runs on
-Linux with its setting on, and then offers CPU moves itself), so a session is
-never offered twice. **Memory**, on every OS (fair-share never moves for
-memory): this is step 3 of the ladder. It acts when the agents' own machine
+covers the rest, memory first. **CPU**, on every OS: the ladder's CPU level
+has read busy for 3 min (see "CPU: the same ladder"); the candidates are the
+same as memory's, plus fair-share's heavy sessions where it runs, ranked by
+the CPU each one used. A session fair-share already offered is not offered
+again within the 30 min cooldown, so it is never offered twice. **Memory**,
+on every OS (fair-share never moves for memory): this is step 3 of the
+ladder. It acts when the agents' own machine
 has read *low* for 2 min and putting idle sessions to sleep cannot free what
 it takes to get back over the low line, or at once when it reads *critical*;
 the biggest movable session goes first. Candidates are idle sessions nobody
@@ -801,7 +806,11 @@ by itself. A person typing into a session is never held.
 - **When.** The agents' own machine (the guest inside WSL, as for step 3)
   has read *critical* without a break for 2 minutes, counted from the later
   of when it turned critical and when step 3 last started a move. Never at
-  *low*, and never for a level on the Windows host's side alone.
+  *low*, and never for a level on the Windows host's side alone. **For
+  CPU:** the CPU has read *busy* without a break for 5 minutes and step 3
+  last started a move at least 2 minutes ago. The two causes engage and end
+  on their own rules; the pause stands while either holds, and its cause is
+  memory whenever memory holds it.
 - **What waits**, each asking right before it would start a turn:
   - the prompt queue: a session whose turn is over keeps its queued prompts
     where they are; an asleep or closed agent is not relaunched to take one;
@@ -826,13 +835,16 @@ by itself. A person typing into a session is never held.
   pass. (A switch already relaunched whose continue line waits past 10
   minutes gives the line up, as it always does after 10 minutes: the
   session then sits on the new account, and its queue goes on.)
-- **What you see.** A session that waits shows "Waits for memory": the
-  row's `queue.waiting` ("Waits for memory") and `queue.waits` ("memory"),
-  one `session.queue_changed` when it starts waiting and one when it stops.
-  `GET /api/system/memory` → `gate.turns` (and `GET /api/launch-gate` →
-  `turns`) has `{paused, since, critical_since, level, waiting}`. The
-  screen for it is another ticket's.
-- **When it ends.** At the first reading that is not critical. Everything
+- **What you see.** A session that waits shows "Waits for memory" (or
+  "Waits for CPU"): the row's `queue.waiting` and `queue.waits` ("memory"
+  or "cpu"), one `session.queue_changed` when it starts waiting and one when
+  it stops; a route's stop says "Waits for CPU: …" with `detail.waits:
+  "cpu"`. `GET /api/system/memory` → `gate.turns` (and `GET
+  /api/launch-gate` → `turns`) has `{paused, since, critical_since, level,
+  cpu, cause, causes, label, waiting}`. The screen for it is another
+  ticket's.
+- **When it ends.** At the first reading that is not critical (and, for a
+  CPU pause, not busy). Everything
   that waited goes on by itself, in order: the queue sends one prompt per
   settled turn as always, a message is typed once (it was never claimed
   while it waited), a route's stop starts once (its start is decided again
@@ -848,8 +860,51 @@ by itself. A person typing into a session is never held.
   The queues, mailboxes, routes and autopilot records are the stores they
   always were, so a restart loses nothing, and what waited is sent once.
 - **Not yet:** a setting to turn step 4 off (SPEC's "4 Pause new turns
-  [on]"; it is always on), and the same step for a busy CPU ("Waits for
-  CPU").
+  [on]"; it is always on).
+
+### CPU: the same ladder
+
+A computer that is busy on CPU is eased by the same ladder as one short on
+memory (SPEC §13.1, OWNER-DECISIONS 63: "this computer runs short"). There
+is no second ladder and no second setting: the same switch ("When this
+computer stays overloaded", `auto_move`, default **ask**), the same target
+rules, the same episode. `core/cpu_level.py` gives each device a CPU level,
+**ok**, **busy** or **unknown**, read from the gauge's own raw readings
+(`backend/cpu_pressure.py`), published next to the memory level
+(`GET /api/system/memory` → `gate.cpu`; the capability report's
+`headroom.cpu.ladder`) and announced on each change
+(`system.cpu_changed`).
+
+**Busy**, and what clears it:
+
+| Where | Busy when | Clears when |
+|---|---|---|
+| Linux with PSI (`/proc/pressure/cpu`), WSL included (the guest's own) | `some avg60` ≥ 40 % (already a one-minute average: a 15 s build burst moves it ~20 points) | `some avg60` < 25 % |
+| Linux without PSI, macOS | the one-minute load average above the core count without a break for 60 s | the load at or under 0.8 × the cores |
+| Native Windows (no load average, no PSI) | never: the level is **unknown** | — |
+
+With PSI the load is not used (on Linux it also counts tasks blocked on
+I/O). **Unknown behaves as ok** everywhere (also `MINDFLOCK_CPU_GUARD=0`).
+
+**How long busy must last before each step.** A laptop compiling or running
+tests is busy for minutes on purpose, and MindFlock's own workers add load,
+so each step waits longer than the one before, and every step lets go at
+the first reading that is not busy:
+
+| Step | For CPU |
+|---|---|
+| 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits |
+| 2 Idle sessions sleep | **never for CPU**: an idle session uses no CPU, and sleeping it frees memory, not CPU. The shield sheds only on memory, and the sleep sweep's shorter wait is for low memory only |
+| 3 Move a session | busy for 3 min (`placement_offload.SUSTAIN`): one proposal (or one move, when moving is on) for the movable session that used the most CPU, measured over its whole process tree since the last look (`cpu_level.sample`; fair-share's rate where it has one). The never-move rules and the target rules hold as for memory, so a person with one device, or no device that takes sessions, never gets a proposal |
+| 4 Pause new turns | busy for 5 min and 2 min after step 3 last started a move: see "Pause new turns". A person typing is never held |
+
+When memory and CPU are both short, memory's step goes first in each look
+(step 3 proposes for memory before CPU; a start waits for memory; a pause
+says "Waits for memory"), and the episode names both. The thresholds are
+constants in `cpu_level.py` (`PSI_BUSY`, `PSI_CLEAR`, `LOAD_SUSTAIN`,
+`STARTS_WAIT_AFTER`, `PAUSE_AFTER`) and `placement_offload.SUSTAIN`; none is
+a setting yet. A restart counts busy again from its first reading (only a
+standing pause is kept, in `turn_pause.json`).
 
 ### One notice per memory episode
 
@@ -859,11 +914,19 @@ Each step has its own event, but the person gets ONE quiet notice per
 **episode** (`core/memory_episode.py`), from the moment memory turns tight
 until it eases:
 
-- **When.** An episode opens when memory reads *low* or *critical* (the
-  memory watch, through `memory_shield.tick`, every 10 s, and
-  `system.memory_changed`), or when a memory step happens with none open.
-  It ends once memory has read *ok* for a minute, so a reading that flaps
-  ok → low → ok in that minute stays one episode.
+- **When.** An episode opens when memory reads *low* or *critical*, or the
+  CPU reads *busy* (the memory watch, through `memory_shield.tick`, every
+  10 s, feeds both; and `system.memory_changed`), or when a ladder step
+  happens with none open. It ends once memory and CPU have both read *ok*
+  for a minute (an unknown CPU counts as ok), so a reading that flaps ok →
+  low → ok in that minute stays one episode.
+- **Its cause.** The episode carries what was short: `causes` (memory
+  first) and `cause` (memory when memory was short at all, else cpu). The
+  sentence says which: "Memory was tight: …", "CPU was busy: kept 1 new
+  start waiting", "Memory was tight and CPU was busy: …"; a move for CPU's
+  pane line says "to ease the CPU". A CPU-only episode never puts a session
+  to sleep. The Ask-me card and the episode's end cover a CPU proposal the
+  same way.
 - **What counts**, read off the event bus: sessions put to sleep for memory
   (`system.sessions_slept`, `reason: memory`); moves that were automatic,
   were for memory or were this episode's proposal accepted
@@ -1053,5 +1116,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
 Events: `placement.decision` (every log row), `placement.moved`,
 `placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`;
-`system.memory_eased` once per memory episode (core.memory_episode);
+`system.memory_eased` once per easing episode, memory or CPU
+(core.memory_episode); `system.cpu_changed` when the ladder's CPU level
+turns busy or stops being busy (core.cpu_level);
 `system.turns_paused` / `system.turns_resumed` for step 4 (core.turn_pause).

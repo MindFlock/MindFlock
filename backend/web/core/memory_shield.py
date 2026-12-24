@@ -477,20 +477,36 @@ def _announce(titles: List[str], snap: dict) -> None:
 
 def _observe_episode(snap: dict, now: float, episodes=None) -> None:
     """Feed the reading to the episode collector (core.memory_episode: one
-    quiet notice per episode, from tight to eased). Under pytest only a
+    quiet notice per episode, from short to eased): memory's level, then the
+    ladder's CPU level (core.cpu_level, T-146), so a busy CPU opens and
+    holds an episode too. The shield itself never sheds for CPU: putting an
+    idle session to sleep frees memory, not CPU. Under pytest only a
     collector the test passes is fed. Never raises."""
     try:
         level = str(snap.get("level") or "")
+        cpu = _cpu_level(now)
         if episodes is not None:
             episodes.observe(level, now)
+            episodes.observe(cpu, now, cause="cpu")
             return
         if _under_pytest():
             return
         from backend.web.core import memory_episode as _episode
 
         _episode.observe(level, now)
+        _episode.observe(cpu, now, cause="cpu")
     except Exception as err:  # noqa: BLE001 — the notice never breaks the shield
         _info("episode: %s", err)
+
+
+def _cpu_level(now: float) -> str:
+    """core.cpu_level's level (``unknown`` when it can't be read)."""
+    try:
+        from backend.web.core import cpu_level as _cpu
+
+        return _cpu.level(now)
+    except Exception:  # noqa: BLE001
+        return "unknown"
 
 
 def tick(

@@ -1458,6 +1458,15 @@ MEMORY_PAUSE_NOTE = (
     "Waits for memory: this computer is critically short, so new turns "
     "wait until memory eases"
 )
+#: The same while it waits for the CPU (core.cpu_level, T-146).
+CPU_PAUSE_NOTE = (
+    "Waits for CPU: this computer's CPU has been busy for minutes, so new "
+    "turns wait until it eases"
+)
+
+
+def _pause_note(why: str) -> str:
+    return CPU_PAUSE_NOTE if why == "cpu" else MEMORY_PAUSE_NOTE
 
 
 def _memory_pause_verdict(flight: dict, obs: dict, action: dict, now: float) -> dict:
@@ -1476,24 +1485,27 @@ def _memory_pause_verdict(flight: dict, obs: dict, action: dict, now: float) -> 
     if step is None:
         return action
     ss = flight["step_states"].get(step["id"]) or {}
-    marked = (ss.get("detail") or {}).get("waits") == _tp.REASON
+    marked = (ss.get("detail") or {}).get("waits") in _tp.REASONS
     title = str(flight.get("session") or "")
     kind = action.get("action")
     if kind == "run" and step["kind"] in _PAUSED_KINDS:
         if _tp.hold(title or "route %s" % flight.get("id"), "route", now):
-            out = {"action": "wait", "note": MEMORY_PAUSE_NOTE}
+            why = _tp.cause() or _tp.REASON
+            out = {"action": "wait", "note": _pause_note(why)}
             if ss.get("state") != "pending":
                 # A stop still ahead keeps an empty detail (it can still be
                 # edited); its note says why it waits.
-                out["detail"] = {"waits": _tp.REASON}
+                out["detail"] = {"waits": why}
             return out
         return action
     if kind != "wait":
         return action
     sess = obs.get("session") or {}
-    if title and sess.get("queue_pending") and _tp.waiting(title) is not None:
-        detail = dict(action.get("detail") or {}, waits=_tp.REASON)
-        return dict(action, note=MEMORY_PAUSE_NOTE, detail=detail)
+    paused = _tp.waiting(title) if title and sess.get("queue_pending") else None
+    if paused is not None:
+        why = str(paused.get("why") or _tp.REASON)
+        detail = dict(action.get("detail") or {}, waits=why)
+        return dict(action, note=_pause_note(why), detail=detail)
     if marked:
         return dict(action, detail=dict(action.get("detail") or {}, waits=None))
     return action

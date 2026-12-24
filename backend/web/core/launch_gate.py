@@ -75,7 +75,9 @@ Two kinds of caller:
   no room), ``"warming"`` (it would read low once the agents still starting
   have grown), ``"cap"`` (the live-agent cap), ``"spacing"`` (the stagger),
   ``"queue"`` (others are ahead of it), ``"restart"`` (it came back after
-  a restart and has not been judged again yet) or ``"drive"`` (a drive agent
+  a restart and has not been judged again yet), ``"cpu"`` (the ladder's CPU
+  level, core.cpu_level, has read busy for 30 s: "Waits for CPU"; checked
+  right after memory, so memory wins when both are short) or ``"drive"`` (a drive agent
   CLIs read at start is not answering: :func:`backend.web.core.start_guard.
   drive_hold`, at most a minute). ``reason`` is the sentence.
 
@@ -207,7 +209,23 @@ CPU_IDLE_PSI = 10.0
 #: stagger) only with room for at least this many sessions in the budget.
 LOW_ADMIT_ROOM = 3
 #: What can hold a queued automatic start (a record's ``why``).
-WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart", "placed", "drive")
+WHYS = (
+    "memory",
+    "warming",
+    "cap",
+    "spacing",
+    "queue",
+    "restart",
+    "placed",
+    "drive",
+    "cpu",
+)
+#: What a queued start's row says for each ``why`` that has words of its own.
+WHY_LABELS = {
+    "memory": "Waits for memory",
+    "warming": "Waits for memory",
+    "cpu": "Waits for CPU",
+}
 #: Queued launches past which a new automatic one is refused (``MINDFLOCK_LAUNCH_QUEUE_MAX``).
 DEFAULT_QUEUE_MAX = 32
 #: How often the drainer re-reads while something waits.
@@ -1113,7 +1131,9 @@ def decide(
     """Whether a launch may start now → ``{"decision", "reason", "why",
     "level", "assess"}``. ``why`` names what holds an automatic start:
     ``"memory"`` (the level now), ``"warming"`` (the level once the agents
-    still starting have grown), ``"cap"``, ``"spacing"``; ``""`` on go.
+    still starting have grown), ``"cpu"`` (ladder step 1 for CPU:
+    core.cpu_level busy for :data:`cpu_level.STARTS_WAIT_AFTER`; after the
+    memory check, so memory wins), ``"cap"``, ``"spacing"``; ``""`` on go.
 
     ``kind="auto"``: ``"go"`` or ``"wait"`` (memory low/critical now or once
     the warming agents grow; the live cap reached; or within
@@ -1152,6 +1172,12 @@ def decide(
             reason=_memory_reason(a),
             why="memory" if a["level"] in ("low", "critical") else "warming",
         )
+        return out
+    # Ladder step 1 for CPU (SPEC §13.1, T-146): busy for 30 s holds
+    # automatic starts ("Waits for CPU"). Never a person's (returned above).
+    cpu_wait = _cpu_wait(now)
+    if cpu_wait:
+        out.update(decision="wait", why="cpu", reason=cpu_wait)
         return out
     # A drive an agent CLI reads at start is not answering (core.start_guard
     # saw a retryable start failure on it in the last minute, and its newest
@@ -1195,6 +1221,17 @@ def decide(
             reason += " while the CPU is overloaded"
         out.update(decision="wait", why="spacing", reason=reason)
     return out
+
+
+def _cpu_wait(now: float) -> str:
+    """core.cpu_level.starts_wait: "" unless the CPU has read busy long
+    enough for automatic starts to wait. Never raises (unknown = go)."""
+    try:
+        from backend.web.core import cpu_level as _cpu_level
+
+        return _cpu_level.starts_wait(now)
+    except Exception:  # noqa: BLE001 — a hint, never a reason to refuse
+        return ""
 
 
 def room(now: Optional[float] = None) -> Optional[int]:
@@ -1324,6 +1361,7 @@ def _public(it: dict, position: int) -> dict:
         "since": it["since"],
         "reason": it.get("reason", ""),
         "why": it.get("why", ""),
+        "label": WHY_LABELS.get(it.get("why", ""), ""),
         "position": position,
         "creates": bool(it.get("creates")),
     }
@@ -1359,6 +1397,8 @@ def _wait_line(title: str, kind: str, why: str, reason: str) -> str:
         return "%s waits for memory (%s): %s" % (title, kind, reason)
     if why == "warming":
         return "%s waits for memory (warming, %s): %s" % (title, kind, reason)
+    if why == "cpu":
+        return "%s waits for CPU (%s): %s" % (title, kind, reason)
     return "%s waits (%s, %s): %s" % (title, why or "queue", kind, reason)
 
 
@@ -2547,7 +2587,8 @@ def status() -> dict:
     """For the UI (``GET /api/system/memory`` → ``gate``): ``{"holding",
     "queued": [...], "reason", "why", "starting", "live", "cap", "warming",
     "projected_available", "projected_level", "room", "session_mb",
-    "turns"}`` (``turns``: core.turn_pause.status, ladder step 4).
+    "turns", "cpu"}`` (``turns``: core.turn_pause.status, ladder step 4;
+    ``cpu``: core.cpu_level.status, the ladder's CPU level).
     ``holding`` is true while anything waits; ``reason`` / ``why`` are the
     head's; ``starting`` the titles admitted and still launching. Never
     raises."""
@@ -2573,8 +2614,10 @@ def status() -> dict:
         # nothing an automatic start was for is dropped without a trace.
         "refused": refused(time.time() - 3600.0),
         # Ladder step 4 (core.turn_pause): whether new turns are paused for
-        # memory, since when, and which sessions wait.
+        # memory or CPU, since when, and which sessions wait.
         "turns": _turns_status(),
+        # The ladder's CPU level (core.cpu_level), next to memory's.
+        "cpu": _cpu_status(),
     }
 
 
@@ -2585,6 +2628,15 @@ def _turns_status() -> dict:
         return _turn_pause.status()
     except Exception:  # noqa: BLE001 — a status read never raises
         return {"paused": False, "since": None, "waiting": []}
+
+
+def _cpu_status() -> dict:
+    try:
+        from backend.web.core import cpu_level as _cpu_level
+
+        return _cpu_level.status()
+    except Exception:  # noqa: BLE001 — a status read never raises
+        return {"level": "unknown", "since": None, "busy_for": 0.0, "sessions": []}
 
 
 def _reset_for_tests() -> None:

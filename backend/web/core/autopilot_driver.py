@@ -499,10 +499,11 @@ async def _autopilot_step(title: str) -> None:
     if action not in ("wait", "done", "stop") and _turn_pause.hold(
         title, "autopilot", now
     ):
-        action, detail = "wait", {"reason": _MEMORY_WAIT}
+        action, detail = "wait", {"reason": _pause_wait(_turn_pause.cause())}
     elif action == "wait" and _turn_pause.waiting(title, now) is not None:
-        detail = {**detail, "reason": _MEMORY_WAIT}
-    if action == "wait" and detail.get("reason") == _MEMORY_WAIT:
+        why = (_turn_pause.waiting(title, now) or {}).get("why") or ""
+        detail = {**detail, "reason": _pause_wait(why)}
+    if action == "wait" and detail.get("reason") in (_MEMORY_WAIT, _CPU_WAIT):
         snap = {**snap, "limited": True}
     if action == "wait":
         await asyncio.to_thread(_autopilot_wait, title, rec, snap, detail, now)
@@ -557,6 +558,12 @@ async def _autopilot_step(title: str) -> None:
 
 #: An autopilot run's note while ladder step 4 holds it (core.turn_pause).
 _MEMORY_WAIT = "Waits for memory: new turns wait until memory eases"
+#: The same while the CPU holds it (core.cpu_level, T-146).
+_CPU_WAIT = "Waits for CPU: new turns wait until the CPU eases"
+
+
+def _pause_wait(why: str) -> str:
+    return _CPU_WAIT if why == "cpu" else _MEMORY_WAIT
 
 
 def _check_trust_says(action: str, detail: dict, snap: dict):

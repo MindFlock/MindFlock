@@ -898,13 +898,14 @@ def _announce_hold(title: str, reason: Optional[dict]) -> None:
 
 
 def gate_full_reason(title: str) -> str:
-    """Why ``title``'s queue waits: "Waits for memory" while ladder step 4
-    holds it (core.turn_pause), else why its queued prompt can't relaunch
+    """Why ``title``'s queue waits: "Waits for memory" (or "Waits for CPU")
+    while ladder step 4 holds it (core.turn_pause), else why its queued prompt can't relaunch
     its agent because the launch gate's queue is full, else why a session at
     its account's limit waits (core.limit_switch: "Waits for Personal's
     limit to reset at 3:40 pm.") — "" when nothing holds it. A dict read."""
-    if _turn_pause.waiting(title) is not None:
-        return _turn_pause.LABEL
+    paused = _turn_pause.waiting(title)
+    if paused is not None:
+        return str(paused.get("label") or _turn_pause.LABEL)
     rec = _GATE_FULL.get(title)
     if rec:
         return str(rec.get("reason") or "")
@@ -912,10 +913,12 @@ def gate_full_reason(title: str) -> str:
 
 
 def wait_why(title: str) -> str:
-    """The queue's wait reason as a word for clients: ``"memory"`` while
-    ladder step 4 holds it (core.turn_pause), else "". A dict read."""
-    if _turn_pause.waiting(title) is not None:
-        return _turn_pause.REASON
+    """The queue's wait reason as a word for clients: ``"memory"`` or
+    ``"cpu"`` while ladder step 4 holds it (core.turn_pause), else "". A
+    dict read."""
+    paused = _turn_pause.waiting(title)
+    if paused is not None:
+        return str(paused.get("why") or _turn_pause.REASON)
     return ""
 
 
@@ -939,13 +942,14 @@ def _memory_waits(title: str, now: float) -> bool:
         return False
     if title not in _MEM_HOLD:
         _MEM_HOLD[title] = now
+        label = gate_full_reason(title) or _turn_pause.LABEL
         if log.ErrorLog is not None:
             log.ErrorLog.Printf(
-                "[MONITORING] queue for %s holds: %s (memory is critical)",
+                "[MONITORING] queue for %s holds: %s (pause new turns)",
                 title,
-                _turn_pause.LABEL,
+                label,
             )
-        _announce_waiting(title, _turn_pause.LABEL)
+        _announce_waiting(title, label)
     return True
 
 

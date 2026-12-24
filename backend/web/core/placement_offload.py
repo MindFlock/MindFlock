@@ -4,12 +4,17 @@ This is step 3 of the ladder (SPEC §13.1: 1 new starts wait, 2 idle
 sessions sleep, 3 move sessions to another device, 4 pause new turns). Two
 ways in, one decision:
 
-* **CPU.** fair-share (the local scheduler), when it is really running
-  (:func:`fair_share.enabled`: Linux, and the ``general.fair_share``
-  setting on), calls :func:`placement.offer_offload` with its ``heavy``
-  sessions that are background AND at a turn boundary, when this machine
-  stays overloaded. Otherwise :func:`tick` watches the CPU itself:
-  ``overloaded`` (or no room for another session) for :data:`SUSTAIN` s.
+* **CPU** (T-146, SPEC §13.1 "CPU uses the same ladder"), on every OS, by
+  :func:`tick`: the ladder's CPU level (core.cpu_level) has read ``busy``
+  for :data:`SUSTAIN` s. Candidates are the same as memory's (idle sessions
+  nobody has open, sessions waiting to start, asleep ones with something
+  waiting) plus fair-share's heavy sessions at a turn boundary, ranked by
+  the CPU each one's process tree used (:func:`cpu_level.sample`; fair-share's
+  measured rate where it has one), the most first. Step 2 (sleep) is never
+  taken for CPU. fair-share, when it runs (Linux, ``general.fair_share``
+  on), still calls :func:`placement.offer_offload` with its heavy sessions
+  when the CPU stays overloaded; a session either way offered is not offered
+  again within :data:`COOLDOWN` s.
 * **Memory**, on every OS, by :func:`tick` alone (fair-share never moves a
   session for memory): the GUEST's level (the machine the agents run on),
   through :func:`memory_due`. Step 3 is due when memory has read ``low``
@@ -49,7 +54,8 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-#: CPU: overloaded this long (s) before this watch acts (without fair-share).
+#: CPU: the ladder's CPU level (core.cpu_level) reads busy this long (s)
+#: before step 3 may act for CPU.
 SUSTAIN = 180.0
 #: Memory: the guest's level reads ``low`` this long (s) before step 3 may
 #: act (SPEC §13.1: "low for 2 min and step 2 can't free enough").
@@ -60,7 +66,7 @@ TICK = 30.0
 PACE = 300.0
 
 _LOCK = threading.Lock()
-_STATE: Dict[str, Any] = {"over_since": 0.0, "last_move": 0.0}
+_STATE: Dict[str, Any] = {"last_move": 0.0}
 #: The memory side (:func:`memory_due`, :func:`memory_status`).
 _MEM: Dict[str, Any] = {
     "low_since": None,
@@ -69,6 +75,8 @@ _MEM: Dict[str, Any] = {
     "step": None,
     "logged": "",
 }
+#: The CPU side (:func:`cpu_status`).
+_CPU: Dict[str, Any] = {"decision": "", "kind": "", "step": None, "logged": ""}
 _RECENT: Dict[str, float] = {}  # title → when last proposed/moved
 _PROPOSALS: Dict[str, Dict[str, Any]] = {}
 
@@ -205,11 +213,15 @@ def expire(now: Optional[float] = None) -> int:
         return 0
 
 
+#: A proposal made by the ladder for CPU says this first (core.cpu_level).
+CPU_CAUSE = "this computer's CPU is busy"
+
+
 def episode_closed(ids: List[str], ended: float) -> int:
-    """A memory episode closed (core.memory_episode): its proposals go —
-    those it recorded (``ids``) and any other made for memory up to its end
-    (memory reads fine again; the reason no longer holds) → how many.
-    Never raises."""
+    """An easing episode closed (core.memory_episode, for memory or CPU):
+    its proposals go — those it recorded (``ids``) and any other made for
+    memory or for a busy CPU up to its end (the reason no longer holds) →
+    how many. Never raises."""
     try:
         _moves().ensure_loaded()
         want = set(i for i in ids or [] if i)
@@ -219,13 +231,19 @@ def episode_closed(ids: List[str], ended: float) -> int:
                 for p in _PROPOSALS.values()
                 if p["id"] in want
                 or (
-                    "memory" in str(p.get("reason") or "").lower()
+                    _for_shortage(str(p.get("reason") or ""))
                     and float(p.get("at") or 0) <= ended
                 )
             ]
-        return _drop(pids, "memory reads fine again")
+        return _drop(pids, "this computer reads fine again")
     except Exception:  # noqa: BLE001
         return 0
+
+
+def _for_shortage(reason: str) -> bool:
+    """Whether a proposal's reason is the ladder's: memory, or a busy CPU."""
+    low = reason.lower()
+    return "memory" in low or low.startswith(CPU_CAUSE.lower())
 
 
 def proposals() -> List[Dict[str, Any]]:
@@ -544,16 +562,12 @@ def _propose(
     return prop
 
 
-def overloaded(h: Dict[str, Any]) -> bool:
-    cpu = (h.get("cpu") or {}).get("level")
-    return cpu == "overloaded" or h.get("room_for") == 0
-
-
 def _fair_share_handles_cpu() -> bool:
-    """Whether fair-share is running here and so offers CPU offloads itself
-    (``placement.offer_offload``): its loop runs (:func:`fair_share.enabled`)
-    and its setting is on. It never offers for memory, so this gates the
-    CPU watch only. Never raises."""
+    """Whether fair-share is running here (its loop runs,
+    :func:`fair_share.enabled`, and its setting is on): it then measures the
+    heavy sessions step 3 for CPU also considers, and offers CPU offloads
+    itself (``placement.offer_offload``). It never offers for memory. Never
+    raises."""
     try:
         from backend.web.core import fair_share as _fs
     except Exception:  # noqa: BLE001
@@ -834,28 +848,130 @@ def memory_status() -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # the watch
 # --------------------------------------------------------------------------- #
-def _cpu_tick(now: float) -> List[Dict[str, Any]]:
-    """The CPU side of one look (only without fair-share)."""
-    from backend.web.core import placement_headroom as _hr
+def _cpu_note(kind: str, text: str, key: str = "") -> None:
+    """:func:`_note` for the CPU side (its own state and log key)."""
+    with _LOCK:
+        _CPU["decision"], _CPU["kind"] = text, kind
+        _CPU["step"] = 3 if kind == "busy" else None
+        prev = _CPU["logged"]
+        first = prev != kind + "|" + key
+        _CPU["logged"] = kind + "|" + key
+    if first and kind != "unknown" and (kind != "ok" or prev):
+        _info("%s", text)
 
+
+def _cpu_candidates(heavy: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Step 3's candidates for CPU: :func:`_fallback_candidates` plus
+    fair-share's heavy sessions at a turn boundary, the most CPU first
+    (core.cpu_level's sample, else fair-share's rate), agent-started ones
+    first among equals. Each carries ``cores`` (None when unmeasured)."""
+    from backend.web.core import cpu_level as _cpu
+
+    use = _cpu.session_cpu()
+    out: Dict[str, Dict[str, Any]] = {}
+    for c in _fallback_candidates(limit=0):
+        out[c["title"]] = dict(c)
+    for h in heavy or []:
+        t = str(h.get("title") or "")
+        if not t or "::" in t or not h.get("background") or not h.get("turn_idle"):
+            continue
+        rec = out.setdefault(
+            t, {"title": t, "background": True, "turn_idle": True, "spawned": False}
+        )
+        if isinstance(h.get("cores"), (int, float)):
+            rec.setdefault("fs_cores", float(h["cores"]))
+    cands = []
+    for t, c in out.items():
+        cores = use.get(t)
+        if cores is None:
+            cores = c.pop("fs_cores", None)
+        else:
+            c.pop("fs_cores", None)
+        c["cores"] = None if cores is None else round(float(cores), 2)
+        cands.append(c)
+    cands.sort(key=lambda c: (-(c["cores"] or 0.0), not c.get("spawned")))
+    return cands[:5]
+
+
+def _cpu_tick(now: float) -> List[Dict[str, Any]]:
+    """The CPU side of one look (T-146): step 3 for CPU once the ladder's CPU
+    level has read busy for :data:`SUSTAIN` s, on the movable session using
+    the most CPU. A shorter busy only primes the per-session sample."""
+    from backend.web.core import cpu_level as _cpu
+
+    r = _cpu.read(now)
+    lvl = str(r.get("level") or "unknown")
+    if lvl != "busy":
+        _cpu_note(
+            "ok" if lvl == "ok" else "unknown",
+            "the CPU is ok" if lvl == "ok" else "the CPU can't be read",
+        )
+        return []
+    _cpu.sample(now)
+    since = r.get("since")
+    held = now - float(since) if since is not None else 0.0
+    why = r.get("why") or "busy"
+    if held < SUSTAIN:
+        _cpu_note(
+            "waiting",
+            "the CPU is busy for %ds (%s): step 3 waits until it has been busy "
+            "for %ds" % (int(held), why, int(SUSTAIN)),
+        )
+        return []
+    heavy: List[Dict[str, Any]] = []
     if _fair_share_handles_cpu():
-        # fair-share watches the CPU and calls placement.offer_offload
-        # itself (docs/placement.md "The seam"): never both.
-        _STATE["over_since"] = 0.0
-        return []
-    h = _hr.headroom()
-    if not overloaded(h):
-        _STATE["over_since"] = 0.0
-        return []
-    if not _STATE["over_since"]:
-        _STATE["over_since"] = now
-        return []
-    if now - _STATE["over_since"] < SUSTAIN:
-        return []
-    heavy = [
-        x for x in h.get("heavy") or [] if x.get("background") and x.get("turn_idle")
-    ]
-    return consider(heavy or _fallback_candidates())
+        try:
+            from backend.web.core import placement_headroom as _hr
+
+            heavy = list(_hr.headroom().get("heavy") or [])
+        except Exception:  # noqa: BLE001 — fair-share's list is a bonus
+            heavy = []
+    cands = _cpu_candidates(heavy)
+    made = consider(cands, cause=CPU_CAUSE)
+    lead = (
+        "step 3 (move sessions to another device): the CPU has been busy for %ds (%s)"
+        % (
+            int(held),
+            why,
+        )
+    )
+    if made:
+        m = made[0]
+        result = "%s %s to %s" % (
+            "moving" if m.get("mode") == "on" else "proposed moving",
+            m["title"],
+            m.get("label") or m["device"],
+        )
+        _cpu_note("busy", "%s; %s" % (lead, result), result)
+    else:
+        _cpu_note(
+            "busy",
+            "%s; nothing moves now (%s)"
+            % (
+                lead,
+                (
+                    "%d session(s) between turns, but none has a device that "
+                    "takes it and does it clearly better, or each was "
+                    "considered in the last %d min" % (len(cands), COOLDOWN // 60)
+                    if cands
+                    else "no session may move: each is working, asking, open on "
+                    "screen or shared from a peer"
+                ),
+            ),
+            "none" if cands else "no-candidates",
+        )
+    return made
+
+
+def cpu_status() -> Dict[str, Any]:
+    """The CPU side's last decision: ``{"step": 3 | None, "kind",
+    "decision"}`` (``step`` 3 while step 3 is due for CPU)."""
+    with _LOCK:
+        return {
+            "step": _CPU["step"],
+            "kind": _CPU["kind"],
+            "decision": _CPU["decision"],
+        }
 
 
 def tick(
@@ -865,14 +981,13 @@ def tick(
     sleepable_mb: Optional[Callable[[], int]] = None,
 ) -> List[Dict[str, Any]]:
     """One look at this machine (the loop calls it every :data:`TICK` s):
-    memory first (every OS), then the CPU (only without fair-share). One
-    move or proposal per look at most. ``snap``/``sleepable_mb``: tests."""
+    memory first, then the CPU (both on every OS). One move or proposal per
+    look at most: memory's goes first. ``snap``/``sleepable_mb``: tests."""
     from backend.web.core import placement_store as _store
 
     now = time.time() if now is None else now
     expire()
     if _store.load().get("auto_move") == "off":
-        _STATE["over_since"] = 0.0
         with _LOCK:
             _MEM["low_since"] = None
         return []
@@ -902,6 +1017,7 @@ def _reset_for_tests() -> None:
     with _LOCK:
         _PROPOSALS.clear()
     _RECENT.clear()
-    _STATE.update(over_since=0.0, last_move=0.0)
+    _STATE.update(last_move=0.0)
     _MEM.update(low_since=None, decision="", kind="", step=None, logged="")
+    _CPU.update(decision="", kind="", step=None, logged="")
     _moves()._reset_for_tests()
