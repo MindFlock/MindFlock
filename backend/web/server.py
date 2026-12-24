@@ -16914,6 +16914,9 @@ def list_providers() -> JSONResponse:
             {
                 "name": p.name,
                 "aliases": list(getattr(p, "program_aliases", ()) or ()),
+                # How a person sees the agent: its display name and its
+                # vendor's logo file in /agents/ ("" = the id, a monogram).
+                **provider_config.provider_identity(p),
                 # Usage-window knowledge (E): how this CLI's limits reset in time, so
                 # the UI can explain it and the scheduled refresh can pick a cadence.
                 "usage_window": p.usage_window(),

@@ -394,6 +394,19 @@ def _provider_key_schema(
             "type": "array",
             "items": {"type": "string", "minLength": 1, "maxLength": 512},
         }
+    elif "validate_label" in wrappers:
+        schema = {
+            "type": "string",
+            "maxLength": pconfig.LABEL_MAX,
+            "pattern": r"^[^\u0000-\u001f\u007f]*$",
+            "examples": ["My CLI"],
+        }
+    elif "validate_logo" in wrappers:
+        schema = {
+            "type": "string",
+            "pattern": "^$|" + pconfig._LOGO_RE.pattern,
+            "examples": ["mycli.svg"],
+        }
     elif "validate_session_id_flag" in wrappers:
         schema = {
             "type": "string",
