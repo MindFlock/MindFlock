@@ -183,7 +183,7 @@ export function terminalFocused(): boolean {
  *   2. ANY visible element that reads as a dialog in the DOM counts:
  *      `[role="dialog"]`, `.modal`, `.dialog`, `.palette`, or a `data-modal`
  *      attribute — which also catches vanilla partials and addon dialogs the
- *      store never hears about.
+ *      store never hears about — and every open ui/Menu (`.mf-menu`).
  *   3. A short list of popovers that hold the keyboard without being dialogs
  *      (the bell, the ⏩ picker, the Prompts menu, ? Help, the break screen) — they are
  *      not modal in markup, but a Delete pressed at one of their buttons is
@@ -191,7 +191,7 @@ export function terminalFocused(): boolean {
  *
  * Visible = present, no `hidden` attribute, no `.hidden` class on it or an
  * ancestor, and not `display:none` where computed style is available. */
-export const OVERLAY_SELECTOR = '[role="dialog"], .modal, .dialog, .palette, [data-modal]';
+export const OVERLAY_SELECTOR = '[role="dialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
 const POPOVER_IDS = ["break-screen", "fast-track-menu", "prompts-menu", "notif-pop", "help-menu"];
 
 function elementVisible(el: Element): boolean {

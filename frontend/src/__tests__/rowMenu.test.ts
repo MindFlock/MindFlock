@@ -201,10 +201,13 @@ describe("the row's actions button (⋮)", () => {
   });
 
   it("the menu is a popover over the whole window, not an accordion in the row", () => {
+    // A ui/Menu (or, for a chip's menu, the same ui surface), portalled to
+    // <body> by ui/placement's inLayer and drawn position: fixed (float.css).
     const menu = code("components/sidebar/RowMenu.tsx");
-    expect(menu).toContain("createPortal(");
-    expect(menu).toContain("document.body");
-    expect(/\.row-menu \{([^}]*)\}/.exec(css("components/sidebar/SidebarRow.css"))?.[1]).toContain("position: fixed");
+    expect(menu).toContain("<Menu");
+    expect(menu).toContain("inLayer(");
+    expect(code("components/ui/placement.ts")).toContain("createPortal(node, document.body)");
+    expect(/\.mf-float \{([^}]*)\}/.exec(css("components/ui/float.css"))?.[1]).toContain("position: fixed");
     expect(code("components/sidebar/SidebarRow.tsx")).not.toContain("inst-actions");
   });
 });

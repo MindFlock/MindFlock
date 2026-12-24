@@ -18,15 +18,14 @@
  * draft must not. A guest link has no feedback and no questions (the server
  * refuses a guest both): no rows, no read.
  *
- * Behaves like the app's other menus: real buttons with role="menuitem",
- * the first focused on open, ↑/↓/Home/End move, Esc (or Tab) closes and
- * gives the keyboard back to the button, an outside click closes. Body-
- * mounted and fixed (the sidebar scrolls and clips), opening UPWARD from the
- * foot and clamped inside the window; its id is in the keymap's POPOVER_IDS
+ * A ui/Menu (SPEC §4.7): the one menu look, keys and type-ahead. It opens
+ * UPWARD from the foot, right edges lined up, flipped and clamped inside the
+ * window; its id is in the keymap's POPOVER_IDS
  * so a Delete or Ctrl+W pressed in it never reaches the session behind. */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
+import type { IconName } from "../../icons";
+import { Menu, useMenuTrigger, type MenuItem } from "../ui/Menu";
 import { useUi } from "../../state/store";
 import { useConfig } from "../../state/queries";
 import { openFeedback, useFeedbackDrafts } from "../../lib/feedback";
@@ -43,17 +42,31 @@ import { engineVersion } from "./engineVersion";
 interface Row {
   key: string;
   label: string;
+  icon: IconName;
   title: string;
   /** A shortcut or a pill, drawn at the row's right end. */
   aside?: { text: string; draft?: boolean; title?: string };
   run(): void;
 }
 
+/** A Help row as a ui/Menu row: a shortcut sits in the key column, a draft
+ * count or the version in the detail. */
+export function helpMenuItem(r: Row): MenuItem {
+  const key = r.aside && !r.aside.draft && r.key === "shortcuts";
+  return {
+    id: r.key,
+    label: r.label,
+    icon: r.icon,
+    shortcut: key ? r.aside!.text : undefined,
+    detail: r.aside && !key ? r.aside.text : undefined,
+    onSelect: r.run,
+  };
+}
+
 export function HelpMenu() {
   const guest = !!useConfig().data?.guest;
   const drafts = useFeedbackDrafts(!guest);
-  const [open, setOpen] = useState(false);
-  const btnRef = useRef<HTMLButtonElement>(null);
+  const m = useMenuTrigger();
   const [, setKeysVer] = useState(keymapVersion());
   useEffect(() => subscribeKeymap(() => setKeysVer(keymapVersion())), []);
   const sheetKeys = usableShortcuts("sheet", !inShell());
@@ -67,12 +80,14 @@ export function HelpMenu() {
     !guest && {
       key: "ask",
       label: "Ask how something works…",
+      icon: "help",
       title: "Ask a question about MindFlock: an answer from its docs, and where to find it",
       run: () => openAskHelp(),
     },
     !guest && {
       key: "feedback",
       label: "Send feedback…",
+      icon: "send",
       title: drafts > 0 ? draftLine : "Tell us about a problem or an idea",
       aside: drafts > 0 ? { text: drafts === 1 ? "1 draft" : drafts + " drafts", draft: true, title: draftLine } : undefined,
       run: () => openFeedback(),
@@ -80,6 +95,7 @@ export function HelpMenu() {
     {
       key: "shortcuts",
       label: "Keyboard shortcuts",
+      icon: "keyboard",
       title: "Every keyboard shortcut" + (sheetKeys.length ? " (" + sheetKeys.join(" / ") + ")" : ""),
       aside: sheetKeys.length ? { text: sheetKeys[0] } : undefined,
       run: () => useUi.getState().openDialogFor("shortcuts"),
@@ -89,6 +105,7 @@ export function HelpMenu() {
       // Settings → General → Help; Help is where people look for them.
       key: "tours",
       label: "Tours and how it works",
+      icon: "play",
       title: "Replay a guided tour, or see how MindFlock works in one picture",
       run: () => {
         openSettings("general");
@@ -98,29 +115,22 @@ export function HelpMenu() {
     {
       key: "whats-new",
       label: "What's new",
+      icon: "update",
       title: version ? "MindFlock v" + version + " — this release's new features" : "This release's new features",
       aside: version ? { text: "v" + version, title: "The MindFlock version you are running" } : undefined,
       run: () => openWhatsNew(),
     },
   ] as (Row | false)[]).filter((r): r is Row => !!r);
 
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) btnRef.current?.focus();
-  };
-
   return (
     <>
       <button
-        ref={btnRef}
+        {...m.triggerProps}
         id="help-btn"
         type="button"
         className={"foot-link" + (drafts > 0 ? " has-draft" : "")}
         title={"Help — ask how something works, send feedback, keyboard shortcuts, what's new" + (drafts > 0 ? "\n" + draftLine : "")}
         aria-label={drafts > 0 ? "Help, " + draftLine.toLowerCase() : "Help"}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
       >
         <span className="help-q" aria-hidden="true">
           ?
@@ -128,112 +138,16 @@ export function HelpMenu() {
         Help
         {drafts > 0 && <span className="help-draft-dot" aria-hidden="true" />}
       </button>
-      {open && btnRef.current && <HelpMenuList anchor={btnRef.current} rows={rows} onClose={close} />}
+      {m.open && (
+        <Menu
+          {...m.menuProps}
+          id="help-menu"
+          label="Help"
+          side="top"
+          align="end"
+          entries={rows.map(helpMenuItem)}
+        />
+      )}
     </>
-  );
-}
-
-function HelpMenuList({ anchor, rows, onClose }: { anchor: HTMLElement; rows: Row[]; onClose(refocus: boolean): void }) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  // Above the button, right edges aligned (the button is at the foot's right
-  // end); below only if a short window leaves more room there; always inside
-  // the window.
-  useLayoutEffect(() => {
-    const m = menuRef.current;
-    if (!m) return;
-    const r = anchor.getBoundingClientRect();
-    const h = m.offsetHeight;
-    const above = r.top - 8;
-    const below = window.innerHeight - r.bottom - 8;
-    const top = h + 6 <= above || above >= below ? Math.max(8, r.top - 6 - h) : r.bottom + 6;
-    m.style.top = Math.round(top) + "px";
-    m.style.maxHeight = Math.max(120, window.innerHeight - top - 8) + "px";
-    const left = Math.min(Math.max(8, r.right - m.offsetWidth), window.innerWidth - m.offsetWidth - 8);
-    m.style.left = Math.round(Math.max(8, left)) + "px";
-  }, [anchor]);
-
-  useEffect(() => {
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-    const inside = (t: EventTarget | null) =>
-      t instanceof Node && (!!menuRef.current?.contains(t) || anchor.contains(t));
-    const onDown = (e: MouseEvent) => {
-      if (!inside(e.target)) onCloseRef.current(false);
-    };
-    const onResize = () => onCloseRef.current(false);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // Capture phase: this Escape is the menu's, not a dialog's below it.
-        e.stopPropagation();
-        e.preventDefault();
-        onCloseRef.current(true);
-      }
-    };
-    document.addEventListener("mousedown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [anchor]);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || []);
-    if (!items.length) return;
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    let next = -1;
-    if (e.key === "ArrowDown") next = (at + 1) % items.length;
-    else if (e.key === "ArrowUp") next = (at - 1 + items.length) % items.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = items.length - 1;
-    else if (e.key === "Tab") {
-      e.preventDefault();
-      onCloseRef.current(true);
-      return;
-    } else return;
-    e.preventDefault();
-    e.stopPropagation();
-    items[next].focus();
-  };
-
-  return createPortal(
-    <div
-      id="help-menu"
-      role="menu"
-      aria-label="Help"
-      ref={menuRef}
-      style={{ top: 0, left: 0 }}
-      onKeyDown={onKeyDown}
-      onMouseDown={(e) => e.stopPropagation()}
-    >
-      {rows.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          role="menuitem"
-          className="help-item"
-          data-help={r.key}
-          title={r.title}
-          onClick={() => {
-            // Close first: the answer is the dialog, not this menu.
-            onCloseRef.current(false);
-            r.run();
-          }}
-        >
-          <span className="help-label">{r.label}</span>
-          {r.aside && (
-            <span className={r.aside.draft ? "help-draft" : "help-key"} title={r.aside.title}>
-              {r.aside.text}
-            </span>
-          )}
-        </button>
-      ))}
-    </div>,
-    document.body
   );
 }

@@ -1,123 +1,75 @@
-/** The app's More overflow menu. Lives in components/ (not dialogs/) because it is
- * a primitive, not a Verify screen; its look is the `.vf-menu` rules in
- * dialogs/VerifyDialog.css, where it was first cut. */
+/** The ⋯ overflow: every action that applies but is not the one you came
+ * for. A ⋯ button that opens a ui/Menu (SPEC §4.7): the one menu look, keys
+ * and type-ahead, portalled to <body> and placed so all of it is on screen
+ * (it flips up near the window's foot by itself). Esc closes the menu and
+ * only the menu: the dialog behind keeps its own Esc.
+ *
+ * Renders nothing at all when there is nothing applicable — a ⋯ that opens
+ * onto an empty box is worse than no ⋯. */
 
-import { useEffect, useRef, useState } from "react";
+import type { SyntheticEvent } from "react";
 import { Icon } from "../icons";
+import { btnClass } from "./ui/Button";
+import { Menu, useMenuTrigger, type MenuEntry } from "./ui/Menu";
+import { Tooltip } from "./ui/Tooltip";
 
 /** One entry in a ⋯ menu. */
 export interface MenuItem {
   key: string;
   label: string;
   title?: string;
-  /** Turns red on hover. The confirm() is the real guard; this is the warning. */
+  /** Destructive: red, last, behind a hairline. Its onSelect asks first. */
   danger?: boolean;
-  /** Extra classes for an item some test pins by name (see "Cancel run"). */
+  /** Starts a group: a hairline before it. */
+  group?: boolean;
+  /** Kept for callers that tag an item by name; not drawn. A
+   * `skl-mi-group` class still starts a group, like `group`. */
   className?: string;
-  /** A switch that is on: drawn with the check glyph before its label. */
+  /** A switch: on draws the check in the icon column. */
   checked?: boolean;
   onSelect(): void;
 }
 
-/** The ⋯ overflow: every action that applies but is not the one you came for.
- *
- * A native `<details>` rather than a hand-rolled popover, because the open state
- * then survives without a portal and the summary is focusable and announced for
- * free. What is NOT free is the three things a menu owes its user, all of which
- * are here: Escape closes it (in the capture phase, so the first Escape closes
- * the MENU and only the second closes the dialog behind it), a click anywhere
- * else closes it, and it flips upward near the bottom of the scroll container
- * (`boundaryId`, else the window) rather than opening into a clipped strip
- * nobody can read.
- *
- * Renders nothing at all when there is nothing applicable — a ⋯ that opens onto
- * an empty box is worse than no ⋯. */
+const stop = (e: SyntheticEvent) => e.stopPropagation();
+
+const GROUP_CLASS = /(^|\s)skl-mi-group(\s|$)/;
+
+/** The items as ui/Menu entries. */
+export function overflowEntries(items: MenuItem[]): MenuEntry[] {
+  const out: MenuEntry[] = [];
+  for (const it of items) {
+    if (out.length && (it.group || GROUP_CLASS.test(it.className || ""))) out.push({ kind: "group" });
+    out.push({ id: it.key, label: it.label, danger: it.danger, checked: it.checked, onSelect: it.onSelect });
+  }
+  return out;
+}
+
 export function OverflowMenu({
   label,
   items,
-  boundaryId,
 }: {
   label: string;
   items: MenuItem[];
-  /** Id of the scroll container whose bottom edge the menu flips up against. */
+  /** No longer needed: the menu keeps itself on screen. */
   boundaryId?: string;
 }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      // Capture phase + stopPropagation: the dialog's own Escape listener sits
-      // on window in the bubble phase (the Modal shell), so without this one
-      // keypress would close the menu and the whole dialog together.
-      e.stopPropagation();
-      e.preventDefault();
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
-
+  const m = useMenuTrigger();
   if (!items.length) return null;
-
   return (
-    <details className={"vf-menu" + (up ? " vf-menu-up" : "")} open={open} ref={ref}>
-      <summary
-        aria-label={label}
-        title={label}
-        onClick={(e) => {
-          // The <details> would toggle itself; we drive it so the flip can be
-          // measured on the way open, while the row is still where it was.
-          e.preventDefault();
-          const next = !open;
-          if (next && ref.current) {
-            const here = ref.current.getBoundingClientRect();
-            const body = boundaryId ? document.getElementById(boundaryId) : null;
-            const floor = body ? body.getBoundingClientRect().bottom : window.innerHeight;
-            setUp(floor - here.bottom < 24 * items.length + 40);
-          }
-          setOpen(next);
-        }}
-      >
-        <Icon name="more" size={14} />
-      </summary>
-      <div className="vf-menu-list">
-        {items.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={
-              "vf-menu-item" +
-              (item.danger ? " vf-menu-danger" : "") +
-              (item.className ? " " + item.className : "")
-            }
-            title={item.title}
-            aria-pressed={item.checked === undefined ? undefined : item.checked}
-            onClick={() => {
-              setOpen(false);
-              item.onSelect();
-            }}
-          >
-            {item.checked ? (
-              <>
-                <Icon name="check" size={14} /> {item.label}
-              </>
-            ) : (
-              item.label
-            )}
-          </button>
-        ))}
-      </div>
-    </details>
+    <>
+      <Tooltip label={label}>
+        <button {...m.triggerProps} type="button" className={btnClass("quiet", "sm") + " btn-icon"} aria-label={label}>
+          <Icon name="more" size={14} />
+        </button>
+      </Tooltip>
+      {m.open && (
+        // The menu is portalled to <body>, but React still bubbles its
+        // events through this spot: a pick must not also click the card,
+        // row or canvas the ⋯ sits on.
+        <span style={{ display: "contents" }} onClick={stop} onMouseDown={stop} onPointerDown={stop} onDoubleClick={stop}>
+          <Menu {...m.menuProps} label={label} align="end" entries={overflowEntries(items)} />
+        </span>
+      )}
+    </>
   );
 }

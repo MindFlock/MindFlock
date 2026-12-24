@@ -36,6 +36,7 @@ import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import ORCH_SRC from "../components/settings/screens/AgentOrchestration.tsx?raw";
 import WK_MENU_SRC from "../components/grid/WorkersMenu.tsx?raw";
+import KEYMAP_SRC from "../lib/keymap.ts?raw";
 import TYPES_SRC from "../api/types.ts?raw";
 
 const row = (o: Partial<Instance> = {}) => ({ title: "s", status: "ready", ...o }) as Instance;
@@ -253,12 +254,15 @@ describe("the row menu and the palette", () => {
     expect(workersModes(inst, actionCtx("s", { inst, caps: noSplit as never }))[0].why).not.toBe("");
   });
 
-  it("the picker is body-mounted, keyboard-first and guarded like ⏩'s", () => {
+  it("the picker is a ui/Menu: body-mounted, keyboard-first, and guarded from Delete / Ctrl+W", () => {
+    // T-024: ui/Menu portals and drives the keys; the keymap counts every
+    // open ui/Menu (.mf-menu) as an overlay, as data-modal did.
     expect(WK_MENU_SRC).toContain('id="workers-menu"');
-    expect(WK_MENU_SRC).toContain("data-modal");
-    expect(WK_MENU_SRC).toContain("createPortal(");
+    expect(WK_MENU_SRC).toContain("<Menu");
+    expect(KEYMAP_SRC).toMatch(/OVERLAY_SELECTOR = '[^']*\.mf-menu/);
     expect(WK_MENU_SRC).toContain("workersModes(inst, actionCtx(title, { inst }))");
-    expect(WK_MENU_SRC).toContain("Settings → Agent orchestration");
+    // Where the words and the workers' model are set: one row away.
+    expect(WK_MENU_SRC).toContain('label: "Agent orchestration settings…", icon: "gear", onSelect: () => openSettings("orchestration")');
   });
 
   it("the table labels each mode with the word, and Ask for workers needs a running agent", () => {

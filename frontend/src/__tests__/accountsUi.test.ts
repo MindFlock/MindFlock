@@ -50,10 +50,11 @@ describe("the New dialog's account picker", () => {
 describe("the pane header's account-swap chip", () => {
   it("is a chip whose rows are styled, hoverable rows", () => {
     expect(tagsWith(CHIP, "className", "tok usage-trigger acct-chip")).toHaveLength(1);
-    // The class is what usage.css hangs the hover state on — rows, not bare
-    // table cells with an inline cursor.
-    expect(CHIP).toContain('className={"acct-pop-row" + (row.current ? " acct-pop-current" : "")}');
-    expect(src("components/usage/usage.css")).toContain(".acct-pop-row:hover td");
+    // The rows are ui/Menu rows (T-024): they answer the pointer and the
+    // keys like every menu, the account in use checked.
+    expect(CHIP).toContain("<Menu");
+    expect(CHIP).toContain("checked: row.current,");
+    expect(CHIP).toContain("onSelect: () => void swap(row.id),");
   });
 
   it("offers the inherit row a session following the app default must keep", () => {
@@ -69,7 +70,9 @@ describe("the pane header's account-swap chip", () => {
   it("explains the per-account conversation truthfully", () => {
     // A window keeps one thread per identity — never the older, wrong claim
     // that a swap resumes whatever conversation happened to be open.
-    expect(squash(CHIP)).toContain("one conversation per account");
+    // The toast after a swap says which: the one left, or a fresh one.
+    expect(squash(CHIP)).toContain('" — resuming its conversation"');
+    expect(squash(CHIP)).toContain('" — starting a fresh conversation"');
     expect(ALL_CODE).not.toContain("conversations live per account");
   });
 });

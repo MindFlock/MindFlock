@@ -17,6 +17,12 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => void storage.delete(k),
   clear: () => storage.clear(),
 });
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
@@ -144,7 +150,7 @@ describe("the toggle on the toolbar", () => {
   // An item's words, "✓ " in front of the ticked one: the tick is the check
   // icon (T-026), read back here as a mark so the order stays plain to see.
   const items = (html: string) =>
-    [...html.matchAll(/<button type="button" class="vf-menu-item sky-tool-item"[^>]*>(.*?)<\/button>/g)].map((m) =>
+    [...html.matchAll(/<button type="button" class="ofm-item sky-tool-item"[^>]*>(.*?)<\/button>/g)].map((m) =>
       (m[1].includes('data-icon="check"') ? "✓ " : "") + m[1].replace(/<svg[\s\S]*?<\/svg>/g, "").trim()
     );
   const panChip = /<button type="button" class="fl-btn sky-tool-on" data-tour="sky-tool"[^>]*>Pan \(H\)/;

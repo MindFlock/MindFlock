@@ -145,6 +145,7 @@ describe("the bell's number and list", () => {
     expect(has(bell, "{newsRows.map(renderRow)}")).toBe(true);
     const sheet = css("components/NotificationsBell.css");
     expect(sheet).toContain(".notif-item.is-news {");
-    expect(sheet).toContain(".notif-group-head {");
+    // The two runs' heads are ui/Menu group labels (T-024).
+    expect(has(bell, '<div className="mf-mlabel" id="notif-group-news">')).toBe(true);
   });
 });

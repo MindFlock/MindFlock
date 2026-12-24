@@ -1,113 +1,113 @@
-/** The sidebar row's session menu as a popover — opened from the row's ⋮
- * (hung under it) or a right-click / Shift+F10 / the Menu key on the row (at
- * the pointer). The items are SessionMenu's, the same model the pane header's
- * ⋯ draws.
+/** A sidebar row's floating menu: opened from the row's ⋯ (hung under it) or
+ * a right-click / Shift+F10 / the Menu key on the row (at the pointer).
  *
- * Portalled to <body> and position: fixed, placed by lib/menuPlace so all of
- * it is on screen: the sidebar list scrolls, and the pane-menu clipping bug
- * (#210) was a popover drawn inside a box that clipped or painted over it. */
+ * The session menu (a <SessionMenu> child) IS a ui/Menu: its model becomes
+ * Menu entries (SessionMenu.sessionMenuEntries), so the row's menu has the
+ * one look, keys and type-ahead every menu has. Any other child (a chip's
+ * small menu) is drawn on the same ui surface (.mf-float.mf-menu), placed
+ * and dismissed by ui/placement the way a Menu is.
+ *
+ * Portalled to <body> and position: fixed, collision-aware: the sidebar list
+ * scrolls, and the pane-menu clipping bug (#210) was a popover drawn inside a
+ * box that clipped or painted over it. */
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { placeMenu, refitMenu, type MenuAnchor, type MenuPlacement } from "../../lib/menuPlace";
+import {
+  isValidElement,
+  useCallback,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import type { MenuAnchor } from "../../lib/menuPlace";
+import { Menu, type CloseReason } from "../ui/Menu";
+import {
+  FLOAT_TREE_ATTR,
+  inLayer,
+  useDismiss,
+  useFloatPosition,
+  useIsoLayoutEffect,
+  useTreeId,
+  type Anchor,
+} from "../ui/placement";
+import { SessionMenu, sessionMenuEntries, type SessionMenuProps } from "./SessionMenu";
 
 export interface RowMenuOpen extends MenuAnchor {
   /** Opened from the keyboard: focus goes to its first item. */
   keyboard: boolean;
 }
 
-const ITEMS = "button:not(:disabled)";
-
-export function RowMenu({
-  id,
-  at,
-  label,
-  opener,
-  onClose,
-  children,
-}: {
+interface RowMenuProps {
   id: string;
   at: RowMenuOpen;
   label: string;
-  /** The row's ⋮: a press on it toggles the menu, so it isn't "outside". */
+  /** The control that opened it: a press on it toggles the menu, so it isn't "outside". */
   opener: HTMLElement | null;
-  /** `refocus`: hand focus back to the ⋮ (Escape). */
+  /** `refocus`: hand focus back to the opener (Escape). */
   onClose(refocus: boolean): void;
   children: ReactNode;
-}) {
+}
+
+/** Where it hangs: under the opener, right edges lined up, for the ⋯; at
+ * the pointer for a right-click. */
+export function rowMenuAnchor(at: RowMenuOpen, opener: HTMLElement | null): { anchor: Anchor; align: "start" | "end"; gap: number } {
+  if (at.align === "end") {
+    if (opener && opener.isConnected) return { anchor: { el: opener }, align: "end", gap: 4 };
+    return { anchor: { rect: { x: at.x, y: at.flipY, width: 0, height: Math.max(0, at.y - at.flipY) } }, align: "end", gap: 0 };
+  }
+  return { anchor: { point: { x: at.x, y: at.y } }, align: "start", gap: 0 };
+}
+
+const refocusOn = (r: CloseReason) => r === "escape" || r === "tab";
+
+export function RowMenu(props: RowMenuProps) {
+  const { id, at, label, opener, onClose, children } = props;
+  if (isValidElement(children) && children.type === SessionMenu) {
+    const sm = children.props as SessionMenuProps;
+    const { anchor, align, gap } = rowMenuAnchor(at, opener);
+    return (
+      <Menu
+        id={id}
+        label={label}
+        anchor={anchor}
+        side="bottom"
+        align={align}
+        gap={gap}
+        initialFocus={at.keyboard ? "first" : "none"}
+        entries={sessionMenuEntries({ ...sm, onDone: undefined })}
+        onClose={(r) => onClose(refocusOn(r))}
+      />
+    );
+  }
+  return <RowFloat {...props} />;
+}
+
+const ITEMS = "button:not(:disabled), [role='menuitem']:not([aria-disabled='true'])";
+
+/** Any other child, on the ui/Menu surface. */
+function RowFloat({ id, at, label, opener, onClose, children }: RowMenuProps) {
+  const tree = useTreeId();
   const box = useRef<HTMLDivElement | null>(null);
-  const [place, setPlace] = useState<MenuPlacement | null>(null);
-  const placed = useRef<MenuPlacement | null>(null);
-  const focused = useRef(false);
   const close = useRef(onClose);
   close.current = onClose;
+  const { anchor, align, gap } = rowMenuAnchor(at, opener);
+  useDismiss({ tree, anchor, onOutside: () => close.current(false), onEscape: () => close.current(true) });
+  const { style, placement } = useFloatPosition(anchor, box, { side: "bottom", align, gap });
 
-  // Measure, then place: drawn hidden at 0,0 for one layout pass first.
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    placed.current = null;
-    focused.current = false;
-    const fit = () => {
-      const w = el.offsetWidth;
-      // Its full height, borders included, however much of it scrolls.
-      const h = el.offsetHeight - el.clientHeight + el.scrollHeight;
-      const next = placed.current
-        ? refitMenu(placed.current, w, h, window.innerWidth, window.innerHeight)
-        : placeMenu(at, w, h, window.innerWidth, window.innerHeight);
-      placed.current = next;
-      setPlace(next);
-    };
-    fit();
-    // More ▸ unfolding or Delete arming grows it: keep it on screen.
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
-    if (el.firstElementChild) ro?.observe(el.firstElementChild);
-    return () => ro?.disconnect();
-  }, [at]);
-
-  // Opened from the keyboard: its first item takes focus, once per opening.
-  useEffect(() => {
-    if (!place || !at.keyboard || focused.current) return;
+  // Opened from the keyboard: its first item takes focus, once it is placed.
+  const focused = useRef(false);
+  useIsoLayoutEffect(() => {
+    if (!placement || !at.keyboard || focused.current) return;
     focused.current = true;
     box.current?.querySelector<HTMLElement>(ITEMS)?.focus();
-  }, [place, at]);
+  }, [placement, at.keyboard]);
 
-  useEffect(() => {
-    // Capture phase: row controls stop their own mousedown/scroll bubbling.
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (box.current?.contains(t) || opener?.contains(t)) return;
-      close.current(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
+  // ↑/↓ walk the items, Home/End jump to the ends, Tab closes.
+  const onKeyDown = useCallback((e: ReactKeyboardEvent) => {
+    if (e.key === "Tab") {
       e.preventDefault();
       close.current(true);
-    };
-    // The list scrolling under a fixed menu would leave it pointing at
-    // nothing; a scroll inside the menu itself is fine.
-    const onScroll = (e: Event) => {
-      if (box.current?.contains(e.target as Node)) return;
-      close.current(false);
-    };
-    const onResize = () => close.current(false);
-    document.addEventListener("mousedown", onDown, true);
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onResize);
-    window.addEventListener("blur", onResize);
-    return () => {
-      document.removeEventListener("mousedown", onDown, true);
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("blur", onResize);
-    };
-  }, [opener]);
-
-  // ↑/↓ walk the items, Home/End jump to the ends.
-  const onKeyDown = (e: ReactKeyboardEvent) => {
+      return;
+    }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     const items = Array.from(box.current?.querySelectorAll<HTMLElement>(ITEMS) ?? []);
     if (!items.length) return;
@@ -117,20 +117,18 @@ export function RowMenu({
     const next =
       e.key === "Home" ? 0 : e.key === "End" ? n - 1 : e.key === "ArrowDown" ? (i + 1) % n : (i - 1 + n) % n;
     items[next].focus();
-  };
+  }, []);
 
-  return createPortal(
+  return inLayer(
     <div
       ref={box}
       id={id}
-      className="row-menu"
+      className="mf-float mf-menu"
       role="menu"
       aria-label={label}
-      style={
-        place
-          ? { left: place.left, top: place.top, maxHeight: place.maxHeight }
-          : { left: 0, top: 0, visibility: "hidden" }
-      }
+      data-side={placement?.side}
+      {...{ [FLOAT_TREE_ATTR]: tree }}
+      style={style}
       onKeyDown={onKeyDown}
       // A press inside never reaches the row (select, rename, drag).
       onMouseDown={(e) => e.stopPropagation()}
@@ -143,6 +141,5 @@ export function RowMenu({
     >
       {children}
     </div>,
-    document.body
   );
 }
