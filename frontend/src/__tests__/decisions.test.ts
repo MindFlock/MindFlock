@@ -374,7 +374,7 @@ describe("each source becomes a card", () => {
     expect(c.approve.op).toEqual({ op: "verdict", verdict: "looks_good" });
     expect(c.reject.op).toEqual({ op: "verdict", verdict: "send_back" });
     expect(c.steer).toMatchObject({ label: "Send back with a note", op: { op: "verdict", verdict: "send_back" } });
-    expect(c.prep.steps).toEqual([{ text: "Sign in", expect: "you land on the dashboard" }]);
+    expect(c.prep.steps).toEqual([{ text: "Sign in", expect: "you land on the dashboard", result: null }]);
     expect(c.prep.diff).toEqual({ files: 3, add: 12, del: 1 });
     // Its session gone for good: Looks good still marks it; Send back can't
     // reach anyone, so it is Dismiss; Steer starts a new session with it.

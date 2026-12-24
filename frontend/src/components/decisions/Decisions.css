@@ -1889,6 +1889,23 @@ p.dc-muted {
   color: var(--muted);
   font-size: var(--fs-xs);
 }
+/* "Also sent:" — what goes to the agent with the note by itself. */
+.dc-note-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dc-note-also .ui-chip {
+  max-width: 100%;
+}
+.dc-note-also .ui-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* Under the card: Not now, and what comes next. */
 .dc-under {

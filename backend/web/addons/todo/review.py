@@ -29,7 +29,8 @@ Actions: Works / Doesn't on a step; Looks good (carries the work as far as
 the session's Fast-track level says — the ``/fast-track`` arm, the same ship
 path as the button — else only marks it reviewed; never merges unless that
 level is ``merge``); Send back (a MindFlock note through the mailbox, like
-the To-do chat); Have an agent check (a new session on a clean checkout of
+the To-do chat; refused with 400 ``note_required`` without the person's
+note, SPEC §6.3); Have an agent check (a new session on a clean checkout of
 the branch's head — ``check.py``'s create — whose ``report_result`` fills
 each claim's evidence with ``by: "independent"``: the server knows the
 checker by title, so it needs no extra tool).
@@ -1204,6 +1205,15 @@ async def set_verdict(cid: str, verdict, note=None) -> dict:
         if not live:
             raise ReviewError(
                 409, "gone", "%s is closed, so it can't take it back" % title
+            )
+        if not note.strip():
+            # A No that sends work back always carries a why (SPEC §6.3):
+            # every surface (the card, the phone, the CLI) gets the same 400.
+            raise ReviewError(
+                400,
+                "note_required",
+                "Say why: %s reads your note, fixes it, and the card comes back"
+                % title,
             )
         from . import ask as _ask
 

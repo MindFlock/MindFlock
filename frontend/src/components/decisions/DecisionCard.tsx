@@ -48,6 +48,7 @@ import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { FailureFacts } from "../unattended/FailureFacts";
 import { Icon } from "../../icons";
 import { DecisionIcon } from "./DecisionIcons";
+import { alsoSentOf, NoteForm } from "./NoteForm";
 import "./Decisions.css";
 import "./DecisionCard.css";
 
@@ -275,54 +276,22 @@ function useCardKeys(p: DecisionCardProps, f: ReturnType<typeof useOwnForms>, sa
   };
 }
 
-/** The note form, in place of the buttons. */
-function NoteForm({ card, f, compact }: { card: Card; f: ReturnType<typeof useOwnForms>; compact: boolean }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
-  const id = "dc-note-box-" + card.key.replace(/[^A-Za-z0-9_-]/g, "_");
+/** The note form, in place of the buttons (components/decisions/NoteForm). */
+function CardNote({ card, f, compact }: { card: Card; f: ReturnType<typeof useOwnForms>; compact: boolean }) {
   const presence = card.presence || "up";
   return (
-    <form
-      className={"dc-note" + (compact ? " dcc-note" : "")}
-      onSubmit={(e) => {
-        e.preventDefault();
-        f.sendNote();
-      }}
-    >
-      <label className="dc-note-ask" htmlFor={id}>
-        {f.note?.note?.ask || card.steer.placeholder || "Tell it what to do"}
-      </label>
-      <textarea
-        id={id}
-        ref={ref}
-        rows={compact ? 2 : 3}
-        value={f.text}
-        onChange={(e) => f.setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            f.closeNote();
-          } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            f.sendNote();
-          }
-        }}
-      />
-      <div className="dc-note-row">
-        <span className="dc-note-keys">{compact ? "Enter sends · Esc cancels" : "Enter sends · Shift+Enter new line · Esc cancels"}</span>
-        <span className="dc-sp" />
-        <button type="button" className={btnClass("ghost", compact ? "sm" : "md")} onClick={f.closeNote}>
-          Cancel
-        </button>
-        <button type="submit" className={btnClass("primary", compact ? "sm" : "md")} disabled={!f.text.trim()} title={f.text.trim() ? "" : "Say why first: a few words are enough"}>
-          {f.note?.note?.send || (card.steer.op?.op === "fresh" ? "Start" : "Send")}
-        </button>
-      </div>
-      {!compact && presence !== "up" && card.steer.why && <p className="dc-steer-hint">{card.steer.why}</p>}
-    </form>
+    <NoteForm
+      id={"dc-note-box-" + card.key.replace(/[^A-Za-z0-9_-]/g, "_")}
+      ask={f.note?.note?.ask || card.steer.placeholder || ""}
+      send={f.note?.note?.send || (card.steer.op?.op === "fresh" ? "Start" : "Send")}
+      text={f.text}
+      onText={f.setText}
+      onSend={f.sendNote}
+      onCancel={f.closeNote}
+      compact={compact}
+      alsoSent={alsoSentOf(card)}
+      hint={!compact && presence !== "up" ? card.steer.why : undefined}
+    />
   );
 }
 
@@ -491,7 +460,7 @@ function FullCard(p: DecisionCardProps) {
         </p>
       )}
       {f.steering ? (
-        <NoteForm card={card} f={f} compact={false} />
+        <CardNote card={card} f={f} compact={false} />
       ) : f.confirming ? (
         <ConfirmStep f={f} compact={false} />
       ) : face.rows.length > 0 ? (
@@ -592,7 +561,7 @@ function CompactCard(p: DecisionCardProps) {
           </span>
         )}
         {f.steering ? (
-          <NoteForm card={card} f={f} compact />
+          <CardNote card={card} f={f} compact />
         ) : f.confirming ? (
           <ConfirmStep f={f} compact />
         ) : (
