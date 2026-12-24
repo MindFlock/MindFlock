@@ -394,6 +394,7 @@ class Episodes:
         level = str(level or "")
         self.load()
         done = None
+        ids: List[str] = []
         with self._lock:
             if level in TIGHT:
                 changed = self.ok_since is not None
@@ -411,10 +412,25 @@ class Episodes:
                     self.ok_since = now
                     self._save()
                 elif now - self.ok_since >= self.ease_seconds:
+                    ids = [
+                        str(p.get("id") or "")
+                        for p in (self.open.get("proposed") or {}).values()
+                    ]
                     done = self._close_locked(self.ok_since)
         if done is not None:
             self._announce(done)
+            self._proposals_end(ids, float(done.get("ended") or now))
         return done
+
+    def _proposals_end(self, ids: List[str], ended: float) -> None:
+        """The episode closed: the move proposals made for it no longer
+        stand (core.placement_offload.episode_closed). Never raises."""
+        try:
+            from backend.web.core import placement_offload as _off
+
+            _off.episode_closed(ids, ended)
+        except Exception as err:  # noqa: BLE001
+            _info("can't drop the episode's proposals (%s)", err)
 
     def _ensure_open(self, now: float) -> dict:
         if self.open is None:
