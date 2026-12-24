@@ -22,6 +22,11 @@ and ``memory.level`` (ok / low / critical / unknown) are what another
 device's Placement card and Mem popover show for it ("CPU 23% · 9.1 of 16
 GB free"); an older device's report lacks them (None / "unknown").
 
+``cpu.ladder`` is the ladder's CPU level (core.cpu_level: ``ok`` / ``busy``
+/ ``unknown``, T-146), next to ``memory.level``: "this computer runs short"
+for CPU. It is a different rule from ``cpu.level`` (the gauge's colour), and
+an older device's report reads ``unknown``.
+
 Never raises; every number may be ``None`` (unknown).
 """
 
@@ -43,6 +48,9 @@ _CPU_FOLD = {
     "overloaded": "overloaded",
 }
 
+
+#: The ladder's CPU levels (core.cpu_level); anything else is "unknown".
+LADDER_LEVELS = ("ok", "busy", "unknown")
 
 #: Memory levels (memory_pressure's); anything else folds to "unknown".
 MEMORY_LEVELS = ("ok", "low", "critical", "unknown")
@@ -96,6 +104,11 @@ def normalize(raw: Any) -> Dict[str, Any]:
             "level": level,
             "free_cores": _num(cpu.get("free_cores")),
             "util_pct": _pct(cpu.get("util_pct")),
+            "ladder": (
+                str(cpu.get("ladder"))
+                if str(cpu.get("ladder") or "") in LADDER_LEVELS
+                else "unknown"
+            ),
         },
         "memory": {
             "free_mb": _num(mem.get("free_mb")),
@@ -203,12 +216,18 @@ def _from_gauges() -> dict:
 
 
 def headroom() -> dict:
-    """This machine's headroom now (fair-share's when it has one). Never
-    raises."""
+    """This machine's headroom now (fair-share's when it has one), with the
+    ladder's CPU level as ``cpu.ladder``. Never raises."""
     got = _from_fair_share()
-    if got is not None:
-        return got
+    if got is None:
+        try:
+            got = _from_gauges()
+        except Exception:  # noqa: BLE001
+            got = normalize({"source": "none"})
     try:
-        return _from_gauges()
-    except Exception:  # noqa: BLE001
-        return normalize({"source": "none"})
+        from backend.web.core import cpu_level as _cpu
+
+        got["cpu"]["ladder"] = _cpu.level()
+    except Exception:  # noqa: BLE001 — the report never fails over it
+        pass
+    return got

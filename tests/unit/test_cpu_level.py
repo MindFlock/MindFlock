@@ -1,0 +1,689 @@
+"""CPU joins the ladder (T-146; SPEC §13.1 "CPU uses the same ladder";
+OWNER-DECISIONS 63; core.cpu_level; docs/placement.md "CPU: the same
+ladder").
+
+Pinned here: the busy rule (PSI some avg60 ≥ 40 %, else load above the core
+count for 60 s; unknown where neither is read) and that a short spike does
+nothing; under a forced busy level with memory ok, automatic starts wait
+with "Waits for CPU" and a person's start does not; the movable session
+using the most CPU is the one proposed for the opted-in device, never-move
+rules still apply, and nothing is proposed without a device that takes it;
+a CPU-only episode never puts a session to sleep; new turns pause for CPU
+after 5 min (never a person's send) and release by themselves once; both
+causes at once (memory wins); the episode carries its cause and its
+sentence says which, singular and plural.
+
+Fake clock, forced levels, tmp_path stores; nothing here reads the real
+load, touches tmux or the real MindFlock home.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from backend import cpu_pressure, memory_pressure
+from backend.web.core import cpu_level as C
+from backend.web.core import events
+from backend.web.core import launch_gate as gate
+from backend.web.core import memory_episode as ME
+from backend.web.core import placement_handoff as Hd
+from backend.web.core import placement_offload as O
+from backend.web.core import turn_pause as tp
+
+GiB = 1024**3
+
+
+@pytest.fixture(autouse=True)
+def _clean(monkeypatch, tmp_path):
+    monkeypatch.setenv("MINDFLOCK_TURN_PAUSE_FILE", str(tmp_path / "turn_pause.json"))
+    C._reset_for_tests()
+    tp._reset_for_tests()
+    O._reset_for_tests()
+    monkeypatch.setitem(O._STATE, "last_move", 0.0)
+    yield
+    C._reset_for_tests()
+    tp._reset_for_tests()
+    O._reset_for_tests()
+
+
+def _psi(v):
+    return {"psi": {"some_avg60": v}, "load": [1.0, 1.0, 1.0], "cores": 8}
+
+
+def _load(load1, cores=8):
+    return {"psi": None, "load": [load1, load1, load1], "cores": cores}
+
+
+def _bus():
+    got = []
+    unsub = events.BUS.subscribe(got.append)
+    return got, unsub
+
+
+# --------------------------------------------------------------------------- #
+# The level
+# --------------------------------------------------------------------------- #
+class TestLevel:
+    def test_psi_at_40_is_busy_and_clears_under_25(self):
+        assert C.observe(1000.0, snap=_psi(39.9))["level"] == "ok"
+        r = C.observe(1005.0, snap=_psi(40.0))
+        assert r["level"] == "busy" and r["since"] == 1005.0 and r["source"] == "psi"
+        assert "waited for a CPU 40%" in r["why"]
+        # Hysteresis: under 40 but over 25 stays busy, since unchanged.
+        assert C.observe(1010.0, snap=_psi(30.0))["since"] == 1005.0
+        assert C.observe(1015.0, snap=_psi(24.9))["level"] == "ok"
+
+    def test_load_over_the_cores_for_60_s_is_busy(self):
+        assert C.observe(1000.0, snap=_load(9.0))["level"] == "ok"  # over, 0 s
+        assert C.observe(1059.0, snap=_load(9.0))["level"] == "ok"  # 59 s
+        r = C.observe(1060.0, snap=_load(9.0))
+        assert r["level"] == "busy" and r["source"] == "load"
+        assert "9.0 jobs want a CPU on 8 cores" in r["why"]
+        # Clears only at or under 0.8 per core.
+        assert C.observe(1070.0, snap=_load(7.0))["level"] == "busy"
+        assert C.observe(1080.0, snap=_load(6.4))["level"] == "ok"
+
+    def test_a_short_spike_does_nothing(self):
+        """A build burst: load over the cores for 50 s, then a dip, then
+        over again — the 60 s count starts over at the dip."""
+        assert C.observe(1000.0, snap=_load(12.0))["level"] == "ok"
+        assert C.observe(1050.0, snap=_load(12.0))["level"] == "ok"
+        assert C.observe(1055.0, snap=_load(6.0))["level"] == "ok"  # the dip
+        assert C.observe(1100.0, snap=_load(12.0))["level"] == "ok"
+        assert C.observe(1159.0, snap=_load(12.0))["level"] == "ok"
+        assert C.observe(1160.0, snap=_load(12.0))["level"] == "busy"
+
+    def test_with_psi_the_load_is_not_used(self):
+        """Linux load counts tasks blocked on I/O (a find over WSL's 9p): PSI
+        decides where it is reported."""
+        snap = {"psi": {"some_avg60": 5.0}, "load": [40.0, 40.0, 40.0], "cores": 8}
+        for t in (1000.0, 1100.0, 1300.0):
+            assert C.observe(t, snap=snap)["level"] == "ok"
+
+    def test_nothing_to_read_is_unknown_and_behaves_as_ok(self):
+        """Native Windows: no PSI, no load average."""
+        r = C.observe(1000.0, snap={"psi": None, "load": None, "cores": 8})
+        assert r["level"] == "unknown"
+        assert C.starts_wait(1000.0) == "" and C.busy_for(1000.0) == 0.0
+
+    def test_under_pytest_the_real_machine_is_never_read(self, monkeypatch):
+        monkeypatch.setattr(
+            cpu_pressure,
+            "snapshot",
+            lambda **kw: pytest.fail("the real CPU was read"),
+        )
+        assert C.level(1000.0) == "unknown"
+
+    def test_busy_and_its_end_are_announced_once_each(self):
+        got, unsub = _bus()
+        try:
+            C.observe(1000.0, snap=_psi(50.0))
+            C.observe(1010.0, snap=_psi(45.0))
+            C.observe(1020.0, snap=_psi(10.0))
+            C.observe(1030.0, snap=_psi(10.0))
+        finally:
+            unsub()
+        seen = [(e["old"], e["new"]) for e in got if e["event"] == C.EVENT]
+        assert seen == [("unknown", "busy"), ("busy", "ok")]
+
+    def test_published_next_to_memory(self):
+        from backend.web.core import placement_headroom as H
+
+        C._force("busy", since=900.0)
+        st = gate.status()
+        assert st["cpu"]["level"] == "busy" and st["cpu"]["label"] == "Waits for CPU"
+        assert H.headroom()["cpu"]["ladder"] == "busy"
+        # A peer's report: kept when well-formed, unknown otherwise.
+        assert H.normalize({"cpu": {"ladder": "busy"}})["cpu"]["ladder"] == "busy"
+        assert H.normalize({"cpu": {"ladder": "hot"}})["cpu"]["ladder"] == "unknown"
+        assert H.normalize({})["cpu"]["ladder"] == "unknown"
+
+
+# --------------------------------------------------------------------------- #
+# Step 1: automatic starts wait for CPU
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def gate_world(monkeypatch):
+    gate._reset_for_tests()
+    monkeypatch.setattr(gate, "AUTO_DRAIN", False)
+    for k in (
+        "MINDFLOCK_AGENT_WARMUP_MB",
+        "MINDFLOCK_MAX_LIVE_AGENTS",
+        "MINDFLOCK_AUTO_LAUNCH_SPACING",
+        "MINDFLOCK_AUTO_SPACING_FAST",
+    ):
+        monkeypatch.delenv(k, raising=False)
+    gate.set_probe(lambda: [])
+    monkeypatch.setattr(
+        cpu_pressure,
+        "snapshot",
+        lambda fresh=False, proc_root=None: {"level": "ok", "psi": {"some_avg60": 30}},
+    )
+
+    def memory(level="ok", available=10 * GiB):
+        snap = {
+            "level": level,
+            "available": available,
+            "total": 20 * GiB,
+            "available_pct": round(available * 100.0 / (20 * GiB), 1),
+            "psi": None,
+        }
+        monkeypatch.setattr(memory_pressure, "snapshot", lambda fresh=False: dict(snap))
+        monkeypatch.setattr(
+            memory_pressure,
+            "thresholds",
+            lambda: {
+                "low": (0.15, 2 * GiB, 20.0, 5.0),
+                "critical": (0.07, 1 * GiB, 40.0, 15.0),
+            },
+        )
+
+    memory("ok")
+    yield SimpleNamespace(memory=memory)
+    gate.set_probe(None)
+    gate._reset_for_tests()
+
+
+class TestStartsWait:
+    def test_busy_with_memory_ok_holds_automatic_starts_for_cpu(self, gate_world):
+        now = 5000.0
+        C._force("busy", since=now - 60)
+        v = gate.decide("auto", now=now)
+        assert v["decision"] == "wait" and v["why"] == "cpu"
+        assert v["reason"].startswith("Waits for CPU: the CPU has been busy for 60s")
+        # The queued record a row shows carries the words.
+        pub = gate.gate_auto("t1", lambda: None, kind="agent", creates=False)
+        assert pub["why"] == "cpu" and pub["label"] == "Waits for CPU"
+        assert gate.status()["why"] == "cpu"
+
+    def test_a_person_starting_one_never_waits_for_cpu(self, gate_world):
+        C._force("busy", since=0.0)
+        assert gate.decide("person", now=5000.0)["decision"] == "go"
+        assert gate.gate_auto("me", lambda: None, kind="agent", intent="person") is None
+
+    def test_busy_for_less_than_30_s_holds_nothing(self, gate_world):
+        C._force("busy", since=5000.0 - C.STARTS_WAIT_AFTER + 1)
+        assert gate.decide("auto", now=5000.0)["why"] != "cpu"
+
+    def test_unknown_cpu_holds_nothing(self, gate_world):
+        C._force("unknown")
+        assert gate.decide("auto", now=5000.0)["why"] != "cpu"
+
+    def test_memory_wins_when_both_are_short(self, gate_world):
+        gate_world.memory("low", available=int(2.5 * GiB))
+        C._force("busy", since=0.0)
+        v = gate.decide("auto", now=5000.0)
+        assert v["decision"] == "wait" and v["why"] == "memory"
+
+    def test_the_agent_facing_words(self):
+        from backend.mcp import waiting
+
+        assert waiting.QUEUED_STATUS["cpu"].startswith("queued: waiting for CPU")
+
+
+# --------------------------------------------------------------------------- #
+# Step 2 is skipped for CPU
+# --------------------------------------------------------------------------- #
+class TestNoSleepForCpu:
+    def test_a_cpu_only_episode_never_puts_a_session_to_sleep(
+        self, monkeypatch, tmp_path
+    ):
+        from backend.web.core import memory_shield as shield
+
+        snap = {"level": "ok", "available": 10 * GiB, "total": 20 * GiB, "why": []}
+        cands = [
+            {"title": "idle1", "mb": 1200, "idle_s": 3000, "inst": object()},
+            {"title": "idle2", "mb": 900, "idle_s": 2000, "inst": object()},
+        ]
+        monkeypatch.setattr(shield, "_candidates", lambda srv, now: (cands, {}))
+        slept = []
+        ep = ME.Episodes(
+            store=str(tmp_path / "ep.json"),
+            emit=lambda *a, **kw: None,
+            here=lambda: "laptop",
+        )
+        C._force("busy", since=0.0)
+        for t in range(0, 3600, 10):
+            out = shield.tick(
+                SimpleNamespace(),
+                snap,
+                1000.0 + t,
+                sleeper=lambda inst, title, idle: slept.append(title),
+                episodes=ep,
+            )
+            assert out["shed"] == []
+        assert slept == []
+        assert ep.open is not None and ME.causes_of(ep.open) == ["cpu"]
+        assert ep.open["slept"] == []
+
+    def test_the_sleep_sweep_keeps_its_everyday_wait_while_the_cpu_is_busy(
+        self, monkeypatch
+    ):
+        from backend.web.core import sleep
+
+        monkeypatch.setattr(sleep, "idle_minutes", lambda: 60)
+        monkeypatch.setattr(sleep, "memory_sleep_minutes", lambda: 5)
+        monkeypatch.setattr(memory_pressure, "level", lambda fresh=False: "ok")
+        C._force("busy", since=0.0)
+        assert sleep.threshold_seconds() == 3600.0  # not the low-memory 5 min
+        assert sleep.threshold_seconds("low") == 300.0
+
+
+# --------------------------------------------------------------------------- #
+# Step 3: the session using the most CPU is proposed
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def move_world(monkeypatch):
+    from backend.web.core import placement as P
+
+    rows = [
+        {"title": "light", "activity": "idle", "path": "/r", "program": "claude"},
+        {"title": "hot", "activity": "idle", "path": "/r", "program": "claude"},
+        {"title": "warm", "activity": "idle", "path": "/r", "program": "claude"},
+        {"title": "typing", "activity": "working", "path": "/r", "program": "claude"},
+    ]
+    monkeypatch.setattr(O, "_rows", lambda: [dict(r) for r in rows])
+    monkeypatch.setattr(O, "_session_gone", lambda title: False)
+    C.set_session_cpu_source(
+        lambda: {"light": 0.1, "hot": 3.4, "warm": 1.2, "typing": 6.0}
+    )
+    target = {
+        "advice": {
+            "device": "mini",
+            "label": "mac-mini",
+            "here": False,
+            "blocked": False,
+            "reason": "Auto → mac-mini: 10 free cores",
+        }
+    }
+    monkeypatch.setattr(P, "advise", lambda task: dict(target["advice"]))
+    moved, emitted = [], []
+    monkeypatch.setattr(
+        Hd,
+        "start_background",
+        lambda t, d, **kw: moved.append((t, d, kw)) or {"state": "running"},
+    )
+    monkeypatch.setattr(events.BUS, "emit", lambda ev, **kw: emitted.append((ev, kw)))
+    never = {}
+    monkeypatch.setattr(Hd, "stays", lambda title: never.get(title, ""))
+    ok = {"level": "ok"}
+    yield SimpleNamespace(
+        rows=rows, moved=moved, emitted=emitted, never=never, target=target, ok=ok
+    )
+
+
+class TestMove:
+    def test_the_movable_session_using_the_most_cpu_is_proposed(self, move_world):
+        C._force("busy", since=1000.0)
+        made = O.tick(now=1000.0 + O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["hot"]  # "typing" is mid-turn
+        assert made[0]["mode"] == "ask" and move_world.moved == []
+        assert made[0]["reason"].startswith(O.CPU_CAUSE)
+        assert O.cpu_status()["step"] == 3
+
+    def test_never_move_rules_still_apply(self, move_world):
+        move_world.never["hot"] = "serves :5173"
+        C._force("busy", since=1000.0)
+        made = O.tick(now=1000.0 + O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["warm"]
+
+    def test_busy_for_less_than_three_minutes_proposes_nothing(self, move_world):
+        C._force("busy", since=1000.0)
+        for t in (0.0, 60.0, O.SUSTAIN - 1):
+            assert O.tick(now=1000.0 + t, snap=move_world.ok) == []
+        assert O.proposals() == []
+
+    def test_one_device_only_proposes_nothing(self, move_world):
+        """No device of yours takes sessions: placement keeps it here."""
+        move_world.target["advice"] = {
+            "device": "",
+            "here": True,
+            "blocked": False,
+            "reason": "Auto → this device: no other device takes sessions",
+        }
+        C._force("busy", since=0.0)
+        for t in (O.SUSTAIN, O.SUSTAIN * 2, O.SUSTAIN * 10):
+            assert O.tick(now=t, snap=move_world.ok) == []
+        assert O.proposals() == [] and move_world.moved == []
+
+    def test_on_moves_one_at_a_time(self, move_world, monkeypatch):
+        from backend.web.core import placement_store as S
+
+        monkeypatch.setattr(S, "load", lambda: {"auto_move": "on"})
+        C._force("busy", since=1000.0)
+        made = O.tick(now=1000.0 + O.SUSTAIN, snap=move_world.ok)
+        assert made[0]["mode"] == "on" and move_world.moved[0][:2] == ("hot", "mini")
+        assert move_world.moved[0][2]["auto"] is True
+        # Paced: nothing else moves within 5 min.
+        assert O.tick(now=1000.0 + O.SUSTAIN + 60, snap=move_world.ok) == []
+
+    def test_memory_goes_first_in_one_look(self, move_world):
+        snap = {"level": "critical", "available": GiB, "total": 20 * GiB, "why": []}
+        C._force("busy", since=0.0)
+        made = O.tick(now=O.SUSTAIN + 1, snap=snap, sleepable_mb=lambda: 0)
+        assert made and made[0]["reason"].startswith("this computer is short on memory")
+
+    def test_the_ranking_falls_back_to_fair_shares_rate(self, move_world, monkeypatch):
+        C.set_session_cpu_source(lambda: {})
+        monkeypatch.setattr(O, "_fair_share_handles_cpu", lambda: True)
+        from backend.web.core import placement_headroom as H
+
+        heavy = [{"title": "warm", "cores": 2.5, "background": True, "turn_idle": True}]
+        monkeypatch.setattr(H, "headroom", lambda: {"heavy": heavy})
+        C._force("busy", since=1000.0)
+        made = O.tick(now=1000.0 + O.SUSTAIN, snap=move_world.ok)
+        assert [m["title"] for m in made] == ["warm"]
+
+
+# --------------------------------------------------------------------------- #
+# Step 4: new turns pause for CPU
+# --------------------------------------------------------------------------- #
+class TestPause:
+    def test_busy_for_5_min_pauses_new_turns_with_cpu_words(self):
+        got, unsub = _bus()
+        try:
+            C._force("busy", since=1000.0)
+            assert tp.observe(1000.0 + C.PAUSE_AFTER - 1) is False
+            assert tp.observe(1000.0 + C.PAUSE_AFTER) is True
+            now = 1000.0 + C.PAUSE_AFTER
+            assert tp.hold("s1", "queue", now) is True
+            w = tp.waiting("s1", now)
+            assert w["why"] == "cpu" and w["label"] == "Waits for CPU"
+            st = tp.status(now)
+            assert st["cause"] == "cpu" and st["label"] == "Waits for CPU"
+        finally:
+            unsub()
+        paused = [e for e in got if e["event"] == tp.EVENT_PAUSED]
+        assert paused and paused[0]["data"]["reason"] == "cpu"
+
+    def test_counted_from_step_3s_last_move(self, monkeypatch):
+        monkeypatch.setitem(O._STATE, "last_move", 1000.0 + C.PAUSE_AFTER - 30)
+        C._force("busy", since=1000.0)
+        assert tp.observe(1000.0 + C.PAUSE_AFTER) is False
+        assert tp.observe(1000.0 + C.PAUSE_AFTER - 30 + tp.PAUSE_AFTER) is True
+
+    def test_a_short_spike_pauses_nothing(self):
+        C._force("busy", since=1000.0)
+        assert tp.observe(1100.0) is False
+        C._force("ok")
+        assert tp.observe(1150.0) is False
+        C._force("busy", since=1200.0)
+        assert tp.observe(1000.0 + C.PAUSE_AFTER + 1) is False  # counted anew
+        assert tp.hold("s1", "queue", 1000.0 + C.PAUSE_AFTER + 1) is False
+
+    def test_unknown_never_pauses(self):
+        C._force("unknown")
+        for t in range(0, 7200, 300):
+            assert tp.observe(1000.0 + t) is False
+
+    def test_a_persons_queued_send_never_waits(self, monkeypatch):
+        from backend.web.core import prompt_queue as pq
+        from backend.web.core import queue_driver as qd
+
+        import time
+
+        now = time.time()  # the row's words read the real clock
+        C._force("busy", since=now - C.PAUSE_AFTER - 1)
+        assert tp.observe(now) is True
+        monkeypatch.setattr(pq, "peek_next", lambda title: {"person": True})
+        assert qd._memory_waits("s1", now) is False
+        monkeypatch.setattr(pq, "peek_next", lambda title: {"text": "auto"})
+        monkeypatch.setattr(qd, "_announce_waiting", lambda *a: None)
+        assert qd._memory_waits("s1", now) is True
+        assert qd.gate_full_reason("s1") == "Waits for CPU"
+        assert qd.wait_why("s1") == "cpu"
+        qd._MEM_HOLD.clear()
+
+    def test_easing_releases_by_itself_once(self):
+        got, unsub = _bus()
+        try:
+            C._force("busy", since=0.0)
+            assert tp.observe(C.PAUSE_AFTER + 1) is True
+            tp.hold("s1", "queue", C.PAUSE_AFTER + 1)
+            C._force("ok")
+            assert tp.observe(C.PAUSE_AFTER + 10) is False
+            assert tp.observe(C.PAUSE_AFTER + 20) is False
+        finally:
+            unsub()
+        resumed = [e for e in got if e["event"] == tp.EVENT_RESUMED]
+        assert len(resumed) == 1
+        assert resumed[0]["data"]["reason"] == "cpu"
+        assert resumed[0]["data"]["titles"] == ["s1"]
+        assert tp.waiting("s1", C.PAUSE_AFTER + 20) is None
+
+    def test_both_causes_memory_wins_then_the_cpu_holds_alone(self):
+        C._force("busy", since=0.0)
+        tp._force_level("critical")
+        tp.observe(1000.0)
+        assert tp.observe(1000.0 + tp.PAUSE_AFTER) is True
+        assert tp.status()["causes"] == ["memory", "cpu"]
+        assert tp.status()["cause"] == "memory"
+        tp.hold("s1", "queue", 1000.0 + tp.PAUSE_AFTER)
+        assert tp.waiting("s1", 1000.0 + tp.PAUSE_AFTER)["label"] == "Waits for memory"
+        # Memory eases; the CPU still holds the pause on its own rule.
+        tp._force_level("ok")
+        assert tp.observe(1000.0 + tp.PAUSE_AFTER + 5) is True
+        assert tp.status()["cause"] == "cpu"
+        assert tp.waiting("s1", 1000.0 + tp.PAUSE_AFTER + 5)["why"] == "cpu"
+        C._force("ok")
+        assert tp.observe(1000.0 + tp.PAUSE_AFTER + 10) is False
+
+    def test_memory_easing_does_not_hand_a_young_busy_cpu_the_pause(self):
+        tp._force_level("critical")
+        tp.observe(1000.0)
+        assert tp.observe(1000.0 + tp.PAUSE_AFTER) is True
+        C._force("busy", since=1000.0 + tp.PAUSE_AFTER - 10)  # busy for 10 s
+        tp._force_level("low")
+        assert tp.observe(1000.0 + tp.PAUSE_AFTER + 1) is False
+
+    def test_a_restart_keeps_a_cpu_pause_while_still_busy(self):
+        C._force("busy", since=0.0)
+        assert tp.observe(C.PAUSE_AFTER + 1) is True
+        tp._reset_for_tests()  # a new process reads turn_pause.json
+        C._force("busy", since=9000.0)  # busy again at once, a fresh count
+        assert tp.observe(9001.0) is True
+        assert tp.status()["cause"] == "cpu"
+        tp._reset_for_tests()
+        C._force("ok")
+        assert tp.observe(9100.0) is False
+
+
+# --------------------------------------------------------------------------- #
+# The episode carries its cause
+# --------------------------------------------------------------------------- #
+def _episodes(tmp_path):
+    sent = []
+    ep = ME.Episodes(
+        store=str(tmp_path / "episodes.json"),
+        emit=lambda ev, **kw: sent.append((ev, kw)),
+        here=lambda: "ethan-laptop",
+    )
+    return ep, sent
+
+
+def _env(event, data, ts, session=""):
+    return {"event": event, "data": data, "ts": ts, "session": session}
+
+
+class TestEpisode:
+    def test_a_cpu_episode_says_cpu_singular(self, tmp_path):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("busy", 1000.0, cause="cpu")
+        ep.on_event(
+            _env(
+                "system.memory_changed",
+                {
+                    "cause": "launch_gate",
+                    "gate": {"queued": [{"title": "n1", "why": "cpu"}]},
+                },
+                1010.0,
+            )
+        )
+        ep.on_event(
+            _env("system.turns_paused", {"reason": "cpu", "titles": ["s1"]}, 1020.0)
+        )
+        assert ep.status()["sentence"] == (
+            "CPU is busy: kept 1 new start waiting and paused new turns in 1 "
+            "session so far."
+        )
+        ep.observe("ok", 1030.0)  # memory reads fine: the CPU still holds it
+        ep.observe("ok", 1200.0)
+        assert ep.open is not None and sent == []
+        ep.observe("ok", 1300.0, cause="cpu")
+        ep.observe("ok", 1300.0 + 59, cause="cpu")
+        assert sent == []
+        done = ep.observe("ok", 1300.0 + 60, cause="cpu")
+        assert done is not None
+        ((ev, kw),) = sent  # once
+        assert ev == ME.EVENT
+        assert kw["data"]["cause"] == "cpu" and kw["data"]["causes"] == ["cpu"]
+        assert kw["data"]["peak"] == "busy"
+        assert kw["data"]["detail"] == (
+            "CPU was busy: kept 1 new start waiting and paused new turns in 1 session"
+        )
+        ep.observe("ok", 2000.0, cause="cpu")
+        assert len(sent) == 1
+
+    def test_plural_and_unknown_counts_as_fine(self, tmp_path):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("busy", 1000.0, cause="cpu")
+        for t in ("a", "b"):
+            ep.on_event(
+                _env("system.turns_paused", {"reason": "cpu", "titles": [t]}, 1010.0)
+            )
+        ep.observe("unknown", 1100.0, cause="cpu")
+        ep.observe("unknown", 1160.0, cause="cpu")
+        assert (
+            sent[0][1]["data"]["detail"]
+            == "CPU was busy: paused new turns in 2 sessions"
+        )
+
+    def test_eased_by_itself(self, tmp_path):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("busy", 1000.0, cause="cpu")
+        ep.observe("ok", 1100.0, cause="cpu")
+        ep.observe("ok", 1160.0, cause="cpu")
+        data = sent[0][1]["data"]
+        assert data["detail"] == "CPU was busy and eased by itself"
+        assert data["bell"] is False
+
+    def test_both_causes_one_episode_memory_first(self, tmp_path):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("low", 1000.0)
+        ep.observe("busy", 1005.0, cause="cpu")
+        ep.on_event(
+            _env(
+                "system.sessions_slept",
+                {"reason": "memory", "titles": ["i1", "i2"]},
+                1010.0,
+            )
+        )
+        ep.on_event(
+            _env("system.turns_paused", {"reason": "cpu", "titles": ["w1"]}, 1020.0)
+        )
+        assert ep.status()["open"]["cause"] == "memory"
+        ep.observe("ok", 1100.0)
+        ep.observe("ok", 1200.0)
+        assert sent == []  # the CPU is still busy
+        ep.observe("ok", 1300.0, cause="cpu")
+        ep.observe("ok", 1360.0, cause="cpu")
+        data = sent[0][1]["data"]
+        assert data["cause"] == "memory" and data["causes"] == ["memory", "cpu"]
+        assert data["detail"] == (
+            "Memory was tight and CPU was busy: put 2 idle sessions to sleep and "
+            "paused new turns in 1 session"
+        )
+
+    def test_both_eased_by_themselves(self, tmp_path):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("busy", 1000.0, cause="cpu")
+        ep.observe("critical", 1001.0)
+        ep.observe("ok", 1100.0)
+        ep.observe("ok", 1100.0, cause="cpu")
+        ep.observe("ok", 1160.0, cause="cpu")
+        data = sent[0][1]["data"]
+        assert data["peak"] == "critical"
+        assert data["detail"] == (
+            "Memory was tight and CPU was busy, and both eased by themselves"
+        )
+
+    def test_a_move_for_cpu_says_so_in_its_pane_line(self, tmp_path):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("busy", 1000.0, cause="cpu")
+        reason = O.CPU_CAUSE + "; Auto → mac-mini: 10 free cores"
+        ep.on_event(
+            _env(
+                "placement.moved",
+                {
+                    "title": "hot",
+                    "device": "mini",
+                    "label": "mac-mini",
+                    "id": "m1",
+                    "auto": True,
+                    "reason": reason,
+                    "branch": "feat/x",
+                },
+                1010.0,
+                "hot",
+            )
+        )
+        ep.observe("ok", 1100.0, cause="cpu")
+        ep.observe("ok", 1160.0, cause="cpu")
+        data = sent[0][1]["data"]
+        assert data["detail"] == "CPU was busy: moved hot to mac-mini"
+        assert data["lines"]["hot"] == (
+            "Moved to mac-mini to ease the CPU on ethan-laptop, with feat/x."
+        )
+
+    def test_the_card_and_the_closing_cover_cpu_proposals(self, tmp_path, monkeypatch):
+        ep, sent = _episodes(tmp_path)
+        ep.observe("busy", 1000.0, cause="cpu")
+        prop = {
+            "id": "p1",
+            "title": "hot",
+            "device": "mini",
+            "label": "mac-mini",
+            "reason": O.CPU_CAUSE + "; Auto → mac-mini",
+            "at": 1010.0,
+        }
+        ep.on_event(_env("placement.move_proposed", dict(prop), 1010.0, "hot"))
+        cards = ep.cards([prop], "ask", now=1020.0)
+        assert (
+            cards and cards[0]["headline"] == "CPU is busy. hot can move to mac-mini."
+        )
+        assert O._for_shortage(prop["reason"])
+        dropped = []
+        monkeypatch.setattr(O, "episode_closed", lambda ids, ended: dropped.append(ids))
+        ep.observe("ok", 1100.0, cause="cpu")
+        ep.observe("ok", 1160.0, cause="cpu")
+        assert dropped == [["p1"]]
+
+    def test_an_old_file_reads_as_memory(self, tmp_path):
+        import json
+
+        p = tmp_path / "episodes.json"
+        p.write_text(
+            json.dumps(
+                {"open": {"id": "e1", "started": 1.0, "slept": ["a"]}, "closed": []}
+            ),
+            encoding="utf-8",
+        )
+        ep, sent = _episodes(tmp_path)
+        ep.observe("ok", 100.0)
+        ep.observe("ok", 160.0)
+        assert (
+            sent[0][1]["data"]["detail"]
+            == "Memory was tight: put 1 idle session to sleep"
+        )
+
+
+def test_routes_and_autopilot_say_cpu_while_the_cpu_holds_them():
+    from backend.web.core import autopilot_driver as ap
+    from backend.web.core import flight_driver as fd
+
+    assert fd._pause_note("cpu").startswith("Waits for CPU:")
+    assert fd._pause_note("memory") == fd.MEMORY_PAUSE_NOTE
+    assert ap._pause_wait("cpu").startswith("Waits for CPU:")
+    assert ap._pause_wait("memory") == ap._MEMORY_WAIT

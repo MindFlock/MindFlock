@@ -197,20 +197,38 @@ def test_memory_fires_even_while_fair_share_runs_and_handles_cpu(world, monkeypa
     assert "proposed moving big to mac-mini" in world.log.text()
 
 
-def test_fair_share_handling_cpu_still_stands_the_cpu_watch_down(world, monkeypatch):
+def test_the_cpu_step_follows_the_busy_level_whether_or_not_fair_share_runs(
+    world, monkeypatch
+):
+    """T-146 replaced the stand-down: step 3 for CPU acts on the ladder's CPU
+    level (core.cpu_level busy for SUSTAIN), on every OS. A gauge reading
+    "overloaded" alone moves nothing, and a session fair-share already
+    offered (placement.offer_offload) is never offered a second time."""
+    from backend.web.core import cpu_level as C
     from backend.web.core import placement_headroom as H
 
+    C._reset_for_tests()
     hot = {"cpu": {"level": "overloaded"}, "heavy": []}
     monkeypatch.setattr(H, "headroom", lambda: hot)
     monkeypatch.setattr(FS, "enabled", lambda: True)
     monkeypatch.setattr(FS, "setting_on", lambda: True)
+    monkeypatch.setattr(O, "_session_gone", lambda title: False)
     ok = {"level": "ok"}
-    for t in (0.0, O.SUSTAIN + 1, O.SUSTAIN * 3):
-        assert O.tick(now=1000.0 + t, snap=ok) == []
-    # fair-share's setting off: its loop offers nothing, the watch here does.
-    monkeypatch.setattr(FS, "setting_on", lambda: False)
-    O.tick(now=5000.0, snap=ok)
-    assert O.tick(now=5000.0 + O.SUSTAIN + 1, snap=ok)
+    try:
+        for t in (0.0, O.SUSTAIN + 1, O.SUSTAIN * 3):
+            assert O.tick(now=1000.0 + t, snap=ok) == []  # level unknown: nothing
+        # fair-share offers "big" itself (its own overload trigger).
+        from backend.web.core import placement as P
+
+        assert P.offer_offload(
+            [{"title": "big", "background": True, "turn_idle": True}]
+        )
+        C._force("busy", since=5000.0)
+        made = O.tick(now=5000.0 + O.SUSTAIN + 1, snap=ok)
+        assert made and made[0]["title"] == "small"  # not "big" again
+        assert [p["title"] for p in O.proposals()].count("big") == 1
+    finally:
+        C._reset_for_tests()
 
 
 def test_fair_share_off_this_os_means_the_cpu_watch_runs(world):

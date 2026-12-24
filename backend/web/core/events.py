@@ -535,6 +535,13 @@ EVENT_NAMES = (
     # "ok" | "low" | "critical"; while low or critical, agent spawns, team-run
     # starts and the revive sweep hold back (data: {"message", "memory"}).
     "system.memory_changed",
+    # The ladder's CPU level (core.cpu_level, T-146) turned busy or stopped
+    # being busy; ``session`` is "". ``old``/``new`` are "ok" | "busy" |
+    # "unknown" (unknown counts as ok: it never acts). While busy, automatic
+    # starts wait ("Waits for CPU") after 30 s, step 3 may propose moving the
+    # session using the most CPU after 3 min, and new turns pause after
+    # 5 min (data: {"level", "why", "cpu"}).
+    "system.cpu_changed",
     # Sessions stayed HELD OFFLINE after the server restarted (core.held:
     # their agents died with it, and general.revive_on_start is off, so none
     # comes back until a person presses Start). Once per boot, after the
