@@ -454,15 +454,89 @@ def test_a_signed_out_account_is_never_signed_in(srv):
     assert not (srv.tmp / "acct" / "work" / ".credentials.json").exists()
 
 
-def test_codex_waits_and_says_why(srv):
+def test_codex_switches_from_a_summary_never_the_newest_rollout(srv, monkeypatch):
+    """Spike T-008 B0b: Codex never resumes its rollout under another
+    account (the earlier turns' encrypted reasoning is bound to the
+    organization). It starts a NEW conversation on the next account from a
+    summary, and the pane line says so and why."""
+    from backend.web.core import session_handoff as SH
+
     _accounts(srv.tmp, "personal", "work", provider="codex")
+    monkeypatch.setattr(ph, "pool_share_state", lambda agent: "off")
+    monkeypatch.setattr(
+        ph, "carry_transcript", lambda *a: pytest.fail("never the raw rollout")
+    )
+    srv.add("cx", program="codex")
+    srv.at_limit("cx")
+    assert ls.tick(srv, NOW) == ["cx"]
+    assert srv.calls == [("cx", {"profile_id": "work", "fresh_thread": True})]
+    ev = srv.events[0]["data"]
+    assert ev["how"] == "summary" and ev["reason"] == ls.CODEX_SUMMARY_REASON
+    assert ls.CODEX_SUMMARY_REASON.startswith(SH.FROM_SUMMARY)
+    srv.act("cx", "idle")
+    ls.tick(srv, NOW + 30)
+    [text] = _typed_to(srv, "cx")
+    assert LINE in text and "SUMMARY OF cx" in text
+    assert "Continued from a summary: Codex can't take a conversation" in text
+    # A failed first turn is not "refused": there is no resume to fall from.
+    assert ls.last_switch("cx")["how"] == "summary"
+
+
+def test_codex_without_a_summary_waits_and_says_why(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work", provider="codex")
+    monkeypatch.setattr(ls, "_summary", lambda inst: "")
     srv.add("cx", program="codex")
     srv.at_limit("cx")
     assert ls.tick(srv, NOW) == []
     _nothing_happened(srv)
-    assert "can't carry this conversation to another account yet" in (
-        ls.waiting_line("cx")
+    assert ls.waiting_line("cx") == (
+        "Couldn't carry this conversation to Work, so this session waits on "
+        "Personal."
     )
+
+
+def test_codex_in_a_prepared_workspace_waits(srv):
+    """Its launcher resumes the folder's newest conversation by itself."""
+    _accounts(srv.tmp, "personal", "work", provider="codex")
+    inst = srv.add("cx", program="codex")
+    inst.Provisioned = True
+    srv.at_limit("cx")
+    assert ls.tick(srv, NOW) == []
+    _nothing_happened(srv)
+    assert "prepared workspace can't start fresh" in ls.waiting_line("cx")
+
+
+def test_the_relaunch_after_a_fresh_switch_never_resumes_the_newest(srv):
+    """``fresh_thread`` marks the window: the Codex relaunch (a resume, the
+    agent was killed) starts a new conversation instead of ``resume --last``
+    — the folder's newest rollout, with history shared the other account's
+    own — until the new conversation is recorded."""
+    from backend.providers import codex as X
+    from backend.providers.base import LaunchContext
+    from backend.providers.config import BUILTIN_CONFIGS
+
+    cfg = next(c for c in BUILTIN_CONFIGS if c.name == "codex")
+    name = tmux.to_mindflock_tmux_name("cx")
+
+    def relaunch():
+        return X.CodexProvider(cfg).build_launch_command(
+            LaunchContext(program="codex", resume=True, session_name=name)
+        )
+
+    base = "codex -c check_for_update_on_startup=false"
+    assert relaunch() == base + " resume --last || " + relaunch().split(" || ", 1)[1]
+    tm.record(name, "1111aaaa-cx", "personal")
+    assert relaunch().startswith(base + " resume 1111aaaa-cx || ")
+    assert tm.switch_profile(name, "personal", "work", fresh=True) == ""
+    assert tm.starts_fresh(name)
+    assert relaunch() == base  # a new conversation, no resume at all
+    tm.record(name, "2222bbbb-cx", "work")  # the new one is its own now
+    assert not tm.starts_fresh(name)
+    assert relaunch().startswith(base + " resume 2222bbbb-cx || ")
+    tm.switch_profile(name, "work", "work", fresh=True)
+    tm.clear(name)  # a fresh start clears it too
+    assert not tm.starts_fresh(name)
+    assert " resume --last || " in relaunch()
 
 
 # --------------------------------------------------------------------------- #
@@ -664,6 +738,69 @@ def test_a_busy_reading_while_it_loads_does_not_lose_the_line(srv):
     srv.act("api-auth", "idle")
     ls.tick(srv, NOW + 40)
     assert len(_typed_to(srv, "api-auth")) == 1
+
+
+def test_a_memory_pause_longer_than_the_give_up_does_not_lose_the_line(
+    srv, monkeypatch
+):
+    """Ladder step 4 (core.turn_pause) holds the continue line like any turn
+    MindFlock starts by itself; the time it holds does not count toward
+    TYPE_GIVE_UP_S, so a pause longer than that never costs the line."""
+    from backend.web.core import turn_pause as tp
+
+    paused = {"on": False}
+    held = []
+    monkeypatch.setattr(
+        tp,
+        "hold",
+        lambda t, what, now=None: (
+            (held.append((t, what)) or True) if paused["on"] else False
+        ),
+    )
+    forgot = []
+    monkeypatch.setattr(tp, "forget", lambda t, what="": forgot.append((t, what)))
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    ls.tick(srv, NOW)
+    srv.act("api-auth", "idle")
+    paused["on"] = True
+    for dt in (10, 300, 700, 2 * ls.TYPE_GIVE_UP_S):
+        ls.tick(srv, NOW + dt)
+        assert _typed_to(srv, "api-auth") == [] and ls.in_flight("api-auth")
+    assert held and held[0] == ("api-auth", ls.PAUSE_WHAT)
+    # A restart in the middle of the pause keeps what was counted.
+    _restart()
+    ls.tick(srv, NOW + 2 * ls.TYPE_GIVE_UP_S + 100)
+    assert ls.in_flight("api-auth")
+    paused["on"] = False
+    ls.tick(srv, NOW + 2 * ls.TYPE_GIVE_UP_S + 110)
+    assert len(_typed_to(srv, "api-auth")) == 1
+    assert forgot == [("api-auth", ls.PAUSE_WHAT)]
+
+
+def test_time_not_paused_still_counts_toward_the_give_up(srv, monkeypatch):
+    from backend.web.core import turn_pause as tp
+
+    paused = {"on": False}
+    monkeypatch.setattr(tp, "hold", lambda t, what, now=None: paused["on"])
+    monkeypatch.setattr(tp, "forget", lambda t, what="": None)
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    ls.tick(srv, NOW)
+    srv.act("api-auth", "working")  # never shows its prompt
+    ls.tick(srv, NOW + 100)
+    paused["on"] = True
+    ls.tick(srv, NOW + 200)
+    ls.tick(srv, NOW + 900)
+    paused["on"] = False
+    # Paused from 200 until the release was seen at 1000: 800 s; 200 counted.
+    ls.tick(srv, NOW + 1000)
+    assert ls.in_flight("api-auth")
+    assert ls.last_switch("api-auth")["paused_s"] == pytest.approx(800.0)
+    ls.tick(srv, NOW + 1450)  # 1450 - 800 = 650 s >= 600: given up
+    assert not ls.in_flight("api-auth") and _typed_to(srv, "api-auth") == []
 
 
 def test_a_person_who_typed_after_the_relaunch_drives_it(srv):

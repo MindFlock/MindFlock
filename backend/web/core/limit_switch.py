@@ -25,8 +25,14 @@ that cannot be carried is never resumed half there: the session starts a new
 conversation on the next account from a summary of the old one
 (``session_handoff.for_session``) and the line says so. Codex never resumes
 across accounts (spike T-008 B0b: its encrypted reasoning is bound to the
-organization) and its fresh start is not built yet, so a Codex session waits
-with a sentence that says so. A Claude continue whose first turn fails
+organization, and the owner experiment E3 that would prove a stripped copy
+has not run): a Codex session always switches by starting a NEW
+conversation on the next account from a summary (:data:`FRESH_ONLY`,
+:data:`CODEX_SUMMARY_REASON`), never ``resume --last`` (the folder's
+newest rollout: with history shared, the other account's raw conversation;
+``thread_markers.starts_fresh`` keeps the relaunch off it). Without a
+summary, or in a prepared workspace (its launcher resumes ``--last`` by
+itself), it waits and says so. A Claude continue whose first turn fails
 (the vendor may refuse a conversation from another organization: a
 ``StopFailure`` other than a limit or a login) falls back to the summary on
 the same account, once.
@@ -99,7 +105,11 @@ PACE_S = 10.0
 BATCH_S = 120.0
 #: A relaunched agent that never shows its prompt: after this long the
 #: continue line is given up (the session's own revival takes it from there).
+#: Time the line waits while new turns are paused for memory
+#: (core.turn_pause, ladder step 4) does not count.
 TYPE_GIVE_UP_S = 600.0
+#: What the switch's continue line asks core.turn_pause to hold.
+PAUSE_WHAT = "switch"
 #: How long after the continue line a failed first turn counts as the
 #: continue being refused (then the summary takes its place, once).
 REFUSE_WATCH_S = 600.0
@@ -112,6 +122,19 @@ LINE = "⟳ Continued on %s (%s hit its limit)"
 SUMMARY_REASON = (
     "This agent can't continue a conversation on another account; it starts "
     "fresh with a summary."
+)
+
+#: Agents that never continue the SAME conversation on another account: they
+#: switch from a summary. Codex (spike T-008 B0b): the rollout resends the
+#: earlier turns' encrypted reasoning, which another organization refuses
+#: ("invalid_encrypted_content"); a copy without it is unproven with real
+#: accounts (owner experiment E3).
+FRESH_ONLY = ("codex",)
+#: The pane line's reason when such an agent switches.
+CODEX_SUMMARY_REASON = (
+    "Continued from a summary: Codex can't take a conversation to another "
+    "account (its earlier reasoning works only on the account that made it), "
+    "so it starts a new conversation."
 )
 
 _LOCK = threading.RLock()
@@ -597,11 +620,20 @@ def _consider(srv, title: str, now: float) -> bool:
     if not to:
         _set_wait(title, _no_target_sentence(target, now))
         return False
-    if agent != "claude":
+    if agent != "claude" and agent not in FRESH_ONLY:
         _set_wait(
             title,
             "%s can't carry this conversation to another account yet, so this "
             "session waits on %s." % (agent.capitalize(), from_label),
+        )
+        return False
+    if agent in FRESH_ONLY and getattr(inst, "Provisioned", False):
+        # Its workspace launcher resumes the folder's newest conversation by
+        # itself: a fresh start can't be asked of it.
+        _set_wait(
+            title,
+            "%s in a prepared workspace can't start fresh on another account, "
+            "so this session waits on %s." % (agent.capitalize(), from_label),
         )
         return False
     plan = {
@@ -638,7 +670,9 @@ def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
     name = _tmux_name(title)
     tid = tm.read(name)
     how, reason = "resume", ""
-    if not tid:
+    if plan["agent"] in FRESH_ONLY:
+        how, reason = "summary", CODEX_SUMMARY_REASON
+    elif not tid:
         how = "summary"
     elif ph.pool_share_state(plan["agent"]) != "on":
         try:
@@ -855,7 +889,9 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         # nothing: a resuming CLI can read busy while it loads.)
         _done(rec, now, typed=False)
         return
-    if now - since >= TYPE_GIVE_UP_S:
+    if _paused_for_memory(title, rec, now):
+        return  # the line is a turn MindFlock starts by itself: it waits
+    if now - since - float(rec.get("paused_s") or 0.0) >= TYPE_GIVE_UP_S:
         _done(rec, now, typed=False)
         return
     q = qd._QUEUE_STATE.setdefault(
@@ -882,6 +918,39 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         q["armed"] = False
         q["sent_at"] = now
         _done(rec, now, typed=True)
+
+
+def _paused_for_memory(title: str, rec: dict, now: float) -> bool:
+    """Whether new turns are paused for memory (core.turn_pause, ladder step
+    4) so the continue line must wait. The time it waits is added to
+    ``paused_s``, which :data:`TYPE_GIVE_UP_S` does not count: a pause longer
+    than the give-up never costs the line. Never raises."""
+    try:
+        from backend.web.core import turn_pause as _turn_pause
+
+        held = bool(_turn_pause.hold(title, PAUSE_WHAT, now))
+    except Exception:  # noqa: BLE001 — unsure: not paused
+        held = False
+    start = rec.get("paused_at")
+    if start is not None:
+        rec["paused_s"] = float(rec.get("paused_s") or 0.0) + max(
+            0.0, now - float(start)
+        )
+    if held:
+        rec["paused_at"] = now
+        if start is None:
+            _save()
+        return True
+    if start is not None:
+        rec.pop("paused_at", None)
+        _save()
+        try:
+            from backend.web.core import turn_pause as _turn_pause
+
+            _turn_pause.forget(title, PAUSE_WHAT)
+        except Exception:  # noqa: BLE001
+            pass
+    return False
 
 
 def _done(rec: dict, now: float, typed: bool) -> None:

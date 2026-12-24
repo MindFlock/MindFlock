@@ -468,12 +468,20 @@ with a summary.*). With no summary either, the session waits. A continued
 conversation whose first turn fails with an error that is neither a limit
 nor a login (the vendor may refuse a conversation from another
 organization, spike T-008) starts again, once, from the summary on the same
-account. **Codex** sessions do not switch yet: a raw Codex conversation is
-expected to be refused under another organization's account, and starting a
-Codex session fresh on another account needs its relaunch to stop resuming
-the folder's newest conversation. A Codex session at its limit waits with
-*Codex can't carry this conversation to another account yet, so this
-session waits on Personal.*
+account. **Codex** never takes its conversation to another account: a raw
+rollout is expected to be refused under another organization (spike T-008
+B0b: its earlier reasoning is bound to the organization), and a copy without
+the reasoning is not proven with real accounts (owner experiment E3). A
+Codex session switches by starting a **new conversation** on the next
+account from the summary, and the typed line says so and why (*Continued
+from a summary: Codex can't take a conversation to another account (its
+earlier reasoning works only on the account that made it), so it starts a
+new conversation.*). It never resumes "the newest rollout" (`resume --last`
+would open the folder's newest one: with history shared, the other
+account's raw conversation): the switch marks the session to start fresh
+(`thread_markers.starts_fresh`) until its new conversation is recorded.
+With no summary, or in a prepared workspace (its launcher resumes the
+newest conversation by itself), it waits and says so.
 
 **When it acts at all.** Only when every one of these holds:
 
@@ -503,7 +511,10 @@ Every step is written to `~/.mindflock/limit_switch.json` (per session:
 decided, relaunched, typing, done), so a server restart in the middle
 finishes the switch it was doing and never starts the same one again. While
 a switch is under way the queue, the limit watch and the mail lane leave
-that session alone, so the continue line goes in first.
+that session alone, so the continue line goes in first. The line is given
+up after 10 minutes without a prompt to type it at; while new turns are
+paused for memory (ladder step 4, `turn_pause`) it waits like any turn
+MindFlock starts by itself, and that time does not count.
 `profile_home.LIMIT_SWAP_WIRED = False` turns all of it off; with it on the
 Accounts screen shows the old machine-wide option (*When a session hits its
 limit*), which pools without an `on_limit` of their own follow. When unset it
