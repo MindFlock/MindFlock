@@ -29,8 +29,9 @@
  * optional items are shown is the person's `ui.bars` (state/bars.ts).
  */
 
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { MenuItem } from "../ui/Menu";
+import type { PopoverAction } from "../ui/Popover";
 
 export type BarName = "upper" | "lower" | "bottom";
 
@@ -124,10 +125,26 @@ export type BarItemProps = {
 
 export type BarPopoverProps = { ctx: BarContext; close: () => void };
 
+/** What an open popover may set beside its body: its head's status words and
+ * one action, its footer rows, and a body and title of its own (a drill-in
+ * such as Usage › Usage history). */
+export type BarPopoverFrame = {
+  title?: string;
+  status?: ReactNode;
+  action?: PopoverAction;
+  footer?: MenuItem[];
+  /** Replaces `body` while set. */
+  children?: ReactNode;
+};
+
 export type BarPopoverSpec = {
   /** The popover's head ("Usage", "Devices"). */
   title: string;
-  body: ComponentType<BarPopoverProps>;
+  /** Its body. May be left out when `useFrame` returns `children`. */
+  body?: ComponentType<BarPopoverProps>;
+  /** A hook, called while the popover is open, for its head, footer and a
+   * body that shares their state. The same function for the item's life. */
+  useFrame?: (p: BarPopoverProps) => BarPopoverFrame;
   /** Default 340 (ui/Popover). */
   width?: number;
 };
