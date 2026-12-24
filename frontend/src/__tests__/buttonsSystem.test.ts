@@ -61,6 +61,7 @@ const ALLOWED: Record<string, string> = {
   "ui-dlg-x": "icon ×: ui/Dialog's close, the one close of every dialog (SPEC §4.7)",
   "ui-toast-x": "icon ×: dismisses a ui/Toast",
   "ui-sheet-grab": "ui/Sheet's grab handle: tap or drag down to close the phone sheet",
+  "pl-hit": "a stop on the full route line (routes/ProgressLine): opens its popover",
   "rzd-x": "icon ×: removes a zone",
   "dlg-filter-clear": "icon ×: clears a filter box",
   "dlg-sort-dir": "icon ↑/↓: flips a sort",
