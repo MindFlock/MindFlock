@@ -4749,7 +4749,7 @@ ask: {state: ""|"asking"|"failed", at, until, error}, theirs_unsupported, link_i
 | GET | `/api/mobile` | Mobile URLs + QR payload (Settings → Your phone): `{urls, qr_target, qr_svg, token, local_only, serve_mode, note, shared, phone_app}`. `phone_app` is step 1 on the phone, `{url, qr_svg, login}`: the Tailscale app download page and its QR, and the account to sign in as (this device's login, or on a tagged device the tailnet's one untagged-device owner; `""` for a caller that may not see this device's token). `shared` is the shared phone link (`general.shared_link`): `{enabled: false}`, or `{enabled, name, service, url, advertised, port, tagged, tags, tag, defined, approved, routed, machine, error, error_kind, operator_fix, policy, admin, steps, devices}` (`policy` is one HuJSON block for the policy file — `tagOwners`, `autoApprovers.services`, grants on this server's port and 443 scoped to the owner (`autogroup:member`→`autogroup:self`, tag↔tag, the owner's Tailscale login↔tag, login→the service — never `autogroup:member`→`autogroup:member`; the login only for a caller that may see this device's token, else a marked placeholder), a `tests` stanza — with comments on merging into existing keys): `tagged` / `defined` / `approved` / `routed` are tri-state (`null` = this device can't tell), `approved` is the node's `service-host` capability (not `services/<name>`, which a pending host also has), `routed` whether the service VIPs are in its `AllowedIPs`, and `steps` is the setup checklist `[{id, title, state: ok|fail|unknown, reason}]` (ids `operator`, `tag`, `define`, `policy`, `approval`, `phone`). Once `advertised`, the shared URL leads `urls` (this device's own URLs follow, labelled **This device**) and is what `qr_target` encodes, with one `token=` per device: this one's plus every paired device's. Saving `general.shared_link` through `POST /api/settings` validates the name (one DNS label, `svc:` prefix optional; 400 otherwise), applies it immediately and returns `shared_link` (the same object) beside `settings` |
 | POST | `/api/mobile/shared/recheck` | Settings → Your devices → One link for all devices **Re-check**: re-reads the shared link's setup from Tailscale and re-applies whatever drifted (serve config gone, port or tags changed, last attempt failed). It also re-advertises a tagged host that still isn't approved. Returns the same payload as `GET /api/mobile`. Best-effort, never errors |
 | POST | `/api/mobile/ticket` | A phone link that signs in **one** phone, **once**, within **10 minutes** → `{url, qr_svg, expires_at, ttl_s}` (`url` is this device's pairing link, `<origin>/pair#<ticket>.<fingerprint>`; see [Paired phones](#paired-phones)). The person's own browser only: **403** for a bearer call (every MCP tool and CLI command authenticates that way), a relayed call (`x-mindflock-remote`), a request without a browser's `Sec-Fetch-Site: same-origin\|none`, or a caller `auth.may_see_own_token` refuses. **409** `{pairing: false}` while the gate doesn't take phone sign-ins ([Paired phones](#paired-phones)), **409** when this device has no reachable phone URL. See [Paired phones](#paired-phones) |
-| GET | `/api/mobile/phones` | `{pairing, phones: [{id, name, created, last_seen, via: ticket\|old-link, kind: app\|browser, can_type, this}], this, old_link}` — `this` is the id of the phone asking (null on a computer), `old_link` whether this browser still signs in with the shared access token from off this machine |
+| GET | `/api/mobile/phones` | `{pairing, phones: [{id, name, created, last_seen, via: ticket\|old-link, kind: app\|browser, can_type, this}], this, old_link}` — `this` is the id of the phone asking, by its cookie or its Bearer (null on a computer), `old_link` whether this browser still signs in with the shared access token from off this machine |
 | POST | `/api/mobile/phones/{id}/rename` | `{name}` (≤ 40 chars) → `{ok, phone}`. 400 empty name, 403 not the person at a browser holding this computer's own sign-in (a paired phone renames no phone, its own included), 404 unknown |
 | POST | `/api/mobile/phones/{id}/revoke` | Signs that phone out alone: its credential fails on its next request, which is answered **401** `{error: "This iPhone was signed out", signed_out: true}` ("This phone" for one that isn't an iPhone or iPad; a page saying so for a browser navigation, and its cookie is cleared), and every WebSocket it holds is closed on its next frame (4401, the same words as the close reason). → `{ok}`. The person at a browser holding this computer's own sign-in, or a paired phone signing **itself** out; **403** for a phone naming another phone, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 404 unknown |
 | POST | `/api/mobile/phones/{id}/typing` | `{can_type: true\|false}`: the phone may type, or only answer ("answer only", see [Paired phones](#paired-phones)) → `{ok, phone}`. It takes effect on the phone's open WebSockets too, on their next frame. The person at a browser holding this computer's own sign-in only: **403** for the phone itself, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 400 a non-boolean; 404 unknown |
@@ -5436,8 +5436,8 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 | GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |
 | GET | `/api/notify/ntfy` | The ntfy channel's state: `{enabled, server, server_default, topic, has_token, click_url, agent_words, ask_popup, prose_questions, configured, active, public_server, subscribe_url, qr_svg, suggested_topic, last}`. Never the token — only `has_token`; `agent_words` is `notifications.ntfy_agent_words` (pocket mode, below); `ask_popup` is `notifications.ask_popup` (pop a session's question up mid-screen — desktop and phone follow it); `suggested_topic` is a fresh random name, `last` is `{ts, ok, error}` of the most recent push |
-| POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
-| POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; exempt from the rate cap |
+| POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `topic` and `server` keep their saved values when they are `•••set`, and on any save from a paired phone (its view never showed them). `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
+| POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; the saved topic and token are used only for the saved server (a test aimed at another host brings its own topic and goes without a token); exempt from the rate cap |
 | POST | `/api/notify/act/{token}` | A dialog push's **Yes** / **No** button, pressed on the phone. **Public** — no bearer token, since the ntfy app holds none of ours: the gate opens POST on exactly `/api/notify/act/<32 lower-case hex>` and nothing else under `/api/notify` ([Authentication](#authentication)). The token is the credential (`core/voice_actions.py`): minted when the push is sent, it stands for one `(session, dialog id, key)`, is good **once** and for **ten minutes**, lives in memory only (a restart forgets every outstanding button — the right failure for a button older than the server), at most 200 live with the oldest evicted. Consuming it also spends its siblings (the other buttons of the same dialog), so after a Yes the No can't land on an identical prompt that comes up later under the same id. It then does exactly what `POST /api/instances/{title}/answer {keys: [key], dialog_id, by: "user"}` does, through the same helper — so the dialog-id pin, the per-session answer lock, the budget lock and the "just answered" guard all apply — and answers the same way: **200** `{ok: true, activity_before}`; the answer route's own **409**s passed through (`dialog_changed` when the prompt on screen is no longer the one the button was made for, `dialog_answered`, not waiting, over budget); **502** when tmux refused the key. **404** `{error: "that button has expired — open MindFlock to answer"}` for a token that is unknown, already used or older than ten minutes — the same answer for all three, on purpose — and for a session that is gone |
 
 The ntfy channel is a **server-side** delivery path for the same rules
@@ -6081,7 +6081,7 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | `GET /api/todo`, `/api/todo/review` | the to-do sheet |
   | `GET /api/outbox` | what the agents sent |
   | `GET /api/mobile-scroll-speed`, `/api/prefs` | the page's own settings |
-  | `GET /api/settings` | the page's look and switches (through the phone view: no ntfy topic) |
+  | `GET /api/settings` | the page's look: only `settings.ui.accent` and `settings.ui.surface` (what `mobile.js` reads), not the whole document |
   | `GET /api/notify/ntfy` | whether pushes are on (through the phone view: no topic) |
   | `GET /api/remote/hello` | this computer's name and version |
   | WS `/api/events` | live updates |
@@ -6098,9 +6098,10 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   watched terminal attaches **read-only** (as a guest link's does: no
   keyboard ownership, never waking a sleeping agent or relaunching a dead
   one; a session that isn't running is a "not running" line and close
-  4409) with `-f ignore-size` where tmux has it (3.2+), and every frame the
-  phone sends, resize included, is dropped: a watcher never sizes the
-  window someone else is typing in. The phone is not a credential for
+  4409) with `-f ignore-size` where tmux has it (3.2+; on an older tmux
+  the client is made the window's current size instead of the phone's),
+  and every frame the phone sends, resize included, is dropped: a watcher
+  never sizes the window someone else is typing in. The phone is not a credential for
   `presented_token` (so not `may_configure`).
 
   **What an answer-only phone can still press on a card.** Answering a card
@@ -6126,16 +6127,33 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   answer passes back through this gate, so the same view applies):
   - refused, **403** "This holds a credential that would keep working…": `/api/settings/auth-token`
     (the access token), `/api/settings/sync/export`, `/api/fleet/invite`
-    and `/api/fleet/request` (the devices' key and join codes) and
-    `/api/devices/anywhere/invite`;
+    and `/api/fleet/request` (the devices' key and join codes),
+    `/api/devices/anywhere/invite` and `POST /api/peer/invites` (a peer
+    link's pair code and join URL);
   - answered through a phone view (`PHONE_VIEWS`): `/api/settings` and
     `/api/settings/schema` (GET and POST: the ntfy topic and the server's
     password shown as `•••set`), `/api/notify/ntfy` (GET and POST: no topic,
     subscribe URL or QR), `/api/fleet` (no invites, no join code; the joins
     waiting for approval stay), `/api/flights/...` (every answer, an op's
     too: no hook, listen or someone tokens and URLs in a stop's `detail`,
-    no trigger token). An answer that says JSON but doesn't parse is
-    **502**, never sent as it is;
+    no trigger token, a someone stop's `webhook` and a call stop's
+    `headers` as `•••set`). An answer-only phone's `GET /api/settings` is
+    narrower still (the table above). An answer that says JSON but doesn't
+    parse is **502**, never sent as it is; a viewed `HEAD` answer goes
+    without `Content-Length`;
+  - **a save never writes back what a view hid**
+    (`phone_gate.keeps_stored`): from a paired phone, the ntfy topic and
+    server (`POST /api/notify/ntfy` `topic`/`server`, `POST /api/settings`
+    `notifications.ntfy_topic`/`ntfy_server`), a stop's `webhook` and
+    `headers` (plan save, step edit, add, start: blank, masked or left out
+    keeps the stored value; a phone may fill in an empty one) and a hook
+    trigger's `token` (dropped: the stored one is kept or a fresh one
+    minted, so a phone never picks a token it knows) keep their stored
+    values; from anyone, `•••set` in those fields means "keep". A stop's
+    runtime `detail` is never taken from a save;
+  - the ntfy test push (`POST /api/notify/ntfy/test`, every caller) sends
+    the saved topic and token only to the saved server: a test aimed at
+    another host must bring its own topic, and goes without a token;
   - guest links (`routes/guests.py`): the URLs (they carry the token) go to
     every caller but a phone; a phone gets the links without URLs
     (`urls: false`) and its look never starts the tunnel;
@@ -6173,11 +6191,15 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   the entry is still MindFlock's (it proxies `/` to this server's port and
   nothing else); an entry the person made, even one shaped the same, is
   never removed, and a changed entry drops the record. An entry that
-  already is MindFlock's when Make reachable runs (made by an earlier
-  start) is recorded too, so it goes away later. With the record set and
-  the gate or tailscale mode off, the leftover entry is removed the same
-  way at start-up and then every minute (tailscaled may not be up at boot;
-  never under the test suite). The signed https list uses this strict test
+  already proxies `/` to this port when Make reachable runs is used (https
+  is on) but recorded only if MindFlock recorded making it before, so a
+  hand-made one is never removed. *Make reachable* saves the gate and
+  tailscale mode together, but the gate takes effect only at the restart,
+  so the start-up turns https on when both are on (`mobile_pair.boot_https`).
+  With the record set and the gate or tailscale mode off, the leftover
+  entry is removed the same way at start-up and then every minute
+  (tailscaled may not be up at boot); none of this runs under the test
+  suite. The signed https list uses this strict test
   (`mobile_pair.serves_https_root`); the gate-off exposure warning keeps the
   broad one: any `tailscale serve` entry fronting the port.
 - **Where the credential may go** (the rule for the iPhone app): only to an

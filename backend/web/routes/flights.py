@@ -117,7 +117,7 @@ def flights_plan_save(request: Request, payload: Optional[dict] = None) -> JSONR
     ``{"error", "field"}`` on a bad step; 403 ``{"error", "reason":
     "precheck_person_only"}`` when an agent's request sets or changes the
     schedule's precheck (one it leaves out is kept)."""
-    payload = payload or {}
+    payload = _phone_safe_plan(request.scope, payload or {})
     try:
         payload = _guard_plan_precheck(payload, request.scope)
     except _checks.PrecheckRefused as err:
@@ -136,6 +136,70 @@ def flights_plan_save(request: Request, payload: Optional[dict] = None) -> JSONR
     except _flights.FlightError as err:
         return _err(err)
     return JSONResponse({"plan": plan})
+
+
+def _phone_safe_steps(scope, steps, stored_steps=()) -> list:
+    """``steps`` as a save may write them: a stop's secret options
+    (``phone_gate.SECRET_STEP_CONFIG``: a someone stop's webhook, a call
+    stop's headers), which a phone's view shows as the mask, keep their
+    stored value when the caller is a paired phone or sends the mask
+    (``phone_gate.keeps_stored``). Matched to the stored step by id; a new
+    step sent with the mask gets none. A phone may still fill in one that is
+    empty."""
+    from backend.web.core import phone_gate as _phone_gate
+
+    by_id = {s.get("id"): s for s in (stored_steps or ()) if isinstance(s, dict)}
+    out = []
+    for st in steps if isinstance(steps, list) else []:
+        cfg = st.get("config") if isinstance(st, dict) else None
+        if not isinstance(cfg, dict):
+            out.append(st)
+            continue
+        old_cfg = (by_id.get(st.get("id")) or {}).get("config") or {}
+        new_cfg = dict(cfg)
+        phone = not _phone_gate.may_receive_lasting_credential(scope)
+        for key in _phone_gate.SECRET_STEP_CONFIG:
+            old = str(old_cfg.get(key) or "")
+            if key not in cfg:
+                if phone and old:  # left out by a phone: never erased
+                    new_cfg[key] = old
+                continue
+            val = cfg.get(key)
+            if _phone_gate.keeps_stored(scope, val) and (
+                old or val == _phone_gate._MASK
+            ):
+                new_cfg[key] = old
+        out.append(dict(st, config=new_cfg) if new_cfg != cfg else st)
+    return out
+
+
+def _phone_safe_plan(scope, payload: dict) -> dict:
+    """A plan save as it may be written (:func:`_phone_safe_steps`), and a
+    paired phone never chooses a hook trigger's token: it is dropped, so the
+    stored one is kept or a fresh one minted (``flights.mint_hook_token``).
+    Otherwise a phone could set a token it knows that outlives its sign-out."""
+    from backend.web.core import phone_gate as _phone_gate
+
+    stored = None
+    pid = str(payload.get("id") or "")
+    if pid:
+        try:
+            stored = _flights.get_plan(pid)
+        except Exception:  # noqa: BLE001 — an unknown id is save_plan's 404
+            stored = None
+    out = dict(payload)
+    if "steps" in out:
+        out["steps"] = _phone_safe_steps(
+            scope, out["steps"], (stored or {}).get("steps") or ()
+        )
+    trig = out.get("trigger")
+    if (
+        isinstance(trig, dict)
+        and "token" in trig
+        and not _phone_gate.may_receive_lasting_credential(scope)
+    ):
+        out["trigger"] = {k: v for k, v in trig.items() if k != "token"}
+    return out
 
 
 def _guard_plan_precheck(payload: dict, scope) -> dict:
@@ -825,7 +889,9 @@ def _preflight_refusal(body: dict) -> Optional[JSONResponse]:
 
 
 @router.post("/api/flights/start")
-async def flights_start(payload: Optional[dict] = None) -> JSONResponse:
+async def flights_start(
+    request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
     """Take off → 202 ``{"flight", "absorbed"}``. ``title`` attaches to an
     existing session; without it the session is created from the plan.
     ``steps`` draws the flight here (after the plan's when ``plan_id`` comes
@@ -839,6 +905,14 @@ async def flights_start(payload: Optional[dict] = None) -> JSONResponse:
     ``{error, detail, field, session?, problems}``. ``POST
     /api/flights/check`` answers the same questions without starting."""
     body = payload or {}
+    if isinstance(body.get("steps"), list):
+        plan = _flights.get_plan(str(body.get("plan_id") or "")) or {}
+        body = dict(
+            body,
+            steps=_phone_safe_steps(
+                request.scope, body["steps"], plan.get("steps") or ()
+            ),
+        )
     if body.get("grounded"):
         return await _start_grounded(body)
     subject = body.get("subject")
@@ -1008,7 +1082,9 @@ def _change(
 
 
 @router.post("/api/flights/{flight_id}/steps")
-def flights_step_add(flight_id: str, payload: Optional[dict] = None) -> JSONResponse:
+def flights_step_add(
+    flight_id: str, request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
     """``{"step": Step, "at"?: int}`` → ``{"flight"}``: appended, or inserted
     at ``at`` (after the current step: 409 ``in_progress``); 409 ``finished``
     unless the flight is running, waiting on you, paused or grounded.
@@ -1018,7 +1094,11 @@ def flights_step_add(flight_id: str, payload: Optional[dict] = None) -> JSONResp
     sid, "at"?}`` (round 20) puts the step in ``sid``'s parallel group (one
     is made when ``sid`` has none): after its last member, or at ``at``
     within it; 400 ``not_parallel_safe`` names a kind that can't."""
-    body = payload or {}
+    body = dict(payload or {})
+    if isinstance(body.get("steps"), list):
+        body["steps"] = _phone_safe_steps(request.scope, body["steps"])
+    if isinstance(body.get("step"), dict):
+        body["step"] = _phone_safe_steps(request.scope, [body["step"]])[0]
     if body.get("plan_id"):
         return _change(
             flight_id, "add_plan", raw=str(body["plan_id"]), at=body.get("at")
@@ -1048,7 +1128,7 @@ def flights_step_add(flight_id: str, payload: Optional[dict] = None) -> JSONResp
 
 @router.patch("/api/flights/{flight_id}/steps/{step_id}")
 def flights_step_edit(
-    flight_id: str, step_id: str, payload: Optional[dict] = None
+    flight_id: str, step_id: str, request: Request, payload: Optional[dict] = None
 ) -> JSONResponse:
     """``{title?, config?, on_fail?, halt?, when?, group?}`` on a step still ahead →
     ``{"flight"}``; ``{halt}`` alone may also mark / clear the current step;
@@ -1062,6 +1142,13 @@ def flights_step_edit(
     grounded route's too (400 ``bad_step`` with ``field`` = ``step.config.…``):
     on the ground only an option still to be filled in (an empty prompt or
     command) may wait until take-off."""
+    payload = dict(payload or {})
+    if isinstance(payload.get("config"), dict):
+        f = _flights.get(flight_id) or {}
+        stored = [s for s in f.get("steps") or () if s.get("id") == step_id]
+        payload["config"] = _phone_safe_steps(
+            request.scope, [{"id": step_id, "config": payload["config"]}], stored
+        )[0]["config"]
     refused = _grounded_patch_refusal(flight_id, step_id, payload)
     if refused is not None:
         return refused

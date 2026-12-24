@@ -298,6 +298,29 @@ def popen(argv: Sequence[str], **kwargs: Any) -> Any:
     return client.popen(argv, **kwargs)  # pragma: no cover
 
 
+def window_size(session: str) -> Optional[Tuple[int, int]]:
+    """``(rows, cols)`` of ``session``'s current window, or None when it
+    can't be read."""
+    try:
+        cp = run(
+            [
+                "tmux",
+                "display-message",
+                "-p",
+                "-t",
+                _exact(session),
+                "#{window_height} #{window_width}",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        rows, cols = (int(x) for x in (cp.stdout or "").split())
+    except Exception:  # noqa: BLE001 — unreadable: the caller's own size
+        return None
+    return (rows, cols) if rows > 0 and cols > 0 else None
+
+
 def attach(
     session: str,
     *,
@@ -306,17 +329,22 @@ def attach(
     env: Optional[dict] = None,
     ignore_size: bool = False,
 ) -> Terminal:
-    """An interactive client on ``session`` (``readonly``: ``attach -r``;
-    ``ignore_size``: ``-f ignore-size`` where tmux has it, 3.2+, so the client
-    never sizes the window), sized ``dimensions`` (rows, cols) — started by
-    :func:`spawn_pty` (``posix_spawn`` on Linux, never a fork of the server)."""
+    """An interactive client on ``session`` (``readonly``: ``attach -r``),
+    sized ``dimensions`` (rows, cols) — started by :func:`spawn_pty`
+    (``posix_spawn`` on Linux, never a fork of the server). ``ignore_size``:
+    the client never sizes the window: ``-f ignore-size`` where tmux has it
+    (3.2+); on an older tmux the client is made exactly the window's current
+    size instead (:func:`window_size`), never the caller's ``dimensions``."""
     if not IS_WINDOWS:
         from backend.session.tmux.tmux import attach_ignores_size
 
+        flag = ignore_size and attach_ignores_size()
+        if ignore_size and not flag:
+            dimensions = window_size(session) or dimensions
         argv = (
             ["tmux", "attach-session"]
             + (["-r"] if readonly else [])
-            + (["-f", "ignore-size"] if ignore_size and attach_ignores_size() else [])
+            + (["-f", "ignore-size"] if flag else [])
             + ["-t", _exact(session)]
         )
         return spawn_pty(

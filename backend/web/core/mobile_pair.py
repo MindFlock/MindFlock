@@ -744,10 +744,9 @@ def phone_https_on(port: int) -> dict:
             "Funnel off for it (tailscale funnel status), then try again." % name,
         )
     if owner == "ours":
-        # Already there (an earlier start, or an earlier build, made it):
-        # recorded as ours, so turning reachability off takes it away too.
-        if https_created() != _created_mark(name, port):
-            _ma.set_pairing_meta(**{HTTPS_CREATED_KEY: _created_mark(name, port)})
+        # Already there: used, but recorded only if MindFlock recorded making
+        # it before. An entry the person made by hand that happens to proxy
+        # "/" to this port is never recorded, so it is never taken away.
         return _set_https(on=True, url="https://%s" % name)
     if owner == "other":
         return _set_https(
@@ -976,15 +975,34 @@ def _signed_out_html(word: str) -> str:
 # --------------------------------------------------------------------------- #
 # Routes
 # --------------------------------------------------------------------------- #
+def boot_https() -> Optional[dict]:
+    """At start-up: with the sign-in gate on and tailscale mode on, give the
+    phone https (:func:`phone_https_on`). *Make reachable* saves both
+    switches, but the gate only takes effect when the server restarts, so
+    the save itself could not (``on_make_reachable`` needs the gate on in
+    this process); this is where it happens. Otherwise take away an entry
+    MindFlock made (:func:`reconcile_https`). Never under the test suite.
+    Never raises."""
+    try:
+        if not _https_allowed():
+            return None
+        if _auth.auth_enabled() and _ma._serve_mode_setting() == "tailscale":
+            return phone_https_on(_ma._server()._server_port())
+        return reconcile_https()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _boot() -> None:
     """Make the one-time "on by default" choice, then, with pairing on, the
     identity and phone TLS keys (so no anonymous request ever creates them),
-    and take away a phone https entry MindFlock made if tailscale mode or the
-    sign-in gate went off while the server was down (:func:`reconcile_https`)."""
+    then the phone's https: turned on when the gate and tailscale mode are
+    on, taken away (if MindFlock made it) when either went off while the
+    server was down (:func:`boot_https`)."""
     decide_default(_BOOT_PRIOR_USE)
     if _auth.phone_pairing_on():
         ensure_keys()
-    reconcile_https()
+    boot_https()
 
 
 async def reconcile_loop(every: float = RECONCILE_EVERY_S) -> None:

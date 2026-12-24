@@ -31,7 +31,7 @@ import threading
 import time
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from backend.config import settings as settings_store
@@ -1796,7 +1796,9 @@ class NotifyAddon(Addon):
 
         @router.post("/ntfy")
         def set_ntfy(
-            payload: dict, allowed: bool = Depends(_web_auth.configure_allowed)
+            payload: dict,
+            request: Request,
+            allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
             """Save the ntfy channel config; returns the same view as ``GET``.
 
@@ -1817,10 +1819,22 @@ class NotifyAddon(Addon):
 
             Owner only (``auth.may_configure``): the channel is synced, and
             a server/topic of someone else's would get every device's pushes.
+
+            The topic and server are kept as stored when a paired phone saves
+            (its view never showed them, so it would send back a blank topic
+            and a server without its password) and when anyone sends the
+            mask (``phone_gate.keeps_stored``).
             """
+            from backend.web.core import phone_gate as _phone_gate
+
             if not allowed:
                 return _web_auth.configure_refused()
-            payload = payload or {}
+            payload = dict(payload or {})
+            for key in ("topic", "server"):
+                if key in payload and _phone_gate.keeps_stored(
+                    request.scope, payload.get(key)
+                ):
+                    payload.pop(key)
             stored = settings_store.load_settings().notifications
             patch: dict = {}
             note = ""
@@ -1911,13 +1925,23 @@ class NotifyAddon(Addon):
             """
             payload = payload or {}
             stored = settings_store.load_settings().notifications
-            server = ntfy.normalize_server(
-                str(payload.get("server") or stored.ntfy_server or "")
+            saved_server = ntfy.normalize_server(stored.ntfy_server or "")
+            asked = str(payload.get("server") or "").strip()
+            server = (
+                ntfy.normalize_server(asked)
+                if asked and asked != SECRET_MASK
+                else saved_server
             )
-            topic = str(payload.get("topic") or stored.ntfy_topic or "").strip()
+            # The saved topic and token are only ever sent to the saved
+            # server: a test aimed at another host must bring its own (for
+            # every caller: a topic is a read key to every push).
+            same = ntfy.same_host(saved_server or ntfy.DEFAULT_SERVER, server)
+            topic = str(payload.get("topic") or "").strip()
+            if not topic or topic == SECRET_MASK:
+                topic = stored.ntfy_topic if same else ""
             token = str(payload.get("token") or "").strip()
             if not token or token == SECRET_MASK:
-                token = stored.ntfy_token
+                token = stored.ntfy_token if same else ""
             problem = ntfy.validate(server, topic)
             if problem:
                 return JSONResponse({"ok": False, "error": problem})

@@ -18856,6 +18856,11 @@ def mobile_phones(request: Request) -> JSONResponse:
     phone asking (None for a computer), ``old_link`` whether this browser
     still signs in with the shared token."""
     mine = _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    # The phone the gate let in (its cookie or its Bearer: the iPhone app).
+    state = request.scope.get("state") or {}
+    signed = state.get("phone") if isinstance(state, dict) else None
+    if signed and signed not in mine:
+        mine.insert(0, signed)
     rows = _mobile_access.list_phones()
     for r in rows:
         r["this"] = r["id"] in mine

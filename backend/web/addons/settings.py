@@ -30,6 +30,7 @@ from backend.config import settings as settings_store
 from backend.providers import config as provider_config
 from backend.web.core import auth as _web_auth
 from backend.web.core import mobile_announce, restart, shared_link
+from backend.web.core import phone_gate as _phone_gate
 from backend.web.core import settings_hooks as _settings_hooks
 from backend.web.core import setup_steps as _setup_steps
 
@@ -47,6 +48,13 @@ _SECRET_FIELDS = {
     ("voice", "tts_api_key"),
 }
 _MASK = SECRET_MASK  # the one sentinel, defined in addons/base.py
+#: Not secrets (the owner sees them), but a paired phone's view hides them
+#: (``phone_gate``): a save keeps the stored value when it comes from a phone
+#: or carries the mask (``phone_gate.keeps_stored``), never "" for "keep".
+_PHONE_HIDDEN_FIELDS = {
+    ("notifications", "ntfy_topic"),
+    ("notifications", "ntfy_server"),
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -260,7 +268,7 @@ _installed_path = _settings_hooks.installed_path
 _provider_installed = _settings_hooks.provider_installed
 
 
-def _apply_post(payload: dict) -> list:
+def _apply_post(payload: dict, scope=None) -> list:
     """Apply a partial ``{group: {field: value}}`` update to the store.
 
     An empty string clears a normal field (falls through the resolution chain);
@@ -323,6 +331,10 @@ def _apply_post(payload: dict) -> list:
         for fld, val in fields.items():
             if (group, fld) in _SECRET_FIELDS and (val in ("", _MASK, None)):
                 continue  # keep existing secret
+            if (group, fld) in _PHONE_HIDDEN_FIELDS and _phone_gate.keeps_stored(
+                scope or {}, val
+            ):
+                continue  # a phone's save, or the mask: keep what is stored
             clean[fld] = val
         if clean:
             patches[group] = clean
@@ -1501,9 +1513,9 @@ class SettingsAddon(Addon):
                 request.scope
             ):
                 return web_auth.configure_refused()
-            return await run_in_threadpool(_save_settings, payload)
+            return await run_in_threadpool(_save_settings, payload, request.scope)
 
-        def _save_settings(payload: dict) -> JSONResponse:
+        def _save_settings(payload: dict, scope=None) -> JSONResponse:
             # Everything the ticket pipeline reads at boot (the PR-review /
             # issue-handling switches, repos, token, which device runs them…)
             # lives under github.*: snapshot its restart signature before
@@ -1550,7 +1562,7 @@ class SettingsAddon(Addon):
             shared_before = shared_link.configured_name() if watch_shared else None
             payload = _expand_workspace_dir(payload)
             try:
-                wrote = _apply_post(payload)
+                wrote = _apply_post(payload, scope)
             except settings_store.SettingsUnreadable:
                 return _unreadable_response()
             except Exception as err:  # noqa: BLE001

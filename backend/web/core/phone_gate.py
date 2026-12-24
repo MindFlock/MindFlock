@@ -48,6 +48,9 @@ CREDENTIAL_REFUSAL = (
 #: out a card's op. Only server code builds such a scope: a request from the
 #: network never carries this key.
 CARD_STEP_SCOPE_KEY = "mf_card_step"
+#: What a phone view shows in place of a secret it hides (the settings
+#: addon's ``SECRET_MASK``, without the import).
+_MASK = "•••set"
 
 
 # --------------------------------------------------------------------------- #
@@ -72,6 +75,16 @@ def may_receive_lasting_credential(scope) -> bool:
     topic, the settings export, a secret-looking shared file): never a paired
     phone, which can be signed out (or lost) while a copy lives on."""
     return not is_phone(scope)
+
+
+def keeps_stored(scope, value) -> bool:
+    """Whether a save must keep the stored value of a field a phone view
+    hides (the ntfy topic and server, a someone stop's webhook, a hook
+    trigger's token) instead of writing ``value``: always for a paired phone
+    (its screen never showed the real value, so what it sends back, blank,
+    the mask or a stripped URL, would erase or rewrite it), and for every
+    caller when ``value`` is the mask itself."""
+    return not may_receive_lasting_credential(scope) or value == _MASK
 
 
 # --------------------------------------------------------------------------- #
@@ -119,7 +132,7 @@ ANSWER_ONLY_ALLOWED = (
     ("GET", r"/api/todo/review", "the Ready to check cards"),
     ("GET", r"/api/outbox", "what is waiting on you"),
     ("GET", r"/api/mobile-scroll-speed", "the page's scroll speed"),
-    ("GET", r"/api/settings", "the page's appearance (the phone view applies)"),
+    ("GET", r"/api/settings", "the page's accent and surface, nothing else"),
     ("GET", r"/api/prefs", "the page's theme and keymap"),
     ("GET", r"/api/notify/ntfy", "the pop-up switch (the phone view applies)"),
     ("GET", r"/api/remote/hello", "the version check"),
@@ -163,6 +176,7 @@ CREDENTIAL_ROUTES = (
     (r"/api/fleet/invite", "a code that lets a new device in"),
     (r"/api/fleet/request", "this device's join code"),
     (r"/api/devices/anywhere/invite", "a new-device code that hands out the key"),
+    (r"/api/peer/invites", "a peer-link pair code and its join URL"),
 )
 _CREDENTIAL_RX = [re.compile(p) for p, _what in CREDENTIAL_ROUTES]
 
@@ -180,9 +194,6 @@ def inner_path(path: str) -> str:
 def credential_route(path: str) -> bool:
     paths = {path, inner_path(path)}
     return any(rx.fullmatch(p) for rx in _CREDENTIAL_RX for p in paths)
-
-
-_MASK = "•••set"
 
 
 def _mask(value) -> str:
@@ -243,10 +254,18 @@ def _view_fleet(doc):
 _HOOK_DETAIL_KEYS = ("token", "url", "full_url", "done_url")
 
 
+#: A stop's options that hold a credential: a someone stop's ``webhook`` (a
+#: Slack incoming webhook URL is one) and a call stop's ``headers`` (an
+#: ``Authorization`` line). A phone sees the mask; a save keeps the stored
+#: value (``routes/flights._phone_safe_steps``).
+SECRET_STEP_CONFIG = ("webhook", "headers")
+
+
 def _view_flights(doc):
     """``/api/flights…`` (every method): no hook, listen or someone-stop
-    token or URL in a stop's detail, no trigger token in a plan, anywhere in
-    the answer."""
+    token or URL in a stop's detail, no trigger token in a plan, and a
+    stop's secret options (:data:`SECRET_STEP_CONFIG`) as the mask, anywhere
+    in the answer."""
 
     def walk(node):
         if isinstance(node, list):
@@ -265,6 +284,11 @@ def _view_flights(doc):
         trig = node.get("trigger")
         if isinstance(trig, dict):
             trig.pop("token", None)
+        cfg = node.get("config")
+        if isinstance(cfg, dict):
+            for key in SECRET_STEP_CONFIG:
+                if cfg.get(key):
+                    cfg[key] = _MASK
         for v in node.values():
             walk(v)
 
@@ -285,8 +309,32 @@ PHONE_VIEWS = (
 )
 
 
-def view_for(path: str) -> Optional[Callable]:
-    """The phone view for ``path`` (or its forwarder inner path), or None."""
+def _view_settings_answer_only(doc):
+    """``GET /api/settings`` for an answer-only phone: only what the phone
+    page reads (``mobile.js`` ``syncAppearance``: ``settings.ui.accent`` and
+    ``settings.ui.surface``), not the whole document."""
+    ui = ((doc or {}).get("settings") or {}).get("ui") or {}
+    return {
+        "settings": {
+            "ui": {
+                k: ui[k]
+                for k in ANSWER_ONLY_SETTINGS_FIELDS
+                if isinstance(ui.get(k), str)
+            }
+        }
+    }
+
+
+#: The ``settings.ui`` fields an answer-only phone is sent (what the phone
+#: page reads to draw itself).
+ANSWER_ONLY_SETTINGS_FIELDS = ("accent", "surface")
+
+
+def view_for(path: str, answer_only: bool = False) -> Optional[Callable]:
+    """The phone view for ``path`` (or its forwarder inner path), or None.
+    ``answer_only``: the narrower view of ``/api/settings``."""
+    if answer_only and path == "/api/settings":
+        return _view_settings_answer_only
     for p in (path, inner_path(path)):
         for rx, view in PHONE_VIEWS:
             if rx.fullmatch(p or ""):
@@ -331,7 +379,10 @@ async def _viewed(app, view, scope, receive, send) -> None:
             except (ValueError, TypeError):
                 body, status = b'{"error": "unreadable answer"}', 502
         hdrs = [(k, v) for k, v in hdrs if k.lower() != b"content-length"]
-        hdrs.append((b"content-length", str(len(body)).encode()))
+        if scope.get("method") != "HEAD":
+            # A HEAD answer has no body to measure: the GET's length is not
+            # the viewed one, so it goes without the header.
+            hdrs.append((b"content-length", str(len(body)).encode()))
         await send(dict(start, status=status, headers=hdrs))
         await send({"type": "http.response.body", "body": body})
 
@@ -542,7 +593,7 @@ async def serve_phone(app, phone: dict, scope, receive, send) -> None:
         )
         return
     if scope.get("type") != "websocket":
-        view = view_for(scope.get("path", ""))
+        view = view_for(scope.get("path", ""), answer_only)
         if view is None:
             await app(scope, receive, send)
         else:

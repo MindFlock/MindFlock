@@ -1013,3 +1013,430 @@ def test_resize_frames_are_bounded():
 
     assert terminal_ws.bounded_dims({"rows": 10**9, "cols": -5}) == (500, 10)
     assert terminal_ws.bounded_dims({"rows": 30, "cols": 120}) == (30, 120)
+
+
+# --- round 4 ----------------------------------------------------------------- #
+# 1. A phone's save never erases or rewrites what its view hid.
+def _ntfy_stored():
+    from backend.config import settings as settings_store
+
+    return settings_store.load_settings().notifications
+
+
+def _set_ntfy(**kw):
+    from backend.config import settings as settings_store
+
+    settings_store.update_settings(notifications=kw)
+
+
+SELF_HOSTED = "http://user:pw@ntfy.home.example"
+
+
+def test_a_phones_ntfy_save_keeps_the_topic_and_server(gate):
+    """Round 4, 1: what the full UI's Notifications screen posts from a phone
+    (the view gave it topic null and a stripped server) changes neither."""
+    _set_ntfy(ntfy_topic="mf-topic-SECRET", ntfy_server=SELF_HOSTED, ntfy_enabled=True)
+    phone, j = _typing_phone(_owner())
+    for c, h in ((phone, BROWSER), (TestClient(app), _bearer(j["credential"]))):
+        r = c.post(
+            "/api/notify/ntfy",
+            json={"enabled": False, "topic": "", "server": "ntfy.sh"},
+            headers=h,
+        )
+        assert r.status_code == 200, r.text
+        n = _ntfy_stored()
+        assert n.ntfy_topic == "mf-topic-SECRET" and n.ntfy_server == SELF_HOSTED
+        assert n.ntfy_enabled is False  # the switch itself is the phone's to flip
+    r = phone.post(
+        "/api/notify/ntfy",
+        json={"topic": "attacker-topic", "server": "https://evil.example"},
+        headers=BROWSER,
+    )
+    assert _ntfy_stored().ntfy_topic == "mf-topic-SECRET"
+    assert _ntfy_stored().ntfy_server == SELF_HOSTED
+
+
+def test_the_mask_keeps_the_ntfy_topic_and_server_for_every_caller(gate):
+    _set_ntfy(ntfy_topic="mf-topic-SECRET", ntfy_server="https://ntfy.home.example")
+    owner = _owner()
+    r = owner.post(
+        "/api/notify/ntfy",
+        json={"topic": "•••set", "server": "•••set"},
+        headers=BROWSER,
+    )
+    assert r.status_code == 200, r.text
+    assert _ntfy_stored().ntfy_topic == "mf-topic-SECRET"
+    assert _ntfy_stored().ntfy_server == "https://ntfy.home.example"
+    # The owner can still change and clear the topic.
+    owner.post("/api/notify/ntfy", json={"topic": "new-topic"}, headers=BROWSER)
+    assert _ntfy_stored().ntfy_topic == "new-topic"
+    owner.post(
+        "/api/notify/ntfy", json={"topic": "", "enabled": False}, headers=BROWSER
+    )
+    assert _ntfy_stored().ntfy_topic == ""
+
+
+def test_a_settings_save_keeps_the_ntfy_fields_for_a_phone_and_the_mask(gate):
+    _set_ntfy(ntfy_topic="mf-topic-SECRET", ntfy_server=SELF_HOSTED)
+    owner = _owner()
+    phone, _ = _typing_phone(owner)
+    for body in (
+        {"ntfy_topic": "•••set", "ntfy_server": "•••set"},
+        {"ntfy_topic": "", "ntfy_server": "http://ntfy.home.example"},
+        {"ntfy_topic": "attacker", "ntfy_server": "https://evil.example"},
+    ):
+        r = phone.post("/api/settings", json={"notifications": body}, headers=BROWSER)
+        assert r.status_code == 200, r.text
+        n = _ntfy_stored()
+        assert (n.ntfy_topic, n.ntfy_server) == ("mf-topic-SECRET", SELF_HOSTED), body
+    # The mask from anyone: kept.
+    r = owner.post(
+        "/api/settings",
+        json={"notifications": {"ntfy_topic": "•••set", "ntfy_server": "•••set"}},
+        headers=BROWSER,
+    )
+    assert r.status_code == 200, r.text
+    assert _ntfy_stored().ntfy_topic == "mf-topic-SECRET"
+    # A real value from the owner: written.
+    owner.post(
+        "/api/settings",
+        json={"notifications": {"ntfy_topic": "owner-topic"}},
+        headers=BROWSER,
+    )
+    assert _ntfy_stored().ntfy_topic == "owner-topic"
+
+
+def test_keeps_stored():
+    phone = {"state": {"phone": "p1"}}
+    assert pg.keeps_stored(phone, "anything") and pg.keeps_stored(phone, "")
+    assert pg.keeps_stored({}, "•••set")
+    assert not pg.keeps_stored({}, "") and not pg.keeps_stored({}, "x")
+
+
+# 4. The ntfy test push never sends the saved topic or token elsewhere.
+def _capture_publish(monkeypatch) -> list:
+    """The test push's config instead of a real publish (after any pairing:
+    the phone link needs the real tailnet_url)."""
+    from backend.web.core import mobile_access, ntfy
+
+    sent = []
+
+    async def publish(cfg, **kw):
+        sent.append(cfg)
+        return True, ""
+
+    monkeypatch.setattr(ntfy, "publish", publish)
+    monkeypatch.setattr(mobile_access, "tailnet_url", lambda: ("", False))
+    return sent
+
+
+@pytest.fixture
+def published(monkeypatch):
+    return _capture_publish(monkeypatch)
+
+
+def test_the_test_push_keeps_the_saved_topic_and_token_on_the_saved_server(
+    gate, published
+):
+    _set_ntfy(
+        ntfy_topic="mf-topic-SECRET",
+        ntfy_server="https://ntfy.home.example",
+        ntfy_token="tk_SECRET",
+    )
+    owner = _owner()
+    r = owner.post(
+        "/api/notify/ntfy/test",
+        json={"server": "https://evil.example"},
+        headers=BROWSER,
+    )
+    assert r.json()["ok"] is False and published == []  # no topic of its own
+    r = owner.post(
+        "/api/notify/ntfy/test",
+        json={"server": "https://evil.example", "topic": "theirs", "token": "•••set"},
+        headers=BROWSER,
+    )
+    assert r.json()["ok"] is True
+    assert published[-1].topic == "theirs" and published[-1].token == ""
+    assert published[-1].server == "https://evil.example"
+    # The saved server: the saved topic and token, as before.
+    owner.post("/api/notify/ntfy/test", json={}, headers=BROWSER)
+    assert published[-1].topic == "mf-topic-SECRET"
+    assert published[-1].token == "tk_SECRET"
+    owner.post(
+        "/api/notify/ntfy/test",
+        json={"server": "ntfy.home.example", "topic": "•••set"},
+        headers=BROWSER,
+    )
+    assert published[-1].topic == "mf-topic-SECRET"
+
+
+def test_a_phone_cannot_aim_the_test_push_with_the_saved_topic(gate, monkeypatch):
+    _set_ntfy(ntfy_topic="mf-topic-SECRET", ntfy_token="tk_SECRET")
+    phone, _ = _typing_phone(_owner())
+    published = _capture_publish(monkeypatch)
+    phone.post(
+        "/api/notify/ntfy/test",
+        json={"server": "https://evil.example", "topic": "x"},
+        headers=BROWSER,
+    )
+    assert len(published) == 1 and published[0].server == "https://evil.example"
+    assert (published[0].topic, published[0].token) == ("x", "")
+
+
+# 4. A stop's secret options and a hook trigger's token.
+def _someone_plan(pid=""):
+    plan = {
+        "name": "Ask Ana",
+        "trigger": {"kind": "hook"},
+        "steps": [
+            {
+                "id": "s1",
+                "kind": "someone",
+                "title": "Ask Ana",
+                "config": {
+                    "who": "",
+                    "text": "check",
+                    "webhook": "https://hooks.slack.com/services/SECRET",
+                },
+            },
+            {
+                "id": "s2",
+                "kind": "call",
+                "title": "Call",
+                "config": {
+                    "method": "POST",
+                    "url": "https://api.example/x",
+                    "headers": "Authorization: Bearer HDR_SECRET",
+                },
+            },
+        ],
+    }
+    if pid:
+        plan["id"] = pid
+    return plan
+
+
+@pytest.fixture
+def flights_home(tmp_path, monkeypatch):
+    from backend.web.core import flights
+
+    monkeypatch.setattr(flights, "plans_path", lambda: str(tmp_path / "plans.json"))
+    return flights
+
+
+def test_the_flights_view_masks_a_stops_secret_options():
+    doc = {"plan": _someone_plan("p1")}
+    doc["plan"]["trigger"]["token"] = "T" * 32
+    out = pg._view_flights(doc)
+    cfgs = [s["config"] for s in out["plan"]["steps"]]
+    assert cfgs[0]["webhook"] == "•••set" and cfgs[1]["headers"] == "•••set"
+    assert "token" not in out["plan"]["trigger"]
+    assert "SECRET" not in json.dumps(out)
+
+
+def test_a_phone_saving_a_plan_back_keeps_its_webhook_headers_and_token(
+    gate, flights_home
+):
+    """Round 4, 1 + 4: the plan a phone was shown (masks, no token) saved
+    back unchanged, blanked or left out keeps every stored secret."""
+    owner = _owner()
+    r = owner.post("/api/flights/plans", json=_someone_plan(), headers=BROWSER)
+    assert r.status_code == 200, r.text
+    pid = r.json()["plan"]["id"]
+    token = flights_home.get_plan(pid)["trigger"]["token"]
+    assert token
+    phone, _ = _typing_phone(owner)
+    shown = phone.get("/api/flights/plans", headers=BROWSER).json()["plans"]
+    mine = [p for p in shown if p["id"] == pid][0]
+    assert "SECRET" not in json.dumps(mine)
+    blanked = json.loads(json.dumps(mine))
+    blanked["steps"][0]["config"]["webhook"] = ""
+    del blanked["steps"][1]["config"]["headers"]
+    chosen = json.loads(json.dumps(mine))
+    chosen["trigger"]["token"] = "a" * 32  # a token the phone would know
+    for body in (mine, blanked, chosen):
+        r = phone.post("/api/flights/plans", json=body, headers=BROWSER)
+        assert r.status_code == 200, r.text
+        assert "SECRET" not in r.text
+        stored = flights_home.get_plan(pid)
+        assert stored["steps"][0]["config"]["webhook"].endswith("/SECRET")
+        assert (
+            stored["steps"][1]["config"]["headers"]
+            == "Authorization: Bearer HDR_SECRET"
+        )
+        assert stored["trigger"]["token"] == token
+    # The owner: the mask keeps; a new value writes; "" clears.
+    owner_view = owner.get("/api/flights/plans", headers=BROWSER).json()["plans"]
+    plan = [p for p in owner_view if p["id"] == pid][0]
+    plan["steps"][0]["config"]["webhook"] = "•••set"
+    plan["steps"][1]["config"]["headers"] = ""
+    r = owner.post("/api/flights/plans", json=plan, headers=BROWSER)
+    assert r.status_code == 200, r.text
+    stored = flights_home.get_plan(pid)
+    assert stored["steps"][0]["config"]["webhook"].endswith("/SECRET")
+    assert stored["steps"][1]["config"]["headers"] == ""
+
+
+def test_phone_safe_steps_rules():
+    from backend.web.routes import flights as fr
+
+    stored = [
+        {"id": "s1", "config": {"webhook": "https://hook/OLD", "headers": "A: b"}}
+    ]
+    phone, owner = {"state": {"phone": "p1"}}, {}
+    for val in ("", "•••set", "https://evil.example"):
+        out = fr._phone_safe_steps(
+            phone, [{"id": "s1", "config": {"webhook": val}}], stored
+        )
+        assert out[0]["config"]["webhook"] == "https://hook/OLD"
+        assert out[0]["config"]["headers"] == "A: b"  # left out by a phone: kept
+    # A phone may fill in an empty one, never with the mask.
+    out = fr._phone_safe_steps(
+        phone, [{"id": "n", "config": {"webhook": "https://mine"}}]
+    )
+    assert out[0]["config"]["webhook"] == "https://mine"
+    out = fr._phone_safe_steps(phone, [{"id": "n", "config": {"webhook": "•••set"}}])
+    assert out[0]["config"]["webhook"] == ""
+    # The owner: the mask keeps, anything else is written, absence is absence.
+    out = fr._phone_safe_steps(
+        owner, [{"id": "s1", "config": {"webhook": "•••set"}}], stored
+    )
+    assert out[0]["config"] == {"webhook": "https://hook/OLD"}
+    out = fr._phone_safe_steps(owner, [{"id": "s1", "config": {"webhook": ""}}], stored)
+    assert out[0]["config"]["webhook"] == ""
+
+
+def test_no_save_route_takes_a_stops_runtime_detail():
+    """The flights view strips token/url/full_url/done_url from step_states'
+    detail; no save can write them back: a plan keeps no step_states and a
+    step edit takes no detail."""
+    from backend.web.core import flights
+
+    plan = flights.normalize_plan(
+        dict(
+            _someone_plan(),
+            step_states={"s1": {"detail": {"token": "x" * 32, "url": "/u"}}},
+        ),
+        strict=False,
+    )
+    assert "step_states" not in plan and "x" * 32 not in json.dumps(plan)
+    import inspect
+
+    src = inspect.getsource(flights.op_edit_step)
+    assert '"detail"' not in src
+
+
+def test_the_fleet_view_hides_nothing_a_save_takes_back():
+    """The fleet view drops invites and the join code: both are minted by
+    the server, never written from an answer (the routes that mint them
+    are refused to every phone)."""
+    for path in ("/api/fleet/invite", "/api/fleet/request"):
+        assert pg.phone_verdict(_http("POST", path), False) == pg.CREDENTIAL_REFUSAL
+
+
+# 4. The peer-link pair code.
+def test_a_phone_cannot_make_a_peer_invite(gate):
+    phone, j = _typing_phone(_owner())
+    for c, h in ((phone, BROWSER), (TestClient(app), _bearer(j["credential"]))):
+        r = c.post("/api/peer/invites", json={}, headers=h)
+        assert r.status_code == 403 and r.json()["error"] == pg.CREDENTIAL_REFUSAL
+    assert pg.phone_verdict(_http("POST", "/api/devices/m/fwd/api/peer/invites"), False)
+    # Revoking one is not a credential.
+    assert pg.phone_verdict(_http("DELETE", "/api/peer/invites/i1"), False) == ""
+
+
+# 5. Answer only: GET /api/settings carries only what the page reads.
+def test_an_answer_only_phone_gets_only_the_pages_settings(gate):
+    from backend.config import settings as settings_store
+
+    settings_store.update_settings(ui={"accent": "teal", "surface": "paper"})
+    owner = _owner()
+    phone, _ = _answer_only_phone(owner)
+    r = phone.get("/api/settings", headers=BROWSER)
+    assert r.status_code == 200
+    assert r.json() == {"settings": {"ui": {"accent": "teal", "surface": "paper"}}}
+    typer, _ = _typing_phone(owner)
+    full = typer.get("/api/settings", headers=BROWSER).json()
+    assert set(full["settings"]) > {"ui", "general", "notifications"}
+
+
+def test_the_answer_only_settings_fields_are_what_the_phone_page_reads():
+    import pathlib
+
+    js = (
+        pathlib.Path(__file__).resolve().parents[2] / "backend/web/static/mobile.js"
+    ).read_text()
+    assert 'fetch("/api/settings")' in js
+    for f in pg.ANSWER_ONLY_SETTINGS_FIELDS:
+        assert "ui.%s" % f in js
+
+
+# 6. Small ones.
+def test_a_bearer_phone_is_this_in_the_phones_list(gate):
+    owner = _owner()
+    _typing_phone(owner)
+    _p2, j = _typing_phone(owner)
+    r = TestClient(app).get("/api/mobile/phones", headers=_bearer(j["credential"]))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["this"] == j["phone_id"]
+    assert [p["id"] for p in body["phones"] if p["this"]] == [j["phone_id"]]
+
+
+def test_a_viewed_head_answer_carries_no_zero_length():
+    sent = []
+
+    async def app_(scope, receive, send):
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", b"123"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": b""})
+
+    async def send(m):
+        sent.append(m)
+
+    scope = {"type": "http", "method": "HEAD", "headers": []}
+    asyncio.run(pg._viewed(app_, pg._view_settings, scope, None, send))
+    assert not any(k == b"content-length" for k, _ in sent[0]["headers"])
+
+
+def test_an_old_tmux_watcher_takes_the_windows_size_not_the_phones(monkeypatch):
+    from backend.session import mux
+    from backend.session.tmux import tmux
+
+    got = []
+    monkeypatch.setattr(
+        mux, "spawn_pty", lambda a, dimensions, **kw: got.append((a, dimensions)) or "p"
+    )
+    monkeypatch.setattr(mux, "IS_WINDOWS", False)
+    monkeypatch.setattr(tmux, "attach_ignores_size", lambda: False)
+    monkeypatch.setattr(mux, "window_size", lambda s: (50, 200))
+    mux.attach("=mf_demo", readonly=True, dimensions=(20, 40), ignore_size=True)
+    assert got[-1][1] == (50, 200) and "ignore-size" not in got[-1][0]
+    mux.attach("=mf_demo", readonly=True, dimensions=(20, 40))  # not a watcher
+    assert got[-1][1] == (20, 40)
+    monkeypatch.setattr(tmux, "attach_ignores_size", lambda: True)
+    mux.attach("=mf_demo", readonly=True, dimensions=(20, 40), ignore_size=True)
+    assert got[-1][1] == (20, 40) and "ignore-size" in got[-1][0]
+
+
+def test_window_size_reads_tmux(monkeypatch):
+    import subprocess as sp
+
+    from backend.session import mux
+
+    monkeypatch.setattr(
+        mux, "run", lambda argv, **kw: sp.CompletedProcess(argv, 0, "48 190\n", "")
+    )
+    assert mux.window_size("mf_demo") == (48, 190)
+    monkeypatch.setattr(
+        mux, "run", lambda argv, **kw: sp.CompletedProcess(argv, 1, "", "no")
+    )
+    assert mux.window_size("mf_demo") is None

@@ -906,17 +906,93 @@ def test_https_off_removes_only_the_entry_mindflock_made(tailscale):
     assert mp.https_created() == ""
 
 
-def test_an_entry_already_ours_is_recorded_so_it_goes_away_later(tailscale):
-    """6: an entry that already is MindFlock's (made by an earlier start or
-    an earlier build of this branch, before the record existed) is recorded
-    when Make reachable finds it, so turning reachability off removes it."""
+def test_a_hand_made_entry_that_looks_like_ours_is_used_but_never_recorded(tailscale):
+    """Round 4, 3: an existing 443 entry proxying "/" to this port is used
+    (https is on) but not recorded, so turning reachability off never
+    removes the person's own configuration."""
     calls, serve = tailscale
     serve["status"] = OURS
     assert mp.phone_https_on(8765)["on"] is True
     assert _serve_cmds(calls) == []  # nothing run to turn it on
+    assert mp.https_created() == ""
+    mp.phone_https_off(8765)
+    assert _serve_cmds(calls) == []
+
+
+def test_an_entry_mindflock_recorded_stays_recorded_when_found_again(tailscale):
+    """One MindFlock made (recorded) and finds again at the next start: the
+    record is kept, so it still goes away later."""
+    calls, serve = tailscale
+    mp.phone_https_on(8765)  # made here: recorded
+    serve["status"] = OURS
+    calls.clear()
+    assert mp.phone_https_on(8765)["on"] is True and _serve_cmds(calls) == []
     assert mp.https_created() == "box.ts.net:8765"
     mp.phone_https_off(8765)
     assert _serve_cmds(calls) == [["tailscale", "serve", "--https=443", "off"]]
+
+
+def _boot_world(monkeypatch, tailscale, gate_on, mode):
+    """The fake tailscale's serve command really makes the entry, and the
+    process sees the gate and serve mode as a restart would."""
+    calls, serve = tailscale
+    real_run = mp._run
+
+    def run(args):
+        out = real_run(args)
+        if args[:3] == ["tailscale", "serve", "--bg"]:
+            serve["status"] = OURS
+        return out
+
+    monkeypatch.setattr(mp, "_run", run)
+    monkeypatch.setattr(auth, "auth_enabled", lambda: gate_on)
+    monkeypatch.setattr(ma, "_serve_mode_setting", lambda: mode)
+    monkeypatch.setattr(server, "_server_port", lambda: 8765)
+    monkeypatch.setattr(server, "_local_only_mode", lambda: mode != "tailscale")
+    monkeypatch.setattr(mp, "HTTPS_ENABLED", True)
+    return calls, serve
+
+
+def test_make_reachable_then_a_restart_gives_the_phone_https(tailscale, monkeypatch):
+    """Round 4, 2: local -> Make reachable (the gate is still off in this
+    process, so the save can't) -> restart -> the boot turns https on and
+    the pair/hello addresses list the https origin."""
+    calls, serve = _boot_world(monkeypatch, tailscale, gate_on=False, mode="local")
+    assert mp.addresses()[0] == []
+    # Make reachable: the save turns tailscale mode and the gate on, but the
+    # gate only takes effect at the restart.
+    monkeypatch.setattr(ma, "_serve_mode_setting", lambda: "tailscale")
+    assert mp.on_make_reachable(8765) is None
+    assert _serve_cmds(calls) == []
+    # The restart.
+    monkeypatch.setattr(auth, "auth_enabled", lambda: True)
+    monkeypatch.setattr(server, "_local_only_mode", lambda: False)
+    mp._ADDR_CACHE.update(at=None, value=None)
+    mp._boot()
+    assert _serve_cmds(calls) == [
+        ["tailscale", "serve", "--bg", "--yes", "--https=443", "http://127.0.0.1:8765"]
+    ]
+    assert mp.https_created() == "box.ts.net:8765"
+    https, plain = mp.addresses()
+    assert https == ["https://box.ts.net"]
+    assert "http://box.ts.net:8765" in plain
+
+
+@pytest.mark.parametrize("gate_on,mode", [(False, "tailscale"), (True, "local")])
+def test_the_boot_never_turns_https_on_without_the_gate_and_tailscale_mode(
+    tailscale, monkeypatch, gate_on, mode
+):
+    calls, _serve = _boot_world(monkeypatch, tailscale, gate_on, mode)
+    mp.boot_https()
+    assert _serve_cmds(calls) == []
+
+
+def test_the_boot_https_never_runs_under_the_test_suite(monkeypatch):
+    ran = []
+    monkeypatch.setattr(mp, "phone_https_on", lambda port: ran.append(port))
+    monkeypatch.setattr(auth, "auth_enabled", lambda: True)
+    monkeypatch.setattr(ma, "_serve_mode_setting", lambda: "tailscale")
+    assert mp.boot_https() is None and ran == []
 
 
 def test_an_entry_never_found_by_make_reachable_is_never_removed(tailscale):
