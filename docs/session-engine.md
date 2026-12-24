@@ -1806,9 +1806,13 @@ shield** (`core/memory_shield.py`, called by the server's memory watch every
   (`system.sessions_slept`): *Memory critical — put 3 idle sessions to sleep
   (Wake brings them back): a, b, c*. Every decision is logged (`memory
   shield:` lines: the trigger, what was needed, the picks, what was kept
-  awake and why).
+  awake and why). The episode collector (`core/memory_episode.py`,
+  docs/placement.md "One notice per memory episode") folds it, with the
+  other steps of the same memory episode, into one `system.memory_eased`
+  bell entry when memory eases.
 - `general.agent_memory.shed_idle: false` (or `MINDFLOCK_SHED_IDLE=0`)
-  turns it off. `GET /api/memory/capacity` → `shield` shows the last shed.
+  turns it off. `GET /api/memory/capacity` → `shield` shows the last shed
+  and `shield.episode` the memory episode under way and the recent ones.
 
 #### Memory: voice is left alone
 

@@ -1632,7 +1632,7 @@ def build(
     ``autopilot``: the Fast-track records (how far a Yes carries the work).
     ``dismissed``: card ids the person left ("Leave it closed").
     ``cards_in``: cards built elsewhere in this contract (core.placement's
-    "Can <device> take sessions…?")."""
+    "Can <device> take sessions…?", core.memory_episode's Ask-me move)."""
     rows = [r for r in rows if isinstance(r, dict)]
     by_title: Dict[str, dict] = {}
     for r in rows:
@@ -1880,6 +1880,12 @@ def decisions(session: str = "") -> List[dict]:
         device_asks = _placement.takes_cards()
     except Exception:  # noqa: BLE001
         device_asks = []
+    try:
+        from backend.web.core import memory_episode as _episode
+
+        device_asks = list(device_asks) + _episode.cards()
+    except Exception:  # noqa: BLE001
+        pass
     return build(
         rows,
         waiting,

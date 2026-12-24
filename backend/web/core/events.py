@@ -539,6 +539,16 @@ EVENT_NAMES = (
     # (…), so 2 idle agents were put to sleep: a, b. They wake when you open
     # or message them.").
     "system.sessions_slept",
+    # A memory episode ended (core.memory_episode): memory turned tight and
+    # eased again; ONE per episode, after the fact, instead of a notice per
+    # step. ``session`` is "", ``new`` the episode id (data: {"id",
+    # "started", "ended", "peak", "slept": [title], "moved": [{"title",
+    # "device", "label", "id", "line"}], "held": [title], "failed":
+    # [{"title", "device", "label", "why"}], "detail", "bell", "lines",
+    # "undo"} — ``detail`` is "Memory was tight: moved search-index to
+    # mac-mini and put 2 idle sessions to sleep"; ``bell`` false when
+    # nothing was done). One bell entry, no toast.
+    "system.memory_eased",
     # MindFlock restarted one of its own helpers (a shared MCP server) that
     # held far more memory than its kind needs with nothing running
     # (core.self_watch): said once, after the fact. ``session`` is "",

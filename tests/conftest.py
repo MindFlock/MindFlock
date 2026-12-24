@@ -301,6 +301,17 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         "MINDFLOCK_PLACEMENT_MOVES_FILE",
         str(tmp_path / "mindflock" / "placement_moves.json"),
     )
+    # Memory episodes (core.memory_episode): the open one and the recent ones.
+    monkeypatch.setenv(
+        "MINDFLOCK_MEMORY_EPISODES_FILE",
+        str(tmp_path / "mindflock" / "memory_episodes.json"),
+    )
+    try:
+        from backend.web.core import memory_episode as _memory_episode
+
+        _memory_episode._reset_for_tests()
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
     # The decision log fair share and placement share (core.fair_share).
     monkeypatch.setenv(
         "MINDFLOCK_SCHEDULER_LOG", str(tmp_path / "mindflock" / "scheduler.jsonl")
