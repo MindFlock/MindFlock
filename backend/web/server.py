@@ -13474,6 +13474,9 @@ app.include_router(_user_guards_routes.router)
 from backend.web.routes import session_ports as _session_ports_routes  # noqa: E402
 
 app.include_router(_session_ports_routes.router)
+from backend.web.routes import ports as _ports_routes  # noqa: E402  (GET /api/ports)
+
+app.include_router(_ports_routes.router)
 
 # --- Add a device over SSH (owner-only; its router's lifespan adopts/stops the
 # supervised ssh forwards): routes/ssh_device.py, core/ssh_device.py ----------

@@ -3644,13 +3644,15 @@ with the reason, the start's flight cancelled with it.
 ## Detected ports
 
 Which TCP ports the processes in a session's tmux panes are listening on (a
-dev server the agent started), `core.session_ports`. Linux only (`/proc`):
-on macOS and Windows nothing is detected and rows carry `listening: null`.
-`MINDFLOCK_DETECT_PORTS=0` turns it off.
+dev server the agent started), `core.session_ports`. Linux reads
+`/proc/net/tcp`; macOS runs one `lsof -nP -iTCP -sTCP:LISTEN`; Windows runs
+one `netstat -ano`. With none of them, nothing is detected and rows carry
+`listening: null`. `MINDFLOCK_DETECT_PORTS=0` turns it off.
 
 | Method | Path | Behavior |
 |---|---|---|
-| POST | `/api/session-ports/visible` | `{titles: [...]}` — the sessions this client shows right now (the web UI sends its rail rows when they change and every 10 s). Only those are scanned, in one background thread, at most every 5 s, until no client has named them for 30 s; titles that are not this server's own sessions are ignored. → `{supported, watching}` |
+| GET | `/api/ports` | Every own session's ports at once (the bottom bar's ports item). Scanned on demand in one pass and reused for 30 s; nothing scans unless a client asks, and each scan logs one `session-ports: scanned …` line to the server log. → `{supported, source: "proc"\|"lsof"\|"netstat"\|"", at, ttl: 30, sessions: {title: [{port, loopback, proc}]}}` (only sessions with a port; a session started since the last scan shows up on the next one). Not on a guest link. |
+| POST | `/api/session-ports/visible` | `{titles: [...]}` — the sessions this client shows right now (the web UI sends its rail rows when they change and every 10 s). Only those are scanned, in one background thread, at most every 5 s on Linux and every 30 s with `lsof` or `netstat`, until no client has named them for 30 s; titles that are not this server's own sessions are ignored. → `{supported, watching}` |
 
 The ports ride `GET /api/instances` as each row's `listening`: `[{port,
 loopback, proc}]`, lowest first, at most 12, or null (nobody showing the

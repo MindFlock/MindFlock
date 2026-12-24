@@ -1,8 +1,9 @@
 """Detected listening ports per session (core.session_ports,
 routes/session_ports.py).
 
-The scans run against the REAL ``/proc`` with real listening sockets held by
-child processes this test starts (a shell whose child python binds, so the
+The scans run against this system's REAL reader (``/proc`` on Linux,
+``lsof`` on macOS) with real listening sockets held by child processes this
+test starts (a shell whose child python binds, so the
 pane tree has depth). Nothing reads tmux: pane pids are passed in, or the
 ``pane_pids`` seam is stubbed.
 """
@@ -22,7 +23,9 @@ from backend.web import server
 from backend.web.core import memory_watch
 from backend.web.core import session_ports as sp
 
-pytestmark = pytest.mark.skipif(not sp.supported(), reason="needs Linux /proc/net/tcp")
+pytestmark = pytest.mark.skipif(
+    not sp.supported(), reason="needs a port reader: /proc/net/tcp or lsof"
+)
 
 _BIND = r"""
 import socket, sys, time
