@@ -230,7 +230,8 @@ export function switchEntries(p: Pick<SwitchMenuProps, "current" | "plans" | "ki
       onSelect: on ? undefined : () => pick(id),
     };
   };
-  const out: MenuEntry[] = chips.map((c) => row(c.id, c.label, c.detail, c.digit));
+  // Just the agent needs no words beside it (its long detail cut its name).
+  const out: MenuEntry[] = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? undefined : c.detail, c.digit));
   if (cur !== JUST_THE_AGENT && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, undefined));
   const rest = more.filter((m) => m.id !== cur);
   if (rest.length) out.push({ id: "route-more", label: "More routes…", detail: rest.length + " more", onSelect: openMore, keepOpen: true });

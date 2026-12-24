@@ -26,15 +26,41 @@
   background: var(--press);
 }
 
-/* Inline, in the status row while it works: thinner segments, and the words
-   give way first. */
+/* A long route name never takes the row: it ends in an ellipsis (its full
+   name is the menu's checked row). */
+.prs-chip .ui-chip-label {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inline, in the status row while it works: thinner segments. The chip and
+   the segments are never cut (the sentence ends in an ellipsis instead);
+   "Step 2 of 5" goes first on a narrow tile, then the segments. */
 .prs-inline {
   --pl-seg-w: 12px;
   --pl-seg-h: 4px;
 }
 
-.prs-inline .pl-words {
-  flex: 0 1 auto;
+.tile-status:has(.prs-inline) {
+  container-type: inline-size;
+}
+
+.tile-status-route:has(> .prs-inline) {
+  flex-shrink: 0;
+  min-width: auto;
+}
+
+@container (max-width: 560px) {
+  .prs-inline .pl-words {
+    display: none;
+  }
+}
+
+@container (max-width: 340px) {
+  .prs-inline .pl-segs {
+    display: none;
+  }
 }
 
 /* Under a compact card: the strip fills its 22 px row. */
