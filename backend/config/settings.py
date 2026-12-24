@@ -1123,6 +1123,9 @@ class UiSettings:
     # setting). Independent of scroll_speed: the phone divides the desktop's
     # lines per wheel tick back out (mobile.js touchScrollTicks).
     mobile_scroll_speed: Optional[int] = None
+    # The one Terminal font size (px, whole, TERMINAL_FONT_SIZE_MIN … MAX) every
+    # xterm uses, on the grid and in windows. None = TERMINAL_FONT_SIZE_DEFAULT.
+    terminal_font_size: Optional[int] = None
     cursor_autoadopt: Optional[bool] = None
     # Appearance themes (Settings → Appearance): accent preset name and surface
     # (background/panel/border/text) preset name. Empty = built-in defaults.
@@ -1137,6 +1140,8 @@ class UiSettings:
             d["scroll_speed"] = self.scroll_speed
         if self.mobile_scroll_speed is not None:
             d["mobile_scroll_speed"] = self.mobile_scroll_speed
+        if self.terminal_font_size is not None:
+            d["terminal_font_size"] = self.terminal_font_size
         if self.cursor_autoadopt is not None:
             d["cursor_autoadopt"] = self.cursor_autoadopt
         if self.accent:
@@ -1150,6 +1155,7 @@ class UiSettings:
         return cls(
             scroll_speed=_opt_speed(d.get("scroll_speed")),
             mobile_scroll_speed=_opt_mobile_scroll_speed(d.get("mobile_scroll_speed")),
+            terminal_font_size=_opt_terminal_font_size(d.get("terminal_font_size")),
             cursor_autoadopt=_opt_bool(d.get("cursor_autoadopt")),
             accent=str(d.get("accent") or ""),
             surface=str(d.get("surface") or ""),
@@ -2749,6 +2755,23 @@ def _opt_mobile_scroll_speed(v: Any) -> Optional[int]:
     if f is None or f != f:  # unset / NaN
         return None
     f = max(MOBILE_SCROLL_SPEED_MIN, min(MOBILE_SCROLL_SPEED_MAX, f))
+    return int(round(f))
+
+
+#: The Terminal font size (``ui.terminal_font_size``), px. The browser keeps
+#: the same range (frontend/src/lib/terminalFont.ts).
+TERMINAL_FONT_SIZE_DEFAULT = 13
+TERMINAL_FONT_SIZE_MIN = 9
+TERMINAL_FONT_SIZE_MAX = 24
+
+
+def _opt_terminal_font_size(v: Any) -> Optional[int]:
+    """Whole px, clamped to MIN … MAX; None when unset or not a number (the
+    terminals then use TERMINAL_FONT_SIZE_DEFAULT)."""
+    f = _opt_float(v)
+    if f is None or f != f or f in (float("inf"), float("-inf")):
+        return None
+    f = max(TERMINAL_FONT_SIZE_MIN, min(TERMINAL_FONT_SIZE_MAX, f))
     return int(round(f))
 
 
