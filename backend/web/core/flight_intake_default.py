@@ -385,6 +385,15 @@ def _answer(src: _Source, previous: str) -> dict:
     return dict(_dto(now), previous_plan_id=previous)
 
 
+def current_steps(kind, target) -> List[dict]:
+    """The steps ``kind``/``target``'s source flies now (what a ``steps``
+    save replaces), ``[]`` when there is no such source. Never raises."""
+    try:
+        return _dto(_need(_settings(), kind, target))["steps"]
+    except Exception:  # noqa: BLE001 — the save itself answers 404
+        return []
+
+
 def set_steps(kind, target, raw_steps, name: str = "") -> dict:
     """``PUT {kind, target, steps, name?}``: save ``steps`` as the source's
     own saved plan — its existing own one rewritten in place when nothing

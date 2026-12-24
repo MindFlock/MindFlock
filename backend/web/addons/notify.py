@@ -1396,6 +1396,34 @@ def _answered(envelope: dict) -> bool:
     return old == "clarify" and new not in ("clarify", "offline", None)
 
 
+def _same_server(a: str, b: str) -> bool:
+    """Whether two ntfy server URLs (already normalized) are the same server
+    exactly: scheme, host, port, user and password, and path. Netloc alone
+    is not enough: ``https://host/other-topic`` would publish to that topic,
+    and ``http://host`` would send the token in the clear."""
+    import urllib.parse
+
+    try:
+        x, y = urllib.parse.urlsplit(a), urllib.parse.urlsplit(b)
+        return (
+            x.scheme.lower(),
+            (x.hostname or "").lower(),
+            x.port,
+            x.username,
+            x.password,
+            x.path.rstrip("/"),
+        ) == (
+            y.scheme.lower(),
+            (y.hostname or "").lower(),
+            y.port,
+            y.username,
+            y.password,
+            y.path.rstrip("/"),
+        )
+    except ValueError:  # a port that isn't a number
+        return False
+
+
 class NotifyAddon(Addon):
     id = "notify"
     label = "Notifications"
@@ -1915,7 +1943,9 @@ class NotifyAddon(Addon):
             return JSONResponse(view)
 
         @router.post("/ntfy/test")
-        async def test_ntfy(payload: Optional[dict] = None) -> JSONResponse:
+        async def test_ntfy(
+            request: Request, payload: Optional[dict] = None
+        ) -> JSONResponse:
             """Send one test push and report the verdict.
 
             Takes its config from the request body when supplied, so the user can
@@ -1923,19 +1953,25 @@ class NotifyAddon(Addon):
             connection test). Exempt from the rate cap: it is an explicit,
             hand-driven action.
             """
+            from backend.web.core import phone_gate as _phone_gate
+
             payload = payload or {}
             stored = settings_store.load_settings().notifications
             saved_server = ntfy.normalize_server(stored.ntfy_server or "")
             asked = str(payload.get("server") or "").strip()
+            if not _phone_gate.may_receive_lasting_credential(request.scope):
+                asked = ""  # a phone tests the saved server, never its own
             server = (
                 ntfy.normalize_server(asked)
                 if asked and asked != SECRET_MASK
                 else saved_server
             )
             # The saved topic and token are only ever sent to the saved
-            # server: a test aimed at another host must bring its own (for
-            # every caller: a topic is a read key to every push).
-            same = ntfy.same_host(saved_server or ntfy.DEFAULT_SERVER, server)
+            # server, exactly (scheme, host, port, path, user): a test aimed
+            # anywhere else must bring its own (for every caller: a topic is
+            # a read key to every push, and on ntfy a POST to /<topic>
+            # publishes; http would carry the token in the clear).
+            same = _same_server(saved_server, server)
             topic = str(payload.get("topic") or "").strip()
             if not topic or topic == SECRET_MASK:
                 topic = stored.ntfy_topic if same else ""

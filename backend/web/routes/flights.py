@@ -117,7 +117,10 @@ def flights_plan_save(request: Request, payload: Optional[dict] = None) -> JSONR
     ``{"error", "field"}`` on a bad step; 403 ``{"error", "reason":
     "precheck_person_only"}`` when an agent's request sets or changes the
     schedule's precheck (one it leaves out is kept)."""
-    payload = _phone_safe_plan(request.scope, payload or {})
+    try:
+        payload = _phone_safe_plan(request.scope, payload or {})
+    except StepRefused as err:
+        return _step_refused(err)
     try:
         payload = _guard_plan_precheck(payload, request.scope)
     except _checks.PrecheckRefused as err:
@@ -138,26 +141,88 @@ def flights_plan_save(request: Request, payload: Optional[dict] = None) -> JSONR
     return JSONResponse({"plan": plan})
 
 
+class StepRefused(Exception):
+    """A save :func:`_phone_safe_steps` refuses: ``status`` (400 / 403), the
+    sentence and the field."""
+
+    def __init__(self, status: int, message: str, field: str = "") -> None:
+        super().__init__(message)
+        self.status, self.message, self.field = status, message, field
+
+
+def _step_refused(err: "StepRefused") -> JSONResponse:
+    code = "secret_destination" if err.status == 403 else "bad_step"
+    return JSONResponse(
+        {"error": err.message, "detail": err.message, "field": err.field, "code": code},
+        status_code=err.status,
+    )
+
+
+#: Per kind, the options that decide where a stop's secret options go: a
+#: call's headers travel to its ``url`` with its ``method``. (A someone
+#: stop's webhook is its own destination.)
+_SECRET_DESTINATION = {"call": ("url", "method")}
+
+#: Why a phone may not move a stop that holds a saved secret.
+SECRET_DESTINATION_REFUSAL = (
+    "This stop holds a saved secret (a call's headers or a webhook), so only "
+    "your computer can change its kind or where it sends."
+)
+
+
+def _same_option(key: str, a, b) -> bool:
+    a, b = str(a or "").strip(), str(b or "").strip()
+    return a.upper() == b.upper() if key == "method" else a == b
+
+
 def _phone_safe_steps(scope, steps, stored_steps=()) -> list:
-    """``steps`` as a save may write them: a stop's secret options
+    """``steps`` as a save may write them. A stop's secret options
     (``phone_gate.SECRET_STEP_CONFIG``: a someone stop's webhook, a call
     stop's headers), which a phone's view shows as the mask, keep their
     stored value when the caller is a paired phone or sends the mask
-    (``phone_gate.keeps_stored``). Matched to the stored step by id; a new
-    step sent with the mask gets none. A phone may still fill in one that is
-    empty."""
+    (``phone_gate.keeps_stored``); matched to ``stored_steps`` by id. And a
+    phone may not move such a stop: changing its kind, or an option that
+    decides where the secret goes (:data:`_SECRET_DESTINATION`: a call's url
+    and method), is :class:`StepRefused` 403; an option it left out is the
+    stored one. Saves that create steps (start, add) pass no stored steps,
+    so a given step never inherits a secret by copying an id. A step id that
+    is not text is a 400 for every caller."""
     from backend.web.core import phone_gate as _phone_gate
 
-    by_id = {s.get("id"): s for s in (stored_steps or ()) if isinstance(s, dict)}
+    steps = steps if isinstance(steps, list) else []
+    for n, st in enumerate(steps):
+        sid = st.get("id") if isinstance(st, dict) else None
+        if sid is not None and not isinstance(sid, str):
+            raise StepRefused(400, "a step's id is text", "steps[%d].id" % n)
+    by_id = {
+        s["id"]: s
+        for s in (stored_steps or ())
+        if isinstance(s, dict) and isinstance(s.get("id"), str)
+    }
+    phone = not _phone_gate.may_receive_lasting_credential(scope)
     out = []
-    for st in steps if isinstance(steps, list) else []:
+    for n, st in enumerate(steps):
         cfg = st.get("config") if isinstance(st, dict) else None
         if not isinstance(cfg, dict):
             out.append(st)
             continue
-        old_cfg = (by_id.get(st.get("id")) or {}).get("config") or {}
+        old_step = by_id.get(st.get("id")) or {}
+        old_cfg = old_step.get("config") or {}
         new_cfg = dict(cfg)
-        phone = not _phone_gate.may_receive_lasting_credential(scope)
+        holds = any(old_cfg.get(k) for k in _phone_gate.SECRET_STEP_CONFIG)
+        if phone and holds:
+            kind = st.get("kind") or old_step.get("kind")
+            if kind != old_step.get("kind"):
+                raise StepRefused(403, SECRET_DESTINATION_REFUSAL, "steps[%d].kind" % n)
+            for key in _SECRET_DESTINATION.get(kind, ()):
+                if key not in cfg:
+                    new_cfg[key] = old_cfg.get(key)
+                elif not _same_option(key, cfg.get(key), old_cfg.get(key)):
+                    raise StepRefused(
+                        403,
+                        SECRET_DESTINATION_REFUSAL,
+                        "steps[%d].config.%s" % (n, key),
+                    )
         for key in _phone_gate.SECRET_STEP_CONFIG:
             old = str(old_cfg.get(key) or "")
             if key not in cfg:
@@ -200,6 +265,24 @@ def _phone_safe_plan(scope, payload: dict) -> dict:
     ):
         out["trigger"] = {k: v for k, v in trig.items() if k != "token"}
     return out
+
+
+def _import_safe(scope, doc):
+    """A route file's steps as an import may save them: new plans, so no
+    stored steps (:func:`_phone_safe_steps`): the mask a phone's export
+    carries becomes empty, never a literal header or webhook."""
+    routes = _share.routes_of(doc)
+    safe = [
+        (
+            dict(r, steps=_phone_safe_steps(scope, r["steps"]))
+            if isinstance(r, dict) and isinstance(r.get("steps"), list)
+            else r
+        )
+        for r in routes
+    ]
+    if isinstance(doc, dict) and "routes" in doc:
+        return dict(doc, routes=safe)
+    return safe
 
 
 def _guard_plan_precheck(payload: dict, scope) -> dict:
@@ -268,7 +351,10 @@ def flights_plans_import(
             doc = _share.fetch_file(str(payload["url"]))
         else:
             doc = payload.get("file", payload)
+        doc = _import_safe(request.scope, doc)
         out = _share.import_file(doc)
+    except StepRefused as err:
+        return _step_refused(err)
     except _flights.PlanError as err:
         return JSONResponse(
             {"error": err.code, "detail": err.message, "field": err.field},
@@ -906,13 +992,11 @@ async def flights_start(
     /api/flights/check`` answers the same questions without starting."""
     body = payload or {}
     if isinstance(body.get("steps"), list):
-        plan = _flights.get_plan(str(body.get("plan_id") or "")) or {}
-        body = dict(
-            body,
-            steps=_phone_safe_steps(
-                request.scope, body["steps"], plan.get("steps") or ()
-            ),
-        )
+        try:
+            # No stored steps: a step given here never inherits a secret by id.
+            body = dict(body, steps=_phone_safe_steps(request.scope, body["steps"]))
+        except StepRefused as err:
+            return _step_refused(err)
     if body.get("grounded"):
         return await _start_grounded(body)
     subject = body.get("subject")
@@ -1010,6 +1094,7 @@ def flights_intake_default(kind: str = "", target: str = "") -> JSONResponse:
 
 @router.put("/api/flights/intake-default")
 def flights_intake_default_put(
+    request: Request,
     payload: Optional[dict] = None,
     allowed: bool = Depends(_web_auth.configure_allowed),
 ) -> JSONResponse:
@@ -1021,8 +1106,17 @@ def flights_intake_default_put(
     the Intake dialog's saves (a source decides what its tickets run)."""
     if not allowed:
         return _web_auth.configure_refused()
+    body = dict(payload or {})
+    if isinstance(body.get("steps"), list):
+        # Saved over the plan the source flies now: its secret options are
+        # kept as any plan save keeps them (:func:`_phone_safe_steps`).
+        stored = _intake_default.current_steps(body.get("kind"), body.get("target"))
+        try:
+            body["steps"] = _phone_safe_steps(request.scope, body["steps"], stored)
+        except StepRefused as err:
+            return _step_refused(err)
     try:
-        return JSONResponse(_intake_default.put(payload or {}))
+        return JSONResponse(_intake_default.put(body))
     except _flights.PlanError as err:
         return _bad_step(err)
     except _flights.FlightError as err:
@@ -1095,10 +1189,13 @@ def flights_step_add(
     is made when ``sid`` has none): after its last member, or at ``at``
     within it; 400 ``not_parallel_safe`` names a kind that can't."""
     body = dict(payload or {})
-    if isinstance(body.get("steps"), list):
-        body["steps"] = _phone_safe_steps(request.scope, body["steps"])
-    if isinstance(body.get("step"), dict):
-        body["step"] = _phone_safe_steps(request.scope, [body["step"]])[0]
+    try:  # new steps: no stored ones to inherit from
+        if isinstance(body.get("steps"), list):
+            body["steps"] = _phone_safe_steps(request.scope, body["steps"])
+        if isinstance(body.get("step"), dict):
+            body["step"] = _phone_safe_steps(request.scope, [body["step"]])[0]
+    except StepRefused as err:
+        return _step_refused(err)
     if body.get("plan_id"):
         return _change(
             flight_id, "add_plan", raw=str(body["plan_id"]), at=body.get("at")
@@ -1146,9 +1243,12 @@ def flights_step_edit(
     if isinstance(payload.get("config"), dict):
         f = _flights.get(flight_id) or {}
         stored = [s for s in f.get("steps") or () if s.get("id") == step_id]
-        payload["config"] = _phone_safe_steps(
-            request.scope, [{"id": step_id, "config": payload["config"]}], stored
-        )[0]["config"]
+        try:
+            payload["config"] = _phone_safe_steps(
+                request.scope, [{"id": step_id, "config": payload["config"]}], stored
+            )[0]["config"]
+        except StepRefused as err:
+            return _step_refused(err)
     refused = _grounded_patch_refusal(flight_id, step_id, payload)
     if refused is not None:
         return refused

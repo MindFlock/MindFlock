@@ -5437,7 +5437,7 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |
 | GET | `/api/notify/ntfy` | The ntfy channel's state: `{enabled, server, server_default, topic, has_token, click_url, agent_words, ask_popup, prose_questions, configured, active, public_server, subscribe_url, qr_svg, suggested_topic, last}`. Never the token — only `has_token`; `agent_words` is `notifications.ntfy_agent_words` (pocket mode, below); `ask_popup` is `notifications.ask_popup` (pop a session's question up mid-screen — desktop and phone follow it); `suggested_topic` is a fresh random name, `last` is `{ts, ok, error}` of the most recent push |
 | POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `topic` and `server` keep their saved values when they are `•••set`, and on any save from a paired phone (its view never showed them). `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
-| POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; the saved topic and token are used only for the saved server (a test aimed at another host brings its own topic and goes without a token); exempt from the rate cap |
+| POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; the saved topic and token are used only for exactly the saved server (scheme, host, port, user and path; a test aimed anywhere else brings its own topic and goes without a token), and a paired phone's `server` is ignored; exempt from the rate cap |
 | POST | `/api/notify/act/{token}` | A dialog push's **Yes** / **No** button, pressed on the phone. **Public** — no bearer token, since the ntfy app holds none of ours: the gate opens POST on exactly `/api/notify/act/<32 lower-case hex>` and nothing else under `/api/notify` ([Authentication](#authentication)). The token is the credential (`core/voice_actions.py`): minted when the push is sent, it stands for one `(session, dialog id, key)`, is good **once** and for **ten minutes**, lives in memory only (a restart forgets every outstanding button — the right failure for a button older than the server), at most 200 live with the oldest evicted. Consuming it also spends its siblings (the other buttons of the same dialog), so after a Yes the No can't land on an identical prompt that comes up later under the same id. It then does exactly what `POST /api/instances/{title}/answer {keys: [key], dialog_id, by: "user"}` does, through the same helper — so the dialog-id pin, the per-session answer lock, the budget lock and the "just answered" guard all apply — and answers the same way: **200** `{ok: true, activity_before}`; the answer route's own **409**s passed through (`dialog_changed` when the prompt on screen is no longer the one the button was made for, `dialog_answered`, not waiting, over budget); **502** when tmux refused the key. **404** `{error: "that button has expired — open MindFlock to answer"}` for a token that is unknown, already used or older than ten minutes — the same answer for all three, on purpose — and for a session that is gone |
 
 The ntfy channel is a **server-side** delivery path for the same rules
@@ -6145,15 +6145,25 @@ record per phone: name, SHA-256 of the credential, created, last seen,
     (`phone_gate.keeps_stored`): from a paired phone, the ntfy topic and
     server (`POST /api/notify/ntfy` `topic`/`server`, `POST /api/settings`
     `notifications.ntfy_topic`/`ntfy_server`), a stop's `webhook` and
-    `headers` (plan save, step edit, add, start: blank, masked or left out
+    `headers` (plan save, step edit and the intake default's `steps`, each
+    matched by step id to the steps it replaces: blank, masked or left out
     keeps the stored value; a phone may fill in an empty one) and a hook
     trigger's `token` (dropped: the stored one is kept or a fresh one
     minted, so a phone never picks a token it knows) keep their stored
-    values; from anyone, `•••set` in those fields means "keep". A stop's
-    runtime `detail` is never taken from a save;
-  - the ntfy test push (`POST /api/notify/ntfy/test`, every caller) sends
-    the saved topic and token only to the saved server: a test aimed at
-    another host must bring its own topic, and goes without a token;
+    values; from anyone, `•••set` in those fields means "keep". A phone may
+    not move a stop that holds a saved secret: changing its kind, or a
+    call's `url` or `method`, is **403** `code: "secret_destination"`
+    ("This stop holds a saved secret…"); one it leaves out is the stored
+    one. Steps that a save creates (start, add, import) are matched to
+    nothing, so a step never inherits a secret by copying an id, and the
+    mask becomes empty. A step `id` that is not text is **400** for every
+    caller. A stop's runtime `detail` is never taken from a save;
+  - the ntfy test push (`POST /api/notify/ntfy/test`) sends the saved
+    topic and token only to the saved server, exactly (scheme, host, port,
+    user and path, after normalising): a test aimed anywhere else brings its
+    own topic and goes without a token. A phone's `server` is ignored: its
+    test always goes to the saved server (with the password its view never
+    showed);
   - guest links (`routes/guests.py`): the URLs (they carry the token) go to
     every caller but a phone; a phone gets the links without URLs
     (`urls: false`) and its look never starts the tunnel;

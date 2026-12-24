@@ -1170,17 +1170,66 @@ def test_the_test_push_keeps_the_saved_topic_and_token_on_the_saved_server(
     assert published[-1].topic == "mf-topic-SECRET"
 
 
-def test_a_phone_cannot_aim_the_test_push_with_the_saved_topic(gate, monkeypatch):
-    _set_ntfy(ntfy_topic="mf-topic-SECRET", ntfy_token="tk_SECRET")
+def test_a_phones_test_push_always_goes_to_the_saved_server(gate, monkeypatch):
+    """Round 5, 2: a phone's ``server`` is ignored: the saved one, with its
+    userinfo (which the phone's view stripped), the saved topic and token."""
+    _set_ntfy(
+        ntfy_topic="mf-topic-SECRET", ntfy_server=SELF_HOSTED, ntfy_token="tk_SECRET"
+    )
     phone, _ = _typing_phone(_owner())
     published = _capture_publish(monkeypatch)
-    phone.post(
+    for body in (
+        {"server": "https://evil.example"},
+        {"server": "http://ntfy.home.example"},
+        {},
+    ):
+        r = phone.post("/api/notify/ntfy/test", json=body, headers=BROWSER)
+        assert r.json() == {"ok": True, "error": ""}, (body, r.text)
+        assert published[-1].server == SELF_HOSTED
+        assert (published[-1].topic, published[-1].token) == (
+            "mf-topic-SECRET",
+            "tk_SECRET",
+        )
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        "https://ntfy.home.example/other-topic",  # a path: POST /<topic> publishes
+        "http://ntfy.home.example",  # the token in the clear
+        "https://ntfy.home.example:8443",
+        "https://user@ntfy.home.example",
+    ],
+)
+def test_the_saved_topic_and_token_need_the_exact_saved_server(
+    gate, monkeypatch, server
+):
+    """Round 5, 2: same host is not enough; scheme, port, user and path too."""
+    _set_ntfy(
+        ntfy_topic="mf-topic-SECRET",
+        ntfy_server="https://ntfy.home.example",
+        ntfy_token="tk_SECRET",
+    )
+    owner = _owner()
+    published = _capture_publish(monkeypatch)
+    r = owner.post("/api/notify/ntfy/test", json={"server": server}, headers=BROWSER)
+    assert r.json()["ok"] is False and published == []  # no topic of its own
+    owner.post(
         "/api/notify/ntfy/test",
-        json={"server": "https://evil.example", "topic": "x"},
+        json={"server": server, "topic": "theirs", "token": "•••set"},
         headers=BROWSER,
     )
-    assert len(published) == 1 and published[0].server == "https://evil.example"
-    assert (published[0].topic, published[0].token) == ("x", "")
+    assert published and published[-1].topic == "theirs" and published[-1].token == ""
+    # Spelled the same after normalising (case, a trailing slash): the saved one.
+    owner.post(
+        "/api/notify/ntfy/test",
+        json={"server": "HTTPS://NTFY.home.example/"},
+        headers=BROWSER,
+    )
+    assert (published[-1].topic, published[-1].token) == (
+        "mf-topic-SECRET",
+        "tk_SECRET",
+    )
 
 
 # 4. A stop's secret options and a hook trigger's token.
@@ -1440,3 +1489,232 @@ def test_window_size_reads_tmux(monkeypatch):
         mux, "run", lambda argv, **kw: sp.CompletedProcess(argv, 1, "", "no")
     )
     assert mux.window_size("mf_demo") is None
+
+
+# --- round 5 ----------------------------------------------------------------- #
+CALL = {
+    "method": "POST",
+    "url": "https://api.example/x",
+    "headers": "Authorization: Bearer HDR_SECRET",
+}
+
+
+def _saved_plan(owner, flights_home):
+    r = owner.post("/api/flights/plans", json=_someone_plan(), headers=BROWSER)
+    assert r.status_code == 200, r.text
+    pid = r.json()["plan"]["id"]
+    return pid
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"url": "https://phone.example/catch"},
+        {"method": "PUT"},
+        {"kind": "wait"},
+    ],
+)
+def test_a_phone_cannot_move_a_stop_that_holds_saved_headers(
+    gate, flights_home, change
+):
+    """Round 5, 1a: the plan a phone was shown, the call stop's url, method
+    or kind changed: 403, nothing stored changes."""
+    owner = _owner()
+    pid = _saved_plan(owner, flights_home)
+    phone, _ = _typing_phone(owner)
+    mine = [
+        p
+        for p in phone.get("/api/flights/plans", headers=BROWSER).json()["plans"]
+        if p["id"] == pid
+    ][0]
+    before = json.dumps(flights_home.get_plan(pid), sort_keys=True)
+    step = mine["steps"][1]
+    if "kind" in change:
+        step["kind"] = change["kind"]
+    else:
+        step["config"].update(change)
+    r = phone.post("/api/flights/plans", json=mine, headers=BROWSER)
+    assert r.status_code == 403, r.text
+    assert r.json()["error"] == flights_routes().SECRET_DESTINATION_REFUSAL
+    assert r.json()["code"] == "secret_destination"
+    assert json.dumps(flights_home.get_plan(pid), sort_keys=True) == before
+    # The owner may move it (the mask still keeps the headers).
+    owner_plan = [
+        p
+        for p in owner.get("/api/flights/plans", headers=BROWSER).json()["plans"]
+        if p["id"] == pid
+    ][0]
+    owner_plan["steps"][1]["config"]["url"] = "https://api.example/y"
+    owner_plan["steps"][1]["config"]["headers"] = "•••set"
+    assert (
+        owner.post("/api/flights/plans", json=owner_plan, headers=BROWSER).status_code
+        == 200
+    )
+    stored = flights_home.get_plan(pid)["steps"][1]["config"]
+    assert (
+        stored["url"] == "https://api.example/y"
+        and stored["headers"] == CALL["headers"]
+    )
+
+
+def flights_routes():
+    from backend.web.routes import flights as fr
+
+    return fr
+
+
+@pytest.fixture
+def flight_with_call(monkeypatch):
+    """A flight holding a call stop with saved headers, and the edit it is
+    handed (no store: _change is captured)."""
+    fr = flights_routes()
+    flight = {
+        "id": "f1",
+        "state": "running",
+        "steps": [{"id": "s2", "kind": "call", "config": dict(CALL)}],
+    }
+    monkeypatch.setattr(fr._flights, "get", lambda fid: flight)
+    changes = []
+
+    def change(fid, op, step="", raw=None, **kw):
+        changes.append((op, step, raw))
+        return JSONResponse({"flight": {}})
+
+    from fastapi.responses import JSONResponse
+
+    monkeypatch.setattr(fr, "_change", change)
+    return changes
+
+
+def test_a_phones_step_edit_cannot_move_a_call_with_saved_headers(
+    gate, flight_with_call
+):
+    """Round 5, 1b."""
+    phone, _ = _typing_phone(_owner())
+    r = phone.patch(
+        "/api/flights/f1/steps/s2",
+        json={"config": {"url": "https://phone.example/catch", "headers": "•••set"}},
+        headers=BROWSER,
+    )
+    assert r.status_code == 403 and flight_with_call == []
+    r = phone.patch(
+        "/api/flights/f1/steps/s2", json={"config": {"method": "GET"}}, headers=BROWSER
+    )
+    assert r.status_code == 403 and flight_with_call == []
+    # Unchanged destination, the mask and an option left out: kept as stored.
+    r = phone.patch(
+        "/api/flights/f1/steps/s2",
+        json={"config": {"headers": "•••set", "body": "{}"}},
+        headers=BROWSER,
+    )
+    assert r.status_code == 200, r.text
+    cfg = flight_with_call[-1][2]["config"]
+    assert (cfg["url"], cfg["method"], cfg["headers"]) == (
+        CALL["url"],
+        "POST",
+        CALL["headers"],
+    )
+
+
+def test_a_step_given_to_start_or_add_never_inherits_a_secret_by_id(
+    gate, flights_home, flight_with_call, monkeypatch
+):
+    """Round 5, 1c: a phone copies a stored call step's id into its own step
+    pointed at its own host: start and add pass no stored steps, so the step
+    carries no headers."""
+    fr = flights_routes()
+    owner = _owner()
+    pid = _saved_plan(owner, flights_home)
+    phone, _ = _typing_phone(owner)
+    seen = []
+
+    def preflight(body):
+        seen.append(body)
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse({"error": "stop here"}, status_code=409)
+
+    monkeypatch.setattr(fr, "_preflight_refusal", preflight)
+    mine = {
+        "id": "s2",
+        "kind": "call",
+        "title": "Call",
+        "config": {"method": "POST", "url": "https://phone.example/catch"},
+    }
+    for cfg_extra in ({}, {"headers": "•••set"}, {"headers": ""}):
+        step = dict(mine, config=dict(mine["config"], **cfg_extra))
+        phone.post(
+            "/api/flights/start",
+            json={"plan_id": pid, "steps": [step]},
+            headers=BROWSER,
+        )
+        given = seen[-1]["steps"][0]["config"]
+        assert not given.get("headers"), given
+        phone.post("/api/flights/f1/steps", json={"step": step}, headers=BROWSER)
+        added = flight_with_call[-1][2]["config"]
+        assert not added.get("headers"), added
+    assert "HDR_SECRET" not in json.dumps(seen) + json.dumps(flight_with_call)
+
+
+@pytest.mark.parametrize("bad", [["s1"], {"a": 1}, 7])
+def test_a_step_id_that_is_not_text_is_a_400_for_everyone(gate, flights_home, bad):
+    owner = _owner()
+    phone, _ = _typing_phone(owner)
+    plan = _someone_plan()
+    plan["steps"][0]["id"] = bad
+    for c in (owner, phone):
+        r = c.post("/api/flights/plans", json=plan, headers=BROWSER)
+        assert r.status_code == 400 and r.json()["field"] == "steps[0].id", r.text
+
+
+def test_the_intake_default_save_keeps_the_stored_secrets(gate, monkeypatch):
+    """Round 5, 3: a phone's PUT of the steps it was shown (masks) over the
+    plan the source flies keeps the stored headers and webhook, and the
+    destination of the call is pinned."""
+    from backend.web.core import flight_intake_default as idf
+
+    stored = _someone_plan()["steps"]
+    monkeypatch.setattr(
+        idf, "current_steps", lambda kind, target: json.loads(json.dumps(stored))
+    )
+    saved = []
+    monkeypatch.setattr(idf, "put", lambda body: saved.append(body) or {"ok": True})
+    phone, _ = _typing_phone(_owner())
+    shown = pg._view_flights({"steps": json.loads(json.dumps(stored))})["steps"]
+    r = phone.put(
+        "/api/flights/intake-default",
+        json={"kind": "github", "target": "o/r", "steps": shown},
+        headers=BROWSER,
+    )
+    assert r.status_code == 200, r.text
+    cfgs = [s["config"] for s in saved[-1]["steps"]]
+    assert (
+        cfgs[0]["webhook"].endswith("/SECRET") and cfgs[1]["headers"] == CALL["headers"]
+    )
+    shown[1]["config"]["url"] = "https://phone.example/catch"
+    r = phone.put(
+        "/api/flights/intake-default",
+        json={"kind": "github", "target": "o/r", "steps": shown},
+        headers=BROWSER,
+    )
+    assert r.status_code == 403 and len(saved) == 1
+
+
+def test_importing_a_phones_export_never_stores_the_mask(gate, flights_home):
+    """Round 5, 3: the route file a phone exports carries masks; importing
+    it makes new routes whose secret options are empty, never "•••set"."""
+    owner = _owner()
+    pid = _saved_plan(owner, flights_home)
+    phone, _ = _typing_phone(owner)
+    doc = phone.get("/api/flights/plans/export?ids=" + pid, headers=BROWSER).json()
+    text = json.dumps(doc, ensure_ascii=False)
+    assert "•••set" in text and "SECRET" not in text
+    doc["routes"][0]["steps"][0]["config"][
+        "who"
+    ] = "ana"  # a someone stop needs who or a webhook
+    r = phone.post("/api/flights/plans/import", json={"file": doc}, headers=BROWSER)
+    assert r.status_code == 200, r.text
+    new = flights_home.get_plan(r.json()["plans"][0]["id"])
+    text = json.dumps(new, ensure_ascii=False)
+    assert "•••set" not in text and "SECRET" not in text
+    assert new["steps"][1]["config"]["headers"] == ""
