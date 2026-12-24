@@ -381,7 +381,10 @@ def parser() -> argparse.ArgumentParser:
     )
     shot.add_argument("--view", default="sky", help="one of: " + ", ".join(shots.VIEWS))
     shot.add_argument(
-        "--theme", default="dark", help="dark, light, all, or a comma list"
+        "--theme",
+        default="dark",
+        help="dark, light, all, a comma list, or own (the scenario home's own "
+        "look, e.g. updater-0.24's)",
     )
     shot.add_argument(
         "--surface",
