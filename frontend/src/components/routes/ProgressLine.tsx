@@ -39,6 +39,7 @@ import {
   railWidth,
   routeLineOf,
   scrollLeftFor,
+  stepWord,
   stripText,
   type LineSize,
   type RouteLine,
@@ -59,6 +60,9 @@ export type ProgressLineProps = {
   /** The route chip (strip and full), e.g. the switch popover's `⋯ Ship it
    * ▾`. Without it the route's name is written plainly. */
   chip?: ReactNode;
+  /** Strip: "Step 2 of 5" alone, without the stop's name (the tile's status
+   * row, whose sentence already says what the stop does, SPEC §5.4). */
+  brief?: boolean;
   /** Above the line, never below: the decision card, or a failed stop's
    * four actions. */
   cardSlot?: ReactNode;
@@ -99,7 +103,7 @@ export function ProgressLine(props: ProgressLineProps) {
         <div className="pl-strip-row">
           <span className="pl-chip">{chip ?? line.name}</span>
           <Segments line={line} />
-          <span className="pl-words">{stripText(line)}</span>
+          <span className="pl-words">{props.brief ? stepWord(line) : stripText(line)}</span>
         </div>
       </div>
     );

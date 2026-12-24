@@ -68,13 +68,11 @@ import { hasUncommitted, sessionMenu, workersModes } from "../../lib/sessionMenu
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
-import { routeParked as flightParked, tileStatus } from "../../lib/tileState";
+import { tileStatus } from "../../lib/tileState";
 import { isShown as routeShown } from "../../lib/flights";
 import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
-import { PaneFlightStrip } from "../flights/FlightStrip";
-// After FlightStrip, whose Flights.css (unlayered) these tile rules adjust.
-import "./paneRouteStrip.css";
+import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
@@ -1026,7 +1024,7 @@ function PaneImpl({
         ? {
             name: routeRow.plan_name,
             paused: routeRow.state === "paused",
-            onSwitch: () => showTab("flight"),
+            onSwitch: () => openRouteSwitch(title) || showTab("flight"),
             onPause: () => void controlFlight(routeRow.id, "pause"),
             onResume: () => void controlFlight(routeRow.id, "resume"),
             onStop: () =>
@@ -1037,10 +1035,10 @@ function PaneImpl({
                 question: "The session and its work stay as they are; only the route stops driving it.",
                 run: () => controlFlight(routeRow.id, "cancel"),
               }),
-            onEdit: () => showTab("flight"),
+            onEdit: () => void editRouteOf(routeRow.id, () => showTab("flight")),
           }
         : null,
-      onPutOnRoute: () => showTab("flight"),
+      onPutOnRoute: () => openRouteSwitch(title) || showTab("flight"),
       cost: readout("Cost") ? { detail: readout("Cost")! } : null,
       memory: readout("Memory") ?? null,
       accounts,
@@ -1375,12 +1373,13 @@ function PaneImpl({
           sentence. Its slots: the compact card while the session needs you
           (T-038) and the route strip (T-041); a tile alone on screen shows
           the full progress line under it instead of the strip. */}
-      <PaneStatus status={status} focused={focused} line={fullLine ? <PaneFullLine inst={inst} /> : null} />
+      <PaneStatus
+        status={status}
+        focused={focused}
+        route={(size) => <PaneRouteStrip inst={inst} size={size} />}
+        line={fullLine ? <PaneFullLine inst={inst} chip={<PaneRouteChip inst={inst} />} /> : null}
+      />
       <AgentBlockedBanner block={noAgent} title={title} />
-      {/* Its own row, not in .pane-head (which hides chips): the flight's
-          bird · chain · ●●●○○ · stop (elapsed), with Done / Skip on a Wait
-          for me stop; the line itself opens the Chain tab. */}
-      {inst.flight && (!fullLine || flightParked(inst.flight)) && <PaneFlightStrip inst={inst} />}
       {/* Verify: the agent checking its own work, and — when a person's
           steps are left — those steps with Confirm verified. Drawn on a
           never-verified session too (it returns null until "Verify" opens

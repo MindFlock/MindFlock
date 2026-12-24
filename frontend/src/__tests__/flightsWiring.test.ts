@@ -137,9 +137,11 @@ describe("the pane strip replaces the guided next step while a flight is in the 
 
   it("renders in its own row above the terminal, never inside .pane-head", () => {
     const pane = code("components/grid/Pane.tsx");
-    // The tile head is its own component (grid/PaneHead), mounted first.
+    // The tile head is its own component (grid/PaneHead), mounted first; the
+    // route is in the status line's route slot (grid/PaneRouteStrip, T-041),
+    // which replaced the old PaneFlightStrip row.
     const head = pane.indexOf("<PaneHead\n");
-    const strip = pane.indexOf("<PaneFlightStrip inst={inst} />");
+    const strip = pane.indexOf("route={(size) => <PaneRouteStrip inst={inst} size={size} />}");
     const body = pane.indexOf('<div className="pane-body" ref={bodyRef}>');
     expect(head).toBeGreaterThan(0);
     expect(head < strip && strip < body).toBe(true);

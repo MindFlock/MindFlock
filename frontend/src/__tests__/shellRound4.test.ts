@@ -140,7 +140,7 @@ describe("the pane header", () => {
     // task it was made with.
     const tileState = code("lib/tileState.ts");
     expect(tileState).toMatch(/clean\(inst\.purpose\) \|\|\s+clean\(inst\.task_headline\) \|\|\s+clean\(inst\.last_prompt\) \|\|/);
-    expect(pane).toContain("<PaneStatus status={status}");
+    expect(pane).toContain("<PaneStatus\n        status={status}");
     // The transcript's newest prompt, else the task it was created with —
     // the server's Instance.Task, the same on every browser.
     expect(pane).toContain("const createTask = firstLine(inst.task);");
