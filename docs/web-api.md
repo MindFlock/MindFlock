@@ -4750,12 +4750,12 @@ ask: {state: ""|"asking"|"failed", at, until, error}, theirs_unsupported, link_i
 | POST | `/api/mobile/shared/recheck` | Settings → Your devices → One link for all devices **Re-check**: re-reads the shared link's setup from Tailscale and re-applies whatever drifted (serve config gone, port or tags changed, last attempt failed). It also re-advertises a tagged host that still isn't approved. Returns the same payload as `GET /api/mobile`. Best-effort, never errors |
 | POST | `/api/mobile/ticket` | A phone link that signs in **one** phone, **once**, within **10 minutes** → `{url, qr_svg, expires_at, ttl_s}` (`url` is this device's pairing link, `<origin>/pair#<ticket>.<fingerprint>`; see [Paired phones](#paired-phones)). The person's own browser only: **403** for a bearer call (every MCP tool and CLI command authenticates that way), a relayed call (`x-mindflock-remote`), a request without a browser's `Sec-Fetch-Site: same-origin\|none`, or a caller `auth.may_see_own_token` refuses. **409** `{pairing: false}` while the gate doesn't take phone sign-ins ([Paired phones](#paired-phones)), **409** when this device has no reachable phone URL. See [Paired phones](#paired-phones) |
 | GET | `/api/mobile/phones` | `{pairing, phones: [{id, name, created, last_seen, via: ticket\|old-link, kind: app\|browser, can_type, this}], this, old_link}` — `this` is the id of the phone asking (null on a computer), `old_link` whether this browser still signs in with the shared access token from off this machine |
-| POST | `/api/mobile/phones/{id}/rename` | `{name}` (≤ 40 chars) → `{ok, phone}`. 400 empty name, 403 not a person's browser that is the owner's or a paired phone's, 404 unknown |
-| POST | `/api/mobile/phones/{id}/revoke` | Signs that phone out alone: its credential fails on its next request, which is answered **401** `{error: "This iPhone was signed out", signed_out: true}` ("This phone" for one that isn't an iPhone or iPad; a page saying so for a browser navigation, and its cookie is cleared). A WebSocket it already has open stays until it reconnects. → `{ok}`; 403 as rename, 404 unknown |
-| POST | `/api/mobile/phones/{id}/typing` | `{can_type: true\|false}`: the phone may type in terminals, or only answer and send ("answer only") → `{ok, phone}`. The person at a browser holding this computer's own sign-in only: **403** for the phone itself, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 400 a non-boolean; 404 unknown |
-| POST | `/api/mobile/pair` | **Public while phone pairing is on.** `{ticket, name?, mode?}` trades a pairing link's ticket for the phone's own sign-in. `mode: "app"` (default; the iPhone app) → `{ok, phone_id, phone: {id, name, kind}, credential, cookie: {name}, computer: {name}, addresses: [origin], identity: {alg, pub, fingerprint, tls_key} \| null, can_type}`; `mode: "cookie"` (the `/pair` page's web path) sets the credential as the `HttpOnly` keyed cookie and answers `{ok, phone, next: "/m"}` with no credential in the body. `Cache-Control: no-store`. **400** malformed body or ticket, **403** relayed, **409** `{pairing: false}` while this computer doesn't take phone sign-ins, **410** `{spent: true}` a spent, expired or unknown ticket, **413** a body over 4 KB. See [Paired phones](#paired-phones) |
-| GET | `/api/mobile/hello` | **Public while phone pairing is on.** `?nonce=<16–128 of A-Z a-z 0-9 - _>` → `{v: 1, host, nonce, computer, identity, sig}`: `sig` is the identity's Ed25519 signature (base64) over `"mfphone-hello-v1\n" + host + "\n" + nonce`, `host` the `Host` the request was sent to. The app checks it against the fingerprint stored at pairing before sending its credential to a new address. 400 a bad nonce, 503 identity unavailable |
-| GET | `/api/mobile/https` | `{on, url, error, kind}`: whether `tailscale serve` gives this computer's phone page https (`kind`: `gate`, `missing`, `name`, `busy`, `certs`, `operator`, `other` when it couldn't) |
+| POST | `/api/mobile/phones/{id}/rename` | `{name}` (≤ 40 chars) → `{ok, phone}`. 400 empty name, 403 not the person at a browser holding this computer's own sign-in (a paired phone renames no phone, its own included), 404 unknown |
+| POST | `/api/mobile/phones/{id}/revoke` | Signs that phone out alone: its credential fails on its next request, which is answered **401** `{error: "This iPhone was signed out", signed_out: true}` ("This phone" for one that isn't an iPhone or iPad; a page saying so for a browser navigation, and its cookie is cleared), and every WebSocket it holds is closed on its next frame (4401, the same words as the close reason). → `{ok}`. The person at a browser holding this computer's own sign-in, or a paired phone signing **itself** out; **403** for a phone naming another phone, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 404 unknown |
+| POST | `/api/mobile/phones/{id}/typing` | `{can_type: true\|false}`: the phone may type, or only answer ("answer only", see [Paired phones](#paired-phones)) → `{ok, phone}`. It takes effect on the phone's open WebSockets too, on their next frame. The person at a browser holding this computer's own sign-in only: **403** for the phone itself, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 400 a non-boolean; 404 unknown |
+| POST | `/api/mobile/pair` | **Public while phone pairing is on.** `{ticket, name?, mode?}` trades a pairing link's ticket for the phone's own sign-in. `mode: "app"` (default; the iPhone app) → `{ok, phone_id, phone: {id, name, kind}, credential, cookie: {name}, computer: {name}, addresses: [https origin], plain_http: [{origin, https: false, credential: false}], credential_rule, identity: {alg, pub, fingerprint, tls_key} \| null, can_type}`: `addresses` lists only https origins; the tailnet name and address over plain http are listed apart in `plain_http`, marked as places the credential is never sent (see [Paired phones](#paired-phones), *Where the credential may go*). `mode: "cookie"` (the `/pair` page's web path) sets the credential as the `HttpOnly` keyed cookie and answers `{ok, phone, next: "/m"}` with no credential in the body. `Cache-Control: no-store`. **400** malformed body or ticket, **403** relayed, **409** `{pairing: false}` while this computer doesn't take phone sign-ins, **410** `{spent: true}` a spent, expired or unknown ticket, **413** a body over 4 KB (a `Content-Length` over it is refused before the body is read, and the body is read with that cap), **429** more than 10 calls a minute from one address (`Retry-After`). See [Paired phones](#paired-phones) |
+| GET | `/api/mobile/hello` | **Public while phone pairing is on.** `?nonce=<16–128 of A-Z a-z 0-9 - _>` → `{v: 2, host, nonce, computer, identity, addresses, plain_http, credential_rule, sig}`: `sig` is the identity's Ed25519 signature (base64) over `"mfphone-hello-v1\n" + host + "\n" + nonce`, then `"\n" + origin` for each https origin in `addresses`; `host` is the `Host` the request was sent to. The app checks it against the fingerprint stored at pairing. A hello proves who signed, not that the channel is safe: it never makes a plain-http address a place to send the credential. 400 a bad nonce, **429** more than 30 a minute from one address, 503 identity unavailable (the keys are made when a pairing code is made, or at start-up with pairing on: never by this call) |
+| GET | `/api/mobile/https` | `{on, url, error, kind}`: whether `tailscale serve` gives this computer's phone page https (`kind`: `gate`, `missing`, `name`, `busy`, `funnel`, `certs`, `operator`, `other` when it couldn't) |
 | POST | `/api/mobile/https` | Turn https for the phone on now (what Make reachable does with its save) → the state as GET. The person at a browser who may change settings only (403 otherwise); 409 while tailscale mode is off |
 | GET | `/pair` | **Public while phone pairing is on.** What the Camera app opens from the QR: "Connect this phone to <computer>", **Open in the MindFlock app** (`mindflock://pair?origin=<origin>#<ticket>.<fingerprint>`) and **Use the web page instead** (`POST /api/mobile/pair` with `mode: "cookie"`, then `/m`). The code is in the fragment, which the browser never sends; the page removes it from the address bar on load. `Content-Security-Policy` with a per-response nonce, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`; opening it spends nothing |
 | POST | `/api/mobile/phones/adopt` | A phone signed in with the shared access token (an old `/m?token=` link) moves onto a sign-in of its own: recorded as a paired phone (`via: "old-link"`), its own cookie set, this device's token cookies cleared → `{ok, phone}`. **409** while pairing is off or the browser doesn't sign in with the token from off this machine, and on the shared-link host (another device may answer it); 403 for a non-browser call. The phone page calls it on load |
@@ -6030,15 +6030,20 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   ticket's last 60 s gets a fresh one; at most 20 live). The server's
   start-up banner prints a ticket QR too; its copy in the server log
   redacts `ticket=` like `token=`.
-- **`GET /m?ticket=<t>`** (links made before the `/pair` page) trades it: a new 32-byte credential is minted,
-  stored hashed, set as the keyed `mf_auth_<sha12>` cookie (`Secure` over
-  https, `HttpOnly`, `SameSite=Lax`), and the phone is sent on to `/m`
-  (other query parameters kept), `Cache-Control: no-store`. The ticket is
-  gone whatever happens. A spent or expired ticket on a browser that is
-  already signed in goes on to `/m`; otherwise **410** with a page saying to
-  make a new code in Settings → Your phone.
+- **The pair call trades the ticket** (`POST /api/mobile/pair`; the
+  `/pair` page's web button uses it with `mode: "cookie"`): a new 32-byte
+  credential is minted and stored hashed; the web path sets it as the keyed
+  `mf_auth_<sha12>` cookie (`Secure` over https, `HttpOnly`,
+  `SameSite=Lax`). The ticket is gone whatever happens. `/m` never takes a
+  ticket from its address (only `/pair#` links are made, and a ticket lives
+  10 minutes in memory, so no older link can still hold a live one). The
+  pair call and the hello are throttled per caller address (10 and 30 a
+  minute; behind `tailscale serve`, the tailnet peer when it can be
+  believed).
 - **Each phone is listed and revoked alone** (`/api/mobile/phones`, the
-  phone's ⋯ → Paired phones). Last seen is written at most once a minute.
+  phone's ⋯ → Paired phones). Renaming a phone, or signing out another, is
+  for the person at the computer; a phone may only sign itself out. Last
+  seen is written at most once a minute.
   A signed-out phone's credential hash is remembered (at most 200, for 180
   days) so its next call is told "This iPhone was signed out"; the hashes
   are compared in constant time and the credential itself is never stored.
@@ -6048,16 +6053,29 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   send `Authorization: Bearer <credential>`. Never as `?token=`, and never
   as the access token: it signs in that one phone.
 - **Answer only** (`can_type: false`, `/api/mobile/phones/{id}/typing`,
-  default off): the gate refuses the phone's shell, sign-in and install
-  terminal sockets (4403), drops everything but resize frames on a
-  session's terminal socket, and does not count the phone as a credential
-  for `presented_token` (so not `may_configure`: no settings changes). It
-  can still answer cards and send messages and start sessions, which an
-  agent may act on: it is a guard against typing, not a sandbox.
+  default off): the phone may watch and answer a decision card with one of
+  the choices the card offers; it may not type free text, send prompts,
+  start sessions or run commands. The gate enforces it for HTTP and
+  WebSockets (`mobile_pair.answer_only_verdict`): every read
+  (`GET`/`HEAD`/`OPTIONS`) passes; of the state-changing routes only
+  `POST /api/decisions/{id}/{op}` (without a note: a note is free text to
+  the agent, **403** `code: "answer_only"`), the phone signing itself out
+  and `POST /api/instances/{title}/messages/read` pass, plus the card op's
+  own steps, which the decisions route makes in-process with a server-set
+  marker no request can carry. Everything else is **403** with "This phone
+  can only answer…". Sockets: `/api/events` passes, a session's terminal
+  socket takes only resize frames, every other socket is closed (4403).
+  The phone is not a credential for `presented_token` (so not
+  `may_configure`). A switch takes effect on the phone's open sockets on
+  their next frame. `tests/unit/answer_only_routes.txt` lists every refused
+  route, and a test fails when a new state-changing route is in neither
+  list.
 - **The identity and the phone TLS key.** iOS's TLS client offers no
   Ed25519 (`notes/iphone-spikes.md`, spike 3), so a pinned connection needs a
   second key: P-256, kept beside the identity (`<peer home>/identity/phone-p256.key`,
-  0600, made on first use, never replaced silently). The identity vouches
+  0600, made with the identity when a pairing code is first made or at
+  start-up with pairing on, never by an anonymous request, never replaced
+  silently). The identity vouches
   for it: `identity.tls_key` carries the key (`x963`, base64), its SHA-256
   (`sha256`, hex; `spki_sha256`, base64) and `vouch`, the Ed25519 signature
   over `"mfphone-tlskey-v1\n" + x963`. Nothing serves TLS with it yet.
@@ -6066,8 +6084,28 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   --https=443 http://127.0.0.1:<port>`, so the phone gets a normal
   certificate on the `ts.net` name and the app needs no transport
   exception. It leaves any other `tailscale serve` setup on port 443 alone
-  (`kind: "busy"`) and says what to fix when Tailscale refuses
-  (`GET /api/mobile/https`).
+  (`kind: "busy"`), refuses when Tailscale Funnel is allowed for the name
+  on 443 (`kind: "funnel"`: turning https on never makes the server
+  public), and says what to fix when Tailscale refuses
+  (`GET /api/mobile/https`). Turning tailscale mode or the sign-in gate off
+  removes the entry (`tailscale serve --https=443 off`), only when it is
+  MindFlock's own (it proxies `/` to this server's port and nothing else).
+- **Where the credential may go** (the rule for the iPhone app): only to an
+  https origin in `addresses` (the `tailscale serve` name, whose
+  certificate the phone checks), or over the pinned P-256 connection. Never
+  over plain http, whatever the hello says: the hello proves who signed,
+  not who the app is talking to, and a relay on a plain-http path could
+  pass a real hello through and keep the credential. The pair and hello
+  answers list plain-http addresses apart (`plain_http`, each
+  `credential: false`), and the hello's signature covers the https
+  origins. The server itself still accepts the credential over plain http
+  on the tailnet, where the browser path (the cookie on `http://<tailnet
+  name or IP>:<port>/m`) depends on it.
+- **Trusted Tailscale logins override the phone switches.** A request from
+  a device on one of Settings → Security's trusted logins gets in without
+  any credential, so a phone on one is not held by sign-out or answer only.
+  `GET /api/mobile/pairing` answers `trusted_logins: true` (and the words
+  in `trusted_logins_note`) so Settings › Your phone can say so.
 - **An agent can't mint a ticket for itself.** MCP tools and the CLI call
   the API with `Authorization: Bearer`; the ticket route refuses any bearer
   or relayed call and any request without a browser's
@@ -6083,8 +6121,10 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   every device) keeps `?token=` (one per device), unchanged.
 
 **The switch: on by default for new installs.** At the first start of
-1.0, a MindFlock home with no access token and no paired phone gets the
-switch turned on; one that has either keeps its setting, and
+1.0, a MindFlock home with no access token, no paired phone, no
+`state.json` and no `settings.json` with anything beyond what `mindflock
+init` writes before the first serve (`general.last_repo_path`) gets the
+switch turned on; one that has any of these keeps its setting, and
 `GET /api/mobile/pairing` answers `offer: true` while it is off so Settings
 → Your phone can offer it in one line. The choice is made once (recorded as
 `meta.default` in `phones.json`) and the person's own switch always wins
@@ -6099,15 +6139,18 @@ credential is accepted. The gate's half (`backend/web/core/auth.py`):
 2. `AuthMiddleware` lets a request in when, besides the token and the fleet
    key, one of its **cookies** or its **bearer** is a paired phone's own
    sign-in (`phone_signed_in` → `mobile_access.phone_for`) while the switch
-   is on, and applies the phone's answer-only limit. Never `?token=`. Not
+   is on, and applies the phone's answer-only limit (`mobile_pair.serve_phone`).
+   A phone's WebSocket is guarded for its whole life: each frame rechecks
+   the phone, so signing it out, switching it to answer only, or turning
+   phone sign-ins off takes effect on an open socket. Never `?token=`. Not
    inside `token_valid`: the `?token=` redirect,
    `may_see_own_token` and the fleet routes keep refusing it, so a phone's
    sign-in never turns into the access token.
 3. `presented_token(scope)` also answers true for it (a paired phone may do
    what a phone signed in with the token could, except see the token),
    unless the phone is answer only.
-4. `GET /m` with a `ticket` query parameter, `GET /pair`, `POST
-   /api/mobile/pair` and `GET /api/mobile/hello` are public paths while the
+4. `GET /pair`, `POST /api/mobile/pair` and `GET /api/mobile/hello` are
+   public paths while the
    switch is on (the phone has no sign-in yet). Off, they are not: a refused
    request spends no ticket.
 5. A refused request that carries a signed-out phone's credential is
@@ -6115,14 +6158,14 @@ credential is accepted. The gate's half (`backend/web/core/auth.py`):
    sign-in page or a bare 401.
 
 Turning the switch off stops every paired phone's sign-in at once (a
-WebSocket it already holds stays until it reconnects) and keeps
+WebSocket it already holds is closed within a couple of seconds) and keeps
 `phones.json`; turning it on again signs them back in. A phone moved from an
 old link had its token cookie cleared, so while the switch is off it needs
 that old link again.
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | `/api/mobile/pairing` | `{enabled, live, auth_enabled, phones, ttl_s, offer, default}`: `enabled` the switch, `live` whether it is in force (switch and gate on), `phones` how many are paired, `offer` whether to offer the switch in one line (an updating install with it off), `default` the one-time choice (`on`, `kept`, or `""` before it was made) |
+| GET | `/api/mobile/pairing` | `{enabled, live, auth_enabled, phones, ttl_s, offer, default, trusted_logins, trusted_logins_note}`: `enabled` the switch, `live` whether it is in force (switch and gate on), `phones` how many are paired, `offer` whether to offer the switch in one line (an updating install with it off), `default` the one-time choice (`on`, `kept`, or `""` before it was made), `trusted_logins` whether Settings → Security's trusted Tailscale logins are set, `trusted_logins_note` the words Settings shows beside the per-phone switches then (`""` when none are set) |
 | PUT | `/api/mobile/pairing` | `{enabled: true\|false}` → the state as GET. Only the person at a browser who may change settings: **403** for a bearer call (agents, MCP tools, the CLI), a relayed call or a request without a browser's `Sec-Fetch-Site`, and for a caller `auth.may_configure` refuses; **400** a non-boolean; **409** while settings.json can't be read |
 
 ## Server lifecycle

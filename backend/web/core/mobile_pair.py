@@ -116,30 +116,55 @@ def _under_pytest() -> bool:
 _IDENT_CACHE: dict = {"dir": None, "ident": None, "tls": None}
 
 
-def _identity_dir() -> str:
+def _identity_dir(create: bool = True) -> str:
     from backend.peer import paths as _paths
 
-    _paths.ensure_dir(_paths.peer_root())
+    if create:
+        _paths.ensure_dir(_paths.peer_root())
     return _paths.identity_dir()
 
 
-def _identity():
-    """This computer's peer identity (created on first use, as peer links
-    and *Reach my devices from anywhere* do). Cached per identity directory.
-    Raises :class:`backend.peer.identity.IdentityError` when the key exists
-    but can't be used (never replaced silently)."""
+def _identity(create: bool = False):
+    """This computer's peer identity. Cached per identity directory.
+
+    ``create`` makes it (and the phone TLS key) when missing, as peer links
+    and *Reach my devices from anywhere* do; only the owner's own actions
+    pass it (minting a pairing code, the boot with pairing on): an anonymous
+    request (the hello, the pair call) never creates a key. Raises
+    :class:`backend.peer.identity.IdentityError` when the key is missing
+    (without ``create``) or exists but can't be used (never replaced
+    silently)."""
     from backend.peer import identity as _id
 
-    directory = _identity_dir()
+    directory = _identity_dir(create)
     with _LOCK:
         if _IDENT_CACHE["dir"] == directory and _IDENT_CACHE["ident"] is not None:
             return _IDENT_CACHE["ident"]
+        if not create and not (
+            os.path.exists(os.path.join(directory, _id.KEY_NAME))
+            and os.path.exists(os.path.join(directory, PHONE_KEY_NAME))
+        ):
+            raise _id.IdentityError("no identity yet: make a pairing code first")
         ident = _id.load_or_create(directory)
         _IDENT_CACHE.update(dir=directory, ident=ident, tls=None)
-        return ident
+    if create:
+        _load_or_create_p256(directory)
+    return ident
 
 
-def _load_or_create_p256(directory: str):
+def ensure_keys() -> bool:
+    """Make the identity and the phone TLS key if they are missing (the
+    owner minted a pairing code, or the server booted with pairing on).
+    False when they can't be made or used. Never raises."""
+    try:
+        _identity(create=True)
+        tls_key()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _load_or_create_p256(directory: str, create: bool = True):
     """The phone TLS key (P-256, PKCS8 PEM, 0600) in ``directory``, made on
     first use without clobbering a key another process wrote first. Reuses
     the identity module's private-file rules (owner, mode, no symlinks)."""
@@ -150,6 +175,8 @@ def _load_or_create_p256(directory: str):
 
     path = os.path.join(directory, PHONE_KEY_NAME)
     data = _id._read_private_file(path)
+    if data is None and not create:
+        raise _id.IdentityError("no phone TLS key yet")
     if data is None:
         sk = ec.generate_private_key(ec.SECP256R1())
         pem = sk.private_bytes(
@@ -200,7 +227,7 @@ def tls_key() -> dict:
         cached = _IDENT_CACHE.get("tls")
         if cached is not None:
             return dict(cached)
-    sk = _load_or_create_p256(_identity_dir())
+    sk = _load_or_create_p256(_identity_dir(create=False), create=False)
     pub = sk.public_key()
     x963 = pub.public_bytes(
         serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
@@ -238,17 +265,26 @@ def identity_doc() -> Optional[dict]:
 
 
 def fingerprint_hex() -> str:
-    """The identity fingerprint the QR carries, or ``""``. Never raises."""
+    """The identity fingerprint the QR carries, or ``""``. Called when the
+    owner mints a pairing code, so it makes the keys if they are missing.
+    Never raises."""
     try:
+        ensure_keys()
         return _identity().fingerprint().hex()
     except Exception:  # noqa: BLE001
         return ""
 
 
-def hello_message(host: str, nonce: str) -> bytes:
+def hello_message(host: str, nonce: str, https: tuple = ()) -> bytes:
     """The bytes the identity signs for a hello (also what the app rebuilds
-    to verify it)."""
-    return HELLO_CONTEXT + host.encode("utf-8") + b"\n" + nonce.encode("ascii")
+    to verify it): the context, the ``Host`` the request was sent to, the
+    nonce, then each https origin of this computer, one per line. Signing the
+    https origins lets the app tell a plain-http path from the https one even
+    through a relay that forwards the hello to the real computer."""
+    out = HELLO_CONTEXT + host.encode("utf-8") + b"\n" + nonce.encode("ascii")
+    for origin in https:
+        out += b"\n" + str(origin).encode("utf-8")
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -283,27 +319,53 @@ def _computer_name() -> str:
     return host.split(".")[0][:63] or "this computer"
 
 
-def addresses() -> list:
-    """The origins a paired phone can reach THIS computer at, best first:
-    the ``tailscale serve`` https name, then the tailnet name and address
-    over http (only when the server listens beyond 127.0.0.1). Never the
-    shared link: another computer may answer it, and the credential is this
-    computer's alone. Never raises."""
-    out: list = []
+#: What the pair and hello answers tell the app about where its credential
+#: may go (the rule for the app, docs/web-api.md "Paired phones").
+CREDENTIAL_RULE = (
+    "Send the credential only to an origin in https (the tailscale serve name, "
+    "whose certificate the phone checks) or over the pinned P-256 connection. "
+    "Never send it over plain http, whatever the hello says: the hello proves "
+    "who signed, not who you are talking to."
+)
+
+
+def addresses() -> tuple:
+    """``(https, plain_http)``: the origins a paired phone can reach THIS
+    computer at. ``https`` is the ``tailscale serve`` name (a certificate the
+    phone checks); ``plain_http`` the tailnet name and address over http
+    (only when the server listens beyond 127.0.0.1), where the credential
+    must not be sent. Never the shared link: another computer may answer it,
+    and the credential is this computer's alone. Never raises."""
+    https: list = []
+    plain: list = []
     try:
         srv = _ma._server()
         port = srv._server_port()
         name, ip = srv._tailscale_info()
         if name and srv._tailscale_serves_port(port):
-            out.append("https://%s" % name)
+            https.append("https://%s" % name)
         if not srv._local_only_mode():
             if name:
-                out.append("http://%s:%d" % (name, port))
+                plain.append("http://%s:%d" % (name, port))
             if ip:
-                out.append("http://%s:%d" % (ip, port))
+                plain.append("http://%s:%d" % (ip, port))
     except Exception:  # noqa: BLE001
         pass
-    return list(dict.fromkeys(out))
+    return list(dict.fromkeys(https)), list(dict.fromkeys(plain))
+
+
+def _addresses_doc() -> dict:
+    """The pair and hello answers' address fields: ``addresses`` (https
+    origins only), ``plain_http`` (each marked ``credential: false``) and the
+    rule in words."""
+    https, plain = addresses()
+    return {
+        "addresses": https,
+        "plain_http": [
+            {"origin": o, "https": False, "credential": False} for o in plain
+        ],
+        "credential_rule": CREDENTIAL_RULE,
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -328,15 +390,51 @@ def public_route(scope) -> bool:
 
 _TERMINAL_WS = re.compile(r"/api/instances/[^/]+/terminal")
 
+#: Methods that only read: every one of them is open to an answer-only phone.
+READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+#: The ONLY state-changing HTTP routes an answer-only phone may call
+#: (method, full-path pattern). Everything else that is not a read is
+#: refused at the gate. ``tests/unit/test_mobile_pair.py`` walks every route
+#: the app serves and fails when a new state-changing one is not classified
+#: (allowed here, or listed as refused in ``tests/unit/answer_only_routes.txt``).
+ANSWER_ONLY_ALLOWED = (
+    # Answer a decision card with one of the ops it offers (the route checks
+    # the op against the card; a note is refused for this phone there). Its
+    # steps re-enter the app marked CARD_STEP_SCOPE_KEY.
+    ("POST", re.compile(r"/api/decisions/[^/]+/[^/]+")),
+    # Sign itself out (the route allows a phone only its OWN id).
+    ("POST", re.compile(r"/api/mobile/phones/[^/]+/revoke")),
+    # Mark a session's messages read: what watching does, no input.
+    ("POST", re.compile(r"/api/instances/[^/]+/messages/read")),
+)
+
+#: Set (to True) by ``routes/decisions.py`` on the in-process calls that
+#: carry out a card's op. Only server code builds such a scope: a request
+#: from the network never carries this key.
+CARD_STEP_SCOPE_KEY = "mf_card_step"
+
+
+def answer_only_http_allowed(method: str, path: str) -> bool:
+    """Whether an answer-only phone may make this HTTP request."""
+    method = (method or "GET").upper()
+    if method in READ_METHODS:
+        return True
+    return any(m == method and rx.fullmatch(path) for m, rx in ANSWER_ONLY_ALLOWED)
+
 
 def answer_only_verdict(scope) -> str:
     """What the gate does with a request from an answer-only phone:
-    ``"ok"`` (HTTP, and the event stream), ``"filter"`` (a session's terminal
-    socket: watch, never type) or ``"refuse"`` (every other socket — the
-    shell, sign-in and install terminals, another computer's sessions)."""
-    if scope.get("type") != "websocket":
-        return "ok"
+    ``"ok"`` (reads, the allow-listed answers, a decision card's own steps,
+    the event stream), ``"filter"`` (a session's terminal socket: watch,
+    never type) or ``"refuse"`` (every other state-changing request and
+    every other socket: the shell, sign-in and install terminals, another
+    computer's sessions)."""
     path = scope.get("path", "")
+    if scope.get("type") == "http":
+        if scope.get(CARD_STEP_SCOPE_KEY) is True:
+            return "ok"
+        return "ok" if answer_only_http_allowed(scope.get("method"), path) else "refuse"
     if path == "/api/events":
         return "ok"
     if _TERMINAL_WS.fullmatch(path):
@@ -344,31 +442,137 @@ def answer_only_verdict(scope) -> str:
     return "refuse"
 
 
-def answer_only_receive(receive):
-    """``receive`` for an answer-only phone's terminal socket: only resize
-    frames pass; every other frame is dropped. That includes what looks like
-    the terminal emulator's own replies (``terminal.is_terminal_reply``):
-    an OSC or DCS reply may carry free text, Enter included, and tmux
-    answers the session's own terminal queries itself."""
+def _is_resize(msg: dict) -> bool:
+    if msg.get("bytes") is not None:
+        return False
+    text = msg.get("text")
+    if text is None:
+        return False
+    try:
+        j = json.loads(text)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(j, dict) and j.get("type") == "resize"
 
-    async def guarded():
+
+#: How often an open phone socket re-reads the phone store even when this
+#: process saw no change (another process may have written it).
+_SOCKET_RECHECK_S = 2.0
+
+
+def phone_socket_guard(phone: dict, path: str, receive, send):
+    """Wrap a phone's websocket so the phone's CURRENT record decides every
+    frame, both ways (as ``auth._guest_socket_guard`` does for guest links):
+    signed out → closed at once (4401, "This iPhone was signed out"); the
+    pairing switch (or the gate) turned off → closed within a couple of
+    seconds (4401);
+    switched to answer only → a socket it may not hold is closed (4403) and
+    a terminal socket stops taking input (only resize frames pass), and back
+    again when typing is turned on. Returns ``(receive, send)``."""
+    from starlette.websockets import WebSocketDisconnect
+
+    pid = str(phone.get("id") or "")
+    word = _ma._word_for(phone)
+    st = {
+        "rev": _ma.revision(),
+        "at": time.monotonic(),
+        "phone": dict(phone),
+        "cut": 0,
+        "closed": False,
+        "off": False,
+    }
+
+    def _current() -> Optional[dict]:
+        if st["cut"]:
+            return None
+        rev = _ma.revision()
+        now = time.monotonic()
+        if rev != st["rev"] or now - st["at"] >= _SOCKET_RECHECK_S:
+            st["phone"] = _ma.phone_by_id(pid)
+            st["rev"] = _ma.revision()
+            st["at"] = now
+            if st["phone"] is not None and not _auth.phone_pairing_on():
+                st["phone"], st["off"] = None, True  # the switch went off
+        return st["phone"]
+
+    def _verdict() -> str:
+        rec = _current()
+        if rec is None:
+            st["cut"] = st["cut"] or 4401
+            return "cut"
+        if rec.get("can_type") is False:
+            v = answer_only_verdict({"type": "websocket", "path": path})
+            if v == "refuse":
+                st["cut"] = 4403
+                return "cut"
+            return v
+        return "ok"
+
+    async def _cut() -> None:
+        code = st["cut"] or 4401
+        if not st["closed"]:
+            st["closed"] = True
+            if code == 4403:
+                reason = ANSWER_ONLY_REFUSAL
+            elif st["off"]:
+                reason = "Phone sign-ins are off on this computer"
+            else:
+                reason = signed_out_line(word)
+            try:
+                await send({"type": "websocket.close", "code": code, "reason": reason})
+            except Exception:  # noqa: BLE001 — already gone
+                pass
+        raise WebSocketDisconnect(code)
+
+    async def guarded_receive():
         while True:
+            if _verdict() == "cut":
+                await _cut()
             msg = await receive()
             if msg.get("type") != "websocket.receive":
                 return msg
-            if msg.get("bytes") is None:
-                text = msg.get("text")
-                if text is None:
-                    return msg
-                try:
-                    j = json.loads(text)
-                except (ValueError, TypeError):
-                    j = None
-                if isinstance(j, dict) and j.get("type") == "resize":
-                    return msg
-            # Anything else (a keystroke, a paste, a terminal reply): dropped.
+            v = _verdict()
+            if v == "cut":
+                await _cut()
+            if v == "filter" and not _is_resize(msg):
+                continue  # a keystroke, a paste, a terminal reply: dropped
+            return msg
 
-    return guarded
+    async def guarded_send(message):
+        if message.get("type") == "websocket.close":
+            st["closed"] = True
+        elif message.get("type") != "websocket.accept" and _verdict() == "cut":
+            await _cut()
+        await send(message)
+
+    return guarded_receive, guarded_send
+
+
+async def serve_phone(app, phone: dict, scope, receive, send) -> None:
+    """The gate's phone branch: the request comes from paired phone
+    ``phone`` (its public record). Notes who it is on the scope, refuses
+    what an answer-only phone may not do, and guards a socket for the life
+    of the connection (:func:`phone_socket_guard`)."""
+    from backend.web.core import auth as _a
+
+    state = scope.setdefault("state", {})
+    answer_only = phone.get("can_type") is False
+    if isinstance(state, dict):
+        state["phone"] = phone.get("id")
+        state["phone_answer_only"] = answer_only
+    if answer_only and answer_only_verdict(scope) == "refuse":
+        await _a._deny(
+            scope,
+            receive,
+            send,
+            status=403,
+            message=ANSWER_ONLY_REFUSAL,
+            ws_code=_a._WS_CLOSE_FORBIDDEN,
+        )
+        return
+    if scope.get("type") == "websocket":
+        receive, send = phone_socket_guard(phone, scope.get("path", ""), receive, send)
+    await app(scope, receive, send)
 
 
 def signed_out_line(word: str) -> str:
@@ -405,11 +609,52 @@ def signed_out_response(headers: list, wants_html: bool):
 # --------------------------------------------------------------------------- #
 # On by default for new installs
 # --------------------------------------------------------------------------- #
+#: What ``mindflock init`` (the install wizard) may write to settings.json
+#: before the very first serve: a settings file holding only these is still
+#: a new install.
+_FIRST_RUN_SETTINGS = {"general": {"last_repo_path"}}
+
+
+def _settings_used() -> bool:
+    """Whether settings.json exists with anything in it beyond what the
+    install wizard writes before the first serve. An unreadable one counts
+    as used."""
+    from backend.config.settings import settings_path
+
+    path = settings_path()
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except Exception:  # noqa: BLE001
+        return True
+    if not isinstance(doc, dict):
+        return True
+    for section, value in doc.items():
+        allowed = _FIRST_RUN_SETTINGS.get(section)
+        if allowed is None:
+            if value in ({}, None):
+                continue
+            return True
+        if not isinstance(value, dict) or set(value) - allowed:
+            return True
+    return False
+
+
+def _state_exists() -> bool:
+    from backend.config.config import GetConfigDir
+    from backend.config.state import StateFileName
+
+    return os.path.exists(os.path.join(GetConfigDir(), StateFileName))
+
+
 def prior_use() -> bool:
     """Whether this MindFlock home was used before this version: an access
-    token exists (the gate was on, so phones may hold links with it) or a
-    phone was ever paired. Read only. Never raises (unknown reads as used,
-    the side that changes nothing)."""
+    token exists (the gate was on, so phones may hold links with it), a phone
+    was ever paired, sessions were kept (state.json) or settings were saved
+    (settings.json with more than the install wizard writes). Read only.
+    Never raises (unknown reads as used, the side that changes nothing)."""
     try:
         if _auth._env_token():
             return True
@@ -417,7 +662,7 @@ def prior_use() -> bool:
 
         if (load_settings_strict().general.auth_token or "").strip():
             return True
-        return _ma.store_exists()
+        return _ma.store_exists() or _state_exists() or _settings_used()
     except Exception:  # noqa: BLE001
         return True
 
@@ -455,16 +700,39 @@ def decide_default(used_before: Optional[bool] = None) -> str:
     return choice
 
 
+#: Shown next to the per-phone switches when trusted Tailscale logins are set.
+TRUSTED_LOGINS_NOTE = (
+    "Trusted logins are set: a phone on one of them is not limited by these "
+    "switches. It gets in without its own sign-in, so signing it out or "
+    "making it answer only does not hold it."
+)
+
+
 def pairing_extras() -> dict:
     """What ``GET /api/mobile/pairing`` adds: ``offer`` (an updating install
-    whose switch is off: Settings › Your phone shows one line offering it)
-    and ``default`` (the recorded choice, ``""`` before it was made)."""
+    whose switch is off: Settings › Your phone shows one line offering it),
+    ``default`` (the recorded choice, ``""`` before it was made) and
+    ``trusted_logins`` (Settings › Security's trusted Tailscale logins are
+    set: a phone on one gets full access without its own credential, so
+    sign-out and answer-only don't bind it; ``trusted_logins_note`` says so
+    in words, ``""`` when none are set)."""
     try:
         choice = str(_ma.pairing_meta().get("default") or "")
         offer = choice == "kept" and not _auth.phone_pairing_on()
     except Exception:  # noqa: BLE001
         choice, offer = "", False
-    return {"offer": offer, "default": choice}
+    try:
+        from backend.web.core import tailnet_trust as _tt
+
+        trusted = bool(_tt.trusted_logins())
+    except Exception:  # noqa: BLE001
+        trusted = False
+    return {
+        "offer": offer,
+        "default": choice,
+        "trusted_logins": trusted,
+        "trusted_logins_note": TRUSTED_LOGINS_NOTE if trusted else "",
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -555,6 +823,18 @@ def https_owner(serve: Optional[dict], name: str, port: int) -> str:
     return "free"
 
 
+def funnel_on(serve: Optional[dict], name: str) -> bool:
+    """Whether Tailscale Funnel (the public internet) is allowed for
+    ``<name>:443``. Unreadable settings count as on (refuse rather than risk
+    making the server public)."""
+    if serve is None:
+        return True
+    allow = serve.get("AllowFunnel") or {}
+    if not isinstance(allow, dict):
+        return True
+    return bool(allow.get("%s:%d" % (name, HTTPS_PORT)))
+
+
 def _explain(output: str):
     low = (output or "").lower()
     if "https" in low and ("certificate" in low or "not enabled" in low):
@@ -605,7 +885,15 @@ def phone_https_on(port: int) -> dict:
             error="Tailscale has no name for this computer. Turn on MagicDNS "
             "in the Tailscale admin console (the DNS page), then try again.",
         )
-    owner = https_owner(_serve_status(), name, port)
+    serve = _serve_status()
+    owner = https_owner(serve, name, port)
+    if serve is not None and funnel_on(serve, name):
+        return _set_https(
+            kind="funnel",
+            error="Tailscale Funnel is on for https://%s, which would put this "
+            "computer on the public internet. MindFlock left it as it is: turn "
+            "Funnel off for it (tailscale funnel status), then try again." % name,
+        )
     if owner == "ours":
         return _set_https(on=True, url="https://%s" % name)
     if owner == "other":
@@ -633,6 +921,34 @@ def phone_https_on(port: int) -> dict:
         kind, error = _explain(out)
         return _set_https(kind=kind, error=error)
     return _set_https(on=True, url="https://%s" % name)
+
+
+def phone_https_off(port: int) -> dict:
+    """Remove the https serve entry for this computer's name, only if it is
+    ours (it proxies ``/`` to this server's port and nothing else). Anything
+    else on port 443 is left as it is. Blocking. Returns :func:`https_state`."""
+    name, _ip = _ma._server()._tailscale_info()
+    if not name:
+        return _set_https()
+    if https_owner(_serve_status(), name, port) != "ours":
+        return _set_https()
+    rc, out = _run(["tailscale", "serve", "--https=%d" % HTTPS_PORT, "off"])
+    if rc != 0:
+        kind, error = _explain(out)
+        return _set_https(kind=kind, error=error)
+    return _set_https()
+
+
+def on_reachability_off(port: int) -> Optional[dict]:
+    """The settings save calls this when tailscale mode is turned off, and the
+    gate switch when the sign-in gate is turned off: the phone's https entry
+    goes with it (only if it is ours). None when it did not try."""
+    if not _https_allowed():
+        return None
+    try:
+        return phone_https_off(port)
+    except Exception:  # noqa: BLE001 — never fail the settings save
+        return None
 
 
 def on_make_reachable(port: int) -> Optional[dict]:
@@ -756,17 +1072,97 @@ def _signed_out_html(word: str) -> str:
 # Routes
 # --------------------------------------------------------------------------- #
 @contextlib.asynccontextmanager
+def _boot() -> None:
+    """Make the one-time "on by default" choice, then, with pairing on, the
+    identity and phone TLS keys (so no anonymous request ever creates them)."""
+    decide_default(_BOOT_PRIOR_USE)
+    if _auth.phone_pairing_on():
+        ensure_keys()
+
+
 async def _lifespan(_app):
-    """Boot: make the one-time "on by default" choice (not under pytest:
-    it writes the settings store)."""
+    """Boot: :func:`_boot` (not under pytest: it writes the settings store
+    and the key files)."""
     if not _under_pytest():
         try:
             import asyncio
 
-            await asyncio.to_thread(decide_default, _BOOT_PRIOR_USE)
+            await asyncio.to_thread(_boot)
         except Exception:  # noqa: BLE001 — never block startup on it
             pass
     yield
+
+
+# --------------------------------------------------------------------------- #
+# Throttle for the routes anyone can reach (per caller address)
+# --------------------------------------------------------------------------- #
+#: route -> (most calls, per seconds) for one caller address.
+RATE_LIMITS = {"pair": (10, 60.0), "hello": (30, 60.0)}
+_RATE: dict = {}  # (route, address) -> [window start, count]
+_RATE_MAX_KEYS = 4096
+
+
+def _caller_address(request: Request) -> str:
+    """The address a throttle counts against: the tailnet peer when it can be
+    believed (``tailscale serve`` hands requests on from 127.0.0.1), else the
+    socket's own peer."""
+    try:
+        from backend.web.core import tailnet_trust as _tt
+
+        ip = _tt.peer_ip(request.scope)
+        if ip:
+            return ip
+    except Exception:  # noqa: BLE001
+        pass
+    client = request.scope.get("client") or ("", 0)
+    return str(client[0] or "")
+
+
+def rate_limited(route: str, request: Request, now: Optional[float] = None) -> bool:
+    """Count one call to ``route`` from this caller; True when it is over the
+    limit (the call is then refused with 429). Fixed windows, in memory."""
+    most, per = RATE_LIMITS[route]
+    now = time.monotonic() if now is None else now
+    key = (route, _caller_address(request))
+    with _LOCK:
+        if len(_RATE) > _RATE_MAX_KEYS:
+            for k in [k for k, v in _RATE.items() if now - v[0] >= per]:
+                _RATE.pop(k, None)
+            if len(_RATE) > _RATE_MAX_KEYS:
+                _RATE.clear()
+        win = _RATE.get(key)
+        if win is None or now - win[0] >= per:
+            _RATE[key] = [now, 1]
+            return False
+        win[1] += 1
+        return win[1] > most
+
+
+def _too_many(per: float) -> JSONResponse:
+    return JSONResponse(
+        {"error": "Too many tries. Wait a minute, then try again."},
+        status_code=429,
+        headers={"Retry-After": str(int(per)), "Cache-Control": "no-store"},
+    )
+
+
+async def _read_capped(request: Request, cap: int) -> Optional[bytes]:
+    """The request body, or None when it is (or says it is) over ``cap``
+    bytes. A ``Content-Length`` over the cap is refused before a byte is
+    read; the stream is read with the cap either way."""
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        try:
+            if int(declared) > cap:
+                return None
+        except ValueError:
+            return None
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > cap:
+            return None
+    return bytes(buf)
 
 
 router = APIRouter(lifespan=_lifespan)
@@ -807,6 +1203,8 @@ async def pair(request: Request) -> JSONResponse:
     spent, expired or unknown ticket, 413 a body over 4 KB."""
     if _relayed(request):
         return JSONResponse({"error": "not through another computer"}, status_code=403)
+    if rate_limited("pair", request):
+        return _too_many(RATE_LIMITS["pair"][1])
     if not _ma.pairing_live():
         return _no_store(
             JSONResponse(
@@ -819,8 +1217,8 @@ async def pair(request: Request) -> JSONResponse:
                 status_code=409,
             )
         )
-    raw = await request.body()
-    if len(raw) > MAX_PAIR_BODY:
+    raw = await _read_capped(request, MAX_PAIR_BODY)
+    if raw is None:
         return JSONResponse({"error": "too large"}, status_code=413)
     try:
         body = json.loads(raw.decode("utf-8") or "{}")
@@ -862,7 +1260,7 @@ async def pair(request: Request) -> JSONResponse:
                 "credential": credential,
                 "cookie": {"name": _auth.cookie_name_for(credential)},
                 "computer": {"name": _computer_name()},
-                "addresses": addresses(),
+                **_addresses_doc(),
                 "identity": identity_doc(),
                 "can_type": phone["can_type"],
             }
@@ -873,28 +1271,39 @@ async def pair(request: Request) -> JSONResponse:
 @router.get("/api/mobile/hello")
 def hello(request: Request, nonce: str = "") -> JSONResponse:
     """The identity challenge: ``?nonce=<16–128 URL-safe chars>`` →
-    ``{v: 1, host, nonce, computer, identity, sig}``, ``sig`` the identity's
-    Ed25519 signature (base64) over :func:`hello_message` for the ``Host``
-    this request was sent to. 400 a missing or malformed nonce, 503 when the
-    identity can't be loaded."""
+    ``{v: 2, host, nonce, computer, identity, addresses, plain_http,
+    credential_rule, sig}``, ``sig`` the identity's Ed25519 signature
+    (base64) over :func:`hello_message` for the ``Host`` this request was
+    sent to and the https ``addresses``. A hello proves who signed, not that
+    this channel is safe: the app sends its credential only over https or
+    the pinned connection (``credential_rule``). 400 a missing or malformed
+    nonce, 429 too many from this address, 503 when the identity can't be
+    loaded (it is made when a pairing code is, never by this call)."""
+    if rate_limited("hello", request):
+        return _too_many(RATE_LIMITS["hello"][1])
     if not _NONCE_RE.fullmatch(nonce or ""):
         return JSONResponse(
             {"error": "nonce: 16 to 128 letters, digits, - or _"}, status_code=400
         )
     host = (request.headers.get("host") or "").strip().lower()[:255]
+    doc = _addresses_doc()
     try:
         ident = _identity()
-        sig = ident.sign(hello_message(host, nonce))
+        sig = ident.sign(hello_message(host, nonce, tuple(doc["addresses"])))
+        identity = identity_doc()
+        if identity is None:
+            raise ValueError("no identity")
     except Exception:  # noqa: BLE001
         return JSONResponse({"error": "identity unavailable"}, status_code=503)
     return _no_store(
         JSONResponse(
             {
-                "v": 1,
+                "v": 2,
                 "host": host,
                 "nonce": nonce,
                 "computer": {"name": _computer_name()},
-                "identity": identity_doc(),
+                "identity": identity,
+                **doc,
                 "sig": _b64(sig),
             }
         )

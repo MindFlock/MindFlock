@@ -1529,6 +1529,8 @@ class SettingsAddon(Addon):
             gen_in = payload.get("general")
             watch_serve = isinstance(gen_in, dict) and "serve_mode" in gen_in
             serve_before = _serve_mode() if watch_serve else None
+            watch_gate = isinstance(gen_in, dict) and "auth_mode" in gen_in
+            gate_before = _web_auth.auth_enabled() if watch_gate else None
             # Settings → Your phone's shared phone link (general.shared_link): the
             # name must be a valid Tailscale Service name, and a change takes
             # effect right here — `tailscale serve` needs no restart.
@@ -1586,6 +1588,20 @@ class SettingsAddon(Addon):
                     if state.get("advertised"):
                         # A new phone URL exists — the moment to push it.
                         mobile_announce.announce_soon(mobile_announce.REASON_SHARED)
+            if (
+                watch_serve
+                and serve_before == "tailscale"
+                and _serve_mode() != "tailscale"
+            ) or (watch_gate and gate_before and not _web_auth.auth_enabled()):
+                # Reachability or the sign-in gate went off: the phone's https
+                # entry goes too, only if MindFlock made it (core.mobile_pair).
+                from backend.web.core import mobile_access, mobile_pair
+
+                https = mobile_pair.on_reachability_off(
+                    mobile_access._server()._server_port()
+                )
+                if https is not None:
+                    view["phone_https"] = https
             if (
                 watch_serve
                 and serve_before != "tailscale"

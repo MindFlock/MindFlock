@@ -433,27 +433,6 @@ def phone_signed_in(candidates: Iterable[Optional[str]]) -> Optional[dict]:
     return None
 
 
-def _public_ticket_route(scope) -> bool:
-    """``GET /m?ticket=…`` while phone pairing is on: the phone has no
-    sign-in yet — the route trades the one-time ticket for one (or answers
-    410 for a spent one). Nothing else is public about ``/m``."""
-    if scope.get("type") != "http" or scope.get("path") != "/m":
-        return False
-    if scope.get("method", "GET") not in ("GET", "HEAD"):
-        return False
-    qs = scope.get("query_string") or b""
-    if b"ticket=" not in qs:
-        return False
-    try:
-        from urllib.parse import parse_qs
-
-        if not parse_qs(qs.decode("latin-1")).get("ticket"):
-            return False
-    except Exception:  # noqa: BLE001
-        return False
-    return phone_pairing_on()
-
-
 def _public_pair_route(scope) -> bool:
     """The phone pairing routes (``GET /pair``, ``POST /api/mobile/pair``,
     ``GET /api/mobile/hello``) while phone pairing is on: the phone has no
@@ -1254,7 +1233,6 @@ class AuthMiddleware:
             or _public_voice_act_route(scope)
             or _public_flight_hook_route(scope)
             or _public_flyway_hook_route(scope)
-            or _public_ticket_route(scope)
             or _public_pair_route(scope)
         )
         member_route = _member_fleet_route(scope)
@@ -1326,26 +1304,9 @@ class AuthMiddleware:
         # set to "answer and send" doesn't type in terminals (mobile_pair).
         phone = phone_signed_in(list(cookies) + [bearer])
         if phone is not None:
-            state = scope.setdefault("state", {})
-            if isinstance(state, dict):
-                state["phone"] = phone.get("id")
-            if phone.get("can_type") is False:
-                from backend.web.core import mobile_pair as _mobile_pair
+            from backend.web.core import mobile_pair as _mobile_pair
 
-                verdict = _mobile_pair.answer_only_verdict(scope)
-                if verdict == "refuse":
-                    await _deny(
-                        scope,
-                        receive,
-                        send,
-                        status=403,
-                        message=_mobile_pair.ANSWER_ONLY_REFUSAL,
-                        ws_code=_WS_CLOSE_FORBIDDEN,
-                    )
-                    return
-                if verdict == "filter":
-                    receive = _mobile_pair.answer_only_receive(receive)
-            await self.app(scope, receive, send)
+            await _mobile_pair.serve_phone(self.app, phone, scope, receive, send)
             return
 
         # A guest link (backend.web.core.guests): signed in, but only to the

@@ -18847,13 +18847,17 @@ def mobile_phones(request: Request) -> JSONResponse:
     )
 
 
-def _phone_manager(request: Request) -> bool:
+def _phone_manager(request: Request, pid: str = "", revoke: bool = False) -> bool:
     """Who may rename or revoke a phone: a person's browser (never a bearer
-    call or a relay) that is the owner's or a paired phone's."""
+    call or a relay) holding this computer's own sign-in. A paired phone may
+    only sign ITSELF out (``revoke`` of its own ``pid``), never rename or sign
+    out another phone."""
     if not _phone_link_person(request.scope):
         return False
-    return _auth.may_see_own_token(request.scope, open_gate=True) or bool(
-        _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    if _auth.may_see_own_token(request.scope, open_gate=True):
+        return True
+    return revoke and pid in _mobile_access.phones_from_cookies(
+        request.scope.get("headers") or []
     )
 
 
@@ -18862,7 +18866,7 @@ def mobile_phone_rename(
     pid: str, request: Request, payload: dict = None
 ) -> JSONResponse:
     """``{name}`` → ``{ok, phone}``; 403 not the person, 404 unknown."""
-    if not _phone_manager(request):
+    if not _phone_manager(request, pid):
         return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
     name = str((payload or {}).get("name") or "")
     if not name.strip():
@@ -18876,9 +18880,9 @@ def mobile_phone_rename(
 @app.post("/api/mobile/phones/{pid}/revoke")
 def mobile_phone_revoke(pid: str, request: Request) -> JSONResponse:
     """Sign one phone out: its credential stops working on its next request;
-    every other phone and browser stays signed in. 403 not the person, 404
-    unknown."""
-    if not _phone_manager(request):
+    every other phone and browser stays signed in. 403 not the person (a
+    phone may sign only itself out), 404 unknown."""
+    if not _phone_manager(request, pid, revoke=True):
         return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
     if not _mobile_access.revoke_phone(pid):
         return JSONResponse({"error": "no such phone"}, status_code=404)
@@ -18922,35 +18926,6 @@ def mobile_phone_adopt(request: Request) -> JSONResponse:
     return resp
 
 
-def _mobile_ticket_answer(request: Request, ticket: str):
-    """``/m?ticket=…``: trade the ticket for this phone's own sign-in and go
-    on to ``/m`` (the other query parameters kept). A spent or expired one
-    goes on too when the browser is signed in already, else it gets a page
-    that says how to get a new link (410)."""
-    from urllib.parse import urlencode
-
-    rest = [
-        (k, v)
-        for k, v in request.query_params.multi_items()
-        if k != _mobile_access.TICKET_PARAM
-    ]
-    target = "/m" + ("?" + urlencode(rest) if rest else "")
-    got = _mobile_access.redeem_ticket(ticket, request.headers.get("user-agent", ""))
-    if got is not None:
-        resp = RedirectResponse(url=target, status_code=302)
-        _auth.set_guest_cookie(resp, got[0], secure=request.url.scheme == "https")
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-    headers = request.scope.get("headers") or []
-    if (
-        not _auth.auth_enabled()
-        or _auth.presented_token(request.scope)
-        or _mobile_access.phones_from_cookies(headers)
-    ):
-        return RedirectResponse(url=target, status_code=302)
-    return HTMLResponse(_mobile_access.TICKET_SPENT_HTML, status_code=410)
-
-
 # --------------------------------------------------------------------------- #
 # Mobile single-terminal view
 #
@@ -18967,11 +18942,8 @@ def mobile_view(request: Request):
 
     A load from off this machine is a phone (or another device) that made it
     here, which is what the first-run checklist's "Your phone" step means.
-    A phone link's ``?ticket=`` is traded for the phone's own sign-in
-    first (:func:`_mobile_ticket_answer`)."""
-    ticket = request.query_params.get(_mobile_access.TICKET_PARAM)
-    if ticket is not None:
-        return _mobile_ticket_answer(request, ticket)
+    (Phones pair through ``/pair`` and ``POST /api/mobile/pair``,
+    core.mobile_pair: no ticket is ever taken from this URL.)"""
     try:
         host = (request.client.host if request.client else "") or ""
         if host and host not in ("127.0.0.1", "::1", "localhost", "testclient"):

@@ -589,8 +589,6 @@ MAX_PHONES = 50
 LAST_SEEN_WRITE_S = 60
 #: Longest phone name.
 MAX_PHONE_NAME = 40
-#: The query parameter a phone link's ticket rides in.
-TICKET_PARAM = "ticket"
 #: Signed-out phones remembered (for "This iPhone was signed out"); the
 #: oldest are forgotten first, and none is kept longer than REVOKED_TTL_S.
 MAX_REVOKED = 200
@@ -609,6 +607,15 @@ _PHONES_CACHE: dict = {
     "meta": {},
 }
 _SEEN_WRITTEN: dict = {}  # phone id -> when its last_seen last went to disk
+#: Bumped whenever this process sees the store change (its own writes, or a
+#: re-read of a file another process wrote): what an open phone socket's
+#: guard watches (:func:`revision`).
+_REVISION = [0]
+
+
+def revision() -> int:
+    """A number that changes whenever this process saw the store change."""
+    return _REVISION[0]
 
 
 def _phones_path() -> str:
@@ -692,6 +699,7 @@ def _load_phones() -> dict:
         from backend.fsutil import read_json
 
         doc = read_json(path, {}, expect=dict)
+        _REVISION[0] += 1
         _PHONES_CACHE.update(
             mtime=mtime,
             path=path,
@@ -730,6 +738,7 @@ def _save_phones(
             revoked=revoked,
             meta=meta,
         )
+        _REVISION[0] += 1
         return True
     except OSError:
         return False
@@ -927,6 +936,18 @@ def phone_for(candidate, now: Optional[float] = None) -> Optional[dict]:
         return None
 
 
+def phone_by_id(pid: str) -> Optional[dict]:
+    """Phone ``pid``'s public record, re-read from the store, or None when it
+    is not (or no longer) paired. Never raises."""
+    try:
+        with _PHONES_LOCK:
+            phones = _load_phones()
+            rec = phones.get(str(pid))
+            return _public_phone(str(pid), rec) if rec else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def phone_credential_valid(candidate, now: Optional[float] = None) -> bool:
     """Whether ``candidate`` is a paired phone's credential
     (:func:`phone_for`). Never raises."""
@@ -1087,8 +1108,7 @@ def set_pairing_meta(**fields) -> bool:
 def _with_ticket(url: str, ticket: str) -> str:
     """The pairing link for ``ticket`` on the phone URL ``url`` (``…/m``):
     ``…/pair#<ticket>.<fingerprint>``, the secret in the fragment so it never
-    reaches a server log or a proxy (:func:`backend.web.core.mobile_pair.pair_link`).
-    ``GET /m?ticket=`` still redeems for links made before."""
+    reaches a server log or a proxy (:func:`backend.web.core.mobile_pair.pair_link`)."""
     from backend.web.core import mobile_pair as _mobile_pair
 
     return _mobile_pair.pair_link(url, ticket)
@@ -1110,21 +1130,3 @@ def phone_link(ticket: dict) -> Optional[dict]:
         "qr_svg": _server()._mobile_svg(target),
         "expires_at": ticket["expires_at"],
     }
-
-
-#: What a spent or expired link shows (no page, no app, no secret).
-TICKET_SPENT_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MindFlock: link used</title>
-<style>
-body{font:16px/1.45 system-ui,sans-serif;background:#0f1117;color:#e6e8ef;margin:0;
-display:flex;min-height:100vh;align-items:center;justify-content:center}
-main{max-width:30em;padding:24px}h1{font-size:20px;margin:0 0 12px}
-p{margin:0 0 12px;color:#b8bdcc}
-</style></head><body><main>
-<h1>This phone link was already used, or it expired</h1>
-<p>Each phone link signs in one phone, once, within 10 minutes of being made.</p>
-<p>On your computer, open MindFlock's Settings, then Your phone, and scan the new code it shows.</p>
-</main></body></html>
-"""
