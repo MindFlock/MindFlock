@@ -1,0 +1,380 @@
+"""Moves, proposals and cooldowns outlive a restart (core.placement_moves,
+T-105, SPEC §13.1).
+
+A "restart" here is what a new process starts with: every in-memory dict of
+core.placement_handoff and core.placement_offload emptied
+(``_reset_for_tests``), then read back from ``placement_moves.json`` in
+tmp_path. Nothing moves, sleeps or closes a real session: the move runs
+against test_placement_handoff's fake world, and the other device is a fake
+``post_json``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from backend.web.core import placement_handoff as Hd
+from backend.web.core import placement_log as L
+from backend.web.core import placement_moves as M
+from backend.web.core import placement_offload as O
+from tests.unit.test_placement_handoff import _World
+
+
+@pytest.fixture(autouse=True)
+def _iso(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINDFLOCK_PLACEMENT_FILE", str(tmp_path / "placement.json"))
+    monkeypatch.setenv("MINDFLOCK_PLACEMENT_LOG", str(tmp_path / "placement_log.jsonl"))
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_MOVES_FILE", str(tmp_path / "placement_moves.json")
+    )
+    monkeypatch.setitem(L.FAIR_SHARE, "mod", False)
+    monkeypatch.setattr(Hd, "_tmux_activity", lambda name: None)
+    _restart()
+    yield
+    _restart()
+
+
+def _restart():
+    """What a new server process starts with: nothing in memory."""
+    Hd._reset_for_tests()
+    O._reset_for_tests()
+
+
+def _file(tmp_path):
+    return json.loads((tmp_path / "placement_moves.json").read_text())
+
+
+def _write(tmp_path, doc):
+    (tmp_path / "placement_moves.json").write_text(
+        doc if isinstance(doc, str) else json.dumps(doc)
+    )
+
+
+def _fake_other_device(monkeypatch):
+    """The device the session went to: answers the move back as done."""
+    from backend.web.core import remote as R
+    from backend.web.core import send_session as SS
+
+    calls = []
+
+    async def post_json(dev, path, body, timeout=0):
+        calls.append((dev["key"], path, body))
+        return 200, {"state": "done", "title": "build"}
+
+    monkeypatch.setattr(R, "post_json", post_json)
+    monkeypatch.setattr(R, "self_identity", lambda: {"key": "laptop"})
+    monkeypatch.setattr(SS, "resolve_device", lambda d: {"key": d, "host": "ML-Rig"})
+    return calls
+
+
+# --------------------------------------------------------------------------- #
+# Move it back
+# --------------------------------------------------------------------------- #
+class TestMoveItBack:
+    def test_a_finished_move_survives_a_restart_and_moves_back(
+        self, tmp_path, monkeypatch
+    ):
+        w = _World(tmp_path, monkeypatch)
+        res = w.move(reason="this computer is short on memory")
+        assert res["state"] == "done", (res.get("code"), res.get("error"))
+        mid = res["id"]
+        assert mid in _file(tmp_path)["done"]
+
+        _restart()
+        assert Hd._DONE == {}
+        listed = Hd.moves()
+        assert [m["id"] for m in listed] == [mid]
+        assert listed[0]["state"] == "done" and listed[0]["device"] == "rig"
+
+        calls = _fake_other_device(monkeypatch)
+        got = asyncio.run(Hd.undo(mid))
+        assert got["ok"] is True, got
+        dev, path, body = calls[0]
+        assert dev == "rig" and path == "/api/instances/build/handoff"
+        assert body["device"] == "laptop" and body["reason"] == "moved back (undo)"
+        assert L.rows()[0]["kind"] == "move.undone"
+
+    def test_move_it_back_over_the_routes_after_a_restart(self, tmp_path, monkeypatch):
+        """What the device chip calls: the moves list, then undo."""
+        monkeypatch.delenv("CS_WEB_MODE", raising=False)
+        monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        w = _World(tmp_path, monkeypatch)
+        mid = w.move()["id"]
+        _restart()
+
+        c = TestClient(server.app)
+        r = c.get("/api/placement/moves")
+        assert r.status_code == 200
+        assert [m["id"] for m in r.json()["moves"]] == [mid]
+        calls = _fake_other_device(monkeypatch)
+        r = c.post("/api/placement/moves/%s/undo" % mid, json={})
+        assert r.status_code == 200 and r.json()["ok"] is True, r.text
+        assert calls and calls[0][1] == "/api/instances/build/handoff"
+
+    def test_a_rolled_back_move_is_listed_but_never_undone(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch, verify="the device said no")
+        res = w.move()
+        assert res["state"] == "rolled_back"
+        _restart()
+        assert Hd.move_by_id(res["id"])["state"] == "rolled_back"
+        got = asyncio.run(Hd.undo(res["id"]))
+        assert got["ok"] is False and "no finished move" in got["error"]
+
+    def test_a_move_a_restart_resolved_as_done_offers_move_it_back(
+        self, tmp_path, monkeypatch
+    ):
+        """Closed here, then the restart: the copy there lives, and Move it
+        back is offered as after any move."""
+        _write(
+            tmp_path,
+            {
+                "build": {
+                    "id": "abc123abc123",
+                    "title": "build",
+                    "device": "rig",
+                    "remote_title": "build",
+                    "closing": True,
+                    "state": "running",
+                    "started": time.time() - 60,
+                }
+            },
+        )
+
+        async def resolve(m):
+            return {"title": m["title"], "state": "done", "reason": "lives on rig"}
+
+        monkeypatch.setattr(Hd, "_resolve_one", resolve)
+        out = asyncio.run(Hd.recover())
+        assert out[0]["state"] == "done"
+        doc = _file(tmp_path)
+        assert doc["running"] == {} and "abc123abc123" in doc["done"]
+        _restart()
+        m = Hd.move_by_id("abc123abc123")
+        assert m["state"] == "done" and m["remote_title"] == "build"
+
+    def test_the_newest_hundred_are_kept(self, tmp_path):
+        now = time.time()
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "done": {
+                    "m%03d"
+                    % i: {"title": "s%d" % i, "state": "done", "started": now + i}
+                    for i in range(130)
+                },
+            },
+        )
+        done = M.read()["done"]
+        assert len(done) == 100 and "m129" in done and "m029" not in done
+
+
+# --------------------------------------------------------------------------- #
+# Proposals and cooldowns
+# --------------------------------------------------------------------------- #
+CAND = [{"title": "suite", "background": True, "turn_idle": True}]
+
+
+@pytest.fixture
+def offload(monkeypatch):
+    from backend.web.core import events
+    from backend.web.core import placement as P
+
+    rows = [{"title": "suite", "activity": "idle", "path": "/r", "program": "claude"}]
+    monkeypatch.setattr(O, "_rows", lambda: [dict(r) for r in rows])
+    monkeypatch.setattr(
+        P,
+        "advise",
+        lambda task: {
+            "device": "rig",
+            "label": "ML-Rig-2023",
+            "here": False,
+            "blocked": False,
+            "reason": "Auto → ML-Rig-2023: 12 free cores",
+        },
+    )
+    moved = []
+    monkeypatch.setattr(
+        Hd,
+        "start_background",
+        lambda t, d, **kw: moved.append((t, d, kw)) or {"state": "running"},
+    )
+    monkeypatch.setattr(Hd, "checks", lambda t, unchecked_ok=False: (None, {}))
+    monkeypatch.setattr(events.BUS, "emit", lambda ev, **kw: None)
+    return SimpleNamespace(moved=moved)
+
+
+class TestProposalsAndCooldowns:
+    def test_an_open_proposal_survives_a_restart_and_a_click_moves(
+        self, tmp_path, offload
+    ):
+        made = O.consider(CAND, mode="ask")
+        pid = made[0]["id"]
+        doc = _file(tmp_path)
+        assert pid in doc["proposals"] and "suite" in doc["recent"]
+
+        _restart()
+        assert O._PROPOSALS == {} and O._RECENT == {}
+        props = O.proposals()
+        assert [p["id"] for p in props] == [pid]
+        assert props[0]["title"] == "suite" and props[0]["device"] == "rig"
+        # The cooldown came back too: not proposed a second time.
+        assert O.consider(CAND, mode="ask") == []
+
+        O.accept(pid)
+        assert offload.moved and offload.moved[0][:2] == ("suite", "rig")
+        assert offload.moved[0][2]["auto"] is False
+        _restart()
+        assert O.proposals() == []  # accepted stays accepted
+        assert M.read()["last_move"] > 0
+
+    def test_a_dismissed_proposal_stays_dismissed(self, tmp_path, offload):
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        _restart()
+        assert O.dismiss(pid) is True
+        _restart()
+        assert O.proposals() == []
+        assert "suite" in _file(tmp_path)["recent"]  # still cooling down
+
+    def test_an_automatic_move_paces_across_a_restart(self, tmp_path, offload):
+        O.consider(CAND, mode="on")
+        assert len(offload.moved) == 1
+        _restart()
+        other = [dict(CAND[0], title="docs")]
+        assert O.consider(other, mode="on") == []  # within PACE of the last
+        assert len(offload.moved) == 1
+
+    def test_expired_cooldowns_are_dropped(self, tmp_path, offload):
+        long_ago = time.time() - O.COOLDOWN - 5
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "recent": {"suite": long_ago, "fresh": time.time() - 10},
+                "last_move": time.time() - O.PACE - 5,
+            },
+        )
+        doc = M.read()
+        assert doc["recent"].keys() == {"fresh"} and doc["last_move"] == 0.0
+        made = O.consider(CAND, mode="ask")
+        assert made and made[0]["title"] == "suite"
+        assert set(_file(tmp_path)["recent"]) == {"suite", "fresh"}
+
+    def test_a_rename_keeps_the_proposal_and_the_cooldown(self, tmp_path, offload):
+        from backend.web.core import rename
+
+        pid = O.consider(CAND, mode="ask")[0]["id"]
+        _restart()
+        step = next(s for s in rename.REGISTRY if s.name == "placement moves")
+        assert "placement_moves.json" in step.files
+        step.rename("suite", "suite-2")
+        assert O.proposals()[0]["title"] == "suite-2"
+        _restart()
+        doc = _file(tmp_path)
+        assert doc["proposals"][pid]["title"] == "suite-2"
+        assert "suite-2" in doc["recent"] and "suite" not in doc["recent"]
+
+
+# --------------------------------------------------------------------------- #
+# The file
+# --------------------------------------------------------------------------- #
+class TestTheFile:
+    def test_a_missing_file_is_empty(self, tmp_path):
+        assert not (tmp_path / "placement_moves.json").exists()
+        assert M.read() == {
+            "running": {},
+            "done": {},
+            "proposals": {},
+            "recent": {},
+            "last_move": 0.0,
+        }
+        assert Hd.moves() == [] and O.proposals() == []
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "{not json",
+            "\x00\x01\x02",
+            "[1, 2, 3]",
+            "null",
+            json.dumps({"version": 2, "done": [1], "proposals": "x", "recent": 5}),
+        ],
+    )
+    def test_a_corrupt_file_is_survived(self, tmp_path, raw):
+        _write(tmp_path, raw)
+        assert Hd.moves() == [] and O.proposals() == []
+        M.save(recent={"suite": time.time()})
+        doc = _file(tmp_path)
+        assert doc["version"] == M.VERSION and "suite" in doc["recent"]
+
+    def test_bad_entries_are_dropped_and_good_ones_kept(self, tmp_path):
+        now = time.time()
+        _write(
+            tmp_path,
+            {
+                "version": 2,
+                "done": {
+                    "ok1": {"title": "a", "state": "done", "started": now},
+                    "bad1": "not a move",
+                    "bad2": {"state": "done"},
+                    "bad3": {"title": "b", "started": "yesterday"},
+                },
+                "proposals": {
+                    "p1": {"title": "a", "device": "rig", "at": now},
+                    "p2": {"title": "b", "device": "rig"},
+                    "p3": {"title": "", "device": "rig", "at": now},
+                    "p4": {"title": "c", "at": now},
+                },
+                "recent": {"a": now, "b": "soon", "c": None},
+            },
+        )
+        doc = M.read()
+        assert set(doc["done"]) == {"ok1"}
+        assert set(doc["proposals"]) == {"p1"}
+        assert doc["proposals"]["p1"]["label"] == "rig"  # filled in
+        assert set(doc["recent"]) == {"a"}
+        assert [p["id"] for p in O.proposals()] == ["p1"]
+
+    def test_a_file_from_before_reads_as_moves_under_way(self, tmp_path):
+        """Before 1.0 the file was title → running move: a restart still
+        resolves them, and writing the finished moves keeps them."""
+        old = {"build": {"id": "abc123abc123", "title": "build", "device": "rig"}}
+        _write(tmp_path, old)
+        assert M.read()["running"] == old
+        assert Hd._pending() == old
+        M.save(done={"m1": {"title": "x", "state": "done", "started": 1.0}})
+        doc = _file(tmp_path)
+        assert doc["running"] == old and "m1" in doc["done"]
+
+    def test_each_section_write_keeps_the_others(self, tmp_path, monkeypatch):
+        w = _World(tmp_path, monkeypatch)
+        mid = w.move()["id"]
+        with O._LOCK:
+            O._PROPOSALS["p1"] = {"id": "p1", "title": "x", "device": "rig", "at": 1.0}
+        O._RECENT["x"] = time.time()
+        M.save_offload()
+        with Hd._LOCK:
+            Hd._persist()  # the moves under way: none now
+        doc = _file(tmp_path)
+        assert mid in doc["done"] and "p1" in doc["proposals"]
+        assert "x" in doc["recent"] and doc["running"] == {}
+
+    def test_a_write_before_the_load_keeps_what_was_written_down(self, tmp_path):
+        now = time.time()
+        _write(
+            tmp_path,
+            {"version": 2, "done": {"old": {"title": "a", "started": now - 5}}},
+        )
+        # Not loaded yet in this process: the new one joins the old one.
+        M.save(done={"new": {"title": "b", "started": now}})
+        assert set(_file(tmp_path)["done"]) == {"old", "new"}
+        assert {m["id"] for m in Hd.moves()} == {"old", "new"}
