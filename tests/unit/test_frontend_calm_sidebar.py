@@ -101,18 +101,25 @@ def test_delete_asks_inline_in_two_steps():
     assert 'short: "Delete…",' in table
     # Round 5: the confirm names the branch and says uncommitted work is lost.
     assert "confirm: deleteConfirmText(inst)," in model
-    ask = menu[menu.index("export function confirmDelete(") : menu.index("function runner(")]
+    ask = menu[
+        menu.index("export function confirmDelete(") : menu.index("function runner(")
+    ]
     assert "<Confirm" in ask and "body={item.confirm}" in ask
     assert "destructive" in ask
     # Focus lands on "Keep it", never on the dialog where Enter runs the verb:
     # a second Enter can't delete.
     assert "initialFocus={keep}" in ask
     assert '".ui-confirm .ui-dlg-cancel"' in ask
-    assert "window.confirm" not in menu and "confirm(" not in menu.replace("confirmDelete(", "")
+    assert "window.confirm" not in menu and "confirm(" not in menu.replace(
+        "confirmDelete(", ""
+    )
     # Close is the other verb; the table says where the session goes (a ui/Menu
     # row has room only for a short note, so the sentence stays the palette's).
     assert 'note: actionNote("close", ctx),' in model
-    assert "const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;" in menu
+    assert (
+        "const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;"
+        in menu
+    )
     assert 'note: "stops the agent and moves it to Recently closed",' in table
     assert 'run: () => sessionAction("close").run(title),' in model
     assert 'sessionAction("close").run(title)' in row  # the row's own ✕
@@ -302,9 +309,23 @@ def test_the_view_buttons_and_footer_icons_are_back():
     assert "const perch = needsYouBadge(useNeedsYou());" in side
     assert "vm-sky" not in side
     assert 'id="view-mode-select"' not in side
-    # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx).
-    assert "<HelpMenu />" in side
+    # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx),
+    # drawn by the footer (SidebarFooter.tsx, T-021) at the end of its tools
+    # row, with no condition around it.
+    assert "<SidebarFooter" in side
+    foot = _code("components/sidebar/SidebarFooter.tsx")
+    assert 'import { HelpMenu } from "./HelpMenu";' in foot
+    tools = foot[foot.index('<div className="foot-row foot-tools">') :]
+    tools = tools[: tools.index("</div>\n    </footer>")]
+    assert tools.rstrip().endswith("<HelpMenu />")
+    help_menu = _code("components/sidebar/HelpMenu.tsx")
+    assert 'id="help-btn"' in help_menu
+    assert re.search(
+        r'<span className="help-q" aria-hidden="true">\s*\?\s*</span>\{" "\}\s*Help\s',
+        help_menu,
+    )
     assert "⌨ Shortcuts" not in side
+    assert "⌨ Shortcuts" not in foot
     css = _src("components/sidebar/SidebarRow.css")
     assert "#view-modes .vm.active {" in css
     assert "#view-modes select" not in css
@@ -385,7 +406,9 @@ def test_delete_only_fires_from_the_armed_state_and_closing_disarms():
     # Closing the menu unmounts it; the question is a ui/Confirm of its own.
     assert "{menuAt && !pending && (" in row
     # Only the Confirm's verb runs the item; Keep it (and Esc) just close it.
-    ask = menu[menu.index("export function confirmDelete(") : menu.index("function runner(")]
+    ask = menu[
+        menu.index("export function confirmDelete(") : menu.index("function runner(")
+    ]
     assert "onCancel={done}" in ask
     yes = ask[ask.index("onConfirm={() => {") :]
     assert yes.index("done();") < yes.index("onYes();")
@@ -408,9 +431,18 @@ def test_merge_keeps_its_browser_fallback_mark():
     table = _code("lib/sessionActionTable.ts")
     merge = table[table.index("  merge: {") :]
     assert "external: (c) => !c.prSupport," in merge[: merge.index("\n  },")]
-    # The "opens elsewhere" mark is the external icon since T-026, still drawn.
+    # The "opens elsewhere" mark is the external icon since T-026, still drawn:
+    # since T-024 as the row's icon in ui/Menu's icon column (the merge item
+    # has no glyph of its own), in the ⋯ menu and the plain list alike...
+    assert 'icon: it.icon ?? (it.external ? "external" : undefined),' in menu
+    assert "<MenuRowContent item=" in menu
+    ui_menu = _code("components/ui/Menu.tsx")
+    assert ": item.icon ? <Icon name={item.icon} size={14} /> : null}" in ui_menu
+    # ...and in the tile head's ⋯ Git ▸ (T-022), over the row's own glyph.
+    tile = _code("lib/paneHeader.ts")
     assert (
-        '{it.external && <Icon name="external" size={12} className="sm-ext" />}' in menu
+        'icon: item.checked === undefined ? (item.icon ?? (item.external ? "external" : ICON_OF[item.key])) : undefined,'
+        in tile
     )
     assert "title: ext ? PR_FALLBACK_HINT : undefined," in model
 
