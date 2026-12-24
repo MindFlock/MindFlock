@@ -687,11 +687,15 @@ def _pool_history(agent: str) -> dict:
     try:
         from . import profile_home as ph
 
-        on = ph.pool_share_history(agent)
+        state = ph.pool_share_state(agent)
         line = ph.SHARE_HISTORY_LINE
     except Exception:  # noqa: BLE001
-        on, line = True, ""
-    return {"share_history": on, "share_history_line": line}
+        state, line = "off", ""
+    return {
+        "share_history": state == "on",
+        "share_history_state": state,
+        "share_history_line": line,
+    }
 
 
 def pools() -> Dict[str, dict]:

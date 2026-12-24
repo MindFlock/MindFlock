@@ -159,8 +159,24 @@ account only if that account can read the conversation. So the accounts of a
 pool share one conversation history on this computer: on by default
 (OWNER-DECISIONS 27), with one switch per pool, whose line reads *Accounts in
 a pool share conversation history on this computer*. The switch is kept per
-computer in `~/.mindflock/profile_home.json` (`share_history_pools`, written
-only when off); it never syncs.
+computer in `~/.mindflock/profile_home.json` (`share_history_pools`: `true`
+once you say yes, `false` when off); it never syncs.
+
+**Nothing an account already has moves without your yes.** On by default
+holds for pools whose accounts have no history of their own. When an account
+already has conversations of its own (a non-empty history entry that is not
+a link), its history stays put and the pool's switch reads **pending** until
+you answer one question per pool on the needs-you list: *Share conversation
+history between your N Claude accounts? Moves Work's history into ~/.claude
+so a conversation can continue on any of them*, with **Yes** and **Not now**.
+Yes (or turning the switch on) moves it in; Not now closes the card for two
+weeks and moves nothing. An update, a queued prompt or a scheduled run that
+starts a session on the account never moves it by itself. A yes given to the
+older per-account switch (`share_history: {"<id>": true}` in the same file)
+counts. An account with a folder you picked (`config_dir`) is never moved by
+the pool's yes: it gets a question of its own that names the folder, and the
+yes is kept with that folder (`share_history_dirs`), so a changed folder asks
+again. Accounts in a pending pool that have nothing of their own still link.
 
 The shared folder is your own login's home (`~/.claude`, `~/.codex`). Each
 account's history entries (the **History** row above) become links to it,
@@ -171,16 +187,33 @@ when the switch changes.
   conversations moves them into the shared folder: a file that is not there
   moves in, the same file (or one the shared copy grew from) counts once,
   and a different file with the same name is kept in the account's
-  `.mindflock-history-kept/` folder. Nothing is deleted. A history folder
-  written to in the last 2 minutes (a session on that account is running)
-  waits for the next start, so a line written mid-move cannot start a
-  second file. Prompt history (`history.jsonl`) is merged line by line.
+  `.mindflock-history-kept/` folder. Nothing is deleted. While any
+  MindFlock session on that account has a live agent process (running, or
+  asleep with its process still there) the move waits for a later start, so
+  a line written mid-move cannot start a second file; a process that cannot
+  see the engine (not the server) does not move anything either. Prompt
+  history (`history.jsonl`) is merged line by line.
+- **Across filesystems** (your home and the MindFlock folder on different
+  disks) each file is copied to a temporary name next to its place, synced
+  to disk, renamed into place, and only then removed from the account. A
+  copy that fails leaves the account's file where it was for the next start.
+- **One merge at a time**, across processes too: the merge holds an OS lock
+  on `profile_home.json.history-lock` beside the options file.
+- **Your own home is the one MindFlock was started with** (`$CLAUDE_CONFIG_DIR`
+  / `$CODEX_HOME`, else `~/.claude` / `~/.codex`). If that is an account's
+  folder, or anything under `~/.mindflock/accounts/` (a server started from
+  inside an account's session), nothing is shared or moved and the entries
+  read `refused`, with `history_refusal` saying why.
 - **A link you made yourself is yours**: a history entry that is already a
   link somewhere else is left alone.
 - **Turning sharing off** gives each account a folder of its own again, with
-  copies of the conversations it brought in when it joined. Conversations
-  written while sharing was on stay in your own home, and the prompt history
-  starts afresh (it holds every account's prompts by then).
+  copies of the conversations it brought in when it joined, and copies of
+  the conversations its MindFlock sessions resume (each session's current
+  one and the one it last had on that account), so a session started while
+  sharing was on carries on. While a session on the account has a live
+  agent process its link stays (`busy`) until a later start. Other
+  conversations written while sharing was on stay in your own home, and the
+  prompt history starts afresh (it holds every account's prompts by then).
 - **With sharing off**, a switch copies the one transcript it needs:
   `profile_home.carry_transcript(agent, from_id, to_id, session_id,
   workdir)`. Claude: `projects/<folder>/<id>.jsonl`; Codex: the rollout under
@@ -195,8 +228,12 @@ when the switch changes.
   the account keeps its own history, the Accounts screen shows the entry as
   `unlinkable`, and switches copy the one transcript as with sharing off.
 - `GET /api/connections/accounts` shows each history entry as `linked`,
-  `merging`, `busy`, `unlinkable`, `own` or `pending`, and `history_kept`
-  counts the kept files. Transcripts in the shared folder count under your
+  `merging`, `busy`, `waiting` (for your yes), `stuck` (a merge stopped with
+  the account's folder and its set-aside `<entry>.mf-merging` copy both
+  there: look at both, nothing finishes it by itself), `refused`,
+  `unlinkable`, `own` or `pending`; per account `share_history_state`
+  (`on`, `off`, `pending`), `history_waiting` (`pool`, `folder` or `""`) and
+  `history_refusal`; and `history_kept` counts the kept files. Transcripts in the shared folder count under your
   own login in the "By account" usage split.
 
 Whether the vendor accepts a conversation started on one account and
@@ -275,7 +312,7 @@ and neither do the pools that name them.
 | `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset | `switch`, or what you set in the old hidden limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
-| `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json` | `true` |
+| `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json`. Reads `true` only while sharing is really on; `share_history_state` says `on`, `off` or `pending` (an account's own history waits for your yes). Setting it `true` is that yes | `true` |
 
 `GET /api/settings/auth-profiles/pools` returns every pool with the defaults
 filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields

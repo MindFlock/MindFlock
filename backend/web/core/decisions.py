@@ -145,6 +145,7 @@ GLYPHS = {
     "followup": "k-followup",
     "verify": "k-review",
     "memory": "k-move",
+    "share_history": "k-question",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
@@ -1632,7 +1633,8 @@ def build(
     ``autopilot``: the Fast-track records (how far a Yes carries the work).
     ``dismissed``: card ids the person left ("Leave it closed").
     ``cards_in``: cards built elsewhere in this contract (core.placement's
-    "Can <device> take sessions…?", core.memory_episode's Ask-me move)."""
+    "Can <device> take sessions…?", core.memory_episode's Ask-me move,
+    providers.profile_home's "Share conversation history…?")."""
     rows = [r for r in rows if isinstance(r, dict)]
     by_title: Dict[str, dict] = {}
     for r in rows:
@@ -1884,6 +1886,12 @@ def decisions(session: str = "") -> List[dict]:
         from backend.web.core import memory_episode as _episode
 
         device_asks = list(device_asks) + _episode.cards()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.providers import profile_home as _profile_home
+
+        device_asks = list(device_asks) + _profile_home.history_cards()
     except Exception:  # noqa: BLE001
         pass
     return build(
