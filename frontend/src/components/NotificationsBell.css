@@ -50,133 +50,109 @@
   display: none;
 }
 
-/* Wide enough for a waiting row's buttons and its commit-message preview;
-   NotificationsBell.tsx clamps `left` with the same 400px (+ 8px margin). */
-.notif-pop {
-  position: fixed;
-  z-index: 3000;
-  width: 400px;
-  max-width: calc(100vw - 16px);
-  max-height: min(82vh, 760px);
-  overflow: hidden;
+/* --- The panel: a ui/Popover (float.css). Only the feed's own rows live
+   here; the surface, head, footer and the "N need you" row are ui's. ------ */
+
+.notif-pop .mf-popbody {
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  color: var(--text);
-  font-size: 12px;
+  gap: var(--s1);
+  max-height: min(70vh, 640px);
+  padding: var(--s1);
 }
 
-.notif-pop.hidden {
-  display: none;
-}
-
-.notif-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 600;
-}
-
-.notif-head>span:first-child {
-  flex: 1 1 auto;
-}
-
-/* title left, buttons right */
-.notif-settings {
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-}
-
-.notif-settings:hover {
-  color: var(--text);
-  border-color: var(--border);
+/* "N need you › Needs you": a Menu row; its state icon is amber. */
+.notif-waiting .mf-mrow-ic {
+  color: var(--tone-attention);
 }
 
 .notif-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .notif-empty {
-  padding: 16px 10px;
+  padding: var(--s4) var(--s3);
   text-align: center;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 
+/* A row: the 16 px icon column (a state icon, or empty), then the name and
+   its age on one line and what happened under it. */
 .notif-item {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-gap: 2px 8px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
-  cursor: pointer;
-  border-left: 3px solid transparent;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2);
+  border-radius: var(--r6);
+  cursor: default;
+  outline: none;
 }
 
 .notif-item:hover {
-  background: var(--panel-2);
+  background: var(--hover);
 }
 
-.notif-item.unread {
-  border-left-color: var(--accent);
+.notif-item:focus-visible {
+  background: var(--hover);
+  box-shadow: inset var(--focus-ring);
+}
+
+.notif-ic {
+  flex: none;
+  width: var(--s4);
+  height: calc(var(--fs-md) * var(--lh));
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.notif-ic.tone-attn {
+  color: var(--tone-attention);
+}
+
+.notif-ic.tone-done {
+  color: var(--done);
+}
+
+.notif-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notif-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
 }
 
 .notif-sess {
-  font-weight: 600;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--fw-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.notif-text {
-  grid-column: 1;
-  color: var(--muted);
-}
-
 .notif-time {
-  grid-column: 2;
-  grid-row: 1;
+  flex: none;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   white-space: nowrap;
 }
 
-.notif-item.n-done .notif-text {
-  color: var(--green);
-}
-
-.notif-item.n-warn .notif-text {
-  color: var(--red);
-}
-
-/* The list in two runs (lib/notifClass bellOrder): the rows that need you,
-   then the news under "Everything else". Each run's head is a quiet label;
-   a news row is dimmed — the same colours, less ink — so the rows that need
-   you read first without a new colour. */
-.notif-group-head {
-  padding: 6px 10px 3px;
-  border-bottom: 1px solid var(--border);
+.notif-text {
   color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 
+/* News is listed after what needs you, with less ink. */
 .notif-item.is-news {
   opacity: 0.62;
 }
@@ -186,44 +162,15 @@
   opacity: 1;
 }
 
-.notif-item.is-news.unread {
-  border-left-color: var(--border);
+/* Not opened yet: the name in the text colour's full weight. */
+.notif-item.unread .notif-sess {
+  font-weight: var(--fw-semibold);
 }
 
-
-/* --- O1: needs-attention — surfaced in the notification-bell popover ------ */
-/* "3 waiting on you → To-do": what blocks an agent lives in To-do (its
-   Blocking group); the bell keeps this one line pointing there, at its top. */
-.notif-waiting {
+.notif-acts {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  margin: 0;
-  padding: 7px 10px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: rgba(var(--accent-rgb), 0.06);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.notif-waiting:hover,
-.notif-waiting:focus-visible {
-  background: rgba(var(--accent-rgb), 0.14);
-}
-
-.notif-waiting-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  /* "N need you → To-do": a need-you count, so the attention tone
-     (styles/tones.css). */
-  background: var(--tone-attention);
+  gap: var(--s2);
+  margin-top: var(--s1);
 }
 
 /* The Needs-you row look (.attn-*): To-do's Blocking rows wear it
@@ -317,16 +264,4 @@
   100% {
     box-shadow: 0 0 0 0 transparent;
   }
-}
-
-/* A join request's Approve, right on its row (the code to compare is in the
-   row's text). */
-.notif-item .notif-approve {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: end;
-  align-self: start;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  font-size: 11px;
 }

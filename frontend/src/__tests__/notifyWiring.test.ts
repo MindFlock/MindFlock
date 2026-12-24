@@ -84,7 +84,8 @@ describe("the bell", () => {
 
   it("is styled", () => {
     const css = src("components/NotificationsBell.css");
-    for (const sel of ["#notif-btn {", ".notif-badge {", ".notif-pop {", ".notif-item {"]) {
+    // The panel itself is a ui/Popover (T-024); the sheet styles its body and rows.
+    for (const sel of ["#notif-btn {", ".notif-badge {", ".notif-pop .mf-popbody {", ".notif-item {"]) {
       expect(css, sel).toContain(sel);
     }
   });

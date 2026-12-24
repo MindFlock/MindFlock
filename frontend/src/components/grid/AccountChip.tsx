@@ -4,7 +4,12 @@
  * pin and restarts the agent under the new identity server-side (the worktree,
  * shell pane and diff survive).
  *
- * For OpenRouter-style profiles the popover also carries a Model picker fed by
+ * The list is a ui/Menu (SPEC §4.7): the accounts, the one in use checked.
+ * A thread belongs to the account that started it, so a session keeps one
+ * conversation per account: swapping back reopens the one you left, a first
+ * swap starts fresh (the toast says which).
+ *
+ * For OpenRouter-style profiles the menu also carries a Model submenu fed by
  * the key's own FULL model list. The overlay also enables Claude Code's
  * gateway model discovery, so its /model menu shows the gateway's curated
  * top-ranked set — but a model pinned here (ANTHROPIC_MODEL) bypasses that
@@ -16,8 +21,8 @@ import type { Instance } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { accountRows, swapLabel } from "../../lib/accountRows";
 import { refreshInstances, useAuthProfiles } from "../../state/queries";
-import { UsagePopover } from "../usage/UsagePopover";
 import { Icon } from "../../icons";
+import { Menu, type MenuEntry } from "../ui/Menu";
 
 export function AccountChip({ inst }: { inst: Instance }) {
   const chipRef = useRef<HTMLButtonElement | null>(null);
@@ -37,7 +42,7 @@ export function AccountChip({ inst }: { inst: Instance }) {
   // point).
   const rows = accountRows(inst.profile_id || "", data?.default_profile || "", profiles);
 
-  // The OpenRouter catalog is fetched once per popover-open (the key answers
+  // The OpenRouter catalog is fetched once per menu-open (the key answers
   // in ~1s; a failure just leaves the picker out — the swap rows still work).
   useEffect(() => {
     if (!open || !modelCapable || models !== null) return;
@@ -101,6 +106,50 @@ export function AccountChip({ inst }: { inst: Instance }) {
     }
   };
 
+  // The Model submenu: the account's default, a pin outside the fetched
+  // catalog (set via the CLI, or a model this key lost access to — shown as
+  // what it is, never as "Account default"), then the key's full catalog.
+  const pinned = inst.profile_model || "";
+  const modelEntries: MenuEntry[] =
+    models === null
+      ? [{ id: "loading", label: "Loading models…", disabled: "one moment" }]
+      : [
+          {
+            id: "default",
+            label: effectiveProfile?.model ? "Account default (" + effectiveProfile.model + ")" : "Account default",
+            checked: !pinned,
+            onSelect: () => void swap(inst.profile_id || "", ""),
+          },
+          ...(pinned && !models.includes(pinned)
+            ? [{ id: "pinned", label: pinned, detail: "pinned", checked: true, onSelect: () => {} } as MenuEntry]
+            : []),
+          ...models.map(
+            (m): MenuEntry => ({ id: "m:" + m, label: m, checked: m === pinned, onSelect: () => void swap(inst.profile_id || "", m) }),
+          ),
+        ];
+
+  const entries: MenuEntry[] = [
+    ...rows.map(
+      (row): MenuEntry => ({
+        id: row.id || "__inherit",
+        label: row.label,
+        checked: row.current,
+        onSelect: () => void swap(row.id),
+      }),
+    ),
+    ...(modelCapable
+      ? ([
+          { kind: "group", label: "Model" },
+          {
+            id: "model",
+            label: pinned || effectiveProfile?.model || "Account default",
+            icon: "agent",
+            submenu: modelEntries,
+          },
+        ] as MenuEntry[])
+      : []),
+  ];
+
   return (
     <>
       {/* A button, like the cost chip beside it: Tab reaches it and Enter
@@ -110,6 +159,7 @@ export function AccountChip({ inst }: { inst: Instance }) {
         ref={chipRef}
         className="tok usage-trigger acct-chip"
         title="Account this agent runs as — click to swap"
+        aria-haspopup="menu"
         aria-expanded={open}
         onClick={(ev) => {
           ev.stopPropagation();
@@ -121,77 +171,18 @@ export function AccountChip({ inst }: { inst: Instance }) {
           <Icon name="chev-d" size={12} />
         </span>
       </button>
-      {open && chipRef.current && (
-        <UsagePopover anchor={chipRef.current} onClose={() => setOpen(false)}>
-          <div className="usage-pop-head">Run this session as</div>
-          <table className="usage-pop-tbl">
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.id || "__inherit"}
-                  className={"acct-pop-row" + (row.current ? " acct-pop-current" : "")}
-                  onClick={() => swap(row.id)}
-                >
-                  <td>{row.label}</td>
-                  <td className="num">{row.current && <Icon name="check" size={12} label="In use" />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {modelCapable && (
-            <>
-              <div className="usage-pop-head">Model</div>
-              <div className="acct-pop-model">
-                {models && models.length ? (
-                  <select
-                    id="acct-chip-model"
-                    value={inst.profile_model || ""}
-                    onClick={(ev) => ev.stopPropagation()}
-                    onChange={(ev) =>
-                      swap(inst.profile_id || "", ev.target.value)
-                    }
-                  >
-                    <option value="">
-                      {effectiveProfile?.model
-                        ? `Account default (${effectiveProfile.model})`
-                        : "Account default"}
-                    </option>
-                    {/* A pin outside the fetched catalog (set via the CLI, or
-                        a model this key lost access to) must stay visible —
-                        rendering it as "Account default" would show a pinned
-                        session as unpinned. */}
-                    {!!inst.profile_model && !models.includes(inst.profile_model) && (
-                      <option value={inst.profile_model}>
-                        {inst.profile_model} (pinned)
-                      </option>
-                    )}
-                    {models.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="usage-pop-note">
-                    {models === null ? "loading models…" : inst.profile_model || effectiveProfile?.model || "account default"}
-                  </span>
-                )}
-              </div>
-              <div className="usage-pop-note">
-                Full catalog from the account's key; picking one pins it for
-                this session (restarts the agent). On "Account default" with no
-                pin, Claude Code's own /model shows the gateway's curated
-                picker instead — a pinned model bypasses that menu.
-              </div>
-            </>
-          )}
-          <div className="usage-pop-note">
-            Swapping restarts the agent under the new identity. Files, diff and
-            terminal stay. A thread belongs to the account that started it, so
-            this session keeps one conversation per account: swapping back
-            reopens the one you left, a first swap starts fresh.
-          </div>
-        </UsagePopover>
+      {open && (
+        <Menu
+          label="Run this session as"
+          anchor={{ ref: chipRef }}
+          head={{
+            icon: "account",
+            title: "Run this session as",
+            sub: "Restarts the agent; files, diff and terminal stay",
+          }}
+          entries={entries}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
   );

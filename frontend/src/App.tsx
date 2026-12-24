@@ -60,6 +60,7 @@ import { TodoReminder } from "./components/dialogs/TodoReminder";
 import { AssistantAgentDialog } from "./components/dialogs/AssistantAgentDialog";
 import { RedZonesDialog } from "./components/dialogs/RedZonesDialog";
 import { WelcomeTour } from "./components/onboarding/WelcomeTour";
+import { FirstRunGate } from "./components/firstrun/FirstRunGate";
 import { WhatsNew } from "./components/whatsNew/WhatsNew";
 import { CoachTourHost } from "./components/onboarding/CoachTour";
 import { Breaks } from "./components/breaks/Breaks";
@@ -68,7 +69,7 @@ import { FolderPickerWindow } from "./components/FolderPickerWindow";
 import { installSurfaceHash } from "./lib/surfaceHash";
 import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
-import { SkyView } from "./components/flights/SkyView";
+import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
@@ -372,10 +373,11 @@ export default function App() {
       {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and memory. */}
       <BottomBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
-      {/* The main area: the grid of panes, or the sky — the same sessions,
-          the same focused one, drawn as lines (lib/viewMode.ts). */}
-      {view === "sky" && !skyOut ? (
-        <SkyView />
+      {/* The main area: the grid of panes, or the Routes page — Saved,
+          Running, and the Canvas: the same sessions, the same focused one,
+          drawn as lines (lib/viewMode.ts). */}
+      {view === "routes" || (view === "sky" && !skyOut) ? (
+        <RoutesPage />
       ) : view === "decisions" && !deckOut ? (
         // Decisions: everything waiting on you as a deck of cards (lib/decisions).
         <DecisionsView />
@@ -428,6 +430,8 @@ export default function App() {
       <CommandPalette host={host} />
       <ShortcutsSheet />
       <WelcomeTour />
+      {/* The first run: one card, three steps (components/firstrun; a lazy chunk). */}
+      <FirstRunGate />
       <WhatsNew />
       {/* The coach-mark tour on screen, if any (lib/tours): last, so its card
           and ring sit above whichever dialog it walks. */}

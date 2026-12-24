@@ -223,8 +223,8 @@ describe("the Setup chip never says 2 of 3 beside a running agent", () => {
     expect(agentWorked([{ activity: "idle" }])).toBe(false);
     expect(agentWorked(undefined)).toBe(false);
     const stale = status(["tools"]); // the sign-in happened in the session's terminal
-    expect(chipLabel(stale)).toBe("Setup 1 of 3");
-    expect(chipLabel(stale, true)).toBe("Setup 3 of 3 · 2 optional");
+    expect(chipLabel(stale)).toBe("Finish setting up · 4");
+    expect(chipLabel(stale, true)).toBe("Finish setting up · 2");
     expect(setupCount(stale, true)).toEqual({ done: 3, total: 3, optional: 2 });
   });
 

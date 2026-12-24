@@ -91,6 +91,10 @@ export function showSetupCard(opts: {
   onboarded: boolean | undefined;
 }): boolean {
   if (opts.sessions !== 0) return false;
+  // The first-run card (components/firstrun) is a first run's surface; once
+  // it is finished or skipped the empty grid is the plain Terminals view and
+  // the chip carries what is left (SPEC §10.1).
+  if (opts.status?.first_run?.done) return false;
   if (opts.status) return !opts.status.summary.required_done;
   return opts.onboarded === false;
 }
@@ -144,12 +148,19 @@ export function setupCount(
   return { done, total: req.length, optional: done === req.length ? optional : 0 };
 }
 
-/** "Setup 1 of 3" — then "Setup 3 of 3 · 2 optional" once the required steps
- * are done and optional ones remain. */
-export function chipLabel(status: SetupStatus | null | undefined, worked = false): string {
-  if (!status?.summary) return "Setup";
+/** How many things are left to set up: the required steps still to do, and
+ * the ones to connect still neither done nor skipped (an "Optional, later"
+ * extra never counts). */
+export function setupLeft(status: SetupStatus | null | undefined, worked = false): number {
+  const steps = orderedSteps(status);
   const c = setupCount(status, worked);
-  return "Setup " + c.done + " of " + c.total + (c.optional ? " · " + c.optional + " optional" : "");
+  return c.total - c.done + steps.filter((x) => stepGroup(x) === "connect" && !x.done && !x.skipped).length;
+}
+
+/** "Finish setting up · 4": the words of SPEC §10.1, with what is left. */
+export function chipLabel(status: SetupStatus | null | undefined, worked = false): string {
+  if (!status?.summary) return "Finish setting up";
+  return "Finish setting up · " + setupLeft(status, worked);
 }
 
 /** ①…⑤ for a counted step (Get started, then Connect your work); an

@@ -289,12 +289,14 @@ describe("the bird", () => {
 });
 
 describe("the address", () => {
-  it("#sky is the sky; #sky/<title> one session's; the old Flights → Sky and Board links still land there", () => {
-    expect(viewHash({ view: "sky", skyMode: "mine", focused: "fix login/x" })).toBe("#sky");
+  it("#routes/canvas is the sky; #routes/canvas/<title> one session's; old #sky, Flights → Sky and Board links still land there", () => {
+    expect(viewHash({ view: "sky", skyMode: "mine", focused: "fix login/x" })).toBe("#routes/canvas");
     const h = viewHash({ view: "sky", skyMode: "one", focused: "fix login/x" });
-    expect(h).toBe("#sky/fix%20login%2Fx");
+    expect(h).toBe("#routes/canvas/fix%20login%2Fx");
     expect(parseViewHash(h)).toEqual({ view: "sky", focus: "fix login/x" });
+    expect(parseViewHash("#routes/canvas")).toEqual({ view: "sky", focus: "" });
     expect(parseViewHash("#sky")).toEqual({ view: "sky", focus: "" });
+    expect(parseViewHash("#sky/fix%20login%2Fx")).toEqual({ view: "sky", focus: "fix login/x" });
     expect(viewHash({ view: "grid", skyMode: "one", focused: "x" })).toBe("");
     const old = parseFlightsHash("#flights/sky/fix%20login%2Fx");
     expect(legacyFlightsRoute(old)).toEqual({ to: "sky", focus: "fix login/x" });

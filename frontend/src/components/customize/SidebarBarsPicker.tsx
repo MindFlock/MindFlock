@@ -178,7 +178,7 @@ export function SidebarBarsPicker() {
               Find a session
             </label>
             <span className="cz-note">
-              The rail's Find row · hidden, <kbd>/</kbd> still opens the finder
+              The magnifier at the top of the list · hidden, <kbd>/</kbd> still opens the finder
             </span>
           </span>
         </li>

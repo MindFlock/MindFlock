@@ -53,16 +53,15 @@ export const FOLLOWS: Record<string, string[]> = {
   hub: ["ext:todo", "assistant"],
 };
 
-/** Bars shown out of the box to a brand-new user. Tickets is in here because
- * ticket ingestion is the headline feature — connecting a tracker is the first
- * thing a new user does, and hiding its bar meant they had to go find the
- * product before they could use it (it still renders nothing until a tracker
- * is connected). The rest (Pull requests, Issues, Prompts) start
- * hidden so a first run isn't overwhelming; they're one click away in
- * Customize → Sidebar. Only applied when the user has never touched that
- * checklist (no persisted hiddenBars) — order and length carry no meaning,
- * this is only a membership set (see `defaultHiddenBars`). */
-export const DEFAULT_VISIBLE_BARS = ["usage", "memory", "ingestion", "assistant", "hub"];
+/** Bars shown out of the box to a brand-new user: only the gauges (which
+ * live in the top bar, not the rail). Every Tools bar — Tickets, PRs,
+ * Issues, Assistant, Shared files, Prompts and each extension's — starts off
+ * for a new install (SPEC §5.2, OD-22): they repeat Incoming, ⋯ More and the
+ * top box, and the rail is for sessions. Each is one switch away in
+ * Customize → Sidebar. Only applied when the person has never touched that
+ * checklist (no persisted hiddenBars): someone updating who chose bars keeps
+ * them. Membership only (see `defaultHiddenBars`). */
+export const DEFAULT_VISIBLE_BARS = ["usage", "memory"];
 
 /** Bars the calm first hour (lib/calm.ts) adds to the default hidden set —
  * set by the sidebar while the screen is calm, [] after. Module state rather
@@ -75,6 +74,20 @@ export function setCalmBarDefaults(keys: string[]): boolean {
   const next = [...new Set(keys)].sort();
   if (next.join("\n") === calmExtra.join("\n")) return false;
   calmExtra = next;
+  return true;
+}
+
+/** The extension bars installed now (set by the sidebar). A new install
+ * starts with every one of them off, like the built-in Tools bars (SPEC
+ * §5.2): they join the default hidden set. Module state for the same reason
+ * as the calm extras above. */
+let extDefaults: string[] = [];
+
+/** Set the installed extension bars (see above); returns whether they changed. */
+export function setExtBarDefaults(keys: string[]): boolean {
+  const next = [...new Set(keys)].sort();
+  if (next.join("\n") === extDefaults.join("\n")) return false;
+  extDefaults = next;
   return true;
 }
 
@@ -97,6 +110,7 @@ export function defaultHiddenBars(): string[] {
   const visible = new Set(DEFAULT_VISIBLE_BARS);
   const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
   for (const k of DEFAULT_HIDDEN_EXT_BARS) if (!out.includes(k)) out.push(k);
+  for (const k of extDefaults) if (!out.includes(k)) out.push(k);
   for (const k of calmExtra) if (!out.includes(k)) out.push(k);
   return out;
 }

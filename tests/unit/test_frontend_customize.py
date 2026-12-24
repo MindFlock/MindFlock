@@ -165,8 +165,14 @@ def test_a_click_that_replaces_its_own_control_keeps_the_bell_open():
     a `contains(target)` test saw a detached node and closed the bell under
     the user — the path at dispatch time doesn't."""
     src = _code("components/NotificationsBell.tsx")
-    assert "e.composedPath()" in src
+    # The panel is a ui/Popover (T-024): it closes on a pointerdown outside,
+    # read in the capture phase before React commits, so a control the click
+    # replaces is still in the tree when it is checked.
+    assert "<Popover" in src
     assert "popRef.current?.contains(t)" not in src
+    place = _code("components/ui/placement.ts")
+    assert 'document.addEventListener("pointerdown", onDown, true);' in place
+    assert "if (inTree(t, ref.current.tree)) return;" in place
     # mf-open-bell naming a waiting row opens Decisions at that row (To-do
     # folded into it: lib/todoHub openWaiting). A group-level escalation (no
     # session) is sent as "run:<id>" and found by its run id.
@@ -344,11 +350,11 @@ def test_prompts_bar_is_one_row_with_the_prompts_in_a_menu():
     assert ".pb-target" not in css
     bar_rule = re.search(r"#prompts-bar \{(.*?)\}", css, flags=re.S).group(1)
     assert "flex-direction: column" not in bar_rule
+    # The menu is a ui/Menu (T-024): roles, keys and the portal are ui's.
     menu = _code("components/sidebar/PromptsMenu.tsx")
-    assert 'id="prompts-menu"' in menu and 'role="menu"' in menu
-    assert "createPortal(" in menu
+    assert 'id="prompts-menu"' in menu and "<Menu" in menu
     assert "Manage prompts…" in menu
-    assert "onManage()" in menu and "onPick(e.preset)" in menu
+    assert "onSelect: onManage" in menu and "onSelect: () => onPick(p)" in menu
     assert '"/send"' not in menu, "the menu never pastes; the bar does"
     # Arrows/Enter at the menu must not reach the session behind it.
     assert '"prompts-menu",' in _src("lib/keymap.ts")

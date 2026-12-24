@@ -28,7 +28,8 @@ const { Pane } = await import("../components/grid/Pane");
 const { SkyLine } = await import("../components/flights/SkyLine");
 const { SessionMenu } = await import("../components/sidebar/SessionMenu");
 const { HubPanel } = await import("../components/hub/HubPanel");
-const { OverflowMenu } = await import("../components/OverflowMenu");
+const { OverflowMenu, overflowEntries } = await import("../components/OverflowMenu");
+const { MenuRowContent } = await import("../components/ui/Menu");
 const { StopIcon } = await import("../components/flights/Bird");
 const { TileIcon } = await import("../components/flights/StopIcons");
 const { sessionMenu } = await import("../lib/sessionMenu");
@@ -277,22 +278,16 @@ describe("the Canvas", () => {
   });
 
   it("the More menu ticks a switch that is on with the check icon", () => {
-    const html = renderToStaticMarkup(
-      createElement(OverflowMenu, {
-        label: "More",
-        items: [
-          {
-            key: "a",
-            label: "Show the Finished strip",
-            checked: true,
-            onSelect() {},
-          },
-        ],
-      }),
-    );
+    const items = [{ key: "a", label: "Show the Finished strip", checked: true, onSelect() {} }];
+    // The ⋯ itself, closed: the more icon.
+    const html = renderToStaticMarkup(createElement(OverflowMenu, { label: "More", items }));
     expect(bannedIn(html)).toEqual([]);
     expect(html).toContain('data-icon="more"');
-    expect(html).toContain('data-icon="check"');
+    // Its row, as the open ui/Menu draws it: the check icon, never a ✓.
+    const [entry] = overflowEntries(items);
+    const row = renderToStaticMarkup(createElement(MenuRowContent, { item: entry as never }));
+    expect(bannedIn(row)).toEqual([]);
+    expect(row).toContain('data-icon="check"');
   });
 });
 

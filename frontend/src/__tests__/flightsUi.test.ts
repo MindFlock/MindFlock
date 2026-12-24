@@ -14,6 +14,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { code, css } from "./sourceText";
 import type { Flight, FlightPlan, FlightStep, StepKindDef } from "../lib/flights";
 
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));

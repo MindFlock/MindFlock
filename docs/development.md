@@ -643,7 +643,7 @@ errors the browser reported under each file.
 |---|---|
 | `v1-fleet` | 13 sessions, one per state of the state table (working, asks: a permission, asks: a choice, ready to review, paused at your stop, waits for you at a stop, failed, agent closed, queued, at its limit, asleep, idle, landed); a lead with two workers; four on routes; one more on `mac-mini`, moved there for memory; the lead switched to the Work account |
 | `needs-you-7` | one card of every kind: review, permission, failed stop, paused, a stop to look over, a plan, a scheduled run that failed |
-| `routes-running` | a 2-stop and a 5-stop route running, and one whose Command stop failed |
+| `routes-running` | a 2-stop and a 5-stop route running, and one whose Command stop failed; Ship it, Ticket to merge and Docs review starred in the route picker |
 | `first-run-install` / `first-run-no-agent` / `first-run-signed-out` | the first run (not onboarded) while the agent installs underneath / with no agent on the computer / with Claude Code installed but signed out |
 | `accounts-pool` | three Claude accounts (Personal, Work, Spare), Personal out: one session waits for its reset, one was switched to Work |
 | `memory-tight` | this computer short on memory (a fake reading: 22.4 of 25.4 GB), two sessions asleep for memory, an automatic start held back, and two linked computers (`mac-mini` fine, `work-pc` tight and on battery) |

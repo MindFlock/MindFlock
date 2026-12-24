@@ -68,10 +68,13 @@ describe("nesting is paint over one family-contiguous rail order", () => {
     expect(has(SIDEBAR, "keys: manualKeys,")).toBe(true);
   });
 
-  it("indents the dot onwards, never the number, with a 1px accent connector", () => {
-    expect(has(ROW_CSS, ".inst.nest-1 .dot { margin-left: 14px; }")).toBe(true);
-    expect(has(ROW_CSS, ".inst.nest-2 .dot { margin-left: 28px; }")).toBe(true);
-    expect(has(ROW_CSS, ".inst.nest-3 .dot { margin-left: 42px; }")).toBe(true);
+  it("indents the row from the status icon onwards, the index with it, with a 1px accent connector", () => {
+    // The 1.0 row (SPEC §5.2): one --nest step of 14px per level moves the
+    // whole row; the Alt index sits over the icon, so it moves with it.
+    expect(has(ROW_CSS, "padding: 4px var(--s2) 4px calc(var(--s2) + 14px * var(--nest));")).toBe(true);
+    expect(has(ROW_CSS, ".inst.nest-1 .inst-row { --nest: 1; }")).toBe(true);
+    expect(has(ROW_CSS, ".inst.nest-2 .inst-row { --nest: 2; }")).toBe(true);
+    expect(has(ROW_CSS, ".inst.nest-3 .inst-row { --nest: 3; }")).toBe(true);
     expect(Object.keys(CSS).length).toBeGreaterThan(20);
     for (const [path, css] of Object.entries(CSS)) {
       expect(css, path).not.toContain(".nest-1 .idx");
@@ -82,7 +85,8 @@ describe("nesting is paint over one family-contiguous rail order", () => {
       has(ROW_CSS, ".inst .nl { position: absolute; width: 0; border-left: 1px solid rgba(var(--accent-rgb), 0.45);")
     ).toBe(true);
     expect(has(ROW_CSS, ".inst-tail { position: relative; display: flow-root; }")).toBe(true);
-    expect(has(ROW_CSS, ".inst-tail > .nl-v { top: 0; bottom: -4px; }")).toBe(true);
+    // 1.0 rows stack with no gap, so the line ends at the tail's foot.
+    expect(has(ROW_CSS, ".inst-tail > .nl-v { top: 0; bottom: 0; }")).toBe(true);
     expect(has(ROW, 'className="nl nl-elbow"')).toBe(true);
     expect(has(ROW, 'className="nl nl-stem"')).toBe(true);
   });

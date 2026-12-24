@@ -492,24 +492,6 @@
   border-color: var(--accent);
 }
 
-/* The menu: narrower than the ⏩ picker (it hangs off a 260px sidebar), and
-   each prompt's text is a one-line preview under its name — hover shows it
-   whole. */
-.pb-menu.pm-menu {
-  width: 300px;
-}
-
-.pb-menu.pm-menu .pb-item {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.pb-menu.pm-menu .pb-name,
-.pb-menu.pm-menu .pb-desc {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Generic addon bars (rendered by core/slots.js for auto-surfaced addons,
    e.g. Notifications) — mirror #mindflock-bar / #assistant-bar exactly so a
    brand-new addon keeps the sidebar rhythm with zero bespoke CSS. */

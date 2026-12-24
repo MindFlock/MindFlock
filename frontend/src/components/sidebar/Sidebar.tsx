@@ -25,12 +25,10 @@ import { Icon } from "../../icons";
 import { effectiveViewMode, useUi, windowKey, type ViewMode } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { canDisconnect } from "../../lib/devices";
-import { viewCap } from "../grid/layout";
 import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
 import { GuestBar } from "./GuestBar";
-import { RailFind } from "./RailFind";
 import { useRailSort } from "./useRailSort";
 import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
 import type { NeedsYouKind } from "../../lib/needsYou";
@@ -61,8 +59,8 @@ import {
   saveQuietOpen,
   type FarNeeds,
 } from "./railPin";
-import { FooterCustomize } from "./FooterCustomize";
-import { HelpMenu } from "./HelpMenu";
+import { SidebarFooter } from "./SidebarFooter";
+import { SidebarHead, railFilterPass, useRailFilter } from "./SidebarHead";
 import {
   movedRailOrder,
   orderedInstances,
@@ -97,7 +95,7 @@ import { setupCount, showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
-import { setCalmBarDefaults } from "./barDefs";
+import { setCalmBarDefaults, setExtBarDefaults } from "./barDefs";
 import { useRailFollow, type RailFold } from "./railFollow";
 
 interface Props {
@@ -386,6 +384,8 @@ export function Sidebar({ onOpenChat }: Props) {
   const extSig = extKeys.join("\n");
   useEffect(() => {
     setCalmBarDefaults(calm ? [...CALM_HIDDEN_BARS, ...extKeys] : []);
+    // Extension bars start off for a new install too (barDefs).
+    setExtBarDefaults(extKeys);
     useUi.getState().applyDefaultBars();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calm, extSig, ui.barsExplicit]);
@@ -403,9 +403,13 @@ export function Sidebar({ onOpenChat }: Props) {
   // a session someone named `verify-foo` is listed like any other.
   // A quiet session (an agent checking a to-do or a follow-up:
   // lib/quietSession) is left out too: the To-do window's chat shows it.
+  const railFilter = useRailFilter((st) => st.filter);
+  const allListed = useMemo(() => instances.filter((i) => !isVerifySession(i) && !isQuiet(i)), [instances]);
+  // The head's filter (./SidebarHead) narrows the list itself, so the
+  // numbering, the groups and every count follow what is drawn.
   const listed = useMemo(
-    () => deviceLineage(instances.filter((i) => !isVerifySession(i) && !isQuiet(i))),
-    [instances]
+    () => deviceLineage(allListed.filter((i) => railFilterPass(i, railFilter))),
+    [allListed, railFilter]
   );
   // MindFlock MCP families: each session's live workers, and the saved order
   // with every worker it has never seen slotted under its parent. An agent
@@ -917,21 +921,6 @@ export function Sidebar({ onOpenChat }: Props) {
       </li>
     ) : null;
 
-  const cap = viewCap(effectiveViewMode(ui));
-  // Counted off `listed`, not `instances`: the footer says how many sessions
-  // you have, and a verify run the rail deliberately does not show must not be
-  // one of them — "6 sessions" over a list of four is the bug the filter above
-  // exists to prevent, moved down a div.
-  const shownCount = listed.filter((i) => !ui.hidden.has(i.title)).length;
-  const countHead =
-    isFinite(cap) && shownCount > cap
-      ? `${cap} of ${shownCount} shown`
-      : `${listed.length} session${listed.length === 1 ? "" : "s"}`;
-
-  // The head row (Find a session + order): Customize's switch for it
-  // decides; a calm first hour (two sessions at most) has nothing to find —
-  // "/" opens the finder either way.
-  const findVisible = ui.showFilter && !calm;
   // The grid's first-run card (the setup checklist) — TerminalGrid's own test,
   // off the same GET /api/setup the footer's Setup chip reads.
   const firstRunCard = showSetupCard({
@@ -989,7 +978,7 @@ export function Sidebar({ onOpenChat }: Props) {
       <SidebarResizer />
       {toolsAbove.length > 0 && (
         // The Tools toggle shares the Find row: one row before the sessions.
-        <ToolsFold labelOf={barLabel} side={findVisible ? <RailFind /> : undefined}>
+        <ToolsFold labelOf={barLabel}>
           {toolsAbove.map(barSlot)}
         </ToolsFold>
       )}
@@ -1002,7 +991,8 @@ export function Sidebar({ onOpenChat }: Props) {
             >
               {/* Mount point: core/slots.js renders a bar here per registered addon. */}
               <div id="addon-bars" ref={addonBarsRef} />
-              {findVisible && !toolsAbove.length && <RailFind />}
+              {/* "Sessions 13" · sort · filter; the finder is the top box. */}
+              <SidebarHead sessions={allListed} shown={listed.length} />
               <BulkBar />
               <MemoryWaitBar />
               <OfflineBar />
@@ -1035,7 +1025,6 @@ export function Sidebar({ onOpenChat }: Props) {
                     title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
-                    onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: "" } })}
                   />
                 )}
                 {renderRail(local.pinned)}
@@ -1076,7 +1065,6 @@ export function Sidebar({ onOpenChat }: Props) {
                           note={note}
                           action={action}
                           onToggle={() => ui.toggleDeviceCollapsed(dkey)}
-                          onNeeds={() => useUi.getState().openDecisions({ target: "", scope: { device: dkey } })}
                         />
                         {renderRail(sec.pinned)}
                         {!sec.collapsed && renderRail(sec.rest)}
@@ -1142,41 +1130,18 @@ export function Sidebar({ onOpenChat }: Props) {
                   </button>
                 );
               })}
-              {/* A button, never an <li>: everything inside #instance-list is
-                  a rail row, and the rail's SSR tests split on '<li class="'. */}
-              {(closedCount > 0 || favCount > 0) && (
-                <div className="rail-foot-links">
-                  {favCount > 0 && (
-                    <button
-                      type="button"
-                      id="favorites-btn"
-                      className="foot-link recent-link fav-link"
-                      title="Sessions you starred to come back to: open one, or reopen a closed one as it was"
-                      onClick={() => ui.openDialogFor("favorites")}
-                    >
-                      <Icon name="pin" size={12} /> Favorites
-                    </button>
-                  )}
-                  {closedCount > 0 && (
-                    <button
-                      type="button"
-                      id="recent-btn"
-                      className="foot-link recent-link"
-                      title="Reopen closed sessions or clear what they left on disk (Ctrl+Shift+T reopens the last one)"
-                      onClick={() => ui.openDialogFor("recent")}
-                    >
-                      Recently closed
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
       {toolsBelow.map(barSlot)}
-      <footer id="sidebar-footer">
-        {/* Setup: the doctor's warning and the "Setup 3/5" chip, side by
-            side; both open the Setup checklist. The warning waits out the
-            grid's first-run card — that card IS the checklist, and a second
-            "setup issues" line beside it is noise. */}
+      <SidebarFooter
+        closedCount={closedCount}
+        favCount={favCount}
+        // Amber while a REQUIRED step is left; gone once every required step
+        // is done — the optional ones are offers, and Setup stays in
+        // Settings and the palette.
+        setupChip={!setupReqDone ? <SetupChip /> : null}
+      >
+        {/* Setup: the doctor's warning (it waits out the grid's first-run
+            card — that card IS the checklist). */}
         <div className="foot-row foot-setup">
           {doctorWarn.failing && !doctorWarn.dismissed && !firstRunCard && !setupChip && (
             <div id="doctor-warn">
@@ -1202,14 +1167,6 @@ export function Sidebar({ onOpenChat }: Props) {
               </button>
             </div>
           )}
-          {/* Amber while a REQUIRED step is left; gone once every required
-              step is done — the optional ones are offers, and Setup stays in
-              Settings and the palette. */}
-          {!setupReqDone && (
-            <span className="setup-chip-slot">
-              <SetupChip />
-            </span>
-          )}
         </div>
         {/* The views' segmented control, and Terminals' pane counts (ViewRow). */}
         <ViewRow calm={calm} />
@@ -1219,13 +1176,7 @@ export function Sidebar({ onOpenChat }: Props) {
             More sidebar bars — like <b>Prompts</b> — are under <b>Customize</b>.
           </Hint>
         )}
-        <div className="foot-row foot-tools">
-          <span id="session-count">{countHead}</span>
-          <FooterCustomize />
-          {/* Send feedback…, Keyboard shortcuts, What's new (HelpMenu). */}
-          <HelpMenu />
-        </div>
-      </footer>
+      </SidebarFooter>
     </aside>
   );
 }
@@ -1259,8 +1210,6 @@ function DeviceHeader(props: {
    * preselected, for a MindFlock too old to join. */
   action?: "add" | "connect" | null;
   onToggle(): void;
-  /** The need-you count's door: Decisions with only this device's items. */
-  onNeeds?(): void;
 }) {
   // The Disconnect forgets the device's token — pairing it again is the only
   // way back — so it asks first, on a strip under the header (the row ✕'s
@@ -1321,26 +1270,11 @@ function DeviceHeader(props: {
             ) : (
               <span className="dev-count">{counts.total}</span>
             )}
-            {counts.needs && <span className="dev-sep">·</span>}
           </span>
         </button>
-        {counts.needs && !props.onNeeds && <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>}
-        {counts.needs && props.onNeeds && (
-          // Its own button (not the fold toggle's): Decisions with only this
-          // device's items, the scope said on screen with a Show all.
-          <button
-            type="button"
-            className={"dev-needs dev-needs-btn " + NEED_YOU_COUNT_CLASS}
-            title={"Open Decisions with only " + props.label + "'s — " + counts.needs}
-            aria-label={counts.needs + " on " + props.label + ": open them in Decisions"}
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onNeeds?.();
-            }}
-          >
-            {counts.needs}
-          </button>
-        )}
+        {/* No needs-you count here (SPEC §5.2: a group label is a muted
+            name and its session count, no box): the rows' icons say it, and
+            Needs you holds the list. */}
         {hasMenu && (
           <button
             type="button"

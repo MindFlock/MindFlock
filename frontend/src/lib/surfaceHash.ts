@@ -11,19 +11,23 @@
  *
  * Only these: a commit dialog or the palette is a moment, not a place.
  *
- * The main area's VIEW rides the hash too, under any surface: `#sky` is the
- * sky, `#sky/<title>` the sky on that session alone, no hash the grid. A view
+ * The main area's VIEW rides the hash too, under any surface: the Routes
+ * page's tabs (components/routes/RoutesPage) are `#routes` (Saved),
+ * `#routes/saved/<id>`, `#routes/running` and `#routes/canvas` — the sky —
+ * with `#routes/canvas/<title>` the sky on that session alone; no hash is
+ * the grid. An old `#sky` / `#sky/<title>` link still lands on the Canvas
+ * and is said in the new form from then on. A view
  * switch replaces the entry rather than pushing one (Back is for leaving a
  * surface, not for undoing a toggle); closing a surface lands back on the
  * view's hash.
  *
  * The Flights dialog is retired; its links still land (lib/flights
  * legacyFlightsRoute) and are rewritten in place to where they landed:
- * `#flights`, `#flights/sky/<title>`, `#flights/board` → `#sky…`;
+ * `#flights`, `#flights/sky/<title>`, `#flights/board` → `#routes/canvas…`;
  * `#flights/flyways[/<id>]` → the sky with the flyway shelf open;
  * `#flights/sources/<x>` → `#intake/<x>`; `#flights/checklists` → the
  * Behaviors board (`#behaviors`); `#flights/checklists/<b>` → that branch's
- * behaviors in the Sky (`#sky`: its plan id is not known until the plans
+ * behaviors in the Sky (`#routes/canvas`: its plan id is not known until the plans
  * load); `#flights/schedule` → `#schedule`.
  *
  * `#behaviors` / `#behaviors/<plan id>` (docs/behaviors.md §4) is a Sky
@@ -40,6 +44,7 @@ import { useUi, type DialogName, type MainView } from "../state/store";
 import { behaviorsHash, openBehaviors, parseBehaviorsHash, type BehaviorsTarget } from "./behaviorsFocus";
 import { legacyFlightsRoute } from "./flights";
 import type { SkyMode } from "./skyLayout";
+import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
 
 const BY_HASH: Record<string, DialogName> = {
   new: "new-session",
@@ -98,16 +103,30 @@ export function parseFlightsHash(hash: string): string | null {
   }
 }
 
-/** The view's own hash: "" for the grid, `#sky`, or `#sky/<title>` for the
- * sky on the focused session alone. */
+/** The view's own hash: "" for the grid, the Routes page's tab
+ * (`#routes`, `#routes/running`…), or for the Canvas `#routes/canvas`, or
+ * `#routes/canvas/<title>` on the focused session alone. */
 export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string | null }): string {
   if (s.view === "decisions") return "#decisions";
+  if (s.view === "routes") return routesViewHash();
   if (s.view !== "sky") return "";
-  return s.skyMode === "one" && s.focused ? "#sky/" + encodeURIComponent(s.focused) : "#sky";
+  return routesHash({ tab: "canvas", title: s.skyMode === "one" && s.focused ? s.focused : undefined });
 }
 
-/** A view hash: `#sky` / `#sky/<title>` → the sky on `focus` ("" = all). */
-export function parseViewHash(hash: string): { view: "sky" | "decisions"; focus: string } | null {
+/** What a view hash asks for. */
+export type ViewTarget =
+  | { view: "sky" | "decisions"; focus: string }
+  | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string };
+
+/** A view hash: `#routes/canvas[/<title>]` (or an old `#sky[/<title>]`) → the
+ * sky on `focus` ("" = all); `#routes`, `#routes/saved/<id>`,
+ * `#routes/running` → that tab of the Routes page. */
+export function parseViewHash(hash: string): ViewTarget | null {
+  const r = parseRoutesHash(hash);
+  if (r) {
+    if (r.tab === "canvas") return { view: "sky", focus: r.title || "" };
+    return r.id ? { view: "routes", focus: "", tab: r.tab, id: r.id } : { view: "routes", focus: "", tab: r.tab };
+  }
   // `#decisions` — or `#decisions/<title>`, started on that session's item.
   const d = /^#decisions(?:\/(.*))?$/.exec(hash || "");
   if (d) {
@@ -129,8 +148,9 @@ export function parseViewHash(hash: string): { view: "sky" | "decisions"; focus:
 }
 
 /** Land on what a view hash asks for. */
-function showView(v: { view: "sky" | "decisions"; focus: string }) {
-  if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
+function showView(v: ViewTarget) {
+  if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
+  else if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
   else useUi.getState().showSky(v.focus);
 }
 
@@ -253,6 +273,15 @@ export function installSurfaceHash(win: Window = window): () => void {
     }
   });
 
+  // Saved ⇄ Running (and the route picked on Saved) are the Routes page's own
+  // state, not the store's: say them too, the way a view switch is said.
+  const unsubTab = useRoutesTab.subscribe(() => {
+    const s = useUi.getState();
+    if (s.view !== "routes" || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
+    const v = viewHash(s);
+    if (v !== loc.hash) replace(v);
+  });
+
   const onPop = () => {
     const ui = useUi.getState();
     if (stepping) {
@@ -299,7 +328,7 @@ export function installSurfaceHash(win: Window = window): () => void {
       const v = viewHash(useUi.getState());
       if (v !== loc.hash) replace(v);
     } else {
-      // Back / Forward between views (or a #sky link pasted into this tab).
+      // Back / Forward between views (or a #routes or #sky link pasted into this tab).
       const view = parseViewHash(loc.hash);
       if (view) showView(view);
       else if (!loc.hash) ui.setView("grid");
@@ -308,6 +337,7 @@ export function installSurfaceHash(win: Window = window): () => void {
   win.addEventListener("popstate", onPop);
   return () => {
     unsub();
+    unsubTab();
     win.removeEventListener("popstate", onPop);
   };
 }

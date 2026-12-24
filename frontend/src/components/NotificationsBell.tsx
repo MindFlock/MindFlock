@@ -24,7 +24,6 @@
 
 import { UNATTENDED_RULE, unattendedNote, type UnattendedItem } from "../lib/unattended";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { queryClient, useInstances, type EventEnvelope } from "../state/queries";
 import type { Instance } from "../api/types";
 import { displayName, useUi } from "../state/store";
@@ -42,7 +41,7 @@ import { ruleOn, runLookups, useNotifyConfig, useRuns } from "../state/runs";
 import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
 import { STATE_WORDS, askWordKey } from "../lib/stateWords";
-import { blockingRows, openWaiting, waitingLine } from "../lib/todoHub";
+import { blockingRows, needYouWords, openWaiting, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
 import { MovedHint } from "./tips/MovedHint";
 import { approvableRequest, deviceEventNote, updateNote } from "../lib/fleet";
@@ -61,24 +60,13 @@ import { openBehaviors } from "../lib/behaviorsFocus";
 import { bellCount, bellOrder, notifClass } from "../lib/notifClass";
 import { Icon } from "../icons";
 import { quietBellRow, type QuietRow } from "../lib/quietNews";
+import { btnClass } from "./ui/Button";
+import { MenuRowContent, menuRowClass, type MenuItem } from "./ui/Menu";
+import { Popover } from "./ui/Popover";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
 export const NOTIF_CLEARED_KEY = "mf_notif_cleared_ts";
-
-/** Monochrome bell (fill=currentColor), never the 🔔 emoji. The emoji paints
- * its own colour from the OS emoji font — Apple Color Emoji renders a bright
- * yellow bell on macOS — so it both clashes with amber top bars (Goldfinch,
- * Toucan) and looks different per platform. currentColor follows --text/--muted
- * and stays identical on every OS. */
-function BellGlyph({ size = 15 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="currentColor">
-      <path d="M12 2.2a1.3 1.3 0 0 1 1.3 1.3v.6a6 6 0 0 1 4.7 5.9v3.3l1.5 2.6a1 1 0 0 1-.9 1.5H5.4a1 1 0 0 1-.9-1.5L6 13.3V10a6 6 0 0 1 4.7-5.9v-.6A1.3 1.3 0 0 1 12 2.2z" />
-      <path d="M9.6 19.2h4.8a2.4 2.4 0 0 1-4.8 0z" />
-    </svg>
-  );
-}
 
 interface Notif {
   seq: number;
@@ -509,24 +497,6 @@ export function saveClearedTs(rows: ReadonlyArray<{ ts: number }>, prev: number)
   return mark;
 }
 
-/** What the panel focuses when it opens: the "waiting on you → To-do" line,
- * else its first notification, else its first button. Keyboard users land
- * inside it, so Tab walks its rows and Escape closes it from there. */
-export const BELL_FIRST_ITEM = ".notif-waiting, .notif-list .notif-item, .notif-pop button";
-
-/** After Escape closes the panel, does focus go back to the bell? Yes when it
- * was inside the panel, on the bell, or nowhere (the body); no when it was
- * somewhere else (a terminal, a box being typed in), which keeps it. */
-export function refocusBellOnEscape(
-  active: Element | null,
-  pop: { contains(n: Node | null): boolean } | null,
-  btn: Element | null,
-  body: Element | null
-): boolean {
-  if (!active || active === body || active === btn) return true;
-  return !!pop && pop.contains(active);
-}
-
 export function NotificationsBell() {
   const { data: instances = [] } = useInstances();
   // The groups' names for the feed's run rows (runLookups) — and the bridge
@@ -542,11 +512,6 @@ export function NotificationsBell() {
     }
   });
   const btnRef = useRef<HTMLButtonElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
-  /** When the panel last opened (performance.now()): the click that opened it
-   * from elsewhere — a rail line, a toast — is still bubbling, and must not
-   * read as a click outside it. */
-  const openedAt = useRef(0);
   const clearedTs = useRef(loadClearedTs());
 
   // Feed from the event bus; the replayed backlog IS the away-history,
@@ -574,36 +539,6 @@ export function NotificationsBell() {
     });
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (e.timeStamp <= openedAt.current) return;
-      // The path as it was when the click was dispatched, not `contains` on the
-      // target: React commits between the root's listener and this one, so a
-      // control the click itself replaced ("+N more", a preview's "edit") is
-      // already detached here and would read as a click outside the panel.
-      const path = e.composedPath();
-      if ((popRef.current && path.includes(popRef.current)) || (btnRef.current && path.includes(btnRef.current)))
-        return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      // Handled: one Escape closes the bell and nothing else (the bulk bar's
-      // Escape, on window, sees defaultPrevented and keeps select mode).
-      e.preventDefault();
-      const back = refocusBellOnEscape(document.activeElement, popRef.current, btnRef.current, document.body);
-      setOpen(false);
-      if (back) btnRef.current?.focus();
-    };
-    document.addEventListener("click", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("click", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
   const byTitle = useMemo(() => new Map(instances.map((i) => [i.title, i])), [instances]);
   // What blocks an agent (THE one Needs-you list, lib/needsYou — its length
   // is the need-you count): To-do's first group. The bell only points there.
@@ -625,7 +560,6 @@ export function NotificationsBell() {
     } catch {
       /* storage unavailable */
     }
-    openedAt.current = performance.now();
     setOpen(true);
   };
   // The DOM-event listeners below are registered once; they reach the
@@ -658,13 +592,6 @@ export function NotificationsBell() {
     };
   }, []);
 
-  // Opening moves focus into the panel (its first row), so the keyboard
-  // works there at once.
-  useEffect(() => {
-    if (!open) return;
-    popRef.current?.querySelector<HTMLElement>(BELL_FIRST_ITEM)?.focus({ preventScroll: true });
-  }, [open]);
-
   /** Close the bell and open Decisions — on a row when one is named, else
    * on the focused session's item. */
   const toTodo = (rowKey?: string) => {
@@ -679,148 +606,169 @@ export function NotificationsBell() {
     }
   };
 
-  /** One row of the list: a row that needs you, or news (dimmed). */
-  const renderRow = (n: Notif, i: number) => (
-    <div
-      key={n.seq || (n.need ? "y" : "n") + n.ts + ":" + i}
-      className={"notif-item " + n.cls + (n.need ? " is-need" : " is-news") + (n.ts > seenTs ? " unread" : "")}
-      data-session={n.session}
-      role="button"
-      tabIndex={0}
-      onKeyDown={rowKey}
-      onClick={() => {
-        if (n.lead) {
-          // The plan to approve / the one PR to open live on
-          // the lead's Team run tab — the click goes there.
-          setOpen(false);
-          openTeamRun(n.lead);
-        } else if (n.run && n.rule === "run_needs_you") {
-          // What it asks for is a To-do row, if it still waits:
-          // open To-do on it rather than leaving it unsaid.
-          const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session))
-            || attn.find((r) => r.waiting?.run?.id === n.run);
-          if (row) toTodo(row.key);
-          else {
-            // Answered already: show the group where it lives.
-            setOpen(false);
-            showGroup(n.run);
-          }
-        } else if (n.device) {
-          // Approve / Deny, and the roster, are in Settings → Your devices.
-          setOpen(false);
-          openSettings("devices");
-        } else if (n.peer) {
-          setOpen(false);
-          openSettings(PEER_SCREEN);
-        } else if (n.settings) {
-          setOpen(false);
-          openSettings(n.settings);
-        } else if (n.verify) {
-          // The session's Verify steps, on the route in the Sky.
-          setOpen(false);
-          openBehaviors({ planId: n.verify, title: n.session || n.verify });
-        } else if (n.decisions) {
-          setOpen(false);
-          useUi.getState().openDecisions(n.session ? { target: n.session } : {});
-        } else if (n.template && !n.session) {
-          setOpen(false);
-          useUi.getState().openDialogFor("schedule");
-        } else if (n.run) {
-          // A group's row shows the group where it lives: its
-          // header on the rail (its ⋯ holds the summary, the
-          // queued lines, Pause and Cancel), else its lead's
-          // Team run tab (a split / one-for-all group).
-          setOpen(false);
-          showGroup(n.run);
-        } else jump(n.session);
-      }}
-    >
-      <span className="notif-sess">
-        {n.device && !n.session
-          ? "Devices"
-          : n.peer && !n.session
-          ? "People"
-          : n.settings && !n.session
-          ? "Updates"
-          : n.template && !n.session
-          ? "Schedule"
-          : n.run && !n.session
-          ? runLookups.name(n.run) || "Team run"
-          : n.verify
-          ? verifyNotifTitle(n, n.name || windowName(n.session))
-          : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") +
-            (n.session ? windowName(n.session) : n.name || "—")}
-      </span>
-      <span className="notif-text">{n.text}</span>
-      {n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S && (
-        // Approve from the bell, after comparing the code on
-        // the asking computer (it is in the row's text).
-        <button
-          type="button"
-          className="test-btn notif-approve"
-          data-bell-approve={n.approve.id}
-          onClick={(e) => {
-            e.stopPropagation();
-            const req = n.approve!;
-            void approveJoinRequest(req).then((ok) => {
-              if (ok) setNotifs((prev) => prev.map((x) => (x.approve?.id === req.id ? { ...x, approve: null } : x)));
-            });
-          }}
-        >
-          Approve
-        </button>
-      )}
-      {n.update && (
-        <button
-          type="button"
-          className="test-btn notif-approve"
-          data-bell-update={n.update}
-          onClick={(e) => {
-            e.stopPropagation();
-            const v = n.update!;
-            setNotifs((prev) => prev.map((x) => (x.update === v ? { ...x, update: null } : x)));
-            void startUpdateHere(v);
-          }}
-        >
-          Update
-        </button>
-      )}
-      {n.whatsNew && (
-        <button
-          type="button"
-          className="test-btn notif-approve"
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpen(false);
-            openWhatsNew();
-          }}
-        >
-          What’s new
-        </button>
-      )}
-      {n.action && (
-        <button
-          type="button"
-          className="test-btn notif-approve"
-          onClick={(e) => {
-            e.stopPropagation();
-            const act = n.action!;
-            setNotifs((prev) => prev.map((x) => (x.action === act ? { ...x, action: null } : x)));
-            act.run();
-          }}
-        >
-          {n.action.label}
-        </button>
-      )}
-      <span className="notif-time">{relTime(n.ts)}</span>
-    </div>
-  );
+  /** What a row is called: its session, or the place it is about. */
+  const rowName = (n: Notif): string =>
+    n.device && !n.session
+      ? "Devices"
+      : n.peer && !n.session
+      ? "People"
+      : n.settings && !n.session
+      ? "Updates"
+      : n.template && !n.session
+      ? "Schedule"
+      : n.run && !n.session
+      ? runLookups.name(n.run) || "Team run"
+      : n.verify
+      ? verifyNotifTitle(n, n.name || windowName(n.session))
+      : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") + (n.session ? windowName(n.session) : n.name || "—");
 
-  const rect = btnRef.current?.getBoundingClientRect();
-  const popStyle = rect
-    ? { top: rect.bottom + 6 + "px", left: Math.max(8, Math.min(rect.left, window.innerWidth - 408)) + "px" }
-    : undefined;
+  /** Where a row's click goes. */
+  const openRow = (n: Notif) => {
+    if (n.lead) {
+      // The plan to approve / the one PR to open live on the lead's Team run
+      // tab — the click goes there.
+      setOpen(false);
+      openTeamRun(n.lead);
+    } else if (n.run && n.rule === "run_needs_you") {
+      // What it asks for is a Needs you row, if it still waits: open Needs
+      // you on it rather than leaving it unsaid.
+      const row =
+        attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session)) ||
+        attn.find((r) => r.waiting?.run?.id === n.run);
+      if (row) toTodo(row.key);
+      else {
+        // Answered already: show the group where it lives.
+        setOpen(false);
+        showGroup(n.run);
+      }
+    } else if (n.device) {
+      // Approve / Deny, and the roster, are in Settings → Your devices.
+      setOpen(false);
+      openSettings("devices");
+    } else if (n.peer) {
+      setOpen(false);
+      openSettings(PEER_SCREEN);
+    } else if (n.settings) {
+      setOpen(false);
+      openSettings(n.settings);
+    } else if (n.verify) {
+      // The session's Verify steps, on the route in the Sky.
+      setOpen(false);
+      openBehaviors({ planId: n.verify, title: n.session || n.verify });
+    } else if (n.decisions) {
+      setOpen(false);
+      useUi.getState().openDecisions(n.session ? { target: n.session } : {});
+    } else if (n.template && !n.session) {
+      setOpen(false);
+      useUi.getState().openDialogFor("schedule");
+    } else if (n.run) {
+      // A group's row shows the group where it lives: its header on the rail
+      // (its ⋯ holds the summary, the queued lines, Pause and Cancel), else
+      // its lead's Team run tab (a split / one-for-all group).
+      setOpen(false);
+      showGroup(n.run);
+    } else jump(n.session);
+  };
 
+  /** One row of the feed: a row that needs you (its amber icon), or news
+   * (dimmed). A finished one carries the done icon. Colour lives only in
+   * those icons. */
+  const renderRow = (n: Notif, i: number) => {
+    const icon = n.need ? "st-asks" : n.cls === "n-done" ? "st-landed" : null;
+    return (
+      <div
+        key={n.seq || (n.need ? "y" : "n") + n.ts + ":" + i}
+        className={"notif-item" + (n.need ? " is-need" : " is-news") + (n.ts > seenTs ? " unread" : "")}
+        data-session={n.session}
+        role="button"
+        tabIndex={0}
+        onKeyDown={rowKey}
+        onClick={() => openRow(n)}
+      >
+        <span className={"notif-ic" + (icon ? " tone-" + (n.need ? "attn" : "done") : "")} aria-hidden="true">
+          {icon && <Icon name={icon} size={14} />}
+        </span>
+        <span className="notif-main">
+          <span className="notif-line">
+            <span className="notif-sess">{rowName(n)}</span>
+            <span className="notif-time">{relTime(n.ts)}</span>
+          </span>
+          <span className="notif-text">{n.text}</span>
+          {(n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S) || n.update || n.whatsNew || n.action ? (
+            <span className="notif-acts">
+              {n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S && (
+                // Approve from the bell, after comparing the code on the
+                // asking computer (it is in the row's text).
+                <button
+                  type="button"
+                  className={btnClass("secondary", "sm")}
+                  data-bell-approve={n.approve.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const req = n.approve!;
+                    void approveJoinRequest(req).then((ok) => {
+                      if (ok) setNotifs((prev) => prev.map((x) => (x.approve?.id === req.id ? { ...x, approve: null } : x)));
+                    });
+                  }}
+                >
+                  Approve
+                </button>
+              )}
+              {n.update && (
+                <button
+                  type="button"
+                  className={btnClass("secondary", "sm")}
+                  data-bell-update={n.update}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const v = n.update!;
+                    setNotifs((prev) => prev.map((x) => (x.update === v ? { ...x, update: null } : x)));
+                    void startUpdateHere(v);
+                  }}
+                >
+                  Update
+                </button>
+              )}
+              {n.whatsNew && (
+                <button
+                  type="button"
+                  className={btnClass("secondary", "sm")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen(false);
+                    openWhatsNew();
+                  }}
+                >
+                  What’s new
+                </button>
+              )}
+              {n.action && (
+                // The row's one action (lib/quietNews): "Bring it back",
+                // "Move it back". Pressed once, it leaves the row.
+                <button
+                  type="button"
+                  className={btnClass("secondary", "sm")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const act = n.action!;
+                    setNotifs((prev) => prev.map((x) => (x.action === act ? { ...x, action: null } : x)));
+                    act.run();
+                  }}
+                >
+                  {n.action.label}
+                </button>
+              )}
+            </span>
+          ) : null}
+        </span>
+      </div>
+    );
+  };
+
+  // "N need you → Needs you": the first row, a Menu row with its chevron.
+  const waiting: MenuItem | null = attn.length
+    ? { id: "waiting", label: needYouWords(attn.length), icon: "st-asks", detail: "Needs you" }
+    : null;
 
   return (
     <>
@@ -834,91 +782,85 @@ export function NotificationsBell() {
           (attn.length > 0 ? "\n" + waitingLine(attn.length) : "")
         }
         aria-label={bellLabel(needCount)}
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
           open ? setOpen(false) : openPanel();
         }}
       >
-        {/* Monochrome bell (see BellGlyph): never the 🔔 emoji, which paints its
-            own colour and vanishes on a yellow/amber top bar. */}
-        <BellGlyph />
+        <Icon name="bell" size={16} />
         <span className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")} id="notif-badge">
           {needCount > 99 ? "99+" : String(needCount)}
         </span>
       </button>
-      {open &&
-        createPortal(
-          <div className="notif-pop" id="notif-pop" ref={popRef} style={popStyle}>
-            <div className="notif-head">
-              <span>Notifications</span>
-              <button
-                className="notif-settings"
-                type="button"
-                aria-label="Notification settings"
-                title="Notification settings — desktop notifications and which events notify"
-                onClick={() => {
-                  setOpen(false);
-                  openSettings("notifications");
-                }}
-              >
-                <Icon name="gear" size={14} />
-              </button>
-              <button
-                className="btn btn-ghost btn-sm notif-clear"
-                type="button"
-                onClick={() => {
-                  clearedTs.current = saveClearedTs(notifs, clearedTs.current);
-                  setNotifs([]);
-                }}
-              >
-                Clear
-              </button>
+      {open && (
+        <Popover
+          id="notif-pop"
+          title="Notifications"
+          anchor={{ ref: btnRef }}
+          align="end"
+          width={380}
+          onClose={() => setOpen(false)}
+          action={
+            notifs.length
+              ? {
+                  icon: "trash",
+                  label: "Clear all",
+                  onClick: () => {
+                    clearedTs.current = saveClearedTs(notifs, clearedTs.current);
+                    setNotifs([]);
+                  },
+                }
+              : undefined
+          }
+          footer={[
+            { id: "settings", label: "Notification settings", icon: "gear", onSelect: () => openSettings("notifications") },
+          ]}
+        >
+          {waiting && (
+            // What blocks an agent lives in Needs you: one row pointing there.
+            <button
+              type="button"
+              id="notif-waiting"
+              className={menuRowClass(waiting) + " notif-waiting"}
+              aria-label={waitingLine(attn.length)}
+              title={"Open Needs you — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
+              onClick={() => toTodo()}
+            >
+              <MenuRowContent item={waiting} chevron />
+            </button>
+          )}
+          {attn.length === 0 && (
+            // Nothing waits: say once (until its date) where Needs you went.
+            <MovedHint id="bell-needs-you" className="notif-moved" onOpen={() => toTodo()} />
+          )}
+          {notifs.length ? (
+            <div className="notif-list">
+              {needRows.length > 0 && (
+                <div className="mf-mlabel" id="notif-group-need">
+                  Needs you
+                </div>
+              )}
+              {needRows.map(renderRow)}
+              {needRows.length > 0 && newsRows.length > 0 && (
+                <div className="mf-mlabel" id="notif-group-news">
+                  Everything else
+                </div>
+              )}
+              {newsRows.map(renderRow)}
             </div>
-            {attn.length > 0 && (
-              // What blocks an agent lives in Decisions: one line pointing there.
-              <button
-                type="button"
-                className="notif-waiting"
-                id="notif-waiting"
-                title={"Open Decisions — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
-                onClick={() => toTodo()}
-              >
-                <span className="notif-waiting-dot" aria-hidden="true" />
-                {waitingLine(attn.length)}
-              </button>
-            )}
-            {attn.length === 0 && (
-              // Nothing waits: say once (until its date) where Needs you went.
-              <MovedHint id="bell-needs-you" className="notif-moved" onOpen={() => toTodo()} />
-            )}
-            {notifs.length ? (
-              <div className="notif-list">
-                {needRows.length > 0 && (
-                  <div className="notif-group-head" id="notif-group-need">
-                    Needs you
-                  </div>
-                )}
-                {needRows.map(renderRow)}
-                {needRows.length > 0 && newsRows.length > 0 && (
-                  <div className="notif-group-head" id="notif-group-news">
-                    Everything else
-                  </div>
-                )}
-                {newsRows.map(renderRow)}
-              </div>
-            ) : (
-              // An empty state says what will land here, not just that
-              // nothing has.
-              <div className="notif-empty muted">
-                {/* Never "All caught up" under a line that says N need you. */}
-                {attn.length > 0 ? "No other news. " : "All caught up. "}A finished turn, a question or a pull request that changes shows up
-                here.
-              </div>
-            )}
-          </div>,
-          document.body
-        )}
+          ) : (
+            // An empty state says what will land here, not just that nothing
+            // has.
+            <div className="notif-empty">
+              {/* Never "All caught up" under a line that says N need you. */}
+              {attn.length > 0 ? "No other news. " : "All caught up. "}A finished turn, a question or a pull request that
+              changes shows up here.
+            </div>
+          )}
+        </Popover>
+      )}
     </>
   );
 }

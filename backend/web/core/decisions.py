@@ -64,6 +64,7 @@ __all__ = [
     "decisions",
     "dismiss",
     "find",
+    "note_refusal",
     "public",
     "summary",
     "watch",
@@ -299,6 +300,49 @@ def _no(label: str, effect: str, op: str = "no", *, note=False):
     return _btn(label, effect, op, note_required=bool(note))
 
 
+# --------------------------------------------------------------------------- #
+# The note rule (SPEC §6.3, OD-5)
+# --------------------------------------------------------------------------- #
+#: MindFlock's own questions: nobody would read a note, so their No is one
+#: click on every surface (switch account, move a session, bring it back,
+#: leave a failed scheduled run, leave a helper that holds too much memory,
+#: leave an agent closed). :func:`_card` clears ``note_required`` on these
+#: kinds whatever their builder said.
+OWN_ASKS = frozenset(
+    {
+        "account",
+        "move",
+        "bring_back",
+        "scheduled_failure",
+        "memory",
+        "agent_closed",
+    }
+)
+
+#: What the 400 ``note_required`` says, by kind: who reads the note and what
+#: comes of it. ``{who}`` is the session (else "the agent").
+_NOTE_ASKS = {
+    "permission": "Say why not: {who} reads your note and carries on without it",
+    "question": "Say why not: {who} reads your note",
+    "failed_stop": "Say why you stop the route here: {who} reads your note",
+    "paused": "Say why it should wait: {who} reads your note, and the route stays paused",
+    "plan": "Say what should change: {who} plans again with your note",
+    "ship": "Say what should change first: {who} reads your note. Nothing ships",
+    "ready_for_pr": "Say what should change first: {who} reads your note",
+    "followup": "Say what didn't work: {who} reads your note",
+    "approval": "Say why it isn't needed: your note is kept with the to-do it closes",
+}
+_NOTE_ASK = "Say why: {who} reads your note and fixes it"
+
+
+def note_refusal(card: dict) -> str:
+    """The readable line of the 400 a No without a note gets on ``card``
+    (``POST /api/decisions/{id}/no``): what to write and who reads it."""
+    who = str(((card.get("session") or {}).get("title")) or "") or "the agent"
+    kind = str(card.get("kind") or "")
+    return _NOTE_ASKS.get(kind, _NOTE_ASK).format(who=who)
+
+
 def _details(
     row: Optional[dict], extra: Iterable[Tuple[str, str]] = ()
 ) -> Optional[dict]:
@@ -490,6 +534,9 @@ def _card(
         "_acts": acts,
     }
     out.update(more)
+    if no is not None and kind in OWN_ASKS:
+        # MindFlock's own question: two one-click answers [OD-5].
+        out["no"] = dict(no, note_required=False)
     return out
 
 

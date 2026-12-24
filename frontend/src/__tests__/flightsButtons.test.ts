@@ -42,7 +42,7 @@ const TIERS: Record<string, string> = {
   "sky-lane-rail-icon": "quiet, a kind badge (IntakeLane.css)",
   "sky-shelf-fold": "quiet, a tab (StopShelf.css)",
   "sky-drawer-tab": "quiet, a tab (Sky.css)",
-  // menu rows — .vf-menu-item (dialogs/VerifyDialog.css)
+  // menu rows — the Canvas stop menu's own (ui/Menu rows elsewhere)
   "fl-stopmenu-item": "menu row (StopMenu.css)",
   // links — button.linklike (dialogs/SetupDialog.css)
   linklike: "link",
@@ -92,7 +92,7 @@ describe("every flights button wears a tier", () => {
     expect(catalog).toMatch(/className=\{"fl-icon-btn sky-catalog-shelf"/);
     // ⤢ Float the blocks: the fold handle's quiet tab.
     expect(SRC["components/flights/StopShelf.tsx"]).toContain('className="sky-shelf-fold sky-shelf-float"');
-    // The ⋯ are the house OverflowMenu (a <summary>, the quiet .vf-menu tier).
+    // The ⋯ are the house OverflowMenu (a quiet icon button opening a ui/Menu).
     expect(palette).toContain("<OverflowMenu");
     expect(catalog).toContain("<OverflowMenu");
   });
@@ -188,11 +188,12 @@ describe("quiet-icon: the house hover and the accent ring", () => {
     expect(cssRule(css("components/flights/SkyLine.css"), ".skl-size")).toContain("border-radius: var(--fl-btn-radius, var(--radius))");
   });
 
-  it("the stop menu's rows are .vf-menu-item's", () => {
+  // The overflow's old .vf-menu-item rows are gone (OverflowMenu is a
+  // ui/Menu, T-024); the stop menu keeps the row look they shared until the
+  // Canvas menus move to ui/Menu too.
+  it("the stop menu's rows keep the shared menu-row look", () => {
     const row = cssRule(css("components/flights/StopMenu.css"), ".fl-stopmenu-item");
-    const vf = cssRule(css("components/dialogs/VerifyDialog.css"), ".vf-menu-list .vf-menu-item");
     for (const d of ["padding: 5px 9px", "border-radius: var(--radius-sm)", "font-size: 12px", "line-height: 1.5"]) {
-      expect(vf).toContain(d);
       expect(row).toContain(d);
     }
     expect(cssRule(css("components/flights/StopMenu.css"), ".fl-stopmenu-item:hover:not(:disabled)")).toContain("background: var(--panel-2)");

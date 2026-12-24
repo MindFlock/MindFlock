@@ -16,6 +16,12 @@ import { describe, expect, it, vi } from "vitest";
 import { code, css as cssOf } from "./sourceText";
 import type { FlightPlan, FlightStep, StepKindDef } from "../lib/flights";
 
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 
 const { STOP_MIME } = await import("../lib/flights");
@@ -234,7 +240,7 @@ describe("StopCatalog", () => {
     expect(perch).toContain('<span class="sky-catalog-name"><span class="sky-catalog-title">Wait for me</span><span class="sky-catalog-badge actor-you">you</span></span>');
     expect(perch).toContain("fl-stop-icon-perch");
     // A kind card has no ⋯ (only the ★, when the host passes the pick).
-    expect(blocks).not.toContain("vf-menu");
+    expect(blocks).not.toContain("ofm-item");
   });
 
   it("Saved routes: a card per saved route — the name, built-in, its step boxes, its path, a ⋯", () => {
@@ -247,11 +253,11 @@ describe("StopCatalog", () => {
     // The ⋯: the house OverflowMenu (built-in: Reset; yours: Delete).
     expect(multi).toContain('<summary aria-label="“Ticket to merge” — rename, delete, shelf"');
     const ticket = multi.slice(0, multi.indexOf('data-plan="p_mine"'));
-    expect(ticket).toContain('<button type="button" class="vf-menu-item">Rename</button><button type="button" class="vf-menu-item">What starts it…</button><button type="button" class="vf-menu-item">Export to a file</button><button type="button" class="vf-menu-item">Reset to default</button>');
+    expect(ticket).toContain('<button type="button" class="ofm-item">Rename</button><button type="button" class="ofm-item">What starts it…</button><button type="button" class="ofm-item">Export to a file</button><button type="button" class="ofm-item">Reset to default</button>');
     // Sharing sits beside the label: Import always, Export all with a route of your own.
     expect(multi).toContain('<span class="sky-catalog-share"><button type="button" class="linklike" aria-expanded="false"');
     expect(multi).toContain(">Export all</button>");
-    expect(multi.slice(multi.indexOf('data-plan="p_mine"'))).toContain('<button type="button" class="vf-menu-item vf-menu-danger">Delete</button>');
+    expect(multi.slice(multi.indexOf('data-plan="p_mine"'))).toContain('<button type="button" class="ofm-item ofm-danger">Delete</button>');
   });
 
   it("with the shelf's pick: a ★ / ☆ on every card, and On the shelf in a saved stop's ⋯", () => {
@@ -259,8 +265,8 @@ describe("StopCatalog", () => {
     expect(on.match(/sky-catalog-shelf/g)).toHaveLength(9);
     expect(on).toContain('<button type="button" class="fl-icon-btn sky-catalog-shelf on" tabindex="-1" aria-pressed="true" aria-label="Take “Agent” off the shelf"');
     expect(on).toContain('aria-label="Put “Ticket to merge” on the shelf"');
-    expect(on).toContain('<button type="button" class="vf-menu-item">Put on the shelf</button>');
-    expect(on).toContain('<button type="button" class="vf-menu-item">Take off the shelf</button>');
+    expect(on).toContain('<button type="button" class="ofm-item">Put on the shelf</button>');
+    expect(on).toContain('<button type="button" class="ofm-item">Take off the shelf</button>');
   });
 
   it("each card draggable, the first picked, with an Add (the secondary tier)", () => {

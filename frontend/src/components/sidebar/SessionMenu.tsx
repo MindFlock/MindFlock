@@ -1,13 +1,19 @@
-/** The per-session menu's items (lib/sessionMenu), drawn the same way in the
- * sidebar row's accordion and the pane header's ⋯ popover. The wrapper (where
- * it hangs, when it closes) is the caller's; this draws the groups, the
- * folded "More", and Delete's inline confirm strip (the desktop app has no
- * native confirm dialog). */
+/** The per-session menu's items (lib/sessionMenu), drawn by ui/Menu: the
+ * sidebar row's ⋯ and right-click (RowMenu mounts a ui/Menu for a
+ * <SessionMenu> child) and, as a plain list of the same rows, inside the
+ * pane header's ⋯ popover.
+ *
+ * The model's groups become Menu groups (Work, Ship, Session under their
+ * small labels), the rare items fold into a "More" submenu, and Close and
+ * Delete come last behind a hairline. Delete asks first in a ui/Confirm,
+ * mounted on its own so it outlives the menu that opened it. */
 
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import type { MenuItem, SessionMenuModel } from "../../lib/sessionMenu";
+import { useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { createRoot } from "react-dom/client";
+import type { MenuItem as SessionItem, SessionMenuModel } from "../../lib/sessionMenu";
 import type { EndingKind } from "../../state/store";
-import { Icon } from "../../icons";
+import { Confirm } from "../ui/Confirm";
+import { MenuRowContent, menuRowClass, type MenuEntry, type MenuItem } from "../ui/Menu";
 
 /** "Closing…" / "Deleting…": what a row says while its end is in flight. */
 export function endingLabel(kind: EndingKind): string {
@@ -18,7 +24,7 @@ export function endingLabel(kind: EndingKind): string {
  * greyed, saying so, so a second try never hits a session already going. */
 export function withEnding(model: SessionMenuModel, kind: EndingKind | undefined): SessionMenuModel {
   if (!kind) return model;
-  const off = (it: MenuItem): MenuItem =>
+  const off = (it: SessionItem): SessionItem =>
     it.key === "close" || it.key === "delete"
       ? { ...it, disabled: true, confirm: undefined, note: endingLabel(kind), title: endingLabel(kind) }
       : it;
@@ -28,143 +34,194 @@ export function withEnding(model: SessionMenuModel, kind: EndingKind | undefined
   };
 }
 
-export function SessionMenu({
-  model: given,
-  onDone,
-  onInUse,
-  ending,
-}: {
+export interface SessionMenuProps {
   model: SessionMenuModel;
   /** The session's Close / Delete in flight: both ends greyed, saying so. */
   ending?: EndingKind;
-  /** After an item ran (the popover closes; the accordion folds). */
+  /** After an item ran (the pane's popover closes). */
   onDone?: () => void;
   /** A Delete refused because other sessions hold the folder. */
   onInUse?: (titles: string[]) => void;
-}) {
-  const model = withEnding(given, ending);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [deleteArmed, setDeleteArmed] = useState(false);
-  const moreRef = useRef<HTMLDivElement | null>(null);
+  /** The session's shown name, for Delete's question ("Delete api-auth?"). */
+  name?: string;
+}
 
-  // More ▸ unfolded in a menu too tall for the window (it scrolls, Close and
-  // Delete pinned at its foot): scroll the fold into sight above that foot,
-  // never so far that More itself leaves the top.
-  useLayoutEffect(() => {
-    const fold = moreRef.current;
-    if (!moreOpen || !fold) return;
-    let box = fold.parentElement;
-    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY)))
-      box = box.parentElement;
-    if (!box) return;
-    const view = box.getBoundingClientRect();
-    const foot = fold.parentElement?.querySelector(".sm-danger")?.getBoundingClientRect();
-    const r = fold.getBoundingClientRect();
-    const by = Math.min(r.bottom - (foot ? foot.top : view.bottom), r.top - view.top);
-    if (by > 0) box.scrollTop += by;
-  }, [moreOpen]);
+/** A note short enough to sit on the row's right as its muted detail
+ * ("on every prompt", "moving…"). Longer notes explain the verb; a menu row
+ * has room for a word or two, not a sentence. */
+const DETAIL_MAX = 24;
 
-  const fire = (it: MenuItem) => (e: MouseEvent) => {
-    e.stopPropagation();
-    if (it.disabled) return;
-    if (it.confirm && !deleteArmed) {
-      setDeleteArmed(true);
-      return;
-    }
-    setDeleteArmed(false);
+/** A dimmed row's reason sits in the same detail column, so a sentence
+ * ("It is on screen here. Sleep is for a session you are not looking at")
+ * would push the label out: its first clause, if that is short enough. */
+const REASON_MAX = DETAIL_MAX + 8;
+export function shortReason(why: string): string {
+  const first = why.split(/[.;:—]\s/)[0].trim();
+  if (!first) return "not now";
+  if (first.length <= REASON_MAX) return first;
+  const cut = first.slice(0, REASON_MAX);
+  return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : REASON_MAX) + "…";
+}
+
+/** Ask before Delete: a ui/Confirm in a root of its own, so it stays up
+ * after the menu that opened it has closed. */
+export function confirmDelete(item: SessionItem, name: string | undefined, onYes: () => void) {
+  if (typeof document === "undefined") return;
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const done = () => {
+    root.unmount();
+    host.remove();
+  };
+  const verb = item.label.replace(/…$/, "");
+  // Focus lands on "Keep it", never on the dialog (where Enter runs the
+  // verb): a second Enter after the menu's never deletes.
+  const keep = {
+    get current() {
+      const all = document.querySelectorAll<HTMLElement>(".ui-confirm .ui-dlg-cancel");
+      return all[all.length - 1] ?? null;
+    },
+  } as RefObject<HTMLElement | null>;
+  root.render(
+    <Confirm
+      title={name ? verb + " " + name + "?" : verb + " this session?"}
+      body={item.confirm}
+      verb={verb === "Delete" ? "Delete session" : verb}
+      destructive
+      initialFocus={keep}
+      onCancel={done}
+      onConfirm={() => {
+        done();
+        onYes();
+      }}
+    />,
+  );
+}
+
+/** Runs an item: Delete asks first; a refused Delete names who holds the
+ * folder (onInUse). */
+function runner({ onInUse, onDone, name }: Pick<SessionMenuProps, "onInUse" | "onDone" | "name">) {
+  const go = (it: SessionItem) => {
     const r = it.run();
     if (it.key === "delete" && r && typeof (r as Promise<unknown>).then === "function")
       void (r as Promise<unknown>).then((res) => {
         const inUse = (res as { inUse?: string[] } | null)?.inUse;
         if (inUse) onInUse?.(inUse);
       });
-    onDone?.();
   };
+  return (it: SessionItem) => {
+    if (it.disabled) return;
+    onDone?.();
+    if (it.confirm) confirmDelete(it, name, () => go(it));
+    else go(it);
+  };
+}
 
-  const item = (it: MenuItem) =>
-    it.confirm && deleteArmed ? (
-      <div key={it.key} className="del-confirm" role="group" aria-label={it.label.replace(/…$/, "") + "?"}>
-        <span className="del-q">{it.confirm}</span>
-        <span className="del-acts">
-          <button type="button" className="danger" data-menu={it.key} onClick={fire(it)}>
-            {it.label.replace(/…$/, "")}
-          </button>
-          {/* Focus lands on the harmless answer: a second Enter never deletes. */}
-          <button
-            type="button"
-            autoFocus
-            onClick={(e) => {
-              e.stopPropagation();
-              setDeleteArmed(false);
-            }}
-          >
-            Cancel
-          </button>
-        </span>
-      </div>
-    ) : (
-      <button
-        key={it.key}
-        type="button"
-        role="menuitem"
-        data-menu={it.key}
-        className={(it.danger ? "danger" : "") + (it.note ? " has-note" : "") || undefined}
-        disabled={it.disabled}
-        aria-disabled={it.disabled || undefined}
-        title={it.title}
-        onClick={fire(it)}
-      >
-        <span className="sm-verb">
-          <span className="sm-label">
-            {it.checked ? <Icon name="check" size={14} className="sm-icon" /> : it.icon ? <Icon name={it.icon} size={14} className="sm-icon" /> : null}
-            {it.label}
-            {it.external && <Icon name="external" size={12} className="sm-ext" />}
-          </span>
-          {it.keys && <span className="kbd">{it.keys}</span>}
-        </span>
-        {it.note && <span className="end-sub">{it.note}</span>}
-      </button>
-    );
+/** One model item as a ui/Menu row. */
+function toEntry(it: SessionItem, run: (it: SessionItem) => void): MenuItem {
+  const note = it.note && it.note.length <= DETAIL_MAX ? it.note : undefined;
+  return {
+    id: it.key,
+    label: it.label,
+    icon: it.icon ?? (it.external ? "external" : undefined),
+    checked: it.checked,
+    detail: it.disabled ? undefined : note,
+    shortcut: it.keys,
+    disabled: it.disabled ? shortReason(it.note || it.title || "") : undefined,
+    danger: it.danger,
+    onSelect: () => run(it),
+  };
+}
 
-  const group = (g: SessionMenuModel["groups"][number], first: boolean) => (
-    <div key={g.id} className={"sm-group sm-" + g.id} data-group={g.id}>
-      {!first && <div className="menu-sep" />}
-      {g.label && <div className="sm-head">{g.label}</div>}
-      {g.items.map(item)}
-    </div>
-  );
-  const body = model.groups.filter((g) => g.id !== "danger");
+/** The model as ui/Menu entries: its groups under their labels, More as a
+ * submenu, then Close and Delete behind a hairline (Delete, the danger row,
+ * last of all). */
+export function sessionMenuEntries(props: SessionMenuProps): MenuEntry[] {
+  const model = withEnding(props.model, props.ending);
+  const run = runner(props);
+  const out: MenuEntry[] = [];
+  for (const g of model.groups.filter((g) => g.id !== "danger")) {
+    out.push({ kind: "group", label: g.label || undefined });
+    for (const it of g.items) out.push(toEntry(it, run));
+  }
+  if (model.more.length) {
+    out.push({ kind: "group" });
+    out.push({ id: "more", label: "More", submenu: model.more.map((it) => toEntry(it, run)) });
+  }
   const danger = model.groups.find((g) => g.id === "danger");
+  if (danger) {
+    out.push({ kind: "group" });
+    for (const it of danger.items) out.push(toEntry(it, run));
+  }
+  return out;
+}
 
+/** The same rows as a plain list, for a host that draws its own floating
+ * surface (the pane header's ⋯ popover). More unfolds in place; the list
+ * scrolls inside the host's placed height (SessionMenu.css .sm-list). */
+export function SessionMenu(props: SessionMenuProps) {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const entries = sessionMenuEntries(props);
+  const click = (it: MenuItem) => (e: MouseEvent) => {
+    e.stopPropagation();
+    if (it.submenu) setMoreOpen((v) => !v);
+    else if (!it.disabled) it.onSelect?.();
+  };
+  const row = (it: MenuItem) => (
+    <button
+      key={it.id ?? it.label}
+      type="button"
+      role="menuitem"
+      data-menu={it.id}
+      className={menuRowClass(it)}
+      aria-disabled={it.disabled ? true : undefined}
+      aria-expanded={it.submenu ? moreOpen : undefined}
+      onClick={click(it)}
+    >
+      <MenuRowContent item={it.submenu ? { ...it, submenu: undefined } : it} chevron={!!it.submenu} />
+    </button>
+  );
+  // Groups in order; danger rows last behind a hairline, as ui/Menu does.
+  const body: ReactNode[] = [];
+  const danger: MenuItem[] = [];
+  let sep = "none"; // "none" · "line" · a group's label
+  let any = false;
+  for (const e of entries) {
+    if (e.kind === "group") {
+      sep = e.label ?? "line";
+      continue;
+    }
+    if (e.danger) {
+      danger.push(e);
+      continue;
+    }
+    if (sep !== "none") {
+      if (sep === "line") {
+        if (any) body.push(<div key={"s" + body.length} role="separator" className="mf-msep" />);
+      } else
+        body.push(
+          <div key={"l" + body.length} className="mf-mlabel" aria-hidden="true">
+            {sep}
+          </div>,
+        );
+      sep = "none";
+    }
+    any = true;
+    body.push(row(e));
+    if (e.submenu && moreOpen) for (const s of e.submenu) if (s.kind !== "group") body.push(row(s));
+  }
+  // Close and Delete… pinned at the foot while the rest scrolls, so the two
+  // ends are never below the fold of a short window.
   return (
-    <div className="session-menu">
-      {body.map((g, i) => group(g, i === 0))}
-      {/* The rare ones, folded, between the work and the two ends. */}
-      {model.more.length > 0 && (
-        <div className="sm-group sm-more-group" ref={moreRef}>
-          {body.length > 0 && <div className="menu-sep" />}
-          <button
-            type="button"
-            className="sm-more"
-            aria-expanded={moreOpen}
-            data-menu="more"
-            title="The rarer actions: tabs, copies, the IDE, preview, select, hide…"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMoreOpen((v) => !v);
-            }}
-          >
-            <span className="sm-verb">
-              <span className="sm-label">More</span>
-              <span className="sm-caret" aria-hidden="true">
-                <Icon name={moreOpen ? "chev-d" : "chev-r"} size={12} />
-              </span>
-            </span>
-          </button>
-          {moreOpen && <div className="sm-more-items">{model.more.map(item)}</div>}
+    <div role="none" className="sm-list">
+      {body}
+      {danger.length > 0 && (
+        <div role="none" className="sm-list-foot">
+          {any && <div role="separator" className="mf-msep" />}
+          {danger.map(row)}
         </div>
       )}
-      {danger && group(danger, !body.length && !model.more.length)}
     </div>
   );
 }

@@ -46,29 +46,33 @@ describe("both hosts measure first and keep the whole menu on screen", () => {
     expect(pane).not.toMatch(/right: pos\.right/);
   });
 
-  it("the row ⋮ menu counts its borders, so its foot doesn't overhang the margin", () => {
-    expect(code("components/sidebar/RowMenu.tsx")).toContain("el.offsetHeight - el.clientHeight + el.scrollHeight");
+  it("the row ⋮ menu is a ui/Menu, placed by ui/placement (measured hidden, capped at the window)", () => {
+    // T-024: the row's session menu mounts ui/Menu; ui/placement measures it
+    // at its natural size before placing and caps it at the window.
+    expect(code("components/sidebar/RowMenu.tsx")).toContain("<Menu");
+    const place = code("components/ui/placement.ts");
+    expect(place).toContain('el.style.maxHeight = "";');
+    expect(place).toContain('visibility: "hidden"');
   });
 
   it("the pane menu's items scroll inside its placed height, not a guessed 100vh - 120px", () => {
     const sheet = css("components/sidebar/SessionMenu.css");
-    const rule = /\.pane-more-menu \.session-menu \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    const rule = /\.sm-list \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
     expect(rule).toContain("min-height: 0");
     expect(rule).toContain("overflow-y: auto");
     expect(rule).not.toContain("100vh");
   });
 
   it("Close and Delete… are pinned at the foot of a menu that scrolls", () => {
-    const rule = /\.session-menu \.sm-danger \{([^}]*)\}/.exec(css("components/sidebar/SessionMenu.css"))?.[1] ?? "";
+    const rule = /\.sm-list-foot \{([^}]*)\}/.exec(css("components/sidebar/SessionMenu.css"))?.[1] ?? "";
     expect(rule).toContain("position: sticky");
     expect(rule).toContain("bottom: 0");
     expect(rule).toContain("background: var(--panel)");
   });
 
-  it("More ▸ unfolding scrolls its items into sight above that foot", () => {
+  it("More is a submenu in the row's ui/Menu, and unfolds in place in the pane's list", () => {
     const menu = code("components/sidebar/SessionMenu.tsx");
-    expect(menu).toContain('className="sm-group sm-more-group" ref={moreRef}');
-    expect(menu).toMatch(/querySelector\("\.sm-danger"\)/);
-    expect(menu).toContain("box.scrollTop += by");
+    expect(menu).toContain('out.push({ id: "more", label: "More", submenu: model.more.map((it) => toEntry(it, run)) });');
+    expect(menu).toContain("if (e.submenu && moreOpen) for (const s of e.submenu)");
   });
 });

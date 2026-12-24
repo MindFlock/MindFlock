@@ -1,4 +1,4 @@
-/** The welcome card — ONE card on a first launch: the picture in one breath
+/** The welcome card, opened by hand (a replay): the picture in one breath
  * (docs/vocabulary.md), in two layers: a plain lead anyone reads (MindFlock
  * runs AI agents for you, several at once), then the precise model (a
  * session is one agent on its own branch — its own copy of the code; its
@@ -17,18 +17,17 @@
  * "?" in each dialog's header. The picture alone is reopenable from
  * Settings → General → Help → How MindFlock works (./HowItWorks).
  *
- * Opens by itself ONCE, on a first launch (`useFirstLaunchTour` below: the
- * synced pref, never a per-browser flag), and is replayable from the palette
- * ("Replay welcome tour"), the ? sheet and Settings → General → Tours. */
+ * It no longer opens by itself. A first run's one surface is the first-run
+ * card (components/firstrun, SPEC §10.3), which marks this welcome seen when
+ * it closes, so an updater who saw it on 0.x and a newcomer who finished or
+ * skipped the card are told apart from someone on their very first launch.
+ * It opens only when asked: the palette ("Replay welcome tour"), the ? sheet
+ * and Settings → General → Tours. */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useUi } from "../../state/store";
-import { useConfig, useDoctor, useInstances } from "../../state/queries";
 import { isReleaseVersion, laterVersion } from "../../lib/whatsNew";
 import { readLocalSeen, saveSeen, useWhatsNew } from "../whatsNew/seen";
-import { useSetup } from "../setup/useSetup";
-import { firstLaunchTour } from "../../lib/calm";
-import { firstPrefsPull } from "../../lib/prefsSync";
 import { Modal } from "../Modal";
 import { findTarget } from "./CoachTour";
 import { VISION_BREATH } from "../../lib/onboarding";
@@ -72,7 +71,8 @@ export function newcomerSeen(running: string | null | undefined, seen: string | 
  * version, which on a first launch takes seconds — and by then the welcome
  * has usually been closed, which makes What's new read the person as someone
  * who used MindFlock before and pop the whole 0.11–0.12 changelog over the
- * Get set up checklist. */
+ * Get set up checklist. The first-run card's gate calls it when the card
+ * closes (components/firstrun/FirstRunGate). */
 export function settleWhatsNewForNewcomer(running: string | null | undefined): void {
   const seen = newcomerSeen(running, laterVersion(useWhatsNew.getState().seen, readLocalSeen()));
   if (!seen) return;
@@ -80,61 +80,22 @@ export function settleWhatsNewForNewcomer(running: string | null | undefined): v
   useWhatsNew.setState({ seen });
 }
 
-/** Open the card by itself once, on a first launch (lib/calm firstLaunchTour),
- * after this page's first prefs pull — so "seen on another device" is known
- * before anything opens — and remember it as seen once it closes. */
-function useFirstLaunchTour() {
-  const seen = useUi((s) => s.welcomeTourSeen);
-  const { data: instances } = useInstances();
-  const { data: status } = useSetup();
-  const { data: config } = useConfig();
-  const [pulled, setPulled] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void firstPrefsPull.then(() => live && setPulled(true));
-    return () => {
-      live = false;
-    };
-  }, []);
-  const due =
-    pulled &&
-    !!instances &&
-    firstLaunchTour({ seen, sessions: instances.length, status, onboarded: config?.onboarded });
-  // Opened by itself (a first launch), not replayed by hand.
-  const firstLaunch = useRef(false);
-  useEffect(() => {
-    if (!due) return;
-    firstLaunch.current = true;
-    const ui = useUi.getState();
-    if (!ui.tourOpen) useUi.setState({ tourOpen: true });
-  }, [due]);
-  // Seen once it is CLOSED, by any exit (Let's go, Skip, Esc, the backdrop).
+/** Seen once it is CLOSED, by any exit (Let's go, Skip, Esc, the backdrop):
+ * a replay marks the synced pref too, on every device. */
+function useSeenOnClose() {
   const open = useUi((s) => s.tourOpen);
   const [wasOpen, setWasOpen] = useState(false);
-  const [settle, setSettle] = useState(false);
   useEffect(() => {
     if (open) setWasOpen(true);
     else if (wasOpen) {
       setWasOpen(false);
       useUi.getState().markWelcomeTourSeen();
-      if (firstLaunch.current) {
-        firstLaunch.current = false;
-        setSettle(true);
-      }
     }
   }, [open, wasOpen]);
-  // A first launch's welcome closed: nothing in What's new is news to them
-  // (settleWhatsNewForNewcomer) — recorded as soon as the version is known.
-  const version = useDoctor().data?.version;
-  useEffect(() => {
-    if (!settle || version === undefined) return;
-    setSettle(false);
-    settleWhatsNewForNewcomer(version);
-  }, [settle, version]);
 }
 
 export function WelcomeTour() {
-  useFirstLaunchTour();
+  useSeenOnClose();
   const open = useUi((s) => s.tourOpen);
   // Hidden (not closed) while a setup dialog is up over it: .modal carries no
   // z-index and this renders last in App.tsx, so it would paint on top of

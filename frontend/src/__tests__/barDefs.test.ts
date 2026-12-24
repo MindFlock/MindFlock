@@ -8,20 +8,28 @@ import {
   defaultHiddenBars,
   orderedSections,
   orderedBars,
+  setExtBarDefaults,
 } from "../components/sidebar/barDefs";
 
 describe("defaultHiddenBars", () => {
   it("hides every bar that is not one of the essentials", () => {
     const hidden = defaultHiddenBars();
-    // The rail's To-do bar too (pass-1 M16): the top bar's To-do is the one way in.
-    expect(hidden).toEqual(["pr-review", "issue-handling", "prompts", "ext:todo"]);
-    // The headline feature's bar is visible out of the box.
-    expect(DEFAULT_VISIBLE_BARS).toContain("ingestion");
+    // SPEC §5.2 / OD-22: the Tools bars start off for a new install; the
+    // rail's To-do bar too (pass-1 M16): the top bar's To-do is the one way in.
+    expect(hidden).toEqual(["ingestion", "pr-review", "issue-handling", "assistant", "hub", "prompts", "ext:todo"]);
     // The essentials are never hidden.
     for (const key of DEFAULT_VISIBLE_BARS) expect(hidden).not.toContain(key);
     // Every built-in bar is accounted for as either visible or hidden.
     const builtIn = hidden.filter((k) => !k.startsWith("ext:"));
     expect(builtIn.length + DEFAULT_VISIBLE_BARS.length).toBe(SIDEBAR_BARS.length);
+  });
+
+  it("starts every installed extension bar off too", () => {
+    expect(setExtBarDefaults(["ext:dbclient", "ext:workflow"])).toBe(true);
+    expect(setExtBarDefaults(["ext:workflow", "ext:dbclient"])).toBe(false); // same set
+    expect(defaultHiddenBars()).toEqual(expect.arrayContaining(["ext:dbclient", "ext:workflow", "ext:todo"]));
+    setExtBarDefaults([]);
+    expect(defaultHiddenBars()).not.toContain("ext:dbclient");
   });
 });
 
@@ -40,8 +48,8 @@ describe("SIDEBAR_BARS labels", () => {
     expect(label("prompts")).toBe("Prompts");
   });
 
-  it("keeps the owner's out-of-the-box set: Usage, Memory, Tickets, Assistant and Shared files", () => {
-    expect(DEFAULT_VISIBLE_BARS).toEqual(["usage", "memory", "ingestion", "assistant", "hub"]);
+  it("keeps the 1.0 out-of-the-box set: Usage and Memory (the Tools bars start off, OD-22)", () => {
+    expect(DEFAULT_VISIBLE_BARS).toEqual(["usage", "memory"]);
   });
 });
 

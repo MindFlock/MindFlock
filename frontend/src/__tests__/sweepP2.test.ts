@@ -44,7 +44,6 @@ vi.mock("../api/client", async (orig) => ({
 const { useUi } = await import("../state/store");
 const { queryClient } = await import("../state/queries");
 const SA = await import("../lib/sessionActions");
-const { refocusBellOnEscape, BELL_FIRST_ITEM } = await import("../components/NotificationsBell");
 const { inlineRenameVerdict, renameTakenText } = await import("../components/sidebar/SidebarRow");
 const { bulkEndText } = await import("../components/sidebar/BulkBar");
 const { restorePreset } = await import("../components/dialogs/PromptsDialog");
@@ -91,34 +90,25 @@ describe("#11 deleting an in-place session keeps its folder and branch", () => {
 });
 
 describe("#15 the bell's Escape", () => {
+  // The panel is a ui/Popover (T-024): its Escape, its focus on open and the
+  // focus it gives back are ui/placement's, the same for every float.
   it("is handled (preventDefault) so the bulk bar keeps select mode, and gives focus back", () => {
     const bell = code("components/NotificationsBell.tsx");
-    const esc = bell.slice(bell.indexOf("const onKey = (e: KeyboardEvent) =>"));
+    expect(bell).toContain("<Popover");
+    expect(bell).toContain("anchor={{ ref: btnRef }}");
+    const place = code("components/ui/placement.ts");
+    const esc = place.slice(place.indexOf("const onKey = (e: KeyboardEvent) =>"));
     const body = esc.slice(0, esc.indexOf("document.addEventListener"));
     expect(body).toContain('if (e.key !== "Escape" || e.defaultPrevented) return;');
     expect(body).toContain("e.preventDefault();");
-    expect(body).toContain("btnRef.current?.focus()");
+    // Focus goes back where it was when the panel opened (the bell).
+    expect(code("components/ui/Popover.tsx")).toContain("useReturnFocus((el) => inTree(el, tree));");
     // The bulk bar's Escape stands down for a handled key.
     expect(code("components/sidebar/BulkBar.tsx")).toContain('e.key !== "Escape" || e.defaultPrevented');
   });
 
-  it("refocuses the bell when focus was in the panel, on the bell or nowhere — not from a terminal", () => {
-    const inside = { id: "row" } as unknown as Element;
-    const term = { id: "xterm" } as unknown as Element;
-    const btn = { id: "notif-btn" } as unknown as Element;
-    const bodyEl = { id: "body" } as unknown as Element;
-    const pop = { contains: (n: Node | null) => n === (inside as unknown as Node) };
-    expect(refocusBellOnEscape(inside, pop, btn, bodyEl)).toBe(true);
-    expect(refocusBellOnEscape(btn, pop, btn, bodyEl)).toBe(true);
-    expect(refocusBellOnEscape(bodyEl, pop, btn, bodyEl)).toBe(true);
-    expect(refocusBellOnEscape(null, pop, btn, bodyEl)).toBe(true);
-    expect(refocusBellOnEscape(term, pop, btn, bodyEl)).toBe(false);
-  });
-
-  it("focuses the panel's first row when it opens", () => {
-    expect(BELL_FIRST_ITEM).toContain(".notif-list .notif-item");
-    const bell = code("components/NotificationsBell.tsx");
-    expect(bell).toContain("popRef.current?.querySelector<HTMLElement>(BELL_FIRST_ITEM)?.focus(");
+  it("takes the keyboard when it opens", () => {
+    expect(code("components/ui/Popover.tsx")).toContain("surface.current?.focus({ preventScroll: true });");
   });
 });
 
