@@ -596,6 +596,51 @@ ticket's; the card is in `GET /api/decisions` already.
 
 The placement default for moving stays **ask** (`auto_move`).
 
+### One notice per memory episode
+
+A computer that runs short takes several steps in a row: idle sessions go
+to sleep, one session moves, a new start waits, a move fails and rolls back.
+Each step has its own event, but the person gets ONE quiet notice per
+**episode** (`core/memory_episode.py`), from the moment memory turns tight
+until it eases:
+
+- **When.** An episode opens when memory reads *low* or *critical* (the
+  memory watch, through `memory_shield.tick`, every 10 s, and
+  `system.memory_changed`), or when a memory step happens with none open.
+  It ends once memory has read *ok* for a minute, so a reading that flaps
+  ok → low → ok in that minute stays one episode.
+- **What counts**, read off the event bus: sessions put to sleep for memory
+  (`system.sessions_slept`, `reason: memory`); moves that were automatic,
+  were for memory or were this episode's proposal accepted
+  (`placement.moved`); such moves that did not happen (`placement.decision`
+  `move.rolled_back` / `move.refused` / `move.failed`; a later success for
+  the same session takes it off); starts the launch gate held for memory
+  while the episode was open.
+- **At the end**, one `system.memory_eased` event with what happened and one
+  sentence for the bell (no toast): "Memory was tight: moved search-index to
+  mac-mini and put 2 idle sessions to sleep". The parts come in that order:
+  moved, put to sleep, kept waiting ("kept 1 new start waiting"), couldn't
+  move. More than three names become a count ("moved 4 sessions to
+  mac-mini"). An episode where nothing was done says "Memory was tight and
+  eased by itself" with `bell: false` (no entry). The event also carries the
+  pane line of each moved session ("Moved to mac-mini to free memory on
+  ethan-laptop, with feat/redis-queue.") and the move ids **Bring it back**
+  undoes.
+- **While it lasts**, `GET /api/memory/capacity` → `shield.episode` has the
+  present tense ("Memory is tight: put 2 idle sessions to sleep so far.")
+  and the recent episodes.
+- **Ask me** (`auto_move` "ask"): while an episode is open and step 3 has
+  proposed a move for memory, `GET /api/decisions` has ONE card for it (kind
+  `memory_move`, group `yours`) with two one-click answers: **Move it**
+  (`POST /api/placement/proposals/{id}/accept`, the session moves at its
+  next pause) and **Don't move it** (`…/dismiss`, it stays and is not
+  offered again for 30 min). The card goes when memory eases.
+- **Restarts.** The open episode and the last 20 are kept in
+  `memory_episodes.json` under the MindFlock home. A restart mid-episode
+  goes on collecting into the same episode, and an episode is marked as
+  announced in that file before its event goes out, so it is never said
+  twice.
+
 ### Failure and trust
 
 - **Offline device**: the stale report rules it out ("not answering since …").
@@ -752,4 +797,5 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
 
 Events: `placement.decision` (every log row), `placement.moved`,
-`placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`.
+`placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`;
+`system.memory_eased` once per memory episode (core.memory_episode).

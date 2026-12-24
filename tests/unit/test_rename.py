@@ -495,6 +495,7 @@ NOT_SESSION_KEYED = {
     "self_watch.json": "the memory watch's own record (core.self_watch), keyed by shared-server name: allowances, restart history, answers, the lease; no session key in it",
     "unattended_alive.json": "the missed-run watchdog's own marks (core.unattended: last_alive, missed_at, watch_since): no session in it",
     "unattended.json": "runs that didn't succeed (core.unattended), keyed by the run (flight id, schedule and start time, ticket); its `session` is only the link Open follows, and an item is cleared once its run succeeds",
+    "memory_episodes.json": "memory episodes (core.memory_episode): what each one slept, moved and held, named as the sessions were called then; the open one's titles are a record of what happened, not keys",
     "placement.json": "device placement's settings and per-repo pins and hints (core.placement_store), keyed by repository, never by session",
     "long_commands.json": 'which long commands were announced / left (core.long_commands), keyed by process "pid:start" with a time; no session titles',
     "clean_stop.json": "when a server last stopped in an orderly way ({at, pid}; core.revive.note_clean_stop), no session keys",
