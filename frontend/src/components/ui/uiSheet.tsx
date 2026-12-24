@@ -1,125 +1,210 @@
-/** ui/Sheet — THE phone bottom sheet (SPEC §4.7): the phone's ⋯ menu, the
- * phone No note. It rises from the bottom edge over a scrim, with a grab
- * handle on top.
+/** The ui sheet (sheet.html): the ui/ components on the real tokens, one
+ * theme per page (?theme=light). A dev page, not part of the bundle.
  *
- * It closes four ways, all through `onClose`: a tap on the scrim, Esc, a tap
- * on the grab handle (it is a button, so a screen reader can close it too),
- * or dragging the handle or the head down past SHEET_CLOSE_DRAG px. Focus
- * stays inside while it is open and goes back to the opener after
- * (`useModalFocus`, shared with ui/Dialog).
- *
- *   <Sheet title="api-auth" onClose={close}>…rows…</Sheet> */
+ * Floating surfaces (T-005): a session menu with a head, groups, a submenu,
+ * a checked row, a row dimmed with its reason and a red last row; a context
+ * menu; a menu opened in the window's bottom-right corner (it flips); a bar
+ * pill's popover; icon buttons with tooltips. `?open=…` opens one on load
+ * for a screenshot. Later ui tickets add their own sections. */
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Icon } from "../../icons";
+import { ContextMenu, Menu, useContextMenu, useMenuTrigger, type MenuEntry, type MenuHead } from "./Menu";
+import { Popover, usePopoverTrigger } from "./Popover";
+import { btnClass } from "./Button";
+import { Tooltip } from "./Tooltip";
+import "../../styles/tokens.css";
+import "../../styles/base.css";
+import "../../styles/system.css";
 
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { ModalPortal, trapTab, useModalFocus } from "./Dialog";
-import "./dialog.css";
+const params = new URLSearchParams(location.search);
+const light = params.get("theme") === "light";
+if (light) document.documentElement.classList.add("light");
+const OPEN = params.get("open") ?? "";
 
-/** How far down the sheet must be dragged to close it. */
-export const SHEET_CLOSE_DRAG = 80;
+const CSS = `
+  body { margin: 0; display: block; height: auto; min-height: 100vh; overflow: auto; background: var(--bg); color: var(--text); font: var(--fs-md)/var(--lh) Inter, system-ui, sans-serif; }
+  .sheet { padding: var(--s4) var(--s5); display: grid; gap: var(--s5); max-width: 920px; }
+  .sheet h1 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
+  .sheet h1 span { color: var(--muted); font-weight: 400; }
+  .sheet h2 { font-size: var(--fs-micro); font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 var(--s2); }
+  .row { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+  .btn.pill { gap: var(--s1); background: var(--panel-2); color: var(--text); font-size: var(--fs-micro); }
+  .btn.icon-btn { width: var(--button-h); padding: 0; }
+  .target:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .target { height: 96px; border: 1px dashed var(--border); border-radius: var(--r8); display: grid; place-items: center; color: var(--muted); background: var(--panel); }
+  .corner { position: fixed; right: var(--s2); bottom: var(--s2); }
+  .said { color: var(--muted); font-size: var(--fs-sm); min-height: 1.4em; }
+  .mono { width: 16px; height: 16px; border-radius: 4.5px; display: inline-grid; place-items: center; background: var(--panel-2); color: var(--text); font-size: 10px; font-weight: 600; }
+  .meter { display: grid; grid-template-columns: 70px 1fr auto; gap: var(--s2); align-items: center; font-size: var(--fs-sm); }
+  .meter .bar { height: 6px; border-radius: 3px; background: var(--press); overflow: hidden; }
+  .meter .bar b { display: block; height: 100%; background: var(--muted); }
+`;
 
-/** Whether a drag that ended `dy` px down (negative: up) closes the sheet. */
-export function dragCloses(dy: number): boolean {
-  return dy >= SHEET_CLOSE_DRAG;
+const HEAD: MenuHead = {
+  logo: <span className="mono">C</span>,
+  title: "api-auth",
+  sub: "api-auth · feat/password-reset · Claude Code",
+};
+
+function sessionEntries(say: (s: string) => void, pinned: boolean, setPinned: (v: boolean) => void): MenuEntry[] {
+  return [
+    { label: "Open terminal", icon: "terminal", shortcut: "Enter", onSelect: () => say("Open terminal") },
+    { label: "Rename", icon: "edit", shortcut: "F2", onSelect: () => say("Rename") },
+    { label: "Copy branch name", icon: "copy", detail: "feat/password-reset", onSelect: () => say("Copy branch name") },
+    { kind: "group", label: "Ship" },
+    { label: "Push", icon: "push", onSelect: () => say("Push") },
+    { label: "Open the PR", icon: "pr", disabled: "no PR yet", onSelect: () => say("Open the PR") },
+    {
+      label: "Move to",
+      icon: "k-move",
+      submenu: [
+        { label: "This Mac", icon: "device", checked: true, onSelect: () => say("Move to This Mac") },
+        { label: "Studio", icon: "device", onSelect: () => say("Move to Studio") },
+        { label: "Laptop", icon: "device", disabled: "offline", onSelect: () => say("Move to Laptop") },
+      ],
+    },
+    { kind: "group" },
+    { label: "Pin to Favorites", icon: "pin", checked: pinned, keepOpen: true, onSelect: () => setPinned(!pinned) },
+    { label: "Restart", icon: "restart", shortcut: "⌘R", onSelect: () => say("Restart") },
+    { label: "Close session", icon: "trash", danger: true, onSelect: () => say("Close session (opens a Confirm)") },
+  ];
 }
 
-/** How far a drag moves the sheet: down follows the finger, up barely gives. */
-export function dragOffset(dy: number): number {
-  return dy > 0 ? dy : Math.max(-12, dy / 6);
+/** Presses keys on whatever has focus, the way a person would. */
+function press(...keys: string[]) {
+  for (const key of keys) {
+    const t = document.activeElement ?? document.body;
+    t.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  }
 }
 
-export interface SheetProps {
-  /** The sheet's head; also its name for a screen reader. */
-  title?: ReactNode;
-  /** The name for a screen reader when there is no title. */
-  label?: string;
-  children?: ReactNode;
-  onClose(): void;
-  initialFocus?: RefObject<HTMLElement | null>;
-  /** Layout classes only — never a colour. */
-  className?: string;
-  inline?: boolean;
-}
+function Sheet() {
+  const [said, setSaid] = useState("");
+  const [pinned, setPinned] = useState(true);
+  const say = (s: string) => setSaid("Picked: " + s);
+  const entries = sessionEntries(say, pinned, setPinned);
 
-export function Sheet({ title, label, children, onClose, initialFocus, className, inline }: SheetProps) {
-  const panel = useRef<HTMLDivElement>(null);
-  const titleId = useId() + "-title";
-  const drag = useRef<{ y: number; id: number } | null>(null);
-  // A drag ends in a click on the handle: that click must not close it again.
-  const dragged = useRef(false);
-  const [dy, setDy] = useState(0);
-  useModalFocus(panel, initialFocus);
+  const menu = useMenuTrigger();
+  const corner = useMenuTrigger();
+  const ctx = useContextMenu<HTMLDivElement>();
+  const pop = usePopoverTrigger();
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    } else if (e.key === "Tab" && panel.current) {
-      e.stopPropagation();
-      trapTab(e, panel.current);
-    }
-  };
-
-  const down = (e: PointerEvent<HTMLElement>) => {
-    drag.current = { y: e.clientY, id: e.pointerId };
-    dragged.current = false;
-  };
-  const move = (e: PointerEvent<HTMLElement>) => {
-    if (!drag.current || drag.current.id !== e.pointerId) return;
-    const d = e.clientY - drag.current.y;
-    // Capture only once it is a drag: capturing on press would take the
-    // click away from the handle button, and a tap there closes the sheet.
-    if (!dragged.current && Math.abs(d) > 4) {
-      dragged.current = true;
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    }
-    setDy(d);
-  };
-  const up = (e: PointerEvent<HTMLElement>) => {
-    if (!drag.current || drag.current.id !== e.pointerId) return;
-    const moved = e.clientY - drag.current.y;
-    drag.current = null;
-    setDy(0);
-    if (dragCloses(moved)) onClose();
-  };
-  const grip = { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up };
+  useEffect(() => {
+    const at = (sel: string) => document.querySelector<HTMLElement>(sel);
+    const go = () => {
+      if (OPEN === "menu" || OPEN === "sub") {
+        at("#menu-trigger")?.focus();
+        at("#menu-trigger")?.click();
+        if (OPEN === "sub") setTimeout(() => press("m", "ArrowRight"), 50);
+      } else if (OPEN === "corner") {
+        at("#corner-trigger")?.focus();
+        at("#corner-trigger")?.click();
+      } else if (OPEN === "context") {
+        const t = at("#ctx-target")!;
+        const r = t.getBoundingClientRect();
+        t.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + r.width - 40, clientY: r.top + 24 }));
+      } else if (OPEN === "popover") {
+        at("#pop-trigger")?.focus();
+        at("#pop-trigger")?.click();
+      }
+    };
+    if (OPEN) setTimeout(go, 50);
+  }, []);
 
   return (
-    <ModalPortal inline={inline}>
-      <div className="ui-sheet-layer">
-        <div className="ui-dlg-scrim" onMouseDown={onClose} aria-hidden="true" />
-        <div
-          ref={panel}
-          className={"ui-sheet" + (dy ? " is-dragging" : "") + (className ? " " + className : "")}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={title ? titleId : undefined}
-          aria-label={title ? undefined : label}
-          tabIndex={-1}
-          onKeyDown={onKeyDown}
-          style={dy ? { transform: `translateY(${dragOffset(dy)}px)` } : undefined}
-        >
-          <div className="ui-sheet-top" {...grip}>
-            <button
-              type="button"
-              className="ui-sheet-grab"
-              aria-label="Close"
-              onClick={() => {
-                if (!dragged.current) onClose();
-                dragged.current = false;
-              }}
-            >
-              <span className="ui-sheet-bar" aria-hidden="true" />
+    <>
+      <style>{CSS}</style>
+      <main className="sheet">
+        <h1>
+          ui sheet <span>· floating surfaces · {light ? "light" : "dark"}</span>
+        </h1>
+
+        <section>
+          <h2>Menu</h2>
+          <div className="row">
+            <button id="menu-trigger" className={btnClass("secondary")} {...menu.triggerProps}>
+              api-auth <Icon name="more" size={14} />
             </button>
-            {title ? (
-              <h2 id={titleId} className="ui-sheet-title">
-                {title}
-              </h2>
-            ) : null}
+            <span className="said" role="status" aria-live="polite">
+              {said}
+            </span>
           </div>
-          <div className="ui-sheet-body">{children}</div>
-        </div>
-      </div>
-    </ModalPortal>
+          {menu.open && <Menu {...menu.menuProps} label="Session" head={HEAD} entries={entries} />}
+        </section>
+
+        <section>
+          <h2>Context menu</h2>
+          <div id="ctx-target" className="target" tabIndex={0} {...ctx.targetProps}>
+            Right-click here, or focus it and press Shift+F10
+          </div>
+          {ctx.at && <ContextMenu at={ctx.at} onClose={ctx.close} label="Session" entries={entries} />}
+        </section>
+
+        <section>
+          <h2>Popover from a bar pill</h2>
+          <div className="row">
+            <button id="pop-trigger" className={btnClass("ghost", "sm") + " pill"} {...pop.triggerProps}>
+              <Icon name="account" size={12} /> 42%
+            </button>
+          </div>
+          {pop.open && (
+            <Popover
+              {...pop.popoverProps}
+              title="Usage"
+              status="updated 2 min ago"
+              action={{ icon: "restart", label: "Refresh", onClick: () => say("Refresh") }}
+              footer={[
+                { label: "Accounts & limits", icon: "account", onSelect: () => say("Accounts & limits") },
+                { label: "Open Settings", icon: "gear", onSelect: () => say("Open Settings") },
+              ]}
+            >
+              <div className="meter">
+                <span>5 hours</span>
+                <span className="bar">
+                  <b style={{ width: "42%" }} />
+                </span>
+                <span>42%</span>
+              </div>
+              <div className="meter" style={{ marginTop: 8 }}>
+                <span>Week</span>
+                <span className="bar">
+                  <b style={{ width: "18%" }} />
+                </span>
+                <span>18%</span>
+              </div>
+            </Popover>
+          )}
+        </section>
+
+        <section>
+          <h2>Tooltips</h2>
+          <div className="row">
+            <Tooltip label="Close" kbd="Esc" open={OPEN === "tooltip" ? true : undefined}>
+              <button id="tip-close" className={btnClass("ghost") + " icon-btn"} aria-label="Close">
+                <Icon name="x" />
+              </button>
+            </Tooltip>
+            <Tooltip label="Find" kbd="⌘K">
+              <button className={btnClass("ghost") + " icon-btn"} aria-label="Find">
+                <Icon name="search" />
+              </button>
+            </Tooltip>
+            <Tooltip label="More actions">
+              <button className={btnClass("ghost") + " icon-btn"} aria-label="More actions">
+                <Icon name="more" />
+              </button>
+            </Tooltip>
+          </div>
+        </section>
+      </main>
+
+      <button id="corner-trigger" className={btnClass("secondary") + " corner"} {...corner.triggerProps}>
+        Near the corner <Icon name="chev-u" size={14} />
+      </button>
+      {corner.open && <Menu {...corner.menuProps} label="Session" head={HEAD} entries={entries} />}
+    </>
   );
 }
+
+createRoot(document.getElementById("sheet")!).render(<Sheet />);
