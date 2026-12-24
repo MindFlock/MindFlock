@@ -4,7 +4,7 @@
 with the scratch paths baked in. Each session finds its ROLE in
 ``<scratch>/roles.json`` by its tmux session name (``mindflock_<title>``)::
 
-    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "crash",
+    {"<title>": {"screen": "working" | "idle" | "ask" | "choose" | "plan" | "crash",
                  "lines": ["what the agent said", ...],   # "▎ …": a quote
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
@@ -222,6 +222,16 @@ def screen(mode, title, role, extra, t0, tokens, typed=""):
                    "  %d. Chat about this" % (len(opts) + 2), "",
                    "Enter to select · ↑/↓ to navigate · Esc to cancel"]
         paint(top, bottom)
+    elif mode == "plan":
+        # A plan waiting for approval, as Claude Code draws it in plan mode.
+        rule = "─" * width()
+        plan = role.get("plan") or "Add a per-user rate limiter to the API."
+        bottom = [rule, " Ready to code?", "", " Here is Claude's plan:", "",
+                  " " + plan, "", " Would you like to proceed?", "",
+                  " ❯ 1. Yes, and auto-accept edits (shift+tab)",
+                  "   2. Yes, and manually approve edits",
+                  "   3. No, keep planning", "", " ctrl-g to edit in Vim"]
+        paint(top, bottom)
     else:
         paint(top, prompt_box("? for shortcuts", typed))
 
@@ -281,13 +291,14 @@ def main():
                 last_roles = now
                 title, role = load_role()
                 want = role.get("screen") or "idle"
-                if want != mode and want in ("working", "idle", "ask", "choose"):
+                if want != mode and want in ("working", "idle", "ask", "choose", "plan"):
                     mode, t0 = want, now
             if busy_until and now > busy_until:
                 busy_until = 0.0
                 mode = "idle"
                 extra.append("(preview stub) Done — nothing was really changed.")
-            marker = {{"working": "working", "ask": "clarify", "choose": "clarify"}}.get(mode, "idle")
+            marker = {{"working": "working", "ask": "clarify", "choose": "clarify",
+                       "plan": "clarify"}}.get(mode, "idle")
             if marker != shown or (mode == "working" and now - last_marker > 15):
                 write_marker(marker)
                 shown, last_marker = marker, now
@@ -316,6 +327,9 @@ def main():
                     continue
             if mode == "ask":
                 extra.append("Ran " + ((role.get("ask") or {{}}).get("command") or "the command"))
+                mode, t0, busy_until = "working", time.time(), time.time() + 5
+            elif mode == "plan":
+                extra.append("Plan approved; starting on it.")
                 mode, t0, busy_until = "working", time.time(), time.time() + 5
             elif mode == "choose":
                 extra.append("Answered: " + "".join(c for c in keys if c.isprintable())[:40])

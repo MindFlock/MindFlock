@@ -8,9 +8,11 @@
  *   · text 7:1 and secondary text 4.5:1 on every surface it sits on — the
  *     window's three, the sidebar's two, the top bar's two (the bar's text
  *     4.5:1: it is labels and icons, not reading);
- *   · state colours 3:1 on every surface they sit on (a dot, a ring, a chip
- *     edge; WCAG 1.4.11), their chip ink 4.5:1, and the five apart from each
- *     other by eye;
+ *   · the three state colours (SPEC §4.3: --attn, --danger, --done) 3:1 on
+ *     every surface they sit on (a dot, a ring, a chip edge; WCAG 1.4.11),
+ *     their ink 4.5:1, none of them blue, and the five things a state can be
+ *     drawn in (those three, working's text colour, the muted waiting/idle)
+ *     apart from each other by eye;
  *   · the status inks read as text (pushed / failed / caution) 4.5:1;
  *   · each accent 3:1 as a ring, its button text 4.5:1, its text twin 4.5:1;
  *   · the terminal: foreground 7:1, every ANSI colour and selected text 4.5:1;
@@ -38,9 +40,16 @@ import {
 
 const MODES: Mode[] = ["dark", "light"];
 
-/** The state colours, by role. Labels always ride with them; this keeps the
- * colour itself honest too. */
+/** The session-state tones, by role (aliases onto the 1.0 colours). Labels
+ * always ride with them; this keeps the colour itself honest too. */
 const TONES = ["working", "attention", "waiting", "broken", "neutral", "muted"];
+
+/** SPEC §4.3: exactly three state colours. */
+const STATES = ["--attn", "--danger", "--done"];
+
+/** What a state can be drawn in: the three, plus working (the text colour)
+ * and waiting / queued / idle (muted). These five must not be confusable. */
+const DRAWN = ["--text", "--muted", ...STATES];
 
 const look = (mode: Mode, surface: string) => `${surface || "swallow"}/${mode}`;
 
@@ -75,8 +84,9 @@ describe("theme.css is what the test walks", () => {
     expect(THEME_CSS).toContain('html[data-surface="bluejay"]');
     expect(SURFACE_KEYS.length).toBeGreaterThanOrEqual(20);
     expect(ACCENT_KEYS.length).toBeGreaterThanOrEqual(10);
-    // The default is a real look too, resolved from tokens.css alone.
-    expect(resolveLook("dark", "")["--bg"]).toBe("#0f1117");
+    // The default is a real look too, resolved from tokens.css alone: Swallow.
+    expect(resolveLook("dark", "")["--bg"]).toBe("#111214");
+    expect(resolveLook("light", "")["--bg"]).toBe("#f4f4f5");
   });
 });
 
@@ -95,28 +105,46 @@ describe("every surface set, both modes", () => {
         pairCheck(fails, tag, v, "--topbar-text", TOPBAR, 4.5);
         pairCheck(fails, tag, v, "--topbar-muted", ["--topbar-bg"], 4.5);
         pairCheck(fails, tag, v, "--topbar-muted", ["--topbar-hi"], 3);
-        // A hairline carries no text, but it must still be an edge.
-        pairCheck(fails, tag, v, "--border", ["--bg"], 1.25);
+        // A hairline carries no text, but it must still be an edge. 1.2, not
+        // more: the 1.0 Swallow light border (SPEC §4.3, #dcdde1 on #f4f4f5)
+        // is 1.23 on purpose — calm hairlines.
+        pairCheck(fails, tag, v, "--border", ["--bg"], 1.2);
         expect(fails).toEqual([]);
       });
 
       it(`${tag}: state colours stay visible and distinct`, () => {
         const fails: Fail[] = [];
+        for (const s of STATES) {
+          pairCheck(fails, tag, v, s, [...WINDOW, ...SIDEBAR], 3);
+          pairCheck(fails, tag, v, `${s}-ink`, [s], 4.5);
+          // No blue state colour (and no wait-blue): amber, red, green only.
+          const { h } = oklch(v[s]);
+          if (h > 200 && h < 300) fails.push(`${tag}: ${s} ${v[s]} is blue (hue ${h.toFixed(0)})`);
+        }
         for (const t of TONES) {
           pairCheck(fails, tag, v, `--tone-${t}`, [...WINDOW, ...SIDEBAR], 3);
           pairCheck(fails, tag, v, `--tone-${t}-ink`, [`--tone-${t}`], 4.5);
         }
-        // working / needs-you / waiting / failed / idle must not be confusable
-        // with each other (ΔE ≥ 12 is plainly different, side by side).
-        const five = TONES.slice(0, 5);
-        five.forEach((a, i) =>
-          five.slice(i + 1).forEach((b) => {
-            const d = deltaE(v[`--tone-${a}`], v[`--tone-${b}`]);
-            if (d < 12) fails.push(`${tag}: --tone-${a} vs --tone-${b} ΔE ${d.toFixed(1)} < 12`);
+        // Working / needs-you / failed / done / waiting-or-idle must not be
+        // confusable with each other (ΔE ≥ 12 is plainly different, side by
+        // side). Muted is the theme's own secondary text, which leans toward
+        // its bird's colour (Goldfinch's is yellowish, Gouldian's greenish), so
+        // against a state colour it holds a smaller 8; the state icons differ
+        // by shape as well (SPEC §4.5), so colour is never the only cue.
+        DRAWN.forEach((a, i) =>
+          DRAWN.slice(i + 1).forEach((b) => {
+            const d = deltaE(v[a], v[b]);
+            const floor = a === "--muted" ? 8 : 12;
+            if (d < floor) fails.push(`${tag}: ${a} vs ${b} ΔE ${d.toFixed(1)} < ${floor}`);
           })
         );
+        // Waiting, idle and starting share the one muted colour: no fourth.
+        for (const t of ["waiting", "neutral", "muted"]) {
+          if (v[`--tone-${t}`] !== v["--muted"]) fails.push(`${tag}: --tone-${t} is not --muted`);
+        }
+        if (v["--tone-working"] !== v["--text"]) fails.push(`${tag}: --tone-working is not --text`);
         // Status colours read as TEXT: pushed, failed, caution, the Sky's inks.
-        for (const ink of ["--green", "--red", "--gold", "--fl-ink-working", "--fl-ink-red", "--fl-ink-muted"]) {
+        for (const ink of ["--attn-text", "--danger-text", "--done-text", "--green", "--red", "--gold", "--fl-ink-working", "--fl-ink-red", "--fl-ink-muted"]) {
           pairCheck(fails, tag, v, ink, WINDOW, 4.5);
         }
         pairCheck(fails, tag, v, "--gold-ink", ["--gold-fill"], 4.5);

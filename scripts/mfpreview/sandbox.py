@@ -70,6 +70,21 @@ SYSTEM_PATH = (
     "/bin",
 )
 
+#: PATH for a scenario that must not see the machine's own agent CLIs (a
+#: first run with no agent): the OS dirs only, without Homebrew's and
+#: ``/usr/local``'s, where ``claude``, ``codex``… are usually installed.
+#: ``git`` is linked into the scratch ``bin`` instead.
+SEALED_PATH = ("/usr/sbin", "/usr/bin", "/sbin", "/bin")
+
+#: How the stub ``claude`` is set up (a scenario's ``agent``): signed in (the
+#: default), installed but signed out, or not installed at all.
+AGENT_STATES = ("signed-in", "signed-out", "missing")
+
+#: Env keys a scenario's ``env`` may not set: the isolation's own.
+_RESERVED_ENV = frozenset(
+    {"PATH", "PORT", "MFPREVIEW_ID", "PYTHONPATH", "SHELL", "MINDFLOCK_HOME_GUARD"}
+)
+
 #: Caller variables that may pass through (locale and terminal only).
 PASSTHROUGH_ENV = (
     "LANG",
@@ -101,6 +116,10 @@ FAILING_STUBS = (
     "cmd.exe",
     "wsl.exe",
     "wt.exe",
+    # The macOS Keychain: the server asks ``security`` for a Claude login
+    # when no file has one. The preview must never read the real one (a
+    # signed-out first run would read as signed in).
+    "security",
 )
 
 #: The scratch server's settings: onboarded, no update check, no Cursor
@@ -302,6 +321,37 @@ echo "{name}: not available in the MindFlock preview sandbox" >&2
 exit 1
 """
 
+#: ``gh`` for a scenario with pull requests (``gh_prs``): signed in, and
+#: ``gh pr list --head <branch>`` answers from ``<scratch>/gh-prs.json``
+#: (``{branch: [pr, ...]}``); every other call fails as the plain stub does.
+GH_PRS_STUB = r"""#!{python}
+import json, sys
+a = sys.argv[1:]
+if a[:2] == ["auth", "status"]:
+    sys.exit(0)
+if a[:2] == ["pr", "list"] and "--head" in a:
+    branch = a[a.index("--head") + 1] if a.index("--head") + 1 < len(a) else ""
+    try:
+        prs = json.load(open({prs!r})).get(branch) or []
+    except (OSError, ValueError):
+        prs = []
+    print(json.dumps(prs))
+    sys.exit(0)
+sys.stderr.write("gh: not available in the MindFlock preview sandbox\n")
+sys.exit(1)
+"""
+
+
+def scenario_spec(name: str) -> Dict[str, Any]:
+    """Scenario ``name``'s options (:mod:`mfpreview.scenarios`), ``{}`` for
+    an unknown one. Imported late: the scenarios import this module."""
+    try:
+        from mfpreview import scenarios
+
+        return dict(scenarios.SCENARIOS.get(name) or {})
+    except Exception:  # noqa: BLE001
+        return {}
+
 
 def _write_exec(path: Path, text: str) -> None:
     path.write_text(text)
@@ -347,6 +397,20 @@ class Sandbox:
         self._lock_fd: Optional[int] = None
         self._log = None
         self.real_tmux = real_tmux()
+        self.spec = scenario_spec(scenario)
+        agent = self.spec.get("agent") or "signed-in"
+        if agent not in AGENT_STATES:
+            raise PreviewError(
+                "scenario %r: agent %r is not one of %s"
+                % (scenario, agent, ", ".join(AGENT_STATES))
+            )
+        self.agent = agent
+        #: The OS dirs on the server's PATH after the scratch ``bin``.
+        self.tool_path = (
+            SEALED_PATH
+            if agent == "missing" or self.spec.get("sealed_tools")
+            else SYSTEM_PATH
+        )
 
     # -- paths ----------------------------------------------------------------
     @property
@@ -481,8 +545,12 @@ class Sandbox:
         settings["general"]["onboarded"] = bool(self.onboarded)
         self.settings_path.write_text(json.dumps(settings, indent=2))
         (self.scratch / "config.toml").write_text("")
-        # Login evidence for the stub ``claude`` (what the cold-install CI writes).
-        (self.home / ".claude.json").write_text('{"oauthAccount": {"preview": true}}\n')
+        # Login evidence for the stub ``claude`` (what the cold-install CI
+        # writes); a signed-out or agent-less scenario has none.
+        if self.agent == "signed-in":
+            (self.home / ".claude.json").write_text(
+                '{"oauthAccount": {"preview": true}}\n'
+            )
         (self.scratch / "gitconfig").write_text(
             "[user]\n\tname = Preview Bot\n\temail = preview@example.invalid\n"
             "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n"
@@ -499,18 +567,37 @@ class Sandbox:
         )
         for name in FAILING_STUBS:
             _write_exec(self.bin_dir / name, FAILING_STUB.format(name=name))
-        from mfpreview import stub_agent
+        if self.spec.get("gh_prs"):
+            (self.scratch / "gh-prs.json").write_text("{}")
+            _write_exec(
+                self.bin_dir / "gh",
+                GH_PRS_STUB.replace("{python}", sys.executable).replace(
+                    "{prs!r}", repr(str(self.scratch / "gh-prs.json"))
+                ),
+            )
+        if self.tool_path is SEALED_PATH:
+            # git from wherever the machine has it; nothing else of Homebrew's.
+            git = shutil.which("git", path=os.pathsep.join(SYSTEM_PATH))
+            if git and not os.path.exists("/usr/bin/git"):
+                os.symlink(os.path.realpath(git), self.bin_dir / "git")
+        if self.agent != "missing":
+            from mfpreview import stub_agent
 
-        _write_exec(
-            self.bin_dir / "claude",
-            stub_agent.render(
-                python=sys.executable,
-                roles=str(self.roles_path),
-                markers=str(self.marker_dir),
-                tmux=str(self.bin_dir / "tmux"),
-                gitconfig=str(self.scratch / "gitconfig"),
-            ),
-        )
+            _write_exec(
+                self.bin_dir / "claude",
+                stub_agent.render(
+                    python=sys.executable,
+                    roles=str(self.roles_path),
+                    markers=str(self.marker_dir),
+                    tmux=str(self.bin_dir / "tmux"),
+                    gitconfig=str(self.scratch / "gitconfig"),
+                ),
+            )
+        # The scenario's own files in the scratch home (an older settings
+        # file, accounts, linked devices…), before the server reads them.
+        prepare = self.spec.get("prepare")
+        if callable(prepare):
+            prepare(self)
 
     def build_env(self) -> Dict[str, str]:
         env = {k: os.environ[k] for k in PASSTHROUGH_ENV if os.environ.get(k)}
@@ -523,13 +610,25 @@ class Sandbox:
         # the real machine's memory; nothing is written.
         if os.environ.get("MFPREVIEW_MEMORY_GUARD") == "1":
             env["MINDFLOCK_MEMORY_GUARD"] = "1"
+        # The scenario's own switches (``{name: value}``; a value may name
+        # ``{scratch}``). Never the isolation's keys; paths are checked by
+        # :func:`assert_isolated` like every other.
+        for k, v in (self.spec.get("env") or {}).items():
+            if k in _RESERVED_ENV or not k.startswith(("MINDFLOCK_", "MFPREVIEW_")):
+                raise PreviewError("scenario env may not set %s" % k)
+            val = str(v).replace("{scratch}", str(self.scratch))
+            if val.startswith(os.sep) and not _inside(val, str(self.scratch)):
+                raise PreviewError(
+                    "scenario env %s=%s leaves the scratch dir" % (k, val)
+                )
+            env[k] = val
         s = self.scratch
         env.update(
             {
                 "MFPREVIEW_ID": self.id,
                 "HOME": str(self.home),
                 "SHELL": "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh",
-                "PATH": os.pathsep.join([str(self.bin_dir), *SYSTEM_PATH]),
+                "PATH": os.pathsep.join([str(self.bin_dir), *self.tool_path]),
                 "PORT": str(self.port),
                 "TMPDIR": str(s / "tmp"),
                 "XDG_RUNTIME_DIR": str(s / "run"),

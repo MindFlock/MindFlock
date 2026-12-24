@@ -8,10 +8,15 @@ recipe, so no ``playwright install`` download is needed.
   session's route), ``grid``;
 * ``settings`` or ``settings/<screen>`` (general, appearance, providers, …);
 * ``intake``, ``schedule``, ``new``, ``hub`` (Shared files open);
+* 1.0: ``needs-you`` (0.24: Decisions), ``routes`` / ``routes/<tab>``,
+  ``routes-canvas`` / ``routes-canvas/<session>`` (0.24: the Sky),
+  ``settings/<section>`` (SPEC §9.3), ``firstrun/<agent|project|task>``
+  (``#first-run/<step>``, its welcome tour kept);
 * ``phone`` — the phone page ``/m`` (390 px wide unless ``--width``);
 * ``#<anything>`` — a raw URL hash.
 
-``--theme`` is ``dark`` / ``light`` (or ``all`` = both); ``--surface`` is a
+``--theme`` is ``dark`` / ``light`` (or ``all`` = both, or ``own`` = leave the
+scenario home's own theme, surface and accent alone); ``--surface`` is a
 surface set from Settings → Appearance (or ``all``). Several combinations
 make several files: ``-o shot.png`` becomes ``shot-dark-oriole.png`` and so on.
 
@@ -62,6 +67,8 @@ SURFACES = (
     "flamingo",
 )
 THEMES = ("dark", "light")
+#: ``--theme own``: leave the scenario home's theme as it is.
+OWN = "own"
 SETTINGS_SCREENS = (
     "general",
     "connections",
@@ -85,17 +92,47 @@ SETTINGS_SCREENS = (
     "logs",
     "advanced",
 )
+#: The 1.0 Settings page's sections (SPEC §9.3; ``#settings/<section>``).
+#: The 0.24 screens above stay valid: 1.0 redirects them (SPEC §14.1).
+SETTINGS_SECTIONS_1_0 = (
+    "general",
+    "appearance",
+    "notifications",
+    "voice",
+    "keyboard",
+    "agents",
+    "accounts",
+    "teams",
+    "new-work",
+    "routes",
+    "projects",
+    "cleanup",
+    "computers",
+    "phone",
+    "people",
+    "access",
+    "health",
+    "updates",
+    "extensions",
+    "experimental",
+)
+#: The first run's three steps (SPEC §10.1): ``--view firstrun/<step>``.
+FIRSTRUN_STEPS = ("agent", "project", "task")
 VIEWS = (
     "sky",
     "sky/<session>",
     "grid",
     "settings",
-    "settings/<screen>",
+    "settings/<section>",
     "intake",
     "schedule",
     "new",
     "hub",
     "decisions",
+    "needs-you",
+    "routes",
+    "routes-canvas",
+    "firstrun/<agent|project|task>",
     "phone",
     "#<hash>",
 )
@@ -114,6 +151,10 @@ def chrome_binary() -> Optional[str]:
         p = shutil.which(name)
         if p:
             return p
+    # macOS keeps Chrome in its app bundle, off PATH.
+    mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    if os.access(mac, os.X_OK):
+        return mac
     return None
 
 
@@ -153,15 +194,61 @@ def resolve_view(view: str) -> Dict[str, Any]:
     if head == "decisions":
         local["mf_view"] = "decisions"
         return {"path": "/", "hash": "#decisions", "local": local, "phone": False}
+    if head == "needs-you":
+        # 1.0's name for Decisions (SPEC §14.1); the 0.24 app opens its
+        # Decisions view from the same stored view.
+        local["mf_view"] = "decisions"
+        return {
+            "path": "/",
+            "hash": "#needs-you" + ("/" + rest if rest else ""),
+            "local": local,
+            "phone": False,
+        }
+    if head in ("routes", "routes-canvas"):
+        # Routes (``#routes``, ``#routes/running``…) and its Canvas, which
+        # is the 0.24 Overview (``#sky``): ``routes-canvas[/<session>]``.
+        sub, _, after = rest.partition("/")
+        if head == "routes-canvas" or sub == "canvas":
+            one = rest if head == "routes-canvas" else after
+            local["mf_view"] = "sky"
+            local["mf_sky_view"] = "one" if one else "all"
+            return {
+                "path": "/",
+                "hash": "#routes/canvas" + ("/" + one if one else ""),
+                "local": local,
+                "phone": False,
+            }
+        return {
+            "path": "/",
+            "hash": "#routes" + ("/" + rest if rest else ""),
+            "local": local,
+            "phone": False,
+        }
+    if head in ("firstrun", "first-run"):
+        step = rest or FIRSTRUN_STEPS[0]
+        if step not in FIRSTRUN_STEPS:
+            raise PreviewError(
+                "unknown first-run step %r; one of: %s"
+                % (step, ", ".join(FIRSTRUN_STEPS))
+            )
+        return {
+            "path": "/",
+            "hash": "#first-run/" + step,
+            "local": local,
+            "phone": False,
+            "first_run": True,
+        }
     if head == "grid":
         local["mf_view"] = "grid"
         return {"path": "/", "hash": "", "local": local, "phone": False}
     if head == "settings":
         screen = rest or "general"
-        if screen not in SETTINGS_SCREENS:
+        known = SETTINGS_SCREENS + tuple(
+            s for s in SETTINGS_SECTIONS_1_0 if s not in SETTINGS_SCREENS
+        )
+        if screen.partition("/")[0] not in known:
             raise PreviewError(
-                "unknown settings screen %r; one of: %s"
-                % (screen, ", ".join(SETTINGS_SCREENS))
+                "unknown settings section %r; one of: %s" % (screen, ", ".join(known))
             )
         return {
             "path": "/",
@@ -188,8 +275,15 @@ def expand(themes: str, surfaces: str) -> List[tuple]:
         else [t.strip() for t in themes.split(",") if t.strip()]
     )
     for t in ts:
-        if t not in THEMES:
-            raise PreviewError("unknown theme %r; one of: dark, light, all" % t)
+        if t not in THEMES + (OWN,):
+            raise PreviewError("unknown theme %r; one of: dark, light, all, own" % t)
+    if OWN in ts:
+        if len(ts) > 1 or surfaces.strip() not in ("", "default", "swallow"):
+            raise PreviewError(
+                "--theme own shows the scenario's own look: no other theme "
+                "and no --surface with it"
+            )
+        return [(OWN, "")]
     if surfaces == "all":
         ss = list(SURFACES)
     else:
@@ -238,6 +332,7 @@ def take(
     from playwright.sync_api import sync_playwright
 
     spec = resolve_view(view)
+    first_run = first_run or bool(spec.get("first_run"))
     combos = expand(themes, surfaces)
     many = len(combos) > 1
     if not width:
@@ -266,15 +361,23 @@ def take(
                 # over localStorage, so set them there. "What's new" is marked
                 # seen and the tours done, so no modal covers the view.
                 # A first-run scenario keeps its welcome tour.
-                prefs: Dict[str, Any] = {"theme": theme}
+                # Theme "own": the scenario home's own theme, surface and
+                # accent (an updating user keeps theirs, SPEC §10.6).
+                own = theme == OWN
+                prefs: Dict[str, Any] = {} if own else {"theme": theme}
                 if not first_run:
                     prefs.update(welcome_tour=True, hints=False)
                     if version:
                         prefs["whats_new_seen"] = version
-                call(base_url, "POST", "/api/prefs", prefs)
-                call(base_url, "POST", "/api/settings", {"ui": {"surface": surface}})
+                if prefs:
+                    call(base_url, "POST", "/api/prefs", prefs)
+                if not own:
+                    call(
+                        base_url, "POST", "/api/settings", {"ui": {"surface": surface}}
+                    )
                 local = dict(spec["local"])
-                local.update({"cs_theme": theme, "cs_surface": surface})
+                if not own:
+                    local.update({"cs_theme": theme, "cs_surface": surface})
                 if not first_run:
                     local.update({"mf_welcome_tour": "true", "mf_hints": "false"})
                 ctx = browser.new_context(
@@ -282,7 +385,7 @@ def take(
                     device_scale_factor=scale,
                     is_mobile=spec["phone"],
                     has_touch=spec["phone"],
-                    color_scheme=theme,
+                    color_scheme="dark" if own else theme,
                 )
                 ctx.add_init_script(
                     "(() => { const kv = %s; for (const k in kv) {"
@@ -339,7 +442,8 @@ def take(
                 ctx.close()
         finally:
             browser.close()
-            call(base_url, "POST", "/api/settings", {"ui": {"surface": ""}})
+            if any(t != OWN for t, _ in combos):
+                call(base_url, "POST", "/api/settings", {"ui": {"surface": ""}})
     return results
 
 

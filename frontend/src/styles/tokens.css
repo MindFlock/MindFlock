@@ -1,9 +1,24 @@
-/* Design tokens — the whole palette in one place.
+/* Design tokens 1.0 — the whole palette and scale in one place (SPEC §4.1–4.4).
  *
  * Everything else in the app styles itself through these variables, which is
- * what lets a theme swap (Settings → Appearance) and the 🌙 light toggle work
+ * what lets a theme swap (Settings → Appearance) and the light toggle work
  * without touching component CSS. theme.css — served separately, alongside
  * mobile.html — overrides the same names per html[data-accent] / [data-surface].
+ *
+ * The calm palette: neutral greys, ONE accent and THREE state colours.
+ *   · A theme (the 25 bird surfaces) only sets --bg/--panel/--panel-2/--border/
+ *     --text/--muted (+ --topbar-*, --sidebar-*, --term-*). Every other colour
+ *     here is a color-mix() of those, so no theme needs work of its own.
+ *   · --accent appears in four places only: the one filled primary button of a
+ *     screen, the focus ring, the selection tint (--sel) and the active view's
+ *     underline in the lower bar. Never on counts, state, logos or decoration.
+ *   · --attn (needs you), --danger (failed), --done (landed, passed). Working
+ *     is --text; waiting, queued and idle are --muted. Nothing is blue.
+ *
+ * New code uses the 1.0 names (--fs-micro…--fs-xl, --s1…--s6, --r4…--r12, the
+ * fixed heights, --attn/--danger/--done, --float…--shadow-float). The older
+ * names further down are aliases onto them, kept so today's components render
+ * unchanged until T-134 removes them.
  *
  * :root and .light have EQUAL specificity (0,1,0), so .light must stay after
  * :root for the light palette to win.
@@ -14,78 +29,52 @@
 :root,
 .theme-preview {
   /* Tell the browser to render native control internals (time-picker clock
-     icon, number spinners, checkboxes, scrollbars) dark; .light flips it.
-     Without this the native clock glyph sat near-invisible on the dark bg. */
+     icon, number spinners, checkboxes, scrollbars) dark; .light flips it. */
   color-scheme: dark;
-  --bg: #0f1117;
-  --panel: #171a23;
-  --panel-2: #1e222e;
-  --border: #2a2f3c;
-  --text: #d7dae3;
-  --muted: #8a90a2;
+
+  /* --- Neutrals: the default theme, Swallow ------------------------------ */
+  --bg: #111214;
+  --panel: #17181b;
+  --panel-2: #1d1f23;
+  --border: #2b2d32;
+  --text: #e4e5e9;
+  --muted: #8d9099;
+
+  /* --- The accent: exactly one --------------------------------------------
+     --accent-rgb feeds rgba() glows; --accent-deep is the accent as text on a
+     light page; --accent-ink is the text ON an accent fill (white on the
+     brand violet; theme.css swaps it to near-black for an accent too bright to
+     carry white). All four swap together per accent (Settings → Appearance). */
   --accent: #7d56f4;
-  /* Accent companions: --accent-rgb feeds rgba() glows/tints; --accent-deep is
-     the darker text variant used on light backgrounds. All three swap together
-     per accent theme (Settings → Appearance). */
   --accent-rgb: 125, 86, 244;
   --accent-deep: #5b3fc0;
-  /* Text ON an accent fill (a primary button, the active tab). White on the
-     default violet; theme.css swaps it to near-black for an accent too bright
-     to carry white (Goldfinch, Quetzal, Heron…). Never hard-code #fff there. */
   --accent-ink: #ffffff;
-  --green: #51bd73;
-  /* Read as text (failed, an error line) on every dark panel, so a step
-     lighter than --tone-broken's fill red; Owl's dusk panels set the floor. */
-  --red: #f67653;
-  /* The text on a --green / --red FILL (a merged chip, a failure-count
-     badge): white could not sit on either bright tone in the dark (2.4:1 and
-     3.6:1), so it is near-black here and white by day. */
-  --green-ink: #0b1a10;
-  --red-ink: #1a0a05;
-  --gold: #ffd700;
-  /* Gold companions, and the reason they exist: --gold is tuned to be READ
-     — as caution text, as a status dot — so it has to contrast with the page,
-     which means it is bright on dark and necessarily DARK on light (#9a7400).
-     Used as a FILL under dark text, that light-mode value is a muddy brown with
-     near-black type on it: unreadable, and the ugliest thing in the light
-     theme. So a fill gets its own token, bright in both themes, with the ink
-     that goes on top. Same split as --accent / --accent-deep, in the other
-     direction: that one darkens for text on light, this one brightens for a
-     background on light.
-     Rule of thumb: `color: var(--gold)` and small dots take --gold; anything
-     with `background:` and text over it takes the pair. */
-  --gold-fill: #ffd700;
-  --gold-ink: #1a1a1a;
-  /* Session-state tones (lib/sessionState.ts) — the SIX colours a session's
-     dot and chip are painted with, defined once: muted (starting, paused),
-     working (green), attention (gold — needs you), neutral (idle), waiting
-     (blue — a usage limit that auto-resumes; it is NOT red) and broken (red —
-     offline). `-ink` is the text that goes over the tone as a fill. */
-  --tone-muted: #8a90a2;
-  --tone-muted-ink: #0f1117;
-  --tone-working: #51bd73;
-  --tone-working-ink: #0b1a10;
-  --tone-attention: #ffd700;
-  --tone-attention-ink: #1a1a1a;
-  --tone-neutral: #a8acb3;
-  --tone-neutral-ink: #0f1117;
-  /* Waiting (blue) and idle (grey) sit side by side in the rail, so they
-     stay well apart by eye (ΔE ≥ 12), not just by label. */
-  --tone-waiting: #3fa0e8;
-  --tone-waiting-ink: #0b1622;
-  --tone-broken: #de613e;
-  --tone-broken-ink: #1a0a05;
-  /* Terminal canvas colors — read by app.js termTheme() so xterm follows the
-     surface theme (theme.css html[data-surface=…] blocks override these). */
-  --term-bg: #0f1117;
-  --term-fg: #d7dae3;
 
-  /* --- Region tokens (what the multi-color theme sets steer) ----------------
-     A theme set used to be one palette for the whole window. The multi-color
-     sets in theme.css — Macaw, Lorikeet, Toucan… — give the top bar and the
-     sidebar a hue of their own by overriding these; styles/regions.css is what
-     turns them into pixels. Aliased to the globals here, so every single-hue
-     set renders exactly as it did before.
+  /* --- State colours: exactly three ---------------------------------------
+     Each one with the ink that sits on it as a fill, and a -text twin for when
+     it is read as words: a dot holds 3:1 on every surface, words need 4.5:1,
+     so where the colour alone falls short on some theme's panels the twin
+     leans toward the text colour (red by night; all three by day). */
+  --attn: #d4a64a;
+  --danger: #d9644f;
+  --done: #5ea97a;
+  --attn-ink: #111111;
+  --danger-ink: #1a0a05;
+  --done-ink: #0b1a10;
+  --attn-text: var(--attn);
+  --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text));
+  --done-text: var(--done);
+
+  /* Terminal canvas colours — read by termTheme() so xterm follows the
+     surface theme (theme.css html[data-surface=…] blocks override these). */
+  --term-bg: #111214;
+  --term-fg: #e4e5e9;
+
+  /* --- Region tokens (what the multi-colour theme sets steer) --------------
+     The multi-colour sets in theme.css — Macaw, Lorikeet, Toucan… — give the
+     top bar and the sidebar a colour of their own by overriding these;
+     styles/regions.css is what turns them into pixels. Aliased to the globals
+     here, so every single-colour set renders exactly as before.
 
      Declared on :root ONLY (never repeated in .light): a custom property
      resolves its var()s against the value that won on the same element, so
@@ -110,30 +99,156 @@
   --app-text: var(--text);
   --app-muted: var(--muted);
 
-  /* --- Shape and control scale --------------------------------------------
-     One small set of corner radii and control sizes, so a button looks the
-     same wherever it sits (a ux-sweep counted 9 radii, 29 paddings and 20
-     heights across the app's buttons). Not themed: light mode and every
-     surface set share them. mobile.css copies them by value.
+  /* --- Derived surfaces and tints -----------------------------------------
+     All of them mixes of the theme's own variables, computed on <html> where
+     theme.css has already set them, so every surface and accent gets its own.
+       --float         menus, popovers, pickers, toasts
+       --dialog        dialogs, the decision card
+       --hair          every 1px divider (no box borders round rows or chips)
+       --hover/--press interaction tints
+       --sel           the selection tint (one of the accent's four places)
+       --scrim         under dialogs, with --scrim-blur as a backdrop blur
+       --shadow-float  floating surfaces only */
+  --float: color-mix(in srgb, var(--panel-2) 94%, var(--text));
+  --dialog: var(--float);
+  --hair: color-mix(in srgb, var(--border) 75%, transparent);
+  --hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --press: color-mix(in srgb, var(--text) 10%, transparent);
+  --sel: color-mix(in srgb, var(--accent) 16%, transparent);
+  --scrim: color-mix(in srgb, #000000 45%, transparent);
+  --scrim-blur: 2px;
+  --shadow-float: 0 8px 24px color-mix(in srgb, #000000 32%, transparent);
+  --focus-ring: 0 0 0 2px var(--accent);
 
-     Radii: --radius-sm for chips, tags and small icon buttons; --radius for
-     buttons, fields and menus; --radius-md for cards and popovers;
-     --radius-lg for dialogs and panels; --radius-xl for sheets; --radius-pill
-     for pills and toggles. A circle stays 50%.
+  /* --- Type ---------------------------------------------------------------
+       --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
+       --fs-sm    12  secondary lines (task line, help text, folds)
+       --fs-md    13  body, rows, menus, buttons, tabs
+       --fs-lg    15  dialog and card titles, compact decision headlines
+       --fs-xl    20  page titles, full decision headlines, empty states
+     Weights 400 / 500 (row titles, buttons) / 600 (titles). Line height 1.4;
+     monospace 1.55. */
+  --fs-micro: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh: 1.4;
+  --lh-mono: 1.55;
 
-     Control sizes: xs (inline chips, a row's quiet action), sm (the default
-     compact button), md (a dialog's buttons), lg (a primary call to action).
-     The HEIGHT is the contract: a button takes --ctl-pad-X with min-height
-     --ctl-h-X, and the padding's top and bottom sit just under what the
-     height needs, so an 11px and a 14px label come out the same height (a
-     button centres its label). A button that sets its own height pads only
-     its sides (0 Npx). */
+  /* --- Space: one 4px grid ------------------------------------------------ */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  /* --- Fixed heights ------------------------------------------------------
+     The two bars of the 1.0 shell (there is no bottom status bar any more),
+     then the rows and controls inside them. */
+  --upper-bar-h: 38px;
+  --lower-bar-h: 34px;
+  --tile-head-h: 32px;
+  --tile-status-h: 28px;
+  --route-strip-h: 22px;
+  --row-h: 44px;
+  --menu-item-h: 28px;
+  --button-h: 28px;
+  --button-h-sm: 24px;
+  --button-h-lg: 36px;
+  --field-h: 32px;
+
+  /* --- Radius -------------------------------------------------------------
+       --r4 kbd, chips · --r6 controls · --r8 rows, tiles, cards
+       --r10 floating surfaces · --r12 dialogs and decision cards */
+  --r4: 4px;
+  --r6: 6px;
+  --r8: 8px;
+  --r10: 10px;
+  --r12: 12px;
+
+  /* ===== Aliases: today's names onto the 1.0 tokens (until T-134) ========= */
+
+  /* Old state names. */
+  --ok: var(--done);
+  --warn: var(--attn);
+  --bad: var(--danger);
+  --info: var(--attn);
+  --wait: var(--muted);
+
+  /* Status inks read as TEXT (pushed, failed, caution) and their fills. */
+  --green: var(--done-text);
+  --red: var(--danger-text);
+  --gold: var(--attn-text);
+  --green-ink: var(--done-ink);
+  --red-ink: var(--danger-ink);
+  --gold-fill: var(--attn);
+  --gold-ink: var(--attn-ink);
+
+  /* Session-state tones (lib/sessionState.ts): six roles, three colours.
+     Working is the text colour; waiting, idle and starting are muted. -ink is
+     the text that goes over the tone as a fill. */
+  --tone-working: var(--text);
+  --tone-working-ink: var(--bg);
+  --tone-attention: var(--attn);
+  --tone-attention-ink: var(--attn-ink);
+  --tone-broken: var(--danger);
+  --tone-broken-ink: var(--danger-ink);
+  --tone-waiting: var(--muted);
+  --tone-waiting-ink: var(--bg);
+  --tone-neutral: var(--muted);
+  --tone-neutral-ink: var(--bg);
+  --tone-muted: var(--muted);
+  --tone-muted-ink: var(--bg);
+
+  /* Tone surfaces (styles/tones.css, the StateChip): -text the tone as text,
+     -tint a soft band, -edge its line, -chip a StateChip fill, -chip-ink the
+     chip's text. By night the tone itself reads as text, and the tint and chip
+     are the tone at low strength over whatever sits behind them. */
+  --tone-attention-text: var(--attn-text);
+  --tone-attention-tint: color-mix(in srgb, var(--attn) 12%, transparent);
+  --tone-attention-edge: var(--attn);
+  --tone-attention-chip: color-mix(in srgb, var(--attn) 17%, transparent);
+  --tone-attention-chip-ink: var(--attn-text);
+  --tone-attention-count: var(--attn);
+  --tone-attention-count-ink: var(--attn-ink);
+  --tone-failed-text: var(--danger-text);
+  --tone-failed-tint: color-mix(in srgb, var(--danger) 13%, transparent);
+  --tone-failed-edge: var(--danger);
+  --tone-failed-chip: color-mix(in srgb, var(--danger) 20%, transparent);
+  --tone-failed-chip-ink: var(--danger-text);
+  --tone-working-text: var(--text);
+  --tone-working-tint: color-mix(in srgb, var(--text) 8%, transparent);
+  --tone-working-edge: var(--muted);
+  --tone-working-chip: color-mix(in srgb, var(--text) 12%, transparent);
+  --tone-working-chip-ink: var(--text);
+  --tone-quiet-text: var(--muted);
+  --tone-quiet-tint: color-mix(in srgb, var(--muted) 10%, transparent);
+  --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
+  --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
+  --tone-quiet-chip-ink: var(--muted);
+
+  /* Type: --fs-xs was the 11px step. */
+  --fs-xs: var(--fs-micro);
+
+  /* Radii. --radius-xl (sheets) and --radius-pill have no 1.0 step and keep
+     their values; a circle stays 50%. */
   --radius-sm: 4px;
   --radius: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
   --radius-pill: 999px;
+  /* ONE corner for every chip and every button (styles/system.css). */
+  --radius-control: var(--radius);
+
+  /* Control sizes (styles/system.css .btn): the HEIGHT is the contract, the
+     padding's top and bottom sit just under it. mobile.css copies these by
+     value. */
   --ctl-pad-xs: 1px 6px;
   --ctl-pad-sm: 3px 10px;
   --ctl-pad: 5px 12px;
@@ -142,38 +257,9 @@
   --ctl-h-sm: 24px;
   --ctl-h: 28px;
   --ctl-h-lg: 32px;
-  /* ONE corner for every chip and every button (the design system,
-     styles/system.css): a StateChip and the Answer beside it are the same
-     shape. Cards, dialogs and sheets keep the bigger radii above. */
-  --radius-control: var(--radius);
 
-  /* --- Type scale ----------------------------------------------------------
-     Five sizes and two weights for the desktop app (a judge counted nine
-     sizes on one screen). Pick the step, never a pixel value:
-       --fs-xs  11px  chips, counts, a row's secondary line, hints
-       --fs-sm  12px  rail names, purposes, buttons, section labels
-       --fs-md  13px  body text, To-do row names, field labels
-       --fs-lg  15px  a tile's name, a detail pane's title, screen titles
-       --fs-xl  18px  a dialog's title
-     Weights: --fw-regular for text, --fw-semibold for names, chips, buttons
-     and labels. Monospace (terminal, commands) keeps its own size. */
-  --fs-xs: 11px;
-  --fs-sm: 12px;
-  --fs-md: 13px;
-  --fs-lg: 15px;
-  --fs-xl: 18px;
-  --fw-regular: 400;
-  --fw-semibold: 600;
-
-  /* --- Spacing scale -------------------------------------------------------
-     Gaps and paddings come from these steps, so list rows share one rhythm:
-       --sp-1 2px  hairline nudges (a chip's inset, an icon's offset)
-       --sp-2 4px  inside a row (between lines, a chip and its text)
-       --sp-3 6px  between a row's items
-       --sp-4 8px  a row's padding, between rows
-       --sp-5 12px a card's padding, between groups
-       --sp-6 16px a dialog's padding, between sections
-       --sp-7 24px between a dialog's regions */
+  /* Spacing: the 2px and 6px steps sit off the 4px grid and keep their
+     values; the rest are the grid. */
   --sp-1: 2px;
   --sp-2: 4px;
   --sp-3: 6px;
@@ -181,126 +267,49 @@
   --sp-5: 12px;
   --sp-6: 16px;
   --sp-7: 24px;
-
-  /* --- Tone surfaces (styles/tones.css, the StateChip) ---------------------
-     Each of the four state tones in four uses:
-       -text      the tone as TEXT on the page, a panel or its own tint
-                  (AA 4.5:1 on all three)
-       -tint      a soft band behind a row or a tile head that needs you
-       -chip      a StateChip's fill
-       -chip-ink  a StateChip's text (AA 4.5:1 on -chip)
-     By night the tone itself reads as text, and the tint and chip are the
-     tone at low strength over whatever sits behind them. */
-  --tone-attention-text: #ffd700;
-  --tone-attention-tint: color-mix(in srgb, #ffd700 12%, transparent);
-  --tone-attention-edge: #ffd700;
-  --tone-attention-chip: color-mix(in srgb, #ffd700 17%, transparent);
-  --tone-attention-chip-ink: #ffd700;
-  /* A need-you COUNT badge (styles/tones.css .mf-count-need-you): a solid
-     amber, loud on purpose — the tone itself by night. */
-  --tone-attention-count: #ffd700;
-  --tone-attention-count-ink: #1a1a1a;
-  --tone-failed-text: #ff8f73;
-  --tone-failed-tint: color-mix(in srgb, #de613e 13%, transparent);
-  --tone-failed-edge: #de613e;
-  --tone-failed-chip: color-mix(in srgb, #de613e 20%, transparent);
-  --tone-failed-chip-ink: #ff8f73;
-  --tone-working-text: #62d184;
-  --tone-working-tint: color-mix(in srgb, #51bd73 12%, transparent);
-  --tone-working-edge: #51bd73;
-  --tone-working-chip: color-mix(in srgb, #51bd73 18%, transparent);
-  --tone-working-chip-ink: #62d184;
-  --tone-quiet-text: #b4b8c0;
-  --tone-quiet-tint: color-mix(in srgb, #a8acb3 10%, transparent);
-  --tone-quiet-edge: #6a6f7c;
-  --tone-quiet-chip: color-mix(in srgb, #a8acb3 15%, transparent);
-  --tone-quiet-chip-ink: #b4b8c0;
 }
 
 /* Light mode. `.light` is set on <html> early (in index.html) and toggled by
-   the header button. Swapping these variables recolors nearly the whole UI; the
-   handful of hard-coded colors that don't survive the swap are patched in
-   theme-light.css. The terminal follows too: --term-bg / --term-fg here, and a
-   light ANSI palette (lib/termPalette.ts) so coloured output stays legible. */
+   the header button. Only the base values change here: everything derived
+   above recomputes from them on the same element. theme-light.css patches the
+   few hard-coded colours that don't survive the swap; the terminal follows via
+   --term-bg / --term-fg and a light ANSI palette (lib/termPalette.ts). */
 .light,
 .theme-preview[data-mode="light"] {
   color-scheme: light;
-  --bg: #f4f5f8;
+  --bg: #f4f4f5;
   --panel: #ffffff;
-  --panel-2: #eceef3;
-  --border: #d3d8e2;
-  --text: #1b2030;
-  --muted: #5d6577;
-  --accent: #7d56f4;
-  --accent-rgb: 125, 86, 244;
+  --panel-2: #f0f0f2;
+  --border: #dcdde1;
+  --text: #1c1d21;
+  --muted: #61646d;
+  --accent: #6a46e0;
+  --accent-rgb: 106, 70, 224;
   --accent-deep: #5b3fc0;
-  /* --green / --red / --gold are read as TEXT (pushed, failed, caution), so on
-     a light page they hold 4.5:1 even on --panel-2; the old #2e9e54 green was
-     3.4:1 on white. */
-  --green: #1a7039;
-  --red: #b53316;
-  --green-ink: #ffffff;
-  --red-ink: #ffffff;
-  --gold: #806000;
-  /* A clean amber rather than the dark --gold above: this one is only ever a
-     background, so it must be light enough for --gold-ink to sit on it (about
-     9:1 here) instead of contrasting with the page. */
-  --gold-fill: #f0b429;
-  --gold-ink: #1a1a1a;
-  /* The tones by day hold 3:1 against the page and panels they sit on (a
-     dot, a ring, a chip edge) — the bright amber they replaced was 1.6:1 on
-     white, a needs-you dot you could miss. Filled, they carry their -ink at
-     4.5:1 or better. Attention is a touch warmer than the olive #a57900 it
-     replaced (#ad7400: 3.4 on --panel-2, 4.7 under #111 ink). It is still a
-     DARK amber — it has to be, to hold 3:1 as a dot on a light panel — so a
-     surface that wants a bright amber fill takes --tone-attention-chip (a
-     chip) or --tone-attention-count (a need-you count), never this
-     (pass-2 M10: "khaki and mud"). */
-  --tone-muted: #6a6f81;
-  --tone-muted-ink: #ffffff;
-  --tone-working: #1c7f43;
-  --tone-working-ink: #ffffff;
-  --tone-attention: #ad7400;
-  --tone-attention-ink: #111111;
-  --tone-neutral: #70747c;
-  --tone-neutral-ink: #ffffff;
-  --tone-waiting: #1a6db8;
-  --tone-waiting-ink: #ffffff;
-  --tone-broken: #c73c15;
-  --tone-broken-ink: #ffffff;
-  /* Tone surfaces by day (pass-2 M10: the attention amber had turned to
-     khaki and mud). Opaque, picked by contrast — measured WCAG ratios:
-       attention  text #8a5a00: 5.9 on white, 5.4 on its tint #fff4d6
-                  chip #4a3300 on #ffe08a: 9.2; edge #c48a00
-       failed     text #a8321a: 6.7 on white, 5.8 on its tint
-                  chip #6e1a08 on #fbd5cb: 8.5
-       working    text #17693a: 6.7 on white, 5.9 on its tint
-                  chip #0e4424 on #c8ebd3: 8.7
-       quiet      text #5d6577: 5.8 on white, 5.0 on its tint
-                  chip #3b4252 on #e4e7ee: 8.1 */
-  --tone-attention-text: #8a5a00;
-  --tone-attention-tint: #fff4d6;
-  --tone-attention-edge: #c48a00;
-  --tone-attention-chip: #ffe08a;
-  --tone-attention-chip-ink: #4a3300;
-  /* A bright, clean amber for a count badge: #3d2a00 on #ffd24d is 9.5. */
-  --tone-attention-count: #ffd24d;
-  --tone-attention-count-ink: #3d2a00;
-  --tone-failed-text: #a8321a;
-  --tone-failed-tint: #fdebe6;
-  --tone-failed-edge: #d0472a;
-  --tone-failed-chip: #fbd5cb;
-  --tone-failed-chip-ink: #6e1a08;
-  --tone-working-text: #17693a;
-  --tone-working-tint: #e4f4e9;
-  --tone-working-edge: #2e9e57;
-  --tone-working-chip: #c8ebd3;
-  --tone-working-chip-ink: #0e4424;
-  --tone-quiet-text: #5d6577;
-  --tone-quiet-tint: #eceef3;
-  --tone-quiet-edge: #a3a9b6;
-  --tone-quiet-chip: #e4e7ee;
-  --tone-quiet-chip-ink: #3b4252;
-  --term-bg: #ffffff;
-  --term-fg: #1b2030;
+  --attn: #a87410;
+  --danger: #c0432a;
+  --done: #2f7d4f;
+  --danger-ink: #ffffff;
+  --done-ink: #ffffff;
+  --attn-text: color-mix(in srgb, var(--attn) 70%, var(--text));
+  --danger-text: color-mix(in srgb, var(--danger) 75%, var(--text));
+  --done-text: color-mix(in srgb, var(--done) 75%, var(--text));
+  /* A float is the white panel itself, lifted by its shadow. */
+  --float: var(--panel);
+  --scrim: color-mix(in srgb, #141828 28%, transparent);
+  --shadow-float: 0 8px 24px color-mix(in srgb, #141828 12%, transparent);
+  /* Tone surfaces by day: opaque, so their text holds 4.5:1 on them. */
+  --tone-attention-tint: color-mix(in srgb, var(--attn) 10%, var(--panel));
+  --tone-attention-chip: color-mix(in srgb, var(--attn) 22%, var(--panel));
+  --tone-attention-chip-ink: color-mix(in srgb, var(--attn) 50%, var(--text));
+  --tone-failed-tint: color-mix(in srgb, var(--danger) 8%, var(--panel));
+  --tone-failed-chip: color-mix(in srgb, var(--danger) 18%, var(--panel));
+  --tone-failed-chip-ink: color-mix(in srgb, var(--danger) 50%, var(--text));
+  --tone-working-tint: var(--panel-2);
+  --tone-working-chip: color-mix(in srgb, var(--text) 10%, var(--panel));
+  --tone-quiet-tint: var(--panel-2);
+  --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, var(--panel));
+  --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 60%, var(--text));
+  --term-bg: #fbfbfd;
+  --term-fg: #1c1d21;
 }

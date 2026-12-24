@@ -140,6 +140,7 @@ def test_event_names_vocabulary_is_complete():
         "template.run_skipped",
         "run.unattended_failed",
         "run.unattended_cleared",
+        "decisions.changed",
         "flight.changed",
         "flight.needs_you",
         "flight.finished",

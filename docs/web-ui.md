@@ -178,16 +178,31 @@ Overview, the finder and the phone read as one app. Use them; don't restyle them
     text (`.btn:disabled` in `styles/system.css`). A dashed disabled edge is
     gone everywhere; it read as a wrong style.
 - **One corner**: `--radius-control` (6px) for every chip and button.
-- **Type scale** (`styles/tokens.css`): `--fs-xs` 11, `--fs-sm` 12,
-  `--fs-md` 13, `--fs-lg` 15, `--fs-xl` 18 (a dialog's title), at
-  `--fw-regular` 400 or `--fw-semibold` 600. Monospace keeps its own size.
-- **Spacing scale**: `--sp-1`…`--sp-7` = 2, 4, 6, 8, 12, 16, 24px.
+- **Design tokens 1.0** (`styles/tokens.css`, SPEC §4.1–4.4). Type
+  `--fs-micro` 11, `--fs-sm` 12, `--fs-md` 13, `--fs-lg` 15, `--fs-xl` 20, at
+  `--fw-regular` 400, `--fw-medium` 500 or `--fw-semibold` 600; space
+  `--s1`…`--s6` = 4, 8, 12, 16, 24, 32px; radii `--r4`…`--r12`; fixed heights
+  (`--upper-bar-h` 38, `--lower-bar-h` 34, `--row-h` 44, `--button-h` 28…).
+  The calm palette: Swallow's greys, one accent (`--accent`: the primary
+  button, the focus ring, `--sel`, the active view's underline) and three
+  state colours, `--attn` (needs you), `--danger` (failed), `--done`
+  (landed); working is `--text`, waiting and idle `--muted`, nothing blue.
+  `--float`, `--dialog`, `--hair`, `--hover`, `--press`, `--sel`, `--scrim`
+  and `--shadow-float` are `color-mix()` of the theme's own values, so every
+  bird surface and accent gets them for free.
+- **Old names** alias the new until T-134: `--fs-xs` → `--fs-micro`;
+  `--sp-1`…`--sp-7` keep 2, 4, 6, 8, 12, 16, 24px; `--radius*` keep their
+  sizes; `--ok`/`--warn`/`--bad`/`--info`/`--wait` → `--done`/`--attn`/
+  `--danger`/`--attn`/`--muted`.
+- **Lint**: `npm run lint:css` (stylelint) warns on a raw px `font-size`,
+  `padding` or `margin` in `components/**/*.css`; it becomes an error from
+  T-134.
 - **Section label** (`.mf-section-label`): sentence case, semibold, muted,
   12px. It is never uppercase and letter-spaced.
 - **Tone surfaces**: each tone has `-text` (the tone as text), `-tint` (a
-  soft band), `-edge` (a band's left bar), `-chip` and `-chip-ink`. In the
-  light theme every pair holds 4.5:1 or better: attention text `#8a5a00` on
-  white and on its tint `#fff4d6`, chip `#4a3300` on `#ffe08a`. A tile that
+  soft band), `-edge` (a band's left bar), `-chip` and `-chip-ink`, all mixed
+  from the three state colours. In the light theme every pair holds 4.5:1 or
+  better (the tints and chips are opaque mixes over the panel). A tile that
   needs you wears the tint and the edge.
 - The rail row's **✕** shows only on the row's hover, keyboard focus in the
   row, or the selected row (always on touch). It keeps its slot and stays in
@@ -1946,10 +1961,12 @@ show Sleeping without the Wake action (they are read-only here; opening one
 wakes it on its own device). The phone page shows the same word with a
 **Wake** action in the session's sheet.
 
-**Tones are tokens.** The six colours live once in `styles/tokens.css`
+**Tones are tokens.** The six roles live once in `styles/tokens.css`
 (`--tone-muted`, `-working`, `-attention`, `-neutral`, `-waiting`, `-broken`,
-each with an `-ink` for text over it), re-declared for the light theme; the
-dot and the chips name a tone, never a colour. The activity is detected from
+each with an `-ink` for text over it), as aliases onto the 1.0 colours:
+working is `--text`, attention `--attn`, broken `--danger`, and muted,
+neutral and waiting all `--muted`. The dot and the chips name a tone, never a
+colour. The activity is detected from
 the CLI's own hooks where available, with CPU/pane-hash fallback (see
 [providers.md](providers.md)), and debounced across two polls (events push
 instantly).
@@ -10769,8 +10786,9 @@ labels above the inputs.
   [Mobile UI](#mobile-ui-m)).
 - **Appearance** — **Mode** (*Dark* / *Light*: the same value as the top
   bar's 🌙, held in the UI store and set through `lib/theme.ts`, synced as the
-  `theme` pref; until anyone chooses, the first paint follows the OS colour
-  scheme), then theme sets (surface: backgrounds/panels/borders/text) and
+  `theme` pref; until anyone chooses, a new install opens dark, while a
+  browser that used MindFlock before 1.0 keeps following the OS colour scheme
+  — `cs_theme_default`, set once by the pre-paint script), then theme sets (surface: backgrounds/panels/borders/text) and
   accent presets, mixable freely; every set ships its own light-mode palette so
   Mode works inside any theme. One bird per set, painted the way the bird
   is: most are **multi-color**, giving the top bar, the sidebar and the window a

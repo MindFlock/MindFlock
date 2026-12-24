@@ -11,7 +11,7 @@ import { Button, btnClass } from "../components/ui/Button";
 import { tileState } from "../components/grid/tileState";
 import { rollChipWords } from "../components/sidebar/SidebarRow";
 import { deriveSessionState } from "../lib/sessionState";
-import { contrast } from "./themePalette";
+import { contrast, resolveLook } from "./themePalette";
 import SYSTEM_CSS from "../styles/system.css?raw";
 import TOKENS_CSS from "../styles/tokens.css?raw";
 import TONES_CSS from "../styles/tones.css?raw";
@@ -123,14 +123,17 @@ describe("Button (M7: one family)", () => {
 });
 
 describe("light attention (M10) and the tone surfaces", () => {
-  const L = (n: string) => token(TOKENS_CSS, n, LIGHT);
-  const D = (n: string) => token(TOKENS_CSS, n);
+  // The tones are aliases onto the 1.0 state colours (SPEC §4.3), so they are
+  // judged as they render in the default theme, not read raw.
+  const LOOK = { light: resolveLook("light", ""), dark: resolveLook("dark", "") };
+  const L = (n: string) => LOOK.light[n];
+  const D = (n: string) => LOOK.dark[n];
 
-  it("the brief's values: a clean tint, a #c48a00 edge, a #ffe08a chip with #4a3300", () => {
-    expect(L("--tone-attention-tint")).toBe("#fff4d6");
-    expect(L("--tone-attention-edge")).toBe("#c48a00");
-    expect(L("--tone-attention-chip")).toBe("#ffe08a");
-    expect(L("--tone-attention-chip-ink")).toBe("#4a3300");
+  it("by day the tint and chip are opaque mixes of the one amber, the edge is the amber itself", () => {
+    expect(token(TOKENS_CSS, "--tone-attention-tint", LIGHT)).toBe("color-mix(in srgb, var(--attn) 10%, var(--panel))");
+    expect(token(TOKENS_CSS, "--tone-attention-chip", LIGHT)).toBe("color-mix(in srgb, var(--attn) 22%, var(--panel))");
+    expect(token(TOKENS_CSS, "--tone-attention-edge")).toBe("var(--attn)");
+    expect(L("--tone-attention-edge")).toBe("#a87410");
   });
 
   it.each(["attention", "failed", "working", "quiet"])("light %s: AA text on white and on its tint, AA chip ink", (t) => {
@@ -139,7 +142,7 @@ describe("light attention (M10) and the tone surfaces", () => {
     expect(contrast(L(`--tone-${t}-chip-ink`), L(`--tone-${t}-chip`))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("a need-you count is a bright amber with AA ink in both themes", () => {
+  it("a need-you count is the amber with AA ink in both themes", () => {
     expect(contrast(L("--tone-attention-count-ink"), L("--tone-attention-count"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(D("--tone-attention-count-ink"), D("--tone-attention-count"))).toBeGreaterThanOrEqual(4.5);
     expect(rule(TONES_CSS, ".mf-count-need-you")).toContain("background: var(--tone-attention-count)");
@@ -169,10 +172,12 @@ describe("the rail's ✕ (m3)", () => {
 });
 
 describe("type and spacing scales (m9, m10) and the section label (m8)", () => {
-  it("five sizes, two weights, seven spacing steps", () => {
-    const sizes = ["--fs-xs", "--fs-sm", "--fs-md", "--fs-lg", "--fs-xl"].map((n) => token(TOKENS_CSS, n));
-    expect(sizes).toEqual(["11px", "12px", "13px", "15px", "18px"]);
-    expect([token(TOKENS_CSS, "--fw-regular"), token(TOKENS_CSS, "--fw-semibold")]).toEqual(["400", "600"]);
+  it("five sizes, three weights, seven spacing steps", () => {
+    // SPEC §4.1: 11 / 12 / 13 / 15 / 20; the old 11px name aliases the new.
+    const sizes = ["--fs-micro", "--fs-sm", "--fs-md", "--fs-lg", "--fs-xl"].map((n) => token(TOKENS_CSS, n));
+    expect(sizes).toEqual(["11px", "12px", "13px", "15px", "20px"]);
+    expect(token(TOKENS_CSS, "--fs-xs")).toBe("var(--fs-micro)");
+    expect(["--fw-regular", "--fw-medium", "--fw-semibold"].map((n) => token(TOKENS_CSS, n))).toEqual(["400", "500", "600"]);
     expect([1, 2, 3, 4, 5, 6, 7].map((i) => token(TOKENS_CSS, "--sp-" + i))).toEqual(["2px", "4px", "6px", "8px", "12px", "16px", "24px"]);
   });
 

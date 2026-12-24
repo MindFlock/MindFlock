@@ -1,0 +1,239 @@
+"""Decision cards (``core.decisions``; docs/web-api.md "Decisions").
+
+* ``GET /api/decisions`` → ``{cards, count, counts, words}``: every card that
+  waits on the person, in the list's order. ``?session=<title>`` only that
+  session's card (there is at most one at a time).
+* ``POST /api/decisions/{id}/{op}`` ``{note?}`` → ``{ok, id, op, steps,
+  effect}``: carry one of the card's actions out — ``yes``, ``no``, or an
+  extra's / a choice row's ``op``. Each op runs through the endpoint every
+  other surface already uses for it (the card's plan, posted in-process with
+  the caller's own credentials), so what a card says it does is what that
+  endpoint does. **404** ``{code: "gone"}`` when no current card has that id
+  (it was answered somewhere else, or the ask changed: an answer never lands
+  on a newer question); **400** for an op the card does not offer, and for a
+  No that sends work back to an agent without a note (``note_required``);
+  a refused step passes its own status and error through, with ``step``.
+  ``open`` ops do nothing on the server: ``{ok, open: title}``.
+
+A guest link gets 403. ``decisions.changed`` (``data: {count, counts, ids}``)
+is emitted on the event bus whenever the list really changes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import List, Optional, Tuple
+from urllib.parse import unquote
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from backend.web.core import decisions as _decisions
+from backend.web.core import guests as _guests
+
+router = APIRouter()
+
+#: The longest note a card takes (the review store keeps this much).
+NOTE_MAX = 4000
+
+
+def _refuse_guest(request: Request) -> Optional[JSONResponse]:
+    if _guests.scope_guest(request) is not None:
+        return JSONResponse(
+            {"error": "not for a guest link", "code": "guest"}, status_code=403
+        )
+    return None
+
+
+@router.get("/api/decisions")
+async def decisions_list(request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    session = str(request.query_params.get("session") or "")
+    cards = await asyncio.to_thread(_decisions.decisions)
+    out = dict(_decisions.summary(cards), words=_decisions.button_words())
+    if session:
+        cards = [
+            c for c in cards if ((c.get("session") or {}).get("title") or "") == session
+        ]
+    out["cards"] = [_decisions.public(c) for c in cards]
+    return JSONResponse(out)
+
+
+async def _call(
+    request: Request, method: str, path: str, body: dict
+) -> Tuple[int, dict]:
+    """``method path`` on this very app, with the caller's headers (so the
+    auth gate, the guest scope and "a person only" checks see the same
+    caller) → ``(status, JSON body)``."""
+    from backend.web import server as _srv
+
+    raw = json.dumps(body or {}).encode("utf-8")
+    path_only, _, query = path.partition("?")
+    skip = {
+        b"content-length",
+        b"content-type",
+        b"accept-encoding",
+        b"transfer-encoding",
+    }
+    headers: List[Tuple[bytes, bytes]] = [
+        (k, v) for k, v in request.scope.get("headers") or [] if k.lower() not in skip
+    ]
+    headers += [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(raw)).encode("ascii")),
+    ]
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": request.scope.get("scheme", "http"),
+        "path": unquote(path_only),
+        "raw_path": path_only.encode("utf-8"),
+        "query_string": query.encode("utf-8"),
+        "root_path": "",
+        "headers": headers,
+        "client": request.scope.get("client"),
+        "server": request.scope.get("server"),
+    }
+    done = asyncio.Event()
+    sent_body = False
+    status = 500
+    chunks: List[bytes] = []
+
+    async def receive():
+        nonlocal sent_body
+        if not sent_body:
+            sent_body = True
+            return {"type": "http.request", "body": raw, "more_body": False}
+        await done.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = int(message["status"])
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body") or b"")
+            if not message.get("more_body"):
+                done.set()
+
+    try:
+        await _srv.app(scope, receive, send)
+    finally:
+        done.set()
+    try:
+        parsed = json.loads(b"".join(chunks).decode("utf-8") or "{}")
+    except Exception:  # noqa: BLE001 — a non-JSON answer still has a status
+        parsed = {}
+    return status, parsed if isinstance(parsed, dict) else {"body": parsed}
+
+
+async def _approve_body(request: Request, call: dict) -> Tuple[str, dict]:
+    """A to-do approval: ``/approve`` must send back the token the list gave
+    for the words the person read."""
+    tid = str(call.get("path") or "")
+    what = str((call.get("json") or {}).get("what") or "")
+    status, body = await _call(request, "GET", "/api/todo", {})
+    seen = ""
+    if status < 400:
+        for item in body.get("todos") or []:
+            if str(item.get("id")) == tid:
+                appr = item.get("approval") or {}
+                seen = str(appr.get("token") or "")
+                what = str(appr.get("what") or what)
+                break
+    path = "/api/todo/items/%s/approve" % _decisions._enc(tid)
+    return path, {"what": what, "seen": seen}
+
+
+@router.post("/api/decisions/{card_id}/{op}")
+async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    try:
+        payload = await request.json()
+    except Exception:  # noqa: BLE001 — an empty body is fine
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    note = payload.get("note", "")
+    if note is None:
+        note = ""
+    if not isinstance(note, str):
+        return JSONResponse({"error": "note must be a string"}, status_code=400)
+    note = note.strip()[:NOTE_MAX]
+    cards = await asyncio.to_thread(_decisions.decisions)
+    card = _decisions.find(cards, card_id)
+    if card is None:
+        return JSONResponse(
+            {
+                "error": "That card is no longer waiting: it was answered, or what it asked changed",
+                "code": "gone",
+            },
+            status_code=404,
+        )
+    calls = _decisions.acts(card, op)
+    if calls is None:
+        return JSONResponse(
+            {"error": "this card has no %r action" % op, "code": "unknown_op"},
+            status_code=400,
+        )
+    no = card.get("no") or {}
+    if op == no.get("op") and no.get("note_required") and not note:
+        return JSONResponse(
+            {
+                "error": "Say why: the agent reads your note and fixes it",
+                "code": "note_required",
+            },
+            status_code=400,
+        )
+    effect = ""
+    for btn in [card.get("yes"), card.get("no")]:
+        if btn and btn.get("op") == op:
+            effect = str(btn.get("effect") or "")
+    steps = []
+    for call in calls:
+        call = _decisions.fill_note(call, note)
+        method = call["method"]
+        if call.get("if_note") and not note:
+            continue
+        if method == "OPEN":
+            return JSONResponse(
+                {"ok": True, "id": card_id, "op": op, "open": call["path"]}
+            )
+        if method == "LOCAL":
+            if call["path"] == "dismiss":
+                await asyncio.to_thread(_decisions.dismiss, card_id)
+                steps.append({"path": "dismiss", "status": 200})
+            continue
+        path, body = call["path"], call.get("json") or {}
+        if method == "APPROVE":
+            method = "POST"
+            path, body = await _approve_body(request, call)
+        status, answer = await _call(request, method, path, body)
+        steps.append({"path": path, "status": status})
+        if status >= 400:
+            out = dict(answer) if isinstance(answer, dict) else {}
+            out.setdefault("error", "refused")
+            out.update(ok=False, id=card_id, op=op, step=path, steps=steps)
+            return JSONResponse(out, status_code=status)
+    _decisions.poke()
+    return JSONResponse(
+        {"ok": True, "id": card_id, "op": op, "steps": steps, "effect": effect}
+    )
+
+
+# The list is rebuilt on every event, never polled (off under pytest: a test
+# that wants it calls ``watch()``).
+try:
+    from backend.web.core import restart as _restart
+
+    if not _restart._under_pytest():
+        _decisions.watch()
+except Exception:  # noqa: BLE001
+    pass

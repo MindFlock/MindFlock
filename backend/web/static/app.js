@@ -46548,6 +46548,11 @@ function themeIsLight(raw) {
 	if (raw === "light") return true;
 	if (raw === "dark") return false;
 	try {
+		if (localStorage.getItem("cs_theme_default") !== "os") return false;
+	} catch {
+		return false;
+	}
+	try {
 		return !!window.matchMedia?.("(prefers-color-scheme: light)").matches;
 	} catch {
 		return false;

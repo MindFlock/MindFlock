@@ -1063,6 +1063,39 @@ class SettingsAddon(Addon):
         def get_settings() -> JSONResponse:
             return JSONResponse({"settings": _masked_view()})
 
+        @router.get("/settings/schema")
+        def get_settings_schema(
+            changed: Optional[str] = None, section: Optional[str] = None
+        ) -> JSONResponse:
+            """Every setting (:mod:`backend.config.settings_schema`) with its
+            current ``value``, ``changed`` and ``set_by_env``: what settings
+            search, the scope chips, Changed from default and
+            ``mindflock settings`` read. ``?changed=1`` keeps only changed
+            entries, ``?section=<id>`` one section. Secrets read ``•••set``.
+            409 while settings.json can't be read: defaults served as the
+            stored values would make every change look reset."""
+            from backend.config import settings_schema
+
+            sec = (section or "").strip()
+            if sec and sec not in {s.id for s in settings_schema.SECTIONS}:
+                return JSONResponse(
+                    {"error": "No settings section called %r." % sec},
+                    status_code=404,
+                )
+            try:
+                settings_store.invalidate()
+                current = settings_store.load_settings_strict()
+            except settings_store.SettingsUnreadable:
+                return _unreadable_response()
+            return JSONResponse(
+                settings_schema.schema_payload(
+                    current,
+                    changed_only=(changed or "").strip().lower()
+                    in ("1", "true", "yes", "on"),
+                    section=sec,
+                )
+            )
+
         @router.get("/settings/workspace-paths")
         def get_workspace_paths(dir: Optional[str] = None) -> JSONResponse:
             """Settings → Workspace's answer to "where do my worktrees live?":

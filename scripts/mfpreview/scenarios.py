@@ -16,7 +16,13 @@ a scenario never fails the preview for one stubborn row.
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from mfpreview.sandbox import PreviewError, Sandbox, call
@@ -215,7 +221,9 @@ SESSIONS: Dict[str, Dict[str, Any]] = {
         "prompt": "Drop the unused invoice columns",
         "role": {
             "screen": "crash",
-            "files": {"app/billing.py": "def invoices(account):\n    return account.open_invoices\n"},
+            "files": {
+                "app/billing.py": "def invoices(account):\n    return account.open_invoices\n"
+            },
             "commit": "Drop unused invoice columns",
         },
     },
@@ -475,7 +483,10 @@ REPORTS: Dict[str, Dict[str, Any]] = {
     "invoice-cleanup": {
         "summary": "Dropped the three unused invoice columns and their migrations.",
         "claims": [
-            {"text": "No query reads the dropped columns", "evidence": {"result": "pass"}},
+            {
+                "text": "No query reads the dropped columns",
+                "evidence": {"result": "pass"},
+            },
             {"text": "The billing tests pass", "evidence": {"result": "pass"}},
             {"text": "The admin export still lists every invoice"},
         ],
@@ -494,10 +505,15 @@ REPORTS: Dict[str, Dict[str, Any]] = {
     "csv-export": {
         "summary": "Invoices export as CSV; rows stream so big accounts don't time out.",
         "claims": [
-            {"text": "GET /invoices.csv returns every invoice", "evidence": {"result": "pass"}},
+            {
+                "text": "GET /invoices.csv returns every invoice",
+                "evidence": {"result": "pass"},
+            },
             {"text": "Amounts keep two decimals", "evidence": {"result": "fail"}},
         ],
-        "how_to_check": [{"text": "Export a big account", "expect": "a file within seconds"}],
+        "how_to_check": [
+            {"text": "Export a big account", "expect": "a file within seconds"}
+        ],
     },
     "release-notes": {
         "summary": "Drafted the 1.4.0 release notes from the merged PRs.",
@@ -587,7 +603,7 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "summary": "What starts by itself (view schedule): three templates "
         "(weekdays, a weekly cron with the spread on, one not scheduled) and "
         "saved routes on a schedule, on a hook and watching main — open a "
-        "card's Edit for the \"When … starts\" dialog.",
+        'card\'s Edit for the "When … starts" dialog.',
         "sessions": ["api-auth"],
         "routes": [],
         "todos": False,
@@ -719,6 +735,10 @@ def create_session(
     body = {"title": title, "repo_path": repos[spec["repo"]], "prompt": spec["prompt"]}
     if spec.get("parent"):
         body["parent"] = spec["parent"]
+    # A scenario's own create keys (``start_anyway`` while memory is tight),
+    # then the session's (``profile_id``: the account it starts on).
+    body.update(getattr(sb, "spec", {}).get("create") or {})
+    body.update(spec.get("create") or {})
     status, resp = call(sb.base_url, "POST", "/api/instances", body)
     if status >= 400:
         log.append("session %s: create refused %s %s" % (title, status, resp))
@@ -769,26 +789,50 @@ def seed_schedule(sb: Sandbox, repos: Dict[str, str], log: List[str]) -> None:
     scenario): what Schedule lists and the "When … starts" dialog edits."""
     api = repos["acme-api"]
     templates = [
-        {"name": "Nightly test sweep", "program": "claude", "repo_path": api,
-         "prompt": "Run the full test suite and fix anything flaky.",
-         "schedule": {"at": "21:00", "days": "weekdays"}},
-        {"name": "Update dependencies", "program": "", "repo_path": api,
-         "prompt": "Bump outdated dependencies and run the tests.",
-         "schedule": {"cron": "0 7 * * 1", "spread": True}},
-        {"name": "Triage helper", "program": "claude", "repo_path": api,
-         "prompt": "Read the new issues and label them."},
+        {
+            "name": "Nightly test sweep",
+            "program": "claude",
+            "repo_path": api,
+            "prompt": "Run the full test suite and fix anything flaky.",
+            "schedule": {"at": "21:00", "days": "weekdays"},
+        },
+        {
+            "name": "Update dependencies",
+            "program": "",
+            "repo_path": api,
+            "prompt": "Bump outdated dependencies and run the tests.",
+            "schedule": {"cron": "0 7 * * 1", "spread": True},
+        },
+        {
+            "name": "Triage helper",
+            "program": "claude",
+            "repo_path": api,
+            "prompt": "Read the new issues and label them.",
+        },
     ]
     one = [{"kind": "agent", "title": "Do the work", "config": {"prompt": "Tidy up"}}]
     plans = [
-        {"name": "Weekly cleanup", "steps": one,
-         "trigger": {"kind": "schedule", "schedule": {"at": "09:00", "days": "weekdays"}},
-         "session": {"repo_path": api, "program": "claude", "model": ""}},
-        {"name": "Deploy on alert", "steps": one,
-         "trigger": {"kind": "hook", "quiet_minutes": 30},
-         "session": {"repo_path": api, "program": "claude", "model": ""}},
-        {"name": "Fix red main", "steps": one,
-         "trigger": {"kind": "main_red", "repo": api},
-         "session": {"repo_path": api, "program": "", "model": ""}},
+        {
+            "name": "Weekly cleanup",
+            "steps": one,
+            "trigger": {
+                "kind": "schedule",
+                "schedule": {"at": "09:00", "days": "weekdays"},
+            },
+            "session": {"repo_path": api, "program": "claude", "model": ""},
+        },
+        {
+            "name": "Deploy on alert",
+            "steps": one,
+            "trigger": {"kind": "hook", "quiet_minutes": 30},
+            "session": {"repo_path": api, "program": "claude", "model": ""},
+        },
+        {
+            "name": "Fix red main",
+            "steps": one,
+            "trigger": {"kind": "main_red", "repo": api},
+            "session": {"repo_path": api, "program": "", "model": ""},
+        },
     ]
     for body in templates:
         status, out = call(sb.base_url, "POST", "/api/templates", body)
@@ -812,14 +856,21 @@ def seed_unattended(
         {
             "kind": "command",
             "title": "Run the tests",
-            "config": {"command": "echo 'FAIL src/App.test.tsx'; echo '2 failed, 41 passed'; exit 1"},
+            "config": {
+                "command": "echo 'FAIL src/App.test.tsx'; echo '2 failed, 41 passed'; exit 1"
+            },
         },
         {"kind": "you", "title": "Check the fix", "config": {"text": "Re-run CI"}},
     ]
     status, body = call(
-        sb.base_url, "POST", "/api/flights/plans", {"name": "Weekly blog post", "steps": failing}
+        sb.base_url,
+        "POST",
+        "/api/flights/plans",
+        {"name": "Weekly blog post", "steps": failing},
     )
-    plan_id = ((body or {}).get("plan") or {}).get("id") if isinstance(body, dict) else None
+    plan_id = (
+        ((body or {}).get("plan") or {}).get("id") if isinstance(body, dict) else None
+    )
     if plan_id and "flaky-ci" in made["sessions"]:
         status, body = call(
             sb.base_url,
@@ -845,7 +896,11 @@ def seed_unattended(
             "name": "Nightly checks",
             "steps": failing[:1],
             "trigger": {"kind": "schedule", "schedule": {"at": at, "days": "daily"}},
-            "session": {"repo_path": repos["acme-api"], "program": "claude", "model": ""},
+            "session": {
+                "repo_path": repos["acme-api"],
+                "program": "claude",
+                "model": "",
+            },
         },
     )
     if status >= 400:
@@ -877,6 +932,8 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
         "problems": log,
     }
     if not sc["sessions"] and not sc["routes"] and not sc.get("schedule"):
+        for fn in sc.get("after") or ():
+            fn(sb, made, {}, log)
         return made
     repos = make_repos(sb)
     sb.set_roles(
@@ -987,4 +1044,965 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
         )
         if status >= 400:
             log.append("worker report refused %s %s" % (status, body))
+    # The 1.0 scenarios' last steps (V1_SCENARIOS): sleep, queue, land, move…
+    for fn in sc.get("after") or ():
+        try:
+            fn(sb, made, repos, log)
+        except (
+            Exception
+        ) as err:  # noqa: BLE001 — one stubborn step never fails the preview
+            log.append("%s: %s" % (getattr(fn, "__name__", "step"), err))
     return made
+
+
+# =========================================================================== #
+# 1.0 scenarios (ticket T-010): every 1.0 state, for a shot
+# =========================================================================== #
+#: Sessions only the 1.0 scenarios make. Each one's role is the state it shows.
+V1_SESSIONS: Dict[str, Dict[str, Any]] = {
+    # Asks a question with choices: a worker of ``orchestrator``.
+    "worker-schema": {
+        "repo": "acme-web",
+        "parent": "orchestrator",
+        "prompt": "Pick the database for the dashboard stats",
+        "role": {
+            "screen": "choose",
+            "lines": ["The stats need somewhere to live before I build the endpoint."],
+            "choose": {
+                "header": "Database",
+                "question": "Which database should the dashboard stats use?",
+                "options": [
+                    ["Postgres", "what the API already uses"],
+                    ["SQLite", "one file, no server"],
+                    ["Redis", "fast, but not kept on disk"],
+                ],
+            },
+        },
+    },
+    # Asleep (sleeping.json): idle, put to sleep.
+    "api-docs": {
+        "repo": "acme-api",
+        "prompt": "Document the public API endpoints",
+        "role": {
+            "screen": "idle",
+            "lines": ["Documented the 12 public endpoints in docs/api.md."],
+            "files": {"docs/api.md": "# API\n\n12 endpoints.\n"},
+            "commit": "Document the public API",
+        },
+    },
+    # At its limit: Claude's own 5-hour banner on the screen.
+    "usage-report": {
+        "repo": "acme-api",
+        "prompt": "Write the monthly usage report query",
+        "create": {"profile_id": "personal"},
+        "role": {
+            "screen": "idle",
+            "lines": [
+                "Wrote the first half of the usage query in app/report.py.",
+                "5-hour limit reached ∙ resets 3:40pm",
+                "/upgrade to increase your usage limit.",
+            ],
+        },
+    },
+    # A plan waiting for your go.
+    "rate-limit-plan": {
+        "repo": "acme-api",
+        "prompt": "Plan a per-key rate limiter for the public API",
+        "role": {
+            "screen": "plan",
+            "lines": ["I read app/ and the tests; here is the plan."],
+            "plan": "Add a token bucket per API key in app/ratelimit.py, answer "
+            "429 with Retry-After, and test the bucket and the header.",
+        },
+    },
+    # Its scheduled route failed (needs-you-7's scheduled failure card).
+    "weekly-digest": {
+        "repo": "acme-web",
+        "prompt": "Write the weekly digest post",
+        "role": {"screen": "idle", "lines": ["Drafted the digest in posts/weekly.md."]},
+    },
+}
+
+#: A session that only ever starts from the launch queue (queued: an
+#: automatic start held back). Not in any scenario's ``sessions``: the
+#: ``queue`` step makes it.
+V1_QUEUED: Dict[str, Dict[str, Any]] = {
+    "nightly-deps": {
+        "repo": "acme-api",
+        "prompt": "Bump the dependencies and run the tests",
+        "role": {"screen": "working", "lines": ["Bumping 14 packages."]},
+    },
+}
+
+V1_ROUTES: Dict[str, Dict[str, Any]] = {
+    # The lead flies a route of its own while its workers work.
+    "lead-running": {
+        "session": "orchestrator",
+        "name": "Ship the dashboard",
+        "steps": [
+            {
+                "kind": "command",
+                "title": "Run the tests",
+                "config": {"command": "true"},
+            },
+            {"kind": "wait", "title": "Let CI settle", "config": {"seconds": 3600}},
+            {
+                "kind": "you",
+                "title": "Check the PR",
+                "config": {"text": "Look over the PR"},
+            },
+        ],
+        "want": ("running",),
+    },
+    "two-stop": {
+        "session": "api-auth",
+        "name": "Test and settle",
+        "steps": [
+            {
+                "kind": "command",
+                "title": "Run the tests",
+                "config": {"command": "true"},
+            },
+            {"kind": "wait", "title": "Let CI settle", "config": {"seconds": 3600}},
+        ],
+        "want": ("running",),
+    },
+    "five-stop": {
+        "session": "docs-refresh",
+        "name": "Publish the guide",
+        "steps": [
+            {"kind": "command", "title": "Lint", "config": {"command": "true"}},
+            {
+                "kind": "command",
+                "title": "Build the docs",
+                "config": {"command": "true"},
+            },
+            {
+                "kind": "wait",
+                "title": "Let the preview deploy",
+                "config": {"seconds": 3600},
+            },
+            {
+                "kind": "you",
+                "title": "Look over the guide",
+                "config": {"text": "Read the preview"},
+            },
+            {"kind": "ship", "title": "Push", "config": {"lane": "push"}},
+        ],
+        "want": ("running",),
+    },
+}
+
+#: Claude accounts on this computer: (id, label, email, plan, 5-hour %, week %).
+#: Personal is out (100 %, resets in 2 h).
+ACCOUNTS = (
+    ("personal", "Personal", "you@example.com", "Max", 100, 64),
+    ("work", "Work", "you@acme.example", "Team", 41, 22),
+    ("spare", "Spare", "spare@example.com", "Pro", 12, 5),
+)
+
+#: The other computers of a 1.0 scenario: name → what it reports.
+DEVICES: Dict[str, Dict[str, Any]] = {
+    "mac-mini": {
+        "label": "mac-mini",
+        "os": "macOS",
+        "ram_mb": 16384,
+        "free_mb": 10035,
+        "memory": "ok",
+        "cpu_pct": 23,
+        "battery": False,
+        "agents": {"claude": True, "codex": True},
+    },
+    "work-pc": {
+        "label": "work-pc",
+        "os": "linux",
+        "ram_mb": 32768,
+        "free_mb": 2150,
+        "memory": "low",
+        "cpu_pct": 71,
+        "battery": True,
+        "agents": {"claude": True, "codex": False},
+    },
+}
+
+#: A token for each fake device (``remote_devices.json``): what makes a
+#: device "linked" — one of your own — rather than merely seen.
+DEVICE_TOKEN = "preview-device-token-not-a-secret"
+
+
+# --------------------------------------------------------------------------- #
+# Before boot: files in the scratch home
+# --------------------------------------------------------------------------- #
+def _settings(sb: Sandbox) -> Dict[str, Any]:
+    try:
+        return json.loads(sb.settings_path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _merge(dst: Dict[str, Any], src: Dict[str, Any]) -> Dict[str, Any]:
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict):
+            _merge(dst[k], v)
+        else:
+            dst[k] = v
+    return dst
+
+
+def write_settings(sb: Sandbox, extra: Dict[str, Any]) -> None:
+    """Merge ``extra`` into the scratch settings file. The isolation's own
+    keys (no update check, no ticket pipeline, no editor adoption) win."""
+    from mfpreview.sandbox import BASE_SETTINGS
+
+    cur = _merge(_settings(sb), json.loads(json.dumps(extra)))
+    cur.setdefault("updates", {})["mode"] = BASE_SETTINGS["updates"]["mode"]
+    cur.setdefault("general", {})["ingestion_autostart"] = False
+    cur.setdefault("ui", {})["cursor_autoadopt"] = False
+    sb.settings_path.write_text(json.dumps(cur, indent=2))
+
+
+def prepare_accounts(sb: Sandbox) -> None:
+    """Three Claude accounts (Personal, Work, Spare), each signed in in its
+    own folder, with a plan-usage reading each: Personal is out. Nothing in
+    them is a credential (no token: nothing can call the usage API)."""
+    now = time.time()
+    profiles = []
+    for pid, label, email, plan, five, week in ACCOUNTS:
+        d = sb.mf_home / "accounts" / pid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ".claude.json").write_text(
+            json.dumps(
+                {
+                    "oauthAccount": {
+                        "emailAddress": email,
+                        "displayName": label,
+                        "organizationName": "%s plan (preview)" % plan,
+                    }
+                }
+            )
+        )
+        (d / ".credentials.json").write_text(
+            json.dumps({"claudeAiOauth": {"subscriptionType": plan.lower()}})
+        )
+        profiles.append(
+            {"id": pid, "label": label, "kind": "account", "provider": "claude"}
+        )
+        reading = {
+            "ts": now,
+            "profile": pid,
+            "rate_limits": {
+                "five_hour": {"used_percentage": five, "resets_at": now + 2 * 3600},
+                "seven_day": {"used_percentage": week, "resets_at": now + 4 * 86400},
+            },
+        }
+        (sb.marker_dir / ("preview-account-%s.limits.json" % pid)).write_text(
+            json.dumps(reading)
+        )
+    write_settings(
+        sb, {"auth_profiles": {"profiles": profiles, "default_profile": "personal"}}
+    )
+
+
+def prepare_device_links(sb: Sandbox, names=tuple(DEVICES)) -> None:
+    """Pair this computer with the fake devices (a stored token each), so
+    they are your own linked computers once discovery finds them."""
+    (sb.mf_home / "remote_devices.json").write_text(
+        json.dumps({n: DEVICE_TOKEN for n in names})
+    )
+
+
+#: This computer's memory in ``memory-tight``: 22.4 of 25.4 GB in use, and
+#: processes stalled on memory 24 % of the last minute — "low" (tight), not
+#: critical (backend/memory_pressure.py's lines).
+FAKE_MEMINFO_KB = {
+    "MemTotal": int(25.4 * 1024 * 1024),
+    "MemFree": int(0.4 * 1024 * 1024),
+    "MemAvailable": int(3.0 * 1024 * 1024),
+    "SwapTotal": int(8 * 1024 * 1024),
+    "SwapFree": int(5 * 1024 * 1024),
+}
+FAKE_PSI = (
+    "some avg10=26.00 avg60=24.00 avg300=12.00 total=99000000\n"
+    "full avg10=1.00 avg60=1.00 avg300=0.50 total=900000\n"
+)
+
+
+def prepare_memory_tight(sb: Sandbox) -> None:
+    """A fake ``/proc`` that reads tight (``MINDFLOCK_MEMORY_PROC_ROOT``)."""
+    root = sb.scratch / "fakeproc"
+    (root / "pressure").mkdir(parents=True, exist_ok=True)
+    (root / "meminfo").write_text(
+        "".join("%s: %d kB\n" % (k, v) for k, v in FAKE_MEMINFO_KB.items())
+    )
+    (root / "pressure" / "memory").write_text(FAKE_PSI)
+    (root / "vmstat").write_text("pswpin 1000\npswpout 2000\noom_kill 0\n")
+    prepare_device_links(sb)
+
+
+#: What a MindFlock 0.24 user had set, as its settings file held it: a light
+#: Heron look with the Oriole accent, every sidebar Tools bar on, its own
+#: keys, "Goes as far as: commit and push" for every new session, Show all
+#: settings, and the 0.24 What's new seen.
+SETTINGS_0_24: Dict[str, Any] = {
+    "general": {
+        "onboarded": True,
+        "setup": {
+            "tools": {"done": True, "at": "2026-09-02T10:00:00Z"},
+            "agent_login": {"done": True, "at": "2026-09-02T10:01:00Z"},
+            "repo": {
+                "done": True,
+                "at": "2026-09-02T10:05:00Z",
+                "started": "2026-09-02T10:03:00Z",
+            },
+            "github": {"done": False, "at": None, "skipped": True},
+            "tracker": {"done": False, "at": None, "skipped": True},
+        },
+    },
+    "ui": {"surface": "heron", "accent": "oriole"},
+    "repository": {"fasttrack_depth": "push"},
+    "prefs": {
+        "theme": "light",
+        "hidden_bars": [],
+        "bar_order": [
+            "usage",
+            "memory",
+            "ingestion",
+            "pr-review",
+            "issue-handling",
+            "assistant",
+            "hub",
+            "prompts",
+            "sessions",
+        ],
+        "keymap": {
+            "decisions": {"key": "d", "alt": True},
+            "intake": {"key": "t", "alt": True, "shift": True},
+        },
+        "welcome_tour": True,
+        "hints": False,
+        "tours_seen": ["welcome", "sky", "decisions", "intake", "settings"],
+        "settings_advanced": True,
+        "whats_new_seen": "0.24.0",
+    },
+}
+
+
+def prepare_0_24(sb: Sandbox) -> None:
+    write_settings(sb, SETTINGS_0_24)
+
+
+def _prepare(*fns: Callable[[Sandbox], None]) -> Callable[[Sandbox], None]:
+    def prepare(sb: Sandbox) -> None:
+        for fn in fns:
+            fn(sb)
+
+    prepare.__name__ = "prepare_" + "_".join(f.__name__ for f in fns)
+    return prepare
+
+
+# --------------------------------------------------------------------------- #
+# After the sessions: the states the API makes one step at a time
+# --------------------------------------------------------------------------- #
+def _row(sb: Sandbox, title: str) -> Optional[dict]:
+    return next((r for r in _rows(sb) if r.get("title") == title), None)
+
+
+def put_asleep(title: str, reason: str = "idle") -> Callable:
+    """``title`` asleep, as the sleep sweep leaves it (``sleeping.json``,
+    re-read by the server when it changes). Written rather than asked for:
+    the reason is the scenario's (``memory`` in memory-tight), and the
+    preview's sweep is off, so the record stays."""
+
+    def asleep(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        if title not in made["sessions"]:
+            log.append("asleep %s: no such session" % title)
+            return
+        path = sb.mf_home / "sleeping.json"
+        try:
+            cur = json.loads(path.read_text())
+        except (OSError, ValueError):
+            cur = {}
+        cur[title] = {"since": time.time() - 25 * 60, "reason": reason, "freed_mb": 412}
+        path.write_text(json.dumps(cur, indent=2))
+        if not _wait(lambda: (_row(sb, title) or {}).get("sleeping"), 20):
+            log.append("asleep %s: the row never said so" % title)
+
+    asleep.__name__ = "asleep_" + title
+    return asleep
+
+
+def switch_account(title: str, profile_id: str) -> Callable:
+    """``title`` switched to account ``profile_id`` while it runs (the same
+    call the session menu's account switch makes)."""
+
+    def switched(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        if title not in made["sessions"]:
+            log.append("switch %s: no such session" % title)
+            return
+        status, body = call(
+            sb.base_url,
+            "POST",
+            "/api/instances/%s/profile" % title,
+            {"profile_id": profile_id},
+        )
+        if status >= 400:
+            log.append(
+                "switch %s to %s refused %s %s" % (title, profile_id, status, body)
+            )
+            return
+
+        # The switch starts the agent again on the other account: wait until
+        # it is back, so a shot right after the seed does not catch it closed.
+        def back():
+            r = _row(sb, title) or {}
+            return r.get("profile_id") == profile_id and r.get("activity") not in (
+                None,
+                "",
+                "offline",
+            )
+
+        if not _wait(back, 45, 1.0):
+            log.append("switch %s: not back on %s yet" % (title, profile_id))
+
+    switched.__name__ = "switch_" + title
+    return switched
+
+
+def queue_start(title: str, cap: bool) -> Callable:
+    """``title`` as an automatic start the launch queue holds back
+    (``waiting_for_memory`` on its row). ``cap``: hold it with a live-agent
+    cap of 1 (this computer's memory reads fine); else it is held because
+    memory reads tight."""
+
+    def queued(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        spec = V1_QUEUED[title]
+        sb.set_roles({title: dict(spec["role"], prompt=spec["prompt"])})
+        if cap:
+            status, body = call(
+                sb.base_url,
+                "POST",
+                "/api/settings",
+                {"general": {"max_live_agents": 1}},
+            )
+            if status >= 400:
+                log.append("queue %s: cap refused %s %s" % (title, status, body))
+        else:
+            got = _wait(
+                lambda: call(sb.base_url, "GET", "/api/system/memory")[1].get("level")
+                in ("low", "critical"),
+                75,
+                2.0,
+            )
+            if not got:
+                log.append("queue %s: memory never read tight" % title)
+        status, body = call(
+            sb.base_url,
+            "POST",
+            "/api/instances",
+            {
+                "title": title,
+                "repo_path": repos[spec["repo"]],
+                "prompt": spec["prompt"],
+                "spawned": True,
+            },
+        )
+        if status >= 400 or not (body or {}).get("queued"):
+            log.append("queue %s: not queued (%s %s)" % (title, status, body))
+            return
+        made["queued"] = made.get("queued", []) + [title]
+
+    queued.__name__ = "queue_" + title
+    return queued
+
+
+def land(title: str, number: int) -> Callable:
+    """``title``'s work landed: its branch pushed to acme-web's origin and
+    PR #``number`` merged at that commit (the scenario's ``gh`` answers
+    ``gh pr list`` from ``gh-prs.json``)."""
+
+    def landed(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        row = _wait(
+            lambda: (
+                lambda r: r if r and r.get("branch") and r.get("folder") else None
+            )(_row(sb, title)),
+            30,
+        )
+        if not row:
+            log.append("land %s: no branch or folder on its row" % title)
+            return
+        wt, branch = Path(row["folder"]), row["branch"]
+
+        def committed():
+            try:
+                return int(sb.git(wt, "rev-list", "--count", "main..HEAD").strip()) > 0
+            except subprocess.CalledProcessError:
+                return False
+
+        if not _wait(committed, 30, 1.0):
+            log.append("land %s: its stub never committed" % title)
+            return
+        try:
+            sb.git(wt, "push", "-q", "origin", "HEAD:refs/heads/" + branch)
+            sha = sb.git(wt, "rev-parse", "HEAD").strip()
+        except subprocess.CalledProcessError as err:
+            log.append("land %s: push failed (%s)" % (title, (err.stderr or "")[:200]))
+            return
+        prs = sb.scratch / "gh-prs.json"
+        try:
+            cur = json.loads(prs.read_text())
+        except (OSError, ValueError):
+            cur = {}
+        cur[branch] = [
+            {
+                "url": "https://github.com/acme/acme-web/pull/%d" % number,
+                "state": "MERGED",
+                "baseRefName": "main",
+                "headRefOid": sha,
+            }
+        ]
+        prs.write_text(json.dumps(cur, indent=2))
+        if not _wait(lambda: (_row(sb, title) or {}).get("pr_merged"), 90, 2.0):
+            log.append("land %s: the row never read merged" % title)
+
+    landed.__name__ = "land_" + title
+    return landed
+
+
+def scheduled_failure(title: str) -> Callable:
+    """A route that started by itself on ``title`` (``by: schedule``) and
+    failed its first stop: the scheduled failure card."""
+
+    def failed(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        if title not in made["sessions"]:
+            log.append("scheduled failure: no session %s" % title)
+            return
+        steps = [
+            {
+                "kind": "command",
+                "title": "Check the links",
+                "config": {"command": "echo '3 links are broken'; exit 1"},
+            },
+            {"kind": "you", "title": "Read it over", "config": {"text": "Publish?"}},
+        ]
+        status, body = call(
+            sb.base_url,
+            "POST",
+            "/api/flights/plans",
+            {"name": "Weekly digest", "steps": steps},
+        )
+        plan_id = (
+            ((body or {}).get("plan") or {}).get("id")
+            if isinstance(body, dict)
+            else None
+        )
+        if not plan_id:
+            log.append("scheduled failure: plan refused %s %s" % (status, body))
+            return
+        status, body = call(
+            sb.base_url,
+            "POST",
+            "/api/flights/start",
+            {"plan_id": plan_id, "title": title, "by": "schedule"},
+        )
+        fid = ((body or {}).get("flight") or {}).get("id") if status < 400 else None
+        if not fid:
+            log.append("scheduled failure: start refused %s %s" % (status, body))
+            return
+        made["routes"]["scheduled-failure"] = {"id": fid, "name": "Weekly digest"}
+        if not _wait(lambda: _flight(sb, fid).get("state") == "halted", 45):
+            log.append("scheduled failure: never halted")
+
+    failed.__name__ = "scheduled_failure_" + title
+    return failed
+
+
+#: The agent install a first run shows running underneath: the session the
+#: server's install-state reads (backend/web/core/setup_install.py).
+INSTALL_SESSION = "mindflock_setup_install"
+INSTALL_SCRIPT = (
+    "printf 'Getting MindFlock ready...\\n'; sleep 1; "
+    "printf 'Installing Claude Code (preview: nothing is installed)\\n'; "
+    "exec sleep 86400"
+)
+
+
+def install_running(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+    """The first run's install, still going (a tmux session on the
+    preview's own socket that never finishes; nothing is installed)."""
+    out = subprocess.run(
+        [
+            str(sb.bin_dir / "tmux"),
+            "new-session",
+            "-d",
+            "-s",
+            INSTALL_SESSION,
+            INSTALL_SCRIPT,
+        ],
+        env=sb.env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    if out.returncode != 0:
+        log.append("install: tmux said %s" % out.stderr.strip()[:200])
+        return
+    got = _wait(
+        lambda: call(sb.base_url, "GET", "/api/doctor/install-state")[1].get("running"),
+        15,
+    )
+    if not got:
+        log.append("install: the server does not read it as running")
+    made["install"] = "running"
+
+
+# --------------------------------------------------------------------------- #
+# Other computers: small fake MindFlocks on 127.0.0.1
+# --------------------------------------------------------------------------- #
+#: The fake devices' servers, kept so a test (or a second seed) can stop them.
+_SERVERS: List[ThreadingHTTPServer] = []
+
+
+def device_rows(rows: List[dict], device: str, plan: List[tuple]) -> List[dict]:
+    """Rows for ``device``: each ``(title, template, task, extra)`` copies
+    this computer's row ``template`` (its state is what the copy shows),
+    renamed, with ``extra`` on top."""
+    import copy
+
+    by = {r.get("title"): r for r in rows}
+    out = []
+    now = time.time()
+    for k, (title, template, task, extra) in enumerate(plan):
+        src = by.get(template)
+        if not src:
+            continue
+        r = copy.deepcopy(src)
+        r.update(
+            title=title,
+            name="",
+            parent="",
+            spawned=False,
+            task=task,
+            task_headline=task,
+            task_headline_prompt=task,
+            last_prompt=task,
+            last_prompt_full=task,
+            flight=None,
+            profile_id="",
+            profile_effective="",
+            profile_label="",
+            sleeping=None,
+            branch="feat/" + title,
+            tmux_name="mindflock_" + title,
+            activity_since=now - 60 * (k + 2),
+        )
+        for key in ("path", "folder"):
+            if r.get(key):
+                r[key] = "/Users/preview/%s/%s" % (device, title)
+        r.update(extra)
+        out.append(r)
+    return out
+
+
+def capabilities(name: str, spec: Dict[str, Any], sessions: int) -> Dict[str, Any]:
+    """``GET /api/placement/capabilities`` of fake device ``name``."""
+    return {
+        "v": 1,
+        "device": name,
+        "host": name,
+        "label": spec["label"],
+        "os": {"system": spec["os"], "arch": "arm64"},
+        "cpu": {"cores": 10},
+        "ram_mb": spec["ram_mb"],
+        "headroom": {
+            "cpu": {"level": "ok", "util_pct": spec["cpu_pct"]},
+            "memory": {"available_mb": spec["free_mb"], "level": spec["memory"]},
+        },
+        "power": {"battery": spec["battery"], "on_battery": spec["battery"]},
+        "agents": [
+            {"name": a, "installed": True, "signed_in": ok}
+            for a, ok in spec["agents"].items()
+        ],
+        "sessions": {"total": sessions},
+        "auto": "on",
+        "at": int(time.time()),
+    }
+
+
+def serve_device(hello: dict, rows: List[dict], caps: dict) -> ThreadingHTTPServer:
+    """One fake MindFlock on a free 127.0.0.1 port: hello, its sessions and
+    its capability report, read-only; anything else is a 404."""
+    bodies = {
+        "/api/remote/hello": json.dumps(hello).encode(),
+        "/api/instances": json.dumps(rows).encode(),
+        "/api/placement/capabilities": json.dumps(caps).encode(),
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 — http.server's name
+            body = bodies.get(self.path.split("?", 1)[0])
+            status = 200 if body is not None else 404
+            body = body if body is not None else b'{"error": "not in the preview"}'
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):  # quiet
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    srv.daemon_threads = True
+    threading.Thread(
+        target=srv.serve_forever, name="preview-device", daemon=True
+    ).start()
+    _SERVERS.append(srv)
+    return srv
+
+
+def tailnet_doc(me: str, devices: Dict[str, str]) -> Dict[str, Any]:
+    """The ``tailscale status --json`` the server reads from the sandbox's
+    ``no-tailnet.json``: this computer plus each fake device, reached at its
+    own loopback port (``MindFlockPreviewURL``, backend/web/core/remote.py)."""
+    peers = {}
+    for k, (name, url) in enumerate(sorted(devices.items())):
+        peers["nodekey:preview-%d" % k] = {
+            "DNSName": name + ".preview.ts.net.",
+            "HostName": name,
+            "TailscaleIPs": ["100.64.0.%d" % (k + 2)],
+            "Online": True,
+            "OS": DEVICES.get(name, {}).get("os", "linux"),
+            "MindFlockPreviewURL": url,
+        }
+    return {
+        "BackendState": "Running",
+        "Self": {
+            "DNSName": me + ".preview.ts.net.",
+            "HostName": me,
+            "TailscaleIPs": ["100.64.0.1"],
+            "Online": True,
+            "OS": "macOS",
+        },
+        "Peer": peers,
+    }
+
+
+def other_computers(plans: Dict[str, List[tuple]]) -> Callable:
+    """Stand up a fake MindFlock per device in ``plans`` (``{device:
+    [(title, template, task, extra), ...]}``) and wait until this computer
+    lists their sessions as ``<device>::<title>``."""
+
+    def computers(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        rows = _rows(sb)
+        status, mine = call(sb.base_url, "GET", "/api/remote/hello")
+        mine = dict(mine) if isinstance(mine, dict) else {"app": "mindflock"}
+        me = str(mine.get("device") or "preview-laptop")
+        urls: Dict[str, str] = {}
+        want = set()
+        for name, plan in plans.items():
+            spec = DEVICES[name]
+            drows = device_rows(rows, name, plan)
+            for r in drows:
+                if isinstance(r.get("moved"), dict):  # it left THIS computer
+                    r["moved"] = dict(r["moved"], at=time.time() - 18 * 60)
+                    r["moved"]["from"] = me
+            hello = dict(mine)
+            hello.update(
+                device=name,
+                host=name,
+                remote_control=True,
+                auth=False,
+                shared_link="",
+                shared_link_live=None,
+            )
+            srv = serve_device(hello, drows, capabilities(name, spec, len(drows)))
+            urls[name] = "http://127.0.0.1:%d" % srv.server_address[1]
+            want |= {name + "::" + r["title"] for r in drows}
+        (sb.scratch / "no-tailnet.json").write_text(json.dumps(tailnet_doc(me, urls)))
+        seen: set = set()
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            call(sb.base_url, "POST", "/api/devices/refresh", {})
+            seen = {r.get("title") for r in _rows(sb)} & want
+            if seen == want:
+                break
+            time.sleep(2)
+        if seen != want:
+            log.append(
+                "devices: %d of %d of their sessions listed" % (len(seen), len(want))
+            )
+        made["devices"] = {"computers": sorted(plans), "sessions": sorted(seen)}
+
+    computers.__name__ = "other_computers"
+    return computers
+
+
+def _moved(title: str) -> Dict[str, Any]:
+    """What a session moved for memory carries (SPEC §13.1): the computer it
+    left (filled in when it is served), why, when, and the lineage id that
+    keeps it the same session. Provisional field names until the move
+    tickets (T-105, T-107) settle them."""
+    return {
+        "lineage_id": "lin-" + title,
+        "moved": {"from": "", "reason": "memory", "at": 0},
+    }
+
+
+# --------------------------------------------------------------------------- #
+# The scenarios
+# --------------------------------------------------------------------------- #
+#: v1-fleet: one session per state of SPEC §5.3, in its order.
+V1_FLEET_STATES: Dict[str, str] = {
+    "orchestrator": "working (a lead, on a route, switched to the Work account)",
+    "billing-export": "asks you: a permission",
+    "worker-schema": "asks you: a question with choices (a worker)",
+    "release-notes": "ready to review (its report filed)",
+    "search-index": "paused at your stop (Push)",
+    "docs-refresh": "waits for you at a stop",
+    "flaky-ci": "failed (a Command stop)",
+    "db-migration": "agent closed (crashed)",
+    "nightly-deps": "queued: an automatic start held back",
+    "usage-report": "at its limit, waiting (Personal is out)",
+    "api-docs": "asleep",
+    "worker-api": "idle, your turn (a worker)",
+    "theme-toggle": "landed (PR #312 merged)",
+}
+
+V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
+    "v1-fleet": {
+        "summary": "13 sessions, one per state (SPEC §5.3): working, asks "
+        "(permission, choice), review, paused, waits at a stop, failed, agent "
+        "closed, queued, at its limit, asleep, idle, landed; a lead with two "
+        "workers; four on routes; one moved to mac-mini; one switched to the "
+        "Work account.",
+        "sessions": [t for t in V1_FLEET_STATES if t != "nightly-deps"],
+        "routes": ["lead-running", "halted", "waiting", "failed"],
+        "reports": ["release-notes"],
+        "gh_prs": True,
+        "prepare": _prepare(prepare_accounts, prepare_device_links),
+        "after": [
+            switch_account("orchestrator", "work"),
+            put_asleep("api-docs", "idle"),
+            land("theme-toggle", 312),
+            other_computers(
+                {
+                    "mac-mini": [
+                        (
+                            "docs-search",
+                            "orchestrator",
+                            "Make the docs searchable",
+                            _moved("docs-search"),
+                        )
+                    ]
+                }
+            ),
+            queue_start("nightly-deps", cap=True),
+        ],
+    },
+    "needs-you-7": {
+        "summary": "Needs you with one card of every kind: review, permission, "
+        "failed stop, paused, a stop to look over, a plan and a scheduled run "
+        "that failed.",
+        "sessions": [
+            "release-notes",
+            "billing-export",
+            "flaky-ci",
+            "search-index",
+            "docs-refresh",
+            "rate-limit-plan",
+            "weekly-digest",
+        ],
+        "routes": ["failed", "halted", "waiting"],
+        "reports": ["release-notes"],
+        "after": [scheduled_failure("weekly-digest")],
+    },
+    "routes-running": {
+        "summary": "Routes at work: a 2-stop route and a 5-stop route running, "
+        "and one whose Command stop failed.",
+        "sessions": ["api-auth", "docs-refresh", "flaky-ci"],
+        "routes": ["two-stop", "five-stop", "failed"],
+    },
+    "first-run-install": {
+        "summary": "The first run while the agent installs underneath: not "
+        "onboarded, no agent on this computer yet, the install running.",
+        "sessions": [],
+        "routes": [],
+        "onboarded": False,
+        "agent": "missing",
+        "after": [install_running],
+    },
+    "first-run-no-agent": {
+        "summary": "The first run on a computer with no coding agent: not "
+        "onboarded, none installed, nothing running.",
+        "sessions": [],
+        "routes": [],
+        "onboarded": False,
+        "agent": "missing",
+    },
+    "first-run-signed-out": {
+        "summary": "The first run with Claude Code installed but not signed in.",
+        "sessions": [],
+        "routes": [],
+        "onboarded": False,
+        "agent": "signed-out",
+    },
+    "accounts-pool": {
+        "summary": "Three Claude accounts (Personal, Work, Spare); Personal is "
+        "out: one session waits for its reset, one was switched to Work.",
+        "sessions": ["api-auth", "usage-report", "search-index"],
+        "routes": [],
+        "prepare": prepare_accounts,
+        "after": [
+            switch_account("api-auth", "work"),
+            switch_account("search-index", "spare"),
+        ],
+    },
+    "memory-tight": {
+        "summary": "This computer short on memory (22.4 of 25.4 GB, a fake "
+        "reading): two idle sessions asleep for memory, an automatic start "
+        "held back, and two linked computers (mac-mini fine, work-pc tight "
+        "and on battery).",
+        "sessions": [
+            "api-auth",
+            "billing-export",
+            "search-index",
+            "release-notes",
+            "flaky-ci",
+        ],
+        "routes": [],
+        "env": {
+            "MINDFLOCK_MEMORY_GUARD": "1",
+            "MINDFLOCK_MEMORY_PROC_ROOT": "{scratch}/fakeproc",
+        },
+        "create": {"start_anyway": True},
+        "prepare": prepare_memory_tight,
+        "after": [
+            put_asleep("search-index", "memory"),
+            put_asleep("release-notes", "memory"),
+            other_computers(
+                {
+                    "mac-mini": [
+                        ("ios-push", "api-auth", "Add push to the iOS app", {})
+                    ],
+                    "work-pc": [
+                        ("nightly-backup", "flaky-ci", "Check last night's backup", {})
+                    ],
+                }
+            ),
+            queue_start("nightly-deps", cap=False),
+        ],
+    },
+    "updater-0.24": {
+        "summary": "Someone updating from 0.24: their settings file (light "
+        "Heron with the Oriole accent, every sidebar Tools bar on, their own "
+        "keys, 'Goes as far as: commit and push', 0.24's What's new seen) and "
+        "three sessions. Shoot with --theme own to keep their look.",
+        "sessions": ["api-auth", "billing-export", "docs-refresh"],
+        "routes": [],
+        "prepare": prepare_0_24,
+    },
+}
+
+SESSIONS.update(V1_SESSIONS)
+ROUTES.update(V1_ROUTES)
+SCENARIOS.update(V1_SCENARIOS)

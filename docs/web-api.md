@@ -3463,6 +3463,83 @@ running|succeeded|failed|did_not_start|skipped|stopped|none, at, text,
 reason?, missed, missed_at?}` — the last run's outcome and the due times of
 the last day that passed with no run.
 
+### Decisions
+
+**One card contract for every surface** (`core/decisions.py`,
+`routes/decisions.py`; SPEC §6.1–6.2): the stack, the tile's compact card,
+the route line and the phone draw the same cards, built once by the server.
+They are built **on top of the one "needs you" list** — the `waiting` group
+of `GET /api/outbox` (a dialog, a prose question, a ship you asked to see
+first, a team run's asks, a route stop parked on you, an unattended run, a
+to-do that waits for Approve, MindFlock's own memory ask) — plus the
+per-session facts the outbox leaves to its readers: a route halted on a
+failed stop or paused at your halt point, an open Ready to check card, a
+Verify waiting on a person or failed, a follow-up in `needs_you`, an agent
+that closed, pushed work ready for a PR. No second detector and no polling
+loop: the list is rebuilt from that state when the event bus says something
+changed.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/decisions` | `{cards: [Card], count, counts: {blocked, trouble, to_check, yours}, words}` — every card, by group (`blocked` · `trouble` · `to_check` · `yours`, SPEC §6.4's four groups in order), oldest first inside each. **One card per session at a time**: its most urgent, then its oldest; the next takes its place once that one is answered. `count` is the one count. `?session=<title>` lists only that session's card (`count` stays the whole list's). `words`: the button-word set the labels are in. 403 for a guest link |
+| POST | `/api/decisions/{id}/{op}` | `{note?}` → `{ok: true, id, op, steps: [{path, status}], effect}`. Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required"}` for a No that sends work back to an agent (`no.note_required`) without a note. A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`. 403 for a guest link |
+
+Card:
+
+```jsonc
+{
+  "id": "review-8b91eb571582",   // <kind>-<hash of what the ask is>: stable for the life of the ask
+  "kind": "review",              // permission | choice | question | review | stop | verify_stop | paused |
+                                 // failed_stop | plan | ship | ready_for_pr | team_step | scheduled_failure |
+                                 // agent_closed | approval | followup | verify | memory
+  "glyph": "k-review",           // the icon (SPEC §4.5)
+  "band": "to_check",            // blocked | trouble | to_check | yours
+  "session": {"title": "csv-export", "lineage_id": "csv-export", "agent": "claude",
+              "agent_logo": "/agents/claude.svg", "device": "", "lead": "…"?},  // null: about no session
+  "subject": "csv-export",       // who the card is about, for a toast ("Your list", "“Nightly docs”")
+  "since": 1798070000.0,         // when it asked or finished (the queue orders by it)
+  "age_text": "6 min ago",       // the head's only words besides the name: no product, no verb
+  "headline": "Invoices can now be downloaded as a CSV file from the Invoices page.",
+  "look_at": {"text": "Open Invoices → Export CSV. Amounts keep two decimals"},  // or null
+  "folds": [{"id": "did", "title": "What it did", "counts": "1✓ 0✗", "body": "…"},
+            {"id": "files", "title": "Files", "counts": "2 files · +71 −4", "body": ""},
+            {"id": "how", "title": "How to check", "counts": "1", "body": "…"},
+            {"id": "details", "title": "Details", "body": "Repo: acme-api\nBranch: feat/csv-export"}],
+  "review": {"files": [], "diff": {"files": 2, "added": 71, "removed": 4},
+             "checks": [{"name": "Its tests pass", "detail": "14 passed", "passed": true}],
+             "far": "pr", "far_rule": "the session's Fast-track", "far_options": [{"id", "label"}…]},  // review only
+  "yes": {"label": "Looks great: commit, push, open PR", "effect": "Commits, pushes and opens a PR into main",
+          "op": "yes", "outward": true, "careful": false},   // null: nothing to press here (a choice, an unread prompt)
+  "no": {"label": "Not quite…", "effect": "You say why and the agent fixes it", "op": "no", "note_required": true},
+  "extras": [{"label": "Have an agent review it", "op": "agent_check"}, {"label": "Open session", "op": "open"}],
+  "choice": {"options": [{"key": "1", "label": "…", "op": "pick_1"}], "more": false}   // choice only
+}
+```
+
+- **headline** is what happened, never a generic word: the agent's report
+  summary, the dialog's purpose ("Wants to run a command: npm test"), the
+  stop's "what to do", the failure's one-line reason — in that order.
+- **Labels** come from one string table with three sets — Plain, Friendly
+  (default), Casual — read from `ui.button_words` when that setting exists.
+  **`effect` is plain in every set** and computed from what the op really
+  does: a review's Yes says how far the session's Fast-track carries it
+  ("Marks it reviewed — nothing ships" when it has none, and the label then
+  drops the "ship it" word: "Looks great: mark it reviewed").
+- **`outward`** is true when Yes sends work out of this computer (a push, a
+  PR, a merge, an approval); `careful` marks an approval, and a review whose
+  own check failed (its label then starts "Do it anyway").
+- **`note_required`** is true only when the No hands work back to an agent;
+  MindFlock's own questions ("Leave it", "Stop the run") take no note.
+- `unreadable: true` on a permission card: the prompt's buttons could not be
+  read; it is answered in the session (`open`).
+
+Event: `decisions.changed` (`session` `""`, `data: {count, counts, ids}`)
+whenever the list really changed — a card came or went, changed group or
+changed its words (the age line is not a change). Clients refetch
+`GET /api/decisions`; no notify rule pushes it. "Leave it closed" on an
+agent that closed is kept in `~/.mindflock/decisions.json` (under
+`MINDFLOCK_HOME` when set) for 14 days.
+
 ### Session budget (J5)
 
 | Method | Path | Behavior |
@@ -5052,6 +5129,7 @@ or the UI starts writing the literal mask into the store as a password.
 | POST | `/api/connections/test/agent` | An agent card's **Test** → `{ok, detail, cli, auth}`: the same probe as `/api/settings/test/agent`, plus `detail`, one plain sentence (*Signed in as you@example.com*, *Signed in*, *Signed in with an API key*, *Installed, not signed in yet*, *Claude Code isn't installed*) — never the file the login was found in. Body `{provider}`; none = the default |
 | POST | `/api/settings/test/agent` | Probe an agent CLI → `{ok, cli, auth}` (binary resolvable + login evidence). Body `{provider}` picks any known provider (Settings → Agent CLI's **Test agent CLI** picker); no body = the default. The rows keep the `agent-cli` / `agent-auth` ids whichever provider was probed, so the **Sign in** button reads them as usual |
 | POST | `/api/settings/test/local-model` | Probe a local model server (body `{runtime, base_url, model}`, each falling back to the stored value — so it can be tested *before* saving) → `{ok, runtime, base_url, models, error, supported_agents, default_base_urls}`. `models` turns the model field into a dropdown; `supported_agents` lists the installed CLIs that can actually be pointed at it (never `claude`) |
+| GET | `/api/settings/schema` | The settings registry (`backend/config/settings_schema.py`; value-free copy in `docs/schemas/settings.registry.json`): `{version, scopes, controls, editor_surfaces, groups[], sections: [{id, group, label, norm, lede}], settings: [{id, section, card, label, help, aliases[], control, default, scope: "computer"·"browser"·"synced", fold, editor_surface, env_override, options, min, max, unit, secret, file_only, storage, storage_key, storage_field, storage_format, value, changed, set_by_env}], changed}` — every settings.json field that is a setting (`id` = its `group.field` key), one `notifications.rule.<id>` switch per notification rule, and the `browser.*` settings kept in localStorage (their `value` and `changed` are `null`: the browser fills them in). `changed` is true when the stored value differs from `default` (an unset value never is); the top-level `changed` counts them. Secrets read `"•••set"` or `""`. Query `changed=1` keeps only changed entries, `section=<id>` one section (**404** for an unknown one). **409** while settings.json can't be read |
 | GET | `/api/settings/providers/ticketing` | The ticketing-provider registry (fields per provider for the Incoming work → Tickets source cards) |
 | POST | `/api/settings/test/ticketing` | Validate a ticketing source's connection with its provider's own `test_connection` → `{ok: true, message, member_id, name, states?, project?, project_name?, workspaces?}` or `{ok: false, error, message}` (always 200; branch on `ok`). `states` is the provider's live workflow-state list (Asana: its sections), fetched right after a pass so the card's pickers fill without a second call — a failed listing does not fail the test, the message says so. Asana with no workspace set: the token's workspaces are looked up, one fills `project` (+ `project_name`), several come back as `workspaces` for the form to offer. With the STORED token (none, or the mask, in the body) only for a caller `auth.may_configure` allows (403 otherwise): the body can name the `base_url`, and a stranger mustn't have this device send its saved token there. Inline credentials stay testable by anyone. **`record: true`** (owner only) stamps the verdict onto the stored source named by `id` as `last_test: {ok, at, message, member_id?, states?, workspaces?}`, fills a blank `member_id` (and a blank Asana `project` when there is one workspace), stamps for sync, and returns the masked source as `source` — this is what "connected" is derived from (see Connections below), and the Incoming work card sends it on every Test, by click or automatically after a save |
 | POST | `/api/settings/ticketing/states` | Live workflow-state list for a ticketing source (the stored token owner only, as Test above). The card's pickers open on `last_test.states` and call this on focus to refresh |

@@ -637,9 +637,37 @@ errors the browser reported under each file.
 | `empty` / `empty-first-run` | no sessions; onboarded / the very first launch |
 | `hub` / `hub-full` / `hub-empty` | Shared files: a screenshot, a log, a snippet, a PDF, a phone screenshot and a picture an agent put, beside three sessions / 30 items / empty (view `hub` opens the drawer) |
 
+**1.0 scenarios** (MindFlock 1.0, one per state a ticket's acceptance looks at):
+
+| Scenario | What it shows |
+|---|---|
+| `v1-fleet` | 13 sessions, one per state of the state table (working, asks: a permission, asks: a choice, ready to review, paused at your stop, waits for you at a stop, failed, agent closed, queued, at its limit, asleep, idle, landed); a lead with two workers; four on routes; one more on `mac-mini`, moved there for memory; the lead switched to the Work account |
+| `needs-you-7` | one card of every kind: review, permission, failed stop, paused, a stop to look over, a plan, a scheduled run that failed |
+| `routes-running` | a 2-stop and a 5-stop route running, and one whose Command stop failed |
+| `first-run-install` / `first-run-no-agent` / `first-run-signed-out` | the first run (not onboarded) while the agent installs underneath / with no agent on the computer / with Claude Code installed but signed out |
+| `accounts-pool` | three Claude accounts (Personal, Work, Spare), Personal out: one session waits for its reset, one was switched to Work |
+| `memory-tight` | this computer short on memory (a fake reading: 22.4 of 25.4 GB), two sessions asleep for memory, an automatic start held back, and two linked computers (`mac-mini` fine, `work-pc` tight and on battery) |
+| `updater-0.24` | a 0.24 settings file: light Heron with the Oriole accent, every sidebar Tools bar on, custom keys, "Goes as far as: commit and push", 0.24's What's new seen — shoot it with `--theme own` |
+
+A fresh scenario home writes no theme, surface or accent, so it opens in the
+new-install default, dark Swallow. How the states are made: the stub's
+screens (a permission, a choice, a plan, Claude's own 5-hour limit banner, a
+crash), routes flown to their stop, a report filed, `sleeping.json`, an
+automatic start (`spawned`) held by a live-agent cap of 1 (by the fake
+memory reading in `memory-tight`), a `gh` stub that reports a merged PR at
+the pushed commit, account folders with plan-usage readings (no token in
+them), and small fake MindFlocks on 127.0.0.1 that the sandbox's tailnet
+document points at. In `v1-fleet` the asleep session's wake, asked for by a
+view that opens its terminal, waits behind that cap, so it stays asleep.
+
 **Views** (`--view`): `sky` (the All tab), `sky/<session>`, `grid`, `decisions`,
 `settings`, `settings/<screen>`, `intake`, `schedule`, `new`, `hub`, `phone`, or a
-raw `#hash`. `--theme dark|light|all`, `--surface <name>|all` (Settings →
+raw `#hash`. For 1.0: `needs-you` (0.24: Decisions), `routes`, `routes/<tab>`,
+`routes-canvas[/<session>]` (0.24: the Sky), `settings/<section>` (the 1.0
+sections, e.g. `new-work`, `accounts`, `computers`; the 0.24 screens still
+work) and `firstrun/agent|project|task` (`#first-run/<step>`, its welcome
+kept). `--theme dark|light|all|own` (`own`: the scenario home's own look,
+nothing set), `--surface <name>|all` (Settings →
 Appearance; several combinations write `name-<theme>-<surface>.png`),
 `--width`/`--height`/`--scale`, `--full-page`, `--click 'text=Stops'`
 (repeatable: open a menu before the shot). The app's "needs you" pop-up is put
@@ -650,6 +678,11 @@ The sidebar's gauge is off in the sandbox (its memory guard is off). Set
 machine. Set `MINDFLOCK_CPU_PROC_ROOT=<dir>` (a fake `/proc` with
 `pressure/cpu` and `loadavg`) to draw the CPU line busy or overloaded on a
 calm machine. Both are passed to the scratch server; nothing is written.
+`MINDFLOCK_MEMORY_PROC_ROOT=<dir>` (a fake `meminfo`, `pressure/memory` and
+`vmstat`, read on every OS) is the memory twin; `memory-tight` sets it.
+
+Shots need Chrome: on `PATH`, `$MINDFLOCK_CHROME`, or macOS's
+`/Applications/Google Chrome.app`.
 
 **What it isolates, and how** (`scripts/mfpreview/sandbox.py`):
 
@@ -667,8 +700,10 @@ calm machine. Both are passed to the scratch server; nothing is written.
 - off: Cursor-window adoption, `claude agents --json`, the systemd slice, the
   ticket pipeline, the update check, voice warm-up, login-shell PATH
   enrichment, MCP attach; `tailscale`, `cloudflared`, `gh`, `systemctl`,
-  editors and Windows interop are failing stubs; `PATH` is that stub dir +
-  the system dirs;
+  `security` (the macOS Keychain), editors and Windows interop are failing
+  stubs; `PATH` is that stub dir + the system dirs (a scenario without an
+  agent drops Homebrew's and `/usr/local`'s, so the machine's own agent CLIs
+  stay out of it);
 - `claude` is a stub (`scripts/mfpreview/stub_agent.py`) that plays a
   scripted screen per session — working, idle, a permission question, a
   crash — no login, no tokens; it reacts to a key or a typed line;
