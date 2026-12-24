@@ -69,7 +69,9 @@ import { hasUncommitted, sessionMenu, workersModes } from "../../lib/sessionMenu
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import { useCalm } from "../../lib/useCalm";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
-import { tileState } from "./tileState";
+import { routeParked as flightParked, tileStatus } from "../../lib/tileState";
+import { isShown as routeShown } from "../../lib/flights";
+import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneFlightStrip } from "../flights/FlightStrip";
 // After FlightStrip, whose Flights.css (unlayered) these tile rules adjust.
@@ -196,6 +198,9 @@ function PaneImpl({
   // the pane, which is memoized and would otherwise keep the old keys.
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
   const focused = useUi((s) => s.focused === title);
+  // Alone on screen (Panes on screen = 1, or the grid's only tile): the full
+  // progress line under the status line instead of the strip (SPEC §5.4).
+  const alone = useUi((s) => !embedded && (String(s.viewMode) === "1" || s.gridRows.reduce((n, r) => n + r.length, 0) === 1));
   const alias = useUi((s) => s.aliases[title]);
   const lastTab = useUi((s) => s.lastTab[title]);
   const setLastTab = useUi((s) => s.setLastTab);
@@ -292,6 +297,11 @@ function PaneImpl({
     if (!heldRow) setStarted(false);
   }, [heldRow]);
   const heldOff = !paused && ((heldRow && !started) || wsState === "held");
+  // Asleep or moving (lib/tileState `body`): ui/Empty in place of the agent
+  // terminal, and no agent socket — attaching one would wake a sleeper, and
+  // a moving session has no agent here to attach to (grid/PaneStatusBody).
+  const restBody =
+    !paused && !heldRow && (!!inst.sleeping || !!(inst as { moving?: boolean }).moving || !!inst.handoff?.receiving);
   // Which pane's full-history overlay is open (null = closed). Opened by the
   // header history button or Ctrl+↑/↓ (dragSel null), or by drag-selecting
   // past a terminal edge — dragSel then carries the terminal's in-progress
@@ -390,7 +400,7 @@ function PaneImpl({
   const adopt = useCallback(
     (kind: "agent" | "shell") => (el: HTMLDivElement | null) => {
       if (!el || missing || loading || (kind === "agent" && paused)) return;
-      if (kind === "agent" && heldOff) return;
+      if (kind === "agent" && (heldOff || restBody)) return;
       if (held) return;
       const handle = getTerm(title, kind);
       if (!el.contains(handle.container)) el.appendChild(handle.container);
@@ -426,7 +436,7 @@ function PaneImpl({
       // something writes them — the "white until I scroll" pane.
       requestAnimationFrame(() => repaintTerm(handle.term, () => handle.doFit()));
     },
-    [title, missing, loading, paused, held, heldOff]
+    [title, missing, loading, paused, held, heldOff, restBody]
   );
 
   // Pausing with the pane open: drop the agent terminal (its socket would
@@ -447,6 +457,14 @@ function PaneImpl({
     setBooted(false);
     setWsState("held");
   }, [heldNow, title]);
+
+  // Fallen asleep or moving with the pane open: drop the agent terminal, so
+  // the wake (or the arrival) starts a fresh one rather than a reconnect.
+  useEffect(() => {
+    if (!restBody) return;
+    releaseTerm(title, "agent");
+    setBooted(false);
+  }, [restBody, title]);
 
   const fitSoon = useCallback(() => {
     clearTimeout(fitTimer.current);
@@ -524,14 +542,6 @@ function PaneImpl({
       dead = true;
     };
   }, [pinOpen, ghostIsLatest, ghostCore, title, lookup]);
-
-  // The header's purpose line (below): the purpose sentence, else the task
-  // line; its ❯ shows the whole latest prompt.
-  const [promptOpen, setPromptOpen] = useState(false);
-  const purpose = (inst.purpose || "").trim();
-  const purposeText = purpose || task || "";
-  const promptBody = inst.last_prompt ? inst.last_prompt_full || inst.last_prompt : inst.task || task || "";
-  const purposeTip = purpose && task ? purpose + "\n\nLatest prompt: " + task : purposeText;
 
   const pinBody = ghostIsLatest
     ? inst.last_prompt
@@ -876,11 +886,11 @@ function PaneImpl({
     );
   }
 
-  // The tile's state, read exactly as the rail row reads it (./tileState):
-  // the chip on the purpose line, the band's tone and the "!" marker.
+  // The tile's status line (lib/tileState), read from the same state the
+  // rail row reads: one state icon and one plain sentence.
   const ss = noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst);
-  const tile = tileState(inst, ss);
-  const chip = tile.chip;
+  const status = tileStatus(inst, ss);
+  const fullLine = alone && !!inst.flight && routeShown(inst.flight);
   // A shared-folder (peer) session runs sandboxed: nextStep/fastTrackStep
   // offer nothing for it, and its companion shell is refused (no tab).
   const sharedFolder = !!inst.peer_share;
@@ -1396,7 +1406,7 @@ function PaneImpl({
         (focused ? " focused" : "") +
         (dragging ? " dragging" : "") +
         (embedded ? " pane-embedded" : "") +
-        (tile.tone ? " tile-" + tile.tone : "")
+        " tile-framed"
       }
       data-title={title}
       // In a Sky card a press makes it the session the keyboard is in, without
@@ -1432,57 +1442,16 @@ function PaneImpl({
           />
         }
       />
-      {/* The header's second line: the state chip the rail shows, then what
-          the session is doing in one plain sentence — its `purpose`, else
-          its latest prompt (or the task it was made with). The ❯ drops the
-          whole latest prompt over the pane. Tinted as the tile's attention
-          band when it needs you (amber) or is halted / offline (red). */}
-      <div
-        className={"pane-purpose" + (tile.tone ? " tone-" + tile.tone : "") + (promptOpen ? " is-open" : "")}
-        data-no-drag
-      >
-        {promptBody ? (
-          <button
-            type="button"
-            className="pane-purpose-mark"
-            aria-expanded={promptOpen}
-            aria-label={promptOpen ? "Hide the latest prompt" : "Show the latest prompt"}
-            title={promptOpen ? "Hide the latest prompt" : "Show the latest prompt"}
-            onClick={(e) => {
-              e.stopPropagation();
-              setPromptOpen((v) => !v);
-            }}
-          >
-            ❯
-          </button>
-        ) : null}
-        <span
-          className={"stagechip " + chip.cls}
-          title={inst.pr_url ? "Open PR\n" + chip.title : chip.title}
-          style={inst.pr_url ? { cursor: "pointer" } : undefined}
-          onClick={
-            inst.pr_url
-              ? (ev) => {
-                  ev.stopPropagation();
-                  window.open(inst.pr_url!, "_blank");
-                }
-              : undefined
-          }
-        >
-          {chip.label}
-        </span>
-        {purposeText ? (
-          <span className="pane-purpose-text" title={purposeTip}>
-            {purposeText}
-          </span>
-        ) : null}
-        {promptOpen && promptBody ? <div className="pane-purpose-body">{promptBody}</div> : null}
-      </div>
+      {/* The status line (grid/PaneStatus): the state icon and one plain
+          sentence. Its slots: the compact card while the session needs you
+          (T-038) and the route strip (T-041); a tile alone on screen shows
+          the full progress line under it instead of the strip. */}
+      <PaneStatus status={status} focused={focused} line={fullLine ? <PaneFullLine inst={inst} /> : null} />
       <AgentBlockedBanner block={noAgent} title={title} />
       {/* Its own row, not in .pane-head (which hides chips): the flight's
           bird · chain · ●●●○○ · stop (elapsed), with Done / Skip on a Wait
           for me stop; the line itself opens the Chain tab. */}
-      {inst.flight && <PaneFlightStrip inst={inst} />}
+      {inst.flight && (!fullLine || flightParked(inst.flight)) && <PaneFlightStrip inst={inst} />}
       {/* Verify: the agent checking its own work, and — when a person's
           steps are left — those steps with Confirm verified. Drawn on a
           never-verified session too (it returns null until "Verify" opens
@@ -1522,6 +1491,8 @@ function PaneImpl({
               setWsState("connecting");
             }}
           />
+        ) : restBody ? (
+          <PaneStatusBody key="rest" title={title} status={status} hidden={tab !== "agent"} />
         ) : (
         <div
           key="agent-term"
@@ -1634,7 +1605,7 @@ function PaneImpl({
             }}
           />
         )}
-        {reduceMotion && chip.cls.split(" ").includes("s-running") && tab === "agent" && (
+        {reduceMotion && ss.state === "working" && tab === "agent" && (
           <RunningCover paneRef={paneRef} />
         )}
         {budget?.locked && <BudgetLock title={title} budget={budget} />}

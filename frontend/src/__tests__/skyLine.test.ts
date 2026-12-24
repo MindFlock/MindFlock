@@ -234,7 +234,7 @@ describe("the line", () => {
     expect(html).toContain('class="skl-chain-wrap has-card"');
     expect(html).toContain('class="skl-card sky-own-scroll"');
     expect(html).toContain("width:800px;height:530px");
-    expect(html).toContain('class="pane pane-embedded"');
+    expect(html).toContain('class="pane pane-embedded tile-framed"');
     expect(html).toContain('role="tablist"');
     expect(html).toMatch(/>Agent</);
     expect(html).toMatch(/>Shell</);
