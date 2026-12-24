@@ -1,0 +1,33 @@
+{
+  "ignoreFiles": [
+    "node_modules/**",
+    "dist/**"
+  ],
+  "rules": {},
+  "overrides": [
+    {
+      "files": [
+        "src/components/**/*.css"
+      ],
+      "rules": {
+        "declaration-property-unit-disallowed-list": [
+          {
+            "font-size": [
+              "px"
+            ],
+            "/^padding/": [
+              "px"
+            ],
+            "/^margin/": [
+              "px"
+            ]
+          },
+          {
+            "severity": "warning",
+            "message": "Raw px: use a token (--fs-micro…--fs-xl, --s1…--s6 in styles/tokens.css); an error from T-134"
+          }
+        ]
+      }
+    }
+  ]
+}
