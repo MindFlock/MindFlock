@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: black --check
-        run: uvx black --check --target-version py312 backend tests
+        run: uvx black --check --target-version py312 backend tests relay
 
   versions:
     # The version lives in three manifests (pyproject.toml, electron/ and
