@@ -664,6 +664,14 @@ def _placement_moves(old: str, new: str) -> None:
     placement_moves.rename(old, new)
 
 
+def _placement_gate(old: str, new: str) -> None:
+    from backend.web.core import placement, placement_store
+
+    placement_store.rename_gate_declined(old, new)
+    if old in placement._GATE_DECLINED:
+        placement._GATE_DECLINED[new] = placement._GATE_DECLINED.pop(old)
+
+
 # --------------------------------------------------------------------------- #
 # The registry
 # --------------------------------------------------------------------------- #
@@ -737,6 +745,7 @@ def install() -> None:
         files=("placement_received.json", "placement_recent.json"),
     )
     register("placement moves", _placement_moves, files=("placement_moves.json",))
+    register("placement gate", _placement_gate, files=("placement_gate.json",))
     register("memory", _memory)
     register("memory (tmux)", _memory_tmux, keyed="tmux")
     # After "sleep" and "memory": a renamed queued launch is rebuilt through

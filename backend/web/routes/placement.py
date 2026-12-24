@@ -13,6 +13,9 @@ session handoff route (docs/placement.md; docs/web-api.md "Placement").
 * ``GET/PUT /api/placement/settings`` — placement.json (Auto, moving,
   "sitting here", label, tags, per-repo pins and hints). PUT: owner only.
 * ``GET  /api/placement/log`` — the decision log, newest first.
+* ``GET  /api/placement/takes`` — the open "Can <device> take sessions…?"
+  questions and every device's switches; ``POST /api/placement/takes/{device}``
+  ``{answer: yes|no}`` answers one (owner only).
 
 Moving running sessions has its own routes (routes/placement_moves.py).
 Background (off under pytest): the report exchange.
@@ -164,6 +167,38 @@ async def put_settings(
         return JSONResponse({"error": "a JSON object is required"}, status_code=400)
     saved = await asyncio.to_thread(_store.update, payload)
     return JSONResponse(saved)
+
+
+@router.get("/api/placement/takes")
+async def get_takes() -> JSONResponse:
+    def _go() -> dict:
+        return {
+            "asks": _placement.takes_asks(),
+            "targets": _store.load().get("targets") or {},
+        }
+
+    return JSONResponse(await asyncio.to_thread(_go))
+
+
+@router.post("/api/placement/takes/{device}")
+async def post_takes(
+    device: str,
+    payload: Optional[dict] = None,
+    allowed: bool = Depends(_auth.configure_allowed),
+) -> JSONResponse:
+    if not allowed:
+        return _auth.configure_refused()
+    answer = str((payload or {}).get("answer") or "")
+    try:
+        got = await asyncio.to_thread(_placement.answer_takes, device, answer)
+    except ValueError as err:
+        return JSONResponse({"error": str(err)}, status_code=400)
+    except KeyError:
+        return JSONResponse(
+            {"error": "MindFlock never asked about that device", "code": "unknown"},
+            status_code=404,
+        )
+    return JSONResponse(got)
 
 
 @router.get("/api/placement/repo-key")

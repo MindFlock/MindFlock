@@ -3497,7 +3497,8 @@ Card:
   "id": "review-8b91eb571582",   // <kind>-<hash of what the ask is>: stable for the life of the ask
   "kind": "review",              // permission | choice | question | review | stop | verify_stop | paused |
                                  // failed_stop | plan | ship | ready_for_pr | team_step | scheduled_failure |
-                                 // agent_closed | approval | followup | verify | memory
+                                 // agent_closed | approval | followup | verify | memory |
+                                 // device_takes ("Can mac-mini take sessions…?", placement.md)
   "glyph": "k-review",           // the icon (SPEC §4.5)
   "band": "to_check",            // blocked | trouble | to_check | yours
   "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
@@ -4307,7 +4308,8 @@ The capability report, scoring, Auto and live handoff are covered in
   sender's abort is closing it and `POST /api/instances/{title}/handoff/cancel`
   answers 409 `{code: "closing", error}`.
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
-  and the moves.
+  and the moves, and which devices may receive an automatic move
+  (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).
 
 #### Identity across devices
 
