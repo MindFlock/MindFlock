@@ -1133,6 +1133,11 @@ class UiSettings:
     # values are plain preset names — the actual colors live in theme.css.
     accent: str = ""
     surface: str = ""
+    # The three bars' optional items (SPEC §5.1 "All three bars"): the
+    # right-click "Show in the bar" ticks, ``{"items": {item_id: shown}}``.
+    # None = never set (every item at its default). Synced like the other UI
+    # prefs; the browser keeps the item ids (frontend/src/state/bars.ts).
+    bars: Optional[dict] = None
 
     def to_dict(self) -> dict:
         d: dict = {}
@@ -1148,6 +1153,8 @@ class UiSettings:
             d["accent"] = self.accent
         if self.surface:
             d["surface"] = self.surface
+        if self.bars is not None:
+            d["bars"] = {"items": dict(self.bars.get("items") or {})}
         return d
 
     @classmethod
@@ -1159,6 +1166,7 @@ class UiSettings:
             cursor_autoadopt=_opt_bool(d.get("cursor_autoadopt")),
             accent=str(d.get("accent") or ""),
             surface=str(d.get("surface") or ""),
+            bars=_opt_bars(d.get("bars")),
         )
 
 
@@ -2773,6 +2781,32 @@ def _opt_terminal_font_size(v: Any) -> Optional[int]:
         return None
     f = max(TERMINAL_FONT_SIZE_MIN, min(TERMINAL_FONT_SIZE_MAX, f))
     return int(round(f))
+
+
+#: The longest item id ``ui.bars`` keeps, and how many items it keeps.
+BARS_ITEM_ID_MAX = 64
+BARS_ITEMS_MAX = 200
+
+
+def _opt_bars(v: Any) -> Optional[dict]:
+    """``ui.bars``: ``{"items": {id: bool}}`` with only string ids (at most
+    BARS_ITEM_ID_MAX characters) and real booleans kept; None when unset or
+    not an object. An empty ``items`` is kept (every item back at its
+    default, said on purpose)."""
+    if not isinstance(v, dict):
+        return None
+    raw = v.get("items")
+    items: Dict[str, bool] = {}
+    if isinstance(raw, dict):
+        for k, on in raw.items():
+            if len(items) >= BARS_ITEMS_MAX:
+                break
+            if not isinstance(k, str) or not isinstance(on, bool):
+                continue
+            k = k.strip()
+            if k and len(k) <= BARS_ITEM_ID_MAX:
+                items[k] = on
+    return {"items": items}
 
 
 #: The ``general`` fields holding the spawn guard-rails (see GeneralSettings).

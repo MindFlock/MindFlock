@@ -1054,6 +1054,20 @@ _PLACED: Dict[str, _Place] = {
         "skin",
         control="select",
     ),
+    "ui.bars": _p(
+        "appearance",
+        "Layout",
+        "Bars",
+        "Which optional items the upper bar, the lower bar and the bottom bar show",
+        "show in the bar",
+        "hide from the bar",
+        "upper bar",
+        "lower bar",
+        "bottom bar",
+        "customize",
+        control="editor",
+        surface="layout",
+    ),
     # ---- platform --------------------------------------------------------
     "platform.wsl_distro": _p(
         "updates",
