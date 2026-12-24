@@ -1,0 +1,281 @@
+/* The floating surfaces (SPEC §4.7): Menu, ContextMenu, Popover, Tooltip.
+ * One surface — --float, a 1 px --hair edge, radius 10, --shadow-float —
+ * and one 28 px row. Tokens only (styles/tokens.css); colour only where the
+ * spec puts it: a destructive row's red, and the accent focus ring. */
+
+/* --- The surface ---------------------------------------------------------- */
+.mf-float {
+  position: fixed;
+  z-index: 4500;
+  box-sizing: border-box;
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  font-weight: var(--fw-regular);
+  text-align: left;
+  outline: none;
+  animation: mf-float-in 120ms ease-out;
+}
+
+@keyframes mf-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s1));
+  }
+}
+
+/* Opened upward: rise from above instead. */
+.mf-float[data-side="top"] {
+  animation-name: mf-float-in-up;
+}
+@keyframes mf-float-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--s1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-float {
+    animation: none;
+  }
+}
+.reduce-motion .mf-float {
+  animation: none;
+}
+
+/* --- Menu ----------------------------------------------------------------- */
+.mf-menu {
+  padding: var(--s1);
+  min-width: 220px;
+  max-width: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mf-mhead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) var(--s2);
+  margin-bottom: var(--s1);
+  border-bottom: 1px solid var(--hair);
+  min-width: 0;
+}
+.mf-mhead-logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--s4);
+  height: var(--s4);
+}
+.mf-mhead-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mf-mhead-title,
+.mf-mhead-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-mhead-title {
+  font-weight: var(--fw-semibold);
+}
+.mf-mhead-sub {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* The row: 16 px icon column · label · detail · key or chevron. */
+.mf-mrow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: var(--menu-item-h);
+  padding: 0 var(--s2);
+  margin: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+.mf-mrow.is-active,
+.mf-mrow:hover {
+  background: var(--hover);
+}
+.mf-mrow:active:not(.is-disabled) {
+  background: var(--press);
+}
+.mf-mrow:focus-visible {
+  background: var(--hover);
+  box-shadow: inset var(--focus-ring);
+}
+.mf-mrow-ic {
+  flex: none;
+  width: var(--s4);
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.mf-mrow.is-checked .mf-mrow-ic {
+  color: var(--text);
+}
+.mf-mrow-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-mrow-detail,
+.mf-mrow-key {
+  flex: none;
+  padding-left: var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.mf-mrow-key {
+  font-family: inherit;
+  font-weight: var(--fw-regular);
+}
+.mf-mrow-detail + .mf-mrow-key {
+  padding-left: var(--s2);
+}
+.mf-mrow-sub {
+  color: var(--muted);
+  margin-left: var(--s1);
+}
+.mf-mrow.is-disabled {
+  opacity: 0.45;
+}
+.mf-mrow.is-disabled:hover,
+.mf-mrow.is-disabled.is-active {
+  background: var(--hover);
+}
+.mf-mrow.is-danger,
+.mf-mrow.is-danger .mf-mrow-ic {
+  color: var(--danger-text);
+}
+
+/* Groups: an 11 px muted label, or a hairline with 4 px margins. */
+.mf-mlabel {
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-msep {
+  height: 1px;
+  margin: var(--s1);
+  background: var(--hair);
+}
+
+/* --- Popover -------------------------------------------------------------- */
+.mf-pop {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 2 * var(--s2));
+  overflow: hidden;
+}
+.mf-pophead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: calc(var(--s5) + var(--s4));
+  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  border-bottom: 1px solid var(--hair);
+}
+.mf-pophead-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.mf-pophead-status {
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The head's one icon action: a ghost button (ui/Button), squared to 24. */
+.mf-pop .mf-pophead .mf-pophead-action {
+  flex: none;
+  margin-left: auto;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--r6);
+}
+.mf-pop .mf-pophead .mf-pophead-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* No action: the head keeps its right padding even. */
+.mf-pophead:not(:has(.mf-pophead-action)) {
+  padding-right: var(--s3);
+}
+.mf-popbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s3);
+}
+.mf-popfoot {
+  flex: none;
+  padding: var(--s1);
+  border-top: 1px solid var(--hair);
+}
+.mf-pophead + .mf-popfoot {
+  border-top: 0;
+}
+/* Footer rows line their words up with the body: no empty icon slot. */
+.mf-popfoot .mf-mrow-ic:empty {
+  display: none;
+}
+
+/* --- Tooltip -------------------------------------------------------------- */
+.mf-tip-host {
+  display: contents;
+}
+.mf-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 280px;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r6);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  pointer-events: none;
+  z-index: 5000;
+}
+.mf-tip-kbd {
+  flex: none;
+  padding: 0 var(--s1);
+  border: 1px solid var(--hair);
+  border-radius: var(--r4);
+  font-family: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: nowrap;
+}

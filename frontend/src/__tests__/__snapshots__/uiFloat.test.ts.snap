@@ -1,0 +1,123 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Menu (SSR) > matches its snapshot 1`] = `
+"<div id="_R_1_" role="menu" aria-label="Session" tabindex="-1" class="mf-float mf-menu" data-level="0" data-mf-float-tree="mf-tree-_R_0_" style="left:0;top:0;visibility:hidden">
+<div class="mf-mhead">
+<span class="mf-mhead-logo">
+<svg class="mf-icon" data-icon="agent"/>
+</span>
+<span class="mf-mhead-text">
+<span class="mf-mhead-title">api-auth</span>
+<span class="mf-mhead-sub">api-auth · feat/password-reset · Claude Code</span>
+</span>
+</div>
+<div role="menuitem" tabindex="0" class="mf-mrow" aria-label="Open terminal, Enter" aria-keyshortcuts="Enter">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="terminal"/>
+</span>
+<span class="mf-mrow-label">Open terminal</span>
+<kbd class="mf-mrow-key" aria-hidden="true">Enter</kbd>
+</div>
+<div role="menuitem" tabindex="-1" class="mf-mrow" aria-label="Rename, F2" aria-keyshortcuts="F2">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="edit"/>
+</span>
+<span class="mf-mrow-label">Rename</span>
+<kbd class="mf-mrow-key" aria-hidden="true">F2</kbd>
+</div>
+<div role="menuitem" tabindex="-1" class="mf-mrow" aria-label="Copy branch name, feat/password-reset">
+<span class="mf-mrow-ic" aria-hidden="true">
+</span>
+<span class="mf-mrow-label">Copy branch name</span>
+<span class="mf-mrow-detail">feat/password-reset</span>
+</div>
+<div class="mf-mlabel" id="_R_1_-g1" aria-hidden="true">Ship</div>
+<div role="group" aria-labelledby="_R_1_-g1">
+<div role="menuitem" tabindex="-1" class="mf-mrow" aria-label="Push">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="push"/>
+</span>
+<span class="mf-mrow-label">Push</span>
+</div>
+<div role="menuitem" tabindex="-1" class="mf-mrow is-disabled" aria-label="Open the PR, no PR yet" aria-disabled="true">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="pr"/>
+</span>
+<span class="mf-mrow-label">Open the PR</span>
+<span class="mf-mrow-detail">no PR yet</span>
+</div>
+<div role="menuitem" tabindex="-1" class="mf-mrow" aria-label="Move to" aria-haspopup="menu" aria-expanded="false">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="k-move"/>
+</span>
+<span class="mf-mrow-label">Move to</span>
+<svg class="mf-icon mf-mrow-sub" data-icon="chev-r"/>
+</div>
+</div>
+<div role="separator" class="mf-msep">
+</div>
+<div role="menuitemcheckbox" tabindex="-1" class="mf-mrow is-checked" aria-label="Pin to Favorites" aria-checked="true">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="check"/>
+</span>
+<span class="mf-mrow-label">Pin to Favorites</span>
+</div>
+<div role="menuitemcheckbox" tabindex="-1" class="mf-mrow" aria-label="Show hidden" aria-checked="false">
+<span class="mf-mrow-ic" aria-hidden="true">
+</span>
+<span class="mf-mrow-label">Show hidden</span>
+</div>
+<div role="separator" class="mf-msep">
+</div>
+<div role="menuitem" tabindex="-1" class="mf-mrow is-danger" aria-label="Close session" data-danger="">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="trash"/>
+</span>
+<span class="mf-mrow-label">Close session</span>
+</div>
+</div>"
+`;
+
+exports[`Popover (SSR) > matches its snapshot 1`] = `
+"<div id="usage" role="dialog" aria-modal="false" aria-labelledby="usage-title" tabindex="-1" class="mf-float mf-pop" data-mf-float-tree="mf-tree-_R_0_" style="left:0;top:0;visibility:hidden;width:340px">
+<div class="mf-pophead">
+<span class="mf-pophead-title" id="usage-title">Usage</span>
+<span class="mf-pophead-status">updated 2 min ago</span>
+<span class="mf-tip-host">
+<button type="button" class="btn btn-ghost btn-sm mf-pophead-action" aria-label="Refresh">
+<svg class="mf-icon" data-icon="restart"/>
+</button>
+</span>
+</div>
+<div class="mf-popbody">
+<p>42% of 5 hours</p>
+</div>
+<div class="mf-popfoot" role="menu" aria-label="More about Usage">
+<button type="button" role="menuitem" tabindex="0" class="mf-mrow" aria-label="Accounts &amp; limits">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="account"/>
+</span>
+<span class="mf-mrow-label">Accounts &amp; limits</span>
+<svg class="mf-icon mf-mrow-sub" data-icon="chev-r"/>
+</button>
+<button type="button" role="menuitem" tabindex="-1" class="mf-mrow" aria-label="Open Settings, ⌘,">
+<span class="mf-mrow-ic" aria-hidden="true">
+<svg class="mf-icon" data-icon="gear"/>
+</span>
+<span class="mf-mrow-label">Open Settings</span>
+<kbd class="mf-mrow-key" aria-hidden="true">⌘,</kbd>
+<svg class="mf-icon mf-mrow-sub" data-icon="chev-r"/>
+</button>
+</div>
+</div>"
+`;
+
+exports[`Tooltip (SSR) > open, it is a role=tooltip float with the key chip 1`] = `
+"<span class="mf-tip-host">
+<button aria-label="Find" aria-keyshortcuts="Meta+K">x</button>
+<div role="tooltip" class="mf-float mf-tip" style="left:0;top:0;visibility:hidden">
+<span class="mf-tip-text">Find</span>
+<kbd class="mf-tip-kbd" aria-hidden="true">⌘K</kbd>
+</div>
+</span>"
+`;
