@@ -2041,8 +2041,7 @@ for it, and ⋯ → *Map* opens it any time. A customized header draws
 exactly your choice. Every tab is drawn as its icon, at every width, with its
 name on hover; the open tab adds its word beside the icon while the header
 has room, and a header too narrow for that word drops it too (measured, never
-cut mid-word). Then ⏩
-[Fast-track](#fast-track-) and **Copy all** (copy entire history), and the
+cut mid-word). Then **Copy all** (copy entire history), and the
 session's **memory** number once the server sends one (see *The memory
 number* below). Switched
 off until you want them: the guided
@@ -2452,8 +2451,9 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   greyed, noted *Nothing to push yet*; without GitHub connected **Open PR**
   and **Merge PR** are greyed *Connect GitHub to open PRs* — the pane's guided
   button and the `Ctrl+K` chords still answer) ·
-  **Fast-track…** (opens the pane's [⏩ picker](#fast-track-), with the current
-  choice under it) · **Checklist…** (when the session has a branch: Verify on
+  **Route…** (opens the session's Route tab, where its
+  [route](#routes-commit-push-open-a-pr-merge-when-green) is switched, with
+  the current one under it) · **Checklist…** (when the session has a branch: Verify on
   that branch's checklist, `openDialogFor("verify", branch)`) · **Run checks
   now** · **Bring work home…** on a shared folder
 - **Session** — **Rename…** · **Move to a folder…** (this machine's own
@@ -2883,26 +2883,26 @@ dialog or the send box shows "… refused by your guard hook “name”: reason"
 A prompt sent rewritten, or a hook that failed and let the action through,
 raises a toast with both texts or the warning.
 
-### Fast-track (⏩)
+### Routes: Commit, Push, Open a PR, Merge when green
 
-**Fast-track** is the one name for "how far MindFlock carries this session
-once its agent is done". Every control that sets it shows the same five
-choices and the same toggle, and every one **acts right away through the
-server — nothing is pasted into the agent**:
+How far MindFlock carries a session once its agent is done is its **route**.
+1.0 has four one-stop built-in routes for it, beside **Just the agent** (0.x
+called this choice *Fast-track* and *Goes as far as*, and drew it as the ⏩
+button). Every control that sets one **acts right away through the server —
+nothing is pasted into the agent**:
 
-| Choice | What MindFlock does once the agent stops and your hooks pass |
+| Route | What MindFlock does once the agent stops and your hooks pass |
 |---|---|
-| **Off** | Nothing — you take it from there |
+| **Just the agent** | Nothing — you take it from there |
 | **Commit** | Commits with a message written from the diff |
 | **Push** | …and pushes the branch |
-| **Open PR** | …and opens the PR |
+| **Open a PR** | …and opens the PR |
 | **Merge when green** | …and merges it once its checks pass |
 
 **Ask me before it ships** stops one step short of the first outward step
 (a Commit target stops before committing; Push / PR / Merge stop once
 committed) and waits for your go in the bell, which shows the commit message
-and PR title before anything is pushed. It means nothing while fast-track is
-Off.
+and PR title before anything is pushed. It means nothing on Just the agent.
 
 "Once the agent stops" includes the jobs it backgrounded. While the session
 reads Idle but a job it started is still **waiting**
@@ -2911,20 +2911,14 @@ job the agent started is still waiting*, because that job's completion will
 wake the agent. The hold is bounded: after 15 quiet minutes the job counts as
 **stuck** and stops holding, so a wedged job can't block shipping forever.
 
-**The ⏩ button** in each pane head, beside the guided **Commit… / Push /
-Open PR** button, is THE per-session control. It names the target —
-**⏩ Commit**, **⏩ Push**, **⏩ PR**, **⏩ Merge**, with a small circled **?**
-when it asks first, and just **⏩** while it is Off — and a click opens the
-picker:
-Off (`O`), Commit (`C`), Push (`U`), Open PR (`P`), Merge when green (`M`),
-then **Ask me before it ships** (`A`). The current choice is ticked and
-highlighted; arrows, Enter, Esc (back to the terminal) and the letters work,
-and a screen reader follows the highlighted item. The button is a control,
-not a status chip: it is **filled while a run is working** toward the target,
-turns red with **✗** (and the reason in its tooltip) when a run halts, and
-is never hidden while a run is armed — even while the workspace is still
-provisioning. To do *one* step yourself, use the guided button beside it;
-fast-track never takes that slot over.
+**The session's Route tab** shows its route and switches it: with no
+saved route flying, it draws the route picker (Just the agent, Commit, Push,
+Open a PR, Merge when green; saved routes start from the cards below it).
+The tile's ⏩ button and its picker are gone (1.0). A route that is working,
+halted (with the reason) or armed reads on the session's row and in its
+menu's **Route…** note, even while the workspace is still provisioning. To
+do *one* step yourself, use the pane's guided **Commit… / Push / Open PR**
+button; a route never takes that slot over.
 
 **When a run stops on something the agent can fix** — a pre-commit step or
 the repo's verification check failed, CI went red on the PR, or the PR
@@ -2961,31 +2955,32 @@ the failure.
 
 A session that shares its branch with another (a copy session), a team run's
 lead (its team run ships it once) and a one-for-all member (its work merges
-into the team run's one PR) show the picker greyed, with the reason.
+into the team run's one PR) show the route picker greyed, with the reason.
 
-**Other ways in**, all to the same picker or the same choices:
+**Other ways in**, all to the same routes:
 
-- `Ctrl+K F`, the row's › menu (**Fast-track…**, with the current choice)
-  and the palette (**Fast-track… — name**) open the ⏩ picker on that pane.
-- The **New** dialog: **Fast-track to** (one line, and on the "Set it up
-  myself" form) or **Fast-track each to** (a list — Incoming work's **Start
-  together…** opens New this way). **Off unless you pick**: a single session
-  (one line, or the form) always starts Off; a list starts on the Settings
-  default below.
-  Fast-track commits for *this* session, so it gets its own worktree:
-  choosing **This folder directly** turns fast-track Off (the radio
-  says so).
-- The **Commit** dialog: **Then fast-track to** Off / Push / Open PR /
-  Merge when green, plus ask-first — the commit happens now, the rest
+- `Ctrl+K F`, the row's › menu (**Route…**, with the current route) and the
+  palette (**Route… — name**) open that session's Route tab.
+- The **New** dialog: **Route** (one line, and on the "Set it up myself"
+  form) or **Each one's route** (a list — Incoming work's **Start
+  together…** opens New this way). A single session starts on **Settings →
+  Routes & checks → Default route for new sessions** (`repository.default_route`;
+  unset, Just the agent — what 0.x did); a list starts on the batch default
+  below. New offers Just the agent and the four lane routes; other saved
+  routes are greyed there for now. A route that ships commits for *this*
+  session, so it gets its own worktree: choosing **This folder directly**
+  sets the route to Just the agent (the radio says so).
+- The **Commit** dialog: **Then, by itself** Just the agent / Push / Open a
+  PR / Merge when green, plus ask-first — the commit happens now, the rest
   follows.
-- **Settings → Workspace → Fast-track goes as far as**: *"New sessions
-  start Off; batches and ticket runs start at this default."* A batch is a
-  list in New or Incoming work's Start together; a team run the MCP's
-  `start_team_run` starts without a fast-track takes it too. Unset, it is **Off**.
-  A ticket source keeps its own **Fast-track tickets to** in Incoming work, which
+- **Settings → Workspace → Default route for batches**: *"New sessions start
+  on Just the agent; batches and ticket runs start on this route."* A batch
+  is a list in New or Incoming work's Start together; a team run the MCP's
+  `start_team_run` starts without a route takes it too. Unset, it is **Just
+  the agent**. A ticket source keeps its own route in Incoming work, which
   never offers Merge and never falls back to this setting.
 
-Under the hood a fast-track target is what the API calls a `lane`:
+Under the hood a lane route is what the API calls a `lane`:
 `POST /api/instances/{title}/lane` (`{lane: "leave"|"commit"|"push"|"pr"|
 "merge", ask_first}`; `leave` is Off), the row's `lane` field and the MCP's
 `lane` parameters. See [web-api.md](web-api.md) and
