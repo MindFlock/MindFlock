@@ -27,6 +27,23 @@ held rung and the session waits on you in the bell; :func:`ship_now` (the
 approval) re-arms it at the real target without re-earning the idle dwell.
 The held rung is ``depth`` on the record; the target is ``lane`` there.
 
+ROUTES (1.0, SPEC §7.3 / §14.3, OD-24). The person sees one concept, the
+route; "Goes as far as" is gone from every screen. The four lanes that ship
+are four one-stop BUILT-IN ROUTES — Commit · Push · Open a PR · Merge when
+green (:data:`ROUTE_OF_LANE`) — and "leave" is the picker's Just the agent.
+They are names, not a second mechanism: starting one of them on a session
+arms this module's lane exactly as the ⏩ button did (:func:`start_route`),
+so a session on the Push route commits, pushes, asks first and halts
+precisely as a session whose ⏩ said Push.
+
+Saved 0.x values are READ as routes, never rewritten (:func:`default_route`,
+:func:`saved_routes`): a source's or repo's ``depth`` is its default route,
+and its intake still flies the plain ladder it always flew. Reading is the
+whole migration, so it is idempotent by construction and an older build
+reading the same file sees what it wrote. A route picked in 1.0 is written
+back in the same fields (:func:`route_fields`): a lane route as the
+``depth`` it means, any other saved route as ``plan``.
+
 DUPLICATE WINDOWS share one branch (``foo`` + ``foo-copy``): the lane is a fact
 about the BRANCH's work, so :func:`fill_duplicates` shows the owner's lane on
 the copy's row with ``owner`` naming the window that actually drives it. The
@@ -36,6 +53,7 @@ copy is never armed by anything here.
 from __future__ import annotations
 
 import os
+import re
 import time
 from typing import Iterable, Optional
 
@@ -58,6 +76,17 @@ __all__ = [
     "arm_session",
     "set_lane",
     "ship_now",
+    "JUST_THE_AGENT",
+    "ROUTE_OF_LANE",
+    "ROUTE_NAME",
+    "route_of_lane",
+    "lane_of_route",
+    "is_lane_route",
+    "route_name",
+    "default_route",
+    "route_fields",
+    "saved_routes",
+    "start_route",
 ]
 
 #: The lanes, nearest first.
@@ -70,6 +99,31 @@ _DEPTH_OF = {
     "merge": "merge",
 }
 _LANE_OF_DEPTH = {v: k for k, v in _DEPTH_OF.items()}
+
+#: The route picker's first chip (frontend RoutePicker ``JUST_THE_AGENT``):
+#: the agent works and nothing runs after it — the ``leave`` lane.
+JUST_THE_AGENT = "none"
+#: The four built-in one-stop routes the lanes carry out (flights.py seeds
+#: them as saved routes with a ``lane`` field). Ids, not names: a person may
+#: never rename a built-in's id, and ``builtin:pr`` is the PR-review route.
+ROUTE_OF_LANE = {
+    "commit": "builtin:lane-commit",
+    "push": "builtin:lane-push",
+    "pr": "builtin:lane-pr",
+    "merge": "builtin:lane-merge",
+}
+_LANE_OF_ROUTE = {v: k for k, v in ROUTE_OF_LANE.items()}
+#: What the person reads for each (docs/vocabulary.md).
+ROUTE_NAME = {
+    "leave": "Just the agent",
+    "commit": "Commit",
+    "push": "Push",
+    "pr": "Open a PR",
+    "merge": "Merge when green",
+}
+#: A built-in's depth cut (``builtin:ticket@pr``): the plain ladder an intake
+#: depth flies, which is the same lane route seen from a source.
+_CUT_LANE = re.compile(r"^builtin:[a-z]+@(commit|push|pr|merge)$")
 
 
 class LaneError(Exception):
@@ -266,6 +320,147 @@ def shared_checkout(title: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# Routes: the lanes under their 1.0 names (pure)
+# --------------------------------------------------------------------------- #
+def route_of_lane(lane) -> str:
+    """The route a lane is: ``leave`` → :data:`JUST_THE_AGENT`, a shipping
+    lane → its built-in route id, anything else → ``""``."""
+    lane = normalize_lane(lane)
+    if lane == "leave":
+        return JUST_THE_AGENT
+    return ROUTE_OF_LANE.get(lane, "")
+
+
+def lane_of_route(route) -> str:
+    """The lane a route is carried out by: a built-in lane route → its lane,
+    :data:`JUST_THE_AGENT` → ``leave``, any other route (a saved route the
+    flight driver flies) or nothing → ``""``. The bare lane words are
+    accepted too, so an old client sending ``"push"`` still means Push."""
+    r = str(route or "").strip()
+    if r in _LANE_OF_ROUTE:
+        return _LANE_OF_ROUTE[r]
+    if r.lower() == JUST_THE_AGENT:
+        return "leave"
+    return normalize_lane(r)
+
+
+def is_lane_route(route) -> bool:
+    """Whether ``route`` is one of the four built-in routes a lane carries."""
+    return str(route or "").strip() in _LANE_OF_ROUTE
+
+
+def route_name(route_or_lane) -> str:
+    """The name a person reads for a lane route or a lane ("Open a PR");
+    ``""`` for a route that is not one of them."""
+    lane = lane_of_route(route_or_lane)
+    return ROUTE_NAME.get(lane, "")
+
+
+def default_route(depth="", plan="", *, source: bool = False) -> str:
+    """The default route a saved 0.x "Goes as far as" means (SPEC §14.3):
+
+    * a ``plan`` that is a built-in's depth cut (``builtin:ticket@pr``) → the
+      lane route of that depth; any other plan → that plan, as it is;
+    * a shipping ``depth`` → its lane route (a ``source`` reads merge as Open
+      a PR, exactly as ``server._cap_source_depth`` clamps it, because a
+      source default never merges by itself);
+    * ``off`` / ``agent`` → :data:`JUST_THE_AGENT`;
+    * blank or junk → ``""``: nothing chosen, the place inherits.
+
+    Pure and read-only; nothing is written."""
+    p = str(plan or "").strip()
+    if p:
+        m = _CUT_LANE.match(p)
+        if m is None:
+            return p
+        depth = m.group(1)
+    d = _autopilot.normalize_depth(depth)
+    if d in ("off", "agent"):
+        return JUST_THE_AGENT
+    lane = lane_of_depth(d)
+    if not lane or lane == "leave":
+        return ""
+    if source and lane == "merge":
+        lane = "pr"
+    return ROUTE_OF_LANE[lane]
+
+
+def route_fields(route, *, source: bool = False) -> dict:
+    """The stored fields that make ``route`` a repo's or source's default:
+    the inverse of :func:`default_route`, written in the fields a 0.x build
+    reads the same way.
+
+    * a lane route → ``{"depth": lane, "plan": ""}``: the intake keeps
+      flying the plain ladder it always flew for that depth;
+    * :data:`JUST_THE_AGENT` → ``{"depth": "off", "plan": ""}``;
+    * ``""`` → ``{"depth": "", "plan": ""}`` (inherit);
+    * any other saved route → ``{"plan": route}``, the depth kept as the
+      fallback it already is when that route is deleted.
+
+    Raises :class:`LaneError` for Merge when green on a ``source``: a source
+    default applies to every future item with no one looking, and a merge
+    cannot be undone."""
+    r = str(route or "").strip()
+    if not r:
+        return {"depth": "", "plan": ""}
+    lane = lane_of_route(r)
+    if lane == "leave":
+        return {"depth": "off", "plan": ""}
+    if lane:
+        if source and lane == "merge":
+            raise LaneError(
+                "a source never merges by itself — pick Open a PR, or merge "
+                "one item from its own Start"
+            )
+        return {"depth": _DEPTH_OF[lane], "plan": ""}
+    return {"plan": r}
+
+
+def saved_routes(data) -> dict:
+    """Every saved 0.x "Goes as far as" in a settings dict (the parsed
+    ``config.toml``), as the route it now reads as:
+
+    ``{"batches": route, "sources": {id: route}, "repos": {slug: route},
+    "issue_repos": {slug: route}}``
+
+    ``batches`` is Settings → Workspace's old default, which in 0.x seeded
+    only batches and ticket runs ("New sessions start at Agent only"), so it
+    is NOT a default for a single new session. A place with nothing saved is
+    left out. Pure: the same dict in gives the same answer out however often
+    it runs, and nothing is written."""
+    d = data if isinstance(data, dict) else {}
+
+    def _group(key):
+        g = d.get(key)
+        return g if isinstance(g, dict) else {}
+
+    out = {"batches": "", "sources": {}, "repos": {}, "issue_repos": {}}
+    out["batches"] = default_route(_group("repository").get("fasttrack_depth", ""))
+    sources = _group("ticketing").get("sources")
+    for src in sources if isinstance(sources, list) else ():
+        if not isinstance(src, dict):
+            continue
+        sid = str(src.get("id") or src.get("provider") or "").strip()
+        route = default_route(src.get("depth", ""), src.get("plan", ""), source=True)
+        if sid and route:
+            out["sources"][sid] = route
+    gh = _group("github")
+    for key, table in (
+        ("repos", gh.get("repo_settings")),
+        ("issue_repos", gh.get("issue_repo_settings")),
+    ):
+        for slug, block in (table if isinstance(table, dict) else {}).items():
+            if not isinstance(block, dict):
+                continue
+            route = default_route(
+                block.get("depth", ""), block.get("plan", ""), source=True
+            )
+            if str(slug or "").strip() and route:
+                out[key][str(slug).strip()] = route
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Arming (blocking: callers on the event loop use asyncio.to_thread)
 # --------------------------------------------------------------------------- #
 def arm_session(
@@ -370,7 +565,7 @@ def arm_session(
         by=by,
     )
     if rec is None:
-        raise LaneError("could not arm Goes as far as", 500)
+        raise LaneError("could not put it on the route", 500)
     return rec
 
 
@@ -416,13 +611,11 @@ def ship_now(
     )
     if not target:
         raise LaneError(
-            "this session has no Goes as far as of its own — pick how far it goes first",
+            "this session is on no route of its own — pick a route first",
             409,
         )
     if target == "leave":
-        raise LaneError(
-            "this session's Goes as far as ships nothing — pick how far it goes first"
-        )
+        raise LaneError("this session's route ships nothing — pick a route first")
     # An edited message from the approval card is a human's sentence: it is
     # committed as written (never replaced by a generated one).
     armed = arm_session(
@@ -443,3 +636,47 @@ def ship_now(
         owner_at=ts,
         note="shipping now",
     ) or (armed or None)
+
+
+async def start_route(body: dict):
+    """``POST /api/flights/start`` for one of the four lane routes →
+    ``(status, payload)``.
+
+    Putting a session on Commit / Push / Open a PR / Merge when green IS
+    choosing its lane: the request is answered by the ``/lane`` route
+    itself (``server.instance_set_lane``), so every guard it applies — a
+    peer's session, no git, a copy window, a shared checkout, a paused team
+    run's member, a session whose own stops decide — applies unchanged, and
+    the session ships exactly as far as the ⏩ button would have taken it.
+    The answer is ``/lane``'s plus ``flight: None`` (no flight is made) and
+    ``route``. A lane route needs a session: it carries that session's work
+    (a session-less start is 400 ``needs_title``)."""
+    import json as _json
+
+    srv = _server()
+    body = body or {}
+    route = str(body.get("plan_id") or "").strip()
+    title = str(body.get("title") or "").strip()
+    if not title:
+        return 400, {
+            "error": "%s carries a session's work — put a session on it, or "
+            "pick it in New" % route_name(route),
+            "detail": "a route that ships needs a session",
+            "code": "needs_title",
+            "field": "title",
+        }
+    resp = await srv.instance_set_lane(
+        title,
+        {
+            "lane": lane_of_route(route),
+            "ask_first": bool(body.get("ask_first", False)),
+            "by": body.get("by") or "",
+        },
+    )
+    try:
+        out = _json.loads(bytes(resp.body).decode("utf-8") or "{}")
+    except (ValueError, AttributeError):
+        out = {}
+    if resp.status_code < 300:
+        out.update(flight=None, absorbed=[], route=route)
+    return resp.status_code, out

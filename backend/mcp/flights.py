@@ -1157,6 +1157,18 @@ class FlightTools:
             timeout=START_TIMEOUT_S,
         )
         f = resp.get("flight")
+        if f is None and resp.get("route"):
+            # One of the four lane routes (Commit / Push / Open a PR / Merge
+            # when green): the session's lane is armed, no flight is made —
+            # the same as set_autopilot at that depth.
+            return {
+                "route": resp["route"],
+                "session": title or None,
+                "lane": resp.get("lane"),
+                "autopilot": resp.get("autopilot"),
+                "note": "the session ships by itself once its agent is done, "
+                "as far as this route goes",
+            }
         if not isinstance(f, dict):
             raise ToolError("start_flight: the server returned no route")
         if name and not grounded and f.get("id"):

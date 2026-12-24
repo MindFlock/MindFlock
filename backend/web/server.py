@@ -4762,13 +4762,14 @@ def _intake_plan(
     standing one; the source's ``plan`` setting, when that plan still exists;
     the built-in cut at the source's ``depth``. ``off``/``agent`` is no flight,
     which is today's behaviour exactly. Never raises."""
-    if plan:
-        return plan
     try:
+        # A lane route (Commit … Merge when green) is the ladder of its depth.
+        if plan:
+            return _flights.intake_plan_of(kind, plan)
         if depth_override:
             return _flights.plan_for_depth(kind, depth_override)
         if configured and _flights.get_plan(configured) is not None:
-            return configured
+            return _flights.intake_plan_of(kind, configured, source=True)
         return _flights.plan_for_depth(kind, depth)
     except Exception:  # noqa: BLE001 — an unreadable store is "no flight"
         return ""
@@ -5066,6 +5067,11 @@ def get_config(request: Request) -> JSONResponse:
             # Start together): a rung, or "off" — which the resolved rung above
             # can never say.
             "fasttrack_default": _fasttrack_default(),
+            # The routes New starts on (SPEC §7.3): a single session's (Settings
+            # › Routes & checks, "none" = Just the agent) and a batch's (the
+            # fast-track default above, as its route).
+            "default_route": _default_route(),
+            "batch_route": _lanes.route_of_lane(_fasttrack_default()),
             # A guest link (backend.web.core.guests): {label, sessions} — the
             # rail crosses out every other session; None for the owner.
             "guest": _guests.public_scope(request),
@@ -12519,7 +12525,7 @@ async def instance_reset_stage(title: str) -> JSONResponse:
         cleared = []
         run = _autopilot.get(title)
         if run and run.get("state") == "halted" and _autopilot.disarm(title):
-            cleared.append("Goes as far as")
+            cleared.append("its route")
         chk = _wt_setup.check_summary(wt)
         if (
             chk
@@ -13188,7 +13194,7 @@ async def instance_fast_track(
     if held:
         return JSONResponse(
             {
-                "error": "its team run is paused — Goes as far as is kept and armed on resume",
+                "error": "its team run is paused — the route is kept and starts again on resume",
                 "held": True,
             },
             status_code=409,
@@ -13209,7 +13215,7 @@ async def instance_fast_track(
     except _lanes.LaneError as err:
         return JSONResponse({"error": err.message}, status_code=err.status)
     if rec is None:
-        return JSONResponse({"error": "could not arm Goes as far as"}, status_code=500)
+        return JSONResponse({"error": "could not put it on the route"}, status_code=500)
     # Cheap: no probes, no network. Arming changes a field in a JSON file, so the
     # press must not wait on a PR lookup (that cost ~700ms on a cold cache, ON the
     # event loop). The response carries the authoritative record so the client can
@@ -13284,6 +13290,24 @@ async def instance_set_lane(title: str, payload: Optional[dict] = None) -> JSONR
             "autopilot": _autopilot_dto(title),
         }
     )
+
+
+def _default_route() -> str:
+    """Settings › Routes & checks "Default route for new sessions": a saved
+    route's id, else ``"none"`` (Just the agent) — blank, unreadable, or a
+    route since deleted. Read fresh, like every settings consumer."""
+    try:
+        from backend.config import settings as _settings
+
+        rid = str(_settings.load_settings().repository.default_route or "").strip()
+    except Exception:  # noqa: BLE001
+        return _lanes.JUST_THE_AGENT
+    if not rid or _lanes.lane_of_route(rid) == "leave":
+        return _lanes.JUST_THE_AGENT
+    try:
+        return rid if _flights.get_plan(rid) is not None else _lanes.JUST_THE_AGENT
+    except Exception:  # noqa: BLE001
+        return _lanes.JUST_THE_AGENT
 
 
 def _lane_chooser(raw) -> str:

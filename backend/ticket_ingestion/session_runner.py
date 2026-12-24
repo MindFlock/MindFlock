@@ -1036,7 +1036,8 @@ class SessionRunner:
                         break
             configured = configured.strip()
             if configured and _flights.get_plan(configured) is not None:
-                return configured
+                # A lane route is the plain ladder of its depth.
+                return _flights.intake_plan_of(kind, configured, source=True)
             if configured:
                 logger.warning(
                     "Flight plan %s (set for %s) no longer exists — using the depth",

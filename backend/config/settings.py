@@ -677,6 +677,16 @@ class RepositorySettings:
     # together start on it): one of "commit" / "push" / "pr" / "merge", or
     # "off". Blank = the built-in default ("pr").
     fasttrack_depth: str = ""
+    # THE default route for a new session (1.0, SPEC §7.3 / §9.3: Settings ›
+    # Routes & checks › Default route for new sessions): a saved route's id
+    # (``builtin:lane-push``, ``p_7f3a2c``…) or ``"none"`` (Just the agent).
+    # Blank = Just the agent. Deliberately NOT migrated from
+    # ``fasttrack_depth`` above: in 0.x that value seeded only batches and
+    # ticket runs ("New sessions start at Agent only"), so a single new
+    # session of an updating user starts exactly where it always started.
+    # ``fasttrack_depth`` keeps its meaning (the route a batch starts on,
+    # read as a route by core.lanes.saved_routes).
+    default_route: str = ""
     # Comma-separated pre-commit hook IDs (NOT display names) whose failure the
     # fast-track driver may retry, and then skip via ``SKIP=`` on a final
     # attempt. Exists because the hooks that fail spuriously live in the repos
@@ -837,6 +847,8 @@ class RepositorySettings:
         # the blank and stop the config.toml layer from supplying a value.
         if self.fasttrack_depth:
             d["fasttrack_depth"] = self.fasttrack_depth
+        if self.default_route:
+            d["default_route"] = self.default_route
         if self.precommit_retry_hooks:
             d["precommit_retry_hooks"] = self.precommit_retry_hooks
         if not self.fasttrack_failure_notes:
@@ -895,6 +907,7 @@ class RepositorySettings:
             live_branch=str(d.get("live_branch", "") or ""),
             git_transport=_git_transport(d.get("git_transport")),
             fasttrack_depth=str(d.get("fasttrack_depth", "") or ""),
+            default_route=str(d.get("default_route", "") or "").strip(),
             precommit_retry_hooks=str(d.get("precommit_retry_hooks", "") or ""),
             fasttrack_failure_notes=d.get("fasttrack_failure_notes", True) is not False,
             verify_repos=_str_list(d.get("verify_repos")),

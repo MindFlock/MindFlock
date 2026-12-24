@@ -188,7 +188,13 @@ def _dto(src: _Source) -> dict:
     empty when nothing flies (Fast-track off / agent only, no own plan)."""
     from backend.web import server as srv
 
-    own_plan = _flights.get_plan(src.plan) if src.plan else None
+    # A lane route as a source's plan flies the ladder of its depth (the
+    # plan_id below), never its own one stop.
+    own_plan = (
+        _flights.get_plan(src.plan)
+        if src.plan and src.plan not in _flights.LANE_ROUTE_IDS
+        else None
+    )
     plan_id = srv._intake_plan(_INTAKE_KIND[src.kind], "", "", src.plan, src.depth)
     plan = (
         own_plan
