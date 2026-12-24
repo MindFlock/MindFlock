@@ -350,9 +350,26 @@ def _retry_after(headers) -> Optional[float]:
         return None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect. urllib follows one carrying the request's
+    headers, ``Authorization`` (an account's token) included, to wherever it
+    points; refused, a 3xx surfaces as an ``HTTPError`` with that status, a
+    failed read like any other."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+#: The opener every token-bearing request goes through (tests replace
+#: :data:`_urlopen`).
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_urlopen = _OPENER.open
+
+
 def _http_get(tok: str) -> tuple:
     """GET the usage endpoint with ``tok`` -> ``(document | None, status |
-    None, retry_after | None)``. A plain read: no refresh, no write."""
+    None, retry_after | None)``. A plain read: no refresh, no write, and no
+    redirect followed (:class:`_NoRedirect`)."""
     req = urllib.request.Request(
         _ENDPOINT,
         headers={
@@ -362,7 +379,7 @@ def _http_get(tok: str) -> tuple:
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=_FETCH_TIMEOUT) as r:
+        with _urlopen(req, timeout=_FETCH_TIMEOUT) as r:
             doc = json.loads(r.read())
     except urllib.error.HTTPError as e:  # 401/429/5xx: the caller decides
         return None, int(getattr(e, "code", 0) or 0) or None, _retry_after(e.headers)

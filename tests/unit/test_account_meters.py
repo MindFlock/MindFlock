@@ -7,7 +7,7 @@ per pool and per account.
 
 The hard rule under test: reading usage never renews, refreshes or rewrites a
 login. Every test runs on a temp ``$HOME`` with temp account dirs; the HTTP
-call is stubbed at ``urllib.request.urlopen`` (a stub that records the token
+call is stubbed at ``claude_usage_api._urlopen`` (a stub that records the token
 it was sent, or fails the test if it is called at all). No real network, no
 real ``~/.claude``, ``~/.codex`` or ``~/.mindflock``.
 """
@@ -144,7 +144,7 @@ def test_own_token_read_uses_that_accounts_token_and_leaves_its_login_alone(
     cred = _login(d, "tok-work")
     before = _snapshot(cred)
     ep = _Endpoint({"tok-work": _payload(72, 41)})
-    monkeypatch.setattr(api.urllib.request, "urlopen", ep)
+    monkeypatch.setattr(api, "_urlopen", ep)
 
     r = api.account_reading("work", str(d), fetch=True)
 
@@ -160,7 +160,7 @@ def test_token_expiring_within_ten_minutes_is_skipped(tmp_path, monkeypatch):
     d = tmp_path / "acct" / "work"
     cred = _login(d, "tok-work", expires_in=9 * 60)
     before = _snapshot(cred)
-    monkeypatch.setattr(api.urllib.request, "urlopen", _no_network)
+    monkeypatch.setattr(api, "_urlopen", _no_network)
 
     assert api.account_token(str(d)) == (None, "expiring")
     assert api.account_reading("work", str(d), fetch=True) is None
@@ -171,13 +171,13 @@ def test_token_with_more_than_ten_minutes_left_is_read(tmp_path, monkeypatch):
     d = tmp_path / "acct" / "work"
     _login(d, "tok-work", expires_in=11 * 60)
     ep = _Endpoint({"tok-work": _payload(10, 5)})
-    monkeypatch.setattr(api.urllib.request, "urlopen", ep)
+    monkeypatch.setattr(api, "_urlopen", ep)
     assert api.account_reading("work", str(d), fetch=True)["percent_used"] == 10
     assert ep.tokens == ["tok-work"]
 
 
 def test_expired_and_missing_logins_are_never_sent(tmp_path, monkeypatch):
-    monkeypatch.setattr(api.urllib.request, "urlopen", _no_network)
+    monkeypatch.setattr(api, "_urlopen", _no_network)
     gone = tmp_path / "acct" / "gone"
     _login(gone, "tok-gone", expires_in=-60)
     assert api.account_token(str(gone)) == (None, "expiring")
@@ -190,7 +190,7 @@ def test_own_login_meter_skips_a_token_about_to_expire(tmp_path, monkeypatch):
     cfg = tmp_path / "home" / ".claude"
     cred = _login(cfg, "tok-own", expires_in=5 * 60)
     before = _snapshot(cred)
-    monkeypatch.setattr(api.urllib.request, "urlopen", _no_network)
+    monkeypatch.setattr(api, "_urlopen", _no_network)
     assert api._token() is None
     assert api.live_usage() is None
     assert _snapshot(cred) == before
@@ -206,7 +206,7 @@ def test_no_refresh_endpoint_is_ever_called(tmp_path, monkeypatch):
         seen.append((req.get_method(), req.full_url, req.data))
         return _Endpoint({"tok-work": _payload(1, 1)})(req, timeout)
 
-    monkeypatch.setattr(api.urllib.request, "urlopen", _urlopen)
+    monkeypatch.setattr(api, "_urlopen", _urlopen)
     api.account_reading("work", str(d), fetch=True)
     assert seen == [("GET", api._ENDPOINT, None)]
 
@@ -258,7 +258,7 @@ def test_one_read_per_account_per_minute(tmp_path, monkeypatch):
 
 
 def test_statusline_report_is_kept_per_account(tmp_path, monkeypatch):
-    monkeypatch.setattr(api.urllib.request, "urlopen", _no_network)
+    monkeypatch.setattr(api, "_urlopen", _no_network)
     markers = tmp_path / "markers"
     markers.mkdir()
     now = time.time()
@@ -418,7 +418,7 @@ def test_api_usage_serves_each_accounts_own_numbers(tmp_path, monkeypatch):
             "tok-spare": _payload(0, 2),
         }
     )
-    monkeypatch.setattr(api.urllib.request, "urlopen", ep)
+    monkeypatch.setattr(api, "_urlopen", ep)
     client = TestClient(server.app)
 
     body = client.get("/api/usage?refresh=1").json()
@@ -442,7 +442,7 @@ def test_api_usage_serves_each_accounts_own_numbers(tmp_path, monkeypatch):
     assert {n: _snapshot(p) for n, p in creds.items()} == before
 
     # The 60 s poll (no refresh) goes nowhere, and still has the readings.
-    monkeypatch.setattr(api.urllib.request, "urlopen", _no_network)
+    monkeypatch.setattr(api, "_urlopen", _no_network)
     again = client.get("/api/usage").json()["pools"]["claude"]["accounts"]
     assert [a["reading"]["percent_used"] for a in again] == [72, 15, 0]
 
@@ -453,7 +453,7 @@ def test_api_usage_says_why_an_account_has_no_reading(tmp_path, monkeypatch):
     dirs = _claude_accounts(tmp_path, "personal", "work", "spare")
     _login(dirs["personal"], "tok-personal", expires_in=60)
     _login(dirs["work"], "tok-work")
-    monkeypatch.setattr(api.urllib.request, "urlopen", _Endpoint({"tok-work": {}}))
+    monkeypatch.setattr(api, "_urlopen", _Endpoint({"tok-work": {}}))
     accounts = (
         TestClient(server.app)
         .get("/api/usage?refresh=1")

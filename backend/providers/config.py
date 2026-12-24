@@ -1470,9 +1470,15 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         install_hint="npm install -g --prefix ~/.local cline",
         # Peer shared sessions: CLINE_MCP_SETTINGS_PATH replaces its MCP
         # settings file with ours (read-only in the run dir); only the
-        # providers in providers.json saved with an API key go in. A Cline
-        # account or other OAuth sign-in (tokenSource "oauth", a settings.auth
-        # block) renews itself and is left out.
+        # providers in providers.json saved with an API key go in. An
+        # allow-list on providers.json's schema (cline 3.0.76, read from its
+        # package): each entry is {settings, updatedAt, tokenSource:
+        # "manual" | "oauth" | "migration", default "manual"}, and the one
+        # credential that renews itself is settings.auth (its refreshToken).
+        # Kept: entries saved by hand or migrated (or with no tokenSource,
+        # which cline reads as "manual") that have no settings.auth. A Cline
+        # account or other OAuth sign-in, or any tokenSource added later, is
+        # left out.
         sandbox_egress=(
             "api.cline.bot",
             "app.cline.bot",
@@ -1487,7 +1493,15 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         sandbox_seed_keep=(
             (
                 "data/settings/providers.json",
-                "providers.*[tokenSource!=oauth][!settings.auth]",
+                "providers.*[tokenSource=manual][!settings.auth]",
+            ),
+            (
+                "data/settings/providers.json",
+                "providers.*[tokenSource=migration][!settings.auth]",
+            ),
+            (
+                "data/settings/providers.json",
+                "providers.*[!tokenSource][!settings.auth]",
             ),
             ("data/settings/providers.json", "?version"),
         ),

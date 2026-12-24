@@ -1078,11 +1078,16 @@ always); fewer than `settings.max_running` (default 1) backlog sessions are
 still busy (working, asking, at a limit, inside their first 3 minutes, or
 waiting in the launch gate; an idle one does not count); no session is at a
 usage limit (a Claude session at its limit on a pool account only takes
-that account out of the figure); the Claude pool's figure is known and its
-5-hour window is under `settings.session_limit` % (default 60) and its week
-under `settings.weekly_limit` % (default 80); and the launch gate has room
-(its `capacity().room` is not 0) and memory is not critical. The figure
-(`idea_backlog.pool_figure`, see [accounts.md](accounts.md#what-ideas-scheduled-runs-and-the-work-box-read))
+that account out of the figure); the reading of the account the idea will
+run on is known and its 5-hour window is under `settings.session_limit` %
+(default 60) and its week under `settings.weekly_limit` % (default 80); and
+the launch gate has room (its `capacity().room` is not 0) and memory is not
+critical. Nothing picks an idea's account from the pool yet: it starts on
+the default profile, else the agent's own login
+(`idea_backlog.launch_account`), so that account's own reading decides, not
+the pool's. Only when that account is not in the Claude pool (an API-key
+profile, an own login not signed in) does the pool's figure decide. The
+figure (`idea_backlog.pool_figure`, see [accounts.md](accounts.md#what-ideas-scheduled-runs-and-the-work-box-read))
 is, per window, the sum of the percents of the Claude accounts automatic
 work may use now, over how many of them have a reading: kept, left-out,
 signed-out and out accounts are not counted, and an account without a
@@ -1102,7 +1107,7 @@ restart.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure, and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group; `session_open`: the idea's session is open on this machine |
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine |
 | POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
 | PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
 | DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
