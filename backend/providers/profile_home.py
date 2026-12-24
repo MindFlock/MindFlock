@@ -37,13 +37,17 @@ What happens to each entry is DATA, one :class:`HomeSpec` per CLI
     OWNER-DECISIONS 27): on by default, one off switch per pool
     (:func:`set_pool_share_history`). The pool's shared folder is the CLI's
     own home (the pool's "your own login"); each account's entry is linked to
-    it. An account that already has history when it joins keeps it: its files
-    move INTO the shared folder (a file of the same name with different
-    content is kept aside in the account dir, never deleted). Turning sharing
-    off swaps each link for a folder of the account's own, with copies of
-    what it brought in. With sharing off (or where this computer cannot link
-    folders) :func:`carry_transcript` copies the one transcript a switch
-    needs.
+    it. An account that already has history of its own keeps it where it is
+    until the person says yes (:func:`pool_share_state` reads ``pending``,
+    :func:`history_cards` asks once per pool; an account with a folder the
+    person picked needs a yes naming that folder): then its files move INTO
+    the shared folder (a file of the same name with different content is
+    kept aside in the account dir, never deleted), never while a MindFlock
+    session on that account has a live agent. Turning sharing off swaps each
+    link for a folder of the account's own, with copies of what it brought
+    in and of the conversations its sessions resume. With sharing off (or
+    where this computer cannot link folders) :func:`carry_transcript` copies
+    the one transcript a switch needs.
 ``never``
     Credentials and per-login state. Never linked, copied or written; listed
     so the UI and the tests can say so (and a test pins that no other list
@@ -58,9 +62,12 @@ Hard rules, each with a guard below:
   computed on demand and never stored or logged — with zero network calls.
 * Nothing is written into the real home, except conversation history while
   sharing is on: an account's own transcripts are ADDED to the shared folder
-  when it joins (never over an existing file), and an empty history folder
-  may be created there. Links point from the profile to it; a profile dir
-  that IS (or contains, or sits inside) the real home is left alone.
+  after the person's yes (never over an existing file; across filesystems
+  copied, synced and renamed into place before the original goes), and an
+  empty history folder may be created there. Links point from the profile
+  to it; a profile dir that IS (or contains, or sits inside) the real home
+  is left alone, and a real home that is an account's folder (a server
+  started from inside an account's session) shares nothing.
 * History is never copied whole: two copies of a folder would fork it. The
   only copies are the one transcript a switch needs (:func:`carry_transcript`)
   and, when sharing is turned off, what an account brought in.
@@ -106,8 +113,12 @@ __all__ = [
     "SHARE_HISTORY_LINE",
     "share_history",
     "set_share_history",
+    "SHARE_STATES",
+    "pool_share_state",
     "pool_share_history",
     "set_pool_share_history",
+    "set_folder_share_history",
+    "history_cards",
     "carry_transcript",
     "limit_swap_mode",
     "set_limit_swap_mode",
@@ -143,6 +154,12 @@ _MERGING = ".mf-merging"
 
 #: The privacy line under each pool's switch (SPEC §13.2).
 SHARE_HISTORY_LINE = "Accounts in a pool share conversation history on this computer"
+
+#: A pool's history switch as the person sees it (:func:`pool_share_state`).
+SHARE_STATES = ("on", "off", "pending")
+
+#: The needs-the-person card that asks before an account's own history moves.
+HISTORY_CARD_KIND = "share_history"
 
 #: ``$MINDFLOCK_PROFILE_HOME=0`` turns provisioning off entirely (status
 #: still reports, nothing is written).
@@ -317,7 +334,9 @@ _LOGIN_FILES = frozenset(s.credential_file for s in SPECS.values())
 _locks: Dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
-#: Every account of a pool merges into the same shared folder: one at a time.
+#: Every account of a pool merges into the same shared folder: one at a time,
+#: in this process (this lock) and across processes (an OS lock on
+#: ``profile_home.json.history-lock``, :func:`_history_guard`).
 _history_lock = threading.Lock()
 
 #: ``profile_home.json`` has several writers (cooling marks, the history
@@ -581,23 +600,123 @@ def _agent_of(profile_id: str) -> str:
     return spec.provider if spec is not None else ""
 
 
-def pool_share_history(agent: str) -> bool:
-    """Whether ``agent``'s pool shares conversation history on this computer.
-    Default on (OWNER-DECISIONS 27); kept per machine in
-    ``profile_home.json`` (``share_history_pools``, stored only when off)."""
-    pools = _load_options().get("share_history_pools")
+def _pool_choice(opts: dict, agent: str) -> Optional[bool]:
+    """What the person chose for ``agent``'s pool: True (yes), False (off),
+    None (never said: on by default, unless an account has history of its
+    own to move — see :func:`_needs_yes`)."""
+    pools = opts.get("share_history_pools")
+    if isinstance(pools, dict) and agent in pools:
+        return bool(pools[agent])
+    return None
+
+
+def _legacy_yes(opts: dict, profile_id: str) -> bool:
+    """The per-profile opt-in from before pools (``share_history: {id:
+    true}``): that account's person already said yes."""
+    old = opts.get("share_history")
+    return isinstance(old, dict) and old.get(profile_id) is True
+
+
+def _folder_yes(opts: dict, profile_id: str, prof_dir: str) -> bool:
+    """Whether the person said yes to moving the history out of this
+    account's own folder (``share_history_dirs: {id: folder}``). A yes names
+    the folder: one given for another folder does not count."""
+    dirs = opts.get("share_history_dirs")
+    said = dirs.get(profile_id) if isinstance(dirs, dict) else None
+    return (
+        isinstance(said, str)
+        and bool(said)
+        and (os.path.realpath(said) == os.path.realpath(prof_dir))
+    )
+
+
+def _own_history(spec: HomeSpec, prof_dir: str) -> bool:
+    """Whether the account dir holds conversation history of its own that
+    sharing would move into the real home: a history entry that is not a
+    link and is not empty. An entry this computer cannot link (no symlinks,
+    no junction for a file) never moves, so it is not asked about."""
+    marks = _load_state(prof_dir).get("history") or {}
+    for name in spec.history:
+        dst = os.path.join(prof_dir, name)
+        if not os.path.lexists(dst) or _is_link(dst):
+            continue
+        if isinstance(marks, dict) and marks.get(name) == "unlinkable":
+            continue
+        if os.path.isdir(dst) != _history_is_dir(name):
+            continue
+        try:
+            if not _history_is_dir(name):
+                if os.path.getsize(dst) > 0:
+                    return True
+                continue
+            for _d, _dirs, files in os.walk(dst):
+                if files:
+                    return True
+        except OSError:
+            return True  # cannot tell: treat it as history to protect
+    return False
+
+
+def _needs_yes(profile, spec: HomeSpec, prof_dir: str, opts: dict) -> str:
+    """Which yes this account waits for before its own history moves:
+    ``""`` (none: it has nothing of its own, or the person said yes),
+    ``"pool"`` (the pool's question) or ``"folder"`` (an account with a
+    folder the person picked, ``config_dir``: never moved without a yes
+    that names that folder)."""
+    if not _own_history(spec, prof_dir):
+        return ""
+    if (getattr(profile, "config_dir", "") or "").strip():
+        return "" if _folder_yes(opts, profile.id, prof_dir) else "folder"
+    if _pool_choice(opts, spec.provider) is True or _legacy_yes(opts, profile.id):
+        return ""
+    return "pool"
+
+
+def _pool_accounts(agent: str) -> list:
+    from . import auth_profiles as ap
+
+    return [
+        p
+        for p in ap.load_profiles()
+        if p.kind == "account" and p.resolved_provider() == agent
+    ]
+
+
+def pool_share_state(agent: str) -> str:
+    """``agent``'s pool's history switch as it really is (one of
+    :data:`SHARE_STATES`): ``off`` (the person turned it off), ``pending``
+    (an account has history of its own and the person has not said yes yet:
+    nothing of it moves, :func:`history_cards` asks) or ``on``. Pools whose
+    accounts have nothing of their own share by default (OWNER-DECISIONS
+    27)."""
+    from . import auth_profiles as ap
+
     name = (agent or "").strip().lower()
-    if not isinstance(pools, dict) or name not in pools:
-        return True
-    return bool(pools[name])
+    opts = _load_options()
+    if _pool_choice(opts, name) is False:
+        return "off"
+    spec = spec_for(name)
+    if spec is None:
+        return "off"
+    for p in _pool_accounts(name):
+        if _needs_yes(p, spec, ap.account_dir(p), opts):
+            return "pending"
+    return "on"
+
+
+def pool_share_history(agent: str) -> bool:
+    """Whether ``agent``'s pool shares conversation history on this computer
+    (:func:`pool_share_state` is ``on``). Kept per machine in
+    ``profile_home.json`` (``share_history_pools``)."""
+    return pool_share_state(agent) == "on"
 
 
 def set_pool_share_history(agent: str, on: bool) -> Dict[str, dict]:
-    """Turn ``agent``'s pool's history sharing on or off, and apply it to
-    every account of the pool at once (:func:`ensure`). Returns ``{profile_id:
-    ensure result}``. Raises ValueError for an agent without a pool."""
-    from . import auth_profiles as ap
-
+    """Turn ``agent``'s pool's history sharing on (the person's yes: an
+    account's own history moves into the shared folder) or off, and apply it
+    to every account of the pool at once (:func:`ensure`). Returns
+    ``{profile_id: ensure result}``. Raises ValueError for an agent without a
+    pool."""
     name = (agent or "").strip().lower()
     if spec_for(name) is None:
         raise ValueError("%s has no account pool" % (agent or "this agent"))
@@ -605,21 +724,41 @@ def set_pool_share_history(agent: str, on: bool) -> Dict[str, dict]:
     def change(doc: dict) -> None:
         pools = doc.get("share_history_pools")
         pools = dict(pools) if isinstance(pools, dict) else {}
-        if on:
-            pools.pop(name, None)
-        else:
-            pools[name] = False
-        if pools:
-            doc["share_history_pools"] = pools
-        else:
-            doc.pop("share_history_pools", None)
+        pools[name] = bool(on)
+        doc["share_history_pools"] = pools
 
     _update_options(change)
-    out: Dict[str, dict] = {}
-    for p in ap.load_profiles():
-        if p.kind == "account" and p.resolved_provider() == name:
-            out[p.id] = ensure(p)
-    return out
+    return {p.id: ensure(p) for p in _pool_accounts(name)}
+
+
+def set_folder_share_history(profile_id: str, folder: str) -> dict:
+    """The person's yes to moving the history out of an account's own folder
+    (an account with ``config_dir``). ``folder`` must name that folder: a yes
+    for another folder is refused (ValueError), so a changed ``config_dir``
+    asks again. Applies it at once; returns the :func:`ensure` result."""
+    from . import auth_profiles as ap
+
+    prof = ap.get_profile(profile_id)
+    if (
+        prof is None
+        or prof.kind != "account"
+        or spec_for(prof.resolved_provider()) is None
+    ):
+        raise ValueError("no CLI-account profile '%s'" % profile_id)
+    prof_dir = ap.account_dir(prof)
+    if not folder or os.path.realpath(os.path.expanduser(folder)) != os.path.realpath(
+        prof_dir
+    ):
+        raise ValueError("that is not the folder of account '%s'" % profile_id)
+
+    def change(doc: dict) -> None:
+        dirs = doc.get("share_history_dirs")
+        dirs = dict(dirs) if isinstance(dirs, dict) else {}
+        dirs[prof.id] = os.path.realpath(prof_dir)
+        doc["share_history_dirs"] = dirs
+
+    _update_options(change)
+    return ensure(prof)
 
 
 def share_history(profile_id: str) -> bool:
@@ -775,13 +914,8 @@ def _ensure(profile) -> dict:
                 spec, src, os.path.join(prof_dir, spec.state_file), state
             ):
                 changed.append(spec.state_file)
-        sharing = pool_share_history(spec.provider)
-        with _history_lock:
-            for name in spec.history:
-                if _ensure_history(
-                    name, os.path.join(home, name), prof_dir, sharing, state
-                ):
-                    changed.append(name)
+        with _history_guard():
+            changed += _ensure_histories(profile, spec, home, prof_dir, state)
 
         if json.dumps(_pruned(state), sort_keys=True) != before:
             state = _pruned(state)
@@ -927,17 +1061,69 @@ def _save_history_record(prof_dir: str, doc: dict) -> None:
         os.unlink(path)
 
 
+def _fsync_dir(path: str) -> None:
+    """Make a rename in ``path`` durable (best effort: Windows cannot open a
+    folder for this)."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _copy_across(src: str, dst: str) -> None:
+    """Move ``src`` to ``dst`` on another filesystem without ever leaving a
+    partial file at ``dst`` or losing ``src``: copy to a temp name in
+    ``dst``'s folder, fsync it, rename it into place, and only then remove
+    ``src``. Any failure removes the temp copy and leaves ``src`` where it
+    was (raised, so the caller leaves it for the next run)."""
+    d = os.path.dirname(dst) or "."
+    tmp = ""
+    try:
+        if os.path.islink(src):
+            tmp = os.path.join(d, ".mf-move-%d-%s" % (os.getpid(), os.urandom(4).hex()))
+            os.symlink(os.readlink(src), tmp)
+        else:
+            fd, tmp = tempfile.mkstemp(prefix=".mf-move-", dir=d)
+            with os.fdopen(fd, "wb") as out, open(src, "rb") as f:
+                shutil.copyfileobj(f, out, 1 << 20)
+                out.flush()
+                os.fsync(out.fileno())
+            shutil.copystat(src, tmp)
+            if os.path.getsize(tmp) != os.path.getsize(src):
+                raise OSError("copy of %s came out short" % src)
+        if os.path.lexists(dst):
+            raise FileExistsError(dst)
+        os.rename(tmp, dst)
+        tmp = ""
+        _fsync_dir(d)
+    except BaseException:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        raise
+    os.unlink(src)
+
+
 def _move(src: str, dst: str) -> None:
-    """Move one file (or link) to a path that does not exist yet."""
+    """Move one file (or link) to a path that does not exist yet. Across
+    filesystems (EXDEV) it is copied safely first (:func:`_copy_across`)."""
+    import errno
+
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     try:
         os.rename(src, dst)
     except OSError as err:
-        import errno
-
         if err.errno != errno.EXDEV:
             raise
-        shutil.move(src, dst)  # another filesystem: copy, then remove
+        _copy_across(src, dst)
 
 
 def _contained(mine: str, shared: str) -> bool:
@@ -992,6 +1178,8 @@ def _merge_file(name: str, mine: str, shared: str, prof_dir: str) -> List[str]:
             lead = b"\n" if raw and not raw.endswith(b"\n") else b""
             with open(shared, "ab") as f:
                 f.write(lead + b"".join(ln + b"\n" for ln in new))
+                f.flush()
+                os.fsync(f.fileno())  # on disk before the account's copy goes
     os.unlink(mine)
     return []
 
@@ -1044,36 +1232,235 @@ def _merge_in(name: str, staging: str, shared: str, prof_dir: str) -> None:
         _save_history_record(prof_dir, doc)
 
 
-#: An account's own history written to this recently is in use: its merge
-#: waits for the next start.
-_BUSY_S = 120
+def _engine_sessions(profile_id: str) -> Optional[List[dict]]:
+    """``[{"title", "tmux", "workdir"}]`` of every MindFlock session on
+    ``profile_id`` (pinned to it, or following the default that names it),
+    from the engine of the server this runs in; None when this process holds
+    no engine (it cannot tell)."""
+    srv = sys.modules.get("backend.web.server")
+    engine = getattr(srv, "ENGINE", None) if srv is not None else None
+    insts = getattr(engine, "instances", None) if engine is not None else None
+    if not isinstance(insts, dict):
+        return None
+    from . import auth_profiles as ap
+
+    out: List[dict] = []
+    for title, inst in list(insts.items()):
+        try:
+            pin = getattr(inst, "ProfileId", "") or ""
+            if ap.effective_profile_id(pin) != profile_id:
+                continue
+            tm = getattr(getattr(inst, "_tmux_session", None), "sanitized_name", "")
+            if not tm:
+                from backend.session.tmux.tmux import to_mindflock_tmux_name
+
+                tm = to_mindflock_tmux_name(str(title))
+            try:
+                wd = inst.GetWorktreePath()
+            except Exception:  # noqa: BLE001
+                wd = getattr(inst, "Path", "") or ""
+            out.append({"title": str(title), "tmux": tm, "workdir": wd or ""})
+        except Exception:  # noqa: BLE001 — one odd row: count it as in use
+            out.append({"title": str(title), "tmux": "", "workdir": ""})
+    return out
 
 
-def _recently_written(path: str, now: Optional[float] = None) -> bool:
-    now = time.time() if now is None else now
-    try:
-        if not os.path.isdir(path):
-            return now - os.lstat(path).st_mtime < _BUSY_S
-        for d, _dirs, files in os.walk(path):
-            for f in files:
-                if now - os.lstat(os.path.join(d, f)).st_mtime < _BUSY_S:
-                    return True
-    except OSError:
+#: Who answers "which MindFlock sessions run on this account": the engine.
+#: Tests replace it.
+_session_source: Callable[[str], Optional[List[dict]]] = _engine_sessions
+
+
+def _session_live(tmux_name: str) -> bool:
+    """Whether the session's agent process is there (running, or asleep with
+    its process still alive). Unsure counts as live."""
+    if not tmux_name:
         return True
-    return False
+    try:
+        from backend.web.core import agent_sessions as _as
+
+        return _as.session_probe(tmux_name) != _as.PROBE_GONE
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _busy_reason(profile_id: str) -> str:
+    """Why this account's history must not move right now, or ``""``: a
+    MindFlock session on it has a live agent process (it may be writing a
+    transcript), or this process cannot see the sessions at all. The move
+    waits for a later launch."""
+    sessions = _session_source(profile_id)
+    if sessions is None:
+        return "cannot see which sessions use this account from here"
+    live = [s.get("title") or "?" for s in sessions if _session_live(s.get("tmux", ""))]
+    if live:
+        more = " and %d more" % (len(live) - 3) if len(live) > 3 else ""
+        return "in use by %s%s" % (", ".join("'%s'" % t for t in live[:3]), more)
+    return ""
+
+
+def _thread_ids(tmux_name: str, profile_id: str) -> List[str]:
+    """The conversations a session needs to resume on this account: its
+    current one and the one it last had as this account."""
+    try:
+        from . import thread_markers as tm
+
+        ids = [tm.read(tmux_name), tm.remembered(tmux_name, profile_id)]
+    except Exception:  # noqa: BLE001
+        return []
+    out: List[str] = []
+    for tid in ids:
+        if tid and tid not in out:
+            out.append(tid)
+    return out
+
+
+def _history_home_refusal(spec: HomeSpec, home: str) -> str:
+    """Why ``home`` must not be used as the pool's shared history, or
+    ``""``. The real home is whatever ``$CLAUDE_CONFIG_DIR`` /
+    ``$CODEX_HOME`` the server inherited: a server started from inside a
+    session on an account would otherwise take THAT account's folder for the
+    person's own and merge the others into it."""
+    from . import auth_profiles as ap
+
+    rh = os.path.realpath(home)
+    why = (
+        "$%s points at an account's folder (%s), not your own login: "
+        "history is not shared from there" % (spec.env_var, home)
+    )
+    try:
+        from backend.config.config import GetConfigDir
+
+        accounts = os.path.realpath(os.path.join(GetConfigDir(), "accounts"))
+        if rh == accounts or rh.startswith(accounts + os.sep):
+            return why
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        profiles = ap.load_profiles()
+    except Exception:  # noqa: BLE001
+        return "cannot read the account list"
+    for p in profiles:
+        if p.kind == "account" and os.path.realpath(ap.account_dir(p)) == rh:
+            return why
+    return ""
+
+
+class _history_guard:
+    """One merge at a time: the thread lock, then an OS lock on a side file
+    next to ``profile_home.json`` (the pipeline child is another process,
+    and two servers can share one MindFlock home). Its own file, not the
+    options file's lock: a merge can take a while and must not hold up a
+    cooling mark."""
+
+    def __enter__(self):
+        from backend import compat
+
+        _history_lock.acquire()
+        self._fd = -1
+        try:
+            path = _options_path() + ".history-lock"
+            os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
+            self._fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+            compat.flock(self._fd, compat.LOCK_EX)
+        except BaseException:
+            if self._fd >= 0:
+                os.close(self._fd)
+            _history_lock.release()
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        from backend import compat
+
+        try:
+            compat.flock(self._fd, compat.LOCK_UN)
+        finally:
+            os.close(self._fd)
+            _history_lock.release()
+        return False
+
+
+def _ensure_histories(profile, spec: HomeSpec, home: str, prof_dir: str, state: dict):
+    """Bring every history entry of an account in line with its pool's
+    switch (under :class:`_history_guard`). Returns the names changed."""
+    marks = state.setdefault("history", {})
+    refusal = _history_home_refusal(spec, home)
+    if refusal:
+        for name in spec.history:
+            marks[name] = "refused"
+        return []
+    for name in spec.history:
+        if marks.get(name) == "refused":
+            marks.pop(name, None)
+    opts = _load_options()
+    changed: List[str] = []
+    busy_memo: List[str] = []
+
+    def busy() -> str:
+        if not busy_memo:
+            busy_memo.append(_busy_reason(profile.id))
+        return busy_memo[0]
+
+    if _pool_choice(opts, spec.provider) is False:
+        linked = [
+            n
+            for n in spec.history
+            if _is_link_to(os.path.join(prof_dir, n), os.path.join(home, n))
+        ]
+        if not linked:
+            for name in spec.history:
+                marks.pop(name, None)
+            return []
+        if busy():
+            # A live session on the account reads the shared folder: taking
+            # the link away under it would strand what it writes next.
+            for name in linked:
+                marks[name] = "busy"
+            return []
+        for name in spec.history:
+            marks.pop(name, None)
+            if _unshare(
+                name,
+                os.path.join(home, name),
+                os.path.join(prof_dir, name),
+                prof_dir,
+                _history_is_dir(name),
+            ):
+                changed.append(name)
+        if _transcript_root(spec) in changed:
+            _carry_session_transcripts(spec, profile.id)
+        return changed
+
+    wait = _needs_yes(profile, spec, prof_dir, opts)
+    if wait:
+        # Its own history stays put until the person says yes (one question
+        # per pool, or per picked folder: history_cards).
+        for name in spec.history:
+            if marks.get(name) != "unlinkable":
+                marks[name] = "waiting"
+        return []
+    for name in spec.history:
+        if _ensure_history(name, os.path.join(home, name), prof_dir, marks, busy):
+            changed.append(name)
+    return changed
+
+
+def _carry_session_transcripts(spec: HomeSpec, profile_id: str) -> None:
+    """Sharing just went off for this account: copy back the conversations
+    its MindFlock sessions need to resume, which may have started while the
+    history was shared and so live only in the shared folder."""
+    for s in _session_source(profile_id) or []:
+        for tid in _thread_ids(s.get("tmux", ""), profile_id):
+            carry_transcript(spec.provider, "", profile_id, tid, s.get("workdir", ""))
 
 
 def _ensure_history(
-    name: str, shared: str, prof_dir: str, sharing: bool, state: dict
+    name: str, shared: str, prof_dir: str, marks: dict, busy: Callable[[], str]
 ) -> bool:
-    """Bring one history entry of an account in line with its pool's switch.
-    Returns whether anything changed."""
+    """Bring one history entry of an account in line with a pool that
+    shares. Returns whether anything changed."""
     dst = os.path.join(prof_dir, name)
     is_dir = _history_is_dir(name)
-    marks = state.setdefault("history", {})
-    if not sharing:
-        marks.pop(name, None)
-        return _unshare(name, shared, dst, prof_dir, is_dir)
     staging = dst + _MERGING
     if _is_link_to(dst, shared):
         marks.pop(name, None)
@@ -1083,10 +1470,13 @@ def _ensure_history(
         return False
     if os.path.lexists(staging):
         if os.path.lexists(dst):
-            return False  # both there and no link: leave it for a person
+            # Both there and no link: a person has to look (status: stuck).
+            marks[name] = "stuck"
+            return False
         if not _history_link(shared, dst, is_dir):
             marks[name] = "unlinkable"
             return False
+        marks.pop(name, None)
         _merge_in(name, staging, shared, prof_dir)  # finish the stopped merge
         return True
     if _is_link(dst):
@@ -1101,11 +1491,12 @@ def _ensure_history(
         if not _history_link(shared, dst, is_dir):
             marks[name] = "unlinkable"
             return False
+        marks.pop(name, None)
         return True
     # The account has history of its own: set it aside, link, merge it in.
-    # Not while a session on this account is writing to it: a line appended
-    # during the move would start a second file.
-    if _recently_written(dst):
+    # Not while a MindFlock session on this account has a live agent: a line
+    # appended during the move would start a second file.
+    if busy():
         marks[name] = "busy"
         return False
     try:
@@ -1116,6 +1507,7 @@ def _ensure_history(
         os.rename(staging, dst)  # put it back: nothing moved
         marks[name] = "unlinkable"
         return False
+    marks.pop(name, None)
     _merge_in(name, staging, shared, prof_dir)
     return True
 
@@ -1296,6 +1688,121 @@ def _carry(agent, from_id, to_id, session_id, workdir, out) -> dict:
 
 
 # --------------------------------------------------------------------------
+# the question before an account's own history moves (needs-the-person list)
+# --------------------------------------------------------------------------
+
+#: When each open question was first seen in this run (its card's age).
+_asked_since: Dict[str, float] = {}
+
+
+def _tilde(path: str) -> str:
+    home = os.path.expanduser("~")
+    if path == home or path.startswith(home + os.sep):
+        return "~" + path[len(home) :]
+    return path
+
+
+def _whose(labels: List[str]) -> str:
+    """``Work's history``, ``the history of Work and Spare``."""
+    if len(labels) == 1:
+        return "%s's history" % labels[0]
+    return "the history of %s" % _names(labels)
+
+
+def history_cards(now: Optional[float] = None) -> List[dict]:
+    """The open history questions as decision cards (core.decisions'
+    contract, band ``yours``, no session): one per pool with an account
+    whose own history waits for a yes, and one per account with a folder the
+    person picked (``config_dir``) whose history waits for a yes naming that
+    folder. Yes posts to ``POST /api/connections/accounts``; Not now leaves
+    the card closed (nothing moves). Never raises."""
+    try:
+        return _history_cards(time.time() if now is None else float(now))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _history_cards(now: float) -> List[dict]:
+    from backend.web.core import decisions as _d
+
+    from . import auth_profiles as ap
+
+    opts = _load_options()
+    out: List[dict] = []
+
+    def card(key: str, subject: str, headline: str, move: str, yes_body: dict):
+        since = _asked_since.setdefault(key, now)
+        return {
+            "id": _d._card_id(HISTORY_CARD_KIND, key),
+            "kind": HISTORY_CARD_KIND,
+            "glyph": _d.GLYPHS.get(HISTORY_CARD_KIND, "k-question"),
+            "band": "yours",
+            "session": None,
+            "subject": subject,
+            "since": since,
+            "age_text": _d.age_text(since, now),
+            "headline": headline,
+            "look_at": {"text": move},
+            "folds": [],
+            "yes": _d._yes("Yes", move + "; nothing is deleted"),
+            "no": _d._no(
+                "Not now",
+                "Nothing moves; each account keeps its own history until you "
+                "turn sharing on in Settings, Connections",
+            ),
+            "extras": [],
+            "_acts": {
+                "yes": [_d._post("/api/connections/accounts", yes_body)],
+                "no": [_d._local("dismiss")],
+            },
+        }
+
+    for agent, spec in SPECS.items():
+        if _pool_choice(opts, agent) is False:
+            continue
+        home = real_home(spec)
+        if _test_guard(home) or _history_home_refusal(spec, home):
+            continue
+        word = _AGENT_WORD.get(agent, agent)
+        by_pool: List = []
+        for p in _pool_accounts(agent):
+            prof_dir = ap.account_dir(p)
+            if _guard_refusal(spec, home, prof_dir):
+                continue
+            need = _needs_yes(p, spec, prof_dir, opts)
+            if need == "pool":
+                by_pool.append(p)
+            elif need == "folder":
+                label = p.display_label()
+                out.append(
+                    card(
+                        "folder:%s:%s" % (p.id, os.path.realpath(prof_dir)),
+                        label,
+                        "Share %s's conversation history from %s with your other "
+                        "%s accounts?" % (label, _tilde(prof_dir), word),
+                        "Moves the history in %s into %s so a conversation can "
+                        "continue on any of them" % (_tilde(prof_dir), _tilde(home)),
+                        {"profile_id": p.id, "share_history_folder": prof_dir},
+                    )
+                )
+        if by_pool:
+            n = len(ap.pool_members(agent))
+            out.append(
+                card(
+                    "pool:%s:%s" % (agent, ",".join(sorted(p.id for p in by_pool))),
+                    "%s accounts" % word,
+                    "Share conversation history between your %d %s accounts?"
+                    % (n, word),
+                    "Moves %s into %s so a conversation can continue on any of "
+                    "them"
+                    % (_whose([p.display_label() for p in by_pool]), _tilde(home)),
+                    {"agent": agent, "share_history": True},
+                )
+            )
+    return out
+
+
+# --------------------------------------------------------------------------
 # status (read-only)
 # --------------------------------------------------------------------------
 
@@ -1304,9 +1811,20 @@ def _entry_state(
     spec: HomeSpec, kind: str, src: str, dst: str, name: str, state: dict
 ) -> str:
     if kind == "history":
-        if _is_link_to(dst, src):
-            return "merging" if os.path.lexists(dst + _MERGING) else "linked"
+        live = state.get("_live") or {}
         mark = (state.get("history") or {}).get(name)
+        if _is_link_to(dst, src):
+            if mark == "busy":
+                return "busy"  # sharing is off, but a live session holds it
+            return "merging" if os.path.lexists(dst + _MERGING) else "linked"
+        if os.path.lexists(dst + _MERGING) and os.path.lexists(dst):
+            # A merge that stopped with the account's folder AND its set-aside
+            # copy both there: nothing finishes it by itself.
+            return "stuck"
+        if live.get("refused"):
+            return "refused"
+        if live.get("waiting") and os.path.lexists(dst) and not _is_link(dst):
+            return "waiting"
         if mark in ("unlinkable", "busy"):
             return mark
         if os.path.lexists(dst):
@@ -1360,15 +1878,31 @@ def _home_status(profile) -> dict:
         "provider": spec.provider,
         "real_home": home,
         "config_dir": prof_dir,
-        "share_history": pool_share_history(spec.provider),
+        "share_history": False,
+        "share_history_state": "off",
+        "history_waiting": "",
+        "history_refusal": "",
         "entries": [],
         "never": list(spec.never),
         "signed_in": has_login(profile),
         "relogin_staged": spec.provider == "codex" and os.name == "posix",
     }
+    share_state = pool_share_state(spec.provider)
+    out["share_history_state"] = share_state
+    out["share_history"] = share_state == "on"
     if refusal:
         return out
     state = _load_state(prof_dir)
+    opts = _load_options()
+    waiting = (
+        _needs_yes(profile, spec, prof_dir, opts)
+        if _pool_choice(opts, spec.provider) is not False
+        else ""
+    )
+    home_refusal = _history_home_refusal(spec, home)
+    out["history_waiting"] = waiting
+    out["history_refusal"] = home_refusal
+    state["_live"] = {"refused": bool(home_refusal), "waiting": bool(waiting)}
     rows = []
     for kind, names in (
         ("link", spec.link),

@@ -274,13 +274,18 @@ def test_history_sharing_is_on_by_default_and_reversible(tmp_path, _home):
     assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
 
 
-def test_history_keeps_the_profiles_own_transcripts(tmp_path, _home):
+def test_history_keeps_the_profiles_own_transcripts(tmp_path, _home, monkeypatch):
     real = _real_claude(_home)
     p = _prof(tmp_path)
     d = tmp_path / "acct" / "work"
     _w(d / "projects" / "-repo" / "own.jsonl", "{}\n")
-    old = 1_000_000_000  # written long ago: no session is writing to it
-    os.utime(d / "projects" / "-repo" / "own.jsonl", (old, old))
+    # No MindFlock session runs on the account; the person said yes to moving
+    # the history out of this folder of its own (test_share_history pins
+    # that nothing moves without that yes).
+    monkeypatch.setattr(ph, "_session_source", lambda pid: [])
+    ph._update_options(
+        lambda doc: doc.__setitem__("share_history_dirs", {"work": str(d)})
+    )
     ph.ensure(p)
     assert os.path.islink(d / "projects")
     assert (d / "projects" / "-repo" / "own.jsonl").read_text() == "{}\n"

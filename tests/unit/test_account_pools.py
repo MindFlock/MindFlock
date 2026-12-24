@@ -334,6 +334,7 @@ def test_pool_defaults(tmp_path):
         "all_out": "wait",
         "left_out": [],
         "share_history": True,
+        "share_history_state": "on",
         "share_history_line": (
             "Accounts in a pool share conversation history on this computer"
         ),
