@@ -177,24 +177,24 @@ describe("the old #flights links land where they belong now", () => {
    * the behaviors request (docs/behaviors.md §4)] */
   type Behaviors = { board?: boolean; branch?: string } | null;
   const TABLE: Array<[string, [string | null, string | null], "grid" | "sky", string | null, string, Behaviors?]> = [
-    ["#flights", [null, null], "sky", null, "#sky"],
-    ["#flights/sky", [null, null], "sky", null, "#sky"],
-    ["#flights/sky/fix-login", [null, null], "sky", null, "#sky/fix-login"],
-    ["#flights/board", [null, null], "sky", null, "#sky"],
-    ["#flights/flyways", [null, null], "sky", "", "#sky"],
-    ["#flights/flyways/p_1", [null, null], "sky", "p_1", "#sky"],
-    ["#flights/plans/builtin%3Aticket", [null, null], "sky", "builtin:ticket", "#sky"],
+    ["#flights", [null, null], "sky", null, "#routes/canvas"],
+    ["#flights/sky", [null, null], "sky", null, "#routes/canvas"],
+    ["#flights/sky/fix-login", [null, null], "sky", null, "#routes/canvas/fix-login"],
+    ["#flights/board", [null, null], "sky", null, "#routes/canvas"],
+    ["#flights/flyways", [null, null], "sky", "", "#routes/canvas"],
+    ["#flights/flyways/p_1", [null, null], "sky", "p_1", "#routes/canvas"],
+    ["#flights/plans/builtin%3Aticket", [null, null], "sky", "builtin:ticket", "#routes/canvas"],
     ["#flights/sources", ["intake", null], "grid", null, "#intake"],
     ["#flights/sources/tickets%3Ajira", ["intake", "tickets:jira"], "grid", null, "#intake/tickets%3Ajira"],
     // Checklists are behaviors in the Sky now: the board, or that branch's.
     ["#flights/checklists", [null, null], "sky", null, "#behaviors", { board: true }],
-    ["#flights/checklists/feature%2Fx", [null, null], "sky", null, "#sky", { branch: "feature/x" }],
+    ["#flights/checklists/feature%2Fx", [null, null], "sky", null, "#routes/canvas", { branch: "feature/x" }],
     ["#flights/schedule", ["schedule", null], "grid", null, "#schedule"],
   ];
 
   it.each(TABLE)("%s", (hash, dialog, view, shelf, after, behaviors = null) => {
     // Each link from a whole-sky pick (a This session pick would keep its
-    // session's #sky/<title> address).
+    // session's #routes/canvas/<title> address).
     useUi.setState({ skyMode: "mine", focused: null } as never);
     const w = fakeWin(hash);
     const off = installSurfaceHash(w.win);

@@ -1,0 +1,197 @@
+/* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
+ *
+ * The page is the body grid's second column, where #grid and #sky-view sit
+ * in the other views. Saved and Running read in one column (--col, SPEC §5.1
+ * "One content column") after Saved's 280 px list; the Canvas runs
+ * full-bleed, as the Overview did. */
+
+#routes-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* The Canvas fills the page under the bar, the size it had as a view. */
+#routes-page > #sky-view,
+#routes-page > .rp-canvas-wait {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---- the tabs, in the lower bar's middle --------------------------------- */
+
+.rp-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 100%;
+}
+
+.mf-bar-btn.rp-tab {
+  color: var(--muted);
+  font-weight: 500;
+}
+.mf-bar-btn.rp-tab:hover {
+  color: var(--text);
+}
+/* The active tab: text colour and the accent underline, no fill (SPEC §5.1:
+   the underline is the bar's only accent). */
+.mf-bar-btn.rp-tab.rp-tab-on,
+.mf-bar-btn.rp-tab.rp-tab-on:hover {
+  color: var(--text);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.rp-tab-n {
+  margin-left: var(--s1);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Until the shell has a lower bar of its own (T-019), the page draws one. */
+.mf-bar--lower.rp-standin {
+  flex: none;
+}
+
+/* ---- the list tabs ----------------------------------------------------------- */
+
+.rp-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.rp-col {
+  width: 100%;
+  max-width: var(--col, 800px);
+  margin: 0 auto;
+  padding: var(--s5) var(--s4);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.rp-title {
+  margin: 0 0 var(--s1);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+}
+.rp-line {
+  margin: 0 0 var(--s3);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-sub {
+  margin: 0 0 var(--s4);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-count {
+  margin-left: var(--s1);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+.rp-group {
+  margin: var(--s4) 0 var(--s2);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Saved: the list (280 px) and the picked route. */
+.rp-saved {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.rp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s2);
+  border-right: 1px solid var(--hair);
+  overflow-y: auto;
+  min-height: 0;
+}
+.rp-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r8);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+.rp-item:hover {
+  background: var(--hover);
+}
+.rp-item.rp-item-on {
+  background: var(--press);
+}
+.rp-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.rp-item-name {
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-item-sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.rp-saved .rp-col {
+  overflow-y: auto;
+  margin: 0;
+  max-width: var(--col, 800px);
+}
+
+/* Running: one row per session on a route. */
+.rp-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.rp-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel);
+  font-size: var(--fs-md);
+}
+.rp-row-name,
+.rp-row-route {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-row-route {
+  color: var(--muted);
+}
+.rp-row-line {
+  min-width: 0;
+}

@@ -13,10 +13,10 @@ import "./items/session/SessionItems";
 import "./items/memory/MemoryItem";
 import "./items/usage/UsageItem";
 
-/** Today's main views in the bars' words: the grid is Terminals, the sky
- * shows routes, the deck is Needs you. */
+/** Today's main views in the bars' words: the grid is Terminals, the Routes
+ * page and its Canvas (the sky) are Routes, the deck is Needs you. */
 export function barViewOf(view: MainView): BarView {
-  return view === "sky" ? "routes" : view === "decisions" ? "needs-you" : "terminals";
+  return view === "routes" || view === "sky" ? "routes" : view === "decisions" ? "needs-you" : "terminals";
 }
 
 export function BottomBar() {

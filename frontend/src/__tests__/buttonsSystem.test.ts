@@ -64,6 +64,7 @@ const ALLOWED: Record<string, string> = {
   "ui-picker": "the ui/Picker's 32 px field: shows the value, opens its list",
   "ui-card-more": "a ui/Card's More options fold line: opens the fold",
   "pl-hit": "a stop on the full route line (routes/ProgressLine): opens its popover",
+  "rp-item": "a saved route in the Routes page's list (routes/RoutesPage): the whole row picks it",
   "rzd-x": "icon ×: removes a zone",
   "dlg-filter-clear": "icon ×: clears a filter box",
   "dlg-sort-dir": "icon ↑/↓: flips a sort",

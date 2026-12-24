@@ -655,8 +655,8 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => useUi.getState().openDialogFor("intake"),
   },
   {
-    // The main area's two views (lib/viewMode): the grid of panes ⇄ the sky
-    // of lines. Ctrl+Y (⌘Y on a Mac — `mod`, as Ctrl+P / B / N), the owner's
+    // The main area's views in the loop's order (lib/viewMode nextView):
+    // Terminals → Routes → Needs you, then Terminals again. Ctrl+Y (⌘Y on a Mac — `mod`, as Ctrl+P / B / N), the owner's
     // pick over the old Alt+Y; Y for "skY". Like Ctrl+P / B / N it fires FROM
     // a terminal (switching views is something you do while working; readline's
     // C-y yank is the keystroke it takes there), but a text field outside one
@@ -664,7 +664,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "y",
     mod: true,
     id: "view",
-    help: ["Navigation", "Ctrl+Y", "Switch views — between Terminals (panes) and the Overview (lines) (the same sessions, the same focus)"],
+    help: ["Navigation", "Ctrl+Y", "Switch views — Terminals, Routes and Needs you in turn (the same sessions, the same focus)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => toggleView(),
   },

@@ -38,10 +38,13 @@ describe("the view store", () => {
     setView("sky");
     expect(useUi.getState().view).toBe("sky");
     expect(storage.get("mf_view")).toBe("sky");
+    // The sky is Routes › Canvas: Ctrl+Y goes on to Needs you, then Terminals.
+    toggleView();
+    expect(useUi.getState().view).toBe("decisions");
     toggleView();
     expect(useUi.getState().view).toBe("grid");
     expect(storage.get("mf_view")).toBe("grid");
-    expect([viewLabel("grid"), viewLabel("sky")]).toEqual(["Terminals", "Overview"]);
+    expect([viewLabel("grid"), viewLabel("routes"), viewLabel("sky")]).toEqual(["Terminals", "Routes", "Overview"]);
   });
 
   it("the Overview's lines default to This session and every pick is remembered", () => {
@@ -178,7 +181,7 @@ describe("the switch points", () => {
     expect(side).toContain('className={"vm" + (ui.viewMode === v ? " active" : "")}');
   });
 
-  it("Ctrl+Y (⌘Y) toggles, in the Navigation group, on a letter no other binding uses; Alt+Y is gone", () => {
+  it("Ctrl+Y (⌘Y) cycles Terminals → Routes → Needs you, in the Navigation group, on a letter no other binding uses; Alt+Y is gone", () => {
     const y = KEYMAP.find((k) => k.id === "view")!;
     expect(y).toMatchObject({ key: "y", mod: true });
     expect(y.alt).toBeUndefined();
@@ -186,7 +189,9 @@ describe("the switch points", () => {
     expect(y.help?.[1]).toBe("Ctrl+Y");
     expect(KEYMAP.filter((k) => k.key === "y")).toHaveLength(1);
     y.run({} as KeyboardEvent);
-    expect(useUi.getState().view).toBe("sky");
+    expect(useUi.getState().view).toBe("routes");
+    y.run({} as KeyboardEvent);
+    expect(useUi.getState().view).toBe("decisions");
     y.run({} as KeyboardEvent);
     expect(useUi.getState().view).toBe("grid");
   });
@@ -197,13 +202,13 @@ describe("the switch points", () => {
     expect(p).toContain('label: "Switch to the Overview", hint: "Ctrl+Y"');
   });
 
-  it("App draws the Overview in Terminals's place — nothing else on the page changes", () => {
+  it("App draws the Routes page (its Canvas is the Overview) in Terminals's place — nothing else on the page changes", () => {
     const norm = (t: string) => t.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
     const app = code("App.tsx");
     // ... unless the Sky (or Decisions) is in a window of its own
     // (lib/popout): the grid stays.
     expect(norm(app.replace(/\/\/[^\n]*\n/g, ""))).toContain(
-      norm('{view === "sky" && !skyOut ? ( <SkyView /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+      norm('{view === "routes" || (view === "sky" && !skyOut) ? ( <RoutesPage /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
     );
     expect(app).toContain('const deckOut = popped.has("todo");');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");
@@ -244,10 +249,11 @@ describe("the hash", () => {
     return { win, loc, calls, pop: () => listeners.forEach((f) => f()) };
   };
 
-  it("#sky and #sky/<title> say the view; Terminals has no hash", () => {
+  it("#routes/canvas and #routes/canvas/<title> say the view (an old #sky still lands); Terminals has no hash", () => {
     expect(viewHash({ view: "grid", skyMode: "mine", focused: "a" })).toBe("");
-    expect(viewHash({ view: "sky", skyMode: "all", focused: "a" })).toBe("#sky");
-    expect(viewHash({ view: "sky", skyMode: "one", focused: "a b" })).toBe("#sky/a%20b");
+    expect(viewHash({ view: "sky", skyMode: "all", focused: "a" })).toBe("#routes/canvas");
+    expect(viewHash({ view: "sky", skyMode: "one", focused: "a b" })).toBe("#routes/canvas/a%20b");
+    expect(parseViewHash("#routes/canvas/a%20b")).toEqual({ view: "sky", focus: "a b" });
     expect(parseViewHash("#sky/a%20b")).toEqual({ view: "sky", focus: "a b" });
     expect(parseViewHash("#flights")).toBeNull();
   });
@@ -257,27 +263,33 @@ describe("the hash", () => {
     const off = installSurfaceHash(w.win);
     const s = useUi.getState();
     expect([s.view, s.skyMode, s.focused, s.openDialog]).toEqual(["sky", "one", "fix-login", null]);
-    expect(w.calls).toEqual(["replace /#sky/fix-login"]);
+    expect(w.calls).toEqual(["replace /#routes/canvas/fix-login"]);
     off();
   });
 
-  it("a switch replaces the entry (Back is for surfaces), a surface over the Overview closes back onto #sky, Back to no hash is Terminals", async () => {
+  it("a switch replaces the entry (Back is for surfaces), a surface over the Canvas closes back onto #routes/canvas, Back to no hash is Terminals", async () => {
     const w = fakeWin("");
     const off = installSurfaceHash(w.win);
     setView("sky");
-    expect(w.calls).toEqual(["replace /#sky"]);
+    expect(w.calls).toEqual(["replace /#routes/canvas"]);
     useUi.getState().openDialogFor("settings", "accounts");
     expect(w.calls.at(-1)).toBe("push /#settings/accounts");
     useUi.getState().closeDialog();
     await Promise.resolve();
     // Stepped back over the surface's entry, then said the view again.
-    expect(w.calls.slice(-2)).toEqual(["back", "replace /#sky"]);
+    expect(w.calls.slice(-2)).toEqual(["back", "replace /#routes/canvas"]);
     expect(useUi.getState().view).toBe("sky");
-    // A link's #sky (Back / Forward between views) — and no hash is the grid.
+    // A link's #routes/canvas, or an old #sky (Back / Forward between views)
+    // — and no hash is the grid.
     w.loc.hash = "";
     w.pop();
     expect(useUi.getState().view).toBe("grid");
     w.loc.hash = "#sky";
+    w.pop();
+    expect(useUi.getState().view).toBe("sky");
+    w.loc.hash = "";
+    w.pop();
+    w.loc.hash = "#routes/canvas";
     w.pop();
     expect(useUi.getState().view).toBe("sky");
     off();
@@ -287,7 +299,7 @@ describe("the hash", () => {
     useUi.setState({ view: "sky" } as never);
     const w = fakeWin("");
     const off = installSurfaceHash(w.win);
-    expect(w.calls).toEqual(["replace /#sky"]);
+    expect(w.calls).toEqual(["replace /#routes/canvas"]);
     off();
   });
 });
