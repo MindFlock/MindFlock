@@ -428,11 +428,21 @@ def _strip(rec):
     return {k: (rec or {}).get(k) for k in keep}
 
 
+def _owner_request():
+    """The start route reads its caller from the request (a paired phone's
+    steps are checked); these tests call it as the owner."""
+    from starlette.requests import Request
+
+    return Request(
+        {"type": "http", "method": "POST", "path": "/api/flights/start", "headers": []}
+    )
+
+
 class TestStart:
     def _start(self, body):
         from backend.web.routes import flights as routes
 
-        return _resp(asyncio.run(routes.flights_start(body)))
+        return _resp(asyncio.run(routes.flights_start(_owner_request(), body)))
 
     @pytest.mark.parametrize("lane", ["commit", "push", "pr", "merge"])
     def test_it_arms_the_same_record_as_the_lane_button(self, inst, lane, monkeypatch):
@@ -566,7 +576,8 @@ class TestShipStopNeverFailsAfterSuccess:
         code, _ = _resp(
             asyncio.run(
                 routes.flights_start(
-                    {"title": "lr-session", "plan_id": "builtin:lane-push"}
+                    _owner_request(),
+                    {"title": "lr-session", "plan_id": "builtin:lane-push"},
                 )
             )
         )
