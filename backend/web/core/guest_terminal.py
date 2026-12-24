@@ -52,9 +52,17 @@ _MOUSE = re.compile(
 )
 
 
-def spawn_readonly_attach(tmux_name: str, rows: int, cols: int):
-    """A READ-ONLY tmux client on the session (see the module docstring)."""
-    return mux.attach("=" + tmux_name, readonly=True, dimensions=(rows, cols))
+def spawn_readonly_attach(
+    tmux_name: str, rows: int, cols: int, ignore_size: bool = False
+):
+    """A READ-ONLY tmux client on the session (see the module docstring);
+    ``ignore_size``: it never sizes the window either (an answer-only phone)."""
+    return mux.attach(
+        "=" + tmux_name,
+        readonly=True,
+        dimensions=(rows, cols),
+        ignore_size=ignore_size,
+    )
 
 
 def _split_text(text: str) -> List[str]:

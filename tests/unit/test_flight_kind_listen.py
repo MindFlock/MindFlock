@@ -123,7 +123,8 @@ def test_run_mints_once_and_a_restart_finds_the_same_token():
     tok = out["detail"]["token"]
     assert len(tok) == 32 and int(tok, 16) >= 0
     assert out["detail"]["url"] == "/api/hooks/flight/" + tok
-    assert out["note"] == "waiting at /api/hooks/flight/" + tok
+    # The note goes into the session row every phone reads: never the URL.
+    assert out["note"] == L.WAITING_NOTE and tok not in out["note"]
     again = asyncio.run(L._run(f, f["steps"][0], {"action": "run", "note": ""}, NOW))
     assert again["detail"]["token"] == tok
     stored = json.load(open(H._path()))["tokens"]
@@ -140,7 +141,7 @@ def test_judge_waits_then_hears(client):
     f, sid, out = _listening()
     verdict = _judge(f["id"])
     assert verdict["action"] == "wait"
-    assert verdict["note"] == "waiting at " + out["detail"]["url"]
+    assert verdict["note"] == L.WAITING_NOTE
     r = client.post(out["detail"]["url"], json={"status": "resolved", "n": 1})
     assert r.status_code == 200 and r.json() == {"ok": True, "heard": True}
     d = F.get(f["id"])["step_states"][sid]["detail"]
