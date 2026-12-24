@@ -347,7 +347,7 @@ describe("words until they don't fit, then icons", () => {
     expect(pane).toContain('className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}');
     expect(pane).toContain('const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;');
     expect(pane).toContain("const icons = fitLevel === 3;");
-    expect(pane).toContain('{icons ? "▶" : "▶ Resume"}');
+    expect(pane).toMatch(/<Icon name="play" size=\{12\} \/>\s*\{icons \? null : " Resume"\}/);
   });
 });
 
@@ -401,7 +401,7 @@ describe("the header's four steps: every word, ⏩ words, the old look, icons", 
 
   it("the classes name the steps, and ⏩ off carries its words until .head-tight", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain('⏩<span className="ft-word"> Goes as far as…</span>');
+    expect(pane).toMatch(/<Icon name="route" size=\{14\} \/>\s*<span className="ft-word"> Goes as far as…<\/span>/);
     const css = code("components/grid/Pane.css");
     expect(css).toMatch(/\.pane-head\.head-words \.tabs button:not\(\.active\) \.tab-label,\s*\.pane-head\.head-lean \.tabs button:not\(\.active\) \.tab-label \{\s*position: static;/);
     expect(css).toMatch(/\.pane-head\.head-tight \.nextstep-fast \.ft-word,\s*\.pane-head\.head-icons \.nextstep-fast \.ft-word \{\s*display: none;/);

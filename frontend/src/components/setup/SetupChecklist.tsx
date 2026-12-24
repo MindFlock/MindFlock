@@ -47,9 +47,10 @@ import { DoctorList } from "./DoctorList";
 import { openConnectGitHub } from "../../lib/githubConnect";
 import { useInstallWindow } from "../dialogs/InstallTerminal";
 import { chooseSetupAgent, refreshSetup, skipSetupStep, useSetup } from "./useSetup";
-import { STATUS_GLYPH, nextStepId, setupCount, orderedSteps, stepNumber } from "./setupModel";
+import { STATUS_ICON, nextStepId, setupCount, orderedSteps, stepNumber } from "./setupModel";
 import type { Instance, SetupStatus, SetupStep } from "../../api/types";
 import "./setup.css";
+import { Icon } from "../../icons";
 
 /** The checklist's first line, in the chip's own count (setupCount): the
  * three required steps ("1 of 3 done · next: Sign in to your agent"), then
@@ -73,7 +74,7 @@ function StepHead({ step }: { step: SetupStep }) {
       {num && <span className="setup-num">{num}</span>} {step.title}
       {note && (
         <span className={"setup-state st-" + step.status} data-step-status={step.status}>
-          {STATUS_GLYPH[step.status] + " " + note}
+          <Icon name={STATUS_ICON[step.status] || "dot"} size={12} /> {note}
         </span>
       )}
     </h3>
@@ -315,7 +316,12 @@ export function SetupChecklist() {
       <div className="setup-group" data-group="start">
         <h4 className="setup-group-title">
           Get started
-          {startDone && <span className="setup-group-note st-done"> ✓ done</span>}
+          {startDone && (
+            <span className="setup-group-note st-done">
+              {" "}
+              <Icon name="check" size={12} /> done
+            </span>
+          )}
         </h4>
 
         {/* ① Install <the default agent> (the server names it; the picker
@@ -513,7 +519,10 @@ export function SetupChecklist() {
         >
           <span className="setup-later-title">
             {phone.title}
-            {phone.done && <span className="setup-state st-done"> {STATUS_GLYPH.done} done</span>}
+            {phone.done && <span className="setup-state st-done">
+                {" "}
+                <Icon name={STATUS_ICON.done} size={12} /> done
+              </span>}
           </span>
           {" — "}
           <button

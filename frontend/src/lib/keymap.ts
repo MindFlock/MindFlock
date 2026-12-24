@@ -664,7 +664,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "y",
     mod: true,
     id: "view",
-    help: ["Navigation", "Ctrl+Y", "Switch views — Terminals (panes) ⇄ the Overview (lines) (the same sessions, the same focus)"],
+    help: ["Navigation", "Ctrl+Y", "Switch views — between Terminals (panes) and the Overview (lines) (the same sessions, the same focus)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => toggleView(),
   },

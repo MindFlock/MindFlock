@@ -144,7 +144,7 @@ describe("SkyPalette", () => {
   it("a saved route's ⋯: Rename, What starts it…, On the shelf, Reset / Delete", () => {
     const mine = html.slice(html.indexOf('data-plan="p_mine"'));
     expect(mine).toContain('<summary aria-label="“Mine” — rename, delete, shelf"');
-    expect(mine).toMatch(/>Rename<\/button><button type="button" class="vf-menu-item">What starts it…<\/button><button type="button" class="vf-menu-item">☆ On the shelf<\/button><button type="button" class="vf-menu-item">Export to a file<\/button><button type="button" class="vf-menu-item vf-menu-danger">Delete<\/button>/);
+    expect(mine).toMatch(/>Rename<\/button><button type="button" class="vf-menu-item">What starts it…<\/button><button type="button" class="vf-menu-item">Put on the shelf<\/button><button type="button" class="vf-menu-item">Export to a file<\/button><button type="button" class="vf-menu-item vf-menu-danger">Delete<\/button>/);
   });
 
   it("every card drags with its chip's MIME; a click or a double-click places it, once", () => {

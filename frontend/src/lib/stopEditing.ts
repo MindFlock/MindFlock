@@ -29,6 +29,7 @@ import { FLYWAY_MIME } from "./skyLayout";
 import { FIX_ROUNDS, VERIFY_ON_FAIL } from "./verifyStop";
 import { askOffers } from "./stopAsks";
 import { fmtDuration } from "./lineTime";
+import type { IconName } from "../icons";
 
 // --- Gaps on the line -------------------------------------------------------------
 
@@ -137,6 +138,8 @@ export interface StopMenuItem {
   /** A toggle that is on (the halt point toggle on a halt point): the
    * toolbar draws its button pressed. */
   pressed?: boolean;
+  /** Opens a page elsewhere (a PR on GitHub): drawn with the external glyph. */
+  external?: boolean;
 }
 
 export interface StopMenuCtx {
@@ -197,15 +200,15 @@ export function flightHold(n: DiagramNode): StopMenuItem | null {
 }
 
 /** The badge a halt point wears in its corner (null on any other box). */
-export function haltMark(n: DiagramNode): { glyph: string; title: string } | null {
+export function haltMark(n: DiagramNode): { glyph: IconName; title: string } | null {
   if (n.kind === "group") {
     const s = groupHaltStep(n);
     return s?.step?.halt ? haltMark(s) : null;
   }
   if (n.kind !== "stop" || !n.step?.halt) return null;
   return n.state === "paused"
-    ? { glyph: "⏸", title: "Halt point — the route paused here. Carry on to go on" }
-    : { glyph: "⏸", title: "Halt point — the route pauses here before doing this stop" };
+    ? { glyph: "pause", title: "Halt point — the route paused here. Carry on to go on" }
+    : { glyph: "pause", title: "Halt point — the route pauses here before doing this stop" };
 }
 
 const note = (label: string): StopMenuItem => ({ key: "note", label, title: label, note: true });

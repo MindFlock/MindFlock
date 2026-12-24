@@ -148,10 +148,10 @@ describe("the ship card", () => {
   it("after the click: opening, the PR, the hand-off link, nothing pushed", () => {
     expect(S.releaseOutcome(run({ state: "releasing" }))!.text).toBe("Opening the PR…");
     const done = S.releaseOutcome(run({ state: "done", release: { state: "done", pr_url: "https://x/pull/318" } }))!;
-    expect(done.text).toBe("✓ PR #318 opened");
+    expect(done.text).toBe("PR #318 opened");
     expect(done.url).toBe("https://x/pull/318");
     const ho = S.releaseOutcome(run({ state: "done", release: { state: "handoff", compare_url: "https://x/compare/main...b" } }))!;
-    expect(ho.link).toBe("Open the compare page ↗");
+    expect(ho.link).toBe("Open the compare page");
     const local = S.releaseOutcome(run({ state: "done", policy: { lane: "commit", ask_first: false, grouping: "together" } }))!;
     expect(local.text).toMatch(/nothing pushed \(this team run goes as far as Commit\)/);
   });
@@ -176,7 +176,7 @@ describe("the ship card", () => {
 describe("a piece's status", () => {
   it("merged back with its test count, merging, conflict with the lead, needs you", () => {
     expect(S.pieceStatus(piece("t", "integrated", { tests: "pytest tests/auth -q — 24 passed" }), "lead")).toEqual({
-      word: "merged back ✓",
+      word: "merged back",
       cls: "ok",
       detail: "24 tests",
     });
@@ -237,7 +237,7 @@ describe("the rail", () => {
 
   it("a finished lead says how it ended: ✓ PR #N, or pushed — open the PR (never a red halt)", () => {
     const done = S.leadLine(run({ state: "done", release: { state: "done", pr_url: "https://x/pull/42" } }))!;
-    expect(done).toEqual({ text: "✓ PR #42", cls: "ok", url: "https://x/pull/42" });
+    expect(done).toEqual({ text: "PR #42 opened", cls: "ok", url: "https://x/pull/42" });
     const ho = S.leadLine(run({ state: "done", tasks: [piece("a", "integrated")], release: { state: "handoff", compare_url: "https://x/compare/main...b" } }))!;
     expect(ho).toEqual({ text: "⇡ pushed — open the PR", cls: "", url: "https://x/compare/main...b" });
     expect(S.leadLine(run({ state: "done", release: { state: "handoff" } }))!.url).toBeUndefined();
@@ -259,13 +259,13 @@ describe("the rail", () => {
     );
     expect(dissolvedText("fix-login", "")).toBe("fix-login didn't split it — it's doing the task itself");
     expect(S.leadLine(run({ state: "plan_ready", tasks: [] }))).toEqual({ text: "plan ready — approve it", cls: "needs" });
-    expect(S.leadLine(run({ state: "done", release: { state: "done", pr_url: "https://x/pull/9" } }))!.text).toBe("✓ PR #9");
+    expect(S.leadLine(run({ state: "done", release: { state: "done", pr_url: "https://x/pull/9" } }))!.text).toBe("PR #9 opened");
   });
 
   it("a piece's ship line: merged back beats its commit lane; merging; conflict", () => {
     const row = { title: "p", lane: { target: "commit", ask_first: false }, run: { id: "r", name: "", task: "t", role: "piece", grouping: "together" } } as unknown as Instance;
-    expect(shipLine(row, { act: "idle", task: { state: "integrated" } })!.lead).toBe("✓ merged back");
-    expect(shipLine(row, { act: "idle", task: { state: "integrating" } })!.lead).toBe("⇄ merging");
+    expect(shipLine(row, { act: "idle", task: { state: "integrated" } })!.lead).toBe("merged back");
+    expect(shipLine(row, { act: "idle", task: { state: "integrating" } })!.lead).toBe("merging");
     const c = shipLine(row, { act: "idle", task: { state: "integrating", reason: "conflict" } })!;
     expect(c.lead + c.rest).toBe("! conflict — see its team run");
   });
@@ -289,7 +289,7 @@ describe("the bell's group-level waiting rows", () => {
 
   it("an escalation's buttons sit in ONE row, primary first: Retry · Open ↗ · Skip", () => {
     const acts = waitingActions(w("ship_halted", ["retry", "open", "skip"]), can);
-    expect(acts.map((a) => a.label)).toEqual(["Retry", "Open ↗", "Skip"]);
+    expect(acts.map((a) => a.label)).toEqual(["Retry", "Open", "Skip"]);
     expect(acts.map((a) => a.primary)).toEqual([true, false, false]);
     expect(waitingActions(w("restart", ["retry", "retry_fresh", "skip"]), can).map((a) => a.key)).toEqual([
       "retry",
@@ -301,20 +301,20 @@ describe("the bell's group-level waiting rows", () => {
 
   it("plan: Start N workers + the Thread; release: Open the PR; check_failed: run it again", () => {
     const plan = w("plan", ["approve", "open"], { preview: { pieces: [{ title: "a", paths: ["x"] }, { title: "b", paths: ["y"] }] } });
-    expect(waitingActions(plan, can).map((a) => a.label)).toEqual(["Start 2 workers", "Open the team run ↗"]);
+    expect(waitingActions(plan, can).map((a) => a.label)).toEqual(["Start 2 workers", "Open the team run"]);
     expect(waitingActions(w("release", ["release", "open"], { preview: { lane: "pr" } }), can).map((a) => a.label)).toEqual([
       "Open PR",
       "Open it, merge when checks pass",
-      "Open the team run ↗",
+      "Open the team run",
     ]);
     expect(waitingActions(w("check_failed", ["open", "retry_check"]), can).map((a) => a.label)).toEqual([
       "Run the check again",
-      "Open the team run ↗",
+      "Open the team run",
     ]);
     // Retry puts a conflicted piece back in the merge queue.
     expect(waitingActions(w("conflict", ["retry", "open", "skip"]), can).map((a) => a.label)).toEqual([
       "Retry",
-      "Open the team run ↗",
+      "Open the team run",
       "Skip",
     ]);
   });
@@ -326,12 +326,12 @@ describe("the bell's group-level waiting rows", () => {
     expect(keys("merge")).toEqual([
       ["release_merge", "Open PR, merge when checks pass", true],
       ["release", "Open PR only", false],
-      ["open", "Open the team run ↗", false],
+      ["open", "Open the team run", false],
     ]);
     // A push group pushes its branch and opens nothing.
     expect(keys("push")).toEqual([
       ["release", "Push the branch", true],
-      ["open", "Open the team run ↗", false],
+      ["open", "Open the team run", false],
     ]);
   });
 
@@ -437,9 +437,9 @@ describe("where the pieces run (the plan card's mode choice)", () => {
 
   it("a same-folder group says committed, never merged back", () => {
     const sf = run({ mode: "same_folder", tasks: [piece("a", "integrated"), piece("b", "integrating"), piece("c", "working")] });
-    expect(S.pieceStatus(sf.tasks[0], "lead", sf.mode).word).toBe("committed ✓");
+    expect(S.pieceStatus(sf.tasks[0], "lead", sf.mode).word).toBe("committed");
     expect(S.pieceStatus(sf.tasks[1], "lead", sf.mode).word).toBe("committing…");
-    expect(S.pieceStatus(sf.tasks[0], "lead").word).toBe("merged back ✓");
+    expect(S.pieceStatus(sf.tasks[0], "lead").word).toBe("merged back");
     expect(S.leadLine(sf)).toEqual({ text: "1 of 3 committed", cls: "" });
     expect(text(S.leadSubline(sf, "lead"))).toBe(
       "Split into 3 workers with separate paths in lead's folder · 1 of 3 committed on run/auth-cleanup",
@@ -469,8 +469,8 @@ describe("where the pieces run (the plan card's mode choice)", () => {
 describe("a same-folder piece on the rail", () => {
   it("reads committed / committing, never merged back", () => {
     const row = { title: "q-tokens", run: { id: "r", name: "x", task: "t1", role: "piece", grouping: "together" } } as unknown as Instance;
-    expect(shipLine(row, { act: "idle", task: { state: "integrated", sameFolder: true } })!.lead).toBe("✓ committed");
+    expect(shipLine(row, { act: "idle", task: { state: "integrated", sameFolder: true } })!.lead).toBe("committed");
     expect(shipLine(row, { act: "idle", task: { state: "integrating", sameFolder: true } })!.lead).toBe("⇡ committing");
-    expect(shipLine(row, { act: "idle", task: { state: "integrated" } })!.lead).toBe("✓ merged back");
+    expect(shipLine(row, { act: "idle", task: { state: "integrated" } })!.lead).toBe("merged back");
   });
 });

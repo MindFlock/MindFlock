@@ -106,7 +106,7 @@ describe("Undo, where the answer can be taken back", () => {
     expect(verdictWord("looks_good")).toBe("Looks good");
   });
   it("Looks good does not say it is on its way when nothing shipped", () => {
-    expect(verdictToast("looks_good", { title: "csv-export", session: "csv-export" })).toBe("Marked “csv-export” as checked. Nothing is committed or pushed");
+    expect(verdictToast("looks_good", { title: "csv-export", session: "csv-export" })).toBe("Marked reviewed — nothing ships");
     expect(verdictToast("looks_good", { title: "x", session: "x" }, { message: "Pushing x" })).toBe("Pushing x");
   });
 });

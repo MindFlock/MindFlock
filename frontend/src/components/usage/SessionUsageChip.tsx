@@ -9,6 +9,7 @@ import { provLabel } from "../../lib/format";
 import { useUsage } from "../../state/queries";
 import { UsagePopNote, UsagePopTable, UsagePopover } from "./UsagePopover";
 import { USAGE_NOTE, asUsageWindows, isPlanMode, usageHeadParts, usageRows } from "./usageModel";
+import { Icon } from "../../icons";
 
 export interface SessionUsageChipProps {
   inst: Instance;
@@ -48,7 +49,9 @@ export function SessionUsageChip({ inst }: SessionUsageChipProps) {
           <span className="uh-cost">{head.cost}</span>
           {head.ctx && <span className="uh-ctx"> · {head.ctx}</span>}
         </span>
-        <span className="caret">▾</span>
+        <span className="caret">
+          <Icon name="chev-d" size={12} />
+        </span>
       </button>
       {open && chipRef.current && (
         <UsagePopover anchor={chipRef.current} onClose={() => setOpen(false)}>

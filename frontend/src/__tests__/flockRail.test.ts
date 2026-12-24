@@ -216,11 +216,11 @@ describe("workerLine (the worker's rail status line)", () => {
   it("maps activity + last_report to the five phrases", () => {
     const line = (r: FamilyRow) => workerLine(r, { nested: true, parentName: "api", now: NOW });
     expect(line(row("w", { activity: "idle", last_report: report("done") }))).toMatchObject({
-      text: "✓ reported",
+      text: "reported",
       cls: "rep-done",
       state: "done",
     });
-    expect(line(row("w", { activity: "idle", last_report: report("blocked") })).text).toBe("✗ blocked");
+    expect(line(row("w", { activity: "idle", last_report: report("blocked") })).text).toBe("blocked");
     expect(line(row("w", { activity: "idle", last_report: report("failed") })).cls).toBe("rep-blocked");
     expect(line(row("w", { activity: "clarify" }))).toMatchObject({ text: "? needs you · question", cls: "rep-ask" });
     expect(line(row("w", { activity: "working", activity_since: NOW - 360 })).text).toBe("working · 6m");
@@ -229,8 +229,8 @@ describe("workerLine (the worker's rail status line)", () => {
 
   it("names the parent when the row isn't drawn under it", () => {
     const r = row("w", { activity: "idle", last_report: report("done") });
-    expect(workerLine(r, { nested: false, parentName: "api", now: NOW }).text).toBe("↳ api · ✓ reported");
-    expect(workerLine(r, { nested: true, parentName: "api", now: NOW }).text).toBe("✓ reported");
+    expect(workerLine(r, { nested: false, parentName: "api", now: NOW }).text).toBe("from api · reported");
+    expect(workerLine(r, { nested: true, parentName: "api", now: NOW }).text).toBe("reported");
   });
 
   it("puts the report summary in the tooltip", () => {
@@ -282,7 +282,7 @@ describe("rollup (the orchestrator's sub-line), most urgent first", () => {
   it("names every worker in the tooltip and is null without workers", () => {
     const r = rollup(kids(["clarify"], ["idle", "done"]), id, undefined, NOW)!;
     expect(r.title).toContain("w0 — ? needs you · question");
-    expect(r.title).toContain("w1 — ✓ reported");
+    expect(r.title).toContain("w1 — reported");
     // A click opens the worker that needs you first (the Thread is gone).
     expect(r.title).toContain("Click to open w0");
     expect(r.first).toBe("w0");
@@ -401,7 +401,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     ]);
     expect(r[1].cls).toContain("nest-1");
     const api = r[0].html;
-    expect(api).toMatch(/<button type="button" class="fold-kids" aria-expanded="false"[^>]*>.*▸.*2 workers<\/button>/);
+    expect(api).toMatch(/<button type="button" class="fold-kids" aria-expanded="false"[^>]*>.*data-icon="chev-r".*2 workers<\/button>/);
     // The parent carries the needs-you mark for its folded family.
     expect(api).toMatch(/<button type="button" class="fold-needs mf-chip mf-chip-sm mf-tone-attention"[^>]*>1 needs you<\/button>/);
     // Nobody asking: no mark.
@@ -467,7 +467,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     // name's tooltip keeps the words.
     expect(by("w2")).not.toContain("? needs you · question");
     expect(by("w2")).toContain("it is waiting on a prompt");
-    expect(by("w1")).toContain("✓ reported");
+    expect(by("w1")).toContain("reported");
     // api idle with a worker out → the dashed "waiting" chip, and the roll-up.
     expect(by("api")).toContain('class="stagechip s-waiting"');
     expect(by("api")).toContain("1 needs you");
@@ -548,7 +548,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
       expect(w1.cls).toContain("nest-1");
       // The indent says whose worker it is: the subtitle stays its purpose
       // (pass-1 M5), not a "↳ orch" line.
-      expect(w1.html).not.toContain("↳ orch");
+      expect(w1.html).not.toContain("from orch");
       expect(r.find((x) => x.title === "orch")!.cls).not.toContain("nest-");
     }
   });

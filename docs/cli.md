@@ -10,7 +10,7 @@ created from either shows up in both.
 
 `mindflock --help` lists the commands in four groups — **Get started** (`init`,
 `serve`, `doctor`), **Sessions**, **This computer** (`update`, `restart`,
-`devices`, `join`, `token`, `uninstall`) and **Advanced** — and ends with
+`settings`, `devices`, `join`, `token`, `uninstall`) and **Advanced** — and ends with
 "New here? Run mindflock init". `git-credential` (git's credential helper, not
 a human command) works but is never listed: while a GitHub sign-in is
 connected, every git call MindFlock makes against GitHub, and git inside its
@@ -40,6 +40,8 @@ mindflock update            # install the newest version (a release, or a checko
 mindflock update --check    # …only say what would happen and why (exit 1 when an update would run)
 mindflock update --auto on  # …install new versions by themselves (ask: say once per version; off: no checks)
 mindflock restart           # restart this install's server (onto whatever is installed)
+mindflock settings list     # every setting by its id, with its value, grouped like the Settings nav
+mindflock settings set ID VALUE  # …change one (get ID reads it, reset ID puts the default back)
 mindflock clean             # list leftover worktrees: size, what would be removed, why the rest is kept (a dry run)
 mindflock clean --collect   # …remove the provably safe ones now
 mindflock slot -- CMD ...   # run a heavy command (tests, builds) once a machine-wide slot is free
@@ -498,6 +500,62 @@ mindflock accounts rm or
 `--key`, `--model`, `--base-url`, `--config-dir`. Per-session selection is
 `mindflock new --account ID`, the New dialog's Account select, or the pane
 header's `@account` chip (which hot-swaps a live session).
+
+### `mindflock settings get|set|list|reset`
+
+Every setting, from a terminal. The id is the setting's key in
+`settings.json` (`group.field`), the same thing a row's ⋯ › **Copy key** copies
+in Settings; notification rules are `notifications.rule.<id>`. The CLI keeps no
+list of its own: it reads the settings registry
+(`backend/config/settings_schema.py`) through `GET /api/settings/schema`, the
+same list that drives Settings search and **Changed from default**. Settings
+that have no control in the app yet are reachable here too.
+
+```bash
+mindflock settings list                       # every setting, grouped by section (bare `settings` does the same)
+mindflock settings list --changed             # only what differs from its default, like Changed from default
+mindflock settings list --section appearance  # one section, by its id or its name ("New work")
+mindflock settings get ui.accent              # the value MindFlock uses: the saved one, else the default
+mindflock settings get ui.accent --json       # the whole entry: label, help, default, value, scope…
+mindflock settings set ui.accent cardinal
+mindflock settings set cleanup.after_days 30
+mindflock settings set notifications.rule.pr_closed off
+mindflock settings set github.token -         # asks for it without showing it (or reads a pipe)
+mindflock settings reset cleanup.after_days   # back to the default
+```
+
+`list` prints each setting's id, value and label. A row also notes when it is
+**changed** (with its default), when its scope differs from its section's (the
+same words as the Settings chips: *This computer*, *All devices*, *This
+browser*), when an environment variable overrides it, and when it has no
+control in the app (*file only*). `--changed` starts with the count ("7
+settings changed from default") and puts a scope on every row. `--json` prints
+the entries as the API serves them.
+
+How `set` reads a value: a switch takes `on`/`off` (also `true`/`false`,
+`yes`/`no`, `1`/`0`); a number is checked against its limits; a choice must be
+one of its options; a list takes a JSON array or comma-separated items; a table
+takes JSON; `-` reads the value from the terminal without echoing it, or from a
+pipe. After saving, the CLI reads the setting back and prints what MindFlock
+now holds. If MindFlock keeps a value out (a setting with its own editor, such
+as the accounts list), it says where to change it and exits 1.
+
+Changes go through the running server when there is one, so the open app sees
+them and the server's own checks apply (for example, the default agent must be
+installed). With no server they are saved to `~/.mindflock/settings.json` by
+the same code the server uses, and are used from the next start. An address
+named with `--host`/`--port` that answers nothing is an error: it never falls
+back to the files.
+
+What it does not do:
+
+- **Settings kept in a browser** (`browser.*`, such as the card button words)
+  are listed, but each browser holds its own value; change them in Settings in
+  that browser. For the same reason `list --changed` does not count them.
+- **Secrets** (`github.token`, `general.auth_token`, the ntfy token, voice API
+  keys) are never printed: they read `•••set` or nothing. `reset` refuses them,
+  because the server keeps a saved secret when it is cleared; `set ID -` saves
+  a new one.
 
 ### `mindflock mcp [--scope readonly|children|all] [--host H] [--port P] [--print-config]`
 

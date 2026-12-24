@@ -180,9 +180,9 @@ describe("the paste playbooks and Ship & split are gone", () => {
     ])
       expect(ALL, words).not.toContain(words);
     // The menu's "Leave it" is gone too. The same two words are now the
-    // decision card's No on a scheduled run that failed (lib/cardFace, the
-    // card word table) and nowhere else.
-    for (const [path, text] of Object.entries(SRC)) if (path !== "lib/cardFace.ts") expect(dropComments(text), path).not.toContain('"Leave it"');
+    // decision card's No on a scheduled run that failed (lib/buttonWords, the
+    // one card word table, which lib/cardFace re-exports) and nowhere else.
+    for (const [path, text] of Object.entries(SRC)) if (path !== "lib/cardFace.ts" && path !== "lib/buttonWords.ts") expect(dropComments(text), path).not.toContain('"Leave it"');
     // ship-now is the ask-first approval (the bell's waiting row) and nothing
     // else's.
     expect(ALL.split('"/ship-now"').length - 1).toBe(1);
@@ -303,7 +303,9 @@ describe("the ⏩ button and its picker", () => {
     expect(pane).not.toContain("ft.run()");
     expect(btn).not.toContain("aria-pressed");
     const step = fn("fastTrackStep");
-    expect(has(step, 'label: "⏩ " + LANE_SHORT[lane] + (halted ? " ✗" : "")')).toBe(true);
+    // Words only: the pane draws the route icon before them and the failed
+    // icon after them while halted (T-026: no ⏩ / ✗ glyphs in the label).
+    expect(has(step, "label: LANE_SHORT[lane],")).toBe(true);
     expect(step).toContain("Click to change how far it goes (Ctrl+K F).");
     expect(LANE_SHORT).toEqual({ leave: "off", commit: "Commit", push: "Push", pr: "PR", merge: "Merge" });
   });
@@ -311,7 +313,7 @@ describe("the ⏩ button and its picker", () => {
   it("the picker offers every rung and ask-first", () => {
     const menu = mod(MENU);
     expect(menu).toContain('id="fast-track-menu"');
-    expect(menu).toContain("<b>⏩ Goes as far as</b>");
+    expect(menu).toMatch(/<b>\s*<Icon name="route" size=\{14\} \/> Goes as far as\s*<\/b>/);
     expect(menu).toContain(">When the agent is done, it goes as far as<");
     expect(menu).toContain("ASK_FIRST_LABEL");
     expect(menu).toContain("fastTrackModel(inst || {})");

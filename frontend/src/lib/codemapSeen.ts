@@ -152,7 +152,7 @@ export function redZoneChip(
   if (zones > 0 && rz.guard === "guarded" && rz.mode === "green")
     return {
       cls: "rz-ok",
-      label: "✓",
+      label: "scoped",
       title: "Scoped to its green zones — edits outside them are blocked. Click to open the map.",
       section: "zones",
     };

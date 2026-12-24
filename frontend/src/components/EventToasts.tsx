@@ -226,8 +226,8 @@ export function redZoneToast(env: EventEnvelope, name: string): string | null {
     case "session.red_zone_tampered": {
       const what = d.what === "hooks" ? "its hooks" : d.what === "store" ? "the zone list" : "the guard file";
       return env.session
-        ? "⚠ Red-zone guard tampered on " + name + " (" + what + " changed outside MindFlock)" + (detail ? " — " + detail : "")
-        : "⚠ Red zones changed outside MindFlock (" + what + ")";
+        ? "Red-zone guard tampered on " + name + " (" + what + " changed outside MindFlock)" + (detail ? " — " + detail : "")
+        : "Red zones changed outside MindFlock (" + what + ")";
     }
     default:
       return null;
@@ -489,7 +489,7 @@ function MainWindowToasts() {
             },
           });
         } else if (env.old === "OPEN") {
-          notifyOnce(title, "merged", displayName(title) + ": PR merged or closed ✓", {
+          notifyOnce(title, "merged", displayName(title) + ": PR merged or closed", {
             onClick: () => selectSession(title),
           });
         }

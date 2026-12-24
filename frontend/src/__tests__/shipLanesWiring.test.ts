@@ -495,7 +495,7 @@ describe("phase 3: split and one for all", () => {
 
   it("a same-folder piece is committed, not merged back", () => {
     const st = fn(SPLIT, "pieceStatus");
-    expectAll(st, ['mode === "same_folder"', '"committed ✓"', '"committing…"']);
+    expectAll(st, ['mode === "same_folder"', '"committed"', '"committing…"']);
     expect(has(fn(LEAD, "RunLeadPanel"), "pieceStatus(t, myName, run.mode)")).toBe(true);
   });
 });

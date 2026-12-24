@@ -24,6 +24,7 @@ import { selectWindow } from "../../lib/sessionActions";
 import { rowDndProps, type RowDndCallbacks } from "./rowDnd";
 import { AssistantChip } from "../AssistantChip";
 import { useAssistantActivity } from "../../state/queries";
+import { Icon } from "../../icons";
 
 const FIXED_TITLES: Record<SpecialKind, string> = {
   logs: "MindFlock logs",
@@ -106,7 +107,9 @@ export function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ..
         className={"inst-row" + (actionsMode(railNarrow, onScreen) === "over" ? " acts-over" : "")}
         onClick={() => selectWindow(row.key)}
       >
-        <span className="grip" title="Drag to reorder">⠿</span>
+        <span className="grip" title="Drag to reorder">
+          <Icon name="grip" size={14} />
+        </span>
         <span className="idx" title={num ? `Ctrl+${num} / Alt+${num} to focus` : ""}>{num}</span>
         <span className="win-icon" aria-hidden="true">
           ▦
@@ -129,12 +132,13 @@ export function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ..
         <button
           className="kill"
           title="Close window"
+          aria-label="Close window"
           onClick={(e) => {
             e.stopPropagation();
             row.close();
           }}
         >
-          ✕
+          <Icon name="x" size={14} />
         </button>
       </div>
     </li>

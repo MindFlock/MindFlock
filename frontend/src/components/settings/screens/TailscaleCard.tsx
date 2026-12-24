@@ -16,6 +16,7 @@ import { api } from "../../../api/client";
 import { copyText } from "../../../lib/clipboard";
 import { toast } from "../../../lib/toast";
 import "./tailscaleCard.css";
+import { Icon } from "../../../icons";
 
 export interface TailscaleIssue {
   id: string;
@@ -135,7 +136,7 @@ function Issue({ issue }: { issue: TailscaleIssue }) {
           {issue.docs.includes("login.tailscale.com/admin")
             ? "Open the admin console"
             : "Tailscale's guide"}{" "}
-          ↗
+          <Icon name="external" size={12} />
         </a>
       )}
     </li>

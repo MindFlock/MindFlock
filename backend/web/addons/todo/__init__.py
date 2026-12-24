@@ -32,7 +32,8 @@ delay_min?, approval?: {what}}`` (or ``{cancel: true}``) arms it; the
 watcher starts the agent check once it happened, or — when the to-do's one
 action needs an approval — asks the person first: ``…/approve`` (``{now:
 true}`` before it happened) starts the check for exactly that action,
-``…/decline`` leaves the to-do the person's. ``GET /api/todo`` adds a
+``…/decline`` leaves the to-do the person's (``{close: true, note?}``:
+"Not needed", it is checked off too and the note kept as their why). ``GET /api/todo`` adds a
 computed ``suggest`` (``suggest.py``) to an open item whose words read like
 it waits on a merge or a deploy.
 
@@ -497,8 +498,14 @@ class TodoAddon(Addon):
             refused = await _agent_refused(request, "decline")
             if refused is not None:
                 return refused
+            body = await _body(request)
+            body = body if isinstance(body, dict) else {}
+            note = body.get("note", "")
+            if note is not None and not isinstance(note, str):
+                return _error(400, "note must be a string")
+            close = body.get("close") is True
             try:
-                item, err = await _run(store.decline, todo_id)
+                item, err = await _run(store.decline, todo_id, note or "", close)
             except store.WaitConflict as conflict:
                 return _error(409, str(conflict))
             if err is not None:

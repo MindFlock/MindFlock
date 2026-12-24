@@ -18,6 +18,7 @@ import {
   subscribeHost,
 } from "./host";
 import { ExtSurfaceError } from "./ExtPaneBody";
+import { Icon } from "../icons";
 
 export function ExtensionDialog() {
   const open = useUi((s) => s.openDialog === "extension");
@@ -50,8 +51,8 @@ export function ExtensionDialog() {
       <div id="ext-dialog-panel">
         <div className="ws-head">
           <h2>{view.title || view.label}</h2>
-          <button type="button" id="ext-dialog-close" className="dlg-close" aria-label="Close" onClick={closeDialog}>
-            ✕
+          <button type="button" id="ext-dialog-close" className="dlg-close" aria-label="Close" title="Close" onClick={closeDialog}>
+            <Icon name="x" size={16} />
           </button>
         </div>
         <div id="ext-dialog-body">

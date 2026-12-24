@@ -110,7 +110,7 @@ describe("the words", () => {
     // The Offline pane's action is the shared word (UX unity: an Offline
     // session's action is Restart, lib/stateWords ACTION_WORDS), never revive.
     for (const s of strings("components/grid/HeldBody.tsx")) expect(s).not.toMatch(/revive/i);
-    expect(code("components/grid/HeldBody.tsx")).toContain('{busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart}');
+    expect(code("components/grid/HeldBody.tsx")).toContain('{busy ? "Restarting…" : <><Icon name="play" size={12} /> {ACTION_WORDS.restart}</>}');
   });
 });
 
@@ -202,7 +202,7 @@ describe("HeldBody", () => {
   it("says why and offers Restart (the shared action word), with no terminal", () => {
     const html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "out of memory (killed)", hidden: false }));
     expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself.");
-    expect(html).toContain("▶ Restart");
+    expect(html).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Restart/);
     expect(html).not.toContain("term-container");
     expect(html).not.toContain(" hidden");
   });
@@ -232,7 +232,7 @@ describe("HeldBody", () => {
         logins: [{ name: "codex", installed: true, logged_in: true, login_cmd: "", default: false }],
       });
       html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "the agent crashed", hidden: false }));
-      expect(html).toContain("▶ Restart");
+      expect(html).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Restart/);
       expect(html).not.toContain("Install Codex");
     } finally {
       queryClient.removeQueries({ queryKey: ["instances"] });
@@ -281,8 +281,8 @@ describe("the rail and the Sky", () => {
 
   it("the offline bar says Restart all, never Start all (common.md: Offline's action is Restart)", () => {
     const src = code("components/sidebar/OfflineBar.tsx");
-    expect(src).toContain("▶ Restart all");
-    expect(src).not.toContain("▶ Start all");
+    expect(src).toContain('<Icon name="play" size={12} /> {many ? "Restart all" : "Restart"}');
+    expect(src).not.toContain("Start all");
     expect(src).toContain("heldNoticeText(held.length)");
   });
 });

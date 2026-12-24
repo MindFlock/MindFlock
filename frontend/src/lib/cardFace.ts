@@ -30,99 +30,28 @@
  *    one, and a run of Ys pushed.
  *  - The line under a button is plain in every word set. */
 
-import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionKind } from "./decisions";
+import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionExtra, type DecisionKind, type DecisionOp } from "./decisions";
 import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
+import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
 
 // --- The words -------------------------------------------------------------------
 
-/** The three word sets. Friendly is the default. */
-export type WordSet = "plain" | "friendly" | "casual";
-export const WORD_SETS: readonly WordSet[] = ["plain", "friendly", "casual"];
-const WORDS_KEY = "mf-card-words";
+// The button words live in ONE string table, lib/buttonWords (SPEC §6.2):
+// re-exported here so the surfaces that read them from this face keep one
+// import. CARD_WORDS is that same table, not a copy.
+export {
+  BUTTON_WORDS as CARD_WORDS,
+  WORD_SETS,
+  WORD_SET_LABELS,
+  cardWordSet,
+  setCardWordSet,
+  subscribeCardWords,
+  type WordSet,
+} from "./buttonWords";
 
-type Pair = readonly [yes: string, no: string];
 /** The permission No's effect line (SPEC §6.2): one sentence on the card,
  * the rail's strip, the ask pop-up and the phone (mobile.js askPairWords). */
 export const PERMISSION_NO_DOES = "Answers No and tells it why";
-
-/** kind → [Yes, No] per set. A No ending in "…" opens the note form. */
-export const CARD_WORDS: Readonly<Record<string, Readonly<Record<WordSet, Pair>>>> = {
-  review: {
-    plain: ["Looks good", "Send back…"],
-    friendly: ["Looks great", "Not quite…"],
-    casual: ["Nice", "Nah, fix it…"],
-  },
-  // A review whose Yes ships by itself says how far in the button
-  // (`shipsLabel` adds the act: "Looks great, commit and push").
-  review_ships: {
-    plain: ["Looks good", "Send back…"],
-    friendly: ["Looks great", "Not quite…"],
-    casual: ["Nice", "Nah, fix it…"],
-  },
-  permission: {
-    plain: ["Allow once", "Don't allow…"],
-    friendly: ["Sure, just this once", "No thanks…"],
-    casual: ["Sure, once", "Nah…"],
-  },
-  failed: {
-    plain: ["Let the agent fix it", "Stop the route…"],
-    friendly: ["Please fix it", "Stop here…"],
-    casual: ["Intern, please fix", "Stop, I'll look…"],
-  },
-  paused: {
-    plain: ["Carry on", "Hold it…"],
-    friendly: ["Carry on", "Wait a bit…"],
-    casual: ["Carry on", "Hold up…"],
-  },
-  stop: {
-    plain: ["Done", "Not right…"],
-    friendly: ["All good", "Not quite…"],
-    casual: ["Nice", "Nah, redo it…"],
-  },
-  plan: {
-    plain: ["Go", "Change the plan…"],
-    friendly: ["Sounds good", "Let's change it…"],
-    casual: ["Go for it", "Nah, re-plan…"],
-  },
-  scheduled: {
-    plain: ["Run it again", "Leave it"],
-    friendly: ["Try again", "Leave it"],
-    casual: ["Run it again", "Leave it"],
-  },
-};
-
-/** The set this browser uses (localStorage `mf-card-words`; Friendly when
- * unset or unknown). */
-export function cardWordSet(): WordSet {
-  try {
-    const v = localStorage.getItem(WORDS_KEY);
-    return v === "plain" || v === "casual" || v === "friendly" ? v : "friendly";
-  } catch {
-    return "friendly";
-  }
-}
-const wordListeners = new Set<() => void>();
-export function setCardWordSet(set: WordSet): void {
-  try {
-    localStorage.setItem(WORDS_KEY, set);
-  } catch {
-    /* private mode: the default stays */
-  }
-  for (const fn of [...wordListeners]) fn();
-}
-/** Told when the set changes here (Settings › General › Card buttons). */
-export function subscribeCardWords(fn: () => void): () => void {
-  wordListeners.add(fn);
-  return () => void wordListeners.delete(fn);
-}
-
-/** What each set is called in Settings, with its review buttons as the
- * example. */
-export const WORD_SET_LABELS: Readonly<Record<WordSet, string>> = {
-  plain: "Plain (Looks good / Send back…)",
-  friendly: "Friendly (Looks great / Not quite…)",
-  casual: "Casual (Nice / Nah, fix it…)",
-};
 
 /** The keys a card answers to, for the view's ? help: the head of the stack
  * carries no legend, and each button shows its own key. */
@@ -148,9 +77,9 @@ export type FaceRun =
   | { do: "verify_open" }
   /** End the route at this stop. */
   | { do: "end_route" }
-  /** A route stop's own op: count it as passed (done), hand what it said
-   * to the agent (fix). */
-  | { do: "route"; verb: "done" | "fix" };
+  /** A route stop's own op: count it as passed (done), the agent fixes it
+   * and it runs again (fix), run it again as it is (retry), skip it. */
+  | { do: "route"; verb: Extract<DecisionOp, { op: "flight" }>["verb"] };
 
 /** The note form a button opens instead of acting. */
 export interface FaceNote {
@@ -232,8 +161,8 @@ export function asksYesOrNo(text: string): boolean {
 
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
-const OPEN: FaceButton = { label: "Open the session", effect: "Shows its terminal", key: "O", run: { do: "open" } };
-const DIFF: FaceButton = { label: "Open the diff", effect: "Shows what it changed", key: "D", run: { do: "diff" } };
+const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its terminal", key: "O", run: { do: "open" } };
+const DIFF: FaceButton = { label: EXTRA_WORDS.openDiff, effect: "Shows what it changed", key: "D", run: { do: "diff" } };
 const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
   permission: "attention",
   choice: "attention",
@@ -283,22 +212,23 @@ function noteNo(card: DecisionCard, label: string, effect: string, ask: string, 
 }
 
 const name = (card: DecisionCard) => card.title || "the agent";
-/** The words button's label: the card's own ("Ask agent to fix…", "Start a
- * new session with this…"); its plain "Steer" reads "Tell it something…". */
-const wordsLabel = (card: DecisionCard) => (card.steer.label === "Steer" ? "Tell it something" : clean(card.steer.label).replace(/…$/, "")) + "…";
+/** The words button's label: the card's own ("Start a new session with
+ * this…"); 0.24's plain "Steer" reads "Tell it something…". */
+const wordsLabel = (card: DecisionCard) => (card.steer.label === "Steer" ? EXTRA_WORDS.tellIt : clean(card.steer.label).replace(/…$/, "") + "…");
 
-/** What a Looks good that ships by itself does, as the button says it. */
-const SHIPS_ACT: Readonly<Record<string, string>> = {
-  commit: "commit it",
-  push: "commit and push",
-  pr: "push and open a PR",
-  merge: "open a PR and merge",
-};
-/** "Looks great, commit and push" — the review word, then exactly what
- * the press does. */
-export function shipsLabel(word: string, ships: string): string {
-  const act = SHIPS_ACT[ships];
-  return act ? word + ", " + act : word;
+/** One of the card's extras (lib/decisions `extras`) as a button. A route
+ * stop's op runs as `route`; an extra that can't be pressed is left out. */
+function extraButton(x: DecisionExtra): FaceButton | null {
+  if (!x.op || x.op.op !== "flight") return null;
+  return { label: x.label, effect: x.why || "", key: x.key || "", run: { do: "route", verb: x.op.verb } };
+}
+/** The card's extras as buttons: `full` = only those the full card shows
+ * beside No / Yes (`show_on_full`), else only the others. */
+function extrasOf(card: DecisionCard, full: boolean): FaceButton[] {
+  return (card.extras || [])
+    .filter((x) => !!x.show_on_full === full)
+    .map(extraButton)
+    .filter((b): b is FaceButton => !!b);
 }
 
 /** Words that name an act which leaves this machine or can't be taken
@@ -344,7 +274,7 @@ export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFac
 }
 
 function buildFace(card: DecisionCard, set: WordSet): CardFace {
-  const w = (k: string): Pair => CARD_WORDS[k][set];
+  const w = (k: WordKind): Pair => buttonWords(k, set);
   const face: CardFace = {
     headline: card.want,
     lookAt: null,
@@ -384,11 +314,16 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     return face;
   }
   // (News about the session itself — it stopped, a limit, failing checks, a
-  // Verify — keeps its own two buttons whether the agent is up or down.)
-  if (presence !== "up" && !TROUBLE_KINDS.includes(card.kind)) {
+  // Verify — keeps its own two buttons whether the agent is up or down. So
+  // does a failed stop: its fix brings the agent back first, and ending the
+  // route or running the stop again needs no agent.)
+  if (presence !== "up" && !TROUBLE_KINDS.includes(card.kind) && card.kind !== "halted") {
     face.yes = own(card, "approve", "Y");
     face.no = noteNo(card, wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do") || own(card, "reject", "N");
-    if (face.no && face.no.note && card.reject.op) face.extras.push({ label: card.reject.label, effect: card.reject.why || "", key: "", run: { do: "reject" } });
+    // A No that is not words (Skip, Dismiss) stays reachable from ⋯; a
+    // words No is the note form already.
+    const wordsNo = card.reject.op?.op === "send" || card.reject.op?.op === "revive_send";
+    if (face.no && face.no.note && card.reject.op && !wordsNo) face.extras.push({ label: card.reject.label, effect: card.reject.why || "", key: "", run: { do: "reject" } });
     face.extras.push(...diffIf, ...openIf);
     return face;
   }
@@ -458,9 +393,11 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       const failed = card.prep.checks?.find((c) => c.result === "fail");
       if (failed) face.lookAt = { text: failed.text + " Its own check of that failed.", code: false };
       else if (step) face.lookAt = { text: step.text + (step.expect ? " " + step.expect : ""), code: false };
-      const review = card.ships ? "review_ships" : "review";
-      face.yes = { label: shipsLabel(w(review)[0], card.ships || ""), effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" }, outward: !!card.ships };
-      face.no = noteNo(card, w(review)[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+      // "Looks great: commit, push, open PR"; "Looks great: mark it
+      // reviewed" when nothing ships (OD-52); "Do it anyway: …" when its own
+      // check failed and it would still ship.
+      face.yes = { label: reviewYes(set, card.ships || "", !!failed), effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" }, outward: !!card.ships };
+      face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
       face.extras.push(...diffIf, ...openIf);
       return face;
     }
@@ -488,9 +425,9 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
         return face;
       }
       const verify = !!card.flight?.verify;
-      face.yes = { label: verify ? "Verified" : w("stop")[0], effect: verify ? "Marks the stop done. Its checks open if they still need answers" : "Marks this stop done. The route goes on", key: "Y", run: { do: "approve" }, off: card.approve.op ? undefined : card.approve.why };
-      face.no = noteNo(card, verify ? "Not verified…" : w("stop")[1], "The agent gets your why and fixes it", "What's wrong? " + name(card) + " reads this and fixes it.");
-      if (card.reject.op) face.extras.push({ label: "Skip this stop", effect: "The route goes on without it", key: "", run: { do: "reject" } });
+      face.yes = { label: verify ? ONE_WORDING.verify.yes : w("stop")[0], effect: verify ? "Marks the stop done. Its checks open if they still need answers" : "Marks this stop done. The route goes on", key: "Y", run: { do: "approve" }, off: card.approve.op ? undefined : card.approve.why };
+      face.no = noteNo(card, verify ? ONE_WORDING.verify.no : w("stop")[1], "The agent gets your why and fixes it", "What's wrong? " + name(card) + " reads this and fixes it.");
+      face.extras.push(...extrasOf(card, false));
       face.extras.push(...diffIf, ...openIf);
       return face;
     }
@@ -508,7 +445,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
         outward: out,
       };
       face.no = noteNo(card, w("paused")[1], "Stays paused. The agent gets your why", "What should " + name(card) + " know? The route stays paused.");
-      if (card.reject.op) face.extras.push({ label: "Skip this stop", effect: card.reject.why || "The route goes on without it", key: "", run: { do: "reject" } });
+      face.extras.push(...extrasOf(card, false));
       face.extras.push(...diffIf, ...openIf);
       return face;
     }
@@ -517,25 +454,21 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       // The headline says what happened; the buttons say what can be done.
       face.headline = card.want.replace(/\s+—\s+it needs you to retry or skip$/i, "");
       if (card.reason && !card.failure) face.lookAt = { text: card.reason, code: false };
-      face.yes = card.steer.op
+      // Yes: the agent fixes it, then the stop runs again by itself (the
+      // server's op/fix). No: end the route here, with why. Run it again
+      // and Skip this stop are quiet buttons on the full card [OD-51].
+      const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+      face.yes = card.approve.op ? { label: w("failed_stop")[0], effect: "The agent fixes it, then " + stop + " runs again", key: "Y", run: { do: "approve" } } : null;
+      face.no = here && card.reject.op
         ? {
-            label: w("failed")[0],
-            effect: "Tells the agent to fix what failed. You run the stop again after",
-            key: "Y",
-            run: { do: "say", text: "This route stop failed: " + card.want + ". Please fix what made it fail and tell me when it is ready to run again." },
-          }
-        : null;
-      face.no = here
-        ? {
-            label: w("failed")[1],
+            label: w("failed_stop")[1],
             effect: "Ends the route here. The work and the branch stay",
             key: "N",
             run: { do: "end_route" },
             note: { ask: "Why stop here? " + name(card) + " reads this. The route ends; the work and the branch stay.", send: "Stop the route", then: "end_route" },
           }
         : null;
-      if (card.approve.op) face.quiet.push({ label: "Run it again", effect: card.approve.why || "Runs the stop again as it is, with no fix", key: "R", run: { do: "approve" } });
-      if (card.reject.op) face.quiet.push({ label: "Skip this stop", effect: "The route goes on without it", key: "", run: { do: "reject" } });
+      face.quiet.push(...extrasOf(card, true));
       if (!face.yes && face.quiet.length) face.yes = { ...face.quiet.shift()!, key: "Y" };
       face.extras.push(...diffIf, ...openIf);
       return face;
@@ -565,11 +498,11 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     }
     case "unattended": {
       face.yes = card.approve.op
-        ? { label: card.approve.label.toLowerCase().includes("run") ? w("scheduled")[0] : card.approve.label, effect: card.approve.why || "Starts it now", key: "Y", run: { do: "approve" } }
+        ? { label: card.approve.label.toLowerCase().includes("run") ? w("scheduled_failure")[0] : card.approve.label, effect: card.approve.why || "Starts it now", key: "Y", run: { do: "approve" } }
         : card.title
           ? { ...OPEN, key: "Y" }
           : own(card, "approve", "Y");
-      face.no = card.reject.op ? { label: w("scheduled")[1], effect: "Takes it off the list. Nothing runs", key: "N", run: { do: "reject" } } : null;
+      face.no = card.reject.op ? { label: w("scheduled_failure")[1], effect: "Takes it off the list. Nothing runs", key: "N", run: { do: "reject" } } : null;
       if (words) face.extras.push(words);
       if (card.approve.op) face.extras.push(...openIf);
       return face;

@@ -11,6 +11,7 @@
 import type { ReactNode } from "react";
 import { useUi } from "../../state/store";
 import "./Hint.css";
+import { Icon } from "../../icons";
 
 interface Props {
   /** Stable key remembered as dismissed. */
@@ -55,7 +56,7 @@ export function Hint({ id, children, action, className }: Props) {
         aria-label="Dismiss hint"
         onClick={() => dismissHint(id)}
       >
-        ✕
+        <Icon name="x" size={12} />
       </button>
     </div>
   );

@@ -21,6 +21,7 @@ import { Modal } from "../Modal";
 import { formatDue, snoozeChoices } from "../../lib/todoTime";
 import { openTodo } from "../../lib/todoHub";
 import "./todoReminder.css";
+import { Icon } from "../../icons";
 
 interface DueTodo {
   id: string;
@@ -119,7 +120,9 @@ export function TodoReminder() {
     >
       <div className="todo-reminder">
         <div className="tr-head">
-          <h2>⏰ {due.length === 1 ? "Reminder" : due.length + " reminders"}</h2>
+          <h2>
+            <Icon name="schedule" size={16} /> {due.length === 1 ? "Reminder" : due.length + " reminders"}
+          </h2>
         </div>
         <ul className="tr-list">
           {due.map((t) => (

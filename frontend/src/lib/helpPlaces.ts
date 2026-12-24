@@ -85,7 +85,7 @@ export function settingsPlace(e: SettingsSearchEntry): HelpPlace {
       ? "#settings-screens " + e.anchor
       : '.set-nav-item[data-screen="' + e.key + '"], #settings-screens [data-screen="' + e.key + '"]',
     reach: { kind: "settings", screen: e.key, advanced: e.advanced },
-    how: "Open Settings (the ⚙ in the top bar) and pick " + parts.join(" → ") + ".",
+    how: "Open Settings (the gear in the top bar) and pick " + parts.join(" → ") + ".",
   };
 }
 
@@ -117,7 +117,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["intake", "tickets", "ticket", "jira", "linear", "shortcut", "asana", "issues", "pull requests", "prs", "queue", "sources", "auto-start"],
     target: "#intake-btn, #more-btn",
     reach: { kind: "none" },
-    how: "Click Incoming work in the top bar (in a narrow window it is under ⋯), or press Alt+I.",
+    how: "Click Incoming work in the top bar (in a narrow window it is under More), or press Alt+I.",
   },
   {
     id: "intake.sources",
@@ -144,7 +144,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["schedule", "scheduled", "template", "templates", "cron", "recurring", "daily", "nightly", "weekly", "timer", "every day"],
     target: "#schedule-btn, #more-btn",
     reach: { kind: "none" },
-    how: "Click Schedule in the top bar (in a narrow window it is under ⋯), or press Alt+S.",
+    how: "Click Schedule in the top bar (in a narrow window it is under More), or press Alt+S.",
   },
   {
     id: "schedule.new",
@@ -162,7 +162,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["settings", "preferences", "options", "configure", "config", "gear"],
     target: "#settings-btn, #more-btn",
     reach: { kind: "none" },
-    how: "Click ⚙ Settings in the top bar, or press Ctrl+,.",
+    how: "Click Settings in the top bar, or press Ctrl+,.",
   },
   {
     id: "settings.search",
@@ -262,7 +262,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["customize", "customise", "bars", "sidebar bars", "pane header", "prompts bar", "add a bar"],
     target: "#foot-customize-btn, #foot-customize",
     reach: { kind: "sidebar" },
-    how: "Show the sidebar (Ctrl+B); ⚙ Customize is at its foot.",
+    how: "Show the sidebar (Ctrl+B); Customize is at its foot.",
   },
   {
     id: "sidebar.recent",
@@ -285,7 +285,7 @@ const UI_PLACES: HelpPlace[] = [
   {
     id: "pane.menu",
     label: "A pane's menu (Terminals)",
-    caption: "Each pane's tabs and ⋯ menu: the agent, a terminal, the diff, and what to do with the work.",
+    caption: "Each pane's tabs and More menu: the agent, a terminal, the diff, and what to do with the work.",
     keywords: ["pane", "pane menu", "tabs", "terminal", "diff", "changes", "files changed", "pane header"],
     target: tourTarget("new", "pane-tabs"),
     reach: { kind: "view", view: "grid" },

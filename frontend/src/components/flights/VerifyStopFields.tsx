@@ -34,6 +34,7 @@ import {
   type VerifyEnvsResponse,
 } from "../../lib/verifyStop";
 import { ChipRow, FlField, NumberField, PromptBox, Seg, TextField, Toggle } from "./controls";
+import { Mark } from "../Mark";
 
 /** The fields this editor draws itself; any other field the kind serves is
  * left to the generic `StopField`. */
@@ -218,7 +219,10 @@ export function VerifyStopLive({ verify, session }: { verify: SessionVerify | nu
       <span className="fl-fld-label">Verify</span>
       <p className="vf-live-row">
         <strong className={"vf-live-word is-" + verify.state}>
-          <span aria-hidden="true">{verifyGlyph(verify.state)}</span> {word}
+          <span aria-hidden="true">
+            <Mark mark={verifyGlyph(verify.state)} />
+          </span>{" "}
+          {word}
         </strong>
         <span className="muted">{verifyProgress(verify)}</span>
         <button type="button" className="test-btn" title="The steps and their evidence" onClick={() => openBehaviors({ planId: verify.plan, title: session })}>

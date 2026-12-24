@@ -14,6 +14,7 @@ import { agentName } from "../../../lib/agentNames";
 import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
+import { Icon } from "../../../icons";
 
 interface ProbeResult {
   ok?: boolean;
@@ -196,8 +197,12 @@ export function LocalModel(_: ScreenProps) {
               ? "testing…"
               : probe
                 ? probe.ok
-                  ? `✓ up at ${probe.base_url} · ${models.length} model(s)`
-                  : "✗ " + (probe.error || "unreachable")
+                  ? <>
+                      <Icon name="check" size={12} /> {`up at ${probe.base_url} · ${models.length} model(s)`}
+                    </>
+                  : <>
+                      <Icon name="st-failed" size={12} /> {probe.error || "unreachable"}
+                    </>
                 : ""}
           </span>
         </span>

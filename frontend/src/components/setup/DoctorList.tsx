@@ -19,13 +19,14 @@ import { toast } from "../../lib/toast";
 import { copyText } from "../../lib/clipboard";
 import { asksGitIdentity, checkLabel, consumeSetupIntent, requiredChecks, stepProblems } from "./setupModel";
 import "./setup.css";
+import { Icon, type IconName } from "../../icons";
 
 // --- Doctor model -------------------------------------------------------------
 
 // The payload is GET /api/doctor's, cached once in state/queries (useDoctor).
 export type { DoctorCheckItem, DoctorPayload };
 
-const DOCTOR_ICON: Record<string, string> = { ok: "✓", info: "ℹ", warn: "!", fail: "✗" };
+const DOCTOR_ICON: Record<string, IconName> = { ok: "check", info: "help", warn: "k-failed", fail: "st-failed" };
 
 interface DoctorWarnState {
   failing: boolean;
@@ -36,7 +37,7 @@ interface DoctorWarnState {
 
 const useDoctorWarnStore = create<DoctorWarnState>((set) => ({
   failing: false,
-  dismissed: false, // per page load; ✕ hides until reload
+  dismissed: false, // per page load; its close button hides it until reload
   dismiss: () => set({ dismissed: true }),
   _setFailing: (failing) => set({ failing }),
 }));
@@ -201,7 +202,9 @@ function CheckRow({ c, onSignedIn }: { c: DoctorCheckItem; onSignedIn(): void })
   const identity = asksGitIdentity(c);
   return (
     <li className={"doctor-check st-" + (c.status || "info")}>
-      <span className="doctor-ico">{DOCTOR_ICON[c.status || ""] || "•"}</span>
+      <span className="doctor-ico">
+        <Icon name={DOCTOR_ICON[c.status || ""] || "dot"} size={14} />
+      </span>
       <span className="doctor-label">{checkLabel(c)}</span>
       <span className="doctor-detail">
         {plainDetail(c.detail)}
@@ -357,7 +360,9 @@ export function DoctorList({
           ))}
         </ul>
       ) : nothingToDo ? (
-        <p className="setup-hint setup-tools-ok">✓ Everything needed is installed.</p>
+        <p className="setup-hint setup-tools-ok">
+          <Icon name="check" size={14} /> Everything needed is installed.
+        </p>
       ) : null}
       <details className="setup-allchecks" onClick={(e) => e.stopPropagation()}>
         <summary>All checks ({required.length})</summary>

@@ -18,31 +18,43 @@
  *                                 read), so a card presses the CLI's own key;
  *   GET /api/todo/review          To-do's Ready to check cards.
  *
- * The map, kind → Approve · Reject · Steer (null op = shown disabled, with
- * why):
+ * The map (SPEC §6.2): every kind has exactly ONE Yes (`approve`) and ONE
+ * No (`reject`); everything else is an extra (`extras`), never a decision.
+ * A null op is shown disabled, with why. The words on the buttons come from
+ * lib/buttonWords in the person's set (lib/cardFace picks them):
  *
- *   permission      the dialog's "yes" option · its "no" option · "no",
- *                   then the typed words sent to the agent
- *   choice          — (pick 1–9) · Cancel (Esc) · "Chat about this" /
- *                   "Type something" with the words
- *   question        — (it asked in words) · Not now (dismiss) · the reply
- *   ship            Commit / Push / Open PR (ship-now) · — · words to agent
+ *   permission      the dialog's "yes" option · its "no" option (+ why)
+ *                   · its other options (Allow always…) in ⋯
+ *   choice          the answers as rows 1–n · Cancel (Esc)
+ *   question        Yes / No… when it asks yes-or-no, else a reply
+ *                   · Stop asking (dismiss)
+ *   ship            Commit / Push / Open PR (ship-now) · Not yet… (why)
  *   team            the row's primary (Start the workers, Open the PR,
- *                   Retry, Run the check again) · Skip / Stop · words to the
- *                   session (the lead for a group's row)
- *   route_step      Done · Skip · words to the agent (Verify: "Ask agent to
- *                   fix")
- *   route_paused    Carry on · Skip · words to the agent
- *   halted          Retry · Skip · "Ask agent to fix" (words to the agent)
- *   plan            — (Go is on the Map) · — · words to the agent
- *   ready_to_check  Looks good · Send back · Send back with a note
- *   ready_for_pr    Open PR… (the PR dialog) · — · words to the agent
+ *                   Retry, Run the check again) · Skip / Stop / Not this…
+ *   route_step      Done · Not right… (why) · extras: Skip this stop
+ *                   (Verify: Verified · Not verified…)
+ *   route_paused    Carry on · Hold it… (stays paused, why)
+ *                   · extras: Skip this stop
+ *   halted          Let the agent fix it (op/fix: the agent fixes it,
+ *                   then the stop runs again by itself) · Stop the route…
+ *                   (why) · extras, shown on the full card: Run it again
+ *                   (R), Skip this stop [OD-6, OD-51]
+ *   plan            Go (on the session's Map) · Change the plan… (why)
+ *   ready_to_check  Looks good: <how far> · Send back… (why)
+ *   ready_for_pr    Open the PR (the PR dialog) · Not yet… (why)
+ *   unattended      Run it again · Leave it
+ *   agent_stopped   Restart it · Leave it
+ *
+ * `steer` is not a decision: it is the words channel a No's note and the ⋯
+ * "Tell it something…" send through (0.24's Steer button). "Not now" (J)
+ * puts a card at the back and decides nothing (0.24's Later).
  *
  * A provider that doesn't classify a prompt never shows one (no `asking`,
  * no clarify) — so its card simply doesn't appear. */
 
 import type { Dialog, DialogOption, Instance, OutboxWaiting, TestPlan } from "../api/types";
 import type { ReviewCard } from "../components/todo/review/types";
+import { laneEffect } from "../components/todo/review/model";
 import { attentionRows, deviceOfTitle, waitingStepId, type FlightWaiting, type NeedsYouRow } from "./needsYou";
 import { askingOf } from "./ask";
 import { isSelect, selectStage } from "./askSelect";
@@ -55,6 +67,7 @@ import { UNREAD_RETRY, UNREAD_RETRY_TITLE } from "./stopAsks";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
 import { failureLine, rowFailure, runHeadline, type RunFailure } from "./unattended";
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
+import { buttonWords, EXTRA_WORDS, ONE_WORDING } from "./buttonWords";
 
 // --- Types ----------------------------------------------------------------------
 
@@ -149,6 +162,19 @@ export interface DecisionAction {
   revive?: boolean;
 }
 
+/** A button that is not the decision (SPEC §6.2's extras): Run it again,
+ * Skip this stop. */
+export interface DecisionExtra extends DecisionAction {
+  /** Its key on the card ("R"); none when absent. */
+  key?: string;
+  /** The full card (the stack, a session's page, a tile alone) shows it as
+   * a quiet button at the left of the No / Yes row; the compact card keeps
+   * it in ⋯ [OD-51]. The server's card contract has the same flag. */
+  show_on_full?: boolean;
+}
+
+/** The words channel (not a decision): what a No's note and "Tell it
+ * something…" send. */
 export interface DecisionSteer extends DecisionAction {
   /** The one-line box's placeholder. */
   placeholder: string;
@@ -189,8 +215,13 @@ export interface DecisionCard {
   /** The agent's own short words, when it left some. */
   reason: string;
   prep: DecisionPrep;
+  /** The one Yes. */
   approve: DecisionAction;
+  /** The one No. */
   reject: DecisionAction;
+  /** Everything else that is not a decision, in order. */
+  extras?: DecisionExtra[];
+  /** The words channel (see DecisionSteer). */
   steer: DecisionSteer;
   /** The session's diff can be opened below (it has a worktree here). */
   hasDiff: boolean;
@@ -313,11 +344,15 @@ const chipOfKey = (k: keyof typeof STATE_WORDS) => ({ label: STATE_WORDS[k].labe
 
 const off = (label: string, why: string): DecisionAction => ({ label, op: null, why });
 
-/** Words to the agent: the Steer every card with a session has. */
+/** The words channel's label where a card has no words of its own. */
+const TELL = EXTRA_WORDS.tellIt;
+
+/** Words to the agent: the channel every card with a session has (a No's
+ * note, "Tell it something…"). Not a decision. */
 function steerSend(title: string, opts: { label?: string; placeholder?: string; why?: string } = {}): DecisionSteer {
-  if (!title) return { label: "Steer", op: null, why: "No session to tell — this one is about the whole group", placeholder: "" };
+  if (!title) return { label: TELL, op: null, why: "No session to tell — this one is about the whole group", placeholder: "" };
   return {
-    label: opts.label || "Steer",
+    label: opts.label || TELL,
     op: { op: "send" },
     why: opts.why || "Type a line — it goes to the agent as guidance",
     placeholder: opts.placeholder || "Tell it what to do instead…",
@@ -370,7 +405,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       prep: { diff: diffOf(inst) },
       approve: wait,
       reject: { ...wait, label: "Reject" },
-      steer: { ...wait, label: "Steer", placeholder: "" },
+      steer: { ...wait, label: TELL, placeholder: "" },
       loading: true,
     };
   }
@@ -397,7 +432,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
             why: words.label,
             placeholder: words.kind === "chat" ? "What to talk about…" : "Your answer…",
           }
-        : { label: "Steer", op: null, why: "This question takes no typed answer", placeholder: "" },
+        : { label: TELL, op: null, why: "This question takes no typed answer", placeholder: "" },
     };
   }
   if (!d || !d.parsed) {
@@ -411,7 +446,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       prep: { question: d?.question || "", command: d?.command || undefined, diff: diffOf(inst) },
       approve: off("Approve", why),
       reject: off("Reject", why),
-      steer: { label: "Steer", op: null, why, placeholder: "" },
+      steer: { label: TELL, op: null, why, placeholder: "" },
     };
   }
   const yes = d.options.find((o) => o.kind === "yes");
@@ -431,12 +466,12 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
     steer: no
       ? {
-          label: "Steer",
+          label: TELL,
           op: { op: "answer_then_send", key: no.key },
           why: "Say no, then tell it what to do instead",
           placeholder: "No — instead…",
         }
-      : { label: "Steer", op: null, why: "This prompt has no No to answer before your words", placeholder: "" },
+      : { label: TELL, op: null, why: "This prompt has no No to answer before your words", placeholder: "" },
   };
 }
 
@@ -451,7 +486,7 @@ export function questionCard(inst: Instance, text: string, since: number): Decis
     want: "Asks you a question",
     reason: "",
     prep: { question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply", diff: diffOf(inst) },
-    approve: off("Approve", "It asked in words — answer it with Steer (↑)"),
+    approve: off("Approve", "It asked in words — answer it in words"),
     reject: { label: "Not now", op: { op: "dismiss_question" }, why: "Stop asking — the question leaves the list" },
     steer: { label: "Reply", op: { op: "send" }, why: "Type the answer — it goes to the agent", placeholder: "Your answer…" },
     hasDiff: hasDiffHere(inst),
@@ -475,7 +510,7 @@ function shipCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
       diff: p.files || p.add || p.del ? { files: p.files || 0, add: p.add || 0, del: p.del || 0 } : diffOf(inst),
     },
     approve: { label: verb, op: { op: "ship_now" }, why: verb + " now, with the message shown — you asked to see it first" },
-    reject: off("Reject", "There's no \"don't ship\" here — it waits until you ship. Later (↓) puts it at the back"),
+    reject: { label: ONE_WORDING.ship.no, op: { op: "send" }, why: "Nothing ships. The agent gets your why" },
     steer: steerSend(w.title, { placeholder: "Change something first…" }),
     hasDiff: hasDiffHere(inst),
     since: w.since || 0,
@@ -512,7 +547,7 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
     reject: dismiss ? { label: "Dismiss", op: { op: "wait", key: "dismiss" }, why: dismiss.title } : off("Dismiss", "Nothing to dismiss"),
     steer: inst
       ? steerSend(w.title, { placeholder: "Tell its agent what to do…" })
-      : { label: "Steer", op: null, why: "No session to tell — this run never got one", placeholder: "" },
+      : { label: TELL, op: null, why: "No session to tell — this run never got one", placeholder: "" },
     hasDiff: hasDiffHere(inst),
     since: failure?.at || w.since || 0,
     failure,
@@ -573,7 +608,7 @@ export function agentsStoppedCard(cards: readonly DecisionCard[]): DecisionCard 
     prep: {},
     approve: { label: "Restart all", op: { op: "restart_all", titles }, why: "Starts each agent again, two at a time, with its conversation" },
     reject: { ...LEAVE, why: "Takes it off this list. The agents stay stopped" },
-    steer: { label: "Steer", op: null, why: "Open a session to restart it with a note", placeholder: "" },
+    steer: { label: TELL, op: null, why: "Open a session to restart it with a note", placeholder: "" },
     hasDiff: false,
     since: Number.isFinite(since) ? since : 0,
     group: { titles },
@@ -594,7 +629,7 @@ function usageLimitCard(inst: Instance, resumeAt: number | undefined): DecisionC
     prep: {},
     approve: { label: "OK, let it wait", op: { op: "dismiss" }, why: "Takes it off this list. It carries on when the limit resets" },
     reject: off("", ""),
-    steer: { label: "Steer", op: null, why: "It can't read a note until the limit resets", placeholder: "" },
+    steer: { label: TELL, op: null, why: "It can't read a note until the limit resets", placeholder: "" },
     hasDiff: false,
     since: inst.activity_since || 0,
   };
@@ -681,7 +716,7 @@ function behaviorsCard(p: TestPlan, failing: boolean): DecisionCard {
     prep: {},
     approve: { label: "Open the checks", op: { op: "verify", act: "open", plan: p.id }, why: failing ? "Shows what failed, and the ways to fix it" : "Shows the steps it left for you to try", opens: true },
     reject: LEAVE,
-    steer: { label: "Steer", op: null, why: "No session to tell — answer it in its checks", placeholder: "" },
+    steer: { label: TELL, op: null, why: "No session to tell — answer it in its checks", placeholder: "" },
     hasDiff: false,
     since: 0,
     runName: p.title || p.branch || "",
@@ -714,8 +749,8 @@ export function todoCard(w: OutboxWaiting): DecisionCard {
     reason: w.reason || "",
     prep: {},
     approve: { label: "Open Your list", op: null, opens: true, why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do" },
-    reject: off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
-    steer: { ...off("Steer", "Its answers are on the to-do, in Your list"), placeholder: "" },
+    reject: off("Reject", "Nothing to turn down here — its answers are on the to-do"),
+    steer: { ...off(TELL, "Its answers are on the to-do, in Your list"), placeholder: "" },
     hasDiff: false,
     since: w.since || 0,
     todo: { id: w.todo?.id || "" },
@@ -765,7 +800,7 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
         : off("Reject", "Nothing to turn down here")
       : skip
         ? { label: skip.label, op: { op: "wait", key: skip.key }, why: skip.title }
-        : off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+        : off("Reject", "Nothing to turn down here — tell the lead in words instead"),
     steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
     hasDiff: hasDiffHere(inst),
     since: w.since || 0,
@@ -836,26 +871,50 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
   };
   const can = (label: string, op: DecisionOp, why?: string): DecisionAction =>
     peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : { label, op, why };
+  const extra = (label: string, op: DecisionOp, why: string, more: Partial<DecisionExtra> = {}): DecisionExtra => ({ ...can(label, op, why), ...more });
+  // The route runs on another of your devices: its stop moves on there
+  // (lib/routeRemote), but ending it, or handing words to its agent through
+  // the route, happens on that device.
+  const elsewhere = peer ? peerRoute(inst) : base.device ? "This route runs on " + base.device + " — open it there" : "";
+  // Words reach a session on another device (the send path forwards); a
+  // peer's shared session is read-only.
+  const words = (label: string, why: string): DecisionAction => (peer ? off(label, peerRoute(inst)) : title ? { label, op: { op: "send" }, why } : off(label, "No session to tell"));
   if (halted) {
+    // A failed stop (SPEC §6.2, OD-6, OD-51): Yes = the agent fixes it and
+    // the stop runs again by itself; No = end the route here, with why. Run
+    // it again and Skip this stop are extras the full card shows as buttons.
+    const [fixWord, stopWord] = buttonWords("failed_stop");
+    const fix = !title
+      ? off(fixWord, "This route has no session whose agent could fix it")
+      : elsewhere
+        ? off(fixWord, elsewhere)
+        : can(fixWord, { op: "flight", verb: "fix" }, "The agent fixes it, then " + stepWords + " runs again");
     return {
       ...base,
       kind: "halted",
       chip: chipOfKey("halted"),
       // The run, as the notification named it; the facts below say why.
-      want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
-      approve: can("Retry", { op: "flight", verb: "retry" }, failure?.retry || "Run the stop again"),
-      reject: can("Skip", { op: "flight", verb: "skip" }, "Skip this stop — the route moves on"),
-      steer: steerSend(title, { label: "Ask agent to fix", placeholder: "What should it fix?", why: "Tell the agent what to fix — then Retry once it's done" }),
+      want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName,
+      approve: fix,
+      reject: elsewhere ? off(stopWord, elsewhere) : can(stopWord, { op: "flight", verb: "cancel" }, "Ends the route here; the work and the branch stay"),
+      extras: [
+        extra(EXTRA_WORDS.runAgain, { op: "flight", verb: "retry" }, failure?.retry || "Runs the stop again as it is, with no fix", { key: "R", show_on_full: true }),
+        extra(EXTRA_WORDS.skipStop, { op: "flight", verb: "skip" }, "Moves on; the stop is marked skipped, not done", { show_on_full: true }),
+      ],
+      steer: steerSend(title, { placeholder: "What should it fix?", why: "Your words go to the agent. The route stays stopped" }),
     };
   }
   if (paused) {
+    const [goWord, holdWord] = buttonWords("paused");
     return {
       ...base,
       kind: "route_paused",
       chip: chipOfKey("paused"),
       want: "Paused before " + stepWords + routeName + " — carry on?",
-      approve: can("Carry on", { op: "flight", verb: "resume" }, "Run " + stepWords),
-      reject: can("Skip", { op: "flight", verb: "skip_paused" }, "Skip " + stepWords + " and carry on"),
+      approve: can(goWord, { op: "flight", verb: "resume" }, "Run " + stepWords),
+      // Hold it… [OD-7]: it stays paused and the agent gets your why.
+      reject: words(holdWord, "Stays paused. The agent gets your why"),
+      extras: [extra(EXTRA_WORDS.skipStop, { op: "flight", verb: "skip_paused" }, "Skips " + stepWords + " and carries on")],
       steer: steerSend(title),
     };
   }
@@ -872,18 +931,21 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
       want: String(rowStep.note || "").trim() || (fl.step_title || "A stop") + " finished but its result could not be read",
       flight: { id: fl.id, step_id: fl.step_id, unread: true, said },
       approve: can(UNREAD_RETRY, { op: "flight", verb: "retry" }, UNREAD_RETRY_TITLE),
-      reject: can("Skip", { op: "flight", verb: "skip" }, "Skip this stop — the route moves on"),
+      reject: elsewhere ? off(buttonWords("failed_stop", "plain")[1], elsewhere) : can(buttonWords("failed_stop", "plain")[1], { op: "flight", verb: "cancel" }, "Ends the route here. The work and the branch stay"),
+      extras: [extra(EXTRA_WORDS.skipStop, { op: "flight", verb: "skip" }, "Moves on; the stop is marked skipped, not done")],
       steer: steerSend(title),
     };
   }
+  const [doneWord, notWord] = verify ? [ONE_WORDING.verify.yes, ONE_WORDING.verify.no] : buttonWords("stop");
   return {
     ...base,
     kind: "route_step",
     chip: chipOfKey("your_step"),
     want: verify ? "Wants you to check its work (" + (fl?.step_title || "Verify") + ")" : "Waiting for you at " + stepWords + routeName,
-    approve: can("Done", { op: "flight", verb: "done" }, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Mark this stop done — the route moves on"),
-    reject: can("Skip", { op: "flight", verb: "skip" }, "Skip this stop — the route moves on"),
-    steer: steerSend(title, verify ? { label: "Ask agent to fix", placeholder: "What's wrong?", why: "Tell the agent what to fix" } : {}),
+    approve: can(doneWord, { op: "flight", verb: "done" }, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Marks this stop done. The route goes on"),
+    reject: words(notWord, "The agent gets your why and fixes it"),
+    extras: [extra(EXTRA_WORDS.skipStop, { op: "flight", verb: "skip" }, "Moves on; the stop is marked skipped, not done")],
+    steer: steerSend(title, verify ? { placeholder: "What's wrong?", why: "Tell the agent what to fix" } : {}),
   };
 }
 
@@ -898,8 +960,8 @@ function planCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard {
     want: "Has a plan for " + n + (n === 1 ? " file" : " files") + " and waits for your Go",
     reason: agentWords(inst?.last_turn),
     prep: { diff: diffOf(inst) },
-    approve: { label: "Approve", op: null, why: "Go is on the session's Map, where the plan's files and zones are — open it there", opens: true },
-    reject: off("Reject", "There's no \"no\" to a plan — Steer it, or leave it waiting"),
+    approve: { label: buttonWords("plan", "plain")[0], op: null, why: "Go is on the session's Map, where the plan's files and zones are — open it there", opens: true },
+    reject: { label: buttonWords("plan", "plain")[1], op: { op: "send" }, why: "It re-plans with your note" },
     steer: steerSend(r.title, { placeholder: "Change the plan…" }),
     hasDiff: hasDiffHere(inst),
     since: inst?.activity_since || 0,
@@ -919,7 +981,7 @@ function readyForPrCard(inst: Instance): DecisionCard {
     approve: inst.title.includes("::")
       ? off("Open PR…", "This session is on " + deviceOfTitle(inst.title) + " — open its PR there")
       : { label: "Open PR…", op: { op: "make_pr" }, why: "Opens the PR dialog, where you pick the base and confirm", opens: true },
-    reject: off("Reject", "Nothing to turn down — it's pushed. Later (↓) puts it at the back"),
+    reject: { label: ONE_WORDING.ready_for_pr.no, op: { op: "send" }, why: "No PR yet. The agent gets your why" },
     steer: steerSend(inst.title, { placeholder: "Change something first…" }),
     hasDiff: hasDiffHere(inst),
     since: inst.activity_since || 0,
@@ -952,7 +1014,7 @@ export function reviewCard(c: ReviewCard, inst: Instance | undefined): DecisionC
       : off("Send back", "Its session is closed, so it can't take it back"),
     steer: live
       ? { label: "Send back with a note", op: { op: "verdict", verdict: "send_back" }, why: "Your note goes to the agent with the card", placeholder: "What's wrong?" }
-      : { label: "Steer", op: null, why: "Its session is closed — nothing to tell", placeholder: "" },
+      : { label: TELL, op: null, why: "Its session is closed — nothing to tell", placeholder: "" },
     hasDiff: hasDiffHere(inst),
     since: c.finished_at || 0,
     review: c.id,
@@ -968,13 +1030,11 @@ export function shipsOf(inst: Instance | undefined): string {
   return d === "commit" || d === "push" || d === "pr" || d === "merge" ? d : "";
 }
 
-/** What a Looks good does, as one plain sentence. */
+/** What a Looks good does, as one plain sentence: the server's words
+ * (components/todo/review/model `laneEffect`, decisions.py `_lane_effect`),
+ * "Marks it reviewed — nothing ships" when it has no rung. */
 export function reviewEffect(ships: string): string {
-  if (ships === "commit") return "Marks it checked, then commits the work";
-  if (ships === "push") return "Marks it checked, then commits and pushes it";
-  if (ships === "pr") return "Marks it checked, then pushes it and opens a pull request";
-  if (ships === "merge") return "Marks it checked, then opens a pull request and merges it";
-  return "Marks it checked. Nothing is committed or pushed";
+  return laneEffect(ships);
 }
 
 // --- Whether the session can take words: Steer never dead-ends -------------------
@@ -1033,7 +1093,7 @@ const needsAgent = (op: DecisionOp | null) =>
   !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
 /** Ops that need the session to exist at all. */
 const needsSession = (op: DecisionOp | null) =>
-  needsAgent(op) || (!!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || (op.op === "verdict" && op.verdict === "send_back")));
+  needsAgent(op) || (!!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || (op.op === "verdict" && op.verdict === "send_back") || (op.op === "flight" && op.verb === "fix")));
 
 /** The card for a session that isn't up: every action that needs the agent
  * brings it back first, or (gone) starts a new session with the card's
@@ -1057,13 +1117,16 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
       out.steer = { label: "Send back with a note", op: { op: "verdict", verdict: "send_back" }, why: verb + " it, then your note goes with the card", placeholder: "What's wrong?", revive: true };
       return out;
     }
-    out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer", op: { op: "revive_send" }, why: verb + "s it. Your note goes in when it is ready", placeholder: steerPlaceholder };
+    out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : TELL, op: { op: "revive_send" }, why: verb + "s it. Your note goes in when it is ready", placeholder: steerPlaceholder };
     if (card.kind === "permission" || card.kind === "choice") {
       out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
       out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
       if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
     }
     if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = { ...out.approve, revive: true };
+    // A No that is words to the agent (Hold it…, Not right…, Not yet…):
+    // the words wait on its queue until it is back.
+    if (card.reject.op?.op === "send") out.reject = { label: card.reject.label, op: { op: "revive_send" }, why: verb + "s it first. Your words go in when it is ready" };
     return out;
   }
   if (presence === "away") {
@@ -1491,7 +1554,8 @@ export type DeckCommand =
   /** Yes (Y) and No (N): the card's two buttons. */
   | { cmd: "approve" }
   | { cmd: "reject" }
-  /** Open the note form with the card's own words operation. */
+  /** Open the note form for words to the agent (no key: "Tell it
+   * something…" in ⋯; not a decision). */
   | { cmd: "steer" }
   /** Not now (J, ↓): the next card; nothing is decided. */
   | { cmd: "later" }
@@ -1555,8 +1619,8 @@ export function deckKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
 }
 
 /** A swipe's meaning from how far the card moved (px) — null: not far
- * enough, it springs back. Mostly-sideways is Approve/Reject; up is Steer;
- * down is Later. */
+ * enough, it springs back. Only down is a gesture: Not now, which decides
+ * nothing. */
 export function swipeCommand(dx: number, dy: number, threshold = 90): DeckCommand | null {
   // Only "not now" is a gesture: a sideways swipe decided a card with no
   // word on screen saying it would.
@@ -1566,7 +1630,8 @@ export function swipeCommand(dx: number, dy: number, threshold = 90): DeckComman
   return dy > 0 ? { cmd: "later" } : null;
 }
 
-/** The action a command runs on `card` (approve / reject / steer), or null. */
+/** The action a command runs on `card`: its one Yes, its one No, or its
+ * words channel. */
 export function actionOf(card: DecisionCard, cmd: "approve" | "reject" | "steer"): DecisionAction {
   return cmd === "approve" ? card.approve : cmd === "reject" ? card.reject : card.steer;
 }

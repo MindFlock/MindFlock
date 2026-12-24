@@ -18,6 +18,7 @@ import { useUi } from "../../state/store";
 import { submitMakePr } from "../../lib/sessionActions";
 import { digestLine, useMapDigest } from "../../lib/mapDigest";
 import { Modal } from "../Modal";
+import { Icon } from "../../icons";
 
 interface BranchInfo {
   branches: string[];
@@ -224,7 +225,7 @@ export function MakePrDialog() {
         )}
         {risk && (
           <p className="set-hint" id="make-pr-risk">
-            ⚠ Could break: {risk} —{" "}
+            <Icon name="st-failed" size={12} /> Could break: {risk} —{" "}
             <button
               type="button"
               className="linklike"

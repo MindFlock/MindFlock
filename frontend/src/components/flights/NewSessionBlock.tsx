@@ -73,6 +73,7 @@ import { ChipRow } from "./controls";
 import { Bird } from "./Bird";
 import "./FlywayCanvas.css";
 import "./NewSessionBlock.css";
+import { Icon } from "../../icons";
 
 export interface NewSessionBlockProps {
   x: number;
@@ -517,7 +518,7 @@ export function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCa
       <div className="sky-new-folds">
         <button type="button" className="fl-icon-btn sky-new-fold sky-new-more" aria-expanded={moreOpen} onClick={toggleMore}>
           <span className="sky-new-caret" aria-hidden="true">
-            {moreOpen ? "▾" : "▸"}
+            <Icon name={moreOpen ? "chev-d" : "chev-r"} size={12} />
           </span>
           More options
         </button>
@@ -529,7 +530,7 @@ export function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCa
           onClick={() => setFromOpen((o) => !o)}
         >
           <span className="sky-new-caret" aria-hidden="true">
-            {fromOpen ? "▾" : "▸"}
+            <Icon name={fromOpen ? "chev-d" : "chev-r"} size={12} />
           </span>
           From a session
         </button>

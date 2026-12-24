@@ -200,7 +200,7 @@ describe("the session diagram", () => {
     const s = d.nodes.find((n) => n.id === "session:me")!;
     expect(s).toMatchObject({ kind: "session", session: "me", sub: "Do me" });
     expect(s.chip?.label).toBeTruthy();
-    expect(d.nodes.find((n) => n.id === "child:w1")!.dots).toBe("●●○○");
+    expect(d.nodes.find((n) => n.id === "child:w1")!.dots).toBe("Step 2 of 4");
   });
 
   it("an armed fast-track draws its rungs on the line, the same boxes as ship stops", () => {

@@ -82,7 +82,7 @@ const RULES: TourStep = {
   title: "Rules: keep agents in or out",
   body: (
     <>
-      <b>⛔ Keep out</b>: agents may read a folder but never edit it. <b>✓ Only here</b>: they may edit only
+      <b>⛔ Keep out</b>: agents may read a folder but never edit it. <b>Only here</b>: they may edit only
       inside it. Pick one, then click a folder on the tree.
     </>
   ),

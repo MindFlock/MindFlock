@@ -24553,7 +24553,7 @@ function mergeBlockerLabel(ms) {
 		case "behind": return "behind base";
 		case "draft": return "draft PR";
 		case "blocked":
-			if (ms.checks === "failed") return "checks ✗";
+			if (ms.checks === "failed") return "checks failed";
 			if (ms.checks === "pending") return "checks…";
 			return "review needed";
 		default: return ms.mergeable === null ? "checking…" : "can't merge";
@@ -24649,11 +24649,9 @@ function currentElapsed(f, now = Date.now()) {
 	}) : "";
 }
 function stripDots(f) {
-	if ("steps" in f) return flightProgress(f).states.map((s) => s === "failed" ? "✗" : s === "skipped" ? "–" : s === "pending" ? "○" : "●").join("");
-	const total = Math.max(0, Number(f.total) || 0);
-	let out = "";
-	for (let i = 0; i < total; i++) out += i <= f.cursor ? i === f.cursor && f.step?.state === "failed" ? "✗" : "●" : "○";
-	return out;
+	const total = "steps" in f ? f.steps.length : Math.max(0, Number(f.total) || 0);
+	if (total <= 1) return "";
+	return "Step " + Math.min(Math.max(1, (Number(f.cursor) || 0) + 1), total) + " of " + total;
 }
 function haltedWhy(stopTitle, reason) {
 	const r = String(reason || "").trim();
@@ -24957,7 +24955,7 @@ function extrasFormOf(s) {
 		spread: s?.spread === true
 	};
 }
-function extrasOf(f) {
+function extrasOf$1(f) {
 	const out = {};
 	const command = f.precheck.trim();
 	if (command) out.precheck = f.precheckTimeout ? {
@@ -24996,7 +24994,7 @@ function whenFormOf(s) {
 	return base;
 }
 function scheduleOfWhen(f) {
-	const extra = extrasOf(f);
+	const extra = extrasOf$1(f);
 	if (f.days === "cron") return f.cron.trim() ? {
 		cron: f.cron.trim(),
 		...extra
@@ -26604,6 +26602,15 @@ function installPopoutLink(h = {}) {
 }
 //#endregion
 //#region src/lib/paneHeader.ts
+var TAB_ICON = {
+	agent: "agent",
+	shell: "terminal",
+	diff: "diff",
+	map: "k-plan",
+	queue: "queue",
+	flight: "route",
+	thread: "send"
+};
 var PANE_TABS = [
 	{
 		id: "agent",
@@ -26645,7 +26652,7 @@ var PANE_TABS = [
 		id: "flight",
 		kind: "tab",
 		label: "Route",
-		note: "The session's live diagram: its route — how far it goes — and its workers — once it has one (⋯ → Add a stop… always opens it)",
+		note: "The session's live diagram: its route — how far it goes — and its workers — once it has one (More → Add a stop… always opens it)",
 		on: true
 	}
 ];
@@ -26653,7 +26660,7 @@ var PANE_BUTTONS = [
 	{
 		id: "fasttrack",
 		kind: "button",
-		label: "Goes as far as ⏩",
+		label: "Goes as far as",
 		note: "Where the session goes when its turn ends: commit, push, PR…",
 		on: true
 	},
@@ -26942,7 +26949,7 @@ function jobChipText(job, now) {
 	const progress = expect && started > 0 ? formatSpan(elapsed) + " of ~" + formatSpan(expect) : "";
 	if (job.state === "stuck") return {
 		kind: "stuck",
-		label: "job stuck ✕",
+		label: "job stuck",
 		cls: "bgchip bg-stuck",
 		title: "Background job stuck (" + (job.reason || "no CPU or output for " + formatSpan(quiet)) + "): " + cmd
 	};
@@ -26996,7 +27003,7 @@ function backgroundChip(inst, now = nowS$1()) {
 			title: t.title
 		};
 		return {
-			label: stuck.length > 1 ? stuck.length + " jobs stuck ✕" : t.label,
+			label: stuck.length > 1 ? stuck.length + " jobs stuck" : t.label,
 			cls: t.cls,
 			title: t.title + " — click to stop it or say how long it should take" + (stuck.length > 1 ? " (" + (stuck.length - 1) + " more after this one)" : ""),
 			stopPid: j.pid,
@@ -27448,7 +27455,7 @@ function startFailedHint(f) {
 	let hint = START_FAILED_LABEL + (at > 0 ? " at " + fmtClock(at) : "") + ": " + err;
 	const prompt = String(f.prompt_preview || "").trim();
 	if (prompt) hint += "\nIts prompt: " + prompt;
-	return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
+	return hint + "\nNothing retries it by itself — its More menu has what you can do.";
 }
 function agentStartHint(a) {
 	const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
@@ -27578,9 +27585,9 @@ function verifyGlyph(state) {
 	switch (state) {
 		case "verifying": return "…";
 		case "needs_you": return "?";
-		case "failed": return "✗";
+		case "failed": return "st-failed";
 		case "blocked": return "!";
-		case "passed": return "✓";
+		case "passed": return "check";
 	}
 	return "";
 }
@@ -29269,16 +29276,13 @@ function senderName(from, nameOf) {
 function resultStatus(d) {
 	return String(d.status || "").trim().toLowerCase();
 }
-function resultMark(status) {
-	return status === "blocked" || status === "failed" ? "⚠" : "✓";
-}
 function messageToastText(recipient, data, nameOf) {
 	const d = data || {};
 	const from = senderName(String(d.from || ""), nameOf);
 	const body = snippet(d.text);
 	if (d.kind === "result") {
 		const status = resultStatus(d);
-		const head = resultMark(status) + " worker " + from + " reported";
+		const head = "Worker " + from + " reported";
 		if (status) return head + ": " + status + (body ? " — " + body : "");
 		return head + (body ? ": " + body : "");
 	}
@@ -29302,7 +29306,7 @@ function lineageMark(parent, spawned, nameOf, origin) {
 	if (!p && origin && origin.label) {
 		const agent = origin.by === "agent";
 		return {
-			text: "↳ " + origin.label,
+			text: origin.label,
 			title: (agent ? "Started by the agent in “" + origin.session + "” on " + origin.device_name + " (another of your devices) — the session name is as that device reported it. It reports back there and closes itself once it is done." : "Started by you from " + origin.device_name + " (another of your devices).") + (origin.verified ? "" : "\nThe device was not identified by its tailnet address: it only said so."),
 			spawned: agent
 		};
@@ -29311,13 +29315,13 @@ function lineageMark(parent, spawned, nameOf, origin) {
 	if (p) {
 		const name = nameOf(p);
 		return {
-			text: "↳ " + name,
+			text: "from " + name,
 			title: s ? "Spawned by the agent in “" + name + "”" : "Child of “" + name + "” (adopted)",
 			spawned: s
 		};
 	}
 	return {
-		text: "↳ agent",
+		text: "from an agent",
 		title: "Spawned by an agent — its parent session is gone, or it was an external MCP client",
 		spawned: true
 	};
@@ -29363,10 +29367,10 @@ function workerLine(row, opts) {
 		text = "? needs you · question";
 		cls = "rep-ask";
 	} else if (state === "blocked" || state === "failed") {
-		text = "✗ " + state;
+		text = state;
 		cls = "rep-blocked";
 	} else if (state === "done") {
-		text = "✓ reported";
+		text = "reported";
 		cls = "rep-done";
 	} else if (state === "limit") {
 		text = "usage limit — waiting";
@@ -29393,7 +29397,7 @@ function workerLine(row, opts) {
 	else if (state === "waiting") detail = "MindFlock holds its task until its turn" + (row.order?.detail ? " (" + row.order.detail + ")" : "");
 	else detail = "stopped without reporting back";
 	return {
-		text: opts.nested || !parent ? text : "↳ " + parent + " · " + text,
+		text: opts.nested || !parent ? text : "from " + parent + " · " + text,
 		cls,
 		title: (parent ? "Worker of “" + parent + "” — " : "") + detail,
 		state
@@ -29574,11 +29578,11 @@ function prNumber(row) {
 function checksText(row) {
 	const c = String(row.merge_state?.checks || "");
 	if (c === "ok") return {
-		text: "checks ✓",
+		text: "checks pass",
 		bad: false
 	};
 	if (c === "failed") return {
-		text: "checks ✗",
+		text: "checks failed",
 		bad: true
 	};
 	if (c === "pending") return {
@@ -29637,25 +29641,25 @@ function shipLine(row, opts = {}) {
 	if (tstate === "needs_you" && reason && reason !== "prompt" && reason !== "approve") return line("! " + escalationText(reason), " — open the bell", "rep-blocked", "escalated", "MindFlock stopped and needs you: " + escalationText(reason) + ".");
 	if (tstate === "failed") return line("! failed", reason ? " — " + escalationText(reason) : " — open the bell", "rep-blocked", "escalated", "This line failed" + (reason ? ": " + reason : "") + ".");
 	if (ap && ap.state === "halted") return line("! shipping halted", ap.reason ? " — " + ap.reason : "", "rep-blocked", "escalated", "Shipping halted" + (ap.reason ? ": " + ap.reason : "") + ".");
-	if (tstate === "integrated" && task?.sameFolder) return line("✓ committed", "", "rep-done", "shipped", "MindFlock committed its paths on its lead's branch.");
+	if (tstate === "integrated" && task?.sameFolder) return line("committed", "", "rep-done", "shipped", "MindFlock committed its paths on its lead's branch.");
 	if (tstate === "integrating" && task?.sameFolder) return line("⇡ committing", "", "rep-ship", "shipping", "MindFlock is committing its paths on its lead's branch.");
-	if (tstate === "integrated") return line("✓ merged back", "", "rep-done", "shipped", "Merged back into its lead's branch.");
+	if (tstate === "integrated") return line("merged back", "", "rep-done", "shipped", "Merged back into its lead's branch.");
 	if (tstate === "integrating" && (reason === "conflict" || !!task?.conflict)) return line("! conflict", " — see its team run", "rep-ask", "shipping", "Merging it back conflicted — its lead is resolving it; the lead's Team run tab shows where it is.");
-	if (tstate === "integrating") return line("⇄ merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");
+	if (tstate === "integrating") return line("merging", "", "rep-ship", "shipping", "MindFlock is merging it back into its lead's branch.");
 	const rank = LANE_RANK[target] ?? 0;
 	const merges = row.run?.grouping === "together" && row.run?.role !== "lead";
 	if ((tstate === "shipped" || tstate === "integrated" || rank > 0 && target !== "merge" && !merges && stageRank(stage) >= rank || target === "merge" && !!ap && ap.state === "done" && ap.step === "merge") && rank > 0) {
 		if (target === "pr" || target === "merge") {
 			const n = prNumber(row);
 			const pr = n ? "PR #" + n : "PR";
-			if (target === "merge" && ap?.state === "done" && ap.step === "merge") return line("✓ merged", n ? " · " + pr : "", "rep-done", "shipped", "Merged.");
+			if (target === "merge" && ap?.state === "done" && ap.step === "merge") return line("merged", n ? " · " + pr : "", "rep-done", "shipped", "Merged.");
 			const ck = checksText(row);
 			return {
-				...line("✓ " + pr, ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."),
+				...line(pr + " open", ck.text ? " · " + ck.text : "", "rep-done", "shipped", "Its PR is open."),
 				restCls: ck.bad ? "bad" : ""
 			};
 		}
-		return line(target === "push" ? "✓ pushed" : "✓ committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
+		return line(target === "push" ? "pushed" : "committed", "", "rep-done", "shipped", "Done: it goes as far as " + target + ".");
 	}
 	if ((tstate === "shipping" || tstate === "integrating" || !!ap && ap.state === "running" && act !== "working" && !!ap.step && ap.step !== "agent") && rank > 0) {
 		const s = stageRank(stage);
@@ -30341,6 +30345,10 @@ function fallbackCopy(text) {
 		return false;
 	}
 }
+var GLYPHS = new Map(Array.from("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n<!-- MindFlock 1.0 icon set. Original, drawn for MindFlock, Apache-2.0 (ICONS.md has one row per glyph).\n     One style: a 24-unit grid, 1.6 stroke at every size, round caps and joins, currentColor;\n     no fills except small dots, the paused bars and the bird. icons/Icon.tsx draws them. -->\n<!-- Views -->\n<symbol id=\"v-terminals\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></symbol>\n<symbol id=\"route\" viewBox=\"0 0 24 24\"><circle cx=\"4.5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19.5\" cy=\"12\" r=\"2\"/><path d=\"M6.5 12h3.5M14 12h3.5\"/></symbol>\n<symbol id=\"sidebar\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M9.5 4.5v15\"/></symbol>\n<symbol id=\"popout\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M3 8.5h18M10 16.5l5-5M11.5 11.5H15V15\"/></symbol>\n<symbol id=\"bird\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" stroke=\"none\" d=\"M12 5.2c.9 0 1.6.7 1.6 1.6v.9c2.3-1.5 5.1-2.2 8.6-2-2.7 1.4-5 3.2-6.8 5.4l-1.5 1.8.8 5.9-2.7-2.9-2.7 2.9.8-5.9-1.5-1.8C6.8 8.9 4.5 7.1 1.8 5.7c3.5-.2 6.3.5 8.6 2v-.9c0-.9.7-1.6 1.6-1.6z\"/></symbol>\n<!-- States: shape and colour; the word goes in the tooltip and aria -->\n<symbol id=\"st-working\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"currentColor\" stroke=\"none\"/><circle class=\"i-turn\" cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"2.6 3.68\"/></symbol>\n<symbol id=\"st-asks\" viewBox=\"0 0 24 24\"><path d=\"M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z\"/><path d=\"M12 7.6v3.6\"/><circle cx=\"12\" cy=\"13.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"st-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-failed\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l8.8 15.4H3.2z\"/><path d=\"M12 9.6v4\"/><circle cx=\"12\" cy=\"16.4\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-offline\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"4.6 3.78\"/><path d=\"M6.6 17.4L17.4 6.6\"/></symbol>\n<symbol id=\"st-waiting\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"st-idle\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></symbol>\n<symbol id=\"st-landed\" viewBox=\"0 0 24 24\"><path d=\"M6.5 11l3.5 3.5L17.5 7M4 19h16\"/></symbol>\n<!-- Git and shipping -->\n<symbol id=\"branch\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"7.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 9.5c0 4-5 3.5-9.6 7.6\"/></symbol>\n<symbol id=\"commit\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M3 12h5.5M15.5 12H21\"/></symbol>\n<symbol id=\"push\" viewBox=\"0 0 24 24\"><path d=\"M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14\"/></symbol>\n<symbol id=\"pr\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"merge\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"13\" r=\"2\"/><path d=\"M6.5 7.5v9M6.5 8c0 3.5 4 5 9 5\"/></symbol>\n<symbol id=\"ci\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M8.3 12.3l2.5 2.5 4.9-5.3\"/></symbol>\n<symbol id=\"diff\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"3.5\" width=\"15\" height=\"17\" rx=\"2.5\"/><path d=\"M12 7v6M9 10h6M9 16.5h6\"/></symbol>\n<!-- Places -->\n<symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"incoming\" viewBox=\"0 0 24 24\"><path d=\"M3.5 13.5l2.5-8h12l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z\"/><path d=\"M3.5 13.5H9l1 2h4l1-2h5.5\"/></symbol>\n<symbol id=\"send\" viewBox=\"0 0 24 24\"><path d=\"M4.5 11.8L19.5 4.5l-5.2 15-3.1-6.4zM11.2 13.1l8.3-8.6\"/></symbol>\n<symbol id=\"idea\" viewBox=\"0 0 24 24\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z\"/></symbol>\n<symbol id=\"schedule\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2\"/><path d=\"M3.5 9.5h17M8 3v4M16 3v4M12 12.5v3l2 1.2\"/></symbol>\n<symbol id=\"shared\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><circle cx=\"9.5\" cy=\"13.5\" r=\"1.6\"/><circle cx=\"15\" cy=\"13.5\" r=\"1.6\"/><path d=\"M11.1 13.5h2.3\"/></symbol>\n<symbol id=\"gear\" viewBox=\"0 0 24 24\"><path d=\"M18.5 9.3l.3.9 2.3.2v3.2l-2.3.2-.3.9-.4.8 1.4 1.8-2.2 2.2-1.8-1.4-.8.4-.9.3-.2 2.3h-3.2l-.2-2.3-.9-.3-.8-.4-1.8 1.4-2.2-2.2 1.4-1.8-.4-.8-.3-.9-2.3-.2v-3.2l2.3-.2.3-.9.4-.8-1.4-1.8 2.2-2.2 1.8 1.4.8-.4.9-.3.2-2.3h3.2l.2 2.3.9.3.8.4 1.8-1.4 2.2 2.2-1.4 1.8z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></symbol>\n<symbol id=\"help\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6\"/><circle cx=\"12\" cy=\"17\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"bell\" viewBox=\"0 0 24 24\"><path d=\"M18 9.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8M10 20.5a2.2 2.2 0 0 0 4 0\"/></symbol>\n<symbol id=\"mic\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3.5\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3\"/></symbol>\n<symbol id=\"folder\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z\"/></symbol>\n<!-- Actions -->\n<symbol id=\"agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"terminal\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M7 9.5l3 2.5-3 2.5M12.5 15H17\"/></symbol>\n<symbol id=\"search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.5 4.5\"/></symbol>\n<symbol id=\"restart\" viewBox=\"0 0 24 24\"><path d=\"M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9\"/></symbol>\n<symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5z\"/></symbol>\n<symbol id=\"pause\" viewBox=\"0 0 24 24\"><path d=\"M9 6v12M15 6v12\"/></symbol>\n<symbol id=\"stop\" viewBox=\"0 0 24 24\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></symbol>\n<symbol id=\"copy\" viewBox=\"0 0 24 24\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3\"/></symbol>\n<symbol id=\"edit\" viewBox=\"0 0 24 24\"><path d=\"M14.5 5.5l4 4L8 20H4v-4zM12.5 7.5l4 4\"/></symbol>\n<symbol id=\"trash\" viewBox=\"0 0 24 24\"><path d=\"M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l1 13h9l1-13M10.5 10.5v5.5M13.5 10.5v5.5\"/></symbol>\n<symbol id=\"more\" viewBox=\"0 0 24 24\"><circle cx=\"5\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></symbol>\n<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"M14.5 6l-6 6 6 6\"/></symbol>\n<symbol id=\"chev-r\" viewBox=\"0 0 24 24\"><path d=\"M9.5 6l6 6-6 6\"/></symbol>\n<symbol id=\"chev-u\" viewBox=\"0 0 24 24\"><path d=\"M6 14.5l6-6 6 6\"/></symbol>\n<symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"M6 9.5l6 6 6-6\"/></symbol>\n<symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></symbol>\n<symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4\"/></symbol>\n<symbol id=\"pin\" viewBox=\"0 0 24 24\"><path d=\"M9 3.5h6M10 3.5V9l-3.5 4h11L14 9V3.5M12 13v7.5\"/></symbol>\n<symbol id=\"star\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z\"/></symbol>\n<symbol id=\"filter\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z\"/></symbol>\n<symbol id=\"sort\" viewBox=\"0 0 24 24\"><path d=\"M8 4.5v15M4.5 16L8 19.5l3.5-3.5M16 19.5v-15M12.5 8L16 4.5 19.5 8\"/></symbol>\n<symbol id=\"keyboard\" viewBox=\"0 0 24 24\"><rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9\"/></symbol>\n<symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M9 7l-4.5 4.5L9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2\"/></symbol>\n<symbol id=\"grip\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"7.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"7.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"12\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"12\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"9\" cy=\"16.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15\" cy=\"16.5\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"dot\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<!-- Bar pills and popovers -->\n<symbol id=\"device\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"5\" width=\"15\" height=\"10\" rx=\"1.5\"/><path d=\"M2.5 18.5h19\"/></symbol>\n<symbol id=\"phone\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"/><path d=\"M11 18.5h2\"/></symbol>\n<symbol id=\"queue\" viewBox=\"0 0 24 24\"><path d=\"M4 6.5h16M4 12h16M4 17.5h9M17 15.5l3 2-3 2\"/></symbol>\n<symbol id=\"port\" viewBox=\"0 0 24 24\"><rect x=\"5.5\" y=\"7.5\" width=\"13\" height=\"5.5\" rx=\"1.5\"/><path d=\"M8 3.5v4M16 3.5v4M8.5 13v1.5a3.5 3.5 0 0 0 7 0V13M12 18v3\"/></symbol>\n<symbol id=\"memory\" viewBox=\"0 0 24 24\"><path d=\"M4 16a8 8 0 0 1 16 0M12 16l3.5-4.5M3 19.5h18\"/><circle cx=\"12\" cy=\"16\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"cpu\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5h4l2.5-6 4 12 2.8-8 1.7 2h4\"/></symbol>\n<symbol id=\"update\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"account\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.8-3.7 3.6-5.5 7-5.5s6.2 1.8 7 5.5\"/></symbol>\n<symbol id=\"flock\" viewBox=\"0 0 24 24\"><path d=\"M2.5 13.5c1.7-1 3.2-.6 4.4 1 1.2-1.6 2.7-2 4.4-1M12.5 6.5c1.5-.9 2.8-.5 3.8.9 1-1.4 2.3-1.8 3.8-.9M13.5 17c1.2-.7 2.3-.4 3.1.7.8-1.1 1.9-1.4 3.1-.7\"/></symbol>\n<symbol id=\"cloud\" viewBox=\"0 0 24 24\"><path d=\"M7 18.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.2a4.65 4.65 0 0 1 .5 9.3z\"/></symbol>\n<symbol id=\"moon\" viewBox=\"0 0 24 24\"><path d=\"M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z\"/></symbol>\n<!-- Decisions: the No that returns work, and the kind glyphs -->\n<symbol id=\"send-back\" viewBox=\"0 0 24 24\"><path d=\"M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1\"/></symbol>\n<symbol id=\"k-permission\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6z\"/><circle cx=\"12\" cy=\"10.5\" r=\"1.6\"/><path d=\"M12 12.1v3.4\"/></symbol>\n<symbol id=\"k-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"k-stop\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"k-failed\" viewBox=\"0 0 24 24\"><path d=\"M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z\"/><path d=\"M12 7.5V13\"/><circle cx=\"12\" cy=\"16.2\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/></symbol>\n<symbol id=\"k-plan\" viewBox=\"0 0 24 24\"><path d=\"M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20\"/></symbol>\n<symbol id=\"k-question\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16v10H10l-4.5 4v-4H4z\"/><path d=\"M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5\"/><circle cx=\"12\" cy=\"13.9\" r=\".9\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-followup\" viewBox=\"0 0 24 24\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.2 15.2l5.3 5.3M8 9.3h5M8 11.8h3.5\"/></symbol>\n<symbol id=\"k-ship\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"k-account\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"8.5\" r=\"3\"/><circle cx=\"16.5\" cy=\"9.5\" r=\"2.5\"/><path d=\"M3.5 19c.5-3.3 2.7-5 5.5-5s5 1.7 5.5 5M16 14c2.6 0 4.2 1.5 4.6 4.5\"/></symbol>\n<symbol id=\"k-move\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"11\" height=\"8\" rx=\"1.5\"/><path d=\"M6 17h5M15 15h6M18.5 12.5L21 15l-2.5 2.5\"/></symbol>\n<!-- Route stops: the route editor's stop kinds, redrawn at 1.6 on this grid -->\n<symbol id=\"stop-agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"stop-task\" viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M9 5V3.5h6V5M8.5 10.5h7M8.5 14.5h5\"/></symbol>\n<symbol id=\"stop-session\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><path d=\"M7 10l3 3-3 3M12 16h4\"/></symbol>\n<symbol id=\"stop-ship\" viewBox=\"0 0 24 24\"><path d=\"M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"stop-verify\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"3\"/><path d=\"M8 12.5l3 3L16.5 9\"/></symbol>\n<symbol id=\"stop-wait\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"stop-reviews\" viewBox=\"0 0 24 24\"><path d=\"M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8M8 12.5h5\"/></symbol>\n<symbol id=\"stop-checks\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-4.5\"/></symbol>\n<symbol id=\"stop-command\" viewBox=\"0 0 24 24\"><path d=\"M4 17l6-6-6-6M12 19h8\"/></symbol>\n<symbol id=\"stop-ticket\" viewBox=\"0 0 24 24\"><path d=\"M3 8a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z\"/><path d=\"M14 6v12\" stroke-dasharray=\"2 2\"/></symbol>\n<symbol id=\"stop-notify\" viewBox=\"0 0 24 24\"><path d=\"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0\"/></symbol>\n<symbol id=\"stop-add\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"stop-flown\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5l4 4L14 8M10 15.5l1 1L21.5 6\"/></symbol>\n<symbol id=\"stop-split\" viewBox=\"0 0 24 24\"><path d=\"M4 12h5M9 12c3 0 4-6 8-6h3M9 12c3 0 4 6 8 6h3\"/></symbol>\n<symbol id=\"stop-join\" viewBox=\"0 0 24 24\"><path d=\"M4 6h3c4 0 5 6 8 6M4 18h3c4 0 5-6 8-6M15 12h5\"/></symbol>\n<symbol id=\"stop-test\" viewBox=\"0 0 24 24\"><path d=\"M9.5 3h5M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3M7.5 15.5h9\"/></symbol>\n<symbol id=\"stop-sync\" viewBox=\"0 0 24 24\"><path d=\"M4 6h4c3 0 4 6 8 6h4M4 18h4c3 0 4-6 8-6M17 9l3 3-3 3\"/></symbol>\n<symbol id=\"stop-checkpoint\" viewBox=\"0 0 24 24\"><path d=\"M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6\"/></symbol>\n<symbol id=\"stop-land\" viewBox=\"0 0 24 24\"><path d=\"M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1M4 20h16\"/></symbol>\n<symbol id=\"stop-budget\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12\"/></symbol>\n<symbol id=\"stop-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></symbol>\n<symbol id=\"stop-judge\" viewBox=\"0 0 24 24\"><path d=\"M12 4v16M8 20h8M5 7h14M2.5 13L5 7l2.5 6a2.5 2.5 0 0 1-5 0zM16.5 13L19 7l2.5 6a2.5 2.5 0 0 1-5 0z\"/></symbol>\n<symbol id=\"stop-call\" viewBox=\"0 0 24 24\"><path d=\"M7 8V4.5M11 8V4.5M4.5 8h9v3a4.5 4.5 0 0 1-9 0zM9 15.5V20M15 12h5.5M18 9.5l2.5 2.5-2.5 2.5\"/></symbol>\n<symbol id=\"stop-listen\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"9.5\" r=\"1.6\"/><path d=\"M12 11v10M8.5 6a5 5 0 0 0 0 7M15.5 6a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 12M18.5 3.5a9 9 0 0 1 0 12\"/></symbol>\n<symbol id=\"stop-someone\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8\" r=\"3.6\"/><path d=\"M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6\"/></symbol>\n<symbol id=\"stop-preview\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"3.6\"/><path d=\"M9 20h6M12 16v4M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2\"/></symbol>\n<symbol id=\"stop-loop\" viewBox=\"0 0 24 24\"><path d=\"M19.5 12a7.5 7.5 0 1 1-2.2-5.3M18.5 3v4.2h-4.2\"/></symbol>\n<symbol id=\"stop-screenshot\" viewBox=\"0 0 24 24\"><path d=\"M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z\"/><circle cx=\"12\" cy=\"13.5\" r=\"3.2\"/></symbol>\n<symbol id=\"stop-you\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"stop-other\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"6\"/></symbol>\n</svg>\n".matchAll(/<symbol id="([^"]+)" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/g), (m) => [m[1], m[2]]));
+function glyphMarkup(name) {
+	return GLYPHS.get(name) ?? "";
+}
 //#endregion
 //#region src/lib/errorPop.ts
 var MAX_CARDS = 3;
@@ -30378,7 +30386,8 @@ function pop(kind, title, detail, actions) {
 	close.type = "button";
 	close.className = "cs-error-x";
 	close.setAttribute("aria-label", "Dismiss");
-	close.textContent = "✕";
+	close.title = "Dismiss";
+	close.innerHTML = "<svg class=\"mf-icon\" data-icon=\"x\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\">" + glyphMarkup("x") + "</svg>";
 	close.onclick = () => card.remove();
 	head.appendChild(close);
 	const body = document.createElement("div");
@@ -31211,13 +31220,13 @@ function planVerdict(plan) {
 	if (plan.state === "generating" && !isGenerationStalled(plan)) return v("writing", VERIFYING_LABEL, "busy", "…");
 	if (plan.state === "running") return v("checking", VERIFYING_LABEL, "busy", "…");
 	if (isSelfBlocked(plan)) return v("blocked", REASON_LABEL$1.verify_blocked + " — its agent wrote no steps", "bad", "!", REASON_LABEL$1.verify_blocked);
-	if (!steps.length || isGenerationStalled(plan)) return v("unwritten", "No steps yet", "wait", "○");
+	if (!steps.length || isGenerationStalled(plan)) return v("unwritten", "No steps yet", "wait", "st-idle");
 	const verdict = verdictOf$1(plan);
-	if (verdict === "fail") return v("failed", REASON_LABEL$1.verify_failed, "bad", "✗");
+	if (verdict === "fail") return v("failed", REASON_LABEL$1.verify_failed, "bad", "st-failed");
 	if (verdict === "pass") {
 		const by = passedBy(plan);
 		const who = by ? " · by " + by : "";
-		return plan.live_at ? v("live", VERIFIED_LABEL + " live" + who, "ok", "✓", VERIFIED_LABEL + " live") : v("branch", VERIFIED_LABEL + who, "ok", "✓", VERIFIED_LABEL);
+		return plan.live_at ? v("live", VERIFIED_LABEL + " live" + who, "ok", "check", VERIFIED_LABEL + " live") : v("branch", VERIFIED_LABEL + who, "ok", "check", VERIFIED_LABEL);
 	}
 	if (!latestRun(plan) && plan.merged_at && !plan.live_at) return v("shipping", "Waiting to ship", "wait", "◷");
 	const t = checkTally(plan);
@@ -31268,11 +31277,11 @@ function stepCheck(plan, stepId) {
 	return "pending";
 }
 var CHECK_MARK = {
-	pass: "✓",
-	fail: "✗",
+	pass: "check",
+	fail: "st-failed",
 	cant: "–",
-	yours: "●",
-	pending: "○"
+	yours: "dot",
+	pending: "st-idle"
 };
 //#endregion
 //#region src/lib/behaviors.ts
@@ -31288,9 +31297,9 @@ function verifyStateLabel(state) {
 }
 var VERIFY_GLYPH = {
 	verifying: "…",
-	needs_you: "●",
-	passed: "✓",
-	failed: "✗",
+	needs_you: "dot",
+	passed: "check",
+	failed: "st-failed",
 	blocked: "!"
 };
 function verifyWords(v) {
@@ -31562,11 +31571,11 @@ var STAGE_META = {
 	provisioning: { label: "Provisioning" },
 	agent: { label: "Agent" },
 	precommit: { label: "Pre-commit" },
-	interrupt: { label: "Pre-commit ✗" },
+	interrupt: { label: "Pre-commit failed" },
 	committed: { label: "Committed" },
 	pushed: { label: "Pushed" },
 	pr: { label: "PR open" },
-	merged: { label: "Complete ✓" }
+	merged: { label: "Complete" }
 };
 function stageMeta(stage) {
 	return STAGE_META[stage] || STAGE_META.agent;
@@ -31694,7 +31703,7 @@ function checkChip(inst) {
 	if (c.state === "failed") {
 		const rc = c.rc;
 		return {
-			label: "Checks ✗",
+			label: "Checks failed",
 			cls: "s-interrupt",
 			title: "Checks failed (exit " + (rc == null ? "?" : rc) + ") — push is gated until they pass (or push anyway)"
 		};
@@ -31704,7 +31713,7 @@ function checkChip(inst) {
 		cls: "s-idle",
 		title: "Checks passed for an older commit — a fresh run starts after the next commit"
 	} : {
-		label: "Checks ✓",
+		label: "Checks pass",
 		cls: "s-committed",
 		title: "Checks passed for this commit"
 	};
@@ -31813,7 +31822,7 @@ function liveStep(inst) {
 		title: "Running the pre-commit hooks."
 	};
 	if (stage === "interrupt") return {
-		label: "pre-commit ✗",
+		label: "pre-commit failed",
 		tone: "blocked",
 		title: "A pre-commit hook blocked the commit" + (inst.failed_step ? " at " + inst.failed_step : "") + "."
 	};
@@ -31850,7 +31859,7 @@ function liveStep(inst) {
 		title: "You declined the repository's check command, so it didn't run. Push stays gated (or push anyway)."
 	};
 	if (check?.state === "failed") return {
-		label: "checks ✗",
+		label: "checks failed",
 		tone: "blocked",
 		title: "The verification check failed" + (check.failed_step ? " at " + check.failed_step : "") + "."
 	};
@@ -31936,7 +31945,7 @@ function fastTrackStep(inst) {
 	return {
 		lane,
 		askFirst: ask,
-		label: "⏩ " + LANE_SHORT[lane] + (halted ? " ✗" : ""),
+		label: LANE_SHORT[lane],
 		active: running,
 		halted,
 		title: tip
@@ -31977,19 +31986,22 @@ function nextStep$2(inst) {
 			label: "Open PR",
 			run: () => makePrSession(title)
 		} : {
-			label: "Open PR ↗",
+			label: "Open PR",
+			external: true,
 			hint: true,
 			title: PR_FALLBACK_HINT,
 			run: () => makePrSession(title)
 		};
 		case "pr":
 			if (!hasPrSupport(caps)) return inst.pr_url ? {
-				label: "Merge on GitHub ↗",
+				label: "Merge on GitHub",
+				external: true,
 				hint: true,
 				title: PR_FALLBACK_HINT,
 				run: () => window.open(inst.pr_url, "_blank")
 			} : {
-				label: "Merge ↗",
+				label: "Merge",
+				external: true,
 				hint: true,
 				title: PR_FALLBACK_HINT,
 				run: () => mergeSession(title)
@@ -31999,7 +32011,8 @@ function nextStep$2(inst) {
 				if (ms && !ms.can_merge) {
 					const why = "This PR cannot be merged yet:\n" + (ms.blockers || []).map((b) => "• " + b).join("\n");
 					return inst.pr_url ? {
-						label: "Merge blocked ↗",
+						label: "Merge blocked",
+						external: true,
 						hint: true,
 						title: why + "\n\nOpens the PR to resolve it.",
 						run: () => window.open(inst.pr_url, "_blank")
@@ -32016,20 +32029,17 @@ function nextStep$2(inst) {
 				run: () => mergeSession(title)
 			};
 		case "merged": return inst.pr_url ? {
-			label: "View PR ↗",
+			label: "View PR",
+			external: true,
 			run: () => window.open(inst.pr_url, "_blank")
 		} : null;
 		default: return null;
 	}
 }
 function verdictNote(plan, verify = null) {
-	if (verify) {
-		const w = verifyWords(verify);
-		return "Verify " + w.glyph + " " + w.label;
-	}
+	if (verify) return "Verify: " + verifyWords(verify).label;
 	if (!plan) return "";
-	const v = planVerdict(plan);
-	return "Verify " + v.glyph + " " + v.short;
+	return "Verify: " + planVerdict(plan).short;
 }
 function prVerdictConfirm(plan, verify = null) {
 	return (verify ? verify.state === "failed" : !!plan && planVerdict(plan).key === "failed") ? REASON_LABEL$1.verify_failed + " — open the PR anyway?" : "";
@@ -32062,7 +32072,7 @@ function withVerifyVerdict(menu, inst, plan = cachedPlanFor(inst)) {
 					...item,
 					key: "verify",
 					label: "Verify",
-					note: note.replace(/^Verify /, ""),
+					note: note.replace(/^Verify: /, ""),
 					title: "See the steps its agent checked, and where they stand — on its route in the Overview",
 					run: show
 				}] : [];
@@ -32582,7 +32592,7 @@ async function rebuildHub() {
 	try {
 		const r = await api("/api/hub/rebuild", { method: "POST" });
 		refreshHub();
-		say("Rebuilt the list: " + r.items + (r.items === 1 ? " item" : " items") + " — nothing was lost" + (r.read_again ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this device only — ⋯ → Show on my other devices to share one again" : ""));
+		say("Rebuilt the list: " + r.items + (r.items === 1 ? " item" : " items") + " — nothing was lost" + (r.read_again ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this device only — More → Show on my other devices to share one again" : ""));
 	} catch (err) {
 		say("Couldn't rebuild the list: " + errMsg(err), { error: true });
 	}
@@ -35424,7 +35434,7 @@ async function pushSession(title, force = false, overrideRedZones = false, leave
 			offerRedZoneOverride(title, "Push", rz, () => void pushSession(title, force, true, true));
 		} else if (err.message === "checks haven't passed for this commit") {
 			clearStep(title);
-			errorPop("Push blocked — checks haven't passed", displayName(title) + "'s commit has no passing check run (see the ✗ checks chip on its row). Override for this push only?", [{
+			errorPop("Push blocked — checks haven't passed", displayName(title) + "'s commit has no passing check run (see the Checks failed chip on its row). Override for this push only?", [{
 				label: "Push anyway",
 				primary: true,
 				title: "Push " + displayName(title) + " past the check gate",
@@ -38729,8 +38739,8 @@ function flockAvailable(inst, config) {
 	if (inst.peer_share || inst.remote_peer) return false;
 	return !isRemote(inst) || !!inst.device;
 }
-function flockChipLabel(on = false) {
-	return on ? "Workers ✓" : "Workers";
+function flockChipLabel(_on = false) {
+	return "Workers";
 }
 function flockTooltip(on, keys = [FLOCK_KEYS, ASK_WORKERS_KEYS]) {
 	return `Workers — let the agent split this now, ask for workers once, or on every prompt (${keys[1]} asks once; ${keys[0]} turns every prompt on or off)` + (on ? "\nWorkers on every prompt: on" : "");
@@ -38875,7 +38885,8 @@ var SESSION_ACTIONS = {
 		run: (t) => void mergeSession(t)
 	},
 	viewPr: {
-		label: "View PR ↗",
+		label: "View PR",
+		external: () => true,
 		enabled: (c) => gitHere(c) && !!c.inst?.pr_url,
 		run: (t) => {
 			const url = instances$2().find((r) => r.title === t)?.pr_url;
@@ -39211,7 +39222,7 @@ function pieceStatus(t, leadName, mode) {
 	const files = (t.conflict?.files || []).join(", ");
 	if (mode === "same_folder") {
 		if (t.state === "integrated") return {
-			word: "committed ✓",
+			word: "committed",
 			cls: "ok",
 			detail: tests
 		};
@@ -39223,7 +39234,7 @@ function pieceStatus(t, leadName, mode) {
 	}
 	switch (t.state) {
 		case "integrated": return {
-			word: "merged back ✓",
+			word: "merged back",
 			cls: "ok",
 			detail: tests
 		};
@@ -39501,10 +39512,10 @@ function releaseOutcome(run) {
 	if (r?.state === "done" && r.pr_url) {
 		const m = r.pr_url.match(/\/pull\/(\d+)/);
 		return {
-			text: "✓ " + (m ? "PR #" + m[1] : "PR") + " opened",
+			text: (m ? "PR #" + m[1] : "PR") + " opened",
 			cls: "ok",
 			url: r.pr_url,
-			link: "View PR ↗"
+			link: "View PR"
 		};
 	}
 	if ((r?.state === "handoff" || r?.state === "done") && local) return {
@@ -39517,7 +39528,7 @@ function releaseOutcome(run) {
 		text: r.compare_url ? "Pushed — MindFlock couldn't open the PR here (no gh or token)" : "Pushed — MindFlock couldn't open the PR here: copy its title and body below into a PR on your host",
 		cls: "idle",
 		url: r.compare_url || "",
-		link: r.compare_url ? "Open the compare page ↗" : ""
+		link: r.compare_url ? "Open the compare page" : ""
 	};
 	if (r?.state === "failed") return {
 		text: "The release stopped: " + (r.detail || "see the lead's pane"),
@@ -39526,7 +39537,7 @@ function releaseOutcome(run) {
 		link: ""
 	};
 	if (r?.state === "done") return {
-		text: lane === "push" ? "✓ pushed" : "✓ released",
+		text: lane === "push" ? "pushed" : "released",
 		cls: "ok",
 		url: "",
 		link: ""
@@ -39602,7 +39613,7 @@ function leadLine(run) {
 	if (run.release?.state === "done" && run.release.pr_url) {
 		const m = run.release.pr_url.match(/\/pull\/(\d+)/);
 		return {
-			text: "✓ " + (m ? "PR #" + m[1] : "PR"),
+			text: (m ? "PR #" + m[1] : "PR") + " opened",
 			cls: "ok",
 			url: run.release.pr_url
 		};
@@ -39745,9 +39756,10 @@ function waitingActions(w, can) {
 	const open = (title) => {
 		if (can.row && (a.has("open") || LEAD_KINDS.has(w.kind))) out.push({
 			key: "open",
-			label: LEAD_KINDS.has(w.kind) ? "Open the team run ↗" : "Open ↗",
+			label: LEAD_KINDS.has(w.kind) ? "Open the team run" : "Open",
 			primary: false,
-			title
+			title,
+			go: true
 		});
 	};
 	if (w.kind === "plan") {
@@ -39845,8 +39857,9 @@ function waitingActions(w, can) {
 		});
 		if (a.has("open") && can.row) out.push({
 			key: "open",
-			label: "Open ↗",
-			primary: !a.has("run_now") && !a.has("schedule")
+			label: "Open",
+			primary: !a.has("run_now") && !a.has("schedule"),
+			go: true
 		});
 		if (a.has("dismiss")) out.push({
 			key: "dismiss",
@@ -39878,8 +39891,9 @@ function waitingActions(w, can) {
 	});
 	if (can.row) out.push({
 		key: "open",
-		label: w.kind === "conflict" ? "Open the team run ↗" : "Open ↗",
-		primary: false
+		label: w.kind === "conflict" ? "Open the team run" : "Open",
+		primary: false,
+		go: true
 	});
 	if (a.has("skip") && can.run && can.task) out.push({
 		key: "skip",
@@ -41123,10 +41137,10 @@ function haltMark(n) {
 	}
 	if (n.kind !== "stop" || !n.step?.halt) return null;
 	return n.state === "paused" ? {
-		glyph: "⏸",
+		glyph: "pause",
 		title: "Halt point — the route paused here. Carry on to go on"
 	} : {
-		glyph: "⏸",
+		glyph: "pause",
 		title: "Halt point — the route pauses here before doing this stop"
 	};
 }
@@ -41771,9 +41785,9 @@ function findNode(d, id) {
 }
 function loopIdlePill(m, via) {
 	const pace = loopPace(via);
-	if (m.times > 0) return "↻ repeat ×" + m.times + pace;
+	if (m.times > 0) return "repeat ×" + m.times + pace;
 	const until = String(via?.step?.config?.until ?? "").trim();
-	return (until ? "↻ until " + clip$6(until, 18) : "↻ until stopped") + pace;
+	return (until ? "until " + clip$6(until, 18) : "until stopped") + pace;
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
@@ -42124,7 +42138,11 @@ function ladderRungs(row) {
 function miniDots(row) {
 	const fl = row.flight;
 	if (fl && isShown$1(fl)) return stripDots(fl);
-	return ladderRungs(row).map((r) => r.state === "done" || r.state === "current" ? "●" : r.state === "halted" ? "✗" : "○").join("");
+	const rungs = ladderRungs(row);
+	if (!rungs.length) return "";
+	const done = rungs.filter((r) => r.state === "done").length;
+	const halted = rungs.some((r) => r.state === "halted");
+	return done + " of " + rungs.length + (halted ? " · halted" : "");
 }
 function sessionBox(row, kind, rowAt) {
 	const ss = deriveSessionState(kind === "session" ? {
@@ -45112,7 +45130,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+Y",
-			"Switch views — Terminals (panes) ⇄ the Overview (lines) (the same sessions, the same focus)"
+			"Switch views — between Terminals (panes) and the Overview (lines) (the same sessions, the same focus)"
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => toggleView()
@@ -46833,7 +46851,7 @@ function redZoneChip(rz, seenAt) {
 	};
 	if (zones > 0 && rz.guard === "guarded" && rz.mode === "green") return {
 		cls: "rz-ok",
-		label: "✓",
+		label: "scoped",
 		title: "Scoped to its green zones — edits outside them are blocked. Click to open the map.",
 		section: "zones"
 	};
@@ -47324,6 +47342,182 @@ function tearOffPlacement(pt, grabX, size) {
 	return at;
 }
 //#endregion
+//#region src/icons/names.ts
+var ICON_FAMILIES = {
+	Views: [
+		"v-terminals",
+		"route",
+		"sidebar",
+		"popout",
+		"bird"
+	],
+	States: [
+		"st-working",
+		"st-asks",
+		"st-review",
+		"st-paused",
+		"st-failed",
+		"st-offline",
+		"st-waiting",
+		"st-idle",
+		"st-landed"
+	],
+	"Git and shipping": [
+		"branch",
+		"commit",
+		"push",
+		"pr",
+		"merge",
+		"ci",
+		"diff"
+	],
+	Places: [
+		"plus",
+		"incoming",
+		"send",
+		"idea",
+		"schedule",
+		"shared",
+		"gear",
+		"help",
+		"bell",
+		"mic",
+		"folder"
+	],
+	Actions: [
+		"agent",
+		"terminal",
+		"search",
+		"restart",
+		"play",
+		"pause",
+		"stop",
+		"copy",
+		"edit",
+		"trash",
+		"more",
+		"x",
+		"chev-l",
+		"chev-r",
+		"chev-u",
+		"chev-d",
+		"check",
+		"external",
+		"pin",
+		"star",
+		"filter",
+		"sort",
+		"keyboard",
+		"undo",
+		"grip",
+		"dot"
+	],
+	"Bar pills and popovers": [
+		"device",
+		"phone",
+		"queue",
+		"port",
+		"memory",
+		"cpu",
+		"update",
+		"account",
+		"flock",
+		"cloud",
+		"moon"
+	],
+	Decisions: [
+		"send-back",
+		"k-permission",
+		"k-review",
+		"k-stop",
+		"k-failed",
+		"k-paused",
+		"k-plan",
+		"k-question",
+		"k-followup",
+		"k-ship",
+		"k-account",
+		"k-move"
+	],
+	"Route stops": [
+		"stop-agent",
+		"stop-task",
+		"stop-session",
+		"stop-ship",
+		"stop-verify",
+		"stop-wait",
+		"stop-reviews",
+		"stop-checks",
+		"stop-command",
+		"stop-ticket",
+		"stop-notify",
+		"stop-add",
+		"stop-flown",
+		"stop-split",
+		"stop-join",
+		"stop-test",
+		"stop-sync",
+		"stop-checkpoint",
+		"stop-land",
+		"stop-budget",
+		"stop-review",
+		"stop-judge",
+		"stop-call",
+		"stop-listen",
+		"stop-someone",
+		"stop-preview",
+		"stop-loop",
+		"stop-screenshot",
+		"stop-you",
+		"stop-other"
+	]
+};
+var ICON_NAMES = Object.values(ICON_FAMILIES).flat();
+var STATE_TONE = {
+	"st-working": "text",
+	"st-asks": "attn",
+	"st-review": "attn",
+	"st-paused": "attn",
+	"st-failed": "danger",
+	"st-offline": "danger",
+	"st-waiting": "muted",
+	"st-idle": "muted",
+	"st-landed": "done"
+};
+function stopIconName(kind) {
+	if (kind === "you" || kind === "perch") return "stop-you";
+	const name = "stop-" + kind;
+	return ICON_FAMILIES["Route stops"].includes(name) ? name : "stop-other";
+}
+function isIconName(name) {
+	return ICON_NAMES.includes(name);
+}
+//#endregion
+//#region src/icons/Icon.tsx
+function Icon({ name, size = 16, label, className, style }) {
+	const tone = STATE_TONE[name];
+	const cls = "mf-icon" + (tone ? " mf-icon-" + tone : "") + (className ? " " + className : "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+		className: cls,
+		"data-icon": name,
+		width: size,
+		height: size,
+		viewBox: "0 0 24 24",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.6,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		focusable: "false",
+		style,
+		...label ? {
+			role: "img",
+			"aria-label": label
+		} : { "aria-hidden": true },
+		dangerouslySetInnerHTML: { __html: glyphMarkup(name) }
+	});
+}
+//#endregion
 //#region src/components/grid/TearOffEdge.tsx
 function TearOffEdge() {
 	const active = useTearDrag((s) => s.active);
@@ -47358,7 +47552,10 @@ function TearOffEdge() {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "tear-off-glyph",
 			"aria-hidden": "true",
-			children: "⧉"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "popout",
+				size: 14
+			})
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "tear-off-words",
 			children: [
@@ -47675,8 +47872,12 @@ function ExtensionDialog() {
 					id: "ext-dialog-close",
 					className: "dlg-close",
 					"aria-label": "Close",
+					title: "Close",
 					onClick: closeDialog,
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 16
+					})
 				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				id: "ext-dialog-body",
@@ -47892,270 +48093,22 @@ function BirdMarker({ tone, x, y, label, size = 24, hand, className = "", format
 		})
 	});
 }
-function StopIcon({ kind, size = 15 }) {
-	if (kind === "you" || kind === "perch") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className: "fl-stop-icon fl-stop-icon-perch",
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		"aria-hidden": "true",
-		focusable: "false",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-			d: "M9 11.5a3.5 3.5 0 0 1 6.6-1.6l2.4.6-2.1 1.2A4.5 4.5 0 0 1 11 16H9.5",
-			fill: "currentColor"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-			d: "M3 18.5h18M15 18.5l2.5-2.5",
-			fill: "none",
-			stroke: "currentColor",
-			strokeWidth: "1.8",
-			strokeLinecap: "round"
-		})]
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-		className: "fl-stop-icon",
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: "1.8",
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		"aria-hidden": "true",
-		focusable: "false",
-		children: {
-			agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" }),
-			task: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-					x: "5",
-					y: "5",
-					width: "14",
-					height: "16",
-					rx: "2"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9 5V3.5h6V5" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "8.5",
-					y1: "10.5",
-					x2: "15.5",
-					y2: "10.5"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "8.5",
-					y1: "14.5",
-					x2: "13.5",
-					y2: "14.5"
-				})
-			] }),
-			session: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-					x: "3",
-					y: "4",
-					width: "18",
-					height: "16",
-					rx: "2.5"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "7 10 10 13 7 16" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "12",
-					y1: "16",
-					x2: "16",
-					y2: "16"
-				})
-			] }),
-			ship: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 16V4" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "7 9 12 4 17 9" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" })
-			] }),
-			verify: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: "3.5",
-				y: "3.5",
-				width: "17",
-				height: "17",
-				rx: "3"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "8 12.5 11 15.5 16.5 9" })] }),
-			wait: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-				cx: "12",
-				cy: "12",
-				r: "8.5"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "12 7.5 12 12 15 14" })] }),
-			reviews: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "8",
-					y1: "9",
-					x2: "16",
-					y2: "9"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "8",
-					y1: "12.5",
-					x2: "13",
-					y2: "12.5"
-				})
-			] }),
-			checks: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "8.5 12 11 14.5 15.5 10" })] }),
-			command: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "4 17 10 11 4 5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-				x1: "12",
-				y1: "19",
-				x2: "20",
-				y2: "19"
-			})] }),
-			ticket: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-				x1: "14",
-				y1: "6",
-				x2: "14",
-				y2: "18",
-				strokeDasharray: "2 2"
-			})] }),
-			notify: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M13.7 21a2 2 0 0 1-3.4 0" })] }),
-			add: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-				x1: "12",
-				y1: "5",
-				x2: "12",
-				y2: "19"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-				x1: "5",
-				y1: "12",
-				x2: "19",
-				y2: "12"
-			})] }),
-			flown: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "2.5 12.5 6.5 16.5 14 8" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "10 15.5 11 16.5 21.5 6" })] }),
-			split: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 12h5" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9 12c3 0 4-6 8-6h3" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9 12c3 0 4 6 8 6h3" })
-			] }),
-			join: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 6h3c4 0 5 6 8 6" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 18h3c4 0 5-6 8-6" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15 12h5" })
-			] }),
-			test: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9.5 3h5" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "7.5",
-					y1: "15.5",
-					x2: "16.5",
-					y2: "15.5"
-				})
-			] }),
-			sync: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 6h4c3 0 4 6 8 6h4" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 18h4c3 0 4-6 8-6" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "17 9 20 12 17 15" })
-			] }),
-			checkpoint: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-				x1: "6",
-				y1: "21",
-				x2: "6",
-				y2: "3.5"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M6 4.5h11.5l-2.5 4 2.5 4H6" })] }),
-			land: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-				x1: "4",
-				y1: "20",
-				x2: "20",
-				y2: "20"
-			})] }),
-			budget: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-					cx: "12",
-					cy: "12",
-					r: "8.5"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "12",
-					y1: "6",
-					x2: "12",
-					y2: "18"
-				})
-			] }),
-			review: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-				cx: "12",
-				cy: "12",
-				r: "2.8"
-			})] }),
-			judge: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "12",
-					y1: "4",
-					x2: "12",
-					y2: "20"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "8",
-					y1: "20",
-					x2: "16",
-					y2: "20"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "5",
-					y1: "7",
-					x2: "19",
-					y2: "7"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M2.5 13l2.5-6 2.5 6a2.5 2.5 0 0 1-5 0z" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M16.5 13l2.5-6 2.5 6a2.5 2.5 0 0 1-5 0z" })
-			] }),
-			call: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7 8V4.5M11 8V4.5" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4.5 8h9v3a4.5 4.5 0 0 1-9 0z" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9 15.5V20" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15 12h5.5" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "18 9.5 20.5 12 18 14.5" })
-			] }),
-			listen: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-					x1: "12",
-					y1: "11",
-					x2: "12",
-					y2: "21"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-					cx: "12",
-					cy: "9.5",
-					r: "1.6"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8.5 6a5 5 0 0 0 0 7" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15.5 6a5 5 0 0 1 0 7" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M5.5 3.5a9 9 0 0 0 0 12" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M18.5 3.5a9 9 0 0 1 0 12" })
-			] }),
-			someone: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-				cx: "12",
-				cy: "8",
-				r: "3.6"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6" })] }),
-			preview: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-					x: "3",
-					y: "4",
-					width: "18",
-					height: "12",
-					rx: "2"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M9 20h6M12 16v4" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-					cx: "12",
-					cy: "10",
-					r: "3.6"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2" })
-			] }),
-			loop: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "18.5 3 18.5 7.2 14.3 7.2" })] }),
-			screenshot: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-				cx: "12",
-				cy: "13.5",
-				r: "3.2"
-			})] })
-		}[kind] || /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "12",
-			cy: "12",
-			r: "6"
-		})
+var ICON_SIZES = [
+	12,
+	14,
+	16,
+	18,
+	24
+];
+function nearestIconSize(px) {
+	return ICON_SIZES.reduce((best, s) => Math.abs(s - px) < Math.abs(best - px) ? s : best, 16);
+}
+function StopIcon({ kind, size = 16 }) {
+	const perch = kind === "you" || kind === "perch";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: stopIconName(kind),
+		size: nearestIconSize(size),
+		className: "fl-stop-icon" + (perch ? " fl-stop-icon-perch" : "")
 	});
 }
 //#endregion
@@ -48229,7 +48182,10 @@ function PoppedOutMenu() {
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "tb-popped-glyph",
 				"aria-hidden": "true",
-				children: "⧉"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "popout",
+					size: 14
+				})
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "tb-count is-quiet",
 				children: n
@@ -48258,7 +48214,10 @@ function PoppedOutMenu() {
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "tb-popped-kind kind-" + e.kind,
 							"aria-hidden": "true",
-							children: e.kind === "view" ? "▦" : "⧉"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: e.kind === "view" ? "v-terminals" : "popout",
+								size: 14
+							})
 						}), e.name]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -48280,86 +48239,6 @@ function PoppedOutMenu() {
 					children: "Bring all back"
 				})
 			]
-		})]
-	});
-}
-//#endregion
-//#region src/components/ViewGlyphs.tsx
-function GridGlyph({ className = "tb-view-icon" }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className,
-		width: "12",
-		height: "12",
-		viewBox: "0 0 12 12",
-		"aria-hidden": "true",
-		focusable: "false",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: "0.75",
-				y: "0.75",
-				width: "4.5",
-				height: "4.5",
-				rx: "1",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.3"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: "6.75",
-				y: "0.75",
-				width: "4.5",
-				height: "4.5",
-				rx: "1",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.3"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: "0.75",
-				y: "6.75",
-				width: "4.5",
-				height: "4.5",
-				rx: "1",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.3"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-				x: "6.75",
-				y: "6.75",
-				width: "4.5",
-				height: "4.5",
-				rx: "1",
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "1.3"
-			})
-		]
-	});
-}
-function DecisionsGlyph({ className = "tb-view-icon" }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className,
-		width: "12",
-		height: "12",
-		viewBox: "0 0 12 12",
-		"aria-hidden": "true",
-		focusable: "false",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-			x: "2.75",
-			y: "0.75",
-			width: "6.5",
-			height: "8",
-			rx: "1",
-			fill: "none",
-			stroke: "currentColor",
-			strokeWidth: "1.3"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-			d: "M1.5 4.5v5.25a1.5 1.5 0 0 0 1.5 1.5h4.5",
-			fill: "none",
-			stroke: "currentColor",
-			strokeWidth: "1.3",
-			strokeLinecap: "round"
 		})]
 	});
 }
@@ -48782,170 +48661,6 @@ function openAsk(title) {
 	askArm.set(true);
 	useUi.getState().openDialogFor("ask", title);
 }
-Object.values({
-	Views: [
-		"v-terminals",
-		"route",
-		"sidebar",
-		"popout",
-		"bird"
-	],
-	States: [
-		"st-working",
-		"st-asks",
-		"st-review",
-		"st-paused",
-		"st-failed",
-		"st-offline",
-		"st-waiting",
-		"st-idle",
-		"st-landed"
-	],
-	"Git and shipping": [
-		"branch",
-		"commit",
-		"push",
-		"pr",
-		"merge",
-		"ci",
-		"diff"
-	],
-	Places: [
-		"plus",
-		"incoming",
-		"send",
-		"idea",
-		"schedule",
-		"shared",
-		"gear",
-		"help",
-		"bell",
-		"mic"
-	],
-	Actions: [
-		"agent",
-		"terminal",
-		"search",
-		"restart",
-		"play",
-		"pause",
-		"stop",
-		"copy",
-		"edit",
-		"trash",
-		"more",
-		"x",
-		"chev-l",
-		"chev-r",
-		"chev-u",
-		"chev-d",
-		"check",
-		"external",
-		"pin",
-		"star",
-		"filter",
-		"sort",
-		"keyboard",
-		"undo"
-	],
-	"Bar pills and popovers": [
-		"device",
-		"phone",
-		"queue",
-		"port",
-		"memory",
-		"cpu",
-		"update",
-		"account",
-		"flock"
-	],
-	Decisions: [
-		"send-back",
-		"k-permission",
-		"k-review",
-		"k-stop",
-		"k-failed",
-		"k-paused",
-		"k-plan",
-		"k-question",
-		"k-followup",
-		"k-ship",
-		"k-account",
-		"k-move"
-	],
-	"Route stops": [
-		"stop-agent",
-		"stop-task",
-		"stop-session",
-		"stop-ship",
-		"stop-verify",
-		"stop-wait",
-		"stop-reviews",
-		"stop-checks",
-		"stop-command",
-		"stop-ticket",
-		"stop-notify",
-		"stop-add",
-		"stop-flown",
-		"stop-split",
-		"stop-join",
-		"stop-test",
-		"stop-sync",
-		"stop-checkpoint",
-		"stop-land",
-		"stop-budget",
-		"stop-review",
-		"stop-judge",
-		"stop-call",
-		"stop-listen",
-		"stop-someone",
-		"stop-preview",
-		"stop-loop",
-		"stop-screenshot",
-		"stop-you",
-		"stop-other"
-	]
-}).flat();
-var STATE_TONE = {
-	"st-working": "text",
-	"st-asks": "attn",
-	"st-review": "attn",
-	"st-paused": "attn",
-	"st-failed": "danger",
-	"st-offline": "danger",
-	"st-waiting": "muted",
-	"st-idle": "muted",
-	"st-landed": "done"
-};
-var GLYPHS = new Map(Array.from("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n<!-- MindFlock 1.0 icon set. Original, drawn for MindFlock, Apache-2.0 (ICONS.md has one row per glyph).\n     One style: a 24-unit grid, 1.6 stroke at every size, round caps and joins, currentColor;\n     no fills except small dots, the paused bars and the bird. icons/Icon.tsx draws them. -->\n<!-- Views -->\n<symbol id=\"v-terminals\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></symbol>\n<symbol id=\"route\" viewBox=\"0 0 24 24\"><circle cx=\"4.5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19.5\" cy=\"12\" r=\"2\"/><path d=\"M6.5 12h3.5M14 12h3.5\"/></symbol>\n<symbol id=\"sidebar\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M9.5 4.5v15\"/></symbol>\n<symbol id=\"popout\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M3 8.5h18M10 16.5l5-5M11.5 11.5H15V15\"/></symbol>\n<symbol id=\"bird\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" stroke=\"none\" d=\"M12 5.2c.9 0 1.6.7 1.6 1.6v.9c2.3-1.5 5.1-2.2 8.6-2-2.7 1.4-5 3.2-6.8 5.4l-1.5 1.8.8 5.9-2.7-2.9-2.7 2.9.8-5.9-1.5-1.8C6.8 8.9 4.5 7.1 1.8 5.7c3.5-.2 6.3.5 8.6 2v-.9c0-.9.7-1.6 1.6-1.6z\"/></symbol>\n<!-- States: shape and colour; the word goes in the tooltip and aria -->\n<symbol id=\"st-working\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"currentColor\" stroke=\"none\"/><circle class=\"i-turn\" cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"2.6 3.68\"/></symbol>\n<symbol id=\"st-asks\" viewBox=\"0 0 24 24\"><path d=\"M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z\"/><path d=\"M12 7.6v3.6\"/><circle cx=\"12\" cy=\"13.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"st-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-failed\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l8.8 15.4H3.2z\"/><path d=\"M12 9.6v4\"/><circle cx=\"12\" cy=\"16.4\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-offline\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"4.6 3.78\"/><path d=\"M6.6 17.4L17.4 6.6\"/></symbol>\n<symbol id=\"st-waiting\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"st-idle\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></symbol>\n<symbol id=\"st-landed\" viewBox=\"0 0 24 24\"><path d=\"M6.5 11l3.5 3.5L17.5 7M4 19h16\"/></symbol>\n<!-- Git and shipping -->\n<symbol id=\"branch\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"7.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 9.5c0 4-5 3.5-9.6 7.6\"/></symbol>\n<symbol id=\"commit\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M3 12h5.5M15.5 12H21\"/></symbol>\n<symbol id=\"push\" viewBox=\"0 0 24 24\"><path d=\"M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14\"/></symbol>\n<symbol id=\"pr\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"merge\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"13\" r=\"2\"/><path d=\"M6.5 7.5v9M6.5 8c0 3.5 4 5 9 5\"/></symbol>\n<symbol id=\"ci\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M8.3 12.3l2.5 2.5 4.9-5.3\"/></symbol>\n<symbol id=\"diff\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"3.5\" width=\"15\" height=\"17\" rx=\"2.5\"/><path d=\"M12 7v6M9 10h6M9 16.5h6\"/></symbol>\n<!-- Places -->\n<symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"incoming\" viewBox=\"0 0 24 24\"><path d=\"M3.5 13.5l2.5-8h12l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z\"/><path d=\"M3.5 13.5H9l1 2h4l1-2h5.5\"/></symbol>\n<symbol id=\"send\" viewBox=\"0 0 24 24\"><path d=\"M4.5 11.8L19.5 4.5l-5.2 15-3.1-6.4zM11.2 13.1l8.3-8.6\"/></symbol>\n<symbol id=\"idea\" viewBox=\"0 0 24 24\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z\"/></symbol>\n<symbol id=\"schedule\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2\"/><path d=\"M3.5 9.5h17M8 3v4M16 3v4M12 12.5v3l2 1.2\"/></symbol>\n<symbol id=\"shared\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><circle cx=\"9.5\" cy=\"13.5\" r=\"1.6\"/><circle cx=\"15\" cy=\"13.5\" r=\"1.6\"/><path d=\"M11.1 13.5h2.3\"/></symbol>\n<symbol id=\"gear\" viewBox=\"0 0 24 24\"><path d=\"M18.5 9.3l.3.9 2.3.2v3.2l-2.3.2-.3.9-.4.8 1.4 1.8-2.2 2.2-1.8-1.4-.8.4-.9.3-.2 2.3h-3.2l-.2-2.3-.9-.3-.8-.4-1.8 1.4-2.2-2.2 1.4-1.8-.4-.8-.3-.9-2.3-.2v-3.2l2.3-.2.3-.9.4-.8-1.4-1.8 2.2-2.2 1.8 1.4.8-.4.9-.3.2-2.3h3.2l.2 2.3.9.3.8.4 1.8-1.4 2.2 2.2-1.4 1.8z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></symbol>\n<symbol id=\"help\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6\"/><circle cx=\"12\" cy=\"17\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"bell\" viewBox=\"0 0 24 24\"><path d=\"M18 9.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8M10 20.5a2.2 2.2 0 0 0 4 0\"/></symbol>\n<symbol id=\"mic\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3.5\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3\"/></symbol>\n<!-- Actions -->\n<symbol id=\"agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"terminal\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M7 9.5l3 2.5-3 2.5M12.5 15H17\"/></symbol>\n<symbol id=\"search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.5 4.5\"/></symbol>\n<symbol id=\"restart\" viewBox=\"0 0 24 24\"><path d=\"M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9\"/></symbol>\n<symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5z\"/></symbol>\n<symbol id=\"pause\" viewBox=\"0 0 24 24\"><path d=\"M9 6v12M15 6v12\"/></symbol>\n<symbol id=\"stop\" viewBox=\"0 0 24 24\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></symbol>\n<symbol id=\"copy\" viewBox=\"0 0 24 24\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3\"/></symbol>\n<symbol id=\"edit\" viewBox=\"0 0 24 24\"><path d=\"M14.5 5.5l4 4L8 20H4v-4zM12.5 7.5l4 4\"/></symbol>\n<symbol id=\"trash\" viewBox=\"0 0 24 24\"><path d=\"M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l1 13h9l1-13M10.5 10.5v5.5M13.5 10.5v5.5\"/></symbol>\n<symbol id=\"more\" viewBox=\"0 0 24 24\"><circle cx=\"5\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></symbol>\n<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"M14.5 6l-6 6 6 6\"/></symbol>\n<symbol id=\"chev-r\" viewBox=\"0 0 24 24\"><path d=\"M9.5 6l6 6-6 6\"/></symbol>\n<symbol id=\"chev-u\" viewBox=\"0 0 24 24\"><path d=\"M6 14.5l6-6 6 6\"/></symbol>\n<symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"M6 9.5l6 6 6-6\"/></symbol>\n<symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></symbol>\n<symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4\"/></symbol>\n<symbol id=\"pin\" viewBox=\"0 0 24 24\"><path d=\"M9 3.5h6M10 3.5V9l-3.5 4h11L14 9V3.5M12 13v7.5\"/></symbol>\n<symbol id=\"star\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z\"/></symbol>\n<symbol id=\"filter\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z\"/></symbol>\n<symbol id=\"sort\" viewBox=\"0 0 24 24\"><path d=\"M8 4.5v15M4.5 16L8 19.5l3.5-3.5M16 19.5v-15M12.5 8L16 4.5 19.5 8\"/></symbol>\n<symbol id=\"keyboard\" viewBox=\"0 0 24 24\"><rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9\"/></symbol>\n<symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M9 7l-4.5 4.5L9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2\"/></symbol>\n<!-- Bar pills and popovers -->\n<symbol id=\"device\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"5\" width=\"15\" height=\"10\" rx=\"1.5\"/><path d=\"M2.5 18.5h19\"/></symbol>\n<symbol id=\"phone\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"/><path d=\"M11 18.5h2\"/></symbol>\n<symbol id=\"queue\" viewBox=\"0 0 24 24\"><path d=\"M4 6.5h16M4 12h16M4 17.5h9M17 15.5l3 2-3 2\"/></symbol>\n<symbol id=\"port\" viewBox=\"0 0 24 24\"><rect x=\"5.5\" y=\"7.5\" width=\"13\" height=\"5.5\" rx=\"1.5\"/><path d=\"M8 3.5v4M16 3.5v4M8.5 13v1.5a3.5 3.5 0 0 0 7 0V13M12 18v3\"/></symbol>\n<symbol id=\"memory\" viewBox=\"0 0 24 24\"><path d=\"M4 16a8 8 0 0 1 16 0M12 16l3.5-4.5M3 19.5h18\"/><circle cx=\"12\" cy=\"16\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"cpu\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5h4l2.5-6 4 12 2.8-8 1.7 2h4\"/></symbol>\n<symbol id=\"update\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"account\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.8-3.7 3.6-5.5 7-5.5s6.2 1.8 7 5.5\"/></symbol>\n<symbol id=\"flock\" viewBox=\"0 0 24 24\"><path d=\"M2.5 13.5c1.7-1 3.2-.6 4.4 1 1.2-1.6 2.7-2 4.4-1M12.5 6.5c1.5-.9 2.8-.5 3.8.9 1-1.4 2.3-1.8 3.8-.9M13.5 17c1.2-.7 2.3-.4 3.1.7.8-1.1 1.9-1.4 3.1-.7\"/></symbol>\n<!-- Decisions: the No that returns work, and the kind glyphs -->\n<symbol id=\"send-back\" viewBox=\"0 0 24 24\"><path d=\"M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1\"/></symbol>\n<symbol id=\"k-permission\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6z\"/><circle cx=\"12\" cy=\"10.5\" r=\"1.6\"/><path d=\"M12 12.1v3.4\"/></symbol>\n<symbol id=\"k-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"k-stop\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"k-failed\" viewBox=\"0 0 24 24\"><path d=\"M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z\"/><path d=\"M12 7.5V13\"/><circle cx=\"12\" cy=\"16.2\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/></symbol>\n<symbol id=\"k-plan\" viewBox=\"0 0 24 24\"><path d=\"M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20\"/></symbol>\n<symbol id=\"k-question\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16v10H10l-4.5 4v-4H4z\"/><path d=\"M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5\"/><circle cx=\"12\" cy=\"13.9\" r=\".9\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-followup\" viewBox=\"0 0 24 24\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.2 15.2l5.3 5.3M8 9.3h5M8 11.8h3.5\"/></symbol>\n<symbol id=\"k-ship\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"k-account\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"8.5\" r=\"3\"/><circle cx=\"16.5\" cy=\"9.5\" r=\"2.5\"/><path d=\"M3.5 19c.5-3.3 2.7-5 5.5-5s5 1.7 5.5 5M16 14c2.6 0 4.2 1.5 4.6 4.5\"/></symbol>\n<symbol id=\"k-move\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"11\" height=\"8\" rx=\"1.5\"/><path d=\"M6 17h5M15 15h6M18.5 12.5L21 15l-2.5 2.5\"/></symbol>\n<!-- Route stops: the route editor's stop kinds, redrawn at 1.6 on this grid -->\n<symbol id=\"stop-agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"stop-task\" viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M9 5V3.5h6V5M8.5 10.5h7M8.5 14.5h5\"/></symbol>\n<symbol id=\"stop-session\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><path d=\"M7 10l3 3-3 3M12 16h4\"/></symbol>\n<symbol id=\"stop-ship\" viewBox=\"0 0 24 24\"><path d=\"M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"stop-verify\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"3\"/><path d=\"M8 12.5l3 3L16.5 9\"/></symbol>\n<symbol id=\"stop-wait\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"stop-reviews\" viewBox=\"0 0 24 24\"><path d=\"M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8M8 12.5h5\"/></symbol>\n<symbol id=\"stop-checks\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-4.5\"/></symbol>\n<symbol id=\"stop-command\" viewBox=\"0 0 24 24\"><path d=\"M4 17l6-6-6-6M12 19h8\"/></symbol>\n<symbol id=\"stop-ticket\" viewBox=\"0 0 24 24\"><path d=\"M3 8a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z\"/><path d=\"M14 6v12\" stroke-dasharray=\"2 2\"/></symbol>\n<symbol id=\"stop-notify\" viewBox=\"0 0 24 24\"><path d=\"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0\"/></symbol>\n<symbol id=\"stop-add\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"stop-flown\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5l4 4L14 8M10 15.5l1 1L21.5 6\"/></symbol>\n<symbol id=\"stop-split\" viewBox=\"0 0 24 24\"><path d=\"M4 12h5M9 12c3 0 4-6 8-6h3M9 12c3 0 4 6 8 6h3\"/></symbol>\n<symbol id=\"stop-join\" viewBox=\"0 0 24 24\"><path d=\"M4 6h3c4 0 5 6 8 6M4 18h3c4 0 5-6 8-6M15 12h5\"/></symbol>\n<symbol id=\"stop-test\" viewBox=\"0 0 24 24\"><path d=\"M9.5 3h5M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3M7.5 15.5h9\"/></symbol>\n<symbol id=\"stop-sync\" viewBox=\"0 0 24 24\"><path d=\"M4 6h4c3 0 4 6 8 6h4M4 18h4c3 0 4-6 8-6M17 9l3 3-3 3\"/></symbol>\n<symbol id=\"stop-checkpoint\" viewBox=\"0 0 24 24\"><path d=\"M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6\"/></symbol>\n<symbol id=\"stop-land\" viewBox=\"0 0 24 24\"><path d=\"M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1M4 20h16\"/></symbol>\n<symbol id=\"stop-budget\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12\"/></symbol>\n<symbol id=\"stop-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></symbol>\n<symbol id=\"stop-judge\" viewBox=\"0 0 24 24\"><path d=\"M12 4v16M8 20h8M5 7h14M2.5 13L5 7l2.5 6a2.5 2.5 0 0 1-5 0zM16.5 13L19 7l2.5 6a2.5 2.5 0 0 1-5 0z\"/></symbol>\n<symbol id=\"stop-call\" viewBox=\"0 0 24 24\"><path d=\"M7 8V4.5M11 8V4.5M4.5 8h9v3a4.5 4.5 0 0 1-9 0zM9 15.5V20M15 12h5.5M18 9.5l2.5 2.5-2.5 2.5\"/></symbol>\n<symbol id=\"stop-listen\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"9.5\" r=\"1.6\"/><path d=\"M12 11v10M8.5 6a5 5 0 0 0 0 7M15.5 6a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 12M18.5 3.5a9 9 0 0 1 0 12\"/></symbol>\n<symbol id=\"stop-someone\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8\" r=\"3.6\"/><path d=\"M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6\"/></symbol>\n<symbol id=\"stop-preview\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"3.6\"/><path d=\"M9 20h6M12 16v4M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2\"/></symbol>\n<symbol id=\"stop-loop\" viewBox=\"0 0 24 24\"><path d=\"M19.5 12a7.5 7.5 0 1 1-2.2-5.3M18.5 3v4.2h-4.2\"/></symbol>\n<symbol id=\"stop-screenshot\" viewBox=\"0 0 24 24\"><path d=\"M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z\"/><circle cx=\"12\" cy=\"13.5\" r=\"3.2\"/></symbol>\n<symbol id=\"stop-you\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"stop-other\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"6\"/></symbol>\n</svg>\n".matchAll(/<symbol id="([^"]+)" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/g), (m) => [m[1], m[2]]));
-function glyphMarkup(name) {
-	return GLYPHS.get(name) ?? "";
-}
-//#endregion
-//#region src/icons/Icon.tsx
-function Icon({ name, size = 16, label, className, style }) {
-	const tone = STATE_TONE[name];
-	const cls = "mf-icon" + (tone ? " mf-icon-" + tone : "") + (className ? " " + className : "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-		className: cls,
-		"data-icon": name,
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: 1.6,
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		focusable: "false",
-		style,
-		...label ? {
-			role: "img",
-			"aria-label": label
-		} : { "aria-hidden": true },
-		dangerouslySetInnerHTML: { __html: glyphMarkup(name) }
-	});
-}
 //#endregion
 //#region src/components/ui/Button.tsx
 function btnClass(variant = "secondary", size = "md") {
@@ -49035,6 +48750,136 @@ function markUndone(key) {
 function subscribeAnswers(f) {
 	subs.add(f);
 	return () => void subs.delete(f);
+}
+//#endregion
+//#region src/components/todo/review/model.ts
+var CHECK_LIVE = /* @__PURE__ */ new Set([
+	"working",
+	"checking",
+	"running",
+	"starting",
+	"queued",
+	"pending"
+]);
+function checkInFlight(card) {
+	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
+}
+function isListed(card) {
+	const v = card.verdict?.state || "open";
+	if (v === "open") return true;
+	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
+	return false;
+}
+function listedCards(cards) {
+	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
+}
+var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
+function proofCount(claims) {
+	return {
+		proved: claims.filter((c) => hasProof(c.evidence)).length,
+		total: claims.length
+	};
+}
+function failCount(card) {
+	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
+}
+function cardStatus(card) {
+	if (checkInFlight(card)) return {
+		kind: "checking",
+		label: "Agent checking…"
+	};
+	if (card.verdict?.state === "sent_back") return {
+		kind: "sent_back",
+		label: "sent back"
+	};
+	const fails = failCount(card);
+	if (fails) return {
+		kind: "failed",
+		label: fails + " failed"
+	};
+	const { proved, total } = proofCount(card.claims);
+	const stepped = card.steps.some((s) => s.result !== null);
+	if (!proved && !stepped) return {
+		kind: "no_proof",
+		label: "claims, no proof"
+	};
+	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
+		kind: "all_checked",
+		label: "all checked"
+	};
+	return {
+		kind: "unchecked",
+		label: total - proved + " of " + total + " unchecked"
+	};
+}
+function byLabel(by) {
+	if (by === "independent") return "independent check";
+	if (by === "you") return "you";
+	if (by === "agent") return "agent";
+	return "";
+}
+function looksLikeCommand(how) {
+	const s = String(how || "").trim();
+	if (!s || s.includes("\n") || s.length > 200) return false;
+	if (s.startsWith("$ ") || s.startsWith("`")) return true;
+	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
+}
+function filesLabel(n) {
+	return n + (n === 1 ? " file" : " files");
+}
+var NOTHING_SHIPS = "Marked reviewed — nothing ships";
+var OUTCOME_HOLD_MS = 4e3;
+function laneEffect(lane, base = "", branch = "") {
+	const l = normalizeLane(lane);
+	const into = base || "its base branch";
+	if (l === "commit") return "Commits the work" + (branch ? " on " + branch : "");
+	if (l === "push") return "Commits and pushes it to origin";
+	if (l === "pr") return "Commits, pushes and opens a PR into " + into;
+	if (l === "merge") return "Commits, pushes, opens a PR into " + into + " and merges it when checks pass";
+	return "Marks it reviewed — nothing ships";
+}
+function looksGoodNote(lane, card) {
+	const said = card?.ship?.effect;
+	if (typeof said === "string" && said.trim()) return said;
+	return laneEffect(lane, card?.base || "", card?.branch || "");
+}
+function verdictToast(verdict, card, reply) {
+	const r = reply && typeof reply === "object" ? reply : null;
+	if (r) {
+		for (const k of [
+			"detail",
+			"message",
+			"summary",
+			"did"
+		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
+	}
+	const name = card.title || card.session;
+	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
+	if (verdict === "dismiss") return "Dismissed “" + name + "”";
+	if (verdict === "reopen") return "Back on your list";
+	if (r && typeof r.shipping === "string" && r.shipping) return "Marked reviewed. Fast-track carries “" + name + "” on";
+	return NOTHING_SHIPS;
+}
+function outcomeOf(id, data) {
+	if (!data || typeof data !== "object") return null;
+	const d = data;
+	if (d.reason !== "outcome" || d.id !== id) return null;
+	const line = typeof d.outcome === "string" ? d.outcome.trim() : "";
+	return line ? {
+		line,
+		final: !!d.final
+	} : null;
+}
+function verdictWord(verdict) {
+	return verdict === "send_back" ? "Send back" : verdict === "dismiss" ? "Dismiss" : verdict === "reopen" ? "Reopen" : "Looks good";
+}
+function verdictUndoable(verdict, reply) {
+	if (verdict === "dismiss") return true;
+	if (verdict !== "looks_good") return false;
+	return !(reply && typeof reply === "object" && reply.shipping);
+}
+function sendBackDefault(card) {
+	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
 }
 //#endregion
 //#region src/lib/askSelect.ts
@@ -49383,116 +49228,6 @@ var SelectFlows = class {
 };
 var selectFlows = new SelectFlows();
 //#endregion
-//#region src/components/todo/review/model.ts
-var CHECK_LIVE = /* @__PURE__ */ new Set([
-	"working",
-	"checking",
-	"running",
-	"starting",
-	"queued",
-	"pending"
-]);
-function checkInFlight(card) {
-	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
-}
-function isListed(card) {
-	const v = card.verdict?.state || "open";
-	if (v === "open") return true;
-	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
-	return false;
-}
-function listedCards(cards) {
-	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
-}
-var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
-function proofCount(claims) {
-	return {
-		proved: claims.filter((c) => hasProof(c.evidence)).length,
-		total: claims.length
-	};
-}
-function failCount(card) {
-	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
-}
-function cardStatus(card) {
-	if (checkInFlight(card)) return {
-		kind: "checking",
-		label: "Agent checking…"
-	};
-	if (card.verdict?.state === "sent_back") return {
-		kind: "sent_back",
-		label: "sent back"
-	};
-	const fails = failCount(card);
-	if (fails) return {
-		kind: "failed",
-		label: fails + " failed"
-	};
-	const { proved, total } = proofCount(card.claims);
-	const stepped = card.steps.some((s) => s.result !== null);
-	if (!proved && !stepped) return {
-		kind: "no_proof",
-		label: "claims, no proof"
-	};
-	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
-		kind: "all_checked",
-		label: "all checked"
-	};
-	return {
-		kind: "unchecked",
-		label: total - proved + " of " + total + " unchecked"
-	};
-}
-function byLabel(by) {
-	if (by === "independent") return "independent check";
-	if (by === "you") return "you";
-	if (by === "agent") return "agent";
-	return "";
-}
-function looksLikeCommand(how) {
-	const s = String(how || "").trim();
-	if (!s || s.includes("\n") || s.length > 200) return false;
-	if (s.startsWith("$ ") || s.startsWith("`")) return true;
-	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
-}
-function filesLabel(n) {
-	return n + (n === 1 ? " file" : " files");
-}
-function looksGoodNote(lane) {
-	return "Looks good " + {
-		leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
-		commit: "commits it — as far as this session's Fast-track (Commit) goes",
-		push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
-		pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
-		merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge"
-	}[normalizeLane(lane) || "leave"] + ".";
-}
-function verdictToast(verdict, card, reply) {
-	if (reply && typeof reply === "object") {
-		const r = reply;
-		for (const k of [
-			"message",
-			"summary",
-			"did"
-		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
-	}
-	const name = card.title || card.session;
-	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
-	if (verdict === "dismiss") return "Dismissed “" + name + "”";
-	return "Marked “" + name + "” as checked. Nothing is committed or pushed";
-}
-function verdictWord(verdict) {
-	return verdict === "send_back" ? "Send back" : verdict === "dismiss" ? "Dismiss" : verdict === "reopen" ? "Reopen" : "Looks good";
-}
-function verdictUndoable(verdict, reply) {
-	if (verdict === "dismiss") return true;
-	if (verdict !== "looks_good") return false;
-	return !(reply && typeof reply === "object" && reply.shipping);
-}
-function sendBackDefault(card) {
-	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
-}
-//#endregion
 //#region src/components/todo/review/data.ts
 var REVIEW_KEY = ["todo-review"];
 var REVIEW_POLL_MS = 6e4;
@@ -49558,6 +49293,32 @@ async function postStep(id, index, result) {
 		refreshReviewCards();
 	}
 }
+var FOLLOW_MS = 18e5;
+function followOutcome(id, show, now = Date.now()) {
+	const ev = typeof window === "undefined" ? void 0 : window.mindflock?.events;
+	if (!ev) return () => void 0;
+	const from = now + OUTCOME_HOLD_MS;
+	let last = "";
+	let held;
+	let cap;
+	let off = () => void 0;
+	const stop = () => {
+		off();
+		clearTimeout(cap);
+	};
+	off = ev.subscribe("todo.review", (env) => {
+		const o = outcomeOf(id, env.data);
+		if (!o || o.line === last) return;
+		last = o.line;
+		if (o.final) stop();
+		const wait = from - Date.now();
+		clearTimeout(held);
+		if (wait > 0) held = setTimeout(() => show(o.line), wait);
+		else show(o.line);
+	});
+	cap = setTimeout(stop, FOLLOW_MS);
+	return stop;
+}
 async function postVerdict(id, verdict, note) {
 	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
 	const at = Date.now() / 1e3;
@@ -49572,11 +49333,13 @@ async function postVerdict(id, verdict, note) {
 	try {
 		const json = { verdict };
 		if (note) json.note = note;
-		return await api(cardPath(id, "verdict"), {
+		const r = await api(cardPath(id, "verdict"), {
 			method: "POST",
 			json,
 			keepalive: true
 		});
+		if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => toast(line));
+		return r;
 	} catch (e) {
 		undo();
 		throw e;
@@ -49712,6 +49475,131 @@ function focusLead(at, total) {
 	};
 }
 //#endregion
+//#region src/lib/buttonWords.ts
+var WORD_SETS = [
+	"plain",
+	"friendly",
+	"casual"
+];
+var DEFAULT_WORD_SET = "friendly";
+var BUTTON_WORDS = {
+	review: {
+		plain: ["Looks good", "Send back…"],
+		friendly: ["Looks great", "Not quite…"],
+		casual: ["Ship it", "Nah, fix it…"]
+	},
+	permission: {
+		plain: ["Allow once", "Don't allow…"],
+		friendly: ["Sure, just this once", "No thanks…"],
+		casual: ["Sure, once", "Nah…"]
+	},
+	failed_stop: {
+		plain: ["Let the agent fix it", "Stop the route…"],
+		friendly: ["Please fix it", "Stop here…"],
+		casual: ["Intern, please fix", "Stop, I'll look…"]
+	},
+	paused: {
+		plain: ["Carry on", "Hold it…"],
+		friendly: ["Carry on", "Wait a bit…"],
+		casual: ["Carry on", "Hold up…"]
+	},
+	stop: {
+		plain: ["Done", "Not right…"],
+		friendly: ["All good", "Not quite…"],
+		casual: ["Nice", "Nah, redo it…"]
+	},
+	plan: {
+		plain: ["Go", "Change the plan…"],
+		friendly: ["Sounds good", "Let's change it…"],
+		casual: ["Go for it", "Nah, re-plan…"]
+	},
+	scheduled_failure: {
+		plain: ["Run it again", "Leave it"],
+		friendly: ["Try again", "Leave it"],
+		casual: ["Run it again", "Leave it"]
+	}
+};
+var REVIEW_NOTHING_SHIPS = {
+	plain: "Looks good",
+	friendly: "Looks great",
+	casual: "Nice"
+};
+var FAR_WORDS = {
+	"": "mark it reviewed",
+	commit: "commit",
+	push: "commit, push",
+	pr: "commit, push, open PR",
+	merge: "commit, push, open PR, merge when green"
+};
+var DO_IT_ANYWAY = "Do it anyway";
+var ONE_WORDING = {
+	question: {
+		yes: "Yes",
+		no: "No…"
+	},
+	verify: {
+		yes: "Verified",
+		no: "Not verified…"
+	},
+	ship: { no: "Not yet…" },
+	ready_for_pr: {
+		yes: "Open the PR",
+		no: "Not yet…"
+	},
+	team: { no: "Not this…" },
+	agent_closed: {
+		yes: "Restart it",
+		no: "Leave it closed"
+	},
+	approval: { no: "Not needed…" },
+	followup: {
+		yes: "It worked",
+		no: "Didn't work…"
+	}
+};
+var EXTRA_WORDS = {
+	runAgain: "Run it again",
+	skipStop: "Skip this stop",
+	tellIt: "Tell it something…",
+	allowAlways: "Allow always",
+	openSession: "Open the session",
+	openDiff: "Open the diff",
+	agentReview: "Have an agent review it"
+};
+function buttonWords(kind, set = DEFAULT_WORD_SET) {
+	const sets = BUTTON_WORDS[kind];
+	return sets[set] || sets[DEFAULT_WORD_SET];
+}
+function reviewYes(set, far, failedCheck = false) {
+	const how = far in FAR_WORDS ? far : "";
+	return (how ? failedCheck ? DO_IT_ANYWAY : buttonWords("review", set)[0] : REVIEW_NOTHING_SHIPS[set] || REVIEW_NOTHING_SHIPS[DEFAULT_WORD_SET]) + ": " + FAR_WORDS[how];
+}
+var WORD_SET_LABELS = {
+	plain: "Plain (Looks good / Send back…)",
+	friendly: "Friendly (Looks great / Not quite…)",
+	casual: "Casual (Ship it / Nah, fix it…)"
+};
+var WORDS_KEY = "mf-card-words";
+function cardWordSet() {
+	try {
+		const v = localStorage.getItem(WORDS_KEY);
+		return v === "plain" || v === "casual" || v === "friendly" ? v : DEFAULT_WORD_SET;
+	} catch {
+		return DEFAULT_WORD_SET;
+	}
+}
+var wordListeners = /* @__PURE__ */ new Set();
+function setCardWordSet(set) {
+	try {
+		localStorage.setItem(WORDS_KEY, set);
+	} catch {}
+	for (const fn of [...wordListeners]) fn();
+}
+function subscribeCardWords(fn) {
+	wordListeners.add(fn);
+	return () => void wordListeners.delete(fn);
+}
+//#endregion
 //#region src/lib/decisions.ts
 var TROUBLE_KINDS = [
 	"agent_stopped",
@@ -49748,15 +49636,16 @@ var off = (label, why) => ({
 	op: null,
 	why
 });
+var TELL = EXTRA_WORDS.tellIt;
 function steerSend(title, opts = {}) {
 	if (!title) return {
-		label: "Steer",
+		label: TELL,
 		op: null,
 		why: "No session to tell — this one is about the whole group",
 		placeholder: ""
 	};
 	return {
-		label: opts.label || "Steer",
+		label: opts.label || TELL,
 		op: { op: "send" },
 		why: opts.why || "Type a line — it goes to the agent as guidance",
 		placeholder: opts.placeholder || "Tell it what to do instead…"
@@ -49809,7 +49698,7 @@ function dialogCard(inst, d, since) {
 			},
 			steer: {
 				...wait,
-				label: "Steer",
+				label: TELL,
 				placeholder: ""
 			},
 			loading: true
@@ -49850,7 +49739,7 @@ function dialogCard(inst, d, since) {
 				why: words.label,
 				placeholder: words.kind === "chat" ? "What to talk about…" : "Your answer…"
 			} : {
-				label: "Steer",
+				label: TELL,
 				op: null,
 				why: "This question takes no typed answer",
 				placeholder: ""
@@ -49873,7 +49762,7 @@ function dialogCard(inst, d, since) {
 			approve: off("Approve", why),
 			reject: off("Reject", why),
 			steer: {
-				label: "Steer",
+				label: TELL,
 				op: null,
 				why,
 				placeholder: ""
@@ -49911,7 +49800,7 @@ function dialogCard(inst, d, since) {
 			why: "Press " + no.key + ": " + no.label
 		} : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
 		steer: no ? {
-			label: "Steer",
+			label: TELL,
 			op: {
 				op: "answer_then_send",
 				key: no.key
@@ -49919,7 +49808,7 @@ function dialogCard(inst, d, since) {
 			why: "Say no, then tell it what to do instead",
 			placeholder: "No — instead…"
 		} : {
-			label: "Steer",
+			label: TELL,
 			op: null,
 			why: "This prompt has no No to answer before your words",
 			placeholder: ""
@@ -49939,7 +49828,7 @@ function questionCard(inst, text, since) {
 			question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply",
 			diff: diffOf(inst)
 		},
-		approve: off("Approve", "It asked in words — answer it with Steer (↑)"),
+		approve: off("Approve", "It asked in words — answer it in words"),
 		reject: {
 			label: "Not now",
 			op: { op: "dismiss_question" },
@@ -49982,7 +49871,11 @@ function shipCard(w, inst) {
 			op: { op: "ship_now" },
 			why: verb + " now, with the message shown — you asked to see it first"
 		},
-		reject: off("Reject", "There's no \"don't ship\" here — it waits until you ship. Later (↓) puts it at the back"),
+		reject: {
+			label: ONE_WORDING.ship.no,
+			op: { op: "send" },
+			why: "Nothing ships. The agent gets your why"
+		},
 		steer: steerSend(w.title, { placeholder: "Change something first…" }),
 		hasDiff: hasDiffHere(inst),
 		since: w.since || 0
@@ -50041,7 +49934,7 @@ function unattendedCard(w, inst) {
 			why: dismiss.title
 		} : off("Dismiss", "Nothing to dismiss"),
 		steer: inst ? steerSend(w.title, { placeholder: "Tell its agent what to do…" }) : {
-			label: "Steer",
+			label: TELL,
 			op: null,
 			why: "No session to tell — this run never got one",
 			placeholder: ""
@@ -50121,7 +50014,7 @@ function agentsStoppedCard(cards) {
 			why: "Takes it off this list. The agents stay stopped"
 		},
 		steer: {
-			label: "Steer",
+			label: TELL,
 			op: null,
 			why: "Open a session to restart it with a note",
 			placeholder: ""
@@ -50151,7 +50044,7 @@ function usageLimitCard(inst, resumeAt) {
 		},
 		reject: off("", ""),
 		steer: {
-			label: "Steer",
+			label: TELL,
 			op: null,
 			why: "It can't read a note until the limit resets",
 			placeholder: ""
@@ -50307,7 +50200,7 @@ function behaviorsCard(p, failing) {
 		},
 		reject: LEAVE,
 		steer: {
-			label: "Steer",
+			label: TELL,
 			op: null,
 			why: "No session to tell — answer it in its checks",
 			placeholder: ""
@@ -50345,9 +50238,9 @@ function todoCard(w) {
 			opens: true,
 			why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do"
 		},
-		reject: off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+		reject: off("Reject", "Nothing to turn down here — its answers are on the to-do"),
 		steer: {
-			...off("Steer", "Its answers are on the to-do, in Your list"),
+			...off(TELL, "Its answers are on the to-do, in Your list"),
 			placeholder: ""
 		},
 		hasDiff: false,
@@ -50414,7 +50307,7 @@ function teamCard(w, inst) {
 				key: skip.key
 			},
 			why: skip.title
-		} : off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+		} : off("Reject", "Nothing to turn down here — tell the lead in words instead"),
 		steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
 		hasDiff: hasDiffHere(inst),
 		since: w.since || 0,
@@ -50490,40 +50383,67 @@ function routeCard(r, inst) {
 		op,
 		why
 	};
-	if (halted) return {
-		...base,
-		kind: "halted",
-		chip: chipOfKey("halted"),
-		want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
-		approve: can("Retry", {
+	const extra = (label, op, why, more = {}) => ({
+		...can(label, op, why),
+		...more
+	});
+	const elsewhere = peer ? peerRoute(inst) : base.device ? "This route runs on " + base.device + " — open it there" : "";
+	const words = (label, why) => peer ? off(label, peerRoute(inst)) : title ? {
+		label,
+		op: { op: "send" },
+		why
+	} : off(label, "No session to tell");
+	if (halted) {
+		const [fixWord, stopWord] = buttonWords("failed_stop");
+		const fix = !title ? off(fixWord, "This route has no session whose agent could fix it") : elsewhere ? off(fixWord, elsewhere) : can(fixWord, {
 			op: "flight",
-			verb: "retry"
-		}, failure?.retry || "Run the stop again"),
-		reject: can("Skip", {
-			op: "flight",
-			verb: "skip"
-		}, "Skip this stop — the route moves on"),
-		steer: steerSend(title, {
-			label: "Ask agent to fix",
-			placeholder: "What should it fix?",
-			why: "Tell the agent what to fix — then Retry once it's done"
-		})
-	};
-	if (paused) return {
-		...base,
-		kind: "route_paused",
-		chip: chipOfKey("paused"),
-		want: "Paused before " + stepWords + routeName + " — carry on?",
-		approve: can("Carry on", {
-			op: "flight",
-			verb: "resume"
-		}, "Run " + stepWords),
-		reject: can("Skip", {
-			op: "flight",
-			verb: "skip_paused"
-		}, "Skip " + stepWords + " and carry on"),
-		steer: steerSend(title)
-	};
+			verb: "fix"
+		}, "The agent fixes it, then " + stepWords + " runs again");
+		return {
+			...base,
+			kind: "halted",
+			chip: chipOfKey("halted"),
+			want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName,
+			approve: fix,
+			reject: elsewhere ? off(stopWord, elsewhere) : can(stopWord, {
+				op: "flight",
+				verb: "cancel"
+			}, "Ends the route here; the work and the branch stay"),
+			extras: [extra(EXTRA_WORDS.runAgain, {
+				op: "flight",
+				verb: "retry"
+			}, failure?.retry || "Runs the stop again as it is, with no fix", {
+				key: "R",
+				show_on_full: true
+			}), extra(EXTRA_WORDS.skipStop, {
+				op: "flight",
+				verb: "skip"
+			}, "Moves on; the stop is marked skipped, not done", { show_on_full: true })],
+			steer: steerSend(title, {
+				placeholder: "What should it fix?",
+				why: "Your words go to the agent. The route stays stopped"
+			})
+		};
+	}
+	if (paused) {
+		const [goWord, holdWord] = buttonWords("paused");
+		return {
+			...base,
+			kind: "route_paused",
+			chip: chipOfKey("paused"),
+			want: "Paused before " + stepWords + routeName + " — carry on?",
+			approve: can(goWord, {
+				op: "flight",
+				verb: "resume"
+			}, "Run " + stepWords),
+			reject: words(holdWord, "Stays paused. The agent gets your why"),
+			extras: [extra(EXTRA_WORDS.skipStop, {
+				op: "flight",
+				verb: "skip_paused"
+			}, "Skips " + stepWords + " and carries on")],
+			steer: steerSend(title)
+		};
+	}
 	const rowStep = inst?.flight?.id === fl?.id && inst?.flight?.step?.id === fl?.step_id ? inst?.flight?.step : void 0;
 	if (fl && state === "waiting_you" && rowStep?.ask === "unread") {
 		const said = String(rowStep.said || "").trim();
@@ -50542,28 +50462,33 @@ function routeCard(r, inst) {
 				op: "flight",
 				verb: "retry"
 			}, UNREAD_RETRY_TITLE),
-			reject: can("Skip", {
+			reject: elsewhere ? off(buttonWords("failed_stop", "plain")[1], elsewhere) : can(buttonWords("failed_stop", "plain")[1], {
+				op: "flight",
+				verb: "cancel"
+			}, "Ends the route here. The work and the branch stay"),
+			extras: [extra(EXTRA_WORDS.skipStop, {
 				op: "flight",
 				verb: "skip"
-			}, "Skip this stop — the route moves on"),
+			}, "Moves on; the stop is marked skipped, not done")],
 			steer: steerSend(title)
 		};
 	}
+	const [doneWord, notWord] = verify ? [ONE_WORDING.verify.yes, ONE_WORDING.verify.no] : buttonWords("stop");
 	return {
 		...base,
 		kind: "route_step",
 		chip: chipOfKey("your_step"),
 		want: verify ? "Wants you to check its work (" + (fl?.step_title || "Verify") + ")" : "Waiting for you at " + stepWords + routeName,
-		approve: can("Done", {
+		approve: can(doneWord, {
 			op: "flight",
 			verb: "done"
-		}, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Mark this stop done — the route moves on"),
-		reject: can("Skip", {
+		}, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Marks this stop done. The route goes on"),
+		reject: words(notWord, "The agent gets your why and fixes it"),
+		extras: [extra(EXTRA_WORDS.skipStop, {
 			op: "flight",
 			verb: "skip"
-		}, "Skip this stop — the route moves on"),
+		}, "Moves on; the stop is marked skipped, not done")],
 		steer: steerSend(title, verify ? {
-			label: "Ask agent to fix",
 			placeholder: "What's wrong?",
 			why: "Tell the agent what to fix"
 		} : {})
@@ -50584,12 +50509,16 @@ function planCard(r, inst) {
 		reason: agentWords(inst?.last_turn),
 		prep: { diff: diffOf(inst) },
 		approve: {
-			label: "Approve",
+			label: buttonWords("plan", "plain")[0],
 			op: null,
 			why: "Go is on the session's Map, where the plan's files and zones are — open it there",
 			opens: true
 		},
-		reject: off("Reject", "There's no \"no\" to a plan — Steer it, or leave it waiting"),
+		reject: {
+			label: buttonWords("plan", "plain")[1],
+			op: { op: "send" },
+			why: "It re-plans with your note"
+		},
 		steer: steerSend(r.title, { placeholder: "Change the plan…" }),
 		hasDiff: hasDiffHere(inst),
 		since: inst?.activity_since || 0
@@ -50614,7 +50543,11 @@ function readyForPrCard(inst) {
 			why: "Opens the PR dialog, where you pick the base and confirm",
 			opens: true
 		},
-		reject: off("Reject", "Nothing to turn down — it's pushed. Later (↓) puts it at the back"),
+		reject: {
+			label: ONE_WORDING.ready_for_pr.no,
+			op: { op: "send" },
+			why: "No PR yet. The agent gets your why"
+		},
 		steer: steerSend(inst.title, { placeholder: "Change something first…" }),
 		hasDiff: hasDiffHere(inst),
 		since: inst.activity_since || 0
@@ -50674,7 +50607,7 @@ function reviewCard(c, inst) {
 			why: "Your note goes to the agent with the card",
 			placeholder: "What's wrong?"
 		} : {
-			label: "Steer",
+			label: TELL,
 			op: null,
 			why: "Its session is closed — nothing to tell",
 			placeholder: ""
@@ -50690,11 +50623,7 @@ function shipsOf(inst) {
 	return d === "commit" || d === "push" || d === "pr" || d === "merge" ? d : "";
 }
 function reviewEffect(ships) {
-	if (ships === "commit") return "Marks it checked, then commits the work";
-	if (ships === "push") return "Marks it checked, then commits and pushes it";
-	if (ships === "pr") return "Marks it checked, then pushes it and opens a pull request";
-	if (ships === "merge") return "Marks it checked, then opens a pull request and merges it";
-	return "Marks it checked. Nothing is committed or pushed";
+	return laneEffect(ships);
 }
 var baseName$1 = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
 function presenceOf(title, inst, closed, gone) {
@@ -50784,7 +50713,7 @@ function promptWords(card, yes) {
 	return yes ? "Yes, go ahead with what you asked me about" + what + "." : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
 }
 var needsAgent = (op) => !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
-var needsSession = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back");
+var needsSession = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back" || op.op === "flight" && op.verb === "fix");
 function withPresence(card, presence, where) {
 	const out = {
 		...card,
@@ -50830,7 +50759,7 @@ function withPresence(card, presence, where) {
 			return out;
 		}
 		out.steer = {
-			label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer",
+			label: card.steer.op || card.kind === "question" ? card.steer.label : TELL,
 			op: { op: "revive_send" },
 			why: verb + "s it. Your note goes in when it is ready",
 			placeholder: steerPlaceholder
@@ -50843,6 +50772,11 @@ function withPresence(card, presence, where) {
 		if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
 			...out.approve,
 			revive: true
+		};
+		if (card.reject.op?.op === "send") out.reject = {
+			label: card.reject.label,
+			op: { op: "revive_send" },
+			why: verb + "s it first. Your words go in when it is ready"
 		};
 		return out;
 	}
@@ -51264,79 +51198,7 @@ function leftWords(n) {
 }
 //#endregion
 //#region src/lib/cardFace.ts
-var WORD_SETS = [
-	"plain",
-	"friendly",
-	"casual"
-];
-var WORDS_KEY = "mf-card-words";
 var PERMISSION_NO_DOES = "Answers No and tells it why";
-var CARD_WORDS = {
-	review: {
-		plain: ["Looks good", "Send back…"],
-		friendly: ["Looks great", "Not quite…"],
-		casual: ["Nice", "Nah, fix it…"]
-	},
-	review_ships: {
-		plain: ["Looks good", "Send back…"],
-		friendly: ["Looks great", "Not quite…"],
-		casual: ["Nice", "Nah, fix it…"]
-	},
-	permission: {
-		plain: ["Allow once", "Don't allow…"],
-		friendly: ["Sure, just this once", "No thanks…"],
-		casual: ["Sure, once", "Nah…"]
-	},
-	failed: {
-		plain: ["Let the agent fix it", "Stop the route…"],
-		friendly: ["Please fix it", "Stop here…"],
-		casual: ["Intern, please fix", "Stop, I'll look…"]
-	},
-	paused: {
-		plain: ["Carry on", "Hold it…"],
-		friendly: ["Carry on", "Wait a bit…"],
-		casual: ["Carry on", "Hold up…"]
-	},
-	stop: {
-		plain: ["Done", "Not right…"],
-		friendly: ["All good", "Not quite…"],
-		casual: ["Nice", "Nah, redo it…"]
-	},
-	plan: {
-		plain: ["Go", "Change the plan…"],
-		friendly: ["Sounds good", "Let's change it…"],
-		casual: ["Go for it", "Nah, re-plan…"]
-	},
-	scheduled: {
-		plain: ["Run it again", "Leave it"],
-		friendly: ["Try again", "Leave it"],
-		casual: ["Run it again", "Leave it"]
-	}
-};
-function cardWordSet() {
-	try {
-		const v = localStorage.getItem(WORDS_KEY);
-		return v === "plain" || v === "casual" || v === "friendly" ? v : "friendly";
-	} catch {
-		return "friendly";
-	}
-}
-var wordListeners = /* @__PURE__ */ new Set();
-function setCardWordSet(set) {
-	try {
-		localStorage.setItem(WORDS_KEY, set);
-	} catch {}
-	for (const fn of [...wordListeners]) fn();
-}
-function subscribeCardWords(fn) {
-	wordListeners.add(fn);
-	return () => void wordListeners.delete(fn);
-}
-var WORD_SET_LABELS = {
-	plain: "Plain (Looks good / Send back…)",
-	friendly: "Friendly (Looks great / Not quite…)",
-	casual: "Casual (Nice / Nah, fix it…)"
-};
 var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
 var ROWS_MAX = 5;
 var clean = (label) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
@@ -51348,13 +51210,13 @@ function asksYesOrNo(text) {
 }
 var LEAVE_IT = "Leave it";
 var OPEN = {
-	label: "Open the session",
+	label: EXTRA_WORDS.openSession,
 	effect: "Shows its terminal",
 	key: "O",
 	run: { do: "open" }
 };
 var DIFF = {
-	label: "Open the diff",
+	label: EXTRA_WORDS.openDiff,
 	effect: "Shows what it changed",
 	key: "D",
 	run: { do: "diff" }
@@ -51424,16 +51286,21 @@ function noteNo(card, label, effect, ask, note = {}) {
 	};
 }
 var name = (card) => card.title || "the agent";
-var wordsLabel = (card) => (card.steer.label === "Steer" ? "Tell it something" : clean(card.steer.label).replace(/…$/, "")) + "…";
-var SHIPS_ACT = {
-	commit: "commit it",
-	push: "commit and push",
-	pr: "push and open a PR",
-	merge: "open a PR and merge"
-};
-function shipsLabel(word, ships) {
-	const act = SHIPS_ACT[ships];
-	return act ? word + ", " + act : word;
+var wordsLabel = (card) => card.steer.label === "Steer" ? EXTRA_WORDS.tellIt : clean(card.steer.label).replace(/…$/, "") + "…";
+function extraButton(x) {
+	if (!x.op || x.op.op !== "flight") return null;
+	return {
+		label: x.label,
+		effect: x.why || "",
+		key: x.key || "",
+		run: {
+			do: "route",
+			verb: x.op.verb
+		}
+	};
+}
+function extrasOf(card, full) {
+	return (card.extras || []).filter((x) => !!x.show_on_full === full).map(extraButton).filter((b) => !!b);
 }
 var OUTWARD_WORDS = /\b(commit|commits|push|pushes|merge|merges|publish|publishes|delete|deletes|deploy|deploys|release|releases|ship|ships)\b|\bpull request\b|\bPRs?\b/i;
 var OUTWARD_STOPS = /* @__PURE__ */ new Set([
@@ -51470,7 +51337,7 @@ function cardFace(card, set = "friendly") {
 	return guardOutward(buildFace(card, set));
 }
 function buildFace(card, set) {
-	const w = (k) => CARD_WORDS[k][set];
+	const w = (k) => buttonWords(k, set);
 	const face = {
 		headline: card.want,
 		lookAt: null,
@@ -51534,10 +51401,11 @@ function buildFace(card, set) {
 		});
 		return face;
 	}
-	if (presence !== "up" && !TROUBLE_KINDS.includes(card.kind)) {
+	if (presence !== "up" && !TROUBLE_KINDS.includes(card.kind) && card.kind !== "halted") {
 		face.yes = own(card, "approve", "Y");
 		face.no = noteNo(card, wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do") || own(card, "reject", "N");
-		if (face.no && face.no.note && card.reject.op) face.extras.push({
+		const wordsNo = card.reject.op?.op === "send" || card.reject.op?.op === "revive_send";
+		if (face.no && face.no.note && card.reject.op && !wordsNo) face.extras.push({
 			label: card.reject.label,
 			effect: card.reject.why || "",
 			key: "",
@@ -51710,15 +51578,14 @@ function buildFace(card, set) {
 				text: step.text + (step.expect ? " " + step.expect : ""),
 				code: false
 			};
-			const review = card.ships ? "review_ships" : "review";
 			face.yes = {
-				label: shipsLabel(w(review)[0], card.ships || ""),
+				label: reviewYes(set, card.ships || "", !!failed),
 				effect: reviewEffect(card.ships || ""),
 				key: "Y",
 				run: { do: "approve" },
 				outward: !!card.ships
 			};
-			face.no = noteNo(card, w(review)[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+			face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
 			face.extras.push(...diffIf, ...openIf);
 			return face;
 		}
@@ -51771,19 +51638,14 @@ function buildFace(card, set) {
 			}
 			const verify = !!card.flight?.verify;
 			face.yes = {
-				label: verify ? "Verified" : w("stop")[0],
+				label: verify ? ONE_WORDING.verify.yes : w("stop")[0],
 				effect: verify ? "Marks the stop done. Its checks open if they still need answers" : "Marks this stop done. The route goes on",
 				key: "Y",
 				run: { do: "approve" },
 				off: card.approve.op ? void 0 : card.approve.why
 			};
-			face.no = noteNo(card, verify ? "Not verified…" : w("stop")[1], "The agent gets your why and fixes it", "What's wrong? " + name(card) + " reads this and fixes it.");
-			if (card.reject.op) face.extras.push({
-				label: "Skip this stop",
-				effect: "The route goes on without it",
-				key: "",
-				run: { do: "reject" }
-			});
+			face.no = noteNo(card, verify ? ONE_WORDING.verify.no : w("stop")[1], "The agent gets your why and fixes it", "What's wrong? " + name(card) + " reads this and fixes it.");
+			face.extras.push(...extrasOf(card, false));
 			face.extras.push(...diffIf, ...openIf);
 			return face;
 		}
@@ -51799,12 +51661,7 @@ function buildFace(card, set) {
 				outward: out
 			};
 			face.no = noteNo(card, w("paused")[1], "Stays paused. The agent gets your why", "What should " + name(card) + " know? The route stays paused.");
-			if (card.reject.op) face.extras.push({
-				label: "Skip this stop",
-				effect: card.reject.why || "The route goes on without it",
-				key: "",
-				run: { do: "reject" }
-			});
+			face.extras.push(...extrasOf(card, false));
 			face.extras.push(...diffIf, ...openIf);
 			return face;
 		}
@@ -51815,17 +51672,15 @@ function buildFace(card, set) {
 				text: card.reason,
 				code: false
 			};
-			face.yes = card.steer.op ? {
-				label: w("failed")[0],
-				effect: "Tells the agent to fix what failed. You run the stop again after",
+			const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+			face.yes = card.approve.op ? {
+				label: w("failed_stop")[0],
+				effect: "The agent fixes it, then " + stop + " runs again",
 				key: "Y",
-				run: {
-					do: "say",
-					text: "This route stop failed: " + card.want + ". Please fix what made it fail and tell me when it is ready to run again."
-				}
+				run: { do: "approve" }
 			} : null;
-			face.no = here ? {
-				label: w("failed")[1],
+			face.no = here && card.reject.op ? {
+				label: w("failed_stop")[1],
 				effect: "Ends the route here. The work and the branch stay",
 				key: "N",
 				run: { do: "end_route" },
@@ -51835,18 +51690,7 @@ function buildFace(card, set) {
 					then: "end_route"
 				}
 			} : null;
-			if (card.approve.op) face.quiet.push({
-				label: "Run it again",
-				effect: card.approve.why || "Runs the stop again as it is, with no fix",
-				key: "R",
-				run: { do: "approve" }
-			});
-			if (card.reject.op) face.quiet.push({
-				label: "Skip this stop",
-				effect: "The route goes on without it",
-				key: "",
-				run: { do: "reject" }
-			});
+			face.quiet.push(...extrasOf(card, true));
 			if (!face.yes && face.quiet.length) face.yes = {
 				...face.quiet.shift(),
 				key: "Y"
@@ -51895,7 +51739,7 @@ function buildFace(card, set) {
 			return face;
 		case "unattended":
 			face.yes = card.approve.op ? {
-				label: card.approve.label.toLowerCase().includes("run") ? w("scheduled")[0] : card.approve.label,
+				label: card.approve.label.toLowerCase().includes("run") ? w("scheduled_failure")[0] : card.approve.label,
 				effect: card.approve.why || "Starts it now",
 				key: "Y",
 				run: { do: "approve" }
@@ -51904,7 +51748,7 @@ function buildFace(card, set) {
 				key: "Y"
 			} : own(card, "approve", "Y");
 			face.no = card.reject.op ? {
-				label: w("scheduled")[1],
+				label: w("scheduled_failure")[1],
 				effect: "Takes it off the list. Nothing runs",
 				key: "N",
 				run: { do: "reject" }
@@ -52075,7 +51919,7 @@ function yesNoPair(d) {
 	};
 }
 function pairWords(d, set = cardWordSet()) {
-	const [yes, no] = CARD_WORDS.permission[set];
+	const [yes, no] = BUTTON_WORDS.permission[set];
 	return {
 		yes,
 		yesDoes: d.command ? "Runs this one command" : "Answers Yes, this once",
@@ -52150,7 +51994,10 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 								className: "fa-more-btn",
 								title: "More answers",
 								"aria-label": "More answers",
-								children: "⋯"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "more",
+									size: 14
+								})
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "fa-more-pop",
 								role: "group",
@@ -52177,13 +52024,16 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 						}),
 						variant === "thread" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fa-sp" }),
 						children,
-						onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							className: "fa-open",
 							title: "Open the prompt",
 							"aria-label": "Open the prompt",
 							onClick: () => onOpen(),
-							children: variant === "thread" ? "Open ↗" : "↗"
+							children: [variant === "thread" ? "Open " : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "external",
+								size: 12
+							})]
 						})
 					]
 				}),
@@ -52229,13 +52079,16 @@ function AskedInWordsView({ question, variant, onReply, onOpen, asking = "questi
 						children: "Reply"
 					}),
 					variant === "thread" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fa-sp" }),
-					onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "fa-open",
 						title: "Open the prompt",
 						"aria-label": "Open the prompt",
 						onClick: () => onOpen(),
-						children: variant === "thread" ? "Open ↗" : "↗"
+						children: [variant === "thread" ? "Open " : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
 					})
 				]
 			})
@@ -52755,18 +52608,26 @@ function HumanSteps({ steps, marks, onMark, disabled }) {
 							type: "button",
 							className: "btn btn-secondary vc-mark-pass",
 							"aria-pressed": mark === "pass",
+							"aria-label": "It behaved",
 							title: "It behaved as expected",
 							disabled,
 							onClick: () => onMark(st.id, "pass"),
-							children: "✓"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 14
+							})
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "btn btn-secondary vc-mark-fail",
 							"aria-pressed": mark === "fail",
+							"aria-label": "It didn't behave",
 							title: "It didn't behave — say what you saw below",
 							disabled,
 							onClick: () => onMark(st.id, "fail"),
-							children: "✗"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 14
+							})
 						})]
 					}) : null
 				]
@@ -52818,7 +52679,7 @@ function NotVerifiedNote({ note, onNote, busy, sending, required = false, autoFo
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "text",
 				className: "fl-input vc-note",
-				placeholder: placeholder ?? (required ? "What did you see? (needed for a ✗)" : "What did you see?"),
+				placeholder: placeholder ?? (required ? "What did you see? (needed for a fail)" : "What did you see?"),
 				"aria-label": "What wasn't verified",
 				"aria-required": required || void 0,
 				autoComplete: "off",
@@ -54067,7 +53928,7 @@ function WaitingRow$1({ w, row, shown, group, runInfo }) {
 						row: !!row,
 						run: !!runId,
 						task: !!taskId
-					}).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					}).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: a.primary ? "btn-primary pr-review-btn" : "test-btn",
 						disabled: busy && a.key !== "open",
@@ -54080,7 +53941,10 @@ function WaitingRow$1({ w, row, shown, group, runInfo }) {
 							}
 							run(() => doWaitAction(a.key, w, runId, taskId));
 						},
-						children: a.label
+						children: [a.label, a.go && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})] })]
 					}, a.key))
 				})
 			}),
@@ -54186,7 +54050,7 @@ function HelperRow({ w }) {
 						row: false,
 						run: false,
 						task: false
-					}).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					}).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: btnClass(a.primary ? "primary" : "secondary", "sm"),
 						disabled: busy,
@@ -54203,7 +54067,10 @@ function HelperRow({ w }) {
 								setBusy(false);
 							}
 						},
-						children: a.label
+						children: [a.label, a.go && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})] })]
 					}, a.key))
 				}), editing && h && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "ob-usd ob-allowance",
@@ -54550,11 +54417,14 @@ function FlightYouRow({ w, row, shown }) {
 							run,
 							title: "End this route here — its session stays"
 						}),
-						row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						row && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							className: "test-btn",
 							onClick: () => openSession(w.title),
-							children: "Open ↗"
+							children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "external",
+								size: 12
+							})]
 						})
 					]
 				})
@@ -54661,11 +54531,14 @@ function FlightHaltedRow({ w, row, shown }) {
 							onClick: () => void run(() => stepSkip(fl.id, fl.step.id)),
 							children: "Skip"
 						}, r);
-					}), row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					}), row && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "test-btn",
 						onClick: () => openSession(w.title),
-						children: "Open ↗"
+						children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
 					})]
 				})
 			})
@@ -54729,11 +54602,14 @@ function FlightPausedRow({ w, row, shown }) {
 							busy,
 							run
 						}),
-						row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						row && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							className: "test-btn",
 							onClick: () => openSession(w.title),
-							children: "Open ↗"
+							children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "external",
+								size: 12
+							})]
 						})
 					]
 				})
@@ -55376,8 +55252,8 @@ function matchText(match) {
 }
 function phoneLinkLine(pl) {
 	if (!pl || !pl.name) return null;
-	const hosting = pl.hosts.filter((h) => h.state === "hosting").map((h) => (h.host || h.key) + " ✓");
-	const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " ⚠ awaiting approval");
+	const hosting = pl.hosts.filter((h) => h.state === "hosting").map((h) => h.host || h.key);
+	const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " awaiting approval");
 	const off = pl.hosts.filter((h) => h.state === "off").map((h) => (h.host || h.key) + " not hosting");
 	const unknown = pl.hosts.filter((h) => h.state === "unknown").map((h) => (h.host || h.key) + " ?");
 	const parts = [
@@ -56605,7 +56481,7 @@ function peerRowChip(i) {
 	const gated = i.peer_mode === "gated";
 	const offline = !!i.peer_offline;
 	return {
-		label: `⇄ ${who} · ${gated ? "gated" : "full"}`,
+		label: `${who} · ${gated ? "gated" : "full"}`,
 		connected: !offline,
 		title: offline ? `${peerRowTooltip(i)} — ${who} is offline; it comes back when they reconnect.` : `${peerRowTooltip(i)} — it runs on ${who}'s machine: open it to type into it; ship, push, rename and the rest are theirs.`
 	};
@@ -57129,7 +57005,7 @@ function notifFromEvent(env) {
 			};
 		}
 		case "session.check_finished": return env.new === "ok" ? {
-			text: "checks passed ✓",
+			text: "checks passed",
 			cls: "n-done"
 		} : {
 			text: REASON_LABEL$1.checks_failing + " (exit " + (d.rc ?? "?") + ")",
@@ -57571,7 +57447,10 @@ function NotificationsBell() {
 							setOpen(false);
 							openSettings("notifications");
 						},
-						children: "⚙"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "gear",
+							size: 14
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						className: "btn btn-ghost btn-sm notif-clear",
@@ -59783,7 +59662,7 @@ var NEW_TOUR = {
 		{
 			target: "[data-tour=\"pane-tabs\"], [data-tour=\"pane-menu\"]",
 			title: "Then, in its pane",
-			body: "Diff shows what changed; when the agent stops, ⋯ → Push or Open PR ships it, and ✕ closes it (reopen it from Recently closed)."
+			body: "Diff shows what changed; when the agent stops, More → Push or Open PR ships it; Close ends it (reopen it from Recently closed)."
 		}
 	]
 };
@@ -59801,7 +59680,7 @@ var INTAKE_TOUR = {
 		{
 			target: "[data-tour=\"intake-token\"]",
 			title: "Paste a token",
-			body: "Create a token ↗ opens the tracker's page for one; Test & continue checks it, and nothing is saved until Finish."
+			body: "Create a token opens the tracker's page for one; Test & continue checks it, and nothing is saved until Finish."
 		},
 		{
 			target: "[data-tour=\"intake-repo\"]",
@@ -59877,7 +59756,7 @@ var SCHEDULE_TOUR = {
 		{
 			target: "[data-tour=\"schedule-run\"]",
 			title: "Try it once now",
-			body: "▶ Run now starts a new session in the sidebar, and the card logs it under Last run."
+			body: "Run now starts a new session in the sidebar, and the card logs it under Last run."
 		}
 	]
 };
@@ -60510,7 +60389,7 @@ var TOURS = {
 			{
 				target: "[data-tour=\"flights-bird\"]",
 				title: "The bird shows where the work is",
-				body: "It stands on the stop the work is at; ▶ Run sets the route going and the bird moves along it."
+				body: "It stands on the stop the work is at; Run sets the route going and the bird moves along it."
 			},
 			{
 				target: "#notif-btn",
@@ -60893,7 +60772,7 @@ var SKETCHES = {
 				className: "sg-text",
 				x: 12,
 				y: 22,
-				children: "name · branch · state · ⋯"
+				children: "name · branch · state · More"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("text", {
 				className: "sg-text",
@@ -61055,7 +60934,7 @@ var SKETCHES = {
 				className: "sg-text",
 				x: 20,
 				y: 96,
-				children: "⏸ pause — here, now · halt point — when it arrives"
+				children: "pause — here, now · halt point — when it arrives"
 			})
 		]
 	}),
@@ -61250,7 +61129,7 @@ var SKETCHES = {
 				className: "sg-text",
 				x: 168,
 				y: 108,
-				children: "expanded ▾"
+				children: "expanded"
 			})
 		]
 	}),
@@ -61359,7 +61238,7 @@ var WORDS = {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The bird shows where the work is." }),
 					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "▶ Run" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Run" }),
 					" (or your next prompt) sets the route going and the bird moves along it. A ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Wait for me" }),
 					" stop holds the route and shows under ",
@@ -61393,7 +61272,7 @@ var WORDS = {
 			". The outline's ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "bar" }),
 			" carries the session's name, its branch, its state and a ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⋯" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "More" }),
 			" menu (open it here, open it in Terminals, show only this route, add a stop, close the session); a double-click on the bar renames it."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
@@ -61418,7 +61297,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Tidy" }),
 			" (",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "T" }),
-			") puts every route back in its place and minimises every open window; the ⋯'s ",
+			") puts every route back in its place and minimises every open window; the More menu's ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Tidy" }),
 			" does one."
 		] }),
@@ -61481,7 +61360,7 @@ var WORDS = {
 			" while it does. Double-click it to see and change each of its stops."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			"To change a saved route, right-click its chip on the shelf (or open its ⋯ in ",
+			"To change a saved route, right-click its chip on the shelf (or open its More menu in ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "All stops…" }),
 			") and pick ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Edit its stops" }),
@@ -61501,13 +61380,13 @@ var WORDS = {
 	] }),
 	halt: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⏸ Pause" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Pause" }),
 			" (on the current stop, or a click on the bird) pauses the route where it is. ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Add halt point" }),
 			" on a stop ahead makes it a halt point: the route pauses when it reaches that stop, before doing it, and the stop wears a pause badge; ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Remove halt point" }),
 			" takes it off. ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "▶ Carry on" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Carry on" }),
 			" goes on from a pause."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
@@ -61525,7 +61404,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Let the agent fix it" }),
 			" failure handling, run once by hand). A route that ended — finished, stopped, or left halted — offers ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Run again" }),
-			" in its ⋯: from where it stopped, or from another stop. An agent that went ",
+			" in its More menu: from where it stopped, or from another stop. An agent that went ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Offline" }),
 			" shows a red ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Offline" }),
@@ -61553,9 +61432,9 @@ var WORDS = {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 			"Give it one by wiring an agent's out port (or its +) to that socket, by dragging the route into a session's outline, by dropping the shelf's ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Session" }),
-			" chip on it (a new session is made and the stops run there), or with its ⋯ → ",
+			" chip on it (a new session is made and the stops run there), or with its More menu → ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Run on a session…" }),
-			". The same ⋯ offers ",
+			". The same menu offers ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Save as a route…" }),
 			" and ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Remove" }),
@@ -61604,7 +61483,7 @@ var WORDS = {
 	intake: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Incoming work lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take." }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			"Folded it is a row of sources; expand it (▸ on its head, or double-click the head) to see every item with its ",
+			"Folded it is a row of sources; expand it (the arrow on its head, or double-click the head) to see every item with its ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Run" }),
 			" button. Run starts a session on that item, and its route appears in the Overview."
 		] }),
@@ -74579,7 +74458,7 @@ function redZoneToast(env, name) {
 		case "session.red_zone_breached": return "⛔ Zone breached on " + name + " — " + (detail || (d.paths && d.paths.length ? d.paths.slice(0, 3).join(", ") : "a protected file changed"));
 		case "session.red_zone_tampered": {
 			const what = d.what === "hooks" ? "its hooks" : d.what === "store" ? "the zone list" : "the guard file";
-			return env.session ? "⚠ Red-zone guard tampered on " + name + " (" + what + " changed outside MindFlock)" + (detail ? " — " + detail : "") : "⚠ Red zones changed outside MindFlock (" + what + ")";
+			return env.session ? "Red-zone guard tampered on " + name + " (" + what + " changed outside MindFlock)" + (detail ? " — " + detail : "") : "Red zones changed outside MindFlock (" + what + ")";
 		}
 		default: return null;
 	}
@@ -74755,7 +74634,7 @@ function MainWindowToasts() {
 				if (href) window.open(href, "_blank");
 				else selectSession(title);
 			} });
-			else if (env.old === "OPEN") notifyOnce(title, "merged", displayName(title) + ": PR merged or closed ✓", { onClick: () => selectSession(title) });
+			else if (env.old === "OPEN") notifyOnce(title, "merged", displayName(title) + ": PR merged or closed", { onClick: () => selectSession(title) });
 		}));
 		for (const name of [
 			"session.red_zone_blocked",
@@ -75311,8 +75190,12 @@ function ShortcutsSheet() {
 							className: "shortcuts-close",
 							type: "button",
 							"aria-label": "Close",
+							title: "Close",
 							onClick: closeDialog,
-							children: "✕"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 14
+							})
 						})
 					]
 				}),
@@ -79120,7 +79003,15 @@ function TopBar() {
 									v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
 										size: 12,
 										className: "tb-view-icon"
-									}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, {}),
+									}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "st-asks",
+										size: 12,
+										className: "tb-view-icon"
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "v-terminals",
+										size: 12,
+										className: "tb-view-icon"
+									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "tb-view-word",
 										children: viewLabel(v)
@@ -79409,7 +79300,7 @@ function ConnBanner() {
 	}, [lost, pollFails]);
 	if (!lost) return null;
 	let text;
-	let head = "⚠ Connection to MindFlock lost";
+	let head = "Connection to MindFlock lost";
 	let fixLabel;
 	const memLevel = queryClient.getQueryData(["system-memory"])?.level;
 	const wslState = !!diag && [
@@ -79439,9 +79330,16 @@ function ConnBanner() {
 		role: updating ? "status" : "alert",
 		"data-updating": updating ? "" : void 0,
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "conn-head",
-				children: head
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 14
+					}),
+					" ",
+					head
+				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "conn-detail",
@@ -79552,7 +79450,14 @@ function MemoryNotice() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "mn-head",
-				children: ["⚠ ", windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")]
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 14
+					}),
+					" ",
+					windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")
+				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "mn-detail",
@@ -79832,9 +79737,12 @@ function StateNotice() {
 		id: "state-notice",
 		role: "alert",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "sn-head",
-				children: "⚠ Your sessions aren’t gone"
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "st-failed",
+					size: 14
+				}), " Your sessions aren’t gone"]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "sn-detail",
@@ -79981,7 +79889,7 @@ async function setFavorite(title, on) {
 	}
 }
 function favoriteMenuLabel(inst) {
-	return inst?.favorite ? "★ In favorites" : "☆ Add to favorites";
+	return inst?.favorite ? "In favorites" : "Add to favorites";
 }
 function favoriteStateText(r) {
 	if (r.state === "open") return "open";
@@ -80281,7 +80189,7 @@ function installedAgent(steps) {
 }
 function installedMessage(steps) {
 	const agent = installedAgent(steps);
-	return agent ? "✓ " + agentName(agent) + " installed — Next: Sign in" : "✓ Everything is installed";
+	return agent ? agentName(agent) + " installed — Next: Sign in" : "Everything is installed";
 }
 function installSummary(steps) {
 	return stepNames(steps).join(", ");
@@ -80363,7 +80271,7 @@ function InstallWindow({ steps, onClose, onDone, onSignIn }) {
 	const slow = exit === null && secs >= INSTALL_SLOW_S;
 	const noTerm = terminalFailed(state, exit, run !== null, closedAt === null ? 0 : now - closedAt);
 	const agent = installedAgent(planned);
-	const status = exit === 0 ? installedMessage(planned) : exit !== null ? "✗ some steps failed — scroll up to see which" : noTerm ? run ? "The terminal closed." : "Couldn't open the terminal." : state === "streaming" ? installProgress(planned, secs) : termStateText(state);
+	const status = exit === 0 ? installedMessage(planned) : exit !== null ? "Some steps failed — scroll up to see which" : noTerm ? run ? "The terminal closed." : "Couldn't open the terminal." : state === "streaming" ? installProgress(planned, secs) : termStateText(state);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "install-dialog",
 		role: "dialog",
@@ -80376,11 +80284,21 @@ function InstallWindow({ steps, onClose, onDone, onSignIn }) {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
 					title: "Install missing tools",
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: exit === 0 ? "signin-ok" : "muted",
 						id: "install-status",
 						role: "status",
-						children: status
+						children: [
+							exit === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							}),
+							exit !== null && exit !== 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "st-failed",
+								size: 12
+							}), " "] }),
+							status
+						]
 					}),
 					onClose: () => void close(),
 					closeId: "install-close"
@@ -80849,7 +80767,14 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 					result && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "conn-test-result " + (result.ok ? "ok" : "bad"),
 						role: "status",
-						children: [result.ok ? "✓ " : "✗ ", result.ok && result.text === plainDetail$1(c) ? "Checked just now" : result.text]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: result.ok ? "check" : "st-failed",
+								size: 12
+							}),
+							" ",
+							result.ok && result.text === plainDetail$1(c) ? "Checked just now" : result.text
+						]
 					})
 				]
 			}),
@@ -80888,12 +80813,15 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 						onClick: legacy,
 						children: "Configure"
 					}),
-					c.docs && status !== "connected" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+					c.docs && status !== "connected" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 						className: "conn-docs",
 						href: c.docs,
 						target: "_blank",
 						rel: "noopener noreferrer",
-						children: "Docs ↗"
+						children: ["Docs ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
 					})
 				]
 			})
@@ -81118,7 +81046,7 @@ function SignInWindow({ provider, profile, onClose }) {
 		} catch {}
 		closeRef.current();
 	};
-	const status = signedIn ? "✓ Signed in. You can close this window." : state === "disconnected" ? "The terminal closed. If you didn't finish, close this and try again." : termStateText(state);
+	const status = signedIn ? "Signed in. You can close this window." : state === "disconnected" ? "The terminal closed. If you didn't finish, close this and try again." : termStateText(state);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "signin-dialog",
 		role: "dialog",
@@ -81131,11 +81059,14 @@ function SignInWindow({ provider, profile, onClose }) {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
 					title: "Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : ""),
-					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					meta: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: signedIn ? "signin-ok" : "muted",
 						id: "signin-status",
 						role: "status",
-						children: status
+						children: [signedIn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}), " "] }), status]
 					}),
 					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -81185,7 +81116,7 @@ var FAST_TRACK_LEVELS = LANE_CHOICES.map((lane) => ({
 	lane,
 	label: LANE_LABEL[lane]
 }));
-var SKIP_PERMS_LABEL = "⚠ Skip permission prompts";
+var SKIP_PERMS_LABEL = "Skip permission prompts";
 var SKIP_PERMS_TITLE = "The agent runs commands and edits files without asking you";
 var NOTHING_TO_PUSH = "Nothing to push yet";
 var CONNECT_GITHUB_FOR_PRS = "Connect GitHub to open PRs";
@@ -82380,7 +82311,23 @@ function SessionMenu({ model: given, onDone, onInUse, ending }) {
 			className: "sm-verb",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "sm-label",
-				children: [it.label, it.external ? " ↗" : ""]
+				children: [
+					it.checked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 14,
+						className: "sm-icon"
+					}) : it.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: it.icon,
+						size: 14,
+						className: "sm-icon"
+					}) : null,
+					it.label,
+					it.external && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "external",
+						size: 12,
+						className: "sm-ext"
+					})
+				]
 			}), it.keys && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "kbd",
 				children: it.keys
@@ -82431,7 +82378,10 @@ function SessionMenu({ model: given, onDone, onInUse, ending }) {
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "sm-caret",
 								"aria-hidden": "true",
-								children: moreOpen ? "▾" : "▸"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: moreOpen ? "chev-d" : "chev-r",
+									size: 12
+								})
 							})]
 						})
 					}),
@@ -82717,6 +82667,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		note: "next step",
 		title: next.title,
 		disabled: !!next.disabled,
+		external: !!next.external,
 		run: () => void next.run()
 	}, ...ship] : ship;
 	const moving = isMovingRow(inst);
@@ -82752,7 +82703,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		}),
 		isAutoClosable(inst) && {
 			key: "keep-open",
-			label: (inst.auto_close?.keep_open ? "✓ " : "") + "Keep open",
+			label: "Keep open",
 			checked: !!inst.auto_close?.keep_open,
 			note: inst.auto_close?.keep_open ? "won't close by itself" : void 0,
 			title: inst.auto_close?.keep_open ? "On: this worker stays open when it is finished. Click to let it close by itself again" : "This worker closes by itself once it has finished and its work is merged. Keep it open instead",
@@ -82762,7 +82713,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "favorite",
 			label: favoriteMenuLabel(inst),
 			checked: !!inst.favorite,
-			title: inst.favorite ? "In Favorites. Click to remove it (the session itself is not touched)" : "Keep coming back to this session: list it under ★ Favorites, open or closed, and never close it by itself",
+			icon: "pin",
+			title: inst.favorite ? "In Favorites. Click to remove it (the session itself is not touched)" : "Keep coming back to this session: list it under Favorites, open or closed, and never close it by itself",
 			run: () => void setFavorite(title, !inst.favorite)
 		},
 		fromTable("couldntDo", { note: actionNote("couldntDo", ctx) })
@@ -82868,7 +82820,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 	]);
 	const danger = keep([{
 		key: "close",
-		label: "✕ " + sessionAction("close").short,
+		label: sessionAction("close").short || "Close",
+		icon: "x",
 		keys: sessionAction("close").keys,
 		note: actionNote("close", ctx),
 		title: "Stops the agent and moves the session to Recently closed; reopen it from there (Ctrl+Shift+T)",
@@ -83710,7 +83663,14 @@ function GuestPills({ title }) {
 					toggleFollow(f.link);
 				},
 				onDoubleClick: (e) => e.stopPropagation(),
-				children: [on ? "▶ " : "", name]
+				children: [
+					on && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "play",
+						size: 12
+					}),
+					on ? " " : "",
+					name
+				]
 			}, f.link);
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
@@ -83725,6 +83685,14 @@ function GuestPills({ title }) {
 			children: "💬"
 		})]
 	});
+}
+//#endregion
+//#region src/components/Mark.tsx
+function Mark({ mark, size = 12 }) {
+	return isIconName(mark) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: mark,
+		size
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: mark });
 }
 //#endregion
 //#region src/components/dialogs/VerdictChip.tsx
@@ -83780,7 +83748,7 @@ function VerdictChip({ inst, where }) {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "vchip-glyph",
 			"aria-hidden": "true",
-			children: w.glyph
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: w.glyph })
 		}), where === "pane" ? w.pane : w.row || null]
 	});
 }
@@ -83832,17 +83800,17 @@ function verdictTone(v) {
 	switch (v) {
 		case "verified": return {
 			tone: "ok",
-			glyph: "✓",
+			glyph: "check",
 			short: "Joint verified"
 		};
 		case "failed": return {
 			tone: "bad",
-			glyph: "✗",
+			glyph: "st-failed",
 			short: "Joint failed"
 		};
 		case "needs_you": return {
 			tone: "you",
-			glyph: "●",
+			glyph: "dot",
 			short: "Joint: needs a person"
 		};
 		case "in_progress": return {
@@ -83852,7 +83820,7 @@ function verdictTone(v) {
 		};
 		default: return {
 			tone: "wait",
-			glyph: "○",
+			glyph: "st-idle",
 			short: "Joint check"
 		};
 	}
@@ -84082,7 +84050,7 @@ function JointCheck({ check: given, peerName, linkId: linkIdProp }) {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "vchip-glyph",
 						"aria-hidden": "true",
-						children: look.glyph
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: look.glyph })
 					}), verdictLine(check, name)]
 				}) : null]
 			}),
@@ -84198,7 +84166,7 @@ function JointVerdictChip({ linkId, peerName, where }) {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "vchip-glyph",
 			"aria-hidden": "true",
-			children: chip.glyph
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: chip.glyph })
 		}), where === "pane" ? chip.short : null]
 	});
 }
@@ -84757,7 +84725,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "fold-caret",
 			"aria-hidden": "true",
-			children: folded ? "▸" : "▾"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: folded ? "chev-r" : "chev-d",
+				size: 12
+			})
 		}), workersText(kids.length)]
 	}), foldNeeds.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
@@ -85055,7 +85026,14 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "chip-act",
 			"aria-hidden": "true",
-			children: ["↻ ", ss.restartLabel || "Restart"]
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "restart",
+					size: 12
+				}),
+				" ",
+				ss.restartLabel || "Restart"
+			]
 		})]
 	}) : inst.sleeping && !inst.device && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
@@ -85182,12 +85160,18 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "grip",
 						title: "Drag to reorder",
-						children: "⠿"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "grip",
+							size: 14
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "idx",
 						title: num ? `Ctrl+${num} / Alt+${num} to focus` : "",
-						children: picking ? picked ? "✓" : "" : num
+						children: picking ? picked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}) : "" : num
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dot tone-" + ss.tone + " st-" + ss.state + (ss.end ? " end-" + ss.end : "") + (disconnected ? " disconnected" : "") + (dotShown ? "" : " dot-quiet"),
@@ -85251,7 +85235,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 									className: "fav-mark",
 									title: "In Favorites",
 									"aria-label": "Favorite",
-									children: ["★", " "]
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "pin",
+										size: 12
+									}), " "]
 								}), /(-\d+|\(\d+\))$/.test(shown) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MidName, { text: shown }) : shown]
 							}),
 							editing && renameTaken && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -85290,7 +85277,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							setCloseArmed(false);
 							sessionAction("close").run(title);
 						}, e),
-						children: missing ? "Delete" : "✕"
+						children: missing ? "Delete" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "x",
+							size: 14
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "row-sub",
@@ -85349,14 +85339,17 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: lline.cls || void 0,
 												children: lline.text
-											}), lline.url && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+											}), lline.url && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 												className: "lead-link",
 												href: lline.url,
 												target: "_blank",
 												rel: "noreferrer",
 												title: lline.url,
 												onClick: (e) => e.stopPropagation(),
-												children: " ↗"
+												children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+													name: "external",
+													size: 12
+												})]
 											})]
 										})]
 									}),
@@ -85560,7 +85553,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 										"aria-label": "In its own window — show " + shown,
 										onClick: (e) => act(() => void focusPopout(title), e),
 										onDoubleClick: (e) => e.stopPropagation(),
-										children: "⧉"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: "popout",
+											size: 14
+										})
 									}),
 									!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceDots, {
 										inst,
@@ -85570,7 +85566,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 										className: "shared-branch-mark",
 										title: "Shared branch " + (inst.branch || "") + " — others push to it too",
 										"aria-label": "shared branch",
-										children: "⑂"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: "branch",
+											size: 12
+										})
 									}),
 									!pending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestPills, { title: inst.title }),
 									foldedMarksShown.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -85672,7 +85671,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							"aria-label": "Dismiss",
 							title: "Dismiss",
 							onClick: (e) => act(() => setInUse(null), e),
-							children: "✕"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 14
+							})
 						})]
 					})
 				]
@@ -85920,7 +85922,10 @@ function JobMenu({ title, job, stopPid, onDone }) {
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sm-caret",
 						"aria-hidden": "true",
-						children: open ? "▾" : "▸"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: open ? "chev-d" : "chev-r",
+							size: 12
+						})
 					})]
 				}), expect != null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "end-sub",
@@ -86206,7 +86211,10 @@ function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ...dnd })
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "grip",
 					title: "Drag to reorder",
-					children: "⠿"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "grip",
+						size: 14
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "idx",
@@ -86238,11 +86246,15 @@ function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ...dnd })
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					className: "kill",
 					title: "Close window",
+					"aria-label": "Close window",
 					onClick: (e) => {
 						e.stopPropagation();
 						row.close();
 					},
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
 				})
 			]
 		})
@@ -86485,14 +86497,17 @@ function GuestLinks() {
 						onClick: () => void retryTunnel(),
 						children: "Try again"
 					})] })]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "btn btn-danger",
 					id: "peer-guests-kill-btn",
 					disabled: busy,
 					title: "Revoke every guest link and close the public address — open guest terminals close at once",
 					onClick: () => void kill(),
-					children: "⏻ Kill the connection"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "stop",
+						size: 12
+					}), " Kill the connection"]
 				})]
 			}),
 			off ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -86760,13 +86775,16 @@ function GuestBar() {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "gb-text",
 			children: guestBarText(links.length, tunnel)
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			type: "button",
 			className: "gb-kill",
 			disabled: busy,
 			title: "Revoke every guest link and close the public address — open guest terminals close at once",
 			onClick: () => void kill(),
-			children: "⏻ Kill"
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "stop",
+				size: 12
+			}), " Kill"]
 		})]
 	});
 }
@@ -86785,9 +86803,9 @@ function RailSortToggle() {
 		"aria-label": "Order: " + RAIL_SORT_LABEL[mode] + " — switch to " + RAIL_SORT_LABEL[next],
 		title: "Order: " + RAIL_SORT_LABEL[mode] + (on ? " — sessions that need you rise to the top by themselves (calmly: never while the pointer is over the list). Click for Manual." : " — your drag order. Click for Needs you first: sessions that need you rise to the top, your order kept inside each group."),
 		onClick: () => setMode(next),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"aria-hidden": "true",
-			children: "⇅"
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "sort",
+			size: 14
 		})
 	});
 }
@@ -87052,7 +87070,10 @@ function BulkBar() {
 						title: "Leave select mode (Esc)",
 						"aria-label": "Leave select mode",
 						onClick: () => useUi.getState().setBulkMode(false),
-						children: "✕"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "x",
+							size: 14
+						})
 					})]
 				})]
 			}),
@@ -87119,8 +87140,12 @@ function BulkBar() {
 					type: "button",
 					className: "bulk-held-x",
 					"aria-label": "Dismiss",
+					title: "Dismiss",
 					onClick: () => setHeld([]),
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
 				})]
 			})
 		]
@@ -87206,13 +87231,20 @@ function OfflineBar() {
 		}
 	};
 	const many = titles.length !== 1;
-	const startAll = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+	const startAll = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
 		className: "ob-btn",
 		disabled: busy || !titles.length,
 		title: "Restart " + (many ? "every offline agent, two at a time," : "the offline agent,") + " resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
 		onClick: () => void run(),
-		children: many ? "▶ Restart all" : "▶ Restart"
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "play",
+				size: 12
+			}),
+			" ",
+			many ? "Restart all" : "Restart"
+		]
 	});
 	const lowLine = low ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "ob-low",
@@ -87961,7 +87993,7 @@ function PromptsBar() {
 				className: "pb-label",
 				children: "Prompts"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				id: "prompts-bar-menu",
 				ref: menuBtn,
 				type: "button",
@@ -87970,7 +88002,10 @@ function PromptsBar() {
 				"aria-haspopup": "menu",
 				"aria-expanded": menuOpen,
 				onClick: () => setMenuOpen((o) => !o),
-				children: "Paste ▾"
+				children: ["Paste ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "chev-d",
+					size: 12
+				})]
 			}),
 			menuOpen && menuBtn.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptsMenu, {
 				anchor: menuBtn.current,
@@ -88060,7 +88095,10 @@ function BarSlot({ barKey, dragging, cue, onStart, onEnd, onOver, onLeave, onDro
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "bar-grip",
 			title: "Drag to move this section",
-			children: "⠿"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "grip",
+				size: 14
+			})
 		}), children]
 	});
 }
@@ -88152,7 +88190,10 @@ function ToolsFold({ labelOf, side, children }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "rt-caret",
 				"aria-hidden": "true",
-				children: open ? "▾" : "▸"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: open ? "chev-d" : "chev-r",
+					size: 12
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "rt-word",
@@ -88375,13 +88416,16 @@ function FooterCustomize() {
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		id: "foot-customize",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			id: "foot-customize-btn",
 			type: "button",
 			className: "foot-link",
 			title: "Choose which bars the sidebar shows (Prompts, Assistant, Tickets…) and what each pane's header holds",
 			onClick: () => openDialogFor("customize"),
-			children: "⚙ Customize"
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "gear",
+				size: 12
+			}), " Customize"]
 		})
 	});
 }
@@ -88601,11 +88645,18 @@ function RunGroupHeader({ group, repoPath }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dev-caret",
 						"aria-hidden": "true",
-						children: group.collapsed ? "▸" : "▾"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: group.collapsed ? "chev-r" : "chev-d",
+							size: 12
+						})
 					}),
 					group.done && !group.cancelled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "rg-done",
-						children: "✓"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12,
+							label: "Done"
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dev-name",
@@ -88657,7 +88708,10 @@ function RunGroupHeader({ group, repoPath }) {
 					e.stopPropagation();
 					setMenu(menu ? null : more.current.getBoundingClientRect());
 				},
-				children: "⋯"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "more",
+					size: 14
+				})
 			}),
 			menu && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunGroupMenu, {
 				group,
@@ -88904,7 +88958,7 @@ function QueuedRow({ task, pos, groupName }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
 		className: "inst run-queued",
 		"data-queued": task.id,
-		title: title + "\nQueued in " + groupName + " — it starts as a slot frees up. Start it now or remove it from the team run's ⋯ menu.",
+		title: title + "\nQueued in " + groupName + " — it starts as a slot frees up. Start it now or remove it from the team run's More menu.",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "inst-row",
 			children: [
@@ -88988,10 +89042,10 @@ function stepGroup(step) {
 	if (g === "start" || g === "connect" || g === "later") return g;
 	return STEP_GROUP[step.id] || "later";
 }
-var STATUS_GLYPH = {
-	done: "✓",
-	skipped: "–",
-	todo: "•"
+var STATUS_ICON = {
+	done: "check",
+	skipped: "chev-r",
+	todo: "dot"
 };
 function orderedSteps(status) {
 	const by = new Map((status?.steps || []).map((s) => [s.id, s]));
@@ -89094,10 +89148,10 @@ function consumeSetupIntent(loc = window.location, hist = window.history) {
 //#endregion
 //#region src/components/setup/DoctorList.tsx
 var DOCTOR_ICON = {
-	ok: "✓",
-	info: "ℹ",
-	warn: "!",
-	fail: "✗"
+	ok: "check",
+	info: "help",
+	warn: "k-failed",
+	fail: "st-failed"
 };
 var useDoctorWarnStore = create((set) => ({
 	failing: false,
@@ -89229,7 +89283,10 @@ function CheckRow({ c, onSignedIn }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "doctor-ico",
-				children: DOCTOR_ICON[c.status || ""] || "•"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: DOCTOR_ICON[c.status || ""] || "dot",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "doctor-label",
@@ -89348,9 +89405,12 @@ function DoctorList({ reprobeKey, onChange, onChecking, essential = false, fallb
 				c,
 				onSignedIn: bump
 			}, c.id || i))
-		}) : nothingToDo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		}) : nothingToDo ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "setup-hint setup-tools-ok",
-			children: "✓ Everything needed is installed."
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "check",
+				size: 14
+			}), " Everything needed is installed."]
 		}) : null,
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 			className: "setup-allchecks",
@@ -89406,10 +89466,17 @@ function StepHead({ step }) {
 		}),
 		" ",
 		step.title,
-		note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "setup-state st-" + step.status,
 			"data-step-status": step.status,
-			children: STATUS_GLYPH[step.status] + " " + note
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: STATUS_ICON[step.status] || "dot",
+					size: 12
+				}),
+				" ",
+				note
+			]
 		})
 	] });
 }
@@ -89595,9 +89662,16 @@ function SetupChecklist$1() {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
 						className: "setup-group-title",
-						children: ["Get started", startDone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						children: ["Get started", startDone && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "setup-group-note st-done",
-							children: " ✓ done"
+							children: [
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "check",
+									size: 12
+								}),
+								" done"
+							]
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Step, {
@@ -89803,7 +89877,10 @@ function SetupChecklist$1() {
 								className: "setup-state st-done",
 								children: [
 									" ",
-									STATUS_GLYPH.done,
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: STATUS_ICON.done,
+										size: 12
+									}),
 									" done"
 								]
 							})]
@@ -89887,7 +89964,10 @@ function Hint({ id, children, action, className }) {
 				title: "Dismiss this hint",
 				"aria-label": "Dismiss hint",
 				onClick: () => dismissHint(id),
-				children: "✕"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "x",
+					size: 12
+				})
 			})
 		]
 	});
@@ -90097,11 +90177,22 @@ function ViewRow({ calm }) {
 					v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
 						size: 12,
 						className: "vt-icon"
-					}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, { className: "vt-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
+					}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-asks",
+						size: 12,
+						className: "vt-icon"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "v-terminals",
+						size: 12,
+						className: "vt-icon"
+					}),
 					v === "sky" && skyOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "vt-out",
 						"aria-label": "in its own window",
-						children: "⧉"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "popout",
+							size: 12
+						})
 					}),
 					v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "vt-count " + NEED_YOU_COUNT_CLASS,
@@ -90762,13 +90853,16 @@ function Sidebar({ onOpenChat }) {
 					}),
 					(closedCount > 0 || favCount > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "rail-foot-links",
-						children: [favCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						children: [favCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							id: "favorites-btn",
 							className: "foot-link recent-link fav-link",
 							title: "Sessions you starred to come back to: open one, or reopen a closed one as it was",
 							onClick: () => ui.openDialogFor("favorites"),
-							children: "★ Favorites"
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "pin",
+								size: 12
+							}), " Favorites"]
 						}), closedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							id: "recent-btn",
@@ -90789,9 +90883,12 @@ function Sidebar({ onOpenChat }) {
 						children: [doctorWarn.failing && !doctorWarn.dismissed && !firstRunCard && !setupChip && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							id: "doctor-warn",
 							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "dw-text",
-									children: "⚠ setup issues —"
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "st-failed",
+										size: 12
+									}), " setup issues —"]
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
@@ -90806,7 +90903,10 @@ function Sidebar({ onOpenChat }) {
 									title: "Dismiss until reload",
 									"aria-label": "Dismiss setup warning",
 									onClick: doctorWarn.dismiss,
-									children: "✕"
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "x",
+										size: 12
+									})
 								})
 							]
 						}), !setupReqDone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -90822,7 +90922,7 @@ function Sidebar({ onOpenChat }) {
 							"More sidebar bars — like ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Prompts" }),
 							" — are under ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⚙ Customize" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Customize" }),
 							"."
 						]
 					}),
@@ -90874,7 +90974,10 @@ function DeviceHeader(props) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dev-caret",
 							"aria-hidden": "true",
-							children: props.collapsed ? "▸" : "▾"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: props.collapsed ? "chev-r" : "chev-d",
+								size: 12
+							})
 						}),
 						props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
@@ -90888,7 +90991,10 @@ function DeviceHeader(props) {
 							className: "dev-peer",
 							title: `Shared by ${props.peer} over a peer link`,
 							"aria-hidden": "true",
-							children: "⇄"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "device",
+								size: 12
+							})
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "dev-counts",
@@ -90934,7 +91040,10 @@ function DeviceHeader(props) {
 						setMenu(!menu);
 						setArmed(false);
 					},
-					children: "⋯"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "more",
+						size: 14
+					})
 				})
 			]
 		}),
@@ -91067,108 +91176,6 @@ function watchDiff(w) {
 		off = true;
 		if (timer !== void 0) clearTimeout(timer);
 	};
-}
-//#endregion
-//#region src/components/grid/TabIcon.tsx
-var TAB_ICONS = {
-	agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" }),
-	shell: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "4 17 10 11 4 5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-		x1: "12",
-		y1: "19",
-		x2: "20",
-		y2: "19"
-	})] }),
-	diff: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3v12" }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M6 9h12" }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M6 20h12" })
-	] }),
-	map: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polygon", { points: "2 6 9 3 15 6 22 3 22 18 15 21 9 18 2 21" }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-			x1: "9",
-			y1: "3",
-			x2: "9",
-			y2: "18"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-			x1: "15",
-			y1: "6",
-			x2: "15",
-			y2: "21"
-		})
-	] }),
-	queue: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-			x1: "9",
-			y1: "6",
-			x2: "20",
-			y2: "6"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-			x1: "9",
-			y1: "12",
-			x2: "20",
-			y2: "12"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-			x1: "9",
-			y1: "18",
-			x2: "20",
-			y2: "18"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "4.5",
-			cy: "6",
-			r: "1"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "4.5",
-			cy: "12",
-			r: "1"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "4.5",
-			cy: "18",
-			r: "1"
-		})
-	] }),
-	flight: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "3.5",
-			cy: "12",
-			r: "1.8"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "12",
-			cy: "12",
-			r: "1.8"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: "20.5",
-			cy: "12",
-			r: "1.8"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M6 12h3.5M14.5 12h3.5" }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "8 10 10 12 8 14" }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", { points: "16.5 10 18.5 12 16.5 14" })
-	] }),
-	thread: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" })] })
-};
-function TabIcon({ name }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-		className: "tab-icon",
-		width: "13",
-		height: "13",
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: "2",
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		"aria-hidden": "true",
-		children: TAB_ICONS[name]
-	});
 }
 //#endregion
 //#region src/components/hub/HubAddButton.tsx
@@ -91746,7 +91753,11 @@ function Composer(props) {
 					className: "rn-link",
 					onClick: () => setImage(""),
 					"aria-label": "Remove the image",
-					children: "✕"
+					title: "Remove the image",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 12
+					})
 				})]
 			}),
 			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -92269,7 +92280,10 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 		title: "Reload the diff",
 		"aria-label": "Reload the diff",
 		onClick: reload,
-		children: "↻"
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "restart",
+			size: 14
+		})
 	});
 	const modeButtons = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "diff-modes",
@@ -92480,7 +92494,10 @@ function DiffTabImpl({ title, active, stamp = "" }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "diff-file-caret",
 								title: "Collapse / expand this file",
-								children: "▾"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "chev-d",
+									size: 12
+								})
 							})
 						]
 					}),
@@ -92565,7 +92582,11 @@ function MapButton({ path, onClick }) {
 			ev.stopPropagation();
 			onClick();
 		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "map" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Map" })]
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: TAB_ICON.map,
+			size: 14,
+			className: "tab-icon"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Map" })]
 	});
 }
 var OneDiff = (0, import_react.memo)(function OneDiff({ content, mode, file }) {
@@ -93771,7 +93792,10 @@ function PausedBody({ title, hidden }) {
 						setBusy(true);
 						resumeSession(title).finally(() => setBusy(false));
 					},
-					children: busy ? "Resuming…" : "▶ Resume"
+					children: busy ? "Resuming…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "play",
+						size: 12
+					}), " Resume"] })
 				})
 			]
 		})
@@ -93841,7 +93865,14 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 						if (r) onStarted?.();
 					});
 				},
-				children: busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart
+				children: busy ? "Restarting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "play",
+						size: 12
+					}),
+					" ",
+					ACTION_WORDS.restart
+				] })
 			})] })]
 		})
 	});
@@ -94220,11 +94251,15 @@ function useHubComposer({ box, value, setValue, title }) {
 							type: "button",
 							className: "hub-att-x",
 							"aria-label": "Take " + (it ? it.name : ref) + " out of the message",
+							title: "Take it out of the message",
 							onClick: () => {
 								setValue(removeRef(valueRef.current, ref));
 								setTimeout(() => box.current?.focus(), 0);
 							},
-							children: "✕"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 12
+							})
 						})
 					]
 				}, ref);
@@ -94534,12 +94569,15 @@ function QueueTab$1({ title, active }) {
 	const limitMs = (state.limited_until ? state.limited_until * 1e3 : 0) - Date.now();
 	let statusCls = "queue-status muted";
 	let statusText;
+	let statusIcon = null;
 	if (limitMs > 0 && waitLimit) {
 		statusCls = "queue-status queue-limited";
-		statusText = "⏳ Usage limit reached · auto-resumes in " + fmtDurationShort(limitMs);
+		statusIcon = "st-waiting";
+		statusText = "Usage limit reached · auto-resumes in " + fmtDurationShort(limitMs);
 	} else if (limitMs > 0) {
 		statusCls = "queue-status queue-stopped";
-		statusText = "⏸ Usage limit reached · queue stopped (turn on “Wait out usage limits” to auto-resume)";
+		statusIcon = "st-paused";
+		statusText = "Usage limit reached · queue stopped (turn on “Wait out usage limits” to auto-resume)";
 	} else if (!items.length) statusText = "Queue is empty — add prompts above and they auto-run when the agent is idle.";
 	else if (!enabled) statusText = items.length + " queued · auto-run is OFF (turn it on above to send)";
 	else if (loop && loopInterval > 0) {
@@ -94781,7 +94819,7 @@ function QueueTab$1({ title, active }) {
 						className: "queue-loop-timer" + (loop ? "" : " disabled"),
 						title: "With Loop on, only re-send every N minutes (0 = re-send as soon as the agent is idle)",
 						children: [
-							"↳ every",
+							"every",
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 								type: "number",
@@ -94820,9 +94858,12 @@ function QueueTab$1({ title, active }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "queue-list",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: statusCls,
-						children: statusText
+						children: [statusIcon && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: statusIcon,
+							size: 12
+						}), " "] }), statusText]
 					}),
 					state.unconfirmed ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "queue-status queue-unconfirmed",
@@ -94878,12 +94919,18 @@ function QueueTab$1({ title, active }) {
 									setDragId(it.id);
 								},
 								onDragEnd: endDrag,
-								children: "⋮⋮"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "grip",
+									size: 14
+								})
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "queue-item-pos",
 								title: i === 0 ? "Sends next" : "Position " + (i + 1),
-								children: i === 0 ? "▶" : String(i + 1)
+								children: i === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "play",
+									size: 12
+								}) : String(i + 1)
 							}),
 							editing?.id === it.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "queue-item-edit",
@@ -94941,7 +94988,10 @@ function QueueTab$1({ title, active }) {
 												toast("Send failed: " + (err.message || ""));
 											}
 										},
-										children: "▶"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: "play",
+											size: 12
+										})
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
@@ -94982,7 +95032,10 @@ function QueueTab$1({ title, active }) {
 										"aria-label": "Remove prompt " + (i + 1),
 										title: "Remove (Undo in the toast)",
 										onClick: () => void remove(it, i),
-										children: "✕"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: "x",
+											size: 12
+										})
 									})
 								]
 							})] })
@@ -95637,12 +95690,19 @@ function RunLeadPanel({ title, me, run, rows }) {
 							className: "rb-status th-" + outcome.cls,
 							children: outcome.text
 						}),
-						outcome.url && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						outcome.url && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 							className: "th-btn",
 							href: outcome.url,
 							target: "_blank",
 							rel: "noreferrer",
-							children: outcome.link
+							children: [
+								outcome.link,
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "external",
+									size: 12
+								})
+							]
 						}),
 						(run.release?.state === "handoff" || run.release?.state === "done" && !!run.release.local_origin) && run.release.title && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -96526,11 +96586,14 @@ function FinishedItem({ f }) {
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Spans, { text: f.last_report.summary })
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "th-w-acts",
-				children: [f.pr_url && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				children: [f.pr_url && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "th-btn",
 					onClick: () => window.open(f.pr_url, "_blank"),
-					children: "View PR ↗"
+					children: ["View PR ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "external",
+						size: 12
+					})]
 				}), f.how === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "th-btn",
@@ -96865,7 +96928,7 @@ function guardPill(guard, zonesEnforced, provider, green = [], breaches = 0) {
 		const base = `Agents may only change files inside ${g}. Everything else is read-only.` + how;
 		return {
 			cls: "g-green" + (state === "guarded" || state === "none" ? "" : " " + cls),
-			label: "✓ Only here: " + g,
+			label: "Only here: " + g,
 			title: d && PILL_BASE(d) !== PILL_BASE(label) ? d : base
 		};
 	}
@@ -97203,7 +97266,7 @@ function nextStepText(s) {
 		case "breaches": return `${s.n} breach${s.n === 1 ? "" : "es"} — review ${s.n === 1 ? "it" : "them"} first: pushing is blocked until they're reverted or the rule is removed.`;
 		case "question": return "The agent is asking you something — answer it in the terminal.";
 		case "review-plan": return `A plan of ${s.files} file${s.files === 1 ? "" : "s"} is waiting — review it, then Go.`;
-		case "review-changes": return `${s.changed} changed — ${s.risky ? "start with ⚠ Could break, then open the diff" : "open the diff to review them"}.`;
+		case "review-changes": return `${s.changed} changed — ${s.risky ? "start with Could break, then open the diff" : "open the diff to review them"}.`;
 		case "ask-plan": return "Nothing changed yet — ask for a plan to see every file it means to touch, before it touches them.";
 		default: return "Nothing changed yet.";
 	}
@@ -106699,7 +106762,7 @@ function AddZoneRow(p) {
 			const d = add.done;
 			if (d.kind === "green") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: d.pattern }),
-				" is now ✓ Only here — agents may only change files inside it.",
+				" is now Only here — agents may only change files inside it.",
 				d.told ? " " + d.told : "",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExemptPrompt, {
 					paths: d.exempt,
@@ -106821,12 +106884,12 @@ function AddZoneRow(p) {
 						done: null
 					}),
 					children: "⛔ Keep out"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					role: "radio",
 					"aria-checked": green,
 					className: green ? "on green" : "",
-					title: "Only here: agents may change ONLY these paths (and other ✓ Only here rules); everything else is read-only",
+					title: "Only here: agents may change ONLY these paths (and other Only here rules); everything else is read-only",
 					onClick: () => setAdd({
 						...add,
 						kind: "green",
@@ -106834,7 +106897,10 @@ function AddZoneRow(p) {
 						tell: true,
 						done: null
 					}),
-					children: "✓ Only here"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}), " Only here"]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -106888,7 +106954,7 @@ function AddZoneRow(p) {
 			}),
 			green ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "cm-add-scope-note",
-				title: "✓ Only here scopes a task, so it is set per worktree — and every session in the worktree shares it.",
+				title: "Only here scopes a task, so it is set per worktree — and every session in the worktree shares it.",
 				children: p.sessionsHere <= 1 ? "This worktree (1 session)" : `This worktree — applies to all ${p.sessionsHere} sessions in it`
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 				className: "cm-add-scope",
@@ -106998,9 +107064,9 @@ function LegendCard({ open, onToggle, primary }) {
 			className: "ct-tog",
 			"aria-expanded": open,
 			onClick: onToggle,
-			children: ["Legend ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				"aria-hidden": "true",
-				children: open ? "▾" : "▸"
+			children: ["Legend ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: open ? "chev-d" : "chev-r",
+				size: 12
 			})]
 		}) }), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
@@ -107218,7 +107284,7 @@ function activityRows(M, agents, feed, zones, primaryKey) {
 		path: "",
 		bad: false,
 		rule: isGreen(z) ? "only" : "keep",
-		text: `${isGreen(z) ? "✓ only here" : "⛔ keep out"} set on ${z.name || z.pattern}`
+		text: `${isGreen(z) ? "only here" : "⛔ keep out"} set on ${z.name || z.pattern}`
 	});
 	out.sort((a, b) => b.ts - a.ts);
 	let before = 0;
@@ -107407,15 +107473,18 @@ function FileCard(p) {
 			className: "ct-who block",
 			children: [
 				"⛔ ",
-				zf.type === "keep" ? "inside keep out" : "outside ✓ only here",
+				zf.type === "keep" ? "inside keep out" : "outside only here",
 				" (",
 				zf.z.label,
 				") — ",
 				zf.type === "keep" ? "reads allowed, edits blocked" : "edits blocked here"
 			]
-		}) : hasOnly ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		}) : hasOnly ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ct-who only",
-			children: "✓ inside ✓ only here — edits allowed"
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "check",
+				size: 12
+			}), " inside only here — edits allowed"]
 		}) : null,
 		p.fvErr && !p.fv ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "ct-muted",
@@ -107493,20 +107562,26 @@ function FileCard(p) {
 					className: "btn btn-secondary btn-sm cm-btn green",
 					onClick: p.onOnly,
 					title: "Agents may edit outside this file again",
-					children: "Remove ✓ only here"
+					children: "Remove only here"
 				}) : p.outside ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn green",
 					onClick: p.onAllow,
 					disabled: p.allowState === "busy" || p.allowState === "done",
 					title: "Add this file to the green zones (this worktree) and tell the agent",
-					children: p.allowState === "busy" ? "Allowing…" : p.allowState === "done" ? "Allowed ✓" : "Allow this file"
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: p.allowState === "busy" ? "Allowing…" : p.allowState === "done" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Allowed ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					})] }) : "Allow this file"
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn green",
 					onClick: p.onOnly,
 					title: "Agents may edit only this file; everything else dims",
-					children: "✓ Only here"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}), " Only here"]
 				})
 			]
 		})
@@ -107556,12 +107631,15 @@ function NodeCard(p) {
 		});
 	}
 	const hasOnly = p.zones.some((z) => z.type === "only" && !z.waived);
-	if (!keepZ && !onlyZ && !inherited && hasOnly && !isTrunk) inherited = n.lit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+	if (!keepZ && !onlyZ && !inherited && hasOnly && !isTrunk) inherited = n.lit ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "ct-who only",
-		children: "✓ inside ✓ only here — edits allowed"
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "check",
+			size: 12
+		}), " inside only here — edits allowed"]
 	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "ct-who block",
-		children: "⛔ outside ✓ only here — edits blocked here"
+		children: "⛔ outside only here — edits blocked here"
 	});
 	const kids = (n.kids || []).filter((k) => k.nFiles).slice().sort((a, b) => b.nFiles - a.nFiles);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -107629,13 +107707,16 @@ function NodeCard(p) {
 			p.serverZones.length ? p.serverZones.map((z) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ct-who " + (isGreen(z) ? "only" : "keep"),
 				children: [
-					isGreen(z) ? "✓ only here" : "⛔ keep out",
+					isGreen(z) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}), " only here"] }) : "⛔ keep out",
 					" · ",
 					z.name || z.pattern
 				]
 			}, z.id)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "ct-muted",
-				children: "no rules yet — ⛔ Keep out / ✓ Only here paint one on a branch"
+				children: "no rules yet — ⛔ Keep out / Only here paint one on a branch"
 			})
 		] }),
 		who,
@@ -107645,7 +107726,14 @@ function NodeCard(p) {
 		}),
 		onlyZ && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ct-who only",
-			children: ["✓ only here · ", onlyZ.z.scope === "session" ? zoneWhere(onlyZ.z) : "this worktree"]
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 12
+				}),
+				" only here · ",
+				onlyZ.z.scope === "session" ? zoneWhere(onlyZ.z) : "this worktree"
+			]
 		}),
 		inherited,
 		kids.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Sub-folders" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -107703,13 +107791,16 @@ function NodeCard(p) {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn green",
 					onClick: () => p.onRemove(onlyZ.z),
-					children: "Remove ✓ only here"
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: "Remove only here"
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "btn btn-secondary btn-sm cm-btn green",
 					onClick: p.onOnly,
 					title: "The one place agents may edit; everything else dims",
-					children: "✓ Only here"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}), " Only here"]
 				}))
 			]
 		})
@@ -107821,7 +107912,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 	}) : tool === "only" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "act only",
 		children: [
-			"click to paint ✓ only here on ",
+			"click to paint only here on ",
 			shortName(n.path || n.name),
 			" · ",
 			plural$6(n.nFiles, "file")
@@ -107891,20 +107982,23 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			zf && zf.type === "only" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "keep",
 				children: [
-					"⛔ outside ✓ only here (",
+					"⛔ outside only here (",
 					zf.z.label,
 					") — edits here are blocked"
 				]
 			}),
-			!zf && zones.some((z) => z.type === "only" && !z.waived) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			!zf && zones.some((z) => z.type === "only" && !z.waived) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "only",
-				children: "✓ inside ✓ only here — edits allowed"
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 12
+				}), " inside only here — edits allowed"]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: tool !== "explore" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "act " + tool,
 				children: [
 					"click to paint ",
-					tool === "keep" ? "⛔ keep out" : "✓ only here",
+					tool === "keep" ? "⛔ keep out" : "only here",
 					" on this file"
 				]
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "click for details" }) })
@@ -107944,7 +108038,10 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 	] });
 	if (hit.tag) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
-			hit.tag.type === "keep" ? "⛔ keep out" : "✓ only here",
+			hit.tag.type === "keep" ? "⛔ keep out" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "check",
+				size: 12
+			}), " only here"] }),
 			" · ",
 			hit.tag.label
 		] }),
@@ -108313,10 +108410,13 @@ function BirdIndex(p) {
 					}), rules.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "ct-rail-tile" + (nKeep ? " keep" : nOnly ? " only" : ""),
-						title: rules.map((z) => (isGreen(z) ? "✓ only here " : "⛔ keep out ") + (z.name || z.pattern) + (nBlocked(p.agents, z) ? " · " + blockedTxt(nBlocked(p.agents, z)) : "")).join("\n"),
+						title: rules.map((z) => (isGreen(z) ? "only here " : "⛔ keep out ") + (z.name || z.pattern) + (nBlocked(p.agents, z) ? " · " + blockedTxt(nBlocked(p.agents, z)) : "")).join("\n"),
 						onClick: () => setRailOpen(true),
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [nOnly ? "✓" : "⛔", rules.length] }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [nOnly ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							}) : "⛔", rules.length] }),
 							" ",
 							rules.length === 1 ? "rule" : "rules"
 						]
@@ -108434,14 +108534,21 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 					"aria-label": (open ? "Hide" : "Show") + " details for " + A.ag.name,
 					title: open ? "Less" : "Details · changed files ranked by what depends on them",
 					onClick: onToggle,
-					children: open ? "▾" : "▸"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: open ? "chev-d" : "chev-r",
+						size: 12
+					})
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "ct-bix-now" + (zf ? " warn" : ""),
-				title: zf ? `${st === "reading" ? "Reading" : "Working"} ${zf.type === "keep" ? "inside ⛔ keep out" : "outside ✓ only here"} (${zf.z.label}) — ${st === "reading" ? "reads are fine, an edit here is blocked" : "the next edit here is blocked"}` : void 0,
+				title: zf ? `${st === "reading" ? "Reading" : "Working"} ${zf.type === "keep" ? "inside ⛔ keep out" : "outside only here"} (${zf.z.label}) — ${st === "reading" ? "reads are fine, an edit here is blocked" : "the next edit here is blocked"}` : void 0,
 				children: f && st !== "blocked" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					zf ? "⚠ " : "",
+					zf && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}),
+					zf ? " " : "",
 					st === "reading" ? "reading" : st === "creating" ? "creating" : "editing",
 					" ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -108452,7 +108559,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 					}),
 					zf && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "zw",
-						children: zf.type === "keep" ? " · in ⛔ keep out" : " · outside ✓ only here"
+						children: zf.type === "keep" ? " · in ⛔ keep out" : " · outside only here"
 					})
 				] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: st === "blocked" ? "bad" : "",
@@ -108611,7 +108718,10 @@ function Rules({ p }) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "sw",
 							"aria-hidden": "true",
-							children: g ? "✓" : "⛔"
+							children: g ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							}) : "⛔"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "tx",
@@ -108674,13 +108784,16 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 						title: "Changed files on this repo, all sessions (each file counted once)",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: sum.total }), " in all"]
 					})
-				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "ct-bix-risk-tog" + (riskOpen ? " on" : ""),
 					"aria-pressed": riskOpen,
 					title: riskOpen ? "Showing on the map: the folders whose files import a changed file (gold, counted) — click to hide" : "What could break: show on the map which folders import the changed files, and rank the changed files",
 					onClick: onRisk,
-					children: "⚠ Could break"
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}), " Could break"]
 				})]
 			}),
 			noteLines,
@@ -108763,9 +108876,12 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 						className: "k",
 						children: "⛔ keep out"
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "o",
-						children: "✓ only here"
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}), " only here"]
 					})
 				]
 			}),
@@ -108781,7 +108897,7 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 					const exempt = hasOnly && !only && !otherWt;
 					const canPaint = n.depth >= 1;
 					const zoneBtn = (kind, t) => {
-						const sign = kind === "keep" ? "⛔" : "✓";
+						const sign = kind === "keep" ? "⛔ " : "";
 						const what = kind === "keep" ? "Keep out" : "Only here";
 						const exact = !!t && t.node === n;
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -108789,10 +108905,13 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 							className: "ct-bix-zb " + kind + (t ? " on" : ""),
 							"aria-pressed": !!t,
 							"aria-label": (exact ? "Remove " + what + " on " : t ? what + " already covers " : what + " on ") + cf.label,
-							title: exact ? `${sign} ${what} is on here — click to remove it` : t ? `${sign} inside ${what.toLowerCase()} · ${t.label}` : kind === "keep" ? `⛔ Keep agents out of ${cf.label}` : `✓ Agents may edit only in ${cf.label}`,
+							title: exact ? `${sign}${what} is on here — click to remove it` : t ? `${sign}inside ${what.toLowerCase()} · ${t.label}` : kind === "keep" ? `⛔ Keep agents out of ${cf.label}` : `Agents may edit only in ${cf.label}`,
 							disabled: !canPaint || !!t && !exact || exact && p.zoneBusy === t.z.id,
 							onClick: () => exact ? p.onRemoveZone(t.z) : p.onPaint(kind, n),
-							children: sign
+							children: kind === "keep" ? "⛔" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							})
 						});
 					};
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
@@ -108831,12 +108950,12 @@ function Changes({ p, sum, notes = [], riskOpen, onRisk, allFolders = false, onA
 								children: "⛔ kept out · agents may only read"
 							}) : otherWt ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "other",
-								title: "✓ Only here binds this session's worktree; the other session edits in its own worktree",
+								title: "Only here binds this session's worktree; the other session edits in its own worktree",
 								children: "other worktree · not affected"
 							}) : exempt ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "exempt",
-								title: "Outside ✓ only here, but changed before it was set: kept exempt, so these files may still be edited",
-								children: "already changed · exempt from ✓"
+								title: "Outside only here, but changed before it was set: kept exempt, so these files may still be edited",
+								children: "already changed · exempt from only here"
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [cf.files.slice(0, 2).map((f) => dispName(M, f)).join(", "), cf.files.length > 2 ? ` +${cf.files.length - 2}` : ""] })
 						})]
 					}, n.id + ":" + cf.label);
@@ -110370,8 +110489,12 @@ function CodeTree(p) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Esc" }),
 						" cancels"
 					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "✓ Only here" }),
-						" — click the one folder agents may edit in; the rest dims · ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}), " Only here"] }),
+						" ",
+						"— click the one folder agents may edit in; the rest dims · ",
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Esc" }),
 						" cancels"
 					] })
@@ -110795,9 +110918,12 @@ function AllowBtn({ path, busy, onAllow }) {
 		type: "button",
 		className: "cm-row-act cm-allow",
 		disabled: busy === "busy" || busy === "done",
-		title: `Add ${anchoredZonePath(path)} to ✓ Only here (this worktree) and tell the agent`,
+		title: `Add ${anchoredZonePath(path)} to Only here (this worktree) and tell the agent`,
 		onClick: () => onAllow(path),
-		children: busy === "busy" ? "Allowing…" : busy === "done" ? "Allowed ✓" : "Allow this file"
+		children: busy === "busy" ? "Allowing…" : busy === "done" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Allowed ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "check",
+			size: 12
+		})] }) : "Allow this file"
 	});
 }
 function SessionPanel({ m, a }) {
@@ -110813,7 +110939,7 @@ function SessionPanel({ m, a }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "cm-hint",
 				children: [
-					m.breaches.every((b) => b.kind === "green") ? "Changed outside ✓ Only here." : m.breaches.some((b) => b.kind === "green") ? "Changed inside ⛔ Keep out or outside ✓ Only here." : "Changed inside ⛔ Keep out.",
+					m.breaches.every((b) => b.kind === "green") ? "Changed outside Only here." : m.breaches.some((b) => b.kind === "green") ? "Changed inside ⛔ Keep out or outside Only here." : "Changed inside ⛔ Keep out.",
 					" ",
 					"Pushing, PRs and merges are blocked until these are reverted",
 					m.green ? " or allowed" : "",
@@ -110907,7 +111033,7 @@ function SessionPanel({ m, a }) {
 							"lifted",
 							"removed"
 						].includes(r.fence.event);
-						const paths = [...(r.fence.only || []).map((p) => "✓ " + p), ...(r.fence.keep_out || []).map((p) => "⛔ " + p)];
+						const paths = [...(r.fence.only || []).map((p) => "only here " + p), ...(r.fence.keep_out || []).map((p) => "⛔ " + p)];
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "cm-row",
 							title: paths.join("  ") || void 0,
@@ -110955,7 +111081,7 @@ function SessionPanel({ m, a }) {
 								}) : null,
 								peeks.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "cm-badge soft-warn",
-									title: "Read outside ✓ Only here (allowed): " + peeks.join(", "),
+									title: "Read outside Only here (allowed): " + peeks.join(", "),
 									children: "peeked outside scope"
 								}) : null,
 								r.ev === "fail" && !r.deny ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -111035,7 +111161,13 @@ function SessionPanel({ m, a }) {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "cm-plan-mark",
 									"aria-hidden": "true",
-									children: st === "done" ? "✓" : it.new ? "+" : "○"
+									children: st === "done" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "check",
+										size: 12
+									}) : it.new ? "+" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "st-idle",
+										size: 12
+									})
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "cm-target",
@@ -111104,7 +111236,7 @@ function SessionPanel({ m, a }) {
 						type: "button",
 						className: "btn btn-secondary btn-sm cm-primary green",
 						disabled: m.clarify || !!m.busy || !scope.length,
-						title: "Go, and make the plan the scope: only these may change (✓ Only here, this worktree) — " + scope.slice(0, 12).join(", ") + (scope.length > 12 ? ` +${scope.length - 12} more` : ""),
+						title: "Go, and make the plan the scope: only these may change (Only here, this worktree) — " + scope.slice(0, 12).join(", ") + (scope.length > 12 ? ` +${scope.length - 12} more` : ""),
 						onClick: () => a.go(true),
 						children: m.busy === "go-scope" ? "Sending…" : "Go — only the planned files"
 					})
@@ -111204,11 +111336,11 @@ function SessionPanel({ m, a }) {
 			})] }),
 			m.green && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "cm-hint",
-				children: "Edits outside ✓ Only here are blocked and the agent is told why. Reads are allowed (shown as “peeked”)."
+				children: "Edits outside Only here are blocked and the agent is told why. Reads are allowed (shown as “peeked”)."
 			}),
 			!m.zones.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "cm-empty-line",
-				children: "None yet. Click a folder on the tree, then “⛔ Keep out” or “✓ Only here” — or use + Rule."
+				children: "None yet. Click a folder on the tree, then “⛔ Keep out” or “Only here” — or use + Rule."
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 				className: "cm-list",
 				children: m.zones.map((z) => {
@@ -111228,7 +111360,10 @@ function SessionPanel({ m, a }) {
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "cm-zone-mark " + (g ? "green" : "red"),
 											"aria-hidden": "true",
-											children: g ? "✓" : "⛔"
+											children: g ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+												name: "check",
+												size: 12
+											}) : "⛔"
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "cm-target",
@@ -111307,12 +111442,12 @@ function SessionPanel({ m, a }) {
 								}),
 								cls === "companion" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "cm-badge soft-warn",
-									title: "Outside ✓ Only here but allowed: a companion (lockfile, snapshot, test, derived output)",
+									title: "Outside Only here but allowed: a companion (lockfile, snapshot, test, derived output)",
 									children: "companion"
 								}),
 								cls === "outside" && m.exempt.has(c.path) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "cm-badge",
-									title: "Changed before ✓ Only here was set — exempt while unchanged",
+									title: "Changed before Only here was set — exempt while unchanged",
 									children: "exempt"
 								})
 							]
@@ -111410,7 +111545,14 @@ function SessionPanel({ m, a }) {
 								className: "cm-fence only",
 								title: "Show it on the tree",
 								onClick: () => a.selectPath(p.replace(/^\//, "").replace(/\/?\*\*.*$/, "")),
-								children: ["✓ ", p]
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "check",
+										size: 12
+									}),
+									" ",
+									p
+								]
 							}, "o" + p)),
 							f.keep_out.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
@@ -111641,7 +111783,7 @@ var RULES = {
 	body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⛔ Keep out" }),
 		": agents may read a folder but never edit it. ",
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "✓ Only here" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Only here" }),
 		": they may edit only inside it. Pick one, then click a folder on the tree."
 	] })
 };
@@ -112410,7 +112552,7 @@ function CodeMap({ title, active }) {
 			const r = await removeZone(title, z.id);
 			applyZones(r.zones);
 			if (undoable) showToast({
-				text: `Removed ${isGreen(z) ? "✓ only here" : "⛔ keep out"} · ${z.name || z.pattern}`,
+				text: `Removed ${isGreen(z) ? "only here" : "⛔ keep out"} · ${z.name || z.pattern}`,
 				undo: () => void readd(z)
 			});
 			return true;
@@ -112510,10 +112652,10 @@ function CodeMap({ title, active }) {
 			const nEx = r.exempt ? r.exempt.length : 0;
 			const ex = nEx ? ` · ${nEx} already-changed file${nEx === 1 ? "" : "s"} kept exempt` : "";
 			const zid = r.zone?.id;
-			const short = `${tool === "keep" ? "⛔ Keep out" : "✓ Only here"}: ${pat.label}` + (hit.length ? ` · ${hit.length} agent${hit.length === 1 ? "" : "s"} ${tool === "keep" ? "in there" : "outside"} — next edit there blocked` : "") + (nEx ? ` · ${nEx} exempt` : "");
+			const short = `${tool === "keep" ? "⛔ Keep out" : "Only here"}: ${pat.label}` + (hit.length ? ` · ${hit.length} agent${hit.length === 1 ? "" : "s"} ${tool === "keep" ? "in there" : "outside"} — next edit there blocked` : "") + (nEx ? ` · ${nEx} exempt` : "");
 			showToast({
 				text: short,
-				detail: `${tool === "keep" ? "⛔ Keep out" : "✓ Only here"} set on ${pat.label} (${what})${hit.length ? " · " + hit.slice(0, 2).join("; ") : ""}${ex}${told}`,
+				detail: `${tool === "keep" ? "⛔ Keep out" : "Only here"} set on ${pat.label} (${what})${hit.length ? " · " + hit.slice(0, 2).join("; ") : ""}${ex}${told}`,
 				undo: zid ? () => void removeZone$1({ ...r.zone }, false).then((ok) => ok && showToast({
 					text: "Undone",
 					ms: 1800
@@ -112785,7 +112927,12 @@ function CodeMap({ title, active }) {
 			onClick: () => openPanel("risk"),
 			title: "Show on the map which folders import the changed files, and rank the changed files",
 			children: [
-				"Review: ⚠ Could break (",
+				"Review: ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "st-failed",
+					size: 12
+				}),
+				" Could break (",
 				next.risky,
 				")"
 			]
@@ -112968,7 +113115,10 @@ function CodeMap({ title, active }) {
 										ctl?.setTool("only");
 										setTick((x) => x + 1);
 									},
-									children: ["✓", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "check",
+										size: 14
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "lbl",
 										children: " Only here"
 									})]
@@ -112977,7 +113127,7 @@ function CodeMap({ title, active }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: "btn btn-secondary btn-sm cm-btn",
-								title: "Type a rule instead of painting one: ⛔ Keep out or ✓ Only here on a path or pattern",
+								title: "Type a rule instead of painting one: ⛔ Keep out or Only here on a path or pattern",
 								onClick: () => add ? setAdd(null) : openAdd("red", ""),
 								children: add ? "Close" : "+ Rule…"
 							})
@@ -113290,7 +113440,10 @@ function SessionUsageChip({ inst }) {
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "caret",
-			children: "▾"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})
 		})]
 	}), open && chipRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
 		anchor: chipRef.current,
@@ -113407,7 +113560,10 @@ function AccountChip({ inst }) {
 			children: busy ? "swapping…" : "@" + label
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "caret",
-			children: "▾"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})
 		})]
 	}), open && chipRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
 		anchor: chipRef.current,
@@ -113424,7 +113580,11 @@ function AccountChip({ inst }) {
 					onClick: () => swap(row.id),
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: row.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
 						className: "num",
-						children: row.current ? "✓" : ""
+						children: row.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12,
+							label: "In use"
+						})
 					})]
 				}, row.id || "__inherit")) })
 			}),
@@ -113643,7 +113803,10 @@ function FastTrackMenu({ title, anchor, onClose }) {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ft-check",
 						"aria-hidden": "true",
-						children: checked ? "✓" : ""
+						children: checked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 14
+						})
 					}), label]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -113673,7 +113836,10 @@ function FastTrackMenu({ title, anchor, onClose }) {
 		onMouseDown: (e) => e.stopPropagation(),
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "pb-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⏩ Goes as far as" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "route",
+				size: 14
+			}), " Goes as far as"] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "muted",
 				children: ["→ ", name]
 			})]
@@ -113706,7 +113872,7 @@ function FastTrackMenu({ title, anchor, onClose }) {
 				className: "pb-foot",
 				children: [
 					"Acts right away — nothing is typed into the agent. To do one of these yourself, use the button beside ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⏩" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Goes as far as" }),
 					". New sessions start at Settings → Workspace's default."
 				]
 			})
@@ -113779,13 +113945,16 @@ function PaneMoreMenu({ children, btnRef }) {
 		"aria-haspopup": "menu",
 		"aria-expanded": open,
 		"aria-label": "Actions for this session",
-		title: "Actions for this session — the same menu as its sidebar row's ⋯",
+		title: "Actions for this session — the same menu as its sidebar row's More",
 		onMouseDown: (e) => e.stopPropagation(),
 		onClick: (e) => {
 			e.stopPropagation();
 			setOpen((v) => !v);
 		},
-		children: "⋯"
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "more",
+			size: 14
+		})
 	}), open && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		ref: menu,
 		className: "pane-more-menu",
@@ -113982,7 +114151,7 @@ function PaneVerifyStrip({ inst }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "pv-glyph" + (v.state === "verifying" ? " is-live" : ""),
 						"aria-hidden": "true",
-						children: view.glyph
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: view.glyph })
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "pv-text",
@@ -114055,7 +114224,7 @@ function durationWord(seconds) {
 	return Math.floor(s / 3600) + "h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "m";
 }
 function checkGlyph(state) {
-	return state === "failed" ? "✗" : state === "pending" ? "…" : state === "passed" ? "✓" : "–";
+	return state === "failed" ? "st-failed" : state === "pending" ? "…" : state === "passed" ? "check" : "–";
 }
 function plural$4(n, one) {
 	return n + " " + one + (n === 1 ? "" : "s");
@@ -114077,7 +114246,7 @@ function checksStripView(doc, fallbackVerdict = "", open = false) {
 	else line = "Checks";
 	if (unresolved) line += " · " + plural$4(unresolved, "review thread") + " open";
 	const tone = verdict === "failed" ? "failed" : verdict === "pending" ? "pending" : verdict === "ok" ? "ok" : "quiet";
-	const glyph = verdict === "failed" ? "✗" : verdict === "pending" ? "…" : verdict === "ok" ? "✓" : "·";
+	const glyph = verdict === "failed" ? "st-failed" : verdict === "pending" ? "…" : verdict === "ok" ? "check" : "·";
 	const ns = doc?.next_step;
 	const showNext = !!ns && !!ns.label && ns.step !== "none" && ns.step !== "fix_checks" && ns.step !== "resolve_comments";
 	const actions = [];
@@ -114166,7 +114335,7 @@ function CheckRows({ title, doc }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "pc-check-glyph",
 						"aria-hidden": "true",
-						children: checkGlyph(r.state)
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: checkGlyph(r.state) })
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "pc-check-name",
@@ -114195,7 +114364,11 @@ function CheckRows({ title, doc }) {
 						target: "_blank",
 						rel: "noreferrer",
 						title: "Open on GitHub",
-						children: "↗"
+						"aria-label": "Open on GitHub",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})
 					}) : null
 				]
 			}), logOf === r.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogTail, {
@@ -114276,7 +114449,7 @@ function PaneChecksStrip({ inst }) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "pc-glyph",
 					"aria-hidden": "true",
-					children: view.glyph
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: view.glyph })
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "pc-text",
@@ -114393,14 +114566,17 @@ function StopMenu(p) {
 			"aria-disabled": "true",
 			title: it.title,
 			children: it.label
-		}, "note" + i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		}, "note" + i) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			type: "button",
 			role: "menuitem",
 			className: "fl-stopmenu-item" + (it.danger ? " danger" : ""),
 			disabled: it.disabled,
 			title: it.title,
 			onClick: () => p.onPick(it.key),
-			children: it.label
+			children: [it.label, it.external && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "external",
+				size: 12
+			})] })]
 		}, it.key))
 	});
 }
@@ -114466,8 +114642,9 @@ function cardMenuItems(plan, ctx) {
 		});
 		if (ctx.session.pr_url) items.push({
 			key: "pr",
-			label: "Open PR ↗",
-			title: ctx.session.pr_url
+			label: "Open PR",
+			title: ctx.session.pr_url,
+			external: true
 		});
 	}
 	items.push({
@@ -114654,7 +114831,7 @@ function BehaviorRow({ plan, step, index, onFix, allOpen }) {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					"aria-hidden": "true",
-					children: chip.glyph
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: chip.glyph })
 				}),
 				" ",
 				chip.label
@@ -114682,8 +114859,12 @@ function BehaviorRow({ plan, step, index, onFix, allOpen }) {
 							type: "button",
 							className: "bh-caret",
 							"aria-label": open ? "Collapse" : "Expand",
+							title: open ? "Collapse" : "Expand",
 							onClick: () => setOpen(!open),
-							children: open ? "▾" : "▸"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: open ? "chev-d" : "chev-r",
+								size: 12
+							})
 						})
 					]
 				}),
@@ -114949,7 +115130,10 @@ function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, onFixInSe
 											y: r.bottom + 4
 										});
 									},
-									children: "⋯"
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "more",
+										size: 14
+									})
 								}), onClose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									className: "fl-icon-btn bh-close",
@@ -115123,18 +115307,29 @@ function OverflowMenu({ label, items, boundaryId }) {
 				}
 				setOpen(next);
 			},
-			children: "⋯"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "more",
+				size: 14
+			})
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "vf-menu-list",
 			children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "vf-menu-item" + (item.danger ? " vf-menu-danger" : "") + (item.className ? " " + item.className : ""),
 				title: item.title,
+				"aria-pressed": item.checked === void 0 ? void 0 : item.checked,
 				onClick: () => {
 					setOpen(false);
 					item.onSelect();
 				},
-				children: item.label
+				children: item.checked ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 14
+					}),
+					" ",
+					item.label
+				] }) : item.label
 			}, item.key))
 		})]
 	});
@@ -115170,7 +115365,10 @@ function HaltTool({ n, onToggle }) {
 		"aria-label": t.label + " — “" + n.title + "”",
 		title: t.title,
 		onClick: () => onToggle(n),
-		children: "⏸"
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "pause",
+			size: 14
+		})
 	});
 }
 function RemoveTool({ n, here = false, onRemove }) {
@@ -115212,9 +115410,15 @@ function formationAt(leader, slot, size, vertical) {
 	};
 }
 var STATE_GLYPH = {
-	done: "✓",
+	done: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: "check",
+		size: 12
+	}),
 	skipped: "–",
-	failed: "✗",
+	failed: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: "st-failed",
+		size: 12
+	}),
 	halted: "!"
 };
 var STATE_WORD$1 = {
@@ -115899,8 +116103,9 @@ function FlywayCanvas(p) {
 					const m = w.loop;
 					const n = w.via;
 					const text = loopPill(m) || loopIdlePill(m, n);
+					const idle = !loopPill(m);
 					const title = (m.state === "pending" && m.runs === 0 ? "Loop: " + (n?.sub || text) : loopPillTitle(m)) + (n ? " — click to change it" : "");
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "fl-loop-pill fl-loop-" + m.state + (n ? " fl-st-" + n.state : "") + (n && p.selected === n.id ? " selected" : ""),
 						style: { transform: `translate(${w.apex.x + pad}px, ${w.apex.y + top}px) translate(-50%, -50%) scale(calc(1 / var(--sky-z, 1)))` },
 						"data-node": n?.id,
@@ -115920,7 +116125,10 @@ function FlywayCanvas(p) {
 								p.onRemove(n);
 							}
 						} : void 0,
-						children: text
+						children: [idle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "stop-loop",
+							size: 12
+						}), " "] }), text]
 					}, "loop:" + (n?.id || w.from));
 				}),
 				groupFrames(shown.boxes).map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -115940,7 +116148,10 @@ function FlywayCanvas(p) {
 							"aria-expanded": true,
 							title: "Fold its stops into one",
 							onClick: () => p.onToggleGroup(f.id),
-							children: "▾"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "chev-d",
+								size: 12
+							})
 						}), f.name]
 					})
 				}, "frame:" + f.id)),
@@ -115974,7 +116185,10 @@ function FlywayCanvas(p) {
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "fl-box-glyph fl-glyph-done",
 							"aria-hidden": "true",
-							children: "✓"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							})
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "fl-box-title",
 							children: n.title
@@ -116040,7 +116254,10 @@ function FlywayCanvas(p) {
 								title: "Drag back onto a stop to loop from there to here",
 								onPointerDown: (e) => startLoop(e, "new", n, n.id),
 								onClick: (e) => e.stopPropagation(),
-								children: "↻"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "restart",
+									size: 12
+								})
 							}),
 							n.risk && n.risk.length > 0 && !open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "fl-risk",
@@ -116054,7 +116271,10 @@ function FlywayCanvas(p) {
 								className: "fl-halt-mark",
 								title: mark.title,
 								"aria-hidden": "true",
-								children: mark.glyph
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: mark.glyph,
+									size: 12
+								})
 							}),
 							tools && n.kind === "group" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "fl-tools",
@@ -116069,7 +116289,10 @@ function FlywayCanvas(p) {
 										"aria-label": hold.label + " — “" + n.title + "”",
 										title: hold.title,
 										onClick: () => void controlFlight(p.diagram.flightId, hold.key),
-										children: hold.key === "pause" ? "⏸" : "▶"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: hold.key === "pause" ? "pause" : "play",
+											size: 12
+										})
 									}),
 									(p.onEdit || p.onSelect) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
@@ -116117,7 +116340,10 @@ function FlywayCanvas(p) {
 										"aria-label": hold.label + " — “" + n.title + "”",
 										title: hold.title,
 										onClick: () => void controlFlight(p.diagram.flightId, hold.key),
-										children: hold.key === "pause" ? "⏸" : "▶"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: hold.key === "pause" ? "pause" : "play",
+											size: 12
+										})
 									}),
 									haltable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HaltTool, {
 										n,
@@ -116179,7 +116405,10 @@ function FlywayCanvas(p) {
 										"aria-label": "Duplicate “" + n.title + "”",
 										title: "Duplicate: the same stop again, right after this one",
 										onClick: () => p.onDuplicate(n),
-										children: "⧉"
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: "copy",
+											size: 14
+										})
 									}),
 									haltable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HaltTool, {
 										n,
@@ -116225,7 +116454,10 @@ function FlywayCanvas(p) {
 												e.stopPropagation();
 												p.onToggleGroup(n.group.id);
 											},
-											children: "▸"
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+												name: "chev-r",
+												size: 12
+											})
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "fl-box-icon",
@@ -118724,11 +118956,11 @@ function runChip(f) {
 	if (f.state === "paused") return f.reason ? {
 		label: "Paused",
 		tone: "muted",
-		title: "Paused: " + f.reason + " — Carry on (in ⋯, or on its stop) to go on"
+		title: "Paused: " + f.reason + " — Carry on (in More, or on its stop) to go on"
 	} : {
 		label: PAUSED_BY_YOU_LABEL,
 		tone: "muted",
-		title: "Paused by you: Carry on (in ⋯, or on its stop) to go on"
+		title: "Paused by you: Carry on (in More, or on its stop) to go on"
 	};
 	if (f.state === "running") return {
 		label: "Running",
@@ -119352,7 +119584,7 @@ function VerifyStopLive({ verify, session }) {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							"aria-hidden": "true",
-							children: verifyGlyph(verify.state)
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: verifyGlyph(verify.state) })
 						}),
 						" ",
 						word
@@ -119492,7 +119724,10 @@ function StopPalette({ kinds, onPick, onClose, title = "Add a stop", saved = [],
 					"aria-label": "Close",
 					title: "Close",
 					onClick: onClose,
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
 				})]
 			}),
 			kinds.length === 0 && saved.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -120041,7 +120276,10 @@ function WhenHelp({ onClose }) {
 					title: "Close",
 					autoFocus: true,
 					onClick: onClose,
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
@@ -120324,7 +120562,7 @@ function cardMenu(plan, shelved, opts = {}) {
 		},
 		{
 			key: "shelf",
-			label: (shelved ? "★" : "☆") + " On the shelf"
+			label: shelved ? "Take off the shelf" : "Put on the shelf"
 		},
 		{
 			key: "export",
@@ -120932,10 +121170,14 @@ function PathField({ value, onChange, onPicked, device = "", pickerTitle, browse
 					e.preventDefault();
 					browse();
 				},
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					"aria-hidden": "true",
-					children: "📁 "
-				}), browseLabel]
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "folder",
+						size: 14
+					}),
+					" ",
+					browseLabel
+				]
 			}),
 			comp.aids
 		]
@@ -121882,7 +122124,7 @@ function SuggestRow({ scope, suggestions, folderPath, folderDo }) {
 			}, "l:" + g.key),
 			...g.items.map((s) => {
 				const active = folderPath === s.path;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "nt-chip" + (s.is_git ? " is-git" : "") + (active ? " active" : ""),
 					"data-path": s.path,
@@ -121895,7 +122137,14 @@ function SuggestRow({ scope, suggestions, folderPath, folderDo }) {
 						});
 						setOpen(false);
 					},
-					children: (s.is_git ? "📦 " : "📁 ") + s.name
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: s.is_git ? "branch" : "folder",
+							size: 14
+						}),
+						" ",
+						s.name
+					]
 				}, s.path);
 			})
 		]), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -122018,10 +122267,10 @@ function FolderField({ scope = "new", placeholder = "/home/me/projects/foo — o
 						t: "browse-commit",
 						path: repoPath
 					} : { t: "browse-open" }),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						children: "📁 "
-					}), "Browse…"]
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "folder",
+						size: 14
+					}), " Browse…"]
 				})]
 			}),
 			comp.aids
@@ -122079,9 +122328,16 @@ function FolderAids({ scope = "new", searchHits, selIndex, searchListRef, setSea
 						title: m.path + (m.is_git ? "" : "\nno git repo here yet"),
 						onMouseMove: () => setSearchSel(i),
 						onClick: () => pickMatch(m.path),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "nf-search-name",
-							children: (m.is_git ? "📦 " : "📁 ") + m.name
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: m.is_git ? "branch" : "folder",
+									size: 14
+								}),
+								" ",
+								m.name
+							]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "nf-search-path",
 							children: homeRelative(m.path, searchHits.home || homePath)
@@ -122846,7 +123102,7 @@ function scheduleOf(f, at, cron) {
 	};
 	const out = {
 		...cadence,
-		...extrasOf(f)
+		...extrasOf$1(f)
 	};
 	if (f.paused) out.paused = true;
 	const sameCadence = (f.seeded || "") === cadenceKey(cadence);
@@ -123275,7 +123531,7 @@ function TemplateEditor(p) {
 					children: "Use:"
 				}), useChips.map((x) => {
 					const active = folderPath === x.path;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "nt-chip" + (x.is_git ? " is-git" : "") + (active ? " active" : ""),
 						"data-path": x.path,
@@ -123285,7 +123541,14 @@ function TemplateEditor(p) {
 							t: "user-set",
 							path: x.path
 						}),
-						children: (x.is_git ? "📦 " : "📁 ") + x.name
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: x.is_git ? "branch" : "folder",
+								size: 14
+							}),
+							" ",
+							x.name
+						]
 					}, x.path);
 				})]
 			}),
@@ -124255,7 +124518,10 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 			"aria-label": (on ? "Take “" : "Put “") + name + (on ? "” off the shelf" : "” on the shelf"),
 			title: on ? "On the bottom shelf — click to take it off" : "Put it on the bottom shelf",
 			onClick: () => onShelfToggle(d),
-			children: on ? "★" : "☆"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "star",
+				size: 14
+			})
 		});
 	};
 	const how = onAdd ? place ? "Drag onto a route or the Overview, or click to put it on the Overview" : "Drag onto a route or the Overview, or click to add it to the focused route" : "Drag onto a route or the Overview";
@@ -124911,7 +125177,7 @@ function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }) {
 		})
 	});
 }
-var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then ⋯ Save as a route.";
+var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then More › Save as a route.";
 function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }) {
 	const kinds = useFlightKinds().data;
 	const plans = useFlightPlans().data;
@@ -124947,7 +125213,10 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 					"aria-expanded": !folded,
 					title: folded ? "Show the stops" : "Fold the stops away",
 					onClick: () => onFold?.(!folded),
-					children: ["Stops ", folded ? "▴" : "▾"]
+					children: ["Stops ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: folded ? "chev-u" : "chev-d",
+						size: 12
+					})]
 				}), onFloat && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "sky-shelf-fold sky-shelf-float",
@@ -125545,7 +125814,7 @@ function startWord(f) {
 	return f.start_on === "run" ? "runs when you press Run" : "runs on your next prompt";
 }
 function startTitle(f) {
-	return f.start_on === "run" ? "Starts only when you press ▶ Run. Click to start it on this session's next prompt too." : "Starts on this session's next prompt (or ▶ Run). Click to start it only on ▶ Run.";
+	return f.start_on === "run" ? "Starts only when you press Run. Click to start it on this session's next prompt too." : "Starts on this session's next prompt (or Run). Click to start it only on Run.";
 }
 function ReadyHead({ flight }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -125568,14 +125837,17 @@ function ReadyHead({ flight }) {
 				className: "sky-head-chip tone-ready",
 				title: "Built, not running yet",
 				children: "Ready"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
 				className: "sky-ready-run",
 				disabled: busy,
 				title: "Run this route now",
 				"aria-label": "Run this route now",
 				onClick: () => void run(),
-				children: "▶ Run"
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "play",
+					size: 12
+				}), " Run"]
 			})]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
@@ -125637,57 +125909,12 @@ function nodeFamily(n, kinds) {
 	if (n.kind === "session" || n.kind === "child" || n.kind === "branch" || n.kind === "parent") return "work";
 	return kindFamily(n.icon, kinds);
 }
-function TileIcon({ kind, size = 28 }) {
-	if (kind === "handoff") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className: "fl-stop-icon",
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: "1.8",
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		"aria-hidden": "true",
-		focusable: "false",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M13.5 4.5H19.5V10.5" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M19.5 4.5L10 14" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M17 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4.5" })
-		]
-	});
-	if (kind === "behaviors") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className: "fl-stop-icon",
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: "1.8",
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		"aria-hidden": "true",
-		focusable: "false",
-		"data-icon": "behaviors",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3l7.5 2.8v5.4c0 4.6-3.1 8.1-7.5 9.8-4.4-1.7-7.5-5.2-7.5-9.8V5.8z" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8.6 12.2l2.4 2.4 4.6-4.8" })]
-	});
-	if (kind === "group") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		className: "fl-stop-icon",
-		width: size,
-		height: size,
-		viewBox: "0 0 24 24",
-		fill: "none",
-		stroke: "currentColor",
-		strokeWidth: "1.8",
-		strokeLinecap: "round",
-		strokeLinejoin: "round",
-		"aria-hidden": "true",
-		focusable: "false",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 3.5l8.5 4.25L12 12 3.5 7.75z" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3.5 12L12 16.25 20.5 12" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3.5 16.25L12 20.5l8.5-4.25" })
-		]
+function TileIcon({ kind, size = 24 }) {
+	const name = kind === "handoff" ? "external" : kind === "behaviors" ? "stop-checks" : kind === "group" ? "queue" : null;
+	if (name) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name,
+		size: nearestIconSize(size),
+		className: "fl-stop-icon fl-tile-" + kind
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopIcon, {
 		kind,
@@ -126220,12 +126447,18 @@ function SkyChain(p) {
 						bhTile && bh && (bh.tone === "ok" || bh.tone === "bad") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "sky-badge " + (bh.tone === "ok" ? "sky-badge-done" : "sky-badge-failed"),
 							"aria-hidden": "true",
-							children: bh.tone === "ok" ? "✓" : "!"
+							children: bh.tone === "ok" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							}) : "!"
 						}),
 						!isHead && dn.state === "done" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "sky-badge sky-badge-done",
 							"aria-hidden": "true",
-							children: "✓"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							})
 						}),
 						!isHead && dn.state === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "sky-badge sky-badge-failed",
@@ -126237,7 +126470,10 @@ function SkyChain(p) {
 							title: halt.title,
 							"aria-label": halt.title,
 							role: "img",
-							children: halt.glyph
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: halt.glyph,
+								size: 12
+							})
 						}),
 						!isHead && dn.when && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "sky-badge sky-badge-if",
@@ -126305,7 +126541,10 @@ function SkyChain(p) {
 								clientY: r.bottom
 							});
 						},
-						children: "⋯"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "more",
+							size: 14
+						})
 					})
 				}) : dn.chip && !isStopish(dn) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "sky-node-extra",
@@ -126428,7 +126667,10 @@ function SkyChain(p) {
 						if (r.running) r.onStop();
 						else r.onRun();
 					},
-					children: r.running ? "■" : "▶"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: r.running ? "stop" : "play",
+						size: 12
+					})
 				});
 			})(),
 			g.plus && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -126492,6 +126734,7 @@ function SkyChain(p) {
 				const m = w.loop;
 				const v = w.via;
 				const text = loopPill(m) || loopIdlePill(m, v);
+				const idle = !loopPill(m);
 				const title = (m.state === "pending" && m.runs === 0 ? "Loop: " + (v?.sub || text) : loopPillTitle(m)) + (v ? " — click to change it" : "");
 				const cls = [
 					"sky-loop-pill",
@@ -126503,7 +126746,7 @@ function SkyChain(p) {
 					left: w.mid.x,
 					top: w.mid.y
 				};
-				return v ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				return v ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					role: "button",
 					tabIndex: 0,
 					className: cls,
@@ -126539,14 +126782,20 @@ function SkyChain(p) {
 							p.onRemove(v);
 						}
 					},
-					children: text
-				}, "pill:" + w.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					children: [idle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "stop-loop",
+						size: 12
+					}), " "] }), text]
+				}, "pill:" + w.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: cls,
 					style,
 					title,
 					"aria-label": title,
 					role: "img",
-					children: text
+					children: [idle && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "stop-loop",
+						size: 12
+					}), " "] }), text]
 				}, "pill:" + w.id);
 			}),
 			g.wires.map((w) => w.label ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -128417,7 +128666,7 @@ function useSessionLine(title, src, opts) {
 			} else {
 				const f = await tackOnNew(title, [step], NEW_ROUTE_STARTS_ON);
 				if (f) {
-					toast("Ready: " + (f.plan_name || "a new route") + " — it runs when you press ▶ Run");
+					toast("Ready: " + (f.plan_name || "a new route") + " — it runs when you press Run");
 					if (openIt) setSelectIndex(f.steps.length - 1);
 				}
 			}
@@ -129026,9 +129275,9 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }) {
 			elsewhere ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "skl-card-popped",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						children: "⧉"
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "popout",
+						size: 14
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "skl-card-popped-words",
@@ -131084,7 +131333,10 @@ function WorkersMenu({ title, anchor, keys, onClose }) {
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "ft-check",
 							"aria-hidden": "true",
-							children: m.checked ? "✓" : ""
+							children: m.checked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 14
+							})
 						}), m.label]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -131655,7 +131907,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "grip",
 					title: "Drag to move this window",
-					children: "⠿"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "grip",
+						size: 14
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "title",
@@ -131721,7 +131976,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "grip",
 					title: "Drag to move this window",
-					children: "⠿"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "grip",
+						size: 14
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "title",
@@ -131870,7 +132128,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				e.stopPropagation();
 				showTab("agent");
 			},
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "agent" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: TAB_ICON.agent,
+				size: 14,
+				className: "tab-icon"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "tab-label",
 				children: "Agent"
 			})]
@@ -131885,7 +132147,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				e.stopPropagation();
 				showTab("shell");
 			},
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "shell" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: TAB_ICON.shell,
+				size: 14,
+				className: "tab-icon"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "tab-label",
 				children: "Terminal"
 			})]
@@ -131902,7 +132168,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				showTab("diff");
 			},
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "diff" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: TAB_ICON.diff,
+					size: 14,
+					className: "tab-icon"
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "tab-label",
 					children: "Diff"
@@ -131931,7 +132201,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					else showTab("map");
 				},
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "map" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: TAB_ICON.map,
+						size: 14,
+						className: "tab-icon"
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "tab-label",
 						children: "Map"
@@ -131968,14 +132242,22 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				showTab("queue");
 			},
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "queue" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: TAB_ICON.queue,
+					size: 14,
+					className: "tab-icon"
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "tab-label",
 					children: "Queue"
 				}),
 				(pending > 0 || holding) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "queue-tab-badge",
-					children: holding ? "⏳" : pending > 99 ? "99+" : String(pending)
+					children: holding ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-waiting",
+						size: 12,
+						label: "Holding"
+					}) : pending > 99 ? "99+" : String(pending)
 				})
 			]
 		}, "queue"),
@@ -131989,7 +132271,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				e.stopPropagation();
 				showTab("flight");
 			},
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "flight" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: TAB_ICON.flight,
+				size: 14,
+				className: "tab-icon"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "tab-label",
 				children: "Route"
 			})]
@@ -132005,7 +132291,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				showTab("thread");
 			},
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "thread" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: TAB_ICON.thread,
+					size: 14,
+					className: "tab-icon"
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "tab-label",
 					children: TEAM_RUN_LABEL
@@ -132018,7 +132308,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		}, "thread")
 	};
 	const buttonEls = {
-		next: shownStep ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		next: shownStep ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			className: "nextstep" + (shownStep.hint ? " nextstep-hint" : "") + (shownStep.disabled ? " nextstep-blocked" : "") + (quiet ? " nextstep-quiet" : ""),
 			type: "button",
 			disabled: !!shownStep.disabled,
@@ -132027,7 +132317,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				ev.stopPropagation();
 				if (!shownStep.disabled) shownStep.run();
 			},
-			children: shownStep.label
+			children: [shownStep.label, shownStep.external && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "external",
+				size: 12
+			})] })]
 		}, "next") : null,
 		fasttrack: ft ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			ref: setFtEl,
@@ -132035,17 +132328,31 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			type: "button",
 			"aria-haspopup": "menu",
 			"aria-expanded": !!ftMenu,
-			"aria-label": "Goes as far as: " + (ft.lane === "leave" ? "Agent only" : ft.label.replace(/^⏩ /, "")) + (ft.askFirst ? ", asks first" : ""),
+			"aria-label": "Goes as far as: " + (ft.lane === "leave" ? "Agent only" : ft.label) + (ft.halted ? ", halted" : "") + (ft.askFirst ? ", asks first" : ""),
 			title: ft.title,
 			"data-ft-lane": ft.lane,
 			onClick: (ev) => {
 				ev.stopPropagation();
 				useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
 			},
-			children: [ft.lane === "leave" && !ft.halted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["⏩", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			children: [ft.lane === "leave" && !ft.halted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "route",
+				size: 14
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ft-word",
 				children: " Goes as far as…"
-			})] }) : ft.label, ft.askFirst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "route",
+					size: 14
+				}),
+				" ",
+				ft.label,
+				ft.halted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "st-failed",
+					size: 12
+				})
+			] }), ft.askFirst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ft-ask",
 				"aria-hidden": "true",
 				children: "?"
@@ -132147,7 +132454,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "grip",
 						title: "Drag to move this window",
-						children: "⠿"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "grip",
+							size: 14
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "title",
@@ -132168,7 +132478,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					}),
 					inst.general && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "title-general",
-						title: "General — no repo; it works in a folder of its own. ⋯ → Move to repo… gives it one",
+						title: "General — no repo; it works in a folder of its own. More → Move to repo… gives it one",
 						children: "General"
 					}),
 					(inst.behind || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -132247,13 +132557,21 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 									ev.stopPropagation();
 									openWorkersMenu(title, true);
 								},
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "flock-bird",
-									"aria-hidden": "true"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "wk-word",
-									children: flockChipLabel(flockOn)
-								})]
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "flock-bird",
+										"aria-hidden": "true"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "wk-word",
+										children: flockChipLabel(flockOn)
+									}),
+									flockOn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "check",
+										size: 12,
+										label: "on every prompt"
+									})
+								]
 							}, "flock"),
 							items.buttons.map((id) => buttonEls[id])
 						]
@@ -132264,7 +132582,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "head-tail",
-						children: [canResume && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						children: [canResume && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							className: "act pane-resume",
 							type: "button",
 							"aria-label": "Resume session",
@@ -132273,7 +132591,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 								e.stopPropagation();
 								sessionAction("resume").run(title);
 							},
-							children: icons ? "▶" : "▶ Resume"
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							}), icons ? null : " Resume"]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "pane-menu-hook",
 							"data-tour": "pane-menu",
@@ -132604,7 +132925,10 @@ function TermCover({ title, kind, state, booted, wait }) {
 						if (r) peekTerm(title, kind)?.retry();
 					});
 				},
-				children: busy ? "Starting…" : "▶ Start anyway"
+				children: busy ? "Starting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "play",
+					size: 12
+				}), " Start anyway"] })
 			})
 		]
 	});
@@ -132630,7 +132954,10 @@ function TermCover({ title, kind, state, booted, wait }) {
 						if (r) peekTerm(title, kind)?.retry();
 					});
 				},
-				children: busy ? "Starting…" : "▶ Start now"
+				children: busy ? "Starting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "play",
+					size: 12
+				}), " Start now"] })
 			})
 		]
 	});
@@ -132964,7 +133291,10 @@ function CloseBtn({ desc }) {
 				else if (desc.kind === "ext") closeExtPaneByKey(desc.extKey || "");
 				else useUi.getState().toggleSpecial(desc.kind);
 			},
-			children: "✕"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "x",
+				size: 14
+			})
 		})
 	});
 }
@@ -132980,7 +133310,10 @@ function VerifyBody({ desc, headDrag }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "grip",
 				title: "Drag to move this window",
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "title",
@@ -133026,7 +133359,10 @@ function LogsBody({ headDrag }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "grip",
 				title: "Drag to move this window",
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "title",
@@ -133060,7 +133396,10 @@ function ChatBody({ headDrag }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "grip",
 				title: "Drag to move this window",
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "title",
@@ -133105,7 +133444,10 @@ function ExtBody({ desc, headDrag }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "grip",
 				title: "Drag to move this window",
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "title",
@@ -133194,7 +133536,10 @@ function SysLogsBody({ headDrag }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "grip",
 				title: "Drag to move this window",
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "title",
@@ -133901,7 +134246,10 @@ function TemplatesDialogView(p) {
 				disabled: !!runProblem(t) || !!p.running,
 				title: runProblem(t) ? "Run now needs a folder" : "Run now — starts a new session from this template",
 				onClick: () => p.onRun?.(t.name),
-				children: p.running === t.name ? "Starting…" : "▶ Run now"
+				children: p.running === t.name ? "Starting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "play",
+					size: 12
+				}), " Run now"] })
 			}),
 			!hasSchedule(t) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
@@ -134184,7 +134532,10 @@ function TemplatesDialogView(p) {
 								type: "submit",
 								className: "btn btn-primary",
 								disabled: !pf.path.trim() || running,
-								children: running ? "Starting…" : "▶ Run now"
+								children: running ? "Starting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "play",
+									size: 12
+								}), " Run now"] })
 							})
 						]
 					})
@@ -134233,7 +134584,10 @@ function TemplatesDialogView(p) {
 								disabled: !!p.runningPlan,
 								title: noFolder ? "Run now — pick the folder its new session starts in" : "Run now — starts a new session and runs these stops in it",
 								onClick: () => p.onRunPlan?.(f),
-								children: p.runningPlan === f.id ? "Starting…" : "▶ Run now"
+								children: p.runningPlan === f.id ? "Starting…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "play",
+									size: 12
+								}), " Run now"] })
 							}),
 							!scheduled && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
@@ -135811,7 +136165,7 @@ function useRunDraft(o) {
 			const bad = data.items.filter((i) => i.error);
 			if (bad.length) return {
 				ok: false,
-				error: `${bad.map((b) => b.ref || b.id || b.text || "?").join(", ")} couldn't be found — remove ${bad.length === 1 ? "it" : "them"} (✕) or fix the ID first.`
+				error: `${bad.map((b) => b.ref || b.id || b.text || "?").join(", ")} couldn't be found — remove ${bad.length === 1 ? "it" : "them"} or fix the ID first.`
 			};
 			const req = requestItems(data);
 			if (!req.length) return {
@@ -135909,7 +136263,10 @@ function RunItems({ rows, onRemove }) {
 					"aria-label": "Remove " + (r.ref || r.title),
 					title: "Take this one out of the list",
 					onClick: () => onRemove(r),
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 12
+					})
 				})
 			]
 		}, r.key))
@@ -137090,7 +137447,19 @@ function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, 
 					" ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "muted",
-						children: acts ? "— ▶ runs one now · ⏰ schedules it · its name fills the form" : "— click one to fill the form"
+						children: acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							"— ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							}),
+							" runs one now · ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}),
+							" schedules it · its name fills the form"
+						] }) : "— click one to fill the form"
 					})
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -137130,7 +137499,10 @@ function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, 
 							title: problem ? problem + " (Open Schedule… → Edit)" : "Run now — starts a new session from “" + t.name + "”",
 							disabled: !!problem,
 							onClick: () => onRun(t),
-							children: "▶"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							})
 						}),
 						onSchedule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
@@ -137138,7 +137510,10 @@ function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, 
 							"aria-label": sched ? "Change the schedule of “" + t.name + "”: " + line : "Schedule “" + t.name + "”",
 							title: sched ? line + " — change or stop it" : "Schedule… — start it by itself every day, weekdays, once or on a cron",
 							onClick: () => onSchedule(t),
-							children: ["⏰", sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}), sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "nt-sched-at",
 								children: [" ", sched]
 							})]
@@ -138073,7 +138448,7 @@ function NewSessionDialog() {
 			} else setTemplates(await saveTemplate(body));
 			setActiveTemplate(String(body.name));
 			setSaveTplName(null);
-			toast(`Saved template “${body.name}” — ▶ on its chip at the top of New runs it, ⏰ schedules it. Click to open Schedule.`, { onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
+			toast(`Saved template “${body.name}” — Run on its chip at the top of New runs it, Schedule schedules it. Click to open Schedule.`, { onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
 				fromNew: true,
 				schedule: null
 			})) });
@@ -138784,7 +139159,10 @@ function DialogFilter({ value, onChange, placeholder, id, onEscape }) {
 				onChange("");
 				ref.current?.focus();
 			},
-			children: "✕"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "x",
+				size: 12
+			})
 		})]
 	});
 }
@@ -138952,7 +139330,14 @@ function TestButton({ label = "Test connection", onTest, result }) {
 	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "test-result" + (state.msg ? state.ok ? " ok" : " bad" : ""),
 		role: "status",
-		children: state.testing ? "testing…" : state.msg ? (state.ok ? "✓ " : "✗ ") + state.msg : ""
+		children: state.testing ? "testing…" : state.msg ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: state.ok ? "check" : "st-failed",
+				size: 12
+			}),
+			" ",
+			state.msg
+		] }) : ""
 	})] });
 }
 function SourcePill({ state, label, message }) {
@@ -138980,7 +139365,10 @@ function WorkGroup({ name, count, detail, detailTone, onDetail, detailTitle, ope
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "tk-caret",
-								children: "▸"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "chev-r",
+									size: 12
+								})
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "tk-bucket-name",
@@ -139014,7 +139402,10 @@ function WorkGroup({ name, count, detail, detailTone, onDetail, detailTitle, ope
 						title: hideTitle || "Hide " + name,
 						"aria-label": "Hide " + name,
 						onClick: onHide,
-						children: "✕"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "x",
+							size: 12
+						})
 					}),
 					action
 				]
@@ -139194,7 +139585,10 @@ function GithubSetupCard({ what, onPickRepo, onTurnOn }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ik-step-num",
-						children: s.done ? "✓" : i + 1
+						children: s.done ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}) : i + 1
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ik-setup-label",
@@ -139271,7 +139665,10 @@ function AddFlowShell({ title = "Add a source", step, kinds, picked, onPick, onC
 								"aria-current": state === "cur" ? "step" : void 0,
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "ik-step-num",
-									children: state === "done" ? "✓" : n
+									children: state === "done" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+										name: "check",
+										size: 12
+									}) : n
 								}), label]
 							}, label);
 						})
@@ -140325,7 +140722,10 @@ function Block({ block, onFly, open, editing, onEditDefault }) {
 						"aria-label": "Open " + block.label + " in Incoming work",
 						title: "Open this source in Incoming work",
 						onClick: () => useUi.getState().openDialogFor("intake", block.target),
-						children: "⋯"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "more",
+							size: 14
+						})
 					})
 				]
 			}),
@@ -140555,7 +140955,10 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 						"aria-label": open ? "Fold the intake lane's items" : "Expand the intake lane: every item, in full",
 						title: open ? "Fold: the first items of each source" : "Expand: every waiting item, in full",
 						onClick: onToggleOpen,
-						children: open ? "▾" : "▸"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: open ? "chev-d" : "chev-r",
+							size: 12
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -143329,7 +143732,14 @@ function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStash }) {
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ik-add-note" + (tests[draft.id]?.ok ? " ok" : ""),
 				id: "ik-add-test-note",
-				children: tests[draft.id]?.ok ? "✓ " + tests[draft.id]?.msg : "Not connected yet — Finish saves it and tests it again."
+				children: tests[draft.id]?.ok ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}),
+					" ",
+					tests[draft.id]?.msg
+				] }) : "Not connected yet — Finish saves it and tests it again."
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
@@ -143475,7 +143885,10 @@ function StatePicker({ field, source, states, loadStates, onChange }) {
 							title: "Stop auto-starting “" + (name || id) + "”",
 							"aria-label": "Remove auto-start " + noun + " " + (name || id),
 							onClick: () => commit(selected.filter((x) => x !== id)),
-							children: "✕"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 12
+							})
 						})]
 					}, id);
 				})
@@ -144187,7 +144600,7 @@ function TicketSourceEditor({ section, source, catalog, agents, fieldErrors, sav
 	const credFields = cut < 0 ? basics : basics.slice(0, cut);
 	const filterFields = cut < 0 ? [] : basics.slice(cut);
 	const paired = filterFields.length >= 2 && filterFields[0].key === "assignee_scope" && filterFields[1].type === "state";
-	const saveLine = !saved ? unsaved ? "Not saved — fill in the marked fields" : dirty ? "Saving…" : "Not saved yet" : dirty || save?.state === "saving" || save?.state === "pending" ? "Saving…" : save?.state === "failed" ? "Not saved" : save?.state === "saved" ? "Saved ✓" : "";
+	const saveLine = !saved ? unsaved ? "Not saved — fill in the marked fields" : dirty ? "Saving…" : "Not saved yet" : dirty || save?.state === "saving" || save?.state === "pending" ? "Saving…" : save?.state === "failed" ? "Not saved" : save?.state === "saved" ? "Saved" : "";
 	const name = sourceDisplayName(source, catalog);
 	const errPart = unsaved ? fieldPart(Object.keys(errs)[0], credFields, filterFields) : null;
 	const pillPart = errPart || "connect";
@@ -144548,13 +144961,16 @@ function CatalogInput({ field: f, source, saved = true, error, onChange, onDirty
 				field: f,
 				error: shownError
 			}),
-			tokenUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+			tokenUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 				className: "ik-token-link",
 				href: tokenUrl,
 				target: "_blank",
 				rel: "noopener noreferrer",
 				"data-tk-token-link": source.provider,
-				children: "Create a token ↗"
+				children: ["Create a token ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "external",
+					size: 12
+				})]
 			}) : null
 		]
 	});
@@ -147097,7 +147513,7 @@ function ScrollSpeedRow() {
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 		className: "set-row",
-		title: "How many lines the mouse wheel scrolls in the terminal, in thirds of a line (0.33–3). Below 1, wheel input is damped so a notch scrolls less than a line. Applies immediately to all open terminals. The phone has its own speed (⋯ → Scroll speed on /m).",
+		title: "How many lines the mouse wheel scrolls in the terminal, in thirds of a line (0.33–3). Below 1, wheel input is damped so a notch scrolls less than a line. Applies immediately to all open terminals. The phone has its own speed (More → Scroll speed on /m).",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "set-label",
 			children: "Terminal scroll speed (desktop)"
@@ -147471,7 +147887,10 @@ function Issue({ issue }) {
 				children: [
 					issue.docs.includes("login.tailscale.com/admin") ? "Open the admin console" : "Tailscale's guide",
 					" ",
-					"↗"
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "external",
+						size: 12
+					})
 				]
 			})
 		]
@@ -147719,9 +148138,9 @@ function reachableRow(data, opts) {
 	return data.local_only ? "fail" : "ok";
 }
 var GLYPH$1 = {
-	ok: "✓",
-	fail: "✗",
-	wait: "•"
+	ok: "check",
+	fail: "st-failed",
+	wait: "dot"
 };
 function CopyBox({ text }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -147750,7 +148169,10 @@ function Row({ n, state, title, id, children }) {
 				state !== "none" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "mobile-row-glyph st-" + state,
 					"aria-label": state === "ok" ? "done" : state === "fail" ? "not yet" : "checking",
-					children: GLYPH$1[state]
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: GLYPH$1[state],
+						size: 14
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "mobile-row-title",
@@ -147878,7 +148300,7 @@ function Mobile(p) {
 						className: "mobile-body",
 						children: !ready || !data ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							id: "mobile-waiting",
-							children: "The QR to open MindFlock appears here once 1 and 3 are ✓."
+							children: "The QR to open MindFlock appears here once 1 and 3 are done."
 						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 							data.qr_svg && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								id: "mobile-qr",
@@ -149261,10 +149683,13 @@ function PhoneWhere({ kind, title }) {
 	});
 }
 function StatusText({ ok, text }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "mobile-row-glyph st-" + (ok ? "ok" : "fail"),
 		"aria-hidden": "true",
-		children: ok ? "✓ " : "✗ "
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: ok ? "check" : "st-failed",
+			size: 12
+		}), " "]
 	}), text] });
 }
 function VoiceKindBlock({ kind, title, model, view, onClearKey, install }) {
@@ -149897,7 +150322,10 @@ function AssistantBlock({ model, view, install }) {
 							title: ready ? "Hear this voice" : "Install the built-in voice to hear it",
 							"aria-label": "Play a sample of this voice",
 							onClick: () => void play(),
-							children: playing ? "…" : "▶"
+							children: playing ? "…" : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							})
 						})]
 					}),
 					sample ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -151074,7 +151502,7 @@ function SafetyLine(props) {
 					className: "peer-sas",
 					children: props.sas
 				}),
-				props.verified ? " · ✓ checked with them." : " · read it to each other."
+				props.verified ? " · checked with them." : " · read it to each other."
 			]
 		}), !props.verified && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
@@ -152323,7 +152751,12 @@ function PeerLinkCard(props) {
 						className: "peer-sas",
 						children: link.sas
 					}),
-					" ✓ checked with them."
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}),
+					" checked with them."
 				]
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "peer-safety",
@@ -154578,7 +155011,21 @@ function Accounts(_) {
 										children: "Test key"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "test-result" + (probe ? probe.ok ? " ok" : " bad" : ""),
-										children: testing === p.id ? "testing…" : probe ? probe.ok ? `✓ spent $${Number(probe.usage ?? 0).toFixed(2)}` + (probe.limit != null ? ` of $${probe.limit}` : "") + ` · ${models.length} models` : "✗ " + (probe.error || "failed") : ""
+										children: testing === p.id ? "testing…" : probe ? probe.ok ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+												name: "check",
+												size: 12
+											}),
+											" ",
+											`spent $${Number(probe.usage ?? 0).toFixed(2)}` + (probe.limit != null ? ` of $${probe.limit}` : "") + ` · ${models.length} models`
+										] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+												name: "st-failed",
+												size: 12
+											}),
+											" ",
+											probe.error || "failed"
+										] }) : ""
 									})]
 								}),
 								p.id !== defaultId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -154929,7 +155376,21 @@ function LocalModel(_) {
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "test-result" + (probe ? probe.ok ? " ok" : " bad" : ""),
 					id: "lm-test-result",
-					children: testing ? "testing…" : probe ? probe.ok ? `✓ up at ${probe.base_url} · ${models.length} model(s)` : "✗ " + (probe.error || "unreachable") : ""
+					children: testing ? "testing…" : probe ? probe.ok ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}),
+						" ",
+						`up at ${probe.base_url} · ${models.length} model(s)`
+					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "st-failed",
+							size: 12
+						}),
+						" ",
+						probe.error || "unreachable"
+					] }) : ""
 				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -155392,7 +155853,7 @@ function AgentOrchestration(_) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "set-hint orch-intro",
-			children: "Sessions a session starts. Ask for them from a session's Workers… (its pane button or ⋯ menu): let the agent split it now, ask once, or on every prompt."
+			children: "Sessions a session starts. Ask for them from a session's Workers… (its pane button or More menu): let the agent split it now, ask once, or on every prompt."
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkersRows, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoCloseRows, {}),
@@ -155565,7 +156026,7 @@ function AutoCloseRows() {
 				children: AUTO_CLOSE_LABEL
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "set-hint notif-rule-desc",
-				children: [AUTO_CLOSE_NOTE, " Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off for one worker from its ⋯ menu: Keep open."]
+				children: [AUTO_CLOSE_NOTE, " Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off for one worker from its More menu: Keep open."]
 			})]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 			className: "ca-switch",
@@ -156179,7 +156640,7 @@ function Workspace({ gotoScreen }) {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "New sessions start at Agent only; batches and ticket runs start at this default." }),
 								" ",
 								"Change one session any time with its ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "⏩" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Goes as far as" }),
 								" button.",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
 									"A batch is a list in the New dialog or Incoming work's ",
@@ -158121,7 +158582,14 @@ function AdminLink({ href, children }) {
 		href,
 		target: "_blank",
 		rel: "noopener noreferrer",
-		children: [children, " ↗"]
+		children: [
+			children,
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "external",
+				size: 12
+			})
+		]
 	});
 }
 var DEFAULT_SHARED_NAME = "mindflock";
@@ -158281,9 +158749,9 @@ function SharedLink({ shared, qrSvg, onChanged, onData }) {
 	] });
 }
 var MARK = {
-	ok: "✓",
-	fail: "✗",
-	unknown: "?"
+	ok: "check",
+	fail: "st-failed",
+	unknown: "help"
 };
 var MARK_LABEL = {
 	ok: "done",
@@ -158321,7 +158789,10 @@ function SetupChecklist({ shared, qrSvg, busy, onRecheck }) {
 						className: "sl-mark",
 						title: MARK_LABEL[s.state],
 						"aria-label": MARK_LABEL[s.state],
-						children: MARK[s.state] || "?"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: MARK[s.state] || "help",
+							size: 14
+						})
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "sl-body",
 						children: [
@@ -158398,9 +158869,9 @@ function StepFix({ step, shared, qrSvg }) {
 						")"
 					] }) : null,
 					" ",
-					"→ ⋯ → Edit ACL tags → add ",
+					"→ the device's menu → Edit ACL tags → add ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: tag }),
-					". Then ⋯ → ",
+					". Then its menu → ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Disable key expiry" }),
 					": tagging a device after it signed in keeps its key expiry, and when the key expires the device silently drops off the link."
 				]
@@ -164073,7 +164544,10 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 					e.dataTransfer.setData(ROW_MIME + "/" + list, id);
 					e.dataTransfer.effectAllowed = "move";
 				},
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "cz-switch",
@@ -164359,7 +164833,10 @@ function previewButton(id) {
 		}, id);
 		case "fasttrack": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "nextstep nextstep-fast",
-			children: "⏩"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "route",
+				size: 14
+			})
 		}, id);
 		case "copy": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "act copy-history",
@@ -164435,7 +164912,10 @@ function PreviewHead({ tabs, buttons, icons }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "grip",
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "title",
@@ -164448,7 +164928,11 @@ function PreviewHead({ tabs, buttons, icons }) {
 					tabIndex: -1,
 					className: "cz-preview-tab" + (id === "agent" ? " active" : ""),
 					"data-tab": id,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: id }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: TAB_ICON[id],
+						size: 14,
+						className: "tab-icon"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "tab-label",
 						children: paneItemDef(id).label
 					})]
@@ -164463,7 +164947,10 @@ function PreviewHead({ tabs, buttons, icons }) {
 				className: "head-tail",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "act pane-more",
-					children: "⋯"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "more",
+						size: 14
+					})
 				})
 			})
 		]
@@ -164526,7 +165013,7 @@ function PaneHeaderPicker() {
 				className: "cz-heading",
 				children: ["Tabs", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, {
 					label: "About hidden tabs",
-					children: "A hidden tab still shows while you are on it — opened from ⋯, a shortcut or a link — and ⋯ always lists it. Terminal never shows for a shared folder, Diff and Map only for a session in a git repository. A session that leads a team run also shows its Team run tab, by itself."
+					children: "A hidden tab still shows while you are on it — opened from More, a shortcut or a link — and More always lists it. Terminal never shows for a shared folder, Diff and Map only for a session in a git repository. A session that leads a team run also shows its Team run tab, by itself."
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
@@ -164538,7 +165025,7 @@ function PaneHeaderPicker() {
 				className: "cz-heading",
 				children: ["Buttons", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, {
 					label: "About hidden buttons",
-					children: "Everything you switch off here is still one click away in the header's ⋯ menu: the next step (Commit…, Push, Open PR), Goes as far as…, Browse history, Copy entire history and Hide window. The cost and the diff stats are read out at the top of ⋯. During the calm first hour an untouched header also leaves Queue and ⏩ to ⋯; once you change anything here it shows exactly your choice."
+					children: "Everything you switch off here is still one click away in the header's More menu: the next step (Commit…, Push, Open PR), Goes as far as…, Browse history, Copy entire history and Hide window. The cost and the diff stats are read out at the top of More. During the calm first hour an untouched header also leaves Queue and Goes as far as to More; once you change anything here it shows exactly your choice."
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
@@ -164548,7 +165035,7 @@ function PaneHeaderPicker() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "cz-foot",
-				children: "⋯ is always last: it holds everything switched off here."
+				children: "More is always last: it holds everything switched off here."
 			})
 		]
 	});
@@ -164562,7 +165049,7 @@ var PAGES = [{
 }, {
 	id: "pane",
 	label: "Pane header",
-	intro: "Choose the tabs and buttons along the top of every session window. The rest stay in its ⋯ menu."
+	intro: "Choose the tabs and buttons along the top of every session window. The rest stay in its More menu."
 }];
 function resetLayout(page, get = useUi.getState) {
 	const ui = get();
@@ -164758,7 +165245,10 @@ function PromptsPanel({ onUse } = {}) {
 								key
 							});
 						},
-						children: "⋮"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "more",
+							size: 14
+						})
 					}),
 					deletable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -164786,7 +165276,10 @@ function PromptsPanel({ onUse } = {}) {
 								duration: 6e3
 							});
 						},
-						children: "✕"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "x",
+							size: 12
+						})
 					})
 				]
 			})
@@ -165809,7 +166302,11 @@ function MakePrDialog() {
 					className: "set-hint",
 					id: "make-pr-risk",
 					children: [
-						"⚠ Could break: ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "st-failed",
+							size: 12
+						}),
+						" Could break: ",
 						risk,
 						" —",
 						" ",
@@ -166699,12 +167196,15 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 						className: "ask-keys",
 						children: d && isSelect(d) ? selectStage(d) === "multi" && /^submit$/i.test(String(d.button || "").trim()) ? "1–9 ticks · Enter submits · Esc later" : SELECT_KEYS[selectStage(d)] : d?.parsed ? "1–9 or Y / N / A · Enter · Esc later" : !isDialog ? "Enter sends · Shift+Enter new line · Esc later" : "Esc later"
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						className: "btn btn-ghost",
 						type: "button",
 						id: "ask-open",
 						onClick: openPane,
-						children: "Open the pane ↗"
+						children: ["Open the pane ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						className: "btn btn-secondary",
@@ -166768,7 +167268,14 @@ function SelectView({ flow, primaryRef, fieldRef, onAct, onToggle, onField, onTe
 				children: steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 					className: "ask-tab" + (i === step ? " active" : "") + (s.done ? " done" : ""),
 					"aria-current": i === step ? "step" : void 0,
-					children: [s.done && i !== step ? "✓ " : "", s.label || (s.submit ? "Submit" : "Question " + (i + 1))]
+					children: [
+						s.done && i !== step && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}),
+						s.done && i !== step ? " " : "",
+						s.label || (s.submit ? "Submit" : "Question " + (i + 1))
+					]
 				}, i))
 			}),
 			stage === "review" && !!d.review?.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
@@ -168885,7 +169392,7 @@ function FavoritesDialog() {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "set-hint",
 					style: { margin: 0 },
-					children: "Sessions you come back to. Star one from its ⋯ menu. A closed favorite reopens with the same folder, branch and conversation, and a favorite never closes by itself."
+					children: "Sessions you come back to. Star one from its More menu. A closed favorite reopens with the same folder, branch and conversation, and a favorite never closes by itself."
 				}),
 				isLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "muted",
@@ -168898,7 +169405,7 @@ function FavoritesDialog() {
 				!isLoading && !error && !rows.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "muted",
 					id: "favorites-empty",
-					children: "No favorites yet. Open a session's ⋯ menu and choose “Add to favorites”."
+					children: "No favorites yet. Open a session's More menu and choose “Add to favorites”."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					id: "favorites-list",
@@ -168910,7 +169417,10 @@ function FavoritesDialog() {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "fav-star",
 								"aria-hidden": "true",
-								children: "★"
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "pin",
+									size: 14
+								})
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "fav-name",
@@ -169451,7 +169961,14 @@ function GhSignInWindow({ onClose }) {
 						className: login !== null ? "signin-ok" : "muted",
 						id: "gh-signin-status",
 						role: "status",
-						children: login !== null ? "✓ Connected" + (login ? " as @" + login : "") + ". You can close this window." : state === "streaming" ? "" : state
+						children: login !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							}),
+							" ",
+							"Connected" + (login ? " as @" + login : "") + ". You can close this window."
+						] }) : state === "streaming" ? "" : state
 					}),
 					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -169645,13 +170162,16 @@ function ConnectGitHub({ onChange, onDone }) {
 								" scopes. This link opens GitHub's token page with both ticked."
 							]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 							href: st.token_url,
 							target: "_blank",
 							rel: "noopener noreferrer",
 							className: "test-btn gh-token-link",
 							onClick: (e) => e.stopPropagation(),
-							children: "Open GitHub ↗"
+							children: ["Open GitHub ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "external",
+								size: 12
+							})]
 						})
 					]
 				})]
@@ -169708,11 +170228,18 @@ function ConnectGitHub({ onChange, onDone }) {
 							className: "set-hint",
 							children: "Paste a token first."
 						})]
-					}), tokenResult && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					}), tokenResult && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						id: "gh-token-result",
 						role: "status",
 						className: "test-result " + (tokenResult.ok ? "ok" : "bad"),
-						children: (tokenResult.ok ? "✓ " : "✗ ") + tokenResult.msg
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: tokenResult.ok ? "check" : "st-failed",
+								size: 12
+							}),
+							" ",
+							tokenResult.msg
+						]
 					})]
 				})]
 			})
@@ -169729,7 +170256,11 @@ function ConnectGitHub({ onChange, onDone }) {
 					id: "gh-connected",
 					role: "status",
 					children: [
-						"✓ Connected",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}),
+						" Connected",
 						st.login ? " as @" + st.login : "",
 						githubSourceWords(st.source) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "muted",
@@ -169933,10 +170464,17 @@ function ConnectGitHub({ onChange, onDone }) {
 						});
 					},
 					children: busy === "test" ? "Testing…" : "Test"
-				}), test ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				}), test ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "test-result " + (test.ok ? "ok" : "bad"),
 					id: "gh-connection-test-result",
-					children: (test.ok ? "✓ " : "✗ ") + test.msg
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: test.ok ? "check" : "st-failed",
+							size: 12
+						}),
+						" ",
+						test.msg
+					]
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-hint",
 					children: "Asks GitHub who you are, and whether it reaches your first repository."
@@ -169961,7 +170499,12 @@ function ConnectGitHub({ onChange, onDone }) {
 						id: "gh-push-result",
 						role: "status",
 						children: [
-							(push.ok ? "✓ " : push.ok === false ? "✗ " : "") + (push.ok === false && push.repo && push.id !== "no_origin" ? repoName(push.repo) + ": " : "") + (push.message || ""),
+							push.ok !== void 0 && push.ok !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: push.ok ? "check" : "st-failed",
+								size: 12
+							}),
+							" ",
+							(push.ok === false && push.repo && push.id !== "no_origin" ? repoName(push.repo) + ": " : "") + (push.message || ""),
 							push.ok === false && push.remote ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "muted",
 								children: [
@@ -170225,7 +170768,14 @@ function TodoReminder() {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "tr-head",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: ["⏰ ", due.length === 1 ? "Reminder" : due.length + " reminders"] })
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "schedule",
+							size: 16
+						}),
+						" ",
+						due.length === 1 ? "Reminder" : due.length + " reminders"
+					] })
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 					className: "tr-list",
@@ -170607,7 +171157,7 @@ function RedZonesDialog() {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⛔ Keep out" }),
 						" — paths the agent may read but not change. These apply to every session on the repo: Claude Code is stopped before the edit; other agents are detected, flagged and blocked at push. ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "✓ Only here" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Only here" }),
 						" ",
 						"(scope a task to some paths), worktree-only zones and “allow here” are set from a session's ",
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Map" }),
@@ -170767,7 +171317,10 @@ function RepoCard({ row, onRepos }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "rzd-kind " + (z.kind === "green" ? "green" : "red"),
 						title: z.kind === "green" ? "Only here" : "Keep out",
-						children: z.kind === "green" ? "✓" : "⛔"
+						children: z.kind === "green" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}) : "⛔"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "rzd-zone-main",
@@ -170941,7 +171494,10 @@ function SharedZonesView({ zones, error, target, sessions, sessionName, busy, on
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "rzd-kind " + (z.kind === "green" ? "green" : "red"),
 					title: z.kind === "green" ? "Only here" : "Keep out",
-					children: z.kind === "green" ? "✓" : "⛔"
+					children: z.kind === "green" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}) : "⛔"
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "rzd-zone-main",
@@ -171024,7 +171580,7 @@ function Companions({ repoId, label }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: ["Derived outputs ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted",
-				children: "— files a scoped (✓ only here) agent may still write"
+				children: "— files a scoped (only here) agent may still write"
 			})] }),
 			!doc && !err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "muted rzd-none",
@@ -171651,12 +172207,15 @@ function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, f
 						className: "rb-loading",
 						children: "Loading…"
 					}),
-					data && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					data && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "rb-item rb-use" + (data.is_git ? " is-git" : "") + (selected === data.path ? " rb-sel" : ""),
 						title: "Use " + data.path + " and close the browser",
 						onClick: () => onPick(data.path),
-						children: (data.is_git ? "✓ use this repo — " : "use this folder — ") + leafName(data.path)
+						children: [data.is_git && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 12
+						}), (data.is_git ? " use this repo — " : "use this folder — ") + leafName(data.path)]
 					}),
 					(data?.entries || []).map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -171679,9 +172238,16 @@ function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, f
 								keyLoad(data.parent);
 							}
 						},
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "rb-name",
-							children: (e.is_git ? "📦 " : "📁 ") + e.name
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: e.is_git ? "branch" : "folder",
+									size: 14
+								}),
+								" ",
+								e.name
+							]
 						})
 					}, e.path))
 				]
@@ -171860,7 +172426,10 @@ function FolderPickerWindow() {
 					"aria-label": "Close",
 					title: "Close without picking (Esc)",
 					onClick: () => closeFolderPicker(req.id),
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -172695,9 +173264,12 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 							type: "button",
 							className: "fl-icon-btn sky-bh-hide",
 							"aria-label": "Hide the Verify board",
-							title: "Hide the Verify board — ⋯ › Show the Verify board brings it back",
+							title: "Hide the Verify board — More › Show the Verify board brings it back",
 							onClick: onHide,
-							children: "×"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 14
+							})
 						})]
 					})
 				]
@@ -172839,7 +173411,10 @@ function BoardSettingsButton() {
 		"aria-label": "Verify settings",
 		title: "Verify settings: write what to check on every push, watched repositories, check another branch",
 		onClick: () => open ? close(false) : setOpen(true),
-		children: "⋯"
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "more",
+			size: 14
+		})
 	}), open && at && typeof document !== "undefined" && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		ref: pop,
 		className: "sky-bh-pop",
@@ -173122,14 +173697,20 @@ function LandingStrip({ data, error = "", width, height, zoom = 1, open = false,
 							"aria-label": open ? "Fold the Finished strip's rows" : "Expand the Finished strip: every finished route",
 							title: open ? "Fold: the first rows of each repo" : "Expand: every finished route",
 							onClick: onToggleOpen,
-							children: open ? "▾" : "▸"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: open ? "chev-d" : "chev-r",
+								size: 12
+							})
 						}), onHide && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "fl-icon-btn sky-landing-hide",
 							"aria-label": "Hide the Finished strip",
-							title: "Hide the Finished strip — ⋯ › Show the Finished strip brings it back",
+							title: "Hide the Finished strip — More › Show the Finished strip brings it back",
 							onClick: onHide,
-							children: "×"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 14
+							})
 						})]
 					})
 				]
@@ -173218,14 +173799,17 @@ function RepoRow({ repo, open, now }) {
 								title: l.title,
 								children: windowName(l.title)
 							}),
-							l.pr_url && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							l.pr_url && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 								className: "sky-landing-pr",
 								href: l.pr_url,
 								target: "_blank",
 								rel: "noreferrer",
 								title: l.pr_url,
 								"data-no-drag": true,
-								children: "PR ↗"
+								children: ["PR ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "external",
+									size: 12
+								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "sky-landing-at",
@@ -173238,7 +173822,7 @@ function RepoRow({ repo, open, now }) {
 						children: [
 							"+",
 							more,
-							" more — expand ▸"
+							" more — expand"
 						]
 					})
 				]
@@ -173731,7 +174315,7 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-palette-count",
-						title: count + " stops and saved routes — ★ puts one on the bottom shelf",
+						title: count + " stops and saved routes — the star puts one on the bottom shelf",
 						children: count
 					}),
 					filter,
@@ -175105,7 +175689,10 @@ function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCancel, a
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-new-caret",
 						"aria-hidden": "true",
-						children: moreOpen ? "▾" : "▸"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: moreOpen ? "chev-d" : "chev-r",
+							size: 12
+						})
 					}), "More options"]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
@@ -175116,7 +175703,10 @@ function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCancel, a
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-new-caret",
 						"aria-hidden": "true",
-						children: fromOpen ? "▾" : "▸"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: fromOpen ? "chev-d" : "chev-r",
+							size: 12
+						})
 					}), "From a session"]
 				})]
 			}),
@@ -175202,7 +175792,10 @@ function ChecklistRow({ plan, onOpen }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "fl-check-glyph",
 				"aria-hidden": "true",
-				children: failing ? "✗" : "☐"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: failing ? "st-failed" : "st-asks",
+					size: 14
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "fl-check-name",
@@ -176063,9 +176656,9 @@ function WeatherLabel({ weather }) {
 		className: "sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night"),
 		title,
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				"aria-hidden": "true",
-				children: cloudy ? "☁" : "☾"
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: cloudy ? "cloud" : "moon",
+				size: 12
 			}),
 			" ",
 			weather.word
@@ -176753,7 +177346,7 @@ function GroundedLine(p) {
 	const run = chainRunFor(flight, head.kind, () => ({
 		running,
 		starting,
-		label: running ? "Stop this run" : starting ? "Starting…" : "Run these stops (⋯ Run on a session… to pick where)",
+		label: running ? "Stop this run" : starting ? "Starting…" : "Run these stops (More › Run on a session… to pick where)",
 		onRun: () => {
 			if (starting) return;
 			setStarting(true);
@@ -177330,7 +177923,10 @@ function ZoomMenuList(p) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-zoom-menu-tick",
 					"aria-hidden": "true",
-					children: it.checked ? "✓" : ""
+					children: it.checked && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 14
+					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-zoom-menu-label",
@@ -177421,7 +178017,10 @@ function ZoomMenu(p) {
 			children: [label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "sky-zoom-menu-caret",
 				"aria-hidden": "true",
-				children: "▾"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "chev-d",
+					size: 12
+				})
 			})]
 		}), open && at && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			ref: menu,
@@ -180750,14 +181349,18 @@ function SkyView() {
 				title: "Open the Overview in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
 				onClick: () => popOutView("sky"),
 				...viewTearProps("sky"),
-				children: "⧉"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "popout",
+					size: 14
+				})
 			}),
 			!narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
 				label: "More",
 				items: [
 					...SKY_TOOLS.map((t) => ({
 						key: "tool-" + t,
-						label: (tool === t ? "✓ " : "") + TOOL_CHIPS[t].label,
+						label: TOOL_CHIPS[t].label,
+						checked: tool === t,
 						title: TOOL_CHIPS[t].title,
 						className: "sky-tool-item",
 						onSelect: () => setTool(t)
@@ -180783,14 +181386,16 @@ function SkyView() {
 					},
 					{
 						key: "finished",
-						label: (finishedOn ? "✓ " : "") + "Show the Finished strip",
+						label: "Show the Finished strip",
+						checked: finishedOn,
 						title: "Each repo's main branch — its CI and its last merge — and the routes merged today, in a strip right of the routes",
 						className: "sky-finished-toggle",
 						onSelect: () => setFinishedOn(!finishedOn)
 					},
 					{
 						key: "behaviors",
-						label: (behaviors.on ? "✓ " : "") + "Show the Verify board",
+						label: "Show the Verify board",
+						checked: behaviors.on,
 						title: BEHAVIORS_EXPLAIN + " — in a board right of the routes",
 						className: "sky-behaviors-toggle",
 						onSelect: behaviors.toggle
@@ -181557,6 +182162,26 @@ async function startFresh(card, text) {
 	return true;
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function stopOpLine(verb, stepTitle = "") {
+	const stop = stepTitle ? "“" + stepTitle + "”" : "The stop";
+	if (verb === "fix") return "The agent is fixing it. " + stop + " runs again by itself after";
+	if (verb === "retry") return "Running " + (stepTitle ? stop : "the stop") + " again, as it is";
+	return "Skipped " + (stepTitle ? stop : "the stop") + ". The route goes on";
+}
+async function stopOp(ctx, f, verb) {
+	const path = verb === "fix" ? flightPath(f.id, "/steps/" + encodeURIComponent(f.step_id) + "/op/fix") : stepPath(f.id, f.step_id, verb);
+	try {
+		await api(path, { json: {} });
+	} catch (e) {
+		return fail(ctx, (verb === "fix" ? "Couldn't hand it to the agent" : verb === "retry" ? "Couldn't run it again" : "Couldn't skip it") + (f.stepTitle ? " — " + f.stepTitle : ""), errMsg(e));
+	} finally {
+		refreshFlightsOnly();
+	}
+	const line = stopOpLine(verb, f.stepTitle);
+	if (ctx.onDone) ctx.onDone({ line });
+	else toast(line);
+	return true;
+}
 function waitingRow(card) {
 	const rows = queryClient.getQueryData(["outbox"])?.groups?.waiting || [];
 	const helper = card.key.match(/^wait:(helper::[^@]+)@/);
@@ -181667,10 +182292,8 @@ async function runDecision(card, op, ctx = {}) {
 				const f = card.flight;
 				if (!f) return false;
 				if (card.device) return op.verb === "cancel" || op.verb === "fix" ? false : await remoteRouteAct(card, op.verb);
-				if (op.verb === "fix") return await stepFix(f.id, f.step_id);
+				if (op.verb === "fix" || op.verb === "retry" || op.verb === "skip") return await stopOp(ctx, f, op.verb);
 				if (op.verb === "done") return await stepDone(f.id, f.step_id);
-				if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
-				if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
 				if (op.verb === "resume") return await controlFlight(f.id, "resume");
 				if (op.verb === "cancel") {
 					if (text && title) await sendAnswer(title, text).catch(() => void 0);
@@ -182126,7 +182749,10 @@ function TodoRow({ it, onSelect, leave, selected, flashing }) {
 					"aria-label": more ? "Fewer actions" : "More actions",
 					title: more ? "Fewer actions" : "More actions: the other choices, Skip, Open",
 					onClick: () => setMore((m) => !m),
-					children: more ? "‹" : "⋯"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: more ? "chev-l" : "more",
+						size: 14
+					})
 				})]
 			})
 		]
@@ -182943,7 +183569,7 @@ function CheckCardView(p) {
 					]
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "rv-note",
-					children: looksGoodNote(p.lane)
+					children: looksGoodNote(p.lane, card)
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "rv-acts",
 					children: [
@@ -182967,7 +183593,10 @@ function CheckCardView(p) {
 							className: btnClass("primary"),
 							disabled: !!busy,
 							onClick: () => void verdict("looks_good"),
-							children: busy === "looks_good" ? "Working…" : "✓ Looks good"
+							children: busy === "looks_good" ? "Working…" : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							}), " Looks good"] })
 						})
 					]
 				})] })]
@@ -182977,7 +183606,13 @@ function CheckCardView(p) {
 }
 function ClaimRow({ claim, checking, busy, onCheck }) {
 	const e = claim.evidence || { result: "none" };
-	const mark = e.result === "pass" ? "✓" : e.result === "fail" ? "✗" : "?";
+	const mark = e.result === "pass" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: "check",
+		size: 12
+	}) : e.result === "fail" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+		name: "st-failed",
+		size: 12
+	}) : "?";
 	const who = byLabel(e.by);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 		className: "rv-claim rv-claim-" + e.result,
@@ -184688,7 +185323,10 @@ function Deck({ frame, start, nonce, scope, windowed, onDeck, onTally }) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-q-mark",
 							"aria-hidden": "true",
-							children: "✓"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "check",
+								size: 12
+							})
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "dc-q-name",
@@ -184997,7 +185635,10 @@ function DecisionsView({ windowed = false }) {
 			className: btnClass("ghost", "md"),
 			title: "More",
 			"aria-label": "More Decisions options",
-			children: "⋯"
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "more",
+				size: 14
+			})
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "todo-menu-pop",
 			role: "group",
@@ -185009,10 +185650,10 @@ function DecisionsView({ windowed = false }) {
 				title: "Open Decisions in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
 				onClick: () => popOutView("todo"),
 				...viewTearProps("todo"),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					"aria-hidden": "true",
-					children: "⧉ "
-				}), "New window"]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "popout",
+					size: 14
+				}), " New window"]
 			}), !windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				id: "dc-pin",
@@ -185282,10 +185923,18 @@ function DecisionCardView(p) {
 		title: "What it did",
 		counts: checks.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [pass > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "dc-fold-ok",
-			children: [pass, "✓"]
+			children: [pass, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "check",
+				size: 12,
+				label: "passed"
+			})]
 		}), fail > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "dc-fold-bad",
-			children: [fail, "✗"]
+			children: [fail, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "st-failed",
+				size: 12,
+				label: "failed"
+			})]
 		})] }) : void 0,
 		body: checks.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 			className: "dc-checks",
@@ -185410,7 +186059,10 @@ function DecisionCardView(p) {
 							"aria-expanded": menu,
 							title: "More answers",
 							onClick: () => setMenu((v) => !v),
-							children: "⋯"
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "more",
+								size: 14
+							})
 						}), menu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "dc-more-pop",
 							role: "menu",
@@ -185470,7 +186122,7 @@ function DecisionCardView(p) {
 						className: "dc-look-text",
 						children: face.lookAt.text
 					}),
-					card.hasDiff && !face.lookAt.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					card.hasDiff && !face.lookAt.code && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "dc-look-open linklike",
 						onClick: () => p.onPress({
@@ -185479,7 +186131,10 @@ function DecisionCardView(p) {
 							key: "D",
 							run: { do: "diff" }
 						}),
-						children: "Open ↗"
+						children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
 					})
 				]
 			}),
@@ -186768,8 +187423,12 @@ function HubNoticeBar() {
 				type: "button",
 				className: "hub-notice-x",
 				"aria-label": "Dismiss",
+				title: "Dismiss",
 				onClick: hush,
-				children: "✕"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "x",
+					size: 12
+				})
 			})
 		]
 	});
@@ -187649,7 +188308,10 @@ function HubCard(props) {
 						className: "hub-grip",
 						"aria-hidden": "true",
 						title: checked ? "Drag onto a session, its message box or its terminal to use every selected item" : "Drag onto a session, its message box or its terminal to use " + item.ref,
-						children: "⠿"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "grip",
+							size: 14
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KindIcon, {
 						item,
@@ -187748,10 +188410,14 @@ function HubCard(props) {
 													type: "button",
 													className: "btn btn-ghost hub-more-btn",
 													"aria-label": "More for " + item.name,
+													title: "More for " + item.name,
 													"aria-haspopup": "menu",
 													"aria-expanded": menu,
 													onClick: toggleMenu,
-													children: "⋯"
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+														name: "more",
+														size: 14
+													})
 												}),
 												menuAt && rem && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
 													id: "hub-menu-" + item.id,
@@ -188138,7 +188804,7 @@ function settingsPlace(e) {
 			screen: e.key,
 			advanced: e.advanced
 		},
-		how: "Open Settings (the ⚙ in the top bar) and pick " + parts.join(" → ") + "."
+		how: "Open Settings (the gear in the top bar) and pick " + parts.join(" → ") + "."
 	};
 }
 var UI_PLACES = [
@@ -188203,7 +188869,7 @@ var UI_PLACES = [
 		],
 		target: "#intake-btn, #more-btn",
 		reach: { kind: "none" },
-		how: "Click Incoming work in the top bar (in a narrow window it is under ⋯), or press Alt+I."
+		how: "Click Incoming work in the top bar (in a narrow window it is under More), or press Alt+I."
 	},
 	{
 		id: "intake.sources",
@@ -188268,7 +188934,7 @@ var UI_PLACES = [
 		],
 		target: "#schedule-btn, #more-btn",
 		reach: { kind: "none" },
-		how: "Click Schedule in the top bar (in a narrow window it is under ⋯), or press Alt+S."
+		how: "Click Schedule in the top bar (in a narrow window it is under More), or press Alt+S."
 	},
 	{
 		id: "schedule.new",
@@ -188303,7 +188969,7 @@ var UI_PLACES = [
 		],
 		target: "#settings-btn, #more-btn",
 		reach: { kind: "none" },
-		how: "Click ⚙ Settings in the top bar, or press Ctrl+,."
+		how: "Click Settings in the top bar, or press Ctrl+,."
 	},
 	{
 		id: "settings.search",
@@ -188513,7 +189179,7 @@ var UI_PLACES = [
 		],
 		target: "#foot-customize-btn, #foot-customize",
 		reach: { kind: "sidebar" },
-		how: "Show the sidebar (Ctrl+B); ⚙ Customize is at its foot."
+		how: "Show the sidebar (Ctrl+B); Customize is at its foot."
 	},
 	{
 		id: "sidebar.recent",
@@ -188553,7 +189219,7 @@ var UI_PLACES = [
 	{
 		id: "pane.menu",
 		label: "A pane's menu (Terminals)",
-		caption: "Each pane's tabs and ⋯ menu: the agent, a terminal, the diff, and what to do with the work.",
+		caption: "Each pane's tabs and More menu: the agent, a terminal, the diff, and what to do with the work.",
 		keywords: [
 			"pane",
 			"pane menu",
@@ -188984,7 +189650,10 @@ function AskHelp() {
 					"aria-label": "Close",
 					title: "Close (Esc)",
 					onClick: close,
-					children: "✕"
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "x",
+						size: 14
+					})
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
@@ -190004,7 +190673,10 @@ function PopoutBar({ title, name, inst, macLights = false, shellButtons = false,
 				title: "Drag onto the main window to put it back",
 				"aria-label": "Drag back to the main window",
 				onDragStart: (e) => onHandleDragStart(e, title, dragMime),
-				children: "⠿"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "grip",
+					size: 14
+				})
 			}),
 			inst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusDot, { inst }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {

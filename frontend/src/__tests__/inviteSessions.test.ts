@@ -261,7 +261,7 @@ describe("the joined card", () => {
     expect(before).toContain("Bob joined");
     expect(before).toMatch(/id="peer-joined-share" disabled=""[^>]*>Share a session…/);
     const after = joinedCard("inviter", { sessions: [] }, { sas_verified: true });
-    expect(after).toContain("✓ checked with them.");
+    expect(after).toContain(" · checked with them.");
     expect(after).not.toContain(">It matches<");
     expect(after).toMatch(/id="peer-joined-share"(?! disabled)[^>]*>Share a session…/);
     expect(JOINED_SRC).toContain('import { ShareSessionsDialog, usePeerSessions } from "./ShareSessions";');

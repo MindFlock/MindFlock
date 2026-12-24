@@ -17,6 +17,7 @@ import { pastePrompt } from "../../lib/promptPaste";
 import { focusTerm } from "../../lib/terminals";
 import { BUILTIN_PRESETS, PRESETS_CHANGED, loadUserPresets, type Preset } from "../../lib/presets";
 import { PromptsMenu } from "./PromptsMenu";
+import { Icon } from "../../icons";
 
 export function PromptsBar() {
   const focused = useUi((s) => s.focused);
@@ -62,7 +63,7 @@ export function PromptsBar() {
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((o) => !o)}
       >
-        Paste ▾
+        Paste <Icon name="chev-d" size={12} />
       </button>
       {menuOpen && menuBtn.current && (
         <PromptsMenu

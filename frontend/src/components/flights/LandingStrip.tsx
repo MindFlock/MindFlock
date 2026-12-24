@@ -26,6 +26,7 @@ import { relTime } from "../../lib/format";
 import { LANDING_MIN } from "../../lib/skyLayout";
 import { windowName } from "../../lib/windowName";
 import "./LandingStrip.css";
+import { Icon } from "../../icons";
 
 export interface LandingStripProps {
   data: LandingData | null;
@@ -185,12 +186,12 @@ export function LandingStrip({ data, error = "", width, height, zoom = 1, open =
               title={open ? "Fold: the first rows of each repo" : "Expand: every finished route"}
               onClick={onToggleOpen}
             >
-              {open ? "▾" : "▸"}
+              <Icon name={open ? "chev-d" : "chev-r"} size={12} />
             </button>
           )}
           {onHide && (
-            <button type="button" className="fl-icon-btn sky-landing-hide" aria-label="Hide the Finished strip" title="Hide the Finished strip — ⋯ › Show the Finished strip brings it back" onClick={onHide}>
-              ×
+            <button type="button" className="fl-icon-btn sky-landing-hide" aria-label="Hide the Finished strip" title="Hide the Finished strip — More › Show the Finished strip brings it back" onClick={onHide}>
+              <Icon name="x" size={14} />
             </button>
           )}
         </span>
@@ -251,13 +252,13 @@ function RepoRow({ repo, open, now }: { repo: LandingRepo; open: boolean; now?: 
               </span>
               {l.pr_url && (
                 <a className="sky-landing-pr" href={l.pr_url} target="_blank" rel="noreferrer" title={l.pr_url} data-no-drag>
-                  PR ↗
+                  PR <Icon name="external" size={12} />
                 </a>
               )}
               <span className="sky-landing-at">{relTime(l.at, { now })}</span>
             </li>
           ))}
-          {more > 0 && <li className="sky-landing-more">+{more} more — expand ▸</li>}
+          {more > 0 && <li className="sky-landing-more">+{more} more — expand</li>}
         </ul>
       )}
     </section>

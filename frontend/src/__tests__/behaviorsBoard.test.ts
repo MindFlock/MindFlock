@@ -281,7 +281,9 @@ describe("the wiring", () => {
     expect(v).toContain("({ mode, narrow, intakeOn, paletteOn, links, devices, notes, behaviorsOn })");
     expect(v).toContain("useBehaviorsRequest(behaviors, { ready: narrow || (!!vp.w && !!vp.h && instQ.data !== undefined && settled), fly: flyToBehaviors });");
     expect(v).toContain("goTo(centerOn(r, vp.w, vp.h, Math.max(camRef.current.z, 0.85)));");
-    expect(v).toContain('label: (behaviors.on ? "✓ " : "") + "Show the Verify board",');
+    // A switch that is on is ticked by the menu's check icon (T-026), not a ✓ in its words.
+    expect(v).toContain('label: "Show the Verify board",');
+    expect(v).toContain("checked: behaviors.on,");
     expect(v).not.toContain("Show the Behaviors board");
     expect(v).toContain("onSelect: behaviors.toggle,");
     expect(v).toContain("behaviors: { rows: behaviors.rows, expanded: behaviors.expanded, setExpanded: behaviors.setExpanded, hide: behaviors.hide },");

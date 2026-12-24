@@ -85,13 +85,13 @@ function flight(over: Partial<Flight> = {}): Flight {
 }
 
 describe("a step's glyph and state", () => {
-  it("done ✓ · current ● · pending ○ · failed ✗ · skipped –", () => {
-    expect(stepGlyph("done")).toBe("✓");
-    expect(stepGlyph("running")).toBe("●");
-    expect(stepGlyph("waiting_you")).toBe("●");
-    expect(stepGlyph("pending")).toBe("○");
-    expect(stepGlyph("failed")).toBe("✗");
-    expect(stepGlyph("skipped")).toBe("–");
+  it("done check · current dot · pending st-idle · failed st-failed · skipped chev-r (icon names; T-026)", () => {
+    expect(stepGlyph("done")).toBe("check");
+    expect(stepGlyph("running")).toBe("dot");
+    expect(stepGlyph("waiting_you")).toBe("dot");
+    expect(stepGlyph("pending")).toBe("st-idle");
+    expect(stepGlyph("failed")).toBe("st-failed");
+    expect(stepGlyph("skipped")).toBe("chev-r");
   });
 
   it("reads the driver's record first, else the cursor", () => {
@@ -160,7 +160,7 @@ describe("a paused flight", () => {
   });
 
   it("says Paused on the strip", () => {
-    expect(stripLabel(paused, NOW_MS)).toBe("Ticket to merge · ●●–●○○ · Paused · Reviews settle (4m)");
+    expect(stripLabel(paused, NOW_MS)).toBe("Ticket to merge · Step 4 of 6 · Paused · Reviews settle (4m)");
   });
 });
 
@@ -187,7 +187,7 @@ describe("a perch's words", () => {
 
 describe("the pane strip's line", () => {
   it("flyway · dots · stop (elapsed) from a full flight — no plane glyph, the strip draws the bird", () => {
-    expect(stripLabel(flight(), NOW_MS)).toBe("Ticket to merge · ●●–●○○ · Reviews settle (4m)");
+    expect(stripLabel(flight(), NOW_MS)).toBe("Ticket to merge · Step 4 of 6 · Reviews settle (4m)");
   });
 
   it("from a session row: the cursor fills the dots, no elapsed", () => {
@@ -199,8 +199,8 @@ describe("the pane strip's line", () => {
       state: "running",
       step: { id: "s3", kind: "ship", title: "Push", state: "running", actor: "robot" },
     };
-    expect(stripDots(row)).toBe("●●●○○○");
-    expect(stripLabel(row)).toBe("Ticket to merge · ●●●○○○ · Push");
+    expect(stripDots(row)).toBe("Step 3 of 6");
+    expect(stripLabel(row)).toBe("Ticket to merge · Step 3 of 6 · Push");
     expect(rowWaitsOnYou(row)).toBe(false);
     expect(rowWaitsOnYou({ ...row, state: "waiting_you", step: { ...row.step, actor: "you" } })).toBe(true);
     expect(rowWaitsOnYou(null)).toBe(false);

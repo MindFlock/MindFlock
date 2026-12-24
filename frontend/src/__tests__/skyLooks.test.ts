@@ -287,7 +287,8 @@ describe("icons", () => {
     const seen = new Set<string>();
     for (const k of NEW) {
       const html = draw(k);
-      expect(html, k).toMatch(/^<svg class="fl-stop-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"/);
+      // The set's stop-* glyph (T-026), drawn by <Icon> at 16 on the 24-unit grid.
+      expect(html, k).toMatch(new RegExp(`^<svg class="mf-icon fl-stop-icon" data-icon="stop-${k}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"`));
       expect(html, k).not.toBe(fallback);
       expect(html, k).not.toContain('<circle cx="12" cy="12" r="6">');
       seen.add(html);

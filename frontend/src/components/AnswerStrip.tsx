@@ -46,6 +46,7 @@ import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
 import { guarded } from "../lib/askGuard";
+import { Icon } from "../icons";
 
 export type AnswerVariant = "rail" | "bell" | "thread";
 
@@ -355,7 +356,7 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
           {d.parsed && pair && pair.rest.length > 0 && state.phase !== "answered" && (
             <details className="fa-more">
               <summary className="fa-more-btn" title="More answers" aria-label="More answers">
-                ⋯
+                <Icon name="more" size={14} />
               </summary>
               <div className="fa-more-pop" role="group" aria-label="More answers">
                 {pair.rest.map((o) => (
@@ -388,7 +389,8 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
               aria-label="Open the prompt"
               onClick={() => onOpen()}
             >
-              {variant === "thread" ? "Open ↗" : "↗"}
+              {variant === "thread" ? "Open " : null}
+              <Icon name="external" size={12} />
             </button>
           )}
         </div>
@@ -444,7 +446,8 @@ export function AskedInWordsView({
           {variant === "thread" && <span className="fa-sp" />}
           {onOpen && (
             <button type="button" className="fa-open" title="Open the prompt" aria-label="Open the prompt" onClick={() => onOpen()}>
-              {variant === "thread" ? "Open ↗" : "↗"}
+              {variant === "thread" ? "Open " : null}
+              <Icon name="external" size={12} />
             </button>
           )}
         </div>

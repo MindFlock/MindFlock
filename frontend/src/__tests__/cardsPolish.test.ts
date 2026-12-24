@@ -151,34 +151,34 @@ describe("what a Looks good ships", () => {
   });
 
   it("reviewEffect is one plain sentence per rung", () => {
-    expect(reviewEffect("")).toBe("Marks it checked. Nothing is committed or pushed");
-    expect(reviewEffect("commit")).toBe("Marks it checked, then commits the work");
-    expect(reviewEffect("push")).toBe("Marks it checked, then commits and pushes it");
-    expect(reviewEffect("pr")).toBe("Marks it checked, then pushes it and opens a pull request");
-    expect(reviewEffect("merge")).toBe("Marks it checked, then opens a pull request and merges it");
+    expect(reviewEffect("")).toBe("Marks it reviewed — nothing ships");
+    expect(reviewEffect("commit")).toBe("Commits the work");
+    expect(reviewEffect("push")).toBe("Commits and pushes it to origin");
+    expect(reviewEffect("pr")).toBe("Commits, pushes and opens a PR into its base branch");
+    expect(reviewEffect("merge")).toBe("Commits, pushes, opens a PR into its base branch and merges it when checks pass");
     expect(reviewEffect("nonsense")).toBe(reviewEffect(""));
   });
 
-  it("nothing ships: Looks great, and the line says nothing is committed", () => {
+  it("nothing ships: Looks great: mark it reviewed, and the line says nothing is committed (OD-52)", () => {
     const [c] = decisionCards({ instances: [inst("web")], reviews: [review("web")] });
     expect(c.ships).toBe("");
     const f = cardFace(c);
-    expect(f.yes).toMatchObject({ label: "Looks great", effect: "Marks it checked. Nothing is committed or pushed", key: "Y" });
+    expect(f.yes).toMatchObject({ label: "Looks great: mark it reviewed", effect: "Marks it reviewed — nothing ships", key: "Y" });
     expect(f.no).toMatchObject({ label: "Not quite…", effect: "You say why; the agent fixes it" });
-    expect(cardFace(c, "plain").yes?.label).toBe("Looks good");
-    expect(cardFace(c, "casual").yes?.label).toBe("Nice");
+    expect(cardFace(c, "plain").yes?.label).toBe("Looks good: mark it reviewed");
+    expect(cardFace(c, "casual").yes?.label).toBe("Nice: mark it reviewed");
   });
 
   it("it ships: the button says so in every set, and the line says how far", () => {
     const [c] = decisionCards({ instances: [inst("web", { autopilot: { depth: "pr" } } as Partial<Instance>)], reviews: [review("web")] });
     expect(c.ships).toBe("pr");
-    expect(c.approve.why).toBe("Marks it checked, then pushes it and opens a pull request");
+    expect(c.approve.why).toBe("Commits, pushes and opens a PR into its base branch");
     const f = cardFace(c);
-    expect(f.yes).toMatchObject({ label: "Looks great, push and open a PR", key: "", outward: true, effect: "Marks it checked, then pushes it and opens a pull request" });
+    expect(f.yes).toMatchObject({ label: "Looks great: commit, push, open PR", key: "", outward: true, effect: "Commits, pushes and opens a PR into its base branch" });
     expect(f.no?.label).toBe("Not quite…");
-    expect(cardFace(c, "plain").yes?.label).toBe("Looks good, push and open a PR");
+    expect(cardFace(c, "plain").yes?.label).toBe("Looks good: commit, push, open PR");
     expect(cardFace(c, "plain").no?.label).toBe("Send back…");
-    expect(cardFace(c, "casual").yes?.label).toBe("Nice, push and open a PR");
+    expect(cardFace(c, "casual").yes?.label).toBe("Ship it: commit, push, open PR");
     // No sub-line talks about Fast-track or "a route set to carry on".
     for (const set of WORD_SETS) expect(cardFace(c, set).yes?.effect).not.toMatch(/Fast-track|route|if on/i);
   });
@@ -205,7 +205,7 @@ describe("a card whose session is gone", () => {
     const [c] = decisionCards({ instances: [], reviews: [review("web")], closed });
     const f = cardFace(c);
     expect(f.yes).toMatchObject({ label: "Looks good", run: { do: "approve" } });
-    expect(f.yes?.effect).toBe("Marks it checked. Nothing is committed or pushed");
+    expect(f.yes?.effect).toBe("Marks it reviewed — nothing ships");
     expect(f.no).toMatchObject({ label: "Leave it", run: { do: "reject" } });
     expect(f.extras.map((b) => b.label)).toEqual(["Start a new session with a note…"]);
   });
@@ -253,7 +253,7 @@ describe("the word set and its Settings control", () => {
     expect(WORD_SET_LABELS).toEqual({
       plain: "Plain (Looks good / Send back…)",
       friendly: "Friendly (Looks great / Not quite…)",
-      casual: "Casual (Nice / Nah, fix it…)",
+      casual: "Casual (Ship it / Nah, fix it…)",
     });
   });
 

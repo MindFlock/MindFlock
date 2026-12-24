@@ -386,9 +386,9 @@ describe("AnswerStripView", () => {
     expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt fa-no"', 'class="fa-opt is-default fa-yes"', 'class="fa-opt fa-more-opt"']);
     expect(html).toMatch(/data-key="3" data-kind="no"[^>]*><span class="fa-pencil" aria-hidden="true">✎<\/span>No thanks…<\/button>/);
     expect(html).toMatch(/data-key="1" data-kind="yes"[^>]*title="Runs this one command[^"]*"[^>]*>Sure, just this once<\/button>/);
-    expect(html).toMatch(/<details class="fa-more"><summary class="fa-more-btn" title="More answers" aria-label="More answers">⋯<\/summary>/);
+    expect(html).toMatch(/<details class="fa-more"><summary class="fa-more-btn" title="More answers" aria-label="More answers"><svg class="mf-icon" data-icon="more"[^>]*>[\s\S]*?<\/svg><\/summary>/);
     expect(html).toMatch(/class="fa-opt fa-more-opt" data-key="2" data-kind="always"[^>]*>Yes, and don&#x27;t ask again for uv add commands<\/button>/);
-    expect(html).toContain("↗");
+    expect(html).toContain('data-icon="external"');
   });
 
   it("the pair: a plain Yes and a plain No, else the prompt's own rows", () => {
@@ -442,7 +442,7 @@ describe("AnswerStripView", () => {
     expect(html).toContain("Yes, and don&#x27;t ask again for uv add commands");
     expect(html).toContain("Do you want to proceed?");
     expect(html).toContain("Let api decide");
-    expect(html).toContain("Open ↗");
+    expect(html).toMatch(/Open <svg class="mf-icon" data-icon="external"/);
   });
 });
 

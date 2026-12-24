@@ -51,7 +51,7 @@ describe("PausedBody", () => {
     expect(html).toContain("Paused");
     expect(html).toContain(PAUSED_TEXT);
     expect(PAUSED_TEXT).toContain("worktree and conversation are kept");
-    expect(html).toContain("▶ Resume");
+    expect(html).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Resume/);
     expect(html).not.toContain("term-container");
     expect(html).not.toContain(" hidden");
   });

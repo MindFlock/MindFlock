@@ -19,8 +19,9 @@ import {
   togglePaneItem,
   type PaneItemId,
   type PaneTabId,
+  TAB_ICON,
 } from "../../lib/paneHeader";
-import { TabIcon } from "../grid/TabIcon";
+import { Icon } from "../../icons";
 import { InfoTip } from "../InfoTip";
 import { CustomizeRow } from "./CustomizeRow";
 
@@ -48,7 +49,7 @@ function previewButton(id: PaneItemId): ReactNode {
     case "fasttrack":
       return (
         <span key={id} className="nextstep nextstep-fast">
-          ⏩
+          <Icon name="route" size={14} />
         </span>
       );
     case "copy":
@@ -107,12 +108,14 @@ function previewButton(id: PaneItemId): ReactNode {
 function PreviewHead({ tabs, buttons, icons }: { tabs: PaneItemId[]; buttons: PaneItemId[]; icons: boolean }) {
   return (
     <div className={"pane-head pane-head-fit cz-preview-head" + (icons ? " head-icons" : "")} aria-hidden="true">
-      <span className="grip">⠿</span>
+      <span className="grip">
+        <Icon name="grip" size={14} />
+      </span>
       <span className="title">fix-login-redirect</span>
       <div className="tabs">
         {tabs.map((id) => (
           <button key={id} type="button" tabIndex={-1} className={"cz-preview-tab" + (id === "agent" ? " active" : "")} data-tab={id}>
-            <TabIcon name={id as PaneTabId} />
+            <Icon name={TAB_ICON[id as PaneTabId]} size={14} className="tab-icon" />
             <span className="tab-label">{paneItemDef(id).label}</span>
           </button>
         ))}
@@ -120,7 +123,9 @@ function PreviewHead({ tabs, buttons, icons }: { tabs: PaneItemId[]; buttons: Pa
       <span className="head-spacer" />
       <div className="actions">{buttons.map(previewButton)}</div>
       <div className="head-tail">
-        <span className="act pane-more">⋯</span>
+        <span className="act pane-more">
+          <Icon name="more" size={14} />
+        </span>
       </div>
     </div>
   );
@@ -170,7 +175,7 @@ export function PaneHeaderPicker() {
       <h3 className="cz-heading">
         Tabs
         <InfoTip label="About hidden tabs">
-          A hidden tab still shows while you are on it — opened from ⋯, a shortcut or a link — and ⋯ always
+          A hidden tab still shows while you are on it — opened from More, a shortcut or a link — and More always
           lists it. Terminal never shows for a shared folder, Diff and Map only for a session in a git
           repository. A session that leads a team run also shows its Team run tab, by itself.
         </InfoTip>
@@ -181,16 +186,16 @@ export function PaneHeaderPicker() {
       <h3 className="cz-heading">
         Buttons
         <InfoTip label="About hidden buttons">
-          Everything you switch off here is still one click away in the header's ⋯ menu: the next step
+          Everything you switch off here is still one click away in the header's More menu: the next step
           (Commit…, Push, Open PR), Goes as far as…, Browse history, Copy entire history and Hide window. The
-          cost and the diff stats are read out at the top of ⋯. During the calm first hour an untouched
-          header also leaves Queue and ⏩ to ⋯; once you change anything here it shows exactly your choice.
+          cost and the diff stats are read out at the top of More. During the calm first hour an untouched
+          header also leaves Queue and Goes as far as to More; once you change anything here it shows exactly your choice.
         </InfoTip>
       </h3>
       <ul className="cz-list" aria-label="Pane header buttons">
         {rows(r.buttons, "buttons")}
       </ul>
-      <p className="cz-foot">⋯ is always last: it holds everything switched off here.</p>
+      <p className="cz-foot">More is always last: it holds everything switched off here.</p>
     </div>
   );
 }

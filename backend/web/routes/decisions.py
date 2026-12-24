@@ -13,7 +13,9 @@
   on a newer question); **400** for an op the card does not offer, and for a
   No that sends work back to an agent without a note (``note_required``);
   a refused step passes its own status and error through, with ``step``.
-  ``open`` ops do nothing on the server: ``{ok, open: title}``.
+  ``open`` ops do nothing on the server: ``{ok, open: title}``; nor do the
+  extras that open a view (Incoming › Scheduled, Your list, a session's
+  Map): ``{ok, view, session?}``.
 
 A guest link gets 403. ``decisions.changed`` (``data: {count, counts, ids}``)
 is emitted on the event bus whenever the list really changes.
@@ -206,6 +208,11 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             return JSONResponse(
                 {"ok": True, "id": card_id, "op": op, "open": call["path"]}
             )
+        if method == "VIEW":
+            out = {"ok": True, "id": card_id, "op": op, "view": call["path"]}
+            if (call.get("json") or {}).get("session"):
+                out["session"] = call["json"]["session"]
+            return JSONResponse(out)
         if method == "LOCAL":
             if call["path"] == "dismiss":
                 await asyncio.to_thread(_decisions.dismiss, card_id)

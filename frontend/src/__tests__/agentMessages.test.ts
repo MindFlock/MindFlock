@@ -44,13 +44,13 @@ describe("messageToastText", () => {
 
   it("reads a worker report as a report, with its status when the event has one", () => {
     expect(messageToastText("orch", { from: "w1", kind: "result", text: "done", status: "done" }, id)).toBe(
-      "✓ worker w1 reported: done — done"
+      "Worker w1 reported: done — done"
     );
     expect(messageToastText("orch", { from: "w1", kind: "result", text: "tests pass" }, id)).toBe(
-      "✓ worker w1 reported: tests pass"
+      "Worker w1 reported: tests pass"
     );
     expect(messageToastText("orch", { from: "w2", kind: "result", text: "no creds", status: "blocked" }, id)).toBe(
-      "⚠ worker w2 reported: blocked — no creds"
+      "Worker w2 reported: blocked — no creds"
     );
   });
 });
@@ -94,7 +94,7 @@ describe("lineageMark", () => {
 
   it("marks an agent-spawned child with its parent", () => {
     expect(lineageMark("orch", true, aliased)).toEqual({
-      text: "↳ Orchestrator",
+      text: "from Orchestrator",
       title: "Spawned by the agent in “Orchestrator”",
       spawned: true,
     });
@@ -103,13 +103,13 @@ describe("lineageMark", () => {
   it("marks an adopted (human-made) child without the spawned tint", () => {
     const m = lineageMark("orch", false, id);
     expect(m?.spawned).toBe(false);
-    expect(m?.text).toBe("↳ orch");
+    expect(m?.text).toBe("from orch");
     expect(m?.title).toContain("adopted");
   });
 
   it("still flags an orphaned spawned session as agent-made", () => {
     const m = lineageMark("", true, id);
     expect(m?.spawned).toBe(true);
-    expect(m?.text).toBe("↳ agent");
+    expect(m?.text).toBe("from an agent");
   });
 });

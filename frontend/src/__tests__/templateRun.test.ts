@@ -116,7 +116,7 @@ describe("Templates cards", () => {
   it("every card has Run now; a folder-less one is disabled with the reason ON the card", () => {
     const html = view();
     expect(html.match(/btn btn-primary btn-sm tpl-run"/g)?.length).toBe(2);
-    expect(html).toMatch(/disabled="" title="Run now needs a folder"[^>]*>▶ Run now/);
+    expect(html).toMatch(/disabled="" title="Run now needs a folder"[^>]*><svg class="mf-icon" data-icon="play"[^>]*>[\s\S]*?<\/svg> Run now/);
     // Not only a hover title: a line on the card, with the way to fix it.
     expect(html.match(/class="tpl-needs"/g)?.length).toBe(1);
     expect(html).toContain("Run now and schedules need a folder.");

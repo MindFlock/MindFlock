@@ -94,6 +94,7 @@ import {
 import { TourButton } from "../onboarding/TourButton";
 import { useAutoTour } from "../onboarding/useAutoTour";
 import { embeddedGuard } from "../flights/embedGuard";
+import { Icon } from "../../icons";
 
 // The editor's form and its helpers live with the editor; the dialog's tests
 // (and anything else) keep importing them from here.
@@ -643,7 +644,7 @@ export function TemplatesDialogView(p: ViewProps) {
         title={runProblem(t) ? "Run now needs a folder" : "Run now — starts a new session from this template"}
         onClick={() => p.onRun?.(t.name)}
       >
-        {p.running === t.name ? "Starting…" : "▶ Run now"}
+        {p.running === t.name ? "Starting…" : <><Icon name="play" size={12} /> Run now</>}
       </button>
       {!hasSchedule(t) && (
         <button
@@ -932,7 +933,7 @@ export function TemplatesDialogView(p: ViewProps) {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={!pf.path.trim() || running}>
-              {running ? "Starting…" : "▶ Run now"}
+              {running ? "Starting…" : <><Icon name="play" size={12} /> Run now</>}
             </button>
           </div>
         </form>
@@ -984,7 +985,7 @@ export function TemplatesDialogView(p: ViewProps) {
               }
               onClick={() => p.onRunPlan?.(f)}
             >
-              {p.runningPlan === f.id ? "Starting…" : "▶ Run now"}
+              {p.runningPlan === f.id ? "Starting…" : <><Icon name="play" size={12} /> Run now</>}
             </button>
             {!scheduled && (
               <button

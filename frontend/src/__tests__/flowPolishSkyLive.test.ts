@@ -278,8 +278,8 @@ describe("5 · one Verify vocabulary on the canvas", () => {
   });
 
   it("a glyph per state — ✓ only once verified", () => {
-    expect(verifyGlyph("passed")).toBe("✓");
-    for (const s of ["verifying", "needs_you", "failed", "blocked"]) expect(verifyGlyph(s)).not.toBe("✓");
+    expect(verifyGlyph("passed")).toBe("check");
+    for (const s of ["verifying", "needs_you", "failed", "blocked"]) expect(verifyGlyph(s)).not.toBe("check");
   });
 });
 
@@ -321,7 +321,7 @@ describe("7 · the pane's route strip says why it is parked", () => {
     expect(stripLabel(f, Date.now())).toMatch(/· Step failed · Failed: 2 of 14 checks red · CI checks \(\d+m\)$/);
     // The session row carries the reason too.
     const row = { id: "f_1", plan_name: "Ticket to merge", cursor: 1, total: 3, state: "halted", reason: "CI checks failed: 2 red", step: { id: "s2", kind: "checks", title: "CI checks", state: "failed", actor: "robot" } } as unknown as FlightRow;
-    expect(stripLabel(row)).toBe("Ticket to merge · ●✗○ · Step failed · Failed: 2 red · CI checks");
+    expect(stripLabel(row)).toBe("Ticket to merge · Step 2 of 3 · Step failed · Failed: 2 red · CI checks");
   });
 
   it("Your step · <what> · <stop>; Paused · <stop>", () => {

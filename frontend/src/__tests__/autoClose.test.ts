@@ -109,7 +109,7 @@ describe("Keep open in the ⋯ menu", () => {
     expect(instApiMock).toHaveBeenCalledWith("w1", "/keep-open", { method: "POST", json: { keep: true } });
 
     const on = sessionItems({ auto_close: { ...WORKER, keep_open: true } }).find((i) => i.key === "keep-open")!;
-    expect(on.label).toBe("✓ Keep open");
+    expect(on.label).toBe("Keep open");
     expect(on.checked).toBe(true);
     await on.run();
     expect(instApiMock).toHaveBeenLastCalledWith("w1", "/keep-open", { method: "POST", json: { keep: false } });

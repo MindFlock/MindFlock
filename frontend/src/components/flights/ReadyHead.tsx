@@ -17,6 +17,7 @@ import { useState, type JSX } from "react";
 import type { Flight } from "../../lib/flights";
 import { runFlight, setStartOn } from "../../lib/flightsApi";
 import { toast } from "../../lib/toast";
+import { Icon } from "../../icons";
 
 /** The head's start-on line — the server's own words (flights.py's ready
  * detail), so the tile and the CLI / MCP say the same. */
@@ -27,8 +28,8 @@ export function startWord(f: Pick<Flight, "start_on">): string {
 /** The start-on toggle's tooltip: what it does now and what a click does. */
 export function startTitle(f: Pick<Flight, "start_on">): string {
   return f.start_on === "run"
-    ? "Starts only when you press ▶ Run. Click to start it on this session's next prompt too."
-    : "Starts on this session's next prompt (or ▶ Run). Click to start it only on ▶ Run.";
+    ? "Starts only when you press Run. Click to start it on this session's next prompt too."
+    : "Starts on this session's next prompt (or Run). Click to start it only on Run.";
 }
 
 export function ReadyHead({ flight }: { flight: Pick<Flight, "id" | "start_on" | "plan_name"> }): JSX.Element {
@@ -49,7 +50,7 @@ export function ReadyHead({ flight }: { flight: Pick<Flight, "id" | "start_on" |
           Ready
         </span>
         <button type="button" className="sky-ready-run" disabled={busy} title="Run this route now" aria-label="Run this route now" onClick={() => void run()}>
-          ▶ Run
+          <Icon name="play" size={12} /> Run
         </button>
       </span>
       <button type="button" className="sky-start-on" title={startTitle(flight)} onClick={flip}>

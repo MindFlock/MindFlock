@@ -31,6 +31,7 @@ import {
   subscribeKeymap,
   type Combo,
 } from "../../lib/keymap";
+import { Icon } from "../../icons";
 
 const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
   ["View", "F11 / ⌃⌘F", "Toggle fullscreen (desktop app)"],
@@ -282,8 +283,8 @@ export function ShortcutsSheet() {
           >
             Tour
           </button>
-          <button className="shortcuts-close" type="button" aria-label="Close" onClick={closeDialog}>
-            ✕
+          <button className="shortcuts-close" type="button" aria-label="Close" title="Close" onClick={closeDialog}>
+            <Icon name="x" size={14} />
           </button>
         </div>
         {(editing || inBrowser) && (

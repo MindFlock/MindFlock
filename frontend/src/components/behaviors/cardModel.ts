@@ -26,6 +26,8 @@ export interface CardMenuItem {
   title: string;
   danger?: boolean;
   disabled?: boolean;
+  /** Opens a page elsewhere (the PR): drawn with the external glyph. */
+  external?: boolean;
 }
 
 export interface CardMenuCtx {
@@ -69,7 +71,7 @@ export function cardMenuItems(plan: TestPlan, ctx: CardMenuCtx): CardMenuItem[] 
     items.push({ key: "session", label: "Open the work session", title: "Show " + ctx.session.title + " in the Overview" });
     items.push({ key: "diff", label: "View diff", title: "Show what changed on " + (plan.branch || "this branch") });
     items.push({ key: "risk", label: "What could break", title: "Open the map on what imports these changes" });
-    if (ctx.session.pr_url) items.push({ key: "pr", label: "Open PR ↗", title: ctx.session.pr_url });
+    if (ctx.session.pr_url) items.push({ key: "pr", label: "Open PR", title: ctx.session.pr_url, external: true });
   }
   items.push({ key: "delete", label: "Delete these steps", title: "Delete these steps and their results", danger: true });
   return items;

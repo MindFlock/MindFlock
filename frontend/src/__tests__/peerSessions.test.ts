@@ -123,7 +123,7 @@ describe("peer rows on the rail", () => {
     expect(peerRowTooltip(gated)).toBe("shared by Ann · gated to its folder");
     expect(peerRowTooltip(peer("api", "Bob") as PeerRow)).toBe("shared by Bob · full");
     const chip = peerRowChip(gated);
-    expect(chip.label).toBe("⇄ Ann · gated");
+    expect(chip.label).toBe("Ann · gated");
     expect(chip.title).toMatch(/runs on Ann's machine/);
     // The chip's dot: connected, else (a remembered row) offline.
     expect(chip.connected).toBe(true);

@@ -84,7 +84,7 @@ describe("the fix state and the words", () => {
 
   it("a Loop's pill says its case in words; its caption what the count does not", () => {
     const via = { step: step("l", "loop", "L", { times: 3, every_seconds: 1800 }) };
-    expect(loopIdlePill({ runs: 0, times: 3, state: "pending" }, via)).toBe("↻ repeat ×3 · every 30 min");
+    expect(loopIdlePill({ runs: 0, times: 3, state: "pending" }, via)).toBe("repeat ×3 · every 30 min");
     expect(loopCaption({ runs: 0, times: 3, state: "pending" }, via)).toBe("");
     expect(loopCaption({ runs: 1, times: 3, state: "running" }, via)).toBe("every 30 min");
     expect(loopCaption({ runs: 1, times: 0, state: "running" }, { step: step("l", "loop", "L", { until: "checks green" }) })).toBe("until checks green");

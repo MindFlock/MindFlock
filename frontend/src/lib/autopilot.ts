@@ -163,7 +163,7 @@ export function mergeBlockerLabel(ms: MergeState): string {
     case "draft":
       return "draft PR";
     case "blocked":
-      if (ms.checks === "failed") return "checks ✗";
+      if (ms.checks === "failed") return "checks failed";
       if (ms.checks === "pending") return "checks…";
       return "review needed";
     default:

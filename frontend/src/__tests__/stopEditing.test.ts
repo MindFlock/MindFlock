@@ -308,7 +308,7 @@ describe("halt points", () => {
 
   it("the badge: on a halt point only, saying the flight stops there", () => {
     expect(haltMark(node({ step: push }))).toBeNull();
-    expect(haltMark(node({ step: halting(push) }))).toEqual({ glyph: "⏸", title: expect.stringContaining("Halt point") });
+    expect(haltMark(node({ step: halting(push) }))).toEqual({ glyph: "pause", title: expect.stringContaining("Halt point") });
     expect(haltMark(node({ state: "paused", step: halting(push) }))!.title).toContain("paused here");
     expect(haltMark(node({ kind: "session", step: halting(push) }))).toBeNull();
   });
@@ -348,7 +348,7 @@ describe("halt points", () => {
       expect(html).toContain('aria-label="Add halt point — “Wait for me: Approve the merge”"');
       const cur = boxOf(html, "stop:s2");
       expect(cur).toContain('role="toolbar" aria-label="Pause or carry on at “Push”"');
-      expect(cur).toMatch(/aria-label="Pause — “Push”" title="Pause the route where it is[^"]*">⏸</);
+      expect(cur).toMatch(/aria-label="Pause — “Push”" title="Pause the route where it is[^"]*"><svg class="mf-icon" data-icon="pause"/);
       expect(cur).toContain('aria-label="Add halt point — “Push”"');
       // The current stop's own toolbar never edits it — it can only come off.
       expect(cur).not.toContain("Edit “Push”");
@@ -379,7 +379,7 @@ describe("halt points", () => {
       const merge = boxOf(html, "stop:s4");
       expect(merge).toContain("fl-halt-point");
       expect(merge).toContain('aria-label="Merge, still to come, halt point"');
-      expect(merge).toMatch(/<span class="fl-halt-mark" title="Halt point — [^"]*" aria-hidden="true">⏸<\/span>/);
+      expect(merge).toMatch(/<span class="fl-halt-mark" title="Halt point — [^"]*" aria-hidden="true"><svg class="mf-icon" data-icon="pause"[^>]*>[\s\S]*?<\/svg><\/span>/);
       expect(merge).toMatch(/class="fl-icon-btn fl-tool fl-tool-halt fl-tool-on" aria-pressed="true" aria-label="Remove halt point — “Merge”"/);
       expect(boxOf(html, "stop:s3")).not.toContain("fl-halt-mark");
     });
@@ -393,7 +393,7 @@ describe("halt points", () => {
       const cur = boxOf(html, "stop:s2");
       expect(cur).toMatch(/class="fl-box fl-box-stop fl-st-paused[^"]*fl-halt-point/);
       expect(cur).toContain("fl-halt-mark");
-      expect(cur).toMatch(/aria-label="Carry on — “Push”" title="Go on from this stop">▶</);
+      expect(cur).toMatch(/aria-label="Carry on — “Push”" title="Go on from this stop"><svg class="mf-icon" data-icon="play"/);
       expect(cur).toContain('aria-label="Remove halt point — “Push”"');
     });
 
@@ -409,7 +409,7 @@ describe("halt points", () => {
       const html = render({ diagram: { ...d, nodes: [flown, ...d.nodes.slice(1)] }, ...handlers });
       const pill = boxOf(html, "flown");
       expect(pill).toContain('class="fl-box fl-box-flown"');
-      expect(pill).toContain("✓");
+      expect(pill).toContain('data-icon="check"');
       expect(pill).toContain('<span class="fl-box-title">1 flown</span>');
       expect(pill).not.toContain("fl-tools");
       expect(pill).not.toContain("fl-halt");

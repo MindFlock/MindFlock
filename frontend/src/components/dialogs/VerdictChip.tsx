@@ -19,6 +19,7 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { behaviorSummary, verifyWords } from "../../lib/behaviors";
 import { verifyOf } from "../../lib/sessionState";
 import { isVerifySession, planForSession, planVerdict } from "./verify";
+import { Mark } from "../Mark";
 
 /** What the chip says: its key (styling), tone, mark, the pane's words, the
  * row's few characters, and its tooltip. Pure, so the tests pin it. */
@@ -92,7 +93,7 @@ export function VerdictChip({
       onMouseDown={(e) => e.stopPropagation()}
     >
       <span className="vchip-glyph" aria-hidden="true">
-        {w.glyph}
+        <Mark mark={w.glyph} />
       </span>
       {where === "pane" ? w.pane : w.row || null}
     </button>

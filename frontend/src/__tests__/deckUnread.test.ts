@@ -47,7 +47,7 @@ describe("the card", () => {
 
   it("an ordinary stop waiting for you is as it was", () => {
     const [c] = decisionCards({ instances: [inst("lead", { kind: "you", actor: "you" })] });
-    expect(c.approve).toMatchObject({ label: "Done", op: { op: "flight", verb: "done" } });
+    expect(c.approve).toMatchObject({ label: "All good", op: { op: "flight", verb: "done" } });
     expect(c.flight?.unread).toBeUndefined();
   });
 });
@@ -94,7 +94,7 @@ describe("the presses", () => {
   it("go to the step's done and fix, and never across devices for fix", () => {
     expect(code("components/decisions/DecisionsView.tsx")).toContain('return decide(card, "approve", text, "right", { op: "flight", verb: r.verb }, word);');
     const run = code("lib/decisionsRun.ts");
-    expect(run).toContain('if (op.verb === "fix") return await stepFix(f.id, f.step_id);');
+    expect(run).toContain('if (op.verb === "fix" || op.verb === "retry" || op.verb === "skip") return await stopOp(ctx, f, op.verb);');
     expect(run).toContain('if (card.device) return op.verb === "cancel" || op.verb === "fix" ? false : await remoteRouteAct(card, op.verb);');
   });
 });

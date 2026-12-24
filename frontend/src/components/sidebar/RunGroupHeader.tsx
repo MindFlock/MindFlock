@@ -28,6 +28,7 @@ import { cancelRun, runAction as runAct, runPath, taskPath } from "../../lib/run
 import { summaryFor, summaryText } from "../outbox/outbox";
 import { useMemory } from "../../state/queries";
 import { gateWhy, runWaitBadge } from "../../lib/waitWhy";
+import { Icon } from "../../icons";
 
 export function RunGroupHeader({ group, repoPath }: { group: RunGroup; repoPath?: string }) {
   const toggle = useUi((s) => s.toggleRunCollapsed);
@@ -58,9 +59,11 @@ export function RunGroupHeader({ group, repoPath }: { group: RunGroup; repoPath?
           bubbles to the header's, so the whole header still folds. */}
       <button type="button" className="dev-toggle" aria-expanded={!group.collapsed}>
         <span className="dev-caret" aria-hidden="true">
-          {group.collapsed ? "▸" : "▾"}
+          <Icon name={group.collapsed ? "chev-r" : "chev-d"} size={12} />
         </span>
-        {group.done && !group.cancelled && <span className="rg-done">✓</span>}
+        {group.done && !group.cancelled && <span className="rg-done">
+            <Icon name="check" size={12} label="Done" />
+          </span>}
         <span className="dev-name">{group.name}</span>
         {group.lane && !group.done && <span className="rg-lane">{group.lane}</span>}
       </button>
@@ -96,7 +99,7 @@ export function RunGroupHeader({ group, repoPath }: { group: RunGroup; repoPath?
           setMenu(menu ? null : more.current!.getBoundingClientRect());
         }}
       >
-        ⋯
+        <Icon name="more" size={14} />
       </button>
       {menu &&
         createPortal(
@@ -385,7 +388,7 @@ export function QueuedRow({ task, pos, groupName }: { task: RunTask; pos: number
     <li
       className="inst run-queued"
       data-queued={task.id}
-      title={title + "\nQueued in " + groupName + " — it starts as a slot frees up. Start it now or remove it from the team run's ⋯ menu."}
+      title={title + "\nQueued in " + groupName + " — it starts as a slot frees up. Start it now or remove it from the team run's More menu."}
     >
       <div className="inst-row">
         <span className="idx" />

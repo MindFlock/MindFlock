@@ -649,7 +649,7 @@ export async function rebuildHub(): Promise<void> {
     say(
       "Rebuilt the list: " + r.items + (r.items === 1 ? " item" : " items") + " — nothing was lost" +
         (r.read_again
-          ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this device only — ⋯ → Show on my other devices to share one again"
+          ? ". " + r.read_again + " read again " + (r.read_again === 1 ? "is" : "are") + " kept on this device only — More → Show on my other devices to share one again"
           : "")
     );
   } catch (err) {
