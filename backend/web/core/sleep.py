@@ -138,6 +138,16 @@ REASON_SHUTDOWN = "shutdown"
 BOOT_WAITS = (
     "asleep since the computer was turned off — it waits for someone to open it"
 )
+#: :func:`ensure_awake`'s answer when the session wakes on another device
+#: instead (:func:`wake_elsewhere`); ``%s`` is that device.
+WAKING_THERE = "waking on %s, where there is memory — what was sent to it goes with it"
+#: The wakes asked because something sent to the session already WAITS for
+#: it (a message in its inbox, a prompt in its queue): only these may wake
+#: it on another device instead, because what waits travels with the move
+#: (core.placement_handoff.carried_input). A path that sends its text only
+#: after the wake (a flight step, a PR note, ``_deliver_to_sleeper``) never
+#: does: its text would arrive after the move took what was waiting.
+THERE_WHYS = frozenset({"a message arrived", "a queued prompt"})
 
 # Vetoes (stable strings: the route's 409 and the tests name them).
 V_ASLEEP = "already asleep"
@@ -1086,7 +1096,14 @@ def ensure_awake(
 
     A HELD session is never woken either: a hold outranks a sleep, so a
     sleep record left on a held title is dropped and the wake is refused
-    with ``HELD_REFUSED`` — only Start brings it back."""
+    with ``HELD_REFUSED`` — only Start brings it back. Nor one being moved
+    (core.input_hold): ``MOVING_REFUSED``.
+
+    **Wake it there** (T-102): a wake asked because something sent to it
+    waits (:data:`THERE_WHYS`), with no person at its terminal, may move it
+    instead while memory is tight here (:func:`wake_elsewhere`) →
+    ``(False, WAKING_THERE % device)``: it wakes on that device with what
+    waited; what waits stays in its inbox or queue for the move to take."""
     if _raw(title) is None:
         return False, None
     if reconcile([title]):
@@ -1111,6 +1128,18 @@ def ensure_awake(
         # message or a flight step from before the shutdown starting it
         # would be revive-on-start by the back door.
         return False, BOOT_WAITS
+    from backend.web.core import input_hold as _input_hold
+
+    if _input_hold.reason(title):
+        # Being moved (perhaps to wake there): it starts once the move is
+        # done, there or, if the move fails, here on the next wake.
+        from backend.web.core.agent_sessions import MOVING_REFUSED
+
+        return False, MOVING_REFUSED
+    if not person and why in THERE_WHYS:
+        there = wake_elsewhere(title, why)
+        if there:
+            return False, WAKING_THERE % (there.get("label") or there["device"])
     if srv is None:
         srv = _server()
     gated = False
@@ -1155,6 +1184,50 @@ def ensure_awake(
     except Exception:  # noqa: BLE001
         pass
     return True, None
+
+
+def _waiting_for(title: str) -> bool:
+    """Whether a queued prompt or an unread message waits for ``title``."""
+    try:
+        from backend.web.core import prompt_queue as _pq
+
+        if _pq.list_queue(title):
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import mailbox as _mailbox
+
+        return _mailbox.unread_count(title) > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def wake_elsewhere(title: str, why: str) -> Optional[dict]:
+    """ "Wake it there" (SPEC §13.1, T-102): ``title`` is asleep and what was
+    sent to it waits; while memory is tight here and a device you opted in
+    can take it, it is moved, still asleep, and wakes THERE with what waits
+    (core.placement_offload.wake_there decides, by the placement setting and
+    the target rules) → that move ``{device, label, state, reason}``, or None
+    to wake it here as before (memory ok, no device opted in, a never-move
+    rule, the cooldown, placement off or ask). Never raises."""
+    if not _waiting_for(title):
+        return None
+    try:
+        from backend.web.core import placement_offload as _offload
+
+        got = _offload.wake_there(title, why)
+    except Exception as err:  # noqa: BLE001 — waking here is the safe answer
+        _info("wake %s: not moved instead (%s)", title, err)
+        return None
+    if got:
+        _info(
+            "wake %s: %s — it wakes on %s instead (memory is tight here)",
+            title,
+            why,
+            got.get("label") or got.get("device"),
+        )
+    return got
 
 
 def _restore_wake(rec: dict):

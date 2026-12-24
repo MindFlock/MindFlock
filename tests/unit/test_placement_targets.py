@@ -349,6 +349,8 @@ class TestLadder:
         monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
         monkeypatch.setattr(Hd, "serving_ports", lambda title: [])
         monkeypatch.setattr(Hd, "_refuse_bundle_only", lambda *a, **k: None)
+        # T-101: the ladder proposes only what may move by itself; here it may.
+        monkeypatch.setattr(Hd, "stays", lambda title: "")
         started = []
         monkeypatch.setattr(
             Hd,

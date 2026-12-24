@@ -9,7 +9,9 @@ other device has proved it holds exactly the same work:
    turn), not asking anything, nothing queued, no background job, not in a
    flight, not already moving, and not one the person is looking at when the
    move is automatic. Its repository is not pinned here ("stays on this
-   device").
+   device"). A session ASLEEP or WAITING FOR MEMORY (:func:`dormant`) moves
+   with no agent process at all: no turn can be under way, and what waits
+   for it (queued prompts, unread messages) travels in the brief.
 2. **Snapshot, don't stash.** :func:`carry.snapshot_changes` records the
    working tree — tracked edits, deletions and untracked files ``.gitignore``
    does not exclude — as a dangling commit, on a COPY of the index. The
@@ -1602,10 +1604,16 @@ def _row(title: str) -> Dict[str, Any]:
     return {}
 
 
-def turn_boundary(row: Dict[str, Any]) -> str:
-    """ "" when the row is at a turn boundary, else why not (one phrase)."""
+def turn_boundary(row: Dict[str, Any], dormant: str = "") -> str:
+    """ "" when the row is at a turn boundary, else why not (one phrase).
+
+    ``dormant`` (:func:`dormant`): its agent is asleep or waits for memory,
+    so no turn can be under way, and what is queued for it travels with the
+    move (the brief carries it): only being listed counts."""
     if not row:
         return "it is not listed yet"
+    if dormant:
+        return ""
     if row.get("asking"):
         return "it is asking something"
     act = str(row.get("activity") or "")
@@ -1941,6 +1949,8 @@ STAYS_WORDS = {
     "in_flight": "at a running stop",
     "watched": "it's the one you're looking at",
     "pinned": "you pinned it",
+    "boot_asleep": "asleep since the computer was turned off",
+    "target_refused": "that device can't take it by itself",
 }
 
 
@@ -2040,15 +2050,26 @@ def checks(
             "not_running",
             "%s can't move now: %s — move it once its agent runs" % (title, idle),
         )
+    dorm = dormant(title)
+    if auto and dorm == DORMANT_ASLEEP and _boot_asleep(title):
+        # Only a person wakes a session asleep since a shutdown (core.sleep):
+        # a move would start its agent there by the back door.
+        raise Refusal(
+            409,
+            "boot_asleep",
+            "%s is asleep since the computer was turned off: only you wake it, "
+            "so it doesn't move by itself" % title,
+        )
     row = _row(title)
-    why = turn_boundary(row)
+    why = turn_boundary(row, dorm)
     if why:
         raise Refusal(
             409,
             "not_at_turn_boundary",
             "%s can't move now: %s — try again when it is idle" % (title, why),
         )
-    draft = _draft_in_box(inst, title)
+    # Asleep or waiting for memory: no agent, so no prompt box to hold text.
+    draft = False if dorm else _draft_in_box(inst, title)
     if draft:
         # The move closes this session: what a person typed into its prompt
         # box and did not send would go with it.
@@ -2089,7 +2110,7 @@ def checks(
         )
     own = _own_folder(inst)
     if auto:
-        _never_by_itself(inst, title, own, unknown)
+        _never_by_itself(inst, title, own, unknown, dorm)
     if unknown and (auto or not unchecked_ok):
         what = "; ".join(unknown)
         if auto:
@@ -2134,11 +2155,15 @@ def _in_place_ask(inst, title: str, unknown: List[str]) -> Refusal:
     )
 
 
-def _never_by_itself(inst, title: str, own: bool, unknown: List[str]) -> None:
+def _never_by_itself(
+    inst, title: str, own: bool, unknown: List[str], dorm: str = ""
+) -> None:
     """The rules only an automatic move has (SPEC §13.1): in place, moved
     here in the last hour, the bundle path, serving a port. What can't be
     read goes to ``unknown`` (the caller refuses it). Cheap reads first; the
-    port scan only when nothing else already said no."""
+    port scan only when nothing else already said no. ``dorm``
+    (:func:`dormant`): its agent's processes are gone, so they listen on
+    nothing (the port scan reads only the agent's panes)."""
     if own:
         raise Refusal(
             409,
@@ -2171,7 +2196,7 @@ def _never_by_itself(inst, title: str, own: bool, unknown: List[str]) -> None:
         unknown.append("whether its repository has a remote to push to")
     if unknown:
         return
-    ports = serving_ports(title)
+    ports = [] if dorm else serving_ports(title)
     if ports is None:
         unknown.append("whether it serves a port")
     elif ports:
@@ -2346,11 +2371,148 @@ def moving(title: str) -> bool:
     return bool(_input_hold.reason(title))
 
 
+#: :func:`dormant`'s answers.
+DORMANT_ASLEEP = "asleep"
+DORMANT_WAITING = "waiting for memory"
+
+
+def dormant(title: str) -> str:
+    """Why ``title``'s agent is not running here ON PURPOSE, so it may move
+    without a live process (SPEC §13.1 step 3: memory pressure makes exactly
+    these): :data:`DORMANT_WAITING` while its start waits in the launch gate
+    (core.launch_gate), :data:`DORMANT_ASLEEP` while it is asleep
+    (core.sleep), else "". Its worktree, branch and conversation are all
+    here; only the agent process is missing, and a move never needed it: the
+    snapshot reads git, and the copy there launches its own agent. Never
+    raises."""
+    try:
+        from backend.web.core import launch_gate as _gate
+
+        if _gate.waiting(title) is not None:
+            return DORMANT_WAITING
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import sleep as _sleep
+
+        if _sleep.is_sleeping(title):
+            return DORMANT_ASLEEP
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _boot_asleep(title: str) -> bool:
+    try:
+        from backend.web.core import sleep as _sleep
+
+        return bool(_sleep.boot_asleep(title))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _agent_live(title: str) -> Optional[bool]:
+    """Whether ``title``'s agent tmux session exists now (None: can't tell)."""
+    from backend.session import tmux as _tmux
+
+    try:
+        return bool(_srv()._live_session_name(_tmux.to_mindflock_tmux_name(title)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def carried_input(title: str) -> Dict[str, List[Dict[str, Any]]]:
+    """What waits for a dormant ``title`` and so travels with its move:
+    ``{"queue": [{id, text}], "mail": [{id, from, text}]}`` — its queued
+    prompts and its unread messages, oldest first. The copy's brief carries
+    them (:func:`carried_text`), and once the move is done they are taken
+    off here (:func:`_consume_carried`), so a reopened original never sends
+    them twice. Never raises."""
+    out: Dict[str, List[Dict[str, Any]]] = {"queue": [], "mail": []}
+    try:
+        for it in _srv()._prompt_queue.list_queue(title) or []:
+            text = str((it or {}).get("text") or "")
+            if text.strip():
+                out["queue"].append({"id": str(it.get("id") or ""), "text": text})
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import mailbox as _mailbox
+
+        got = _mailbox.fetch(title, unread_only=True, limit=50)
+        for m in got.get("messages") or []:
+            out["mail"].append(
+                {
+                    "id": str(m.get("id") or ""),
+                    "from": str(m.get("from") or ""),
+                    "text": str(m.get("text") or ""),
+                }
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def carried_text(carried: Optional[Dict[str, Any]], dorm: str) -> str:
+    """The brief's part for what waited for a dormant session ("" when
+    nothing did)."""
+    from backend.web.core.send_session import clean_text
+
+    if not carried or not (carried.get("queue") or carried.get("mail")):
+        return ""
+    lines = [
+        "\n\nWhile you were %s on the other device, this arrived for you; it "
+        "is yours to act on now:"
+        % ("asleep" if dorm == DORMANT_ASLEEP else "waiting for memory")
+    ]
+    for q in carried.get("queue") or []:
+        lines.append("- Queued prompt: %s" % clean_text(q.get("text"), 4000))
+    for m in carried.get("mail") or []:
+        lines.append(
+            "- Message from %s: %s"
+            % (m.get("from") or "MindFlock", clean_text(m.get("text"), 4000))
+        )
+    return "\n".join(lines)
+
+
+def _consume_carried(title: str, carried: Optional[Dict[str, Any]]) -> None:
+    """After the close here: what travelled in the brief is taken off the
+    original (its queue survives a close, for Recently closed), and its
+    launch-gate wait and sleep record end. Never raises."""
+    for q in (carried or {}).get("queue") or []:
+        try:
+            if q.get("id"):
+                _srv()._prompt_queue.remove_item(title, q["id"])
+        except Exception:  # noqa: BLE001
+            pass
+    ids = [m["id"] for m in (carried or {}).get("mail") or [] if m.get("id")]
+    if ids:
+        try:
+            from backend.web.core import mailbox as _mailbox
+
+            _mailbox.mark_read(title, ids)
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        from backend.web.core import launch_gate as _gate
+
+        _gate.cancel(title)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import sleep as _sleep
+
+        _sleep.drop(title)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _not_running(inst, title: str) -> str:
-    """Why ``title``'s agent isn't running here ("" when it is): a session
-    waiting its turn, waiting for memory, paused or asleep is not offered for
-    moving — its agent would have to launch first, and a moving session's
-    agent doesn't launch (core.agent_sessions refuses while held)."""
+    """Why ``title``'s agent isn't running here and so it can't move ("" when
+    it may): a paused session, one waiting its turn in its worker order, or
+    one whose agent simply isn't there. An ASLEEP session and one WAITING
+    FOR MEMORY (:func:`dormant`) may move: nothing of theirs needs a live
+    process, and the copy there starts its agent (T-102)."""
     from backend.session import tmux as _tmux
 
     try:
@@ -2358,13 +2520,8 @@ def _not_running(inst, title: str) -> str:
             return "it is paused"
     except Exception:  # noqa: BLE001
         pass
-    try:
-        from backend.web.core import launch_gate as _gate
-
-        if _gate.waiting(title) is not None:
-            return "it is waiting for memory to start its agent"
-    except Exception:  # noqa: BLE001
-        pass
+    if dormant(title):
+        return ""
     try:
         live = _srv()._live_session_name(_tmux.to_mindflock_tmux_name(title))
     except Exception:  # noqa: BLE001
@@ -2375,7 +2532,7 @@ def _not_running(inst, title: str) -> str:
                 return "it is waiting its turn in its worker order"
         except Exception:  # noqa: BLE001
             pass
-        return "its agent isn't running (asleep, or not started yet)"
+        return "its agent isn't running (not started yet)"
     return ""
 
 
@@ -2464,11 +2621,19 @@ def _still_quiet(
     snap: Dict[str, Any],
     head: str,
     unchecked_ok: bool = False,
+    carried: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Right before the close: "" when nothing reached the session during
     the move (still at a turn boundary, nothing queued, no unread message,
     no unsent text in its box, the same work), else why it stays here. A box
-    that can't be read keeps it here unless the person said move anyway."""
+    that can't be read keeps it here unless the person said move anyway.
+
+    ``carried`` (:func:`carried_input`): the session was dormant when the
+    move began. Then its agent must still not run here, and only what was
+    queued or unread THEN may be waiting (it travels in the brief); anything
+    newer keeps it here."""
+    if carried is not None:
+        return _still_dormant(title, wt, snap, head, carried)
     why = turn_boundary(_live_row(title))
     if why:
         return "%s is no longer at a turn boundary (%s)" % (title, why)
@@ -2491,6 +2656,67 @@ def _still_quiet(
     if _out(wt, "rev-parse", "HEAD") != head:
         return "%s committed while it was being moved" % title
     return ""
+
+
+def _still_dormant(
+    title: str, wt: str, snap: Dict[str, Any], head: str, carried: Dict[str, Any]
+) -> str:
+    live = _agent_live(title)
+    if live is None:
+        return "MindFlock couldn't tell whether %s's agent started here" % title
+    if live:
+        return "%s's agent started here during the move" % title
+    now = carried_input(title)
+    had_q = {q["id"] for q in carried.get("queue") or []}
+    had_m = {m["id"] for m in carried.get("mail") or []}
+    if any(q["id"] not in had_q for q in now["queue"]):
+        return "%s got a queued prompt during the move" % title
+    if any(m["id"] not in had_m for m in now["mail"]):
+        return "%s got a message during the move" % title
+    if tree_of(wt) != snap["full_tree"]:
+        return "%s changed while it was being moved" % title
+    if _out(wt, "rev-parse", "HEAD") != head:
+        return "%s committed while it was being moved" % title
+    return ""
+
+
+def _refuse_target(inst, title: str, dev: dict, run) -> None:
+    """An automatic move goes only to a device that passes the target rules
+    (placement.auto_target_refusal: Can take sessions on, memory ok, room,
+    not on battery, the agent's pool has room) and is connected. Step 3
+    already asked placement (``automatic_move``); this is the same check
+    again, at the move itself, so no automatic path can skip it."""
+    from backend.web.core import placement as _placement
+
+    key = str(dev.get("key") or "")
+    label = str(dev.get("host") or key)
+    why = ""
+    try:
+        cands = _placement.candidates()
+        c = next(
+            (c for c in cands if not c.get("here") and c.get("device") == key), None
+        )
+        if c is None:
+            why = "has sent no capability report"
+        elif not c.get("linked", True):
+            why = "is not one of your linked devices"
+        elif c.get("stale"):
+            why = "is offline or not answering"
+        else:
+            task = {
+                "program": str(getattr(inst, "Program", "") or ""),
+                "automatic": True,
+            }
+            why = _placement.auto_target_refusal(task, c)
+    except Exception as err:  # noqa: BLE001 — can't tell: fail closed
+        why = "couldn't be checked (%s)" % (err,)
+    if why:
+        raise Refusal(
+            409,
+            "target_refused",
+            "%s doesn't move to %s by itself: %s %s" % (title, label, label, why),
+            device=key,
+        )
 
 
 def moves() -> List[Dict[str, Any]]:
@@ -2597,11 +2823,17 @@ async def move(
         "reason": reason,
         "started": time.time(),
     }
+    remember_loop()
     try:
         inst, _row_now = checks(title, auto=auto, unchecked_ok=unchecked_ok)
         dev = _send.resolve_device(device)
         if auto:
             await _refuse_bundle_only(inst, title, dev, run)
+            await run(_refuse_target, inst, title, dev, run)
+        # Asleep or waiting for memory (T-102): moves without its agent, and
+        # what waits for it travels in the brief.
+        dorm = dormant(title)
+        carried = await run(carried_input, title) if dorm else None
     except Refusal as r:
         # With what couldn't be checked (``unchecked``, ``ask``): a move back
         # asked over the device link carries the question to that device.
@@ -2620,7 +2852,14 @@ async def move(
     closed_here = ""
     brief = ""
     try:
-        _set(title, step="checked: at a turn boundary")
+        _set(
+            title,
+            step=(
+                "checked: %s, moves without its agent" % dorm
+                if dorm
+                else "checked: at a turn boundary"
+            ),
+        )
         _log.record(
             "move.started",
             title,
@@ -2701,7 +2940,7 @@ async def move(
             run,
             bundle=body.pop("_bundle", None),
         )
-        brief += _brief_tail(snap)
+        brief += _brief_tail(snap) + carried_text(carried, dorm)
         body.update(
             prompt=brief,
             handoff={
@@ -2765,7 +3004,13 @@ async def move(
         if settle:
             await asyncio.sleep(settle)
         why = await run(
-            _still_quiet, title, wt, snap, facts["head"], unchecked_ok and not auto
+            _still_quiet,
+            title,
+            wt,
+            snap,
+            facts["head"],
+            unchecked_ok and not auto,
+            carried,
         )
         if why:
             raise Refusal(409, "changed", why + " — it stays here")
@@ -2789,6 +3034,8 @@ async def move(
         # later failure may roll it back (that would leave it nowhere).
         closed_here, made_there = made_there, ""
         _set(title, closed_here=closed_here)
+        if dorm:
+            await run(_consume_carried, title, carried)
         # Only now may the agent there start on its brief.
         release_warning = await _release_there(dev, mid)
         try:
@@ -2991,17 +3238,97 @@ async def _ship_branch(
     }
 
 
+#: The server's event loop, for a move started from a worker thread (a wake
+#: that moves the session instead, core.sleep.ensure_awake).
+_LOOP: Dict[str, Any] = {"loop": None}
+
+
+def remember_loop() -> None:
+    """Note the running event loop (called from the server's own tasks)."""
+    try:
+        _LOOP["loop"] = asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+
+
+def _on_loop(coro_fn: Callable[[], Any]) -> bool:
+    """Start ``coro_fn()`` as a server task: here when on the loop, else
+    handed to the remembered loop. False when there is no loop to run it."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        loop = _LOOP["loop"]
+        if loop is None or loop.is_closed() or not loop.is_running():
+            return False
+
+        def _start() -> None:
+            try:
+                _srv()._register_task(coro_fn())
+            except Exception:  # noqa: BLE001
+                asyncio.get_running_loop().create_task(coro_fn())
+
+        loop.call_soon_threadsafe(_start)
+        return True
+    try:
+        _srv()._register_task(coro_fn())
+    except Exception:  # noqa: BLE001 — no server loop helper: plain task
+        asyncio.get_running_loop().create_task(coro_fn())
+    return True
+
+
 def start_background(title: str, device: str, **kw: Any) -> Dict[str, Any]:
     """Run :func:`move` as a background task → ``{id?, title, state:
-    "running"}`` at once (the UI follows ``GET /api/placement/moves``)."""
+    "running"}`` at once (the UI follows ``GET /api/placement/moves``).
+    Callable from a worker thread too, once the server's loop is known
+    (:func:`remember_loop`); without one → ``state: "refused"``."""
 
     async def _go() -> None:
         await move(title, device, **kw)
 
+    if not _on_loop(_go):
+        return {
+            "title": title,
+            "device": device,
+            "state": "refused",
+            "code": "no_loop",
+            "error": "the server's event loop isn't known yet",
+        }
+    return {"title": title, "device": device, "state": "running"}
+
+
+def start_wake_there(title: str, device: str, reason: str) -> Dict[str, Any]:
+    """An asleep ``title`` got a message while memory is tight: move it to
+    ``device`` (automatic, every rule of :func:`move` with ``auto``) instead
+    of waking it here. Its input is held from NOW (core.input_hold), so the
+    path that wanted to wake it can't relaunch its agent here meanwhile;
+    the move's own end, or its refusal, frees it. If the move does not
+    happen the message still waits, and the next wake attempt wakes it
+    here (placement_offload's cooldown). → as :func:`start_background`."""
+    label = device
     try:
-        _srv()._register_task(_go())
-    except Exception:  # noqa: BLE001 — no server loop helper: plain task
-        asyncio.get_event_loop().create_task(_go())
+        from backend.web.core import send_session as _send
+
+        dev = _send.resolve_device(device)
+        label = str(dev.get("host") or dev.get("key") or device)
+    except Exception:  # noqa: BLE001 — the move itself says why
+        pass
+    _input_hold.hold(title, "being moved to %s" % label)
+
+    async def _go() -> None:
+        try:
+            await move(title, device, auto=True, reason=reason)
+        finally:
+            _input_hold.release(title)
+
+    if not _on_loop(_go):
+        _input_hold.release(title)
+        return {
+            "title": title,
+            "device": device,
+            "state": "refused",
+            "code": "no_loop",
+            "error": "the server's event loop isn't known yet",
+        }
     return {"title": title, "device": device, "state": "running"}
 
 
