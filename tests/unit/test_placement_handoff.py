@@ -413,6 +413,14 @@ class TestMove:
         moves, so the copy there keeps its identity."""
         w = _World(tmp_path, monkeypatch)
         w.srv.ENGINE.instances["build"].LineageId = "lin-build"
+        # T-101: a move by itself needs a remote and no listening port.
+        monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
+        monkeypatch.setattr(Hd, "serving_ports", lambda title: [])
+
+        async def _has_repo(inst, title, dev, run):
+            return None
+
+        monkeypatch.setattr(Hd, "_refuse_bundle_only", _has_repo)
         res = w.move(auto=True, reason="this machine is short of memory")
         assert res["state"] == "done", (res.get("code"), res.get("error"))
         body = w.created[0]

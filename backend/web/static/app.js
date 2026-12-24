@@ -25390,7 +25390,7 @@ function instApi(title, suffix, opts) {
 //#endregion
 //#region src/lib/guest.ts
 var locked = [];
-var listeners$15 = /* @__PURE__ */ new Set();
+var listeners$17 = /* @__PURE__ */ new Set();
 function splitLockedRows(list) {
 	if (!Array.isArray(list)) {
 		setLocked([]);
@@ -25414,7 +25414,7 @@ function splitLockedRows(list) {
 function setLocked(rows) {
 	if (rows.length === locked.length && rows.every((r, i) => r.title === locked[i].title && r.status === locked[i].status && r.device === locked[i].device)) return;
 	locked = rows;
-	for (const l of listeners$15) l();
+	for (const l of listeners$17) l();
 }
 function guestNote(guest) {
 	if (!guest) return "";
@@ -25808,7 +25808,7 @@ var BY_LS = new Map(PREF_MAP.map((p) => [p.ls, p]));
 var BY_FIELD = new Map(PREF_MAP.map((p) => [p.field, p]));
 var THEME_CHANGED = "mf-theme-changed";
 var SEEDED_KEY = "mf_prefs_seeded";
-function storage$3() {
+function storage$4() {
 	try {
 		return globalThis.localStorage || null;
 	} catch {
@@ -25830,7 +25830,7 @@ function coerce(p, v) {
 		case "raw": return typeof v === "string" && (!p.values || p.values.includes(v)) ? v : void 0;
 	}
 }
-function readLocal(field, kv = storage$3()) {
+function readLocal(field, kv = storage$4()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return void 0;
 	let raw = null;
@@ -25847,7 +25847,7 @@ function readLocal(field, kv = storage$3()) {
 		return;
 	}
 }
-function readAllLocal(kv = storage$3()) {
+function readAllLocal(kv = storage$4()) {
 	const out = {};
 	for (const p of PREF_MAP) {
 		const v = readLocal(p.field, kv);
@@ -25855,7 +25855,7 @@ function readAllLocal(kv = storage$3()) {
 	}
 	return out;
 }
-function writeLocal(field, value, kv = storage$3()) {
+function writeLocal(field, value, kv = storage$4()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return;
 	try {
@@ -26024,7 +26024,7 @@ function setPrefBeacon(fn) {
 	return prev;
 }
 var FIELDS$1 = new Set(PREF_MAP.map((p) => p.field));
-function dirtyFields(kv = storage$3()) {
+function dirtyFields(kv = storage$4()) {
 	const out = /* @__PURE__ */ new Set();
 	if (!kv) return out;
 	try {
@@ -26048,7 +26048,7 @@ function markDirty(field, kv) {
 	d.add(field);
 	saveDirty(d, kv);
 }
-function settleFields(fields, sentGen = null, kv = storage$3()) {
+function settleFields(fields, sentGen = null, kv = storage$4()) {
 	const d = dirtyFields(kv);
 	let changed = false;
 	for (const f of fields) {
@@ -26071,12 +26071,12 @@ function withoutEcho(fn) {
 		suspended--;
 	}
 }
-function pendingFields(kv = storage$3()) {
+function pendingFields(kv = storage$4()) {
 	const out = dirtyFields(kv);
 	for (const f of pending$5) out.add(f);
 	return out;
 }
-function notePrefWrite(lsKey, kv = storage$3()) {
+function notePrefWrite(lsKey, kv = storage$4()) {
 	const field = prefFieldFor(lsKey);
 	if (!field || suspended) return;
 	pending$5.add(field);
@@ -26098,7 +26098,7 @@ function bodyFor(fields, kv) {
 	}
 	return body;
 }
-async function flushPrefWrites(kv = storage$3()) {
+async function flushPrefWrites(kv = storage$4()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
@@ -26131,7 +26131,7 @@ function settleExcept(fields, refused, sentGen, kv, resOrErr) {
 	const mine = refused.filter((f) => fields.has(f));
 	if (mine.length) noteRefused(mine, resOrErr);
 }
-function flushPrefsOnHide(kv = storage$3()) {
+function flushPrefsOnHide(kv = storage$4()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
@@ -29189,13 +29189,13 @@ function memoryConfirmOf(e) {
 	};
 }
 var pending$4 = null;
-var listeners$14 = /* @__PURE__ */ new Set();
-function emit$3() {
-	for (const l of listeners$14) l();
+var listeners$16 = /* @__PURE__ */ new Set();
+function emit$4() {
+	for (const l of listeners$16) l();
 }
 function subscribeMemoryConfirm(fn) {
-	listeners$14.add(fn);
-	return () => listeners$14.delete(fn);
+	listeners$16.add(fn);
+	return () => listeners$16.delete(fn);
 }
 function currentMemoryConfirm() {
 	return pending$4;
@@ -29210,13 +29210,13 @@ function askMemoryConfirm(body, what, canSleep = true) {
 			resolve(choice) {
 				if (pending$4 === me) {
 					pending$4 = null;
-					emit$3();
+					emit$4();
 				}
 				resolve(choice);
 			}
 		};
 		pending$4 = me;
-		emit$3();
+		emit$4();
 	});
 }
 var memoryConfirmDeps = {
@@ -33093,15 +33093,15 @@ function clampTermFontSize(v) {
 	if (!Number.isFinite(n)) return TERM_FONT_SIZE_DEFAULT;
 	return Math.min(TERM_FONT_SIZE_MAX, Math.max(TERM_FONT_SIZE_MIN, n));
 }
-function readStored() {
+function readStored$1() {
 	try {
 		return clampTermFontSize(localStorage.getItem(KEY$4));
 	} catch {
 		return TERM_FONT_SIZE_DEFAULT;
 	}
 }
-var size = readStored();
-var listeners$13 = /* @__PURE__ */ new Set();
+var size = readStored$1();
+var listeners$15 = /* @__PURE__ */ new Set();
 function termFontSize() {
 	return size;
 }
@@ -33116,13 +33116,13 @@ function setTermFontSize(v) {
 	return size;
 }
 function onTermFontChange(cb) {
-	listeners$13.add(cb);
+	listeners$15.add(cb);
 	return () => {
-		listeners$13.delete(cb);
+		listeners$15.delete(cb);
 	};
 }
 function notify$3(why) {
-	for (const cb of [...listeners$13]) try {
+	for (const cb of [...listeners$15]) try {
 		cb(why);
 	} catch {}
 }
@@ -38296,7 +38296,7 @@ function adoptAccent(name) {
 	} catch {}
 	rethemeAll();
 }
-function current$3(dim) {
+function current$4(dim) {
 	return document.documentElement.getAttribute(dim.attr) || "";
 }
 function apply$1(dim, name) {
@@ -38311,8 +38311,8 @@ function apply$1(dim, name) {
 }
 function Appearance(_) {
 	const themeLight = useUi((s) => s.themeLight);
-	const [accent, setAccent] = (0, import_react.useState)(() => current$3(DIMS.accent));
-	const [surface, setSurface] = (0, import_react.useState)(() => current$3(DIMS.surface));
+	const [accent, setAccent] = (0, import_react.useState)(() => current$4(DIMS.accent));
+	const [surface, setSurface] = (0, import_react.useState)(() => current$4(DIMS.surface));
 	const surfaceSwatch = ([name, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		type: "button",
 		className: "accent-swatch surface-swatch" + (surface === name ? " active" : ""),
@@ -43711,20 +43711,20 @@ var records = /* @__PURE__ */ new Map();
 var known = /* @__PURE__ */ new Map();
 var synced = false;
 var epochCounter = 0;
-var version$1 = 0;
-var listeners$12 = /* @__PURE__ */ new Set();
+var version$2 = 0;
+var listeners$14 = /* @__PURE__ */ new Set();
 function subscribeHost(cb) {
-	listeners$12.add(cb);
+	listeners$14.add(cb);
 	return () => {
-		listeners$12.delete(cb);
+		listeners$14.delete(cb);
 	};
 }
 function hostVersion() {
-	return version$1;
+	return version$2;
 }
 function bump() {
-	version$1++;
-	for (const cb of listeners$12) cb();
+	version$2++;
+	for (const cb of listeners$14) cb();
 }
 function buildTarget(extId, surfaceId, ref) {
 	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
@@ -45569,7 +45569,7 @@ var TEMPLATES_CHANGED = "mf-presets-changed";
 var TEMPLATES_MIRROR_KEY = "mindflock.templates_cache";
 var OLD_PRESETS_STORAGE_KEY = "mindflock.prompt_presets";
 var PRESETS_MIGRATED_KEY = "mf_presets_migrated";
-function storage$2() {
+function storage$3() {
 	try {
 		return typeof localStorage !== "undefined" ? localStorage : null;
 	} catch {
@@ -45595,7 +45595,7 @@ function runInfoFor(name) {
 function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
-function setTemplates(list, kv = storage$2()) {
+function setTemplates(list, kv = storage$3()) {
 	cache$3 = cleanList(list);
 	try {
 		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$3));
@@ -45603,7 +45603,7 @@ function setTemplates(list, kv = storage$2()) {
 	notify$2();
 	return cache$3;
 }
-function templatesNow(kv = storage$2()) {
+function templatesNow(kv = storage$3()) {
 	if (cache$3) return cache$3;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
@@ -45903,7 +45903,7 @@ function planPresetMigration(local, server) {
 		skipped
 	};
 }
-async function migratePresetsOnce(server, kv = storage$2(), post = (t) => api("/api/templates", { json: t })) {
+async function migratePresetsOnce(server, kv = storage$3(), post = (t) => api("/api/templates", { json: t })) {
 	if (!kv) return 0;
 	let done = false;
 	let local = [];
@@ -46748,7 +46748,7 @@ function installPopoutWindow() {
 var KEY$3 = "mf_codemap_seen";
 var MAX_TITLES = 200;
 var cache$2 = null;
-var listeners$11 = /* @__PURE__ */ new Set();
+var listeners$13 = /* @__PURE__ */ new Set();
 function load$1() {
 	if (cache$2) return cache$2;
 	try {
@@ -46783,7 +46783,7 @@ function markCodemapSeen(title, ts) {
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
-	listeners$11.forEach((l) => l());
+	listeners$13.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
 	const cur = load$1();
@@ -46795,11 +46795,11 @@ function renameCodemapSeen(from, to) {
 	try {
 		localStorage.setItem(KEY$3, JSON.stringify(next));
 	} catch {}
-	listeners$11.forEach((l) => l());
+	listeners$13.forEach((l) => l());
 }
 function subscribeCodemapSeen(cb) {
-	listeners$11.add(cb);
-	return () => listeners$11.delete(cb);
+	listeners$13.add(cb);
+	return () => listeners$13.delete(cb);
 }
 function redZoneChip(rz, seenAt) {
 	if (!rz) return null;
@@ -47030,10 +47030,10 @@ var useFamilyOpen = create((set, get) => ({
 //#endregion
 //#region src/lib/renameSession.ts
 var VERIFY = "\0verify:";
-var listeners$10 = /* @__PURE__ */ new Set();
+var listeners$12 = /* @__PURE__ */ new Set();
 function onSessionRenamed(fn) {
-	listeners$10.add(fn);
-	return () => listeners$10.delete(fn);
+	listeners$12.add(fn);
+	return () => listeners$12.delete(fn);
 }
 function renameMapKey(m, from, to, opts = {}) {
 	if (m.has(from)) {
@@ -47144,7 +47144,7 @@ function moveSessionTitle(from, to) {
 			parent: r.parent === from ? to : r.parent
 		} : r);
 	});
-	for (const fn of listeners$10) try {
+	for (const fn of listeners$12) try {
 		fn(from, to);
 	} catch {}
 }
@@ -48782,10 +48782,174 @@ function openAsk(title) {
 	askArm.set(true);
 	useUi.getState().openDialogFor("ask", title);
 }
+Object.values({
+	Views: [
+		"v-terminals",
+		"route",
+		"sidebar",
+		"popout",
+		"bird"
+	],
+	States: [
+		"st-working",
+		"st-asks",
+		"st-review",
+		"st-paused",
+		"st-failed",
+		"st-offline",
+		"st-waiting",
+		"st-idle",
+		"st-landed"
+	],
+	"Git and shipping": [
+		"branch",
+		"commit",
+		"push",
+		"pr",
+		"merge",
+		"ci",
+		"diff"
+	],
+	Places: [
+		"plus",
+		"incoming",
+		"send",
+		"idea",
+		"schedule",
+		"shared",
+		"gear",
+		"help",
+		"bell",
+		"mic"
+	],
+	Actions: [
+		"agent",
+		"terminal",
+		"search",
+		"restart",
+		"play",
+		"pause",
+		"stop",
+		"copy",
+		"edit",
+		"trash",
+		"more",
+		"x",
+		"chev-l",
+		"chev-r",
+		"chev-u",
+		"chev-d",
+		"check",
+		"external",
+		"pin",
+		"star",
+		"filter",
+		"sort",
+		"keyboard",
+		"undo"
+	],
+	"Bar pills and popovers": [
+		"device",
+		"phone",
+		"queue",
+		"port",
+		"memory",
+		"cpu",
+		"update",
+		"account",
+		"flock"
+	],
+	Decisions: [
+		"send-back",
+		"k-permission",
+		"k-review",
+		"k-stop",
+		"k-failed",
+		"k-paused",
+		"k-plan",
+		"k-question",
+		"k-followup",
+		"k-ship",
+		"k-account",
+		"k-move"
+	],
+	"Route stops": [
+		"stop-agent",
+		"stop-task",
+		"stop-session",
+		"stop-ship",
+		"stop-verify",
+		"stop-wait",
+		"stop-reviews",
+		"stop-checks",
+		"stop-command",
+		"stop-ticket",
+		"stop-notify",
+		"stop-add",
+		"stop-flown",
+		"stop-split",
+		"stop-join",
+		"stop-test",
+		"stop-sync",
+		"stop-checkpoint",
+		"stop-land",
+		"stop-budget",
+		"stop-review",
+		"stop-judge",
+		"stop-call",
+		"stop-listen",
+		"stop-someone",
+		"stop-preview",
+		"stop-loop",
+		"stop-screenshot",
+		"stop-you",
+		"stop-other"
+	]
+}).flat();
+var STATE_TONE = {
+	"st-working": "text",
+	"st-asks": "attn",
+	"st-review": "attn",
+	"st-paused": "attn",
+	"st-failed": "danger",
+	"st-offline": "danger",
+	"st-waiting": "muted",
+	"st-idle": "muted",
+	"st-landed": "done"
+};
+var GLYPHS = new Map(Array.from("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"0\" height=\"0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n<!-- MindFlock 1.0 icon set. Original, drawn for MindFlock, Apache-2.0 (ICONS.md has one row per glyph).\n     One style: a 24-unit grid, 1.6 stroke at every size, round caps and joins, currentColor;\n     no fills except small dots, the paused bars and the bird. icons/Icon.tsx draws them. -->\n<!-- Views -->\n<symbol id=\"v-terminals\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"3.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"3.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"13.5\" y=\"13.5\" width=\"7\" height=\"7\" rx=\"1.5\"/></symbol>\n<symbol id=\"route\" viewBox=\"0 0 24 24\"><circle cx=\"4.5\" cy=\"12\" r=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><circle cx=\"19.5\" cy=\"12\" r=\"2\"/><path d=\"M6.5 12h3.5M14 12h3.5\"/></symbol>\n<symbol id=\"sidebar\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M9.5 4.5v15\"/></symbol>\n<symbol id=\"popout\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M3 8.5h18M10 16.5l5-5M11.5 11.5H15V15\"/></symbol>\n<symbol id=\"bird\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" stroke=\"none\" d=\"M12 5.2c.9 0 1.6.7 1.6 1.6v.9c2.3-1.5 5.1-2.2 8.6-2-2.7 1.4-5 3.2-6.8 5.4l-1.5 1.8.8 5.9-2.7-2.9-2.7 2.9.8-5.9-1.5-1.8C6.8 8.9 4.5 7.1 1.8 5.7c3.5-.2 6.3.5 8.6 2v-.9c0-.9.7-1.6 1.6-1.6z\"/></symbol>\n<!-- States: shape and colour; the word goes in the tooltip and aria -->\n<symbol id=\"st-working\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"currentColor\" stroke=\"none\"/><circle class=\"i-turn\" cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"2.6 3.68\"/></symbol>\n<symbol id=\"st-asks\" viewBox=\"0 0 24 24\"><path d=\"M6.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z\"/><path d=\"M12 7.6v3.6\"/><circle cx=\"12\" cy=\"13.8\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"st-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-failed\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l8.8 15.4H3.2z\"/><path d=\"M12 9.6v4\"/><circle cx=\"12\" cy=\"16.4\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"st-offline\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" stroke-dasharray=\"4.6 3.78\"/><path d=\"M6.6 17.4L17.4 6.6\"/></symbol>\n<symbol id=\"st-waiting\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"st-idle\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></symbol>\n<symbol id=\"st-landed\" viewBox=\"0 0 24 24\"><path d=\"M6.5 11l3.5 3.5L17.5 7M4 19h16\"/></symbol>\n<!-- Git and shipping -->\n<symbol id=\"branch\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"7.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 9.5c0 4-5 3.5-9.6 7.6\"/></symbol>\n<symbol id=\"commit\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3.5\"/><path d=\"M3 12h5.5M15.5 12H21\"/></symbol>\n<symbol id=\"push\" viewBox=\"0 0 24 24\"><path d=\"M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14\"/></symbol>\n<symbol id=\"pr\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"merge\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"13\" r=\"2\"/><path d=\"M6.5 7.5v9M6.5 8c0 3.5 4 5 9 5\"/></symbol>\n<symbol id=\"ci\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M8.3 12.3l2.5 2.5 4.9-5.3\"/></symbol>\n<symbol id=\"diff\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"3.5\" width=\"15\" height=\"17\" rx=\"2.5\"/><path d=\"M12 7v6M9 10h6M9 16.5h6\"/></symbol>\n<!-- Places -->\n<symbol id=\"plus\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"incoming\" viewBox=\"0 0 24 24\"><path d=\"M3.5 13.5l2.5-8h12l2.5 8v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z\"/><path d=\"M3.5 13.5H9l1 2h4l1-2h5.5\"/></symbol>\n<symbol id=\"send\" viewBox=\"0 0 24 24\"><path d=\"M4.5 11.8L19.5 4.5l-5.2 15-3.1-6.4zM11.2 13.1l8.3-8.6\"/></symbol>\n<symbol id=\"idea\" viewBox=\"0 0 24 24\"><path d=\"M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z\"/></symbol>\n<symbol id=\"schedule\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2\"/><path d=\"M3.5 9.5h17M8 3v4M16 3v4M12 12.5v3l2 1.2\"/></symbol>\n<symbol id=\"shared\" viewBox=\"0 0 24 24\"><path d=\"M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z\"/><circle cx=\"9.5\" cy=\"13.5\" r=\"1.6\"/><circle cx=\"15\" cy=\"13.5\" r=\"1.6\"/><path d=\"M11.1 13.5h2.3\"/></symbol>\n<symbol id=\"gear\" viewBox=\"0 0 24 24\"><path d=\"M18.5 9.3l.3.9 2.3.2v3.2l-2.3.2-.3.9-.4.8 1.4 1.8-2.2 2.2-1.8-1.4-.8.4-.9.3-.2 2.3h-3.2l-.2-2.3-.9-.3-.8-.4-1.8 1.4-2.2-2.2 1.4-1.8-.4-.8-.3-.9-2.3-.2v-3.2l2.3-.2.3-.9.4-.8-1.4-1.8 2.2-2.2 1.8 1.4.8-.4.9-.3.2-2.3h3.2l.2 2.3.9.3.8.4 1.8-1.4 2.2 2.2-1.4 1.8z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></symbol>\n<symbol id=\"help\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6\"/><circle cx=\"12\" cy=\"17\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"bell\" viewBox=\"0 0 24 24\"><path d=\"M18 9.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8M10 20.5a2.2 2.2 0 0 0 4 0\"/></symbol>\n<symbol id=\"mic\" viewBox=\"0 0 24 24\"><rect x=\"9\" y=\"3.5\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3\"/></symbol>\n<!-- Actions -->\n<symbol id=\"agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"terminal\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4.5\" width=\"18\" height=\"15\" rx=\"2.5\"/><path d=\"M7 9.5l3 2.5-3 2.5M12.5 15H17\"/></symbol>\n<symbol id=\"search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M16 16l4.5 4.5\"/></symbol>\n<symbol id=\"restart\" viewBox=\"0 0 24 24\"><path d=\"M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9\"/></symbol>\n<symbol id=\"play\" viewBox=\"0 0 24 24\"><path d=\"M8 5.5v13l10-6.5z\"/></symbol>\n<symbol id=\"pause\" viewBox=\"0 0 24 24\"><path d=\"M9 6v12M15 6v12\"/></symbol>\n<symbol id=\"stop\" viewBox=\"0 0 24 24\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></symbol>\n<symbol id=\"copy\" viewBox=\"0 0 24 24\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3\"/></symbol>\n<symbol id=\"edit\" viewBox=\"0 0 24 24\"><path d=\"M14.5 5.5l4 4L8 20H4v-4zM12.5 7.5l4 4\"/></symbol>\n<symbol id=\"trash\" viewBox=\"0 0 24 24\"><path d=\"M4.5 6.5h15M9.5 6.5v-2h5v2M6.5 6.5l1 13h9l1-13M10.5 10.5v5.5M13.5 10.5v5.5\"/></symbol>\n<symbol id=\"more\" viewBox=\"0 0 24 24\"><circle cx=\"5\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"x\" viewBox=\"0 0 24 24\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></symbol>\n<symbol id=\"chev-l\" viewBox=\"0 0 24 24\"><path d=\"M14.5 6l-6 6 6 6\"/></symbol>\n<symbol id=\"chev-r\" viewBox=\"0 0 24 24\"><path d=\"M9.5 6l6 6-6 6\"/></symbol>\n<symbol id=\"chev-u\" viewBox=\"0 0 24 24\"><path d=\"M6 14.5l6-6 6 6\"/></symbol>\n<symbol id=\"chev-d\" viewBox=\"0 0 24 24\"><path d=\"M6 9.5l6 6 6-6\"/></symbol>\n<symbol id=\"check\" viewBox=\"0 0 24 24\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></symbol>\n<symbol id=\"external\" viewBox=\"0 0 24 24\"><path d=\"M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4\"/></symbol>\n<symbol id=\"pin\" viewBox=\"0 0 24 24\"><path d=\"M9 3.5h6M10 3.5V9l-3.5 4h11L14 9V3.5M12 13v7.5\"/></symbol>\n<symbol id=\"star\" viewBox=\"0 0 24 24\"><path d=\"M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z\"/></symbol>\n<symbol id=\"filter\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z\"/></symbol>\n<symbol id=\"sort\" viewBox=\"0 0 24 24\"><path d=\"M8 4.5v15M4.5 16L8 19.5l3.5-3.5M16 19.5v-15M12.5 8L16 4.5 19.5 8\"/></symbol>\n<symbol id=\"keyboard\" viewBox=\"0 0 24 24\"><rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9\"/></symbol>\n<symbol id=\"undo\" viewBox=\"0 0 24 24\"><path d=\"M9 7l-4.5 4.5L9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2\"/></symbol>\n<!-- Bar pills and popovers -->\n<symbol id=\"device\" viewBox=\"0 0 24 24\"><rect x=\"4.5\" y=\"5\" width=\"15\" height=\"10\" rx=\"1.5\"/><path d=\"M2.5 18.5h19\"/></symbol>\n<symbol id=\"phone\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"/><path d=\"M11 18.5h2\"/></symbol>\n<symbol id=\"queue\" viewBox=\"0 0 24 24\"><path d=\"M4 6.5h16M4 12h16M4 17.5h9M17 15.5l3 2-3 2\"/></symbol>\n<symbol id=\"port\" viewBox=\"0 0 24 24\"><rect x=\"5.5\" y=\"7.5\" width=\"13\" height=\"5.5\" rx=\"1.5\"/><path d=\"M8 3.5v4M16 3.5v4M8.5 13v1.5a3.5 3.5 0 0 0 7 0V13M12 18v3\"/></symbol>\n<symbol id=\"memory\" viewBox=\"0 0 24 24\"><path d=\"M4 16a8 8 0 0 1 16 0M12 16l3.5-4.5M3 19.5h18\"/><circle cx=\"12\" cy=\"16\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"cpu\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5h4l2.5-6 4 12 2.8-8 1.7 2h4\"/></symbol>\n<symbol id=\"update\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"account\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.8-3.7 3.6-5.5 7-5.5s6.2 1.8 7 5.5\"/></symbol>\n<symbol id=\"flock\" viewBox=\"0 0 24 24\"><path d=\"M2.5 13.5c1.7-1 3.2-.6 4.4 1 1.2-1.6 2.7-2 4.4-1M12.5 6.5c1.5-.9 2.8-.5 3.8.9 1-1.4 2.3-1.8 3.8-.9M13.5 17c1.2-.7 2.3-.4 3.1.7.8-1.1 1.9-1.4 3.1-.7\"/></symbol>\n<!-- Decisions: the No that returns work, and the kind glyphs -->\n<symbol id=\"send-back\" viewBox=\"0 0 24 24\"><path d=\"M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1\"/></symbol>\n<symbol id=\"k-permission\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6z\"/><circle cx=\"12\" cy=\"10.5\" r=\"1.6\"/><path d=\"M12 12.1v3.4\"/></symbol>\n<symbol id=\"k-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.6\"/></symbol>\n<symbol id=\"k-stop\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"k-failed\" viewBox=\"0 0 24 24\"><path d=\"M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z\"/><path d=\"M12 7.5V13\"/><circle cx=\"12\" cy=\"16.2\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-paused\" viewBox=\"0 0 24 24\"><rect x=\"7\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/><rect x=\"13.4\" y=\"6\" width=\"3.6\" height=\"12\" rx=\"1.2\"/></symbol>\n<symbol id=\"k-plan\" viewBox=\"0 0 24 24\"><path d=\"M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20\"/></symbol>\n<symbol id=\"k-question\" viewBox=\"0 0 24 24\"><path d=\"M4 5.5h16v10H10l-4.5 4v-4H4z\"/><path d=\"M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5\"/><circle cx=\"12\" cy=\"13.9\" r=\".9\" fill=\"currentColor\" stroke=\"none\"/></symbol>\n<symbol id=\"k-followup\" viewBox=\"0 0 24 24\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.2 15.2l5.3 5.3M8 9.3h5M8 11.8h3.5\"/></symbol>\n<symbol id=\"k-ship\" viewBox=\"0 0 24 24\"><circle cx=\"6.5\" cy=\"5.5\" r=\"2\"/><circle cx=\"6.5\" cy=\"18.5\" r=\"2\"/><circle cx=\"17.5\" cy=\"18.5\" r=\"2\"/><path d=\"M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5\"/></symbol>\n<symbol id=\"k-account\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"8.5\" r=\"3\"/><circle cx=\"16.5\" cy=\"9.5\" r=\"2.5\"/><path d=\"M3.5 19c.5-3.3 2.7-5 5.5-5s5 1.7 5.5 5M16 14c2.6 0 4.2 1.5 4.6 4.5\"/></symbol>\n<symbol id=\"k-move\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"5\" width=\"11\" height=\"8\" rx=\"1.5\"/><path d=\"M6 17h5M15 15h6M18.5 12.5L21 15l-2.5 2.5\"/></symbol>\n<!-- Route stops: the route editor's stop kinds, redrawn at 1.6 on this grid -->\n<symbol id=\"stop-agent\" viewBox=\"0 0 24 24\"><path d=\"M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z\"/></symbol>\n<symbol id=\"stop-task\" viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"5\" width=\"14\" height=\"16\" rx=\"2\"/><path d=\"M9 5V3.5h6V5M8.5 10.5h7M8.5 14.5h5\"/></symbol>\n<symbol id=\"stop-session\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2.5\"/><path d=\"M7 10l3 3-3 3M12 16h4\"/></symbol>\n<symbol id=\"stop-ship\" viewBox=\"0 0 24 24\"><path d=\"M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3\"/></symbol>\n<symbol id=\"stop-verify\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"3\"/><path d=\"M8 12.5l3 3L16.5 9\"/></symbol>\n<symbol id=\"stop-wait\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/></symbol>\n<symbol id=\"stop-reviews\" viewBox=\"0 0 24 24\"><path d=\"M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2zM8 9h8M8 12.5h5\"/></symbol>\n<symbol id=\"stop-checks\" viewBox=\"0 0 24 24\"><path d=\"M12 3l7.5 3v5.5c0 4.4-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5.1-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-4.5\"/></symbol>\n<symbol id=\"stop-command\" viewBox=\"0 0 24 24\"><path d=\"M4 17l6-6-6-6M12 19h8\"/></symbol>\n<symbol id=\"stop-ticket\" viewBox=\"0 0 24 24\"><path d=\"M3 8a2 2 0 0 1 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z\"/><path d=\"M14 6v12\" stroke-dasharray=\"2 2\"/></symbol>\n<symbol id=\"stop-notify\" viewBox=\"0 0 24 24\"><path d=\"M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0\"/></symbol>\n<symbol id=\"stop-add\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></symbol>\n<symbol id=\"stop-flown\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12.5l4 4L14 8M10 15.5l1 1L21.5 6\"/></symbol>\n<symbol id=\"stop-split\" viewBox=\"0 0 24 24\"><path d=\"M4 12h5M9 12c3 0 4-6 8-6h3M9 12c3 0 4 6 8 6h3\"/></symbol>\n<symbol id=\"stop-join\" viewBox=\"0 0 24 24\"><path d=\"M4 6h3c4 0 5 6 8 6M4 18h3c4 0 5-6 8-6M15 12h5\"/></symbol>\n<symbol id=\"stop-test\" viewBox=\"0 0 24 24\"><path d=\"M9.5 3h5M10 3v6.2L5 18.5A1.8 1.8 0 0 0 6.6 21h10.8a1.8 1.8 0 0 0 1.6-2.5L14 9.2V3M7.5 15.5h9\"/></symbol>\n<symbol id=\"stop-sync\" viewBox=\"0 0 24 24\"><path d=\"M4 6h4c3 0 4 6 8 6h4M4 18h4c3 0 4-6 8-6M17 9l3 3-3 3\"/></symbol>\n<symbol id=\"stop-checkpoint\" viewBox=\"0 0 24 24\"><path d=\"M6 21V3.5M6 4.5h11.5l-2.5 4 2.5 4H6\"/></symbol>\n<symbol id=\"stop-land\" viewBox=\"0 0 24 24\"><path d=\"M3.5 9.5l3-1 4 3.5 6.5-2.3a1.6 1.6 0 0 1 1.1 3L8 16.5l-3.5-1M4 20h16\"/></symbol>\n<symbol id=\"stop-budget\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12\"/></symbol>\n<symbol id=\"stop-review\" viewBox=\"0 0 24 24\"><path d=\"M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.8\"/></symbol>\n<symbol id=\"stop-judge\" viewBox=\"0 0 24 24\"><path d=\"M12 4v16M8 20h8M5 7h14M2.5 13L5 7l2.5 6a2.5 2.5 0 0 1-5 0zM16.5 13L19 7l2.5 6a2.5 2.5 0 0 1-5 0z\"/></symbol>\n<symbol id=\"stop-call\" viewBox=\"0 0 24 24\"><path d=\"M7 8V4.5M11 8V4.5M4.5 8h9v3a4.5 4.5 0 0 1-9 0zM9 15.5V20M15 12h5.5M18 9.5l2.5 2.5-2.5 2.5\"/></symbol>\n<symbol id=\"stop-listen\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"9.5\" r=\"1.6\"/><path d=\"M12 11v10M8.5 6a5 5 0 0 0 0 7M15.5 6a5 5 0 0 1 0 7M5.5 3.5a9 9 0 0 0 0 12M18.5 3.5a9 9 0 0 1 0 12\"/></symbol>\n<symbol id=\"stop-someone\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"8\" r=\"3.6\"/><path d=\"M4.5 20.5c.8-4 3.9-6 7.5-6s6.7 2 7.5 6\"/></symbol>\n<symbol id=\"stop-preview\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"3.6\"/><path d=\"M9 20h6M12 16v4M8.4 10h7.2M12 6.4c1.6 1.8 1.6 5.4 0 7.2M12 6.4c-1.6 1.8-1.6 5.4 0 7.2\"/></symbol>\n<symbol id=\"stop-loop\" viewBox=\"0 0 24 24\"><path d=\"M19.5 12a7.5 7.5 0 1 1-2.2-5.3M18.5 3v4.2h-4.2\"/></symbol>\n<symbol id=\"stop-screenshot\" viewBox=\"0 0 24 24\"><path d=\"M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z\"/><circle cx=\"12\" cy=\"13.5\" r=\"3.2\"/></symbol>\n<symbol id=\"stop-you\" viewBox=\"0 0 24 24\"><path d=\"M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14\"/></symbol>\n<symbol id=\"stop-other\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"6\"/></symbol>\n</svg>\n".matchAll(/<symbol id="([^"]+)" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/g), (m) => [m[1], m[2]]));
+function glyphMarkup(name) {
+	return GLYPHS.get(name) ?? "";
+}
+//#endregion
+//#region src/icons/Icon.tsx
+function Icon({ name, size = 16, label, className, style }) {
+	const tone = STATE_TONE[name];
+	const cls = "mf-icon" + (tone ? " mf-icon-" + tone : "") + (className ? " " + className : "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+		className: cls,
+		"data-icon": name,
+		width: size,
+		height: size,
+		viewBox: "0 0 24 24",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.6,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		focusable: "false",
+		style,
+		...label ? {
+			role: "img",
+			"aria-label": label
+		} : { "aria-hidden": true },
+		dangerouslySetInnerHTML: { __html: glyphMarkup(name) }
+	});
+}
 //#endregion
 //#region src/components/ui/Button.tsx
 function btnClass(variant = "secondary", size = "md") {
-	return "btn btn-" + variant + (size === "sm" ? " btn-sm" : "");
+	return "btn btn-" + (variant === "quiet" ? "ghost" : variant) + (size === "sm" ? " btn-sm" : size === "lg" ? " btn-lg" : "");
 }
 //#endregion
 //#region src/lib/answerLog.ts
@@ -55501,9 +55665,9 @@ var BACK_WAIT_MS = 18e4;
 var POLL_MS$10 = 2e3;
 var expected = null;
 var dropped = false;
-var listeners$9 = /* @__PURE__ */ new Set();
-function emit$2() {
-	for (const l of listeners$9) l();
+var listeners$11 = /* @__PURE__ */ new Set();
+function emit$3() {
+	for (const l of listeners$11) l();
 }
 function expectUpdateRestart(version, since = Date.now()) {
 	const v = String(version || "").replace(/^v/i, "");
@@ -55513,24 +55677,24 @@ function expectUpdateRestart(version, since = Date.now()) {
 		since
 	};
 	dropped = false;
-	emit$2();
+	emit$3();
 }
 function clearUpdateRestart() {
 	if (!expected) return;
 	expected = null;
 	dropped = false;
 	stopPoll();
-	emit$2();
+	emit$3();
 }
 function updateRestartExpected(now = Date.now()) {
 	return expected && now - expected.since <= EXPECT_MAX_MS ? expected : null;
 }
-function subscribe$3(l) {
-	listeners$9.add(l);
-	return () => listeners$9.delete(l);
+function subscribe$4(l) {
+	listeners$11.add(l);
+	return () => listeners$11.delete(l);
 }
 function useUpdateRestart() {
-	return (0, import_react.useSyncExternalStore)(subscribe$3, () => updateRestartExpected(), () => null);
+	return (0, import_react.useSyncExternalStore)(subscribe$4, () => updateRestartExpected(), () => null);
 }
 var poll$1 = null;
 function stopPoll() {
@@ -59947,34 +60111,34 @@ function wordsFrom(raw, fallback) {
 	return out;
 }
 var defaults = BUILTIN_VOICE_WORDS;
-var current$2 = BUILTIN_VOICE_WORDS;
-var version = 0;
-var listeners$8 = /* @__PURE__ */ new Set();
+var current$3 = BUILTIN_VOICE_WORDS;
+var version$1 = 0;
+var listeners$10 = /* @__PURE__ */ new Set();
 function voiceWords() {
-	return current$2;
+	return current$3;
 }
 function voiceWordsVersion() {
-	return version;
+	return version$1;
 }
 function setVoiceWords(words, wordsDefault) {
 	const d = wordsDefault === void 0 ? defaults : wordsFrom(wordsDefault, BUILTIN_VOICE_WORDS);
 	const w = wordsFrom(words, d);
-	if (JSON.stringify(w) === JSON.stringify(current$2) && JSON.stringify(d) === JSON.stringify(defaults)) return;
+	if (JSON.stringify(w) === JSON.stringify(current$3) && JSON.stringify(d) === JSON.stringify(defaults)) return;
 	defaults = d;
-	current$2 = w;
-	version++;
-	for (const fn of [...listeners$8]) fn(w);
+	current$3 = w;
+	version$1++;
+	for (const fn of [...listeners$10]) fn(w);
 }
 function onVoiceWords(fn) {
-	listeners$8.add(fn);
-	return () => void listeners$8.delete(fn);
+	listeners$10.add(fn);
+	return () => void listeners$10.delete(fn);
 }
 function applyVoiceView(j) {
 	const v = j && typeof j === "object" ? j : {};
 	if (v.words && typeof v.words === "object") setVoiceWords(v.words, v.words_default);
 }
 var quoted = (p) => "“" + p + "”";
-function wakeName(w = current$2) {
+function wakeName(w = current$3) {
 	if (w.wake === "mindflock") return "MindFlock";
 	return w.wake.replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 }
@@ -60181,7 +60345,7 @@ function wakeForms(w) {
 		heard: new Set(heardOf(w, "wake").map(letters))
 	};
 }
-function wakeLike(words, w = current$2) {
+function wakeLike(words, w = current$3) {
 	const ws = words.filter(Boolean);
 	if (!ws.length || ws.length > 2) return "";
 	const heard = ws.join("");
@@ -60210,7 +60374,7 @@ function wakeSpan(span, w) {
 	return wakeLike(ws, w);
 }
 var leadStart = (toks) => toks.length > 1 && WAKE_LEADS.includes(wordsOf$1(toks[0]).join(" ")) ? 1 : 0;
-function wakeAt(text, w = current$2) {
+function wakeAt(text, w = current$3) {
 	const toks = tokensOf(text);
 	const f = wakeForms(w);
 	const start = leadStart(toks);
@@ -60229,7 +60393,7 @@ function wakeAt(text, w = current$2) {
 	}
 	return null;
 }
-function wakeRest(text, w = current$2) {
+function wakeRest(text, w = current$3) {
 	const at = wakeAt(text, w);
 	if (at === null) return null;
 	const toks = tokensOf(text);
@@ -60237,14 +60401,14 @@ function wakeRest(text, w = current$2) {
 	if (at >= 1 && wordsOf$1(toks[at - 1]).join(" ") === "ive") rest = rest.replace(/^opened\b/i, "open");
 	return rest;
 }
-function isWakePhrase(text, w = current$2) {
+function isWakePhrase(text, w = current$3) {
 	return !!wakeRest(text, w);
 }
 function mayAsk(after) {
 	if (!after.length || wakeAsks(after.join(" "))) return true;
 	return after.every((x, i) => WAKE_ASK_FILLERS.includes(x) || WAKE_ASK_YOU.includes(x) || x === "you" || i === after.length - 1 && x === "tell");
 }
-function mayBeWake(text, w = current$2) {
+function mayBeWake(text, w = current$3) {
 	if (wakeAt(text, w) !== null) return true;
 	const toks = tokensOf(text).filter((t) => wordsOf$1(t).length);
 	if (!toks.length) return false;
@@ -62320,26 +62484,26 @@ function searchRows(q, res, busy) {
 		hit: h
 	}));
 }
-var current$1 = null;
-var listeners$7 = /* @__PURE__ */ new Set();
-function emit$1() {
-	for (const l of listeners$7) l();
+var current$2 = null;
+var listeners$9 = /* @__PURE__ */ new Set();
+function emit$2() {
+	for (const l of listeners$9) l();
 }
 var CONTINUE_LABEL = "Continue in a new session";
 var CONTINUE_TITLE = "Start a new session that picks this one up: it begins with a prompt holding the task, what was done, what is still open and the files it changed (you can edit it first)";
 function openPastSession(view) {
-	current$1 = view;
-	emit$1();
+	current$2 = view;
+	emit$2();
 }
 function closePastSession() {
-	current$1 = null;
-	emit$1();
+	current$2 = null;
+	emit$2();
 }
 function usePastSession() {
 	return (0, import_react.useSyncExternalStore)((l) => {
-		listeners$7.add(l);
-		return () => listeners$7.delete(l);
-	}, () => current$1, () => null);
+		listeners$9.add(l);
+		return () => listeners$9.delete(l);
+	}, () => current$2, () => null);
 }
 //#endregion
 //#region src/components/sessionSearch/PastSessionDialog.tsx
@@ -66212,14 +66376,14 @@ function normPrefs(v, stored = false) {
 function sayOnSend(byVoice, p = loadVoicePrefs()) {
 	return p.replies === "all" || byVoice && p.replies === "mine";
 }
-function storage$1() {
+function storage$2() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
 		return null;
 	}
 }
-function loadVoicePrefs(kv = storage$1()) {
+function loadVoicePrefs(kv = storage$2()) {
 	let raw = null;
 	try {
 		const s = kv?.getItem(VOICE_PREFS_KEY);
@@ -66230,7 +66394,7 @@ function loadVoicePrefs(kv = storage$1()) {
 	return normPrefs(raw, true);
 }
 var VOICE_PREFS_EVENT = "mindflock:voice-prefs";
-function saveVoicePrefs(p, kv = storage$1(), sync = syncSayAll) {
+function saveVoicePrefs(p, kv = storage$2(), sync = syncSayAll) {
 	const next = normPrefs(p);
 	const flip = sayAllFlip(loadVoicePrefs(kv).replies, next.replies);
 	try {
@@ -71046,7 +71210,7 @@ var micState = {
 	caption: "",
 	unsure: ""
 };
-var listeners$6 = /* @__PURE__ */ new Set();
+var listeners$8 = /* @__PURE__ */ new Set();
 function publishMicState(patch) {
 	const next = {
 		...micState,
@@ -71054,15 +71218,15 @@ function publishMicState(patch) {
 	};
 	if (next.listening === micState.listening && next.title === micState.title && next.caption === micState.caption && next.unsure === micState.unsure) return;
 	micState = next;
-	listeners$6.forEach((l) => l());
+	listeners$8.forEach((l) => l());
 }
 function getMicState() {
 	return micState;
 }
 function subscribeMicState(cb) {
-	listeners$6.add(cb);
+	listeners$8.add(cb);
 	return () => {
-		listeners$6.delete(cb);
+		listeners$8.delete(cb);
 	};
 }
 //#endregion
@@ -77633,6 +77797,878 @@ var TopGauges = (0, import_react.forwardRef)(function TopGauges(_props, ref) {
 	});
 });
 //#endregion
+//#region src/components/bars/registry.ts
+var BAR_ZONES = {
+	upper: [
+		"left",
+		"center",
+		"right"
+	],
+	lower: [
+		"left",
+		"middle",
+		"right"
+	],
+	bottom: ["left", "right"]
+};
+var BAR_LABEL = {
+	upper: "the upper bar",
+	lower: "the lower bar",
+	bottom: "the bottom bar"
+};
+function validateBarItems(items) {
+	const problems = [];
+	const barOf = /* @__PURE__ */ new Map();
+	for (const it of items) {
+		if (!it.id || !it.id.trim()) problems.push(`a bar item in ${BAR_LABEL[it.bar]} has no id`);
+		const seen = barOf.get(it.id);
+		if (seen && seen !== it.bar) problems.push(`"${it.id}" is in ${BAR_LABEL[seen]} and in ${BAR_LABEL[it.bar]}: an item lives in exactly one bar`);
+		else if (seen) problems.push(`"${it.id}" is registered twice in ${BAR_LABEL[it.bar]}`);
+		else barOf.set(it.id, it.bar);
+		if (!BAR_ZONES[it.bar].includes(it.zone)) problems.push(`"${it.id}": ${BAR_LABEL[it.bar]} has no "${it.zone}" zone`);
+		if (it.view !== void 0 && !(it.bar === "lower" && it.zone === "middle")) problems.push(`"${it.id}": only the lower bar's middle belongs to a view`);
+		if (it.foldAs?.to === "menu" && !(it.bar === "lower" && it.zone === "middle")) problems.push(`"${it.id}": only the lower bar's middle folds into its ▾`);
+		if (it.foldAs?.to === "menu" && !it.menuEntry) problems.push(`"${it.id}": folds into the ▾ but has no menuEntry`);
+		if (it.defaultShown !== void 0 && !it.optional) problems.push(`"${it.id}": defaultShown only means something on an optional item`);
+		if (!it.label.trim()) problems.push(`"${it.id}" has no label`);
+	}
+	return problems;
+}
+var items = /* @__PURE__ */ new Map();
+var listeners$7 = /* @__PURE__ */ new Set();
+var version = 0;
+var snapshots = /* @__PURE__ */ new Map();
+function emit$1() {
+	version += 1;
+	for (const l of [...listeners$7]) l();
+}
+function registerBarItem(spec) {
+	const held = items.get(spec.id);
+	const problems = validateBarItems(held && held.bar !== spec.bar ? [held, spec] : [spec]);
+	if (problems.length) throw new Error(problems.join("; "));
+	items.set(spec.id, spec);
+	emit$1();
+	return () => {
+		if (items.get(spec.id) === spec) {
+			items.delete(spec.id);
+			emit$1();
+		}
+	};
+}
+function barItem(id) {
+	return items.get(id) ?? null;
+}
+function barItems(bar) {
+	const hit = snapshots.get(bar);
+	if (hit && hit.version === version) return hit.list;
+	const zones = BAR_ZONES[bar];
+	const list = [...items.values()].map((it, i) => ({
+		it,
+		i
+	})).filter(({ it }) => it.bar === bar).sort((a, b) => zones.indexOf(a.it.zone) - zones.indexOf(b.it.zone) || a.it.order - b.it.order || a.i - b.i).map(({ it }) => it);
+	snapshots.set(bar, {
+		version,
+		list
+	});
+	return list;
+}
+function subscribeBarItems(fn) {
+	listeners$7.add(fn);
+	return () => listeners$7.delete(fn);
+}
+//#endregion
+//#region src/components/ui/placement.ts
+var OPPOSITE = {
+	bottom: "top",
+	top: "bottom",
+	right: "left",
+	left: "right"
+};
+function room(a, vp, side, gap, margin) {
+	switch (side) {
+		case "bottom": return vp.height - margin - (a.y + a.height + gap);
+		case "top": return a.y - gap - margin;
+		case "right": return vp.width - margin - (a.x + a.width + gap);
+		case "left": return a.x - gap - margin;
+	}
+}
+function clamp(v, lo, hi) {
+	return hi < lo ? lo : Math.min(Math.max(v, lo), hi);
+}
+function place(anchor, size, vp, opts = {}) {
+	const { gap = 4, margin = 8, offset = 0 } = opts;
+	let side = opts.side ?? "bottom";
+	let align = opts.align ?? "start";
+	const vertical = side === "bottom" || side === "top";
+	const need = vertical ? size.height : size.width;
+	let maxHeight;
+	if (room(anchor, vp, side, gap, margin) < need) {
+		const other = OPPOSITE[side];
+		if (room(anchor, vp, other, gap, margin) >= need) side = other;
+		else {
+			if (room(anchor, vp, other, gap, margin) > room(anchor, vp, side, gap, margin)) side = other;
+			if (vertical) maxHeight = Math.max(0, room(anchor, vp, side, gap, margin));
+		}
+	}
+	let x;
+	let y;
+	const h = maxHeight !== void 0 ? Math.min(size.height, maxHeight) : size.height;
+	if (vertical) {
+		y = side === "bottom" ? anchor.y + anchor.height + gap : anchor.y - gap - h;
+		const lo = margin;
+		const hi = vp.width - margin - size.width;
+		const at = (al) => (al === "start" ? anchor.x : al === "end" ? anchor.x + anchor.width - size.width : anchor.x + (anchor.width - size.width) / 2) + offset;
+		x = at(align);
+		if (x < lo || x > hi) {
+			const flipped = align === "start" ? "end" : align === "end" ? "start" : "center";
+			const fx = at(flipped);
+			if (fx >= lo && fx <= hi) {
+				x = fx;
+				align = flipped;
+			}
+		}
+		x = clamp(x, lo, hi);
+	} else {
+		x = side === "right" ? anchor.x + anchor.width + gap : anchor.x - gap - size.width;
+		x = clamp(x, margin, vp.width - margin - size.width);
+		const lo = margin;
+		const hi = vp.height - margin - size.height;
+		const at = (al) => (al === "start" ? anchor.y : al === "end" ? anchor.y + anchor.height - size.height : anchor.y + (anchor.height - size.height) / 2) + offset;
+		y = at(align);
+		if (y < lo || y > hi) {
+			const flipped = align === "start" ? "end" : align === "end" ? "start" : "center";
+			const fy = at(flipped);
+			if (fy >= lo && fy <= hi) {
+				y = fy;
+				align = flipped;
+			}
+		}
+		if (size.height > vp.height - 2 * margin) maxHeight = vp.height - 2 * margin;
+		y = clamp(y, lo, hi);
+	}
+	const out = {
+		x: Math.round(x),
+		y: Math.round(y),
+		side,
+		align
+	};
+	if (maxHeight !== void 0) out.maxHeight = Math.floor(maxHeight);
+	return out;
+}
+function anchorElement(a) {
+	if ("el" in a) return a.el;
+	if ("ref" in a) return a.ref.current;
+	return null;
+}
+function anchorBox(a) {
+	if ("point" in a) return {
+		x: a.point.x,
+		y: a.point.y,
+		width: 0,
+		height: 0
+	};
+	if ("rect" in a) return a.rect;
+	const el = anchorElement(a);
+	if (!el) return null;
+	const r = el.getBoundingClientRect();
+	return {
+		x: r.left,
+		y: r.top,
+		width: r.width,
+		height: r.height
+	};
+}
+var hasDom = typeof document !== "undefined";
+var useIsoLayoutEffect = hasDom ? import_react.useLayoutEffect : import_react.useEffect;
+function inLayer(node) {
+	if (typeof document === "undefined") return node;
+	return (0, import_react_dom.createPortal)(node, document.body);
+}
+function useFloatPosition(anchor, surface, opts) {
+	const [placement, setPlacement] = (0, import_react.useState)(null);
+	const optsKey = JSON.stringify(opts);
+	const anchorKey = "point" in anchor ? `${anchor.point.x},${anchor.point.y}` : "rect" in anchor ? JSON.stringify(anchor.rect) : "";
+	const anchorRef = (0, import_react.useRef)(anchor);
+	anchorRef.current = anchor;
+	const update = (0, import_react.useCallback)(() => {
+		const el = surface.current;
+		const box = anchorBox(anchorRef.current);
+		if (!el || !box) return;
+		const prev = el.style.maxHeight;
+		el.style.maxHeight = "";
+		const size = {
+			width: el.offsetWidth,
+			height: el.offsetHeight
+		};
+		el.style.maxHeight = prev;
+		const next = place(box, size, {
+			width: window.innerWidth,
+			height: window.innerHeight
+		}, JSON.parse(optsKey));
+		setPlacement((p) => p && p.x === next.x && p.y === next.y && p.side === next.side && p.align === next.align && p.maxHeight === next.maxHeight ? p : next);
+	}, [surface, optsKey]);
+	useIsoLayoutEffect(() => {
+		update();
+	}, [update, anchorKey]);
+	(0, import_react.useEffect)(() => {
+		if (!hasDom) return;
+		window.addEventListener("resize", update);
+		window.addEventListener("scroll", update, true);
+		return () => {
+			window.removeEventListener("resize", update);
+			window.removeEventListener("scroll", update, true);
+		};
+	}, [update]);
+	return {
+		style: placement ? {
+			left: placement.x,
+			top: placement.y,
+			...placement.maxHeight !== void 0 ? { maxHeight: placement.maxHeight } : {}
+		} : {
+			left: 0,
+			top: 0,
+			visibility: "hidden"
+		},
+		placement
+	};
+}
+var FLOAT_TREE_ATTR = "data-mf-float-tree";
+function useTreeId(given) {
+	const auto = (0, import_react.useId)();
+	return given ?? "mf-tree-" + auto.replace(/[^A-Za-z0-9_-]/g, "");
+}
+function useDismiss(opts) {
+	const ref = (0, import_react.useRef)(opts);
+	ref.current = opts;
+	const enabled = opts.enabled ?? true;
+	(0, import_react.useEffect)(() => {
+		if (!hasDom || !enabled) return;
+		const onDown = (e) => {
+			const t = e.target;
+			if (!t || !(t instanceof Element)) return;
+			if (inTree(t, ref.current.tree)) return;
+			const a = ref.current.anchor ? anchorElement(ref.current.anchor) : null;
+			if (a && a.contains(t)) return;
+			ref.current.onOutside();
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			e.preventDefault();
+			(ref.current.onEscape ?? ref.current.onOutside)();
+		};
+		document.addEventListener("pointerdown", onDown, true);
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("pointerdown", onDown, true);
+			document.removeEventListener("keydown", onKey);
+		};
+	}, [enabled]);
+}
+function useReturnFocus(inside, prefer) {
+	const before = (0, import_react.useRef)(null);
+	const ref = (0, import_react.useRef)({
+		inside,
+		prefer
+	});
+	ref.current = {
+		inside,
+		prefer
+	};
+	useIsoLayoutEffect(() => {
+		if (!hasDom) return;
+		before.current = document.activeElement;
+		return () => {
+			const active = document.activeElement;
+			if (!(!active || active === document.body || ref.current.inside(active))) return;
+			const back = ref.current.prefer && anchorElement(ref.current.prefer) || before.current;
+			if (back && back.isConnected) back.focus({ preventScroll: true });
+		};
+	}, []);
+}
+function inTree(el, tree) {
+	return el.closest(`[${FLOAT_TREE_ATTR}="${tree}"]`) !== null;
+}
+//#endregion
+//#region src/components/ui/Menu.tsx
+function isItem(e) {
+	return e.kind !== "group";
+}
+function arrangeMenu(entries) {
+	const sections = [{
+		sep: false,
+		items: []
+	}];
+	const danger = [];
+	for (const e of entries) if (!isItem(e)) sections.push({
+		label: e.label || void 0,
+		sep: !e.label,
+		items: []
+	});
+	else if (e.danger) danger.push(e);
+	else sections[sections.length - 1].items.push(e);
+	const out = sections.filter((s) => s.items.length > 0);
+	if (danger.length) out.push({
+		sep: true,
+		items: danger
+	});
+	if (out.length) out[0] = {
+		...out[0],
+		sep: false
+	};
+	return out;
+}
+function typeAheadIndex(labels, from, query) {
+	if (!query || !labels.length) return -1;
+	const q = query.toLowerCase();
+	const same = q.split("").every((c) => c === q[0]);
+	const n = labels.length;
+	const start = q.length > 1 && !same ? Math.max(from, 0) : from + 1;
+	for (let k = 0; k < n; k++) {
+		const i = ((start + k) % n + n) % n;
+		const l = labels[i].toLowerCase();
+		if (l.startsWith(q) || same && l.startsWith(q[0])) return i;
+	}
+	return -1;
+}
+var KEY_NAMES = {
+	"⌘": "Meta",
+	Cmd: "Meta",
+	"⌥": "Alt",
+	Option: "Alt",
+	"⇧": "Shift",
+	"⌃": "Control",
+	Ctrl: "Control",
+	Del: "Delete",
+	"⌫": "Backspace",
+	Esc: "Escape",
+	"↵": "Enter",
+	"↑": "ArrowUp",
+	"↓": "ArrowDown",
+	"←": "ArrowLeft",
+	"→": "ArrowRight"
+};
+function ariaKeyShortcuts(shortcut) {
+	const parts = [];
+	for (const raw of shortcut.split("+")) {
+		let rest = raw.trim();
+		while (rest.length > 1 && /^[⌘⌥⇧⌃]/.test(rest)) {
+			parts.push(KEY_NAMES[rest[0]]);
+			rest = rest.slice(1);
+		}
+		if (rest) parts.push(KEY_NAMES[rest] ?? (rest.length === 1 ? rest.toUpperCase() : rest));
+	}
+	return parts.join("+");
+}
+function menuItemName(item) {
+	return [
+		item.label,
+		item.disabled ?? item.detail,
+		item.shortcut
+	].filter(Boolean).join(", ");
+}
+function MenuRowContent({ item, chevron }) {
+	const right = item.disabled ?? item.detail;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mrow-ic",
+			"aria-hidden": "true",
+			children: item.checked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "check",
+				size: 14
+			}) : item.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: item.icon,
+				size: 14
+			}) : null
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mrow-label",
+			children: item.label
+		}),
+		right ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mrow-detail",
+			children: right
+		}) : null,
+		item.shortcut && !item.submenu ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+			className: "mf-mrow-key",
+			"aria-hidden": "true",
+			children: item.shortcut
+		}) : null,
+		item.submenu || chevron ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "chev-r",
+			size: 12,
+			className: "mf-mrow-sub"
+		}) : null
+	] });
+}
+function menuRowClass(item, active = false) {
+	return "mf-mrow" + (item.disabled ? " is-disabled" : "") + (item.danger ? " is-danger" : "") + (item.checked ? " is-checked" : "") + (active ? " is-active" : "");
+}
+function MenuHeadView({ head }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-mhead",
+		children: [head.logo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mhead-logo",
+			children: head.logo
+		}) : head.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mf-mhead-logo",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: head.icon,
+				size: 16
+			})
+		}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "mf-mhead-text",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mhead-title",
+				children: head.title
+			}), head.sub ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-mhead-sub",
+				children: head.sub
+			}) : null]
+		})]
+	});
+}
+function swallowSpaceUp() {
+	if (typeof document === "undefined") return;
+	const up = (e) => {
+		if (e.key !== " ") return;
+		e.preventDefault();
+		document.removeEventListener("keyup", up, true);
+	};
+	document.addEventListener("keyup", up, true);
+	setTimeout(() => document.removeEventListener("keyup", up, true), 1e3);
+}
+var SUBMENU_DELAY = 120;
+var TYPEAHEAD_RESET = 500;
+function MenuSurface(props) {
+	const { label, entries, anchor, head, tree, level, closeAll, onBack, initialFocus = "first" } = props;
+	const sections = arrangeMenu(entries);
+	const items = sections.flatMap((s) => s.items);
+	const surfaceRef = (0, import_react.useRef)(null);
+	const rowRefs = (0, import_react.useRef)([]);
+	const [active, setActive] = (0, import_react.useState)(-1);
+	const [sub, setSub] = (0, import_react.useState)(null);
+	const timer = (0, import_react.useRef)(null);
+	const typed = (0, import_react.useRef)({
+		q: "",
+		at: 0
+	});
+	const autoId = (0, import_react.useId)();
+	const id = props.id ?? autoId;
+	const { style, placement } = useFloatPosition(anchor, surfaceRef, {
+		side: props.side ?? (level ? "right" : "bottom"),
+		align: props.align ?? "start",
+		gap: props.gap ?? (level ? 2 : 4),
+		offset: props.offset
+	});
+	const focusRow = (0, import_react.useCallback)((i) => {
+		setActive(i);
+		rowRefs.current[i]?.focus({ preventScroll: false });
+	}, []);
+	const placed = placement !== null;
+	const focused = (0, import_react.useRef)(false);
+	useIsoLayoutEffect(() => {
+		if (!placed || focused.current) return;
+		focused.current = true;
+		if (initialFocus === "none" || !items.length) {
+			if (level === 0) surfaceRef.current?.focus({ preventScroll: true });
+			return;
+		}
+		focusRow(initialFocus === "last" ? items.length - 1 : 0);
+	}, [placed]);
+	(0, import_react.useEffect)(() => () => {
+		if (timer.current) clearTimeout(timer.current);
+	}, []);
+	const later = (fn) => {
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = setTimeout(fn, SUBMENU_DELAY);
+	};
+	const openSub = (i, focus) => {
+		if (timer.current) clearTimeout(timer.current);
+		setActive(i);
+		setSub({
+			index: i,
+			focus
+		});
+	};
+	const activate = (i, how) => {
+		const item = items[i];
+		if (!item || item.disabled) return;
+		if (item.submenu) {
+			openSub(i, how === "key" ? "first" : "none");
+			return;
+		}
+		if (!item.keepOpen) closeAll("select");
+		item.onSelect?.();
+	};
+	const onKeyDown = (e) => {
+		if (!surfaceRef.current?.contains(e.target)) return;
+		const n = items.length;
+		const cur = active < 0 ? -1 : active;
+		let handled = true;
+		switch (e.key) {
+			case "ArrowDown":
+				if (n) focusRow((cur + 1) % n);
+				break;
+			case "ArrowUp":
+				if (n) focusRow(cur <= 0 ? n - 1 : cur - 1);
+				break;
+			case "Home":
+			case "PageUp":
+				if (n) focusRow(0);
+				break;
+			case "End":
+			case "PageDown":
+				if (n) focusRow(n - 1);
+				break;
+			case "ArrowRight":
+				if (cur >= 0 && items[cur].submenu && !items[cur].disabled) openSub(cur, "first");
+				break;
+			case "ArrowLeft":
+				if (level > 0) onBack?.();
+				break;
+			case "Enter":
+			case " ":
+				if (e.key === " ") swallowSpaceUp();
+				if (cur >= 0) activate(cur, "key");
+				break;
+			case "Escape":
+				if (level > 0) onBack?.();
+				else closeAll("escape");
+				break;
+			case "Tab":
+				closeAll("tab");
+				break;
+			default: if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				const now = Date.now();
+				const t = typed.current;
+				t.q = now - t.at > TYPEAHEAD_RESET ? e.key : t.q + e.key;
+				t.at = now;
+				const i = typeAheadIndex(items.map((it) => it.label), cur, t.q);
+				if (i >= 0) focusRow(i);
+			} else handled = false;
+		}
+		if (handled) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
+	};
+	const onRowPointer = (i) => (e) => {
+		if (e.pointerType !== "mouse") return;
+		if (active !== i) focusRow(i);
+		const item = items[i];
+		if (item.submenu && !item.disabled) {
+			if (sub?.index !== i) later(() => openSub(i, "none"));
+			else if (timer.current) clearTimeout(timer.current);
+		} else if (sub) later(() => setSub(null));
+		else if (timer.current) clearTimeout(timer.current);
+	};
+	const onRowClick = (i) => (e) => {
+		e.preventDefault();
+		activate(i, e.detail === 0 ? "key" : "mouse");
+	};
+	const subItem = sub ? items[sub.index] : void 0;
+	let k = 0;
+	const surface = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: surfaceRef,
+		id,
+		role: "menu",
+		"aria-label": label,
+		tabIndex: -1,
+		className: "mf-float mf-menu" + (props.className ? " " + props.className : ""),
+		"data-side": placement?.side,
+		"data-level": level,
+		[FLOAT_TREE_ATTR]: tree,
+		style: {
+			...style,
+			...props.width ? { width: Math.min(340, Math.max(220, props.width)) } : {}
+		},
+		onKeyDown,
+		onPointerEnter: props.onHover,
+		children: [head ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuHeadView, { head }) : null, sections.map((s, si) => {
+			const labelId = s.label ? `${id}-g${si}` : void 0;
+			const rows = s.items.map((item) => {
+				const i = k++;
+				const role = item.checked !== void 0 ? "menuitemcheckbox" : "menuitem";
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					ref: (el) => {
+						rowRefs.current[i] = el;
+					},
+					role,
+					tabIndex: active === i || active < 0 && i === 0 ? 0 : -1,
+					className: menuRowClass(item, active === i),
+					"aria-label": menuItemName(item),
+					"aria-keyshortcuts": item.shortcut ? ariaKeyShortcuts(item.shortcut) : void 0,
+					"aria-disabled": item.disabled ? true : void 0,
+					"aria-checked": item.checked !== void 0 ? item.checked : void 0,
+					"aria-haspopup": item.submenu ? "menu" : void 0,
+					"aria-expanded": item.submenu ? sub?.index === i : void 0,
+					"data-danger": item.danger ? "" : void 0,
+					onPointerMove: onRowPointer(i),
+					onClick: onRowClick(i),
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuRowContent, { item })
+				}, item.id ?? item.label);
+			});
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [s.sep ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				role: "separator",
+				className: "mf-msep"
+			}) : null, s.label ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mf-mlabel",
+				id: labelId,
+				"aria-hidden": "true",
+				children: s.label
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				role: "group",
+				"aria-labelledby": labelId,
+				children: rows
+			})] }) : rows] }, si);
+		})]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [level === 0 ? inLayer(surface) : surface, sub && subItem?.submenu ? inLayer(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuSurface, {
+		label: subItem.label,
+		entries: subItem.submenu,
+		anchor: { el: rowRefs.current[sub.index] },
+		onClose: props.onClose,
+		tree,
+		level: level + 1,
+		closeAll,
+		initialFocus: sub.focus,
+		offset: -5,
+		onHover: () => {
+			if (timer.current) clearTimeout(timer.current);
+		},
+		onBack: () => {
+			const i = sub.index;
+			setSub(null);
+			focusRow(i);
+		}
+	}, sub.index + sub.focus)) : null] });
+}
+function Menu(props) {
+	const tree = useTreeId();
+	const onClose = props.onClose;
+	const closeAll = (0, import_react.useCallback)((r) => onClose(r), [onClose]);
+	useDismiss({
+		tree,
+		anchor: props.anchor,
+		onOutside: () => closeAll("outside"),
+		onEscape: () => closeAll("escape")
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuRoot, {
+		...props,
+		tree,
+		closeAll
+	});
+}
+function MenuRoot(props) {
+	useReturnFocus((el) => inTree(el, props.tree));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuSurface, {
+		...props,
+		level: 0
+	});
+}
+function ContextMenu({ at, ...rest }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...rest,
+		anchor: { point: at },
+		side: "bottom",
+		align: "start",
+		gap: 0
+	});
+}
+function useContextMenu() {
+	const [at, setAt] = (0, import_react.useState)(null);
+	return {
+		at,
+		close: (0, import_react.useCallback)(() => setAt(null), []),
+		targetProps: {
+			onContextMenu: (e) => {
+				e.preventDefault();
+				if (e.clientX === 0 && e.clientY === 0) {
+					const r = e.currentTarget.getBoundingClientRect();
+					setAt({
+						x: r.left + 8,
+						y: r.bottom
+					});
+				} else setAt({
+					x: e.clientX,
+					y: e.clientY
+				});
+			},
+			onKeyDown: (e) => {
+				if (e.shiftKey && e.key === "F10" || e.key === "ContextMenu") {
+					e.preventDefault();
+					const r = e.currentTarget.getBoundingClientRect();
+					setAt({
+						x: r.left + 8,
+						y: r.bottom
+					});
+				}
+			}
+		}
+	};
+}
+//#endregion
+//#region src/state/bars.ts
+var EMPTY_BARS_PREF = Object.freeze({ items: Object.freeze({}) });
+function normalizeBarsPref(raw) {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return EMPTY_BARS_PREF;
+	const src = raw.items;
+	if (!src || typeof src !== "object" || Array.isArray(src)) return EMPTY_BARS_PREF;
+	const items = {};
+	for (const [k, v] of Object.entries(src)) {
+		const id = k.trim();
+		if (id && id.length <= 64 && typeof v === "boolean") items[id] = v;
+	}
+	return { items };
+}
+function barsPrefFromSettings(doc) {
+	const ui = doc && typeof doc === "object" ? doc.ui : void 0;
+	return normalizeBarsPref(ui && typeof ui === "object" ? ui.bars : void 0);
+}
+function isItemShown(it, pref) {
+	if (!it.optional) return true;
+	return pref.items[it.id] ?? it.defaultShown ?? true;
+}
+function withItemShown(pref, id, shown) {
+	return { items: {
+		...pref.items,
+		[id]: shown
+	} };
+}
+var BARS_STORAGE_KEY = "mf_bars";
+function storage$1() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function readStored() {
+	try {
+		const raw = storage$1()?.getItem(BARS_STORAGE_KEY);
+		return raw ? normalizeBarsPref(JSON.parse(raw)) : EMPTY_BARS_PREF;
+	} catch {
+		return EMPTY_BARS_PREF;
+	}
+}
+var current$1 = readStored();
+var listeners$6 = /* @__PURE__ */ new Set();
+function samePref(a, b) {
+	const ak = Object.keys(a.items);
+	return ak.length === Object.keys(b.items).length && ak.every((k) => b.items[k] === a.items[k]);
+}
+function adoptBarsPref(pref) {
+	if (samePref(pref, current$1)) return;
+	current$1 = pref;
+	try {
+		storage$1()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
+	} catch {}
+	for (const l of [...listeners$6]) l();
+}
+function getBarsPref() {
+	return current$1;
+}
+var wired = false;
+function wire() {
+	if (wired) return;
+	wired = true;
+	queryClient.getQueryCache().subscribe((ev) => {
+		if (ev.type !== "updated" || ev.query.queryKey[0] !== "settings" || ev.query.queryKey.length !== 1) return;
+		const doc = ev.query.state.data;
+		if (doc && ev.action.type === "success") adoptBarsPref(barsPrefFromSettings(doc));
+	});
+	if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
+		if (e.key === BARS_STORAGE_KEY) adoptBarsPref(readStored());
+	});
+	queryClient.fetchQuery({
+		queryKey: ["settings"],
+		queryFn: async () => (await api("/api/settings"))?.settings || {},
+		staleTime: 3e4
+	}).catch(() => {});
+}
+function subscribe$3(fn) {
+	wire();
+	listeners$6.add(fn);
+	return () => listeners$6.delete(fn);
+}
+function useBarsPref() {
+	return (0, import_react.useSyncExternalStore)(subscribe$3, getBarsPref, getBarsPref);
+}
+async function setBarItemShown(id, shown) {
+	const before = current$1;
+	const next = withItemShown(before, id, shown);
+	adoptBarsPref(next);
+	try {
+		const res = await api("/api/settings", { json: { ui: { bars: next } } });
+		if (res?.settings) putSettingsDoc(res.settings);
+	} catch {
+		adoptBarsPref(before);
+		toast("Couldn't save the bar's items. Try again.");
+	}
+}
+//#endregion
+//#region src/components/bars/BarItem.tsx
+function barMenuEntries(bar, list, pref, toggle = (id, shown) => void setBarItemShown(id, shown), customize = () => openSettings("appearance")) {
+	const optional = list.filter((it) => it.bar === bar && it.optional);
+	const rows = [];
+	if (optional.length) {
+		rows.push({
+			kind: "group",
+			label: "Show in the bar"
+		});
+		for (const it of optional) {
+			const shown = isItemShown(it, pref);
+			rows.push({
+				id: it.id,
+				label: it.label,
+				checked: shown,
+				keepOpen: true,
+				onSelect: () => toggle(it.id, !shown)
+			});
+		}
+		rows.push({ kind: "group" });
+	}
+	rows.push({
+		id: "customize",
+		label: "Customize…",
+		onSelect: customize
+	});
+	return rows;
+}
+function useBarItems(bar) {
+	const get = (0, import_react.useCallback)(() => barItems(bar), [bar]);
+	return (0, import_react.useSyncExternalStore)(subscribeBarItems, get, get);
+}
+function useBarMenu(bar) {
+	const cm = useContextMenu();
+	const targetProps = {
+		onContextMenu: (e) => {
+			if (!e.defaultPrevented) cm.targetProps.onContextMenu(e);
+		},
+		onKeyDown: (e) => {
+			if (!e.defaultPrevented) cm.targetProps.onKeyDown(e);
+		}
+	};
+	const list = useBarItems(bar);
+	const pref = useBarsPref();
+	return {
+		targetProps,
+		menu: cm.at ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ContextMenu, {
+			at: cm.at,
+			onClose: cm.close,
+			label: "Items in " + BAR_LABEL[bar],
+			entries: barMenuEntries(bar, list, pref)
+		}) : null
+	};
+}
+function useBarItemShown(id) {
+	const pref = useBarsPref();
+	const get = (0, import_react.useCallback)(() => barItem(id), [id]);
+	const spec = (0, import_react.useSyncExternalStore)(subscribeBarItems, get, get);
+	return spec ? isItemShown(spec, pref) : true;
+}
+(0, import_react.createContext)(null);
+//#endregion
 //#region src/components/tidy/useLeftovers.ts
 var LEFTOVERS_KEY = ["leftovers"];
 var POLL_MS$8 = 6e4;
@@ -77707,6 +78743,15 @@ function barTight(w, fit) {
 	if (fit.brand) return false;
 	return w.items.slice(0, fit.shown).reduce((a, b) => a + b, w.fixed) + (fit.shown < w.items.length ? w.more : 0) > w.room + .5;
 }
+registerBarItem({
+	id: "upper.mic",
+	bar: "upper",
+	zone: "right",
+	order: 20,
+	label: "Mic",
+	optional: true,
+	render: TopBarMic
+});
 function TopBar() {
 	const ui = useUi(useShallow((s) => ({
 		narrow: s.narrow,
@@ -77715,6 +78760,8 @@ function TopBar() {
 		toggleSidebar: s.toggleSidebar,
 		openDialogFor: s.openDialogFor
 	})));
+	const showMic = useBarItemShown("upper.mic");
+	const barMenu = useBarMenu("upper");
 	const light = useUi((s) => s.themeLight);
 	const routerOpen = useRouterUi((s) => s.open);
 	const guestBar = !!useConfig().data?.guest;
@@ -78002,6 +79049,7 @@ function TopBar() {
 		className: tight ? "tb-tight" : void 0,
 		"data-mac": mac ? "" : void 0,
 		"data-mac-lights": mac && !fullScreen ? "" : void 0,
+		...barMenu.targetProps,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tb-start",
@@ -78040,7 +79088,7 @@ function TopBar() {
 						}),
 						!mac && themeToggle,
 						!mac && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
-						!mac && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {})
+						!mac && showMic && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {})
 					]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 					className: "tb-menu",
@@ -78266,13 +79314,14 @@ function TopBar() {
 			mac && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tb-end",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}),
+					showMic && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
 					themeToggle,
 					logo
 				]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {})
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {}),
+			barMenu.menu
 		]
 	});
 }
