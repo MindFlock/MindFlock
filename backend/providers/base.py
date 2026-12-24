@@ -428,7 +428,23 @@ class SandboxProfile:
       ``$config_env`` when set, else ``~/config_dir``; in the sandbox
       ``config_env`` points at ``<home>/config_dir``. Either may be empty.
     * ``seed_files`` — files under that directory copied into the sandbox's
-      home (login state only — never history, settings or projects).
+      home (login state only — never history, settings or projects). A file
+      named in ``seed_keep`` is filtered instead of copied whole.
+    * ``seed_keep`` — ``((file, rule), …)``: the only parts of a seed file the
+      sandbox may hold, for a login file that mixes a key that never changes
+      with tokens that renew. A sign-in that renews rotates its refresh
+      token, so a copy that renewed would sign the CLI out on the host; a rule
+      names what survives (an API key, a bare access token). Rules are paths
+      of key globs with optional ``[key=value]`` / ``[key!=value]`` /
+      ``[!key]`` tests (see :func:`backend.peer.sandbox.keep_parts`); a
+      leading ``?`` marks a part carried along that is not a login by itself.
+      When none of these files keeps a login and no ``passthrough_env`` is
+      set, the launch is refused with ``login_fix`` in the message.
+    * ``seed_expiry`` — ``(file, key)``: when the kept file's ``key`` (an
+      RFC 3339 time or epoch seconds/ms) is under 10 minutes away, refuse:
+      an access token whose refresh token stayed behind can't be renewed.
+    * ``login_fix`` — what the person can do when the launch is refused for
+      want of a login (one sentence, shown as written).
     * ``env`` — fixed extra env (e.g. turning a self-updater off).
     * ``tmpdir_env`` — env vars to point at the sandbox's temp dir, for a CLI
       that keeps scratch files under a fixed ``/tmp`` path unless told
@@ -444,6 +460,9 @@ class SandboxProfile:
     seed_files: tuple = ()
     env: tuple = ()  # ((name, value), ...)
     tmpdir_env: tuple = ()
+    seed_keep: tuple = ()  # ((file, rule), ...)
+    seed_expiry: tuple = ()  # (file, key) or ()
+    login_fix: str = ""
 
 
 class BaseProvider:
