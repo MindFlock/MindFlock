@@ -333,6 +333,10 @@ def test_pool_defaults(tmp_path):
         "on_limit": "switch",
         "all_out": "wait",
         "left_out": [],
+        "share_history": True,
+        "share_history_line": (
+            "Accounts in a pool share conversation history on this computer"
+        ),
     }
     assert ap.pool("aider") is None
     assert set(ap.pools()) == {"claude", "codex"}

@@ -96,10 +96,11 @@ relaunch. Swapping back reopens the conversation you left; a first swap to an
 identity has nothing to restore and starts fresh. The chip's toast says which
 of the two happened. Copies of a session inherit its profile.
 
-With **Share conversation history** on for an account (see below), its
-conversations live in your own login's history, so `claude --resume` under
-either identity lists both and a resumed conversation continues on the plan
-of whichever account resumed it. The hot-swap still restores each identity's
+While a pool shares conversation history (the default, see "Accounts in a
+pool share conversation history" below), every account's conversations live
+in your own login's history, so `claude --resume` under any of them lists
+them all and a resumed conversation continues on the plan of whichever
+account resumed it. The hot-swap still restores each identity's
 own last thread; carrying the open conversation across a swap is not built.
 
 ## A second account feels like the first
@@ -122,7 +123,7 @@ What happens to each entry is data, one table per CLI in
 | **Merged per key** (your home's file is the base; a key the account set, changed or removed stays the account's) | `settings.json` | — |
 | **Imported** (a one-line `@/path/to/your/.claude/CLAUDE.md` import, so edits to yours reach every account) | `CLAUDE.md` | — |
 | **Entries added when missing** | `.claude.json` → `mcpServers` only | — |
-| **History**, linked only when you turn sharing on | `projects/`, `todos/`, `tasks/`, `plans/`, `file-history/`, `shell-snapshots/`, `history.jsonl` | `sessions/`, `archived_sessions/`, `history.jsonl` |
+| **History**, linked while the pool shares history (the default) | `projects/`, `todos/`, `tasks/`, `plans/`, `file-history/`, `shell-snapshots/`, `history.jsonl` | `sessions/`, `archived_sessions/`, `history.jsonl` |
 | **Never touched** (the login and per-login state) | `.credentials.json`, the rest of `.claude.json` (its `oauthAccount`), `sessions/`, `session-env/`, `statsig/`, `ide/`, caches … | `auth.json`, the SQLite state files, `log/`, caches … |
 
 Rules it keeps:
@@ -130,9 +131,10 @@ Rules it keeps:
 - **A login is never copied.** Claude's refresh token rotates: a copied login
   that refreshes logs the other install out. Provisioning never links,
   copies or writes a login file. Each account signs in on its own.
-- **Your own home is never written.** Links point from the account to your
-  home. An account whose folder is your CLI home (or sits inside it, or holds
-  it) is left alone. Under pytest the real CLI homes are never read.
+- **Your own home is not written**, except its history while the pool
+  shares it (below). Links point from the account to your home. An account
+  whose folder is your CLI home (or sits inside it, or holds it) is left
+  alone. Under pytest the real CLI homes are never read.
 - **What the account owns stays.** A folder with content in it, a file the
   account edited, or a file that will not parse is never replaced. Only an
   empty folder the CLI made before provisioning makes way for a link.
@@ -150,13 +152,56 @@ be set up at its next start, and what it keeps as its own.
 `GET /api/connections/accounts` serves the same thing. `$MINDFLOCK_PROFILE_HOME=0`
 turns the provisioning off.
 
-**Share conversation history** (per account, default **off**: it mixes the
-accounts' transcripts) links the history entries above into your own home.
-Your existing transcripts are never moved or merged. An account that already
-has history of its own keeps it, and that folder is not shared. Turning the
-option off removes only MindFlock's links. Transcripts written while it was on
-stay in your own home, so the "By account" usage split counts them under your
-own login.
+### Accounts in a pool share conversation history
+
+A session that hits its limit continues **the same conversation** on the next
+account only if that account can read the conversation. So the accounts of a
+pool share one conversation history on this computer: on by default
+(OWNER-DECISIONS 27), with one switch per pool, whose line reads *Accounts in
+a pool share conversation history on this computer*. The switch is kept per
+computer in `~/.mindflock/profile_home.json` (`share_history_pools`, written
+only when off); it never syncs.
+
+The shared folder is your own login's home (`~/.claude`, `~/.codex`). Each
+account's history entries (the **History** row above) become links to it,
+the next time a session starts on the account, when it signs in, or at once
+when the switch changes.
+
+- **Joining keeps what the account had.** An account that already has
+  conversations moves them into the shared folder: a file that is not there
+  moves in, the same file (or one the shared copy grew from) counts once,
+  and a different file with the same name is kept in the account's
+  `.mindflock-history-kept/` folder. Nothing is deleted. A history folder
+  written to in the last 2 minutes (a session on that account is running)
+  waits for the next start, so a line written mid-move cannot start a
+  second file. Prompt history (`history.jsonl`) is merged line by line.
+- **A link you made yourself is yours**: a history entry that is already a
+  link somewhere else is left alone.
+- **Turning sharing off** gives each account a folder of its own again, with
+  copies of the conversations it brought in when it joined. Conversations
+  written while sharing was on stay in your own home, and the prompt history
+  starts afresh (it holds every account's prompts by then).
+- **With sharing off**, a switch copies the one transcript it needs:
+  `profile_home.carry_transcript(agent, from_id, to_id, session_id,
+  workdir)`. Claude: `projects/<folder>/<id>.jsonl`; Codex: the rollout under
+  `sessions/`. Only that file is copied, never a login and never the rest
+  of the history. If the other account already has a longer copy, nothing is
+  copied; if both copies went on separately, the other account's is kept
+  beside it as `<id>.jsonl.kept-1`. With sharing on it does nothing.
+- **Windows:** a symlink there needs Developer Mode or an elevated shell, so
+  a history folder is linked with a directory junction instead, which needs
+  neither. The prompt-history file cannot be a junction; without symlinks it
+  stays the account's own. Where neither link can be made, nothing is moved:
+  the account keeps its own history, the Accounts screen shows the entry as
+  `unlinkable`, and switches copy the one transcript as with sharing off.
+- `GET /api/connections/accounts` shows each history entry as `linked`,
+  `merging`, `busy`, `unlinkable`, `own` or `pending`, and `history_kept`
+  counts the kept files. Transcripts in the shared folder count under your
+  own login in the "By account" usage split.
+
+Whether the vendor accepts a conversation started on one account and
+continued on another is not proven with two real accounts yet (spike T-008,
+`docs/notes/spike-resume.md`, owner experiment E1); the CLI side works.
 
 ### A copied login
 
@@ -227,6 +272,7 @@ and neither do the pools that name them.
 | `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset | `switch`, or what you set in the old hidden limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
+| `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json` | `true` |
 
 `GET /api/settings/auth-profiles/pools` returns every pool with the defaults
 filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields

@@ -678,7 +678,20 @@ def pool(agent: str) -> Optional[dict]:
         or "switch",
         "all_out": all_out if all_out in _s.POOL_ALL_OUT else "wait",
         "left_out": left_out,
+        **_pool_history(name),
     }
+
+
+def _pool_history(agent: str) -> dict:
+    """The pool's history switch (per computer, in ``profile_home.json``)."""
+    try:
+        from . import profile_home as ph
+
+        on = ph.pool_share_history(agent)
+        line = ph.SHARE_HISTORY_LINE
+    except Exception:  # noqa: BLE001
+        on, line = True, ""
+    return {"share_history": on, "share_history_line": line}
 
 
 def pools() -> Dict[str, dict]:
@@ -694,9 +707,11 @@ def pools() -> Dict[str, dict]:
 def set_pool(agent: str, changes: dict) -> dict:
     """Change ``agent``'s pool: any of ``order``, ``policy``, ``reserve_id``
     (None puts the default back, "" keeps none), ``early_pct``, ``on_limit``,
-    ``all_out``, ``left_out``. Fields left out of ``changes`` stay. Saves to
-    settings.json and returns the resolved pool. Raises ValueError with a
-    sentence for the person when a value is not allowed."""
+    ``all_out``, ``left_out``, ``share_history``. Fields left out of
+    ``changes`` stay. Saves to settings.json (``share_history``: to this
+    computer's ``profile_home.json``, applied to every account at once) and
+    returns the resolved pool. Raises ValueError with a sentence for the
+    person when a value is not allowed."""
     from backend.config import settings as _s
 
     members = pool_members(agent)
@@ -714,10 +729,13 @@ def set_pool(agent: str, changes: dict) -> dict:
         "on_limit",
         "all_out",
         "left_out",
+        "share_history",
     }
     extra = sorted(set(changes) - known)
     if extra:
         raise ValueError("unknown pool field: %s" % ", ".join(extra))
+    if "share_history" in changes and not isinstance(changes["share_history"], bool):
+        raise ValueError("share_history must be true or false")
 
     def _id_list(key: str) -> list:
         v = changes[key]
@@ -765,9 +783,14 @@ def set_pool(agent: str, changes: dict) -> dict:
     all_pools = {
         a: p.to_dict() for a, p in ((getattr(group, "pools", None) or {}).items())
     }
-    all_pools[name] = _s.AccountPool.from_dict(cur).to_dict()
-    all_pools = {a: d for a, d in all_pools.items() if d}
-    _s.update_settings(auth_profiles={"pools": all_pools})
+    if set(changes) - {"share_history"}:
+        all_pools[name] = _s.AccountPool.from_dict(cur).to_dict()
+        all_pools = {a: d for a, d in all_pools.items() if d}
+        _s.update_settings(auth_profiles={"pools": all_pools})
+    if "share_history" in changes:
+        from . import profile_home as ph
+
+        ph.set_pool_share_history(name, changes["share_history"])
     return pool(name)
 
 

@@ -33,9 +33,17 @@ What happens to each entry is DATA, one :class:`HomeSpec` per CLI
     ``.claude.json`` → ``mcpServers``) are added when missing. Nothing else in
     that file is read or written (it also holds the login's ``oauthAccount``).
 ``history``
-    Conversation history, linked ONLY when the person turns sharing on for
-    that profile (:func:`set_share_history`; default off — it mixes the
-    accounts' transcripts). Turning it off removes only MindFlock's links.
+    Conversation history, shared by every account of a pool (SPEC §13.2,
+    OWNER-DECISIONS 27): on by default, one off switch per pool
+    (:func:`set_pool_share_history`). The pool's shared folder is the CLI's
+    own home (the pool's "your own login"); each account's entry is linked to
+    it. An account that already has history when it joins keeps it: its files
+    move INTO the shared folder (a file of the same name with different
+    content is kept aside in the account dir, never deleted). Turning sharing
+    off swaps each link for a folder of the account's own, with copies of
+    what it brought in. With sharing off (or where this computer cannot link
+    folders) :func:`carry_transcript` copies the one transcript a switch
+    needs.
 ``never``
     Credentials and per-login state. Never linked, copied or written; listed
     so the UI and the tests can say so (and a test pins that no other list
@@ -48,9 +56,14 @@ Hard rules, each with a guard below:
   logs the other install out. :func:`copied_logins` detects a copy that
   already happened — by comparing SHA-256 hashes of each dir's refresh token,
   computed on demand and never stored or logged — with zero network calls.
-* Nothing is ever written into the real home. Links point from the profile
-  to it; a profile dir that IS (or contains, or sits inside) the real home is
-  left alone.
+* Nothing is written into the real home, except conversation history while
+  sharing is on: an account's own transcripts are ADDED to the shared folder
+  when it joins (never over an existing file), and an empty history folder
+  may be created there. Links point from the profile to it; a profile dir
+  that IS (or contains, or sits inside) the real home is left alone.
+* History is never copied whole: two copies of a folder would fork it. The
+  only copies are the one transcript a switch needs (:func:`carry_transcript`)
+  and, when sharing is turned off, what an account brought in.
 * Under pytest (or ``$MINDFLOCK_HOME_GUARD=1``) the owner's real CLI homes are
   never read (:mod:`backend.config.home_guard`), so a test that forgot to
   redirect ``$HOME`` provisions nothing.
@@ -90,8 +103,12 @@ __all__ = [
     "real_home",
     "ensure",
     "home_status",
+    "SHARE_HISTORY_LINE",
     "share_history",
     "set_share_history",
+    "pool_share_history",
+    "set_pool_share_history",
+    "carry_transcript",
     "limit_swap_mode",
     "set_limit_swap_mode",
     "login_fingerprint",
@@ -111,6 +128,21 @@ STATE_NAME = ".mindflock-home.json"
 #: Where a staged re-login runs, inside the profile dir (same filesystem, so
 #: the swap is one rename; mode 0700 like the profile itself).
 STAGING_NAME = ".mindflock-relogin"
+
+#: Per account dir: what it brought into the shared history when it joined
+#: (relative paths per entry), so turning sharing off can give it back.
+HISTORY_NAME = ".mindflock-history.json"
+
+#: Per account dir: its own history files that clashed with a different file
+#: of the same name in the shared folder. Kept here, never deleted.
+KEPT_NAME = ".mindflock-history-kept"
+
+#: An account's own history entry renamed aside while it merges into the
+#: shared folder (a run that stops midway finishes on the next one).
+_MERGING = ".mf-merging"
+
+#: The privacy line under each pool's switch (SPEC §13.2).
+SHARE_HISTORY_LINE = "Accounts in a pool share conversation history on this computer"
 
 #: ``$MINDFLOCK_PROFILE_HOME=0`` turns provisioning off entirely (status
 #: still reports, nothing is written).
@@ -223,6 +255,8 @@ CLAUDE = HomeSpec(
         "mcp-needs-auth-cache.json",
         "paste-cache",
         STATE_NAME,
+        HISTORY_NAME,
+        KEPT_NAME,
     ),
     credential_file=".credentials.json",
     refresh_path=("claudeAiOauth", "refreshToken"),
@@ -264,6 +298,8 @@ CODEX = HomeSpec(
         "queue_1.sqlite",
         STATE_NAME,
         STAGING_NAME,
+        HISTORY_NAME,
+        KEPT_NAME,
     ),
     credential_file="auth.json",
     refresh_path=("tokens", "refresh_token"),
@@ -272,10 +308,23 @@ CODEX = HomeSpec(
 
 SPECS: Dict[str, HomeSpec] = {s.provider: s for s in (CLAUDE, CODEX)}
 
+#: Login file names: never moved into, or copied out of, a history folder,
+#: even when one sits inside it.
+_LOGIN_FILES = frozenset(s.credential_file for s in SPECS.values())
+
 #: One lock per profile dir: two sessions on one account launching together
 #: must not interleave a settings merge.
 _locks: Dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
+
+#: Every account of a pool merges into the same shared folder: one at a time.
+_history_lock = threading.Lock()
+
+#: ``profile_home.json`` has several writers (cooling marks, the history
+#: switch, the limit-swap option): each change is a read-modify-write under
+#: this lock and an OS file lock (the pipeline child is another process),
+#: saved by atomic replace.
+_options_lock = threading.Lock()
 
 
 def spec_for(provider: str) -> Optional[HomeSpec]:
@@ -304,6 +353,11 @@ def _guard_refusal(spec: HomeSpec, home: str, prof_dir: str) -> str:
         return "no config dir"
     if _same_or_nested(prof_dir, home):
         return "this account's folder is the CLI's own home (or inside it)"
+    return _test_guard(home, prof_dir)
+
+
+def _test_guard(home: str, prof_dir: str = "") -> str:
+    """Under a test run, why the owner's real homes are off limits, or ``""``."""
     try:
         from backend.config import home_guard
 
@@ -311,7 +365,8 @@ def _guard_refusal(spec: HomeSpec, home: str, prof_dir: str) -> str:
             owner = os.path.realpath(home_guard.real_home() or "")
             if owner and os.path.realpath(home).startswith(owner + os.sep):
                 return "test run: the owner's real CLI home is off limits"
-            home_guard.guard(prof_dir)
+            if prof_dir:
+                home_guard.guard(prof_dir)
     except OSError:
         return "test run: the owner's real MindFlock home is off limits"
     except Exception:  # noqa: BLE001 — the guard is a refinement
@@ -388,11 +443,59 @@ def _pruned(state: dict) -> dict:
     return {k: v for k, v in state.items() if v not in ({}, [], None)}
 
 
-def _is_link_to(dst: str, src: str) -> bool:
+def _is_link(path: str) -> bool:
+    """A symlink, or a Windows directory junction."""
     try:
-        return os.path.islink(dst) and os.path.realpath(dst) == os.path.realpath(src)
+        if os.path.islink(path):
+            return True
+        isjunction = getattr(os.path, "isjunction", None)
+        return bool(isjunction and isjunction(path))
     except OSError:
         return False
+
+
+def _is_link_to(dst: str, src: str) -> bool:
+    try:
+        return _is_link(dst) and os.path.realpath(dst) == os.path.realpath(src)
+    except OSError:
+        return False
+
+
+def _remove_link(path: str) -> None:
+    """Remove a link itself, never what it points at."""
+    isjunction = getattr(os.path, "isjunction", None)
+    if isjunction and isjunction(path):
+        os.rmdir(path)  # a junction goes with rmdir; its target stays
+    else:
+        os.unlink(path)
+
+
+def _junction(src: str, dst: str) -> None:
+    """A Windows directory junction ``dst`` → ``src``: needs no privilege
+    (a symlink there needs Developer Mode or an elevated shell). Raises
+    elsewhere."""
+    if os.name != "nt":
+        raise OSError("junctions are Windows only")
+    import _winapi  # type: ignore[import-not-found]  # pragma: no cover
+
+    _winapi.CreateJunction(src, dst)  # pragma: no cover
+
+
+def _history_link(src: str, dst: str, is_dir: bool) -> bool:
+    """Link ``dst`` → ``src`` for history: a symlink, else (a folder on
+    Windows) a junction. Never a copy: two copies would fork the history."""
+    try:
+        os.symlink(src, dst, target_is_directory=is_dir)
+        return True
+    except (OSError, NotImplementedError):
+        pass
+    if is_dir:
+        try:
+            _junction(src, dst)
+            return True
+        except Exception:  # noqa: BLE001
+            pass
+    return False
 
 
 def _place(src: str, dst: str) -> str:
@@ -433,28 +536,104 @@ def _load_options() -> dict:
     return doc if ok and doc else {}
 
 
-def _save_options(doc: dict) -> None:
+def _update_options(change: Callable[[dict], object]):
+    """Read ``profile_home.json``, let ``change`` edit the doc in place, save
+    it by atomic replace. One writer at a time, in this process (a lock) and
+    across processes (an OS lock on a side file), so a cooling mark and a
+    history switch made at the same moment both land. A file that cannot be
+    parsed is set aside as ``profile_home.json.unreadable``. Returns what
+    ``change`` returned."""
+    from backend import compat
+
     path = _options_path()
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    _write_json(path, doc)
+    os.makedirs(os.path.dirname(path) or ".", mode=0o700, exist_ok=True)
+    with _options_lock:
+        fd = os.open(path + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            compat.flock(fd, compat.LOCK_EX)
+            try:
+                doc, ok = _read_json(path)
+                if not ok:
+                    # Unparseable: keep it beside, start a fresh one (this
+                    # file holds options and marks only, nothing secret).
+                    try:
+                        os.replace(path, path + ".unreadable")
+                    except OSError:
+                        pass
+                doc = doc or {}
+                result = change(doc)
+                _write_json(path, doc)
+                return result
+            finally:
+                compat.flock(fd, compat.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def _agent_of(profile_id: str) -> str:
+    """The CLI of an ``account`` profile with a home plan, or ``""``."""
+    from . import auth_profiles as ap
+
+    prof = ap.get_profile(profile_id)
+    if prof is None or getattr(prof, "kind", "") != "account":
+        return ""
+    spec = spec_for(prof.resolved_provider())
+    return spec.provider if spec is not None else ""
+
+
+def pool_share_history(agent: str) -> bool:
+    """Whether ``agent``'s pool shares conversation history on this computer.
+    Default on (OWNER-DECISIONS 27); kept per machine in
+    ``profile_home.json`` (``share_history_pools``, stored only when off)."""
+    pools = _load_options().get("share_history_pools")
+    name = (agent or "").strip().lower()
+    if not isinstance(pools, dict) or name not in pools:
+        return True
+    return bool(pools[name])
+
+
+def set_pool_share_history(agent: str, on: bool) -> Dict[str, dict]:
+    """Turn ``agent``'s pool's history sharing on or off, and apply it to
+    every account of the pool at once (:func:`ensure`). Returns ``{profile_id:
+    ensure result}``. Raises ValueError for an agent without a pool."""
+    from . import auth_profiles as ap
+
+    name = (agent or "").strip().lower()
+    if spec_for(name) is None:
+        raise ValueError("%s has no account pool" % (agent or "this agent"))
+
+    def change(doc: dict) -> None:
+        pools = doc.get("share_history_pools")
+        pools = dict(pools) if isinstance(pools, dict) else {}
+        if on:
+            pools.pop(name, None)
+        else:
+            pools[name] = False
+        if pools:
+            doc["share_history_pools"] = pools
+        else:
+            doc.pop("share_history_pools", None)
+
+    _update_options(change)
+    out: Dict[str, dict] = {}
+    for p in ap.load_profiles():
+        if p.kind == "account" and p.resolved_provider() == name:
+            out[p.id] = ensure(p)
+    return out
 
 
 def share_history(profile_id: str) -> bool:
-    """Whether this profile shares conversation history with the real home.
-    Default off."""
-    sh = _load_options().get("share_history")
-    return bool(isinstance(sh, dict) and sh.get(profile_id))
+    """Whether this account shares conversation history: its pool's switch."""
+    agent = _agent_of(profile_id)
+    return bool(agent) and pool_share_history(agent)
 
 
 def set_share_history(profile_id: str, on: bool) -> None:
-    doc = _load_options()
-    sh = doc.get("share_history") if isinstance(doc.get("share_history"), dict) else {}
-    if on:
-        sh[profile_id] = True
-    else:
-        sh.pop(profile_id, None)
-    doc["share_history"] = sh
-    _save_options(doc)
+    """Sharing is per pool: this sets the switch of ``profile_id``'s pool."""
+    agent = _agent_of(profile_id)
+    if not agent:
+        raise ValueError("no CLI-account profile '%s'" % profile_id)
+    set_pool_share_history(agent, on)
 
 
 def limit_swap_mode() -> str:
@@ -465,9 +644,7 @@ def limit_swap_mode() -> str:
 def set_limit_swap_mode(mode: str) -> None:
     if mode not in LIMIT_SWAP_MODES:
         raise ValueError("limit_swap must be one of %s" % ", ".join(LIMIT_SWAP_MODES))
-    doc = _load_options()
-    doc["limit_swap"] = mode
-    _save_options(doc)
+    _update_options(lambda doc: doc.__setitem__("limit_swap", mode))
 
 
 # --------------------------------------------------------------------------
@@ -598,12 +775,13 @@ def _ensure(profile) -> dict:
                 spec, src, os.path.join(prof_dir, spec.state_file), state
             ):
                 changed.append(spec.state_file)
-        sharing = share_history(profile.id)
-        for name in spec.history:
-            if _ensure_history(
-                os.path.join(home, name), os.path.join(prof_dir, name), sharing
-            ):
-                changed.append(name)
+        sharing = pool_share_history(spec.provider)
+        with _history_lock:
+            for name in spec.history:
+                if _ensure_history(
+                    name, os.path.join(home, name), prof_dir, sharing, state
+                ):
+                    changed.append(name)
 
         if json.dumps(_pruned(state), sort_keys=True) != before:
             state = _pruned(state)
@@ -725,21 +903,396 @@ def _ensure_state_keys(spec: HomeSpec, src: str, dst: str, state: dict) -> bool:
     return True
 
 
-def _ensure_history(src: str, dst: str, sharing: bool) -> bool:
-    if sharing:
-        if not os.path.exists(src) or _is_link_to(dst, src):
+# --------------------------------------------------------------------------
+# conversation history: one shared folder per pool
+# --------------------------------------------------------------------------
+
+
+def _history_is_dir(name: str) -> bool:
+    """History entries are folders except the ``*.jsonl`` prompt history."""
+    return not name.endswith(".jsonl")
+
+
+def _history_record(prof_dir: str) -> dict:
+    doc, ok = _read_json(os.path.join(prof_dir, HISTORY_NAME))
+    return doc if ok and doc else {}
+
+
+def _save_history_record(prof_dir: str, doc: dict) -> None:
+    path = os.path.join(prof_dir, HISTORY_NAME)
+    doc = {k: v for k, v in doc.items() if v}
+    if doc:
+        _write_json(path, doc)
+    elif os.path.lexists(path):
+        os.unlink(path)
+
+
+def _move(src: str, dst: str) -> None:
+    """Move one file (or link) to a path that does not exist yet."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        os.rename(src, dst)
+    except OSError as err:
+        import errno
+
+        if err.errno != errno.EXDEV:
+            raise
+        shutil.move(src, dst)  # another filesystem: copy, then remove
+
+
+def _contained(mine: str, shared: str) -> bool:
+    """Whether every byte of ``mine`` is already in ``shared``: the same
+    file, or one ``shared`` grew from (transcripts only ever append)."""
+    if _is_link(mine) or _is_link(shared):
+        return False
+    try:
+        if os.path.getsize(mine) > os.path.getsize(shared):
             return False
-        if not _take_empty_dir(dst):
-            return False  # the profile's own history: never merged or moved
+        with open(mine, "rb") as a, open(shared, "rb") as b:
+            while True:
+                chunk = a.read(1 << 16)
+                if not chunk:
+                    return True
+                if b.read(len(chunk)) != chunk:
+                    return False
+    except OSError:
+        return False
+
+
+def _keep_aside(prof_dir: str, name: str, rel: str, path: str) -> None:
+    """Keep an account's file that clashed, under :data:`KEPT_NAME`."""
+    base = (
+        os.path.join(prof_dir, KEPT_NAME, name, rel)
+        if rel
+        else os.path.join(prof_dir, KEPT_NAME, name)
+    )
+    target, n = base, 1
+    while os.path.lexists(target):
+        n += 1
+        target = "%s.%d" % (base, n)
+    _move(path, target)
+
+
+def _merge_file(name: str, mine: str, shared: str, prof_dir: str) -> List[str]:
+    """Merge an account's own prompt-history file into the shared one: new
+    lines are appended, nothing is dropped. Returns what was brought in."""
+    if not os.path.lexists(shared):
+        _move(mine, shared)
+        return [""]
+    if not _contained(mine, shared):
+        if _is_link(mine) or _is_link(shared):
+            _keep_aside(prof_dir, name, "", mine)
+            return []
+        with open(shared, "rb") as f:
+            raw = f.read()
+        have = set(raw.splitlines())
+        with open(mine, "rb") as f:
+            new = [ln for ln in f.read().splitlines() if ln and ln not in have]
+        if new:
+            lead = b"\n" if raw and not raw.endswith(b"\n") else b""
+            with open(shared, "ab") as f:
+                f.write(lead + b"".join(ln + b"\n" for ln in new))
+    os.unlink(mine)
+    return []
+
+
+def _merge_dir(name: str, staging: str, shared: str, prof_dir: str) -> List[str]:
+    """Move an account's own history folder's files into the shared one.
+    A file not there moves in; the same file (or one the shared copy grew
+    from) is dropped as a duplicate; a different file of the same name is
+    kept aside in the account dir. Nothing is deleted. A file that will not
+    move (in use on Windows) stays in ``staging`` for the next run. Returns
+    the relative paths brought in."""
+    brought: List[str] = []
+    for root, dirs, files in os.walk(staging):
+        rel_root = os.path.relpath(root, staging)
+        links = [d for d in dirs if os.path.islink(os.path.join(root, d))]
+        for f in files + links:
+            path = os.path.join(root, f)
+            rel = os.path.normpath(os.path.join(rel_root, f))
+            target = os.path.join(shared, rel)
+            try:
+                if f in _LOGIN_FILES:
+                    _keep_aside(prof_dir, name, rel, path)  # stays this account's
+                elif not os.path.lexists(target):
+                    _move(path, target)
+                    brought.append(rel)
+                elif _contained(path, target):
+                    os.unlink(path)
+                else:
+                    _keep_aside(prof_dir, name, rel, path)
+            except OSError:
+                continue  # left for the next run
+    for root, _dirs, _files in os.walk(staging, topdown=False):
         try:
-            os.symlink(src, dst, target_is_directory=os.path.isdir(src))
-        except (OSError, NotImplementedError):
-            return False  # never copy history: two copies would fork it
-        return True
-    if _is_link_to(dst, src):
-        os.unlink(dst)  # only MindFlock's link; the transcripts stay in the real home
+            os.rmdir(root)
+        except OSError:
+            pass
+    return brought
+
+
+def _merge_in(name: str, staging: str, shared: str, prof_dir: str) -> None:
+    if _history_is_dir(name):
+        brought = _merge_dir(name, staging, shared, prof_dir)
+    else:
+        brought = _merge_file(name, staging, shared, prof_dir)
+    if brought:
+        doc = _history_record(prof_dir)
+        rec = doc.get("brought") if isinstance(doc.get("brought"), dict) else {}
+        rec[name] = sorted(set(rec.get(name) or []) | set(brought))
+        doc["brought"] = rec
+        _save_history_record(prof_dir, doc)
+
+
+#: An account's own history written to this recently is in use: its merge
+#: waits for the next start.
+_BUSY_S = 120
+
+
+def _recently_written(path: str, now: Optional[float] = None) -> bool:
+    now = time.time() if now is None else now
+    try:
+        if not os.path.isdir(path):
+            return now - os.lstat(path).st_mtime < _BUSY_S
+        for d, _dirs, files in os.walk(path):
+            for f in files:
+                if now - os.lstat(os.path.join(d, f)).st_mtime < _BUSY_S:
+                    return True
+    except OSError:
         return True
     return False
+
+
+def _ensure_history(
+    name: str, shared: str, prof_dir: str, sharing: bool, state: dict
+) -> bool:
+    """Bring one history entry of an account in line with its pool's switch.
+    Returns whether anything changed."""
+    dst = os.path.join(prof_dir, name)
+    is_dir = _history_is_dir(name)
+    marks = state.setdefault("history", {})
+    if not sharing:
+        marks.pop(name, None)
+        return _unshare(name, shared, dst, prof_dir, is_dir)
+    staging = dst + _MERGING
+    if _is_link_to(dst, shared):
+        marks.pop(name, None)
+        if os.path.lexists(staging):  # an earlier merge stopped midway
+            _merge_in(name, staging, shared, prof_dir)
+            return True
+        return False
+    if os.path.lexists(staging):
+        if os.path.lexists(dst):
+            return False  # both there and no link: leave it for a person
+        if not _history_link(shared, dst, is_dir):
+            marks[name] = "unlinkable"
+            return False
+        _merge_in(name, staging, shared, prof_dir)  # finish the stopped merge
+        return True
+    if _is_link(dst):
+        return False  # a link someone else made: theirs
+    if os.path.lexists(dst) and os.path.isdir(dst) != is_dir:
+        return False  # not the kind of entry the CLI writes: leave it
+    if is_dir:
+        os.makedirs(shared, exist_ok=True)
+    if not os.path.lexists(dst):
+        if not is_dir and not os.path.exists(shared):
+            return False  # no prompt history anywhere yet
+        if not _history_link(shared, dst, is_dir):
+            marks[name] = "unlinkable"
+            return False
+        return True
+    # The account has history of its own: set it aside, link, merge it in.
+    # Not while a session on this account is writing to it: a line appended
+    # during the move would start a second file.
+    if _recently_written(dst):
+        marks[name] = "busy"
+        return False
+    try:
+        os.rename(dst, staging)
+    except OSError:
+        return False  # in use (Windows): try again next time
+    if not _history_link(shared, dst, is_dir):
+        os.rename(staging, dst)  # put it back: nothing moved
+        marks[name] = "unlinkable"
+        return False
+    _merge_in(name, staging, shared, prof_dir)
+    return True
+
+
+def _unshare(name: str, shared: str, dst: str, prof_dir: str, is_dir: bool) -> bool:
+    """Sharing off: replace MindFlock's link with a folder of the account's
+    own, holding copies of the files it brought in when it joined (if they
+    are still there). The shared folder is not touched."""
+    if not _is_link_to(dst, shared):
+        return False
+    _remove_link(dst)
+    staging = dst + _MERGING
+    if os.path.lexists(staging):
+        os.rename(staging, dst)  # a merge that stopped midway: its rest is back
+    doc = _history_record(prof_dir)
+    rec = doc.get("brought") if isinstance(doc.get("brought"), dict) else {}
+    brought = rec.pop(name, None) or []
+    if is_dir:
+        os.makedirs(dst, mode=0o700, exist_ok=True)
+        for rel in brought:
+            src = os.path.join(shared, rel)
+            out = os.path.normpath(os.path.join(dst, rel))
+            if not out.startswith(os.path.normpath(dst) + os.sep):
+                continue  # a record that points outside: ignore it
+            if os.path.basename(out) in _LOGIN_FILES:
+                continue
+            if _is_link(src) or not os.path.isfile(src) or os.path.lexists(out):
+                continue
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            shutil.copy2(src, out)
+    # The prompt-history file holds every account's lines by now: the
+    # account starts a new one rather than take the others' prompts.
+    doc["brought"] = rec
+    _save_history_record(prof_dir, doc)
+    return True
+
+
+def _transcript_root(spec: HomeSpec) -> str:
+    """The history folder one conversation's transcript lives in."""
+    return "projects" if spec.provider == "claude" else "sessions"
+
+
+def _carry_refusal(spec: HomeSpec, side: str) -> str:
+    home = real_home(spec)
+    if os.path.realpath(side) == os.path.realpath(home):
+        return _test_guard(home)  # the own login: only the test guard applies
+    return _guard_refusal(spec, home, side)
+
+
+def _find_transcript(spec: HomeSpec, home: str, session_id: str, slug: str) -> str:
+    """The transcript of ``session_id`` under ``home``, or ``""``. Only a
+    regular ``*.jsonl`` file inside a history folder is ever returned."""
+    if not session_id or os.sep in session_id or "/" in session_id:
+        return ""
+    if spec.provider == "claude":
+        root = os.path.join(home, "projects")
+        want = session_id + ".jsonl"
+        if slug:
+            p = os.path.join(root, slug, want)
+            if os.path.isfile(p) and not _is_link(p):
+                return p
+        try:
+            slugs = sorted(os.listdir(root))
+        except OSError:
+            return ""
+        for s in slugs:
+            p = os.path.join(root, s, want)
+            if os.path.isfile(p) and not _is_link(p):
+                return p
+        return ""
+    root = os.path.join(home, "sessions")
+    tail = "-%s.jsonl" % session_id
+    for d, _dirs, files in os.walk(root):
+        for f in files:
+            if f.startswith("rollout-") and f.endswith(tail):
+                p = os.path.join(d, f)
+                if not _is_link(p):
+                    return p
+    return ""
+
+
+def _account_home(spec: HomeSpec, profile_id: str) -> str:
+    """The config dir of a pool member (``""``/``default``: the own home)."""
+    from . import auth_profiles as ap
+
+    if not profile_id or profile_id == ap.AMBIENT_ID:
+        return real_home(spec)
+    prof = ap.get_profile(profile_id)
+    if prof is None or prof.kind != "account":
+        return ""
+    if spec_for(prof.resolved_provider()) is not spec:
+        return ""
+    return ap.account_dir(prof)
+
+
+def carry_transcript(
+    agent: str,
+    from_id: str,
+    to_id: str,
+    session_id: str,
+    workdir: str = "",
+) -> dict:
+    """Make the conversation ``session_id`` readable under the account a
+    session switches to (SPEC §13.2), so ``--resume <id>`` there continues
+    it. With the pool sharing history both accounts read one folder and
+    nothing is done; otherwise (sharing off, or this computer could not link
+    the folders) the ONE transcript file is copied, at the same place under
+    the other account. Only that ``*.jsonl`` is ever copied: never a login,
+    never the rest of the history. Claude: ``projects/<slug>/<id>.jsonl``
+    (``workdir`` picks the slug first); Codex: the ``rollout-…-<id>.jsonl``
+    under ``sessions/``.
+
+    Returns ``{"ok", "how", "path", "reason"}``; ``how`` is ``"shared"``,
+    ``"copied"``, ``"already"`` (the target holds it, or a longer copy) or
+    ``""`` with a ``reason``. Never raises."""
+    out = {"ok": False, "how": "", "path": "", "reason": ""}
+    try:
+        return _carry(agent, from_id, to_id, session_id, workdir, out)
+    except Exception as err:  # noqa: BLE001 — the caller falls back to a summary
+        out["reason"] = "%s: %s" % (type(err).__name__, err)
+        return out
+
+
+def _carry(agent, from_id, to_id, session_id, workdir, out) -> dict:
+    spec = spec_for(agent)
+    if spec is None:
+        out["reason"] = "no history plan for %s" % agent
+        return out
+    src_home = _account_home(spec, from_id)
+    dst_home = _account_home(spec, to_id)
+    if not src_home or not dst_home:
+        out["reason"] = "unknown account"
+        return out
+    for side in (src_home, dst_home):
+        refusal = _carry_refusal(spec, side)
+        if refusal:
+            out["reason"] = refusal
+            return out
+    if os.path.realpath(src_home) == os.path.realpath(dst_home):
+        out["reason"] = "the same account"
+        return out
+    slug = ""
+    if workdir and spec.provider == "claude":
+        slug = "".join(c if c.isalnum() else "-" for c in os.path.abspath(workdir))
+    src = _find_transcript(spec, src_home, session_id, slug)
+    if not src:
+        out["reason"] = "no transcript for %s under %s" % (session_id, src_home)
+        return out
+    root = _transcript_root(spec)
+    if os.path.realpath(os.path.join(src_home, root)) == os.path.realpath(
+        os.path.join(dst_home, root)
+    ):
+        out.update(ok=True, how="shared", path=src)
+        return out
+    rel = os.path.relpath(src, os.path.join(src_home, root))
+    dst = os.path.join(dst_home, root, rel)
+    out["path"] = dst
+    if os.path.lexists(dst):
+        if _is_link(dst):
+            out["reason"] = "the other account's copy is a link: left alone"
+            return out
+        if _contained(src, dst):
+            out.update(ok=True, how="already")
+            return out
+        if not _contained(dst, src):
+            # Both went on separately: keep the other account's version
+            # beside it (not a *.jsonl, so the CLI does not list it).
+            n = 1
+            while os.path.lexists("%s.kept-%d" % (dst, n)):
+                n += 1
+            os.rename(dst, "%s.kept-%d" % (dst, n))
+    os.makedirs(os.path.dirname(dst), mode=0o700, exist_ok=True)
+    with open(src, "rb") as f:
+        data = f.read()
+    _atomic_write(dst, data, 0o600)
+    out.update(ok=True, how="copied")
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -750,9 +1303,18 @@ def _ensure_history(src: str, dst: str, sharing: bool) -> bool:
 def _entry_state(
     spec: HomeSpec, kind: str, src: str, dst: str, name: str, state: dict
 ) -> str:
+    if kind == "history":
+        if _is_link_to(dst, src):
+            return "merging" if os.path.lexists(dst + _MERGING) else "linked"
+        mark = (state.get("history") or {}).get(name)
+        if mark in ("unlinkable", "busy"):
+            return mark
+        if os.path.lexists(dst):
+            return "own"
+        return "pending" if os.path.exists(src) or _history_is_dir(name) else "absent"
     if not os.path.exists(src):
         return "absent"
-    if kind in ("link", "history"):
+    if kind == "link":
         if _is_link_to(dst, src):
             return "linked"
         if name in (state.get("copied") or {}):
@@ -798,7 +1360,7 @@ def _home_status(profile) -> dict:
         "provider": spec.provider,
         "real_home": home,
         "config_dir": prof_dir,
-        "share_history": share_history(profile.id),
+        "share_history": pool_share_history(spec.provider),
         "entries": [],
         "never": list(spec.never),
         "signed_in": has_login(profile),
@@ -825,6 +1387,10 @@ def _home_status(profile) -> dict:
         rows.append(("state", spec.state_file, src))
     for name in spec.history:
         rows.append(("history", name, os.path.join(home, name)))
+    kept = os.path.join(prof_dir, KEPT_NAME)
+    out["history_kept"] = (
+        sum(len(f) for _d, _s, f in os.walk(kept)) if os.path.isdir(kept) else 0
+    )
     for kind, name, src in rows:
         out["entries"].append(
             {
@@ -1020,33 +1586,42 @@ def mark_cooling(
     until = (
         float(resets_at) if resets_at and resets_at > now else now + _COOLING_DEFAULT_S
     )
-    doc = _load_options()
-    cooling = doc.get("cooling") if isinstance(doc.get("cooling"), dict) else {}
-    cooling = {
-        prov: {pid: e for pid, e in (entries or {}).items() if _entry_until(e) > now}
-        for prov, entries in cooling.items()
-        if isinstance(entries, dict)
-    }
-    cooling.setdefault(provider, {})[_cooling_key(profile_id)] = {
-        "at": now,
-        "until": until,
-    }
-    doc["cooling"] = {k: v for k, v in cooling.items() if v}
-    _save_options(doc)
+
+    def change(doc: dict) -> None:
+        cooling = doc.get("cooling") if isinstance(doc.get("cooling"), dict) else {}
+        cooling = {
+            prov: {
+                pid: e for pid, e in (entries or {}).items() if _entry_until(e) > now
+            }
+            for prov, entries in cooling.items()
+            if isinstance(entries, dict)
+        }
+        cooling.setdefault(provider, {})[_cooling_key(profile_id)] = {
+            "at": now,
+            "until": until,
+        }
+        doc["cooling"] = {k: v for k, v in cooling.items() if v}
+
+    _update_options(change)
     return until
 
 
 def clear_cooling(provider: str, profile_id: str) -> None:
     """Forget a cooling mark (the account has room again)."""
-    doc = _load_options()
-    cooling = doc.get("cooling")
-    if not isinstance(cooling, dict) or not isinstance(cooling.get(provider), dict):
-        return
-    if cooling[provider].pop(_cooling_key(profile_id), None) is None:
-        return
-    if not cooling[provider]:
-        cooling.pop(provider)
-    _save_options(doc)
+    key = _cooling_key(profile_id)
+    cooling = _load_options().get("cooling")
+    if not isinstance(cooling, dict) or key not in (cooling.get(provider) or {}):
+        return  # nothing to forget: no write
+
+    def change(doc: dict) -> None:
+        c = doc.get("cooling")
+        if not isinstance(c, dict) or not isinstance(c.get(provider), dict):
+            return
+        c[provider].pop(key, None)
+        if not c[provider]:
+            c.pop(provider)
+
+    _update_options(change)
 
 
 def cooling_until(

@@ -5,7 +5,8 @@ Every test runs on a temp ``$HOME`` with a fake ``~/.claude`` / ``~/.codex``;
 no real CLI is started and no real login is read. The invariants pinned here:
 links point FROM the profile TO the real home and nothing is ever written into
 the real home; a login file is never linked, copied or moved by provisioning;
-the profile's own keys and files win; history sharing is off by default.
+the profile's own keys and files win; history is shared by the pool by
+default (the merge rules live in test_share_history.py).
 """
 
 from __future__ import annotations
@@ -144,10 +145,11 @@ def test_new_claude_profile_gets_the_real_homes_surroundings(tmp_path, _home):
     # MCP servers added; nothing else from .claude.json
     cj = json.loads((d / ".claude.json").read_text())
     assert cj == {"mcpServers": {"gh": {"command": "gh-mcp"}}}
-    # never: the login, and history (default off)
+    # never the login; history is linked to the pool's shared folder (on by
+    # default, OWNER-DECISIONS 27)
     assert not os.path.lexists(d / ".credentials.json")
-    assert not os.path.lexists(d / "projects")
-    assert not os.path.lexists(d / "history.jsonl")
+    assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
+    assert os.path.islink(d / "history.jsonl")
     # the real home is byte-identical
     assert _snapshot(real) == before
     assert (_home / ".claude.json").read_bytes() == before_json
@@ -251,35 +253,38 @@ def test_mcp_server_the_profile_removed_is_not_re_added(tmp_path, _home):
     assert cj["oauthAccount"] == {"email": "work@x"}
 
 
-def test_history_sharing_is_opt_in_and_reversible(tmp_path, _home):
+def test_history_sharing_is_on_by_default_and_reversible(tmp_path, _home):
     real = _real_claude(_home)
     p = _prof(tmp_path)
     d = tmp_path / "acct" / "work"
     ph.ensure(p)
-    assert not ph.share_history("work")
-    assert not os.path.lexists(d / "projects")
-
-    ph.set_share_history("work", True)
-    ph.ensure(p)
+    assert ph.pool_share_history("claude")
     assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
     assert os.path.islink(d / "history.jsonl")
     assert not os.path.lexists(d / "sessions")  # never shared
 
-    ph.set_share_history("work", False)
+    ph.set_pool_share_history("claude", False)
     ph.ensure(p)
-    assert not os.path.lexists(d / "projects")
+    assert os.path.isdir(d / "projects") and not os.path.islink(d / "projects")
+    assert not os.path.lexists(d / "history.jsonl")
     assert (real / "projects" / "-repo" / "abc.jsonl").exists()  # transcripts stay
 
+    ph.set_pool_share_history("claude", True)
+    ph.ensure(p)
+    assert os.path.realpath(d / "projects") == os.path.realpath(real / "projects")
 
-def test_history_never_replaces_the_profiles_own_transcripts(tmp_path, _home):
-    _real_claude(_home)
+
+def test_history_keeps_the_profiles_own_transcripts(tmp_path, _home):
+    real = _real_claude(_home)
     p = _prof(tmp_path)
     d = tmp_path / "acct" / "work"
     _w(d / "projects" / "-repo" / "own.jsonl", "{}\n")
-    ph.set_share_history("work", True)
+    old = 1_000_000_000  # written long ago: no session is writing to it
+    os.utime(d / "projects" / "-repo" / "own.jsonl", (old, old))
     ph.ensure(p)
-    assert not os.path.islink(d / "projects")
-    assert (d / "projects" / "-repo" / "own.jsonl").exists()
+    assert os.path.islink(d / "projects")
+    assert (d / "projects" / "-repo" / "own.jsonl").read_text() == "{}\n"
+    assert (real / "projects" / "-repo" / "own.jsonl").exists()
 
 
 def test_profile_dir_that_is_the_real_home_is_left_alone(tmp_path, _home):
@@ -327,7 +332,7 @@ def test_codex_profile(tmp_path, _home):
     assert (d / "config.toml").read_text() == 'model = "gpt-5"\n'
     assert (d / "AGENTS.md").read_text() == "rules"
     assert not os.path.lexists(d / "auth.json")
-    assert not os.path.lexists(d / "sessions")
+    assert os.path.realpath(d / "sessions") == os.path.realpath(c / "sessions")
 
 
 def test_launch_overlay_provisions_an_account_session(tmp_path, _home):
@@ -561,8 +566,9 @@ def test_accounts_api_reports_and_saves(tmp_path, _home, monkeypatch):
     assert set(r["profiles"]) == {"work"}
     w = r["profiles"]["work"]
     assert w["copied_login_with"] == ["your own login (~/.claude)"]
-    assert w["share_history"] is False and r["limit_swap"] == "off"
-    assert {e["name"]: e["state"] for e in w["entries"]}["skills"] == "pending"
+    assert w["share_history"] is True and r["limit_swap"] == "off"
+    states = {e["name"]: e["state"] for e in w["entries"]}
+    assert states["skills"] == "pending" and states["projects"] == "pending"
     assert "rt-real" not in json.dumps(r)
 
     r = client.post(
@@ -570,6 +576,14 @@ def test_accounts_api_reports_and_saves(tmp_path, _home, monkeypatch):
     ).json()
     states = {e["name"]: e["state"] for e in r["profiles"]["work"]["entries"]}
     assert states["projects"] == "linked" and states["skills"] == "linked"
+    # Sharing is per pool: switching it off for one account turns off the pool.
+    r = client.post(
+        "/api/connections/accounts", json={"profile_id": "work", "share_history": False}
+    ).json()
+    assert r["profiles"]["work"]["share_history"] is False
+    states = {e["name"]: e["state"] for e in r["profiles"]["work"]["entries"]}
+    assert states["projects"] == "own"
+    assert not ph.pool_share_history("claude")
     r = client.post("/api/connections/accounts", json={"limit_swap": "ask"}).json()
     assert r["limit_swap"] == "ask"
     assert (
