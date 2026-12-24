@@ -2061,21 +2061,25 @@ changed-file count goes (its tooltip still says it) and Copy all goes (it is
 in the ⋯ too), so the name keeps room for about a dozen characters; the full
 name is on hover. A route's strip under the header keeps its ⋯ in the
 top-right corner when its buttons wrap.
-Under the header, the **second line** says what the session is for: the
-same state chip the rail row shows (*Working*, *Question*, *Halted*,
-*Offline*…, `components/grid/tileState.ts`, built on `chipState` and
-`railChipWords`; the band's tone and the **!** come from the shared table,
-`lib/stateWords` `chipOf`; the **!** stays beside the name even though the
-amber band is always drawn — a workspace-sweep test of dropping it lost 0–9
-with non-programmers, who read it as the quick cue and as one that doesn't
-rest on colour alone), then the session's **purpose** — the one plain sentence on
-the instance row (`purpose` on `/api/instances`), at body size. Without a
-purpose yet it shows the newest prompt from the agent's transcript, or, until
-there is one (or for an agent MindFlock can't read a transcript of), the task
-it was created with (`task` on `/api/instances`: `Instance.Task`, the create
-prompt, set once and persisted in `state.json`). Hover it for the latest
-prompt as typed; the ❯ arrow drops the whole prompt over the terminal; a
-chip on a session with a PR opens the PR. The old grey **Task:** bar is gone
+Under the header, the **status line** (28 px, `components/grid/PaneStatus.tsx`,
+words from `lib/tileState.ts`) says what is happening in one plain sentence,
+after the state icon: *Wants to run: uv add redis*, *Paused before Push, as you
+asked*, *Failed: npm test, 2 of 43 tests*, *Waits for Personal to reset at
+3:40 pm*, *Done. Your turn*. The icon carries the only colour (its word,
+*Working*, *Asks you*, *Agent closed*…, is its tooltip); the line is never
+tinted and never says how long. While the agent works the sentence is the
+session's **purpose** (`purpose` on `/api/instances`), else its task headline,
+its newest prompt, or the task it was created with (`Instance.Task`); what
+MindFlock itself is doing to it (*Pushing…*, *Needs your approval* for new
+setup commands) takes the line while it lasts; right after you send it
+something it says *You sent: …* until the agent replies. Its two slots: the
+compact decision card takes the sentence's place while the session needs you,
+and the route strip folds into the line's right end (or sits under the card).
+A tile alone on screen shows the full route line under it. The tile's frame
+is a hairline; the focused tile's is the accent, and nothing else colours it.
+An asleep tile shows *Asleep · Wakes on your next message* in place of its
+terminal (and opens no terminal, which would wake it); a moving one shows
+*Moving…*. The old grey **Task:** bar is gone
 — a pinned prompt row now shows only while you are scrolled back through the
 terminal's history.
 

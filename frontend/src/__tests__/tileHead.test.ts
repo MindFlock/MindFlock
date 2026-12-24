@@ -226,7 +226,7 @@ function render(el: ReactElement, profiles?: unknown) {
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, el));
 }
 const drag = { dragTitle: null, start() {}, hover() {}, commit() {}, end() {} };
-const headOf = (html: string) => html.slice(html.indexOf('<div class="pane-head tile-head'), html.indexOf('<div class="pane-purpose'));
+const headOf = (html: string) => html.slice(html.indexOf('<div class="pane-head tile-head'), html.indexOf('<div class="tile-status-block'));
 
 describe("every tile head shows title, branch, the agent tab, Shell, Diff and ⋯ — nothing else", () => {
   it("a session on this computer, on its usual account", () => {

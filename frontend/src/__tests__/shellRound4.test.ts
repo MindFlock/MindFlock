@@ -135,8 +135,12 @@ describe("the pane header", () => {
     // The second line is the session's purpose, else its latest prompt —
     // the grey "Task:" row is gone.
     expect(pane).not.toContain('<span className="prompt-pin-label">Task:</span>');
-    expect(pane).toContain('const purposeText = purpose || task || "";');
-    expect(pane).toContain('<span className="pane-purpose-text" title={purposeTip}>');
+    // The status line's sentence while it works (lib/tileState aboutLine):
+    // the purpose, else the task headline, else the latest prompt, else the
+    // task it was made with.
+    const tileState = code("lib/tileState.ts");
+    expect(tileState).toMatch(/clean\(inst\.purpose\) \|\|\s+clean\(inst\.task_headline\) \|\|\s+clean\(inst\.last_prompt\) \|\|/);
+    expect(pane).toContain("<PaneStatus status={status}");
     // The transcript's newest prompt, else the task it was created with —
     // the server's Instance.Task, the same on every browser.
     expect(pane).toContain("const createTask = firstLine(inst.task);");

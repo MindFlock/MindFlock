@@ -5,7 +5,7 @@
 
    UX unity, pass 1: the line gets a full row and wraps between its parts, so
    "Needs you · Read … · Look over…" no longer cuts words, and the actions
-   go on the row under it; a halted route is red like its chip; the tick
+   go on the row under it; no band or edge colour on a tile; the tick
    boxes and Done are readable on the band. */
 
 .pane > .fl-strip .fl-strip-line {
@@ -30,10 +30,15 @@
   text-overflow: clip;
 }
 
-/* A halted route is red, like its chip (amber is for what waits on you). */
+/* Never tinted on a tile (SPEC §4.3, §5.4): no amber or red band and no
+   coloured left edge, whether the route waits on you or halted. The status
+   line's icon and the route's dots carry the state. */
+.pane > .fl-strip,
+.pane > .fl-strip.fl-needs,
 .pane > .fl-strip.fl-state-halted {
-  background: color-mix(in srgb, var(--tone-broken) 14%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--tone-broken);
+  background: var(--panel);
+  box-shadow: none;
+  border-bottom-color: var(--hair);
 }
 
 /* Tick boxes and Done readable on the band: an outlined box on the panel,
@@ -49,4 +54,21 @@
   background: transparent;
   color: var(--text);
   border-color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+/* Purple follows focus (SPEC §4.3.1): only the focused tile fills its Yes.
+   On every other tile the strip's filled buttons are neutral outlines, the
+   secondary button's look, until you focus that tile. */
+.pane:not(.focused) > .fl-strip .btn.btn-primary {
+  border-color: var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: var(--fw-regular);
+}
+
+/* A tile alone on screen draws the full line in its status block: the strip
+   drops its own line (no second drawing of the route, no bird) and keeps
+   only its actions, until the compact card holds them (T-038). */
+.pane > .tile-status-block:has(> .tile-full-line) ~ .fl-strip .fl-strip-line {
+  display: none;
 }

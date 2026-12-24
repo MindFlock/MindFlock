@@ -56,6 +56,9 @@
 @import "../components/grid/PaneHead.css" layer(components); /* 167 — the tile
    head (SPEC §5.4): after Pane.css, whose shared .pane-head it reshapes for
    session tiles, and QueueTab.css, whose tab badges it keeps */
+@import "../components/grid/PaneStatus.css" layer(components); /* 168 — the tile
+   status line and frame (SPEC §5.3, §5.4): after Pane.css, whose .pane border
+   it turns into a hairline */
 @import "../components/dialogs/NewSessionDialog.css" layer(components); /* 170 */
 @import "../components/Modal.css" layer(components); /* the shared <Modal> shell, after the .modal backdrop it extends */
 @import "../components/dialogs/fileDropTextarea.css" layer(components); /* 175 — after

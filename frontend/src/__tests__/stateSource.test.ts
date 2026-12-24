@@ -22,7 +22,7 @@ import { HELD_CHIP } from "../lib/heldOffline";
 import { chipState } from "../lib/stage";
 import { railChipWords } from "../lib/railChip";
 import { finderState } from "../lib/sessionFinder";
-import { tileState } from "../components/grid/tileState";
+import { tileStatus } from "../lib/tileState";
 
 const row = (o: Partial<Instance>): Instance => ({ title: "t", status: "running", ...o }) as unknown as Instance;
 
@@ -41,7 +41,7 @@ describe("M1: an agent that died reads Offline, at once", () => {
       expect(c.label).not.toBe(STATE_WORDS.idle.label);
       expect(ss.restartable).toBe(true);
       expect(chipState(r, ss).label).toBe("Agent closed");
-      expect(tileState(r, ss).tone).toBe("failed");
+      expect(tileStatus(r, ss).icon).toBe("st-offline"); // the tile's red icon, no band
       expect(STATE_WORDS[c.key!].needsYou).toBe(false); // red, but not "need you"
     }
   });
@@ -87,7 +87,7 @@ describe("M2: finished work with an open check card reads Ready to check", () =>
     expect(ss.hint).toBe(READY_TO_CHECK_HINT);
     expect(chipOf(ss, r)).toEqual({ key: "ready_to_check", label: "Ready to check", tone: STATE_WORDS.ready_to_check.tone });
     expect(chipState(r, ss).label).toBe("Ready to check"); // rail + grid: not "Committed"
-    expect(tileState(r, ss).chip.label).toBe("Ready to check");
+    expect(tileStatus(r, ss)).toMatchObject({ icon: "st-review", word: "Review it" }); // the tile says it as its icon
     expect(finderState(ss, r).label).toBe("Ready to check"); // the finder said "Awaiting task"
     expect(STATE_WORDS.ready_to_check.needsYou).toBe(false); // calm: it asks nothing
   });

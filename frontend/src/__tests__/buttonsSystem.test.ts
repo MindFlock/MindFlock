@@ -178,7 +178,6 @@ const ALLOWED: Record<string, string> = {
   "pr-open-ref": "a PR reference, link-style",
   act: "a pane head's toolbar action (the head's own icon look)",
   nextstep: "a pane head's next-step pill",
-  "pane-purpose-mark": "icon ❯: a pane's purpose mark",
   "prompt-pin-mark": "icon ❯: the pinned prompt's mark",
   "bl-dur": "a duration chip in the pane's block menu",
   "pane-find-opt": "a pane find bar option toggle",
