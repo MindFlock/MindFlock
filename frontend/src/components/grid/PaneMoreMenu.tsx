@@ -1,135 +1,123 @@
-/** The pane header's "⋯": the session's ONE menu (lib/sessionMenu — the
- * sidebar row's ⋯ draws the same model), grouped Work · Ship · Session ·
- * More · Close/Delete. Every header shows Terminal and Map, so those are the
- * row menu's only; what a calm header (the first hour, or a pane too narrow
- * for its row of controls) leaves out of the row — the history view — is in
- * its More fold, beside Copy entire history; Queue prompt… and Fast-track…
- * are in it always.
+/** The tile head's ⋯ (SPEC §5.4): a ui/Menu with the session head (agent
+ * logo · name · "branch · agent"), its rows built by lib/paneHeader
+ * `tileMenuEntries` from the session's one menu model (lib/sessionMenu) —
+ * Rename… · Open in its own window · Route ▸ · Git ▸ · History · Copy history
+ * · Cost · Memory · Account ▸ · Move to ▸ · Keep open · Hide · Reset ·
+ * Workers ▸ · More ▸ · and, red behind a hairline, Close session….
  *
- * Its own small popover rather than the shared OverflowMenu: the pane header
- * scrolls sideways (overflow-x: auto), which clips anything absolutely
- * positioned inside it, so this one is position: fixed against the button —
- * and portalled to <body>. Inside the pane, `container-type` (Pane.css) makes
- * the pane the containing block and stacking context of a fixed child, so in
- * a 2×2 the pane below painted over the menu's lower half and the pinned
- * Task bar over its first item.
+ * Close session… and every row that asks first (Delete…, Stop the route…)
+ * open a ui/Confirm here, never act at once.
  *
- * Placed by lib/menuPlace, like the row's menu: measured hidden for one
- * layout pass, then hung under the ⋯ (above it with no room below), and
- * nudged up as More ▸ unfolds or Delete arms, so all of it stays on screen;
- * on a window too short for it, its items scroll and Close / Delete stay
- * pinned at its foot (SessionMenu.css). */
+ * The rows are built when it opens, so they read the session as it is then.
+ * The menu itself is portalled to <body> by ui/Menu (placement.ts): inside a
+ * pane, `container-type` makes the pane the containing block of a fixed
+ * child, which once let the pane below paint over a menu. React still
+ * bubbles its presses through this component, so they stop here rather than
+ * reach the pane's own mousedown (focus, drag). */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { placeMenu, refitMenu, type MenuPlacement } from "../../lib/menuPlace";
+import { useState, type ReactNode } from "react";
+import { Menu, useMenuTrigger, type MenuEntry, type MenuHead } from "../ui/Menu";
+import { Tooltip } from "../ui/Tooltip";
+import { Confirm } from "../ui/Confirm";
 import { Icon } from "../../icons";
 
-/** The menu's height with nothing scrolled away: a clamped child (the
- * session items scroll inside it) counts at its full height. */
-function naturalHeight(el: HTMLElement): number {
-  let h = el.offsetHeight;
-  for (const c of Array.from(el.children)) h += c.scrollHeight - c.clientHeight;
-  return h;
+/** What a row that asks first hands the menu. */
+export interface MenuAsk {
+  /** The row's own words ("Delete…", "Stop the route…"). */
+  label: string;
+  /** The line that says what happens and what is kept. */
+  question: string;
+  /** The Confirm's own question and verb, when the label + name would read
+   * wrong ("Stop the route on api-auth?", "Stop the route"). */
+  title?: string;
+  verb?: string;
+  run(): unknown;
 }
 
+export interface MenuAsker {
+  onClose(): void;
+  onConfirm(item: MenuAsk): void;
+}
+
+type Asking = { kind: "close" } | ({ kind: "item" } & MenuAsk);
+
 export function PaneMoreMenu({
-  children,
+  build,
+  head,
+  name,
+  closeBody,
+  onCloseSession,
   btnRef,
 }: {
-  /** The menu's body, given a close() for after an item ran. */
-  children: (close: () => void) => ReactNode;
-  /** Also handed to the fast-track picker as its anchor while ⏩ is folded. */
+  /** The rows, built at open (lib/paneHeader tileMenuEntries). */
+  build: (ask: MenuAsker) => MenuEntry[];
+  head: MenuHead;
+  /** The session's name, for the Confirm's question ("Close api-auth?"). */
+  name: string;
+  /** What closing keeps, and how to undo it. */
+  closeBody: ReactNode;
+  onCloseSession(): void;
+  /** Also handed to the fast-track and Workers pickers as their anchor while
+   * their own head buttons are in ⋯. */
   btnRef?: (el: HTMLButtonElement | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<MenuPlacement | null>(null);
-  const btn = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLDivElement | null>(null);
-
-  // Measure, then place: drawn hidden at 0,0 for one layout pass first.
-  useLayoutEffect(() => {
-    setPlace(null);
-    const el = menu.current;
-    if (!open || !el || !btn.current) return;
-    const r = btn.current.getBoundingClientRect();
-    let placed: MenuPlacement | null = null;
-    const fit = () => {
-      const w = el.offsetWidth;
-      const h = naturalHeight(el);
-      placed = placed
-        ? refitMenu(placed, w, h, window.innerWidth, window.innerHeight)
-        : placeMenu({ x: r.right, y: r.bottom + 4, flipY: r.top - 4, align: "end" }, w, h, window.innerWidth, window.innerHeight);
-      setPlace(placed);
-    };
-    fit();
-    // More ▸ unfolding or Delete arming grows it: keep it on screen.
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
-    for (const c of Array.from(el.querySelectorAll(":scope > *, .session-menu > *"))) ro?.observe(c);
-    return () => ro?.disconnect();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (menu.current?.contains(t) || btn.current?.contains(t)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    const onScroll = () => setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onScroll);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, [open]);
+  const m = useMenuTrigger<HTMLButtonElement>();
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const ask: MenuAsker = {
+    onClose: () => setAsking({ kind: "close" }),
+    onConfirm: (item) => setAsking({ kind: "item", ...item }),
+  };
+  const verbOf = (label: string) => label.replace(/…$/, "").trim();
 
   return (
-    <>
-      <button
-        ref={(el) => {
-          btn.current = el;
-          btnRef?.(el);
-        }}
-        type="button"
-        className={"act pane-more" + (open ? " open" : "")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Actions for this session"
-        title="Actions for this session — the same menu as its sidebar row's More"
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-      >
-        <Icon name="more" size={14} />
-      </button>
-      {open &&
-        createPortal(
-          <div
-            ref={menu}
-            className="pane-more-menu"
-            role="menu"
-            style={
-              place
-                ? { left: place.left, top: place.top, maxHeight: place.maxHeight }
-                : { left: 0, top: 0, visibility: "hidden" }
-            }
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            {children(() => setOpen(false))}
-          </div>,
-          document.body
-        )}
-    </>
+    <span className="pane-more-wrap" onMouseDown={(e) => e.stopPropagation()}>
+      <Tooltip label="More">
+        <button
+          {...m.triggerProps}
+          ref={(el) => {
+            m.triggerProps.ref.current = el;
+            btnRef?.(el);
+          }}
+          type="button"
+          className={"act pane-more" + (m.open ? " open" : "")}
+          aria-label="Session menu"
+          data-tip="More"
+          onClick={(e) => {
+            e.stopPropagation();
+            m.triggerProps.onClick();
+          }}
+        >
+          <Icon name="more" size={14} />
+        </button>
+      </Tooltip>
+      {m.open && <Menu {...m.menuProps} label="Session" head={head} entries={build(ask)} align="end" />}
+      {asking?.kind === "close" && (
+        <Confirm
+          title={"Close " + name + "?"}
+          body={closeBody}
+          verb="Close session"
+          destructive
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            onCloseSession();
+          }}
+        />
+      )}
+      {asking?.kind === "item" && (
+        <Confirm
+          title={asking.title || verbOf(asking.label) + " " + name + "?"}
+          body={asking.question}
+          verb={asking.verb || verbOf(asking.label)}
+          destructive
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            const run = asking.run;
+            setAsking(null);
+            void run();
+          }}
+        />
+      )}
+    </span>
   );
 }

@@ -80,10 +80,15 @@ describe("the Map tab is off the default header (the owner, 2026-12-15), one swi
     expect(pane).toContain("const arrived = mapSituation({");
     expect(pane).toMatch(/headerItems\(paneHeader, \{[\s\S]{0,400}\bmapArrived: !!arrived,/);
     expect(pane).not.toContain("mapBusy");
-    expect(pane).toContain('role="tablist"');
-    expect(pane).toContain('data-tab="map"\n          role="tab"\n          aria-selected={tab === "map"}');
-    for (const t of ["agent", "shell", "diff", "queue", "thread"])
-      expect(pane, t).toContain(`data-tab="${t}"\n        role="tab"\n        aria-selected={tab === "${t}"}`);
+    // The tile head draws the tablist: each tab a role="tab" button that
+    // says whether it is the one you are on.
+    const head = code("components/grid/PaneHead.tsx");
+    expect(head).toContain('role="tablist"');
+    expect(head).toContain('data-tab={t.id}\n                  role="tab"\n                  aria-selected={on}');
+    expect(head).toContain("const on = t.id === p.active;");
+    expect(pane).toContain("active={tab}");
+    for (const t of ["agent", "shell", "diff", "queue", "map", "flight", "thread"])
+      expect(pane, t).toMatch(new RegExp(`${t}: \\{\\s*id: "${t}",`));
   });
 });
 
@@ -108,7 +113,8 @@ describe("the Map tab's badge", () => {
   it("is drawn with an accessible name", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain("const rzChip = redZoneChip(inst.redzone, mapSeen);");
-    expect(pane).toContain('aria-label={arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined}');
+    expect(pane).toContain('ariaLabel: arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined,');
+    expect(code("components/grid/PaneHead.tsx")).toContain("aria-label={t.ariaLabel ?? t.label}");
     expect(pane).toContain('className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true"');
   });
 });

@@ -13,9 +13,12 @@ const SOURCES = code("components/intake/RepoSources.tsx");
 const CSS = css("components/dialogs/VerifyDialog.css");
 
 describe("the verdict where merges happen", () => {
-  it("is on the session's sidebar row and its pane head", () => {
+  it("is on the session's sidebar row, and on the tile in its ⋯ (Git ▸, beside Open PR)", () => {
     expect(has(ROW, '<VerdictChip inst={inst} where="row" />')).toBe(true);
-    expect(has(PANE, '<VerdictChip inst={inst} where="pane" />')).toBe(true);
+    // SPEC §5.4: the tile head is title · branch · chips · tabs · ⋯; the
+    // verdict rides Ship's items (withVerifyVerdict), which Git ▸ holds.
+    expect(PANE).not.toContain("<VerdictChip");
+    expect(PANE).toContain("withVerifyVerdict(");
   });
 
   it("flies the Sky to the session's behaviors — Verify is a stop on the route, not a place", () => {

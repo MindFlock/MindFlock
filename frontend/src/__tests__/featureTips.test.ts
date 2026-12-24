@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
 import FILTER_SRC from "../components/sidebar/RailFind.tsx?raw";
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
+import HEAD_SRC from "../components/grid/PaneHead.tsx?raw";
 import HELP_SRC from "../components/sidebar/HelpMenu.tsx?raw";
 import GRID_SRC from "../components/grid/TerminalGrid.tsx?raw";
 import KEYMAP_SRC from "../lib/keymap.ts?raw";
@@ -90,7 +91,8 @@ describe("the tips registry", () => {
         expect(VIEWMODE_SRC).toMatch(/VIEWS[^=]*=\s*\[[^\]]*"sky"/);
       } else if (t.anchor === '#grid [data-tab="queue"]') {
         expect(GRID_SRC).toContain('id="grid"');
-        expect(PANE_SRC).toContain('data-tab="queue"');
+        expect(PANE_SRC).toMatch(/queue: \{\s*id: "queue",/);
+        expect(HEAD_SRC).toContain("data-tab={t.id}");
       } else {
         expect(src[t.anchor], t.id + " " + t.anchor).toBeDefined();
         expect(src[t.anchor]).toContain('id="' + t.anchor.slice(1) + '"');

@@ -53,6 +53,9 @@
 @import "../components/grid/ThreadTab.css" layer(components); /* 166 — after
    Pane.css (.pane-head .tabs button), QueueTab.css (.queue-tab-badge, which the
    Thread tab's badge reuses) and AnswerStrip.css (the .fa-thread host) */
+@import "../components/grid/PaneHead.css" layer(components); /* 167 — the tile
+   head (SPEC §5.4): after Pane.css, whose shared .pane-head it reshapes for
+   session tiles, and QueueTab.css, whose tab badges it keeps */
 @import "../components/dialogs/NewSessionDialog.css" layer(components); /* 170 */
 @import "../components/Modal.css" layer(components); /* the shared <Modal> shell, after the .modal backdrop it extends */
 @import "../components/dialogs/fileDropTextarea.css" layer(components); /* 175 — after

@@ -36,12 +36,11 @@ describe("the pane ⋯ menu, More ▸ unfolded", () => {
 });
 
 describe("both hosts measure first and keep the whole menu on screen", () => {
-  it("the pane ⋯ menu is placed by lib/menuPlace, hidden until measured, re-fit as it grows", () => {
+  it("the tile ⋯ is THE ui/Menu, placed and kept on screen by ui/placement (measured, collision-aware)", () => {
     const pane = code("components/grid/PaneMoreMenu.tsx");
-    expect(pane).toMatch(/import \{ placeMenu, refitMenu, type MenuPlacement \} from "\.\.\/\.\.\/lib\/menuPlace"/);
-    expect(pane).toContain('visibility: "hidden"');
-    expect(pane).toContain("maxHeight: place.maxHeight");
-    expect(pane).toContain("new ResizeObserver(fit)");
+    expect(pane).toContain('import { Menu, useMenuTrigger, type MenuEntry, type MenuHead } from "../ui/Menu";');
+    expect(pane).toContain('{m.open && <Menu {...m.menuProps} label="Session" head={head} entries={build(ask)} align="end" />}');
+    expect(code("components/ui/Menu.tsx")).toContain("useFloatPosition(anchor, surfaceRef, {");
     // Its old placement, pinned under the button with no measurement, is gone.
     expect(pane).not.toContain("window.innerWidth - r.right");
     expect(pane).not.toMatch(/right: pos\.right/);

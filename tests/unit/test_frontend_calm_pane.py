@@ -178,7 +178,13 @@ def test_pane_title_is_the_rail_label():
     assert 'import { sessionLabel } from "../../lib/sessionLabel";' in pane
     assert "const label = sessionLabel(" in pane
     assert "const displayName = alias || label.text;" in pane
-    assert pane.count('<span className="title" title={nameTip}>') == 3
+    # The missing and loading heads draw it here; a live session's tile head
+    # (grid/PaneHead) draws the same name with the same tooltip.
+    assert pane.count('<span className="title" title={nameTip}>') == 2
+    assert "nameTip={nameTip}" in pane
+    assert '<span className="title" title={p.nameTip}>' in _read(
+        "components/grid/PaneHead.tsx"
+    )
     # A narrow head drops the "(tix) " kind tag, never the name.
     assert '<span className="title-kind">{kindTag}</span>' in pane
     css = _read("components/grid/Pane.css")

@@ -109,6 +109,7 @@ describe("the diverged push card", () => {
 
 import ROW_SRC from "../components/sidebar/SidebarRow.tsx?raw";
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
+import HEADER_SRC from "../lib/paneHeader.ts?raw";
 
 describe("shared branch on the rail and the pane head", () => {
   it("the row marks a shared-branch session beside its presence dots", () => {
@@ -119,11 +120,11 @@ describe("shared branch on the rail and the pane head", () => {
     expect(ROW_SRC).toContain('className="shared-branch-mark"');
   });
 
-  it("the pane head shows how far behind the remote it is, only when > 0, never as a stagechip", () => {
-    expect(PANE_SRC).toContain("{(inst.behind || 0) > 0 && (");
-    const chip = PANE_SRC.slice(PANE_SRC.indexOf("{(inst.behind || 0) > 0 && ("), PANE_SRC.indexOf('<div className="tabs">'));
-    expect(chip.length).toBeGreaterThan(0);
-    expect(chip).toContain('className="pane-behind"');
-    expect(chip).not.toMatch(/className="[^"]*stagechip/);
+  it("the tile's ⋯ says how far behind the remote it is beside Push, only when > 0", () => {
+    // SPEC §5.4 keeps the tile head to title · branch · chips · tabs · ⋯: the
+    // count moved to Git ▸ Push, which is where it offers the rebase.
+    expect(PANE_SRC).toContain("behind: inst.behind || 0,");
+    expect(PANE_SRC).not.toContain('className="pane-behind"');
+    expect(HEADER_SRC).toContain('if (it.key === "push" && (x.behind || 0) > 0) return row(it, x, undefined, x.behind + " behind");');
   });
 });

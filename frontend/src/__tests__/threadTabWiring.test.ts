@@ -67,10 +67,12 @@ const act = (r: Partial<Instance>) => String(r.activity || "idle");
 
 describe("the tab on the pane", () => {
   it("is the Team run tab: only on a session that leads a team run, named for that job", () => {
-    expect(PANE).toContain('className={"thread-tab" + (tab === "thread" ? " active" : "")}');
+    expect(PANE).toContain('className: "thread-tab",');
     expect(PANE).toContain("const threadShown = leadsTeamRun(inst);");
     expect(PANE).toContain("{threadShown && (");
-    expect(PANE).toContain('<span className="tab-label">{TEAM_RUN_LABEL}</span>');
+    // Named "Team 3" in the tile head (SPEC §5.2.2); its tooltip says Team run.
+    expect(PANE).toContain('label: "Team " + family.children.length,');
+    expect(PANE).toMatch(/tip:\s*TEAM_RUN_LABEL \+/);
     expect(TEAM_RUN_LABEL).toBe("Team run");
     expect(PANE).not.toContain(">Thread<");
     expect(fn(THREAD_LIB_RAW, "leadsTeamRun")).toContain('return inst?.run?.role === "lead";');
