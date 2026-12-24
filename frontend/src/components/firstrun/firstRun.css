@@ -1,0 +1,200 @@
+/* The first-run card (components/firstrun/FirstRun.tsx, SPEC §10.1). Tokens
+   only. The card hangs from a fixed line: its top edge and stepper sit
+   max(32px, 50vh − 372px) from the top on every step; only its height
+   changes (eased by the component; none under Reduce motion). The accent is
+   only on Continue, the screen's one filled button: the stepper is neutral.
+
+   Stacking: over the app and every older .modal (60–70), under ui/Dialog and
+   ui/Sheet (800), the folder picker window (900) and the toasts (1000), so a
+   step can open any of those over the card. */
+
+.fr-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 790;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(var(--s6), calc(50vh - 372px)) var(--s4) var(--s4);
+  background: var(--bg);
+  overflow: auto;
+}
+
+.fr-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 640px;
+  max-width: 100%;
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: fr-rise 120ms ease-out;
+}
+
+/* ---- The stepper: Agent · Project · First task, at the card's top edge -- */
+
+.fr-stepper {
+  /* The stepper's lines and open circles: --border vanishes on --dialog. */
+  --fr-edge: color-mix(in srgb, var(--muted) 45%, transparent);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s4) var(--s6) 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-st {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+
+/* The line between two steps. */
+.fr-st + .fr-st::before {
+  content: "";
+  width: var(--s5);
+  height: 1px;
+  background: var(--fr-edge);
+}
+
+.fr-n {
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--s4) + var(--s1));
+  height: calc(var(--s4) + var(--s1));
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--fr-edge);
+  font-size: var(--fs-micro);
+}
+
+.fr-st-on {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.fr-st-on .fr-n {
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: none;
+}
+.fr-st-done .fr-n {
+  background: var(--press);
+  color: var(--text);
+  box-shadow: none;
+}
+
+/* ---- The step: welcome (step 1), the question, the body --------------- */
+
+.fr-top {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s5) var(--s6) var(--s5);
+}
+
+.fr-welcome,
+.fr-ask {
+  display: grid;
+  gap: var(--s1);
+}
+
+.fr-title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: balance;
+}
+
+.fr-line,
+.fr-lead {
+  margin: 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.fr-line {
+  font-size: var(--fs-md);
+}
+
+.fr-q {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+}
+
+.fr-lead {
+  font-size: var(--fs-sm);
+}
+
+.fr-body {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/* ---- The footer: Back · Skip setup ……… Continue ------------------------ */
+
+.fr-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--hair);
+}
+
+/* The first quiet button lines its words up with the text above it. */
+.fr-foot > .btn-ghost:first-child {
+  margin-left: calc(-1 * var(--s3));
+}
+
+.fr-grow {
+  flex: 1;
+}
+
+@keyframes fr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-card {
+    animation: none;
+  }
+}
+
+/* A narrow window: the card takes the width, the stepper wraps. */
+@media (max-width: 600px) {
+  .fr-layer {
+    padding: var(--s3);
+  }
+  .fr-stepper {
+    flex-wrap: wrap;
+    row-gap: var(--s1);
+    padding: var(--s3) var(--s4) 0;
+  }
+  .fr-top {
+    padding: var(--s4);
+  }
+  .fr-foot {
+    flex-wrap: wrap;
+    padding: var(--s3) var(--s4);
+  }
+}

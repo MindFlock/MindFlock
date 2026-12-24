@@ -22,7 +22,14 @@ State lives in settings as ``general.setup``::
      "repo":        {"done": bool, "at": iso|null, "started": iso|null},
      "github":      {"done": bool, "at": iso|null, "skipped": bool},
      "tracker":     {"done": bool, "at": iso|null, "skipped": bool},
-     "phone":       {"done": bool, "at": iso|null, "skipped": bool}}
+     "phone":       {"done": bool, "at": iso|null, "skipped": bool},
+     "first_run":   {"step": 1|2|3, "done": bool, "skipped": bool}}
+
+``first_run`` is the web's first-run card (``components/firstrun/FirstRun``):
+the step it is on (Agent, Project, First task), so quitting on step 2 opens
+step 2 again, and whether it was finished (Start) or skipped (Skip setup,
+Esc), after which it never opens again. It is kept only once it says more
+than "step 1, open" (:func:`set_first_run`, ``POST /api/setup/first-run``).
 
 Only the backend writes it, and only forwards: a step that was once done stays
 done (the doctor list in step 1 still shows a tool that went missing).
@@ -59,6 +66,7 @@ bookkeeping flag.
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import shutil
 import threading
 from typing import Any, Dict, Iterable, List, Optional
@@ -86,6 +94,9 @@ __all__ = [
     "choose_agent",
     "set_first_run_report",
     "first_run_report",
+    "FIRST_RUN",
+    "first_run_state",
+    "set_first_run",
     "is_required_check",
     "tag_required",
     "tools_title",
@@ -130,6 +141,10 @@ OPTIONAL = tuple(str(s["id"]) for s in STEPS if not s["required"])
 LATER = tuple(str(s["id"]) for s in STEPS if s["group"] == "later")
 #: What :func:`summary` counts (the chip's "N/5").
 COUNTED = tuple(sid for sid in STEP_IDS if sid not in LATER)
+#: The first-run card's entry in the store (beside the steps, not one of them).
+FIRST_RUN = "first_run"
+#: Its steps: Agent, Project, First task.
+FIRST_RUN_STEPS = 3
 #: Steps a plain :func:`mark` only STARTS: done takes the thing itself
 #: (``repo``: an agent that worked — :func:`note_agent_worked`).
 EVIDENCE_STEPS = ("repo",)
@@ -203,18 +218,40 @@ def normalize(raw: Any) -> Dict[str, dict]:
         t = out["tracker"]
         if t["done"] or t.get("skipped"):
             out["github"]["skipped"] = True
+    fr = _first_run_norm(raw.get(FIRST_RUN))
+    if fr is not None:
+        out[FIRST_RUN] = fr
     return out
+
+
+def _first_run_norm(v: Any) -> Optional[dict]:
+    """The first-run card's entry, well typed, or ``None`` when there is
+    nothing worth keeping (absent, odd, or still "step 1, open")."""
+    if not isinstance(v, dict):
+        return None
+    try:
+        step = int(v.get("step", 1))
+    except (TypeError, ValueError):
+        step = 1
+    step = min(max(step, 1), FIRST_RUN_STEPS)
+    done = bool(v.get("done", False))
+    skipped = done and bool(v.get("skipped", False))
+    if step == 1 and not done:
+        return None
+    return {"step": step, "done": done, "skipped": skipped}
 
 
 def compact(full: Dict[str, dict]) -> Dict[str, dict]:
     """The on-disk form: ``{}`` while nothing is done or skipped (so an
     untouched store serializes unchanged), else every step."""
     full = normalize(full)
+    first_run = full.get(FIRST_RUN)
+    out: Dict[str, dict] = {FIRST_RUN: dict(first_run)} if first_run else {}
     if not any(
-        v["done"] or v.get("skipped") or v.get("started") for v in full.values()
+        full[sid]["done"] or full[sid].get("skipped") or full[sid].get("started")
+        for sid in STEP_IDS
     ):
-        return {}
-    out: Dict[str, dict] = {}
+        return out
     for sid in STEP_IDS:
         v = full[sid]
         entry: dict = {"done": bool(v["done"]), "at": v["at"]}
@@ -239,6 +276,24 @@ def state() -> Dict[str, dict]:
         return empty_state()
 
 
+#: Every read-modify-write of the store holds it, so two requests at once (a
+#: step of the first-run card and its Skip a moment later, a doctor run and a
+#: session create) cannot each write what they read and drop the other's
+#: change. Re-entrant: a writer may call another.
+_store_lock = threading.RLock()
+
+
+def _locked(fn):
+    """Run ``fn`` holding :data:`_store_lock`."""
+
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        with _store_lock:
+            return fn(*args, **kwargs)
+
+    return run
+
+
 def _write(full: Dict[str, dict]) -> bool:
     try:
         from backend.config import settings as settings_mod
@@ -249,6 +304,7 @@ def _write(full: Dict[str, dict]) -> bool:
         return False
 
 
+@_locked
 def mark(step: str, *, done: bool = True) -> bool:
     """Record ``step`` as done. Forward-only and idempotent; returns whether
     the store changed. Unknown steps are ignored.
@@ -286,22 +342,29 @@ def note_agent_worked() -> bool:
     if _worked_noted:
         return False
     try:
-        cur = state()
-        if cur["repo"]["done"]:
-            _worked_noted = True
-            return False
-        now = _now()
-        cur["repo"]["done"] = True
-        cur["repo"]["at"] = now
-        cur["repo"]["started"] = cur["repo"].get("started") or now
-        changed = _write(cur)
-        if changed:
-            _worked_noted = True
-        return changed
+        with _store_lock:
+            return _note_agent_worked_locked()
     except Exception:  # noqa: BLE001 — a bookkeeping flag
         return False
 
 
+def _note_agent_worked_locked() -> bool:
+    global _worked_noted
+    cur = state()
+    if cur["repo"]["done"]:
+        _worked_noted = True
+        return False
+    now = _now()
+    cur["repo"]["done"] = True
+    cur["repo"]["at"] = now
+    cur["repo"]["started"] = cur["repo"].get("started") or now
+    changed = _write(cur)
+    if changed:
+        _worked_noted = True
+    return changed
+
+
+@_locked
 def skip(step: str) -> bool:
     """Mark an OPTIONAL step skipped (a done step stays done). Returns whether
     the store changed; a required or unknown step is refused (``False``)."""
@@ -314,6 +377,45 @@ def skip(step: str) -> bool:
     return _write(cur)
 
 
+def first_run_state(current: Optional[Dict[str, dict]] = None) -> dict:
+    """The first-run card's place: ``{step, done, skipped}`` (step 1, open,
+    when nothing is stored)."""
+    cur = normalize(current) if current is not None else state()
+    fr = cur.get(FIRST_RUN)
+    return dict(fr) if fr else {"step": 1, "done": False, "skipped": False}
+
+
+@_locked
+def set_first_run(
+    step: Optional[int] = None, *, done: bool = False, skipped: bool = False
+) -> dict:
+    """Record where the first-run card is: ``step`` (1–3, either way: Back
+    works) while it is open; ``done`` when Start began the first session,
+    ``skipped`` (implies done) for Skip setup and Esc. Closing is forward
+    only: a card once closed stays closed, and its step no longer moves.
+    Returns the state after. Never raises."""
+    cur = state()
+    fr = first_run_state(cur)
+    if not fr["done"]:
+        if step is not None:
+            try:
+                fr["step"] = min(max(int(step), 1), FIRST_RUN_STEPS)
+            except (TypeError, ValueError):
+                pass
+        if done or skipped:
+            fr["done"] = True
+            fr["skipped"] = bool(skipped) and not done
+    kept = _first_run_norm(fr)
+    if kept != cur.get(FIRST_RUN):
+        if kept is None:
+            cur.pop(FIRST_RUN, None)
+        else:
+            cur[FIRST_RUN] = kept
+        _write(cur)
+    return fr
+
+
+@_locked
 def unskip(step: str) -> bool:
     """Undo a skip (the UI's "show it again")."""
     if step not in OPTIONAL:
@@ -703,4 +805,5 @@ def status(doctor_payload: Optional[dict] = None) -> dict:
         "agents": agent_choices(),
         "default_provider": default,
         "report": first_run_report(),
+        "first_run": first_run_state(),
     }

@@ -1,0 +1,116 @@
+/** Whether the first-run card is on screen, kept in the main bundle so the
+ * card itself (./FirstRun, with its steps) loads as its own chunk only on a
+ * first run: everyone else never downloads it.
+ *
+ * The card replaces, on a first run, the Setup modal, the welcome card and
+ * the coach tour over the checklist (SPEC §10.3): while it is due the Setup
+ * modal is closed if something opened it (the desktop app's `?setup=1`).
+ *
+ * Where the person is lives on the server (`general.setup.first_run`, POST
+ * /api/setup/first-run), so quitting on step 2 opens step 2 again, in the
+ * desktop app and in a browser alike. Closing it, by Start or by Skip setup /
+ * Esc, is for good: it also marks the welcome seen (the synced pref, so no
+ * other device of theirs opens a welcome either) and settles What's new, so
+ * a newcomer is not handed every past release as news. */
+
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { api } from "../../api/client";
+import type { SetupStatus } from "../../api/types";
+import { firstRunDue, type FirstRunPlace, type FirstRunStep } from "../../lib/onboarding";
+import { firstPrefsPull } from "../../lib/prefsSync";
+import { queryClient, useConfig, useDoctor, useInstances } from "../../state/queries";
+import { useUi } from "../../state/store";
+import { settleWhatsNewForNewcomer } from "../onboarding/WelcomeTour";
+import { SETUP_KEY, useSetup } from "../setup/useSetup";
+
+const FirstRun = lazy(() => import("./FirstRun"));
+
+/** How the card closed: Start began the first session, or Skip setup / Esc. */
+export type FirstRunExit = "done" | "skipped";
+
+/** The saves still on their way, oldest first: each waits for the one
+ * before it, so a Continue and a quick Esc after it reach the server in that
+ * order (sent side by side, the step could land last and reopen the card). */
+let saving: Promise<void> = Promise.resolve();
+
+/** Tell the server where the card is (or that it closed), and keep the
+ * cached GET /api/setup in step so a re-render reads the same place. A
+ * refusal or an unreachable server costs only the resume. */
+export function saveFirstRun(body: { step?: number; done?: boolean; skipped?: boolean }): Promise<void> {
+  saving = saving.then(async () => {
+    try {
+      const r = await api<{ first_run: FirstRunPlace }>("/api/setup/first-run", { json: body });
+      queryClient.setQueryData<SetupStatus | undefined>(SETUP_KEY, (old) =>
+        old ? { ...old, first_run: r.first_run } : old
+      );
+    } catch {
+      /* the card goes on; only the resume is lost */
+    }
+  });
+  return saving;
+}
+
+/** The answer of the first settings pull: until then "seen on another device"
+ * is not known, and nothing may open. */
+function usePrefsPulled(): boolean {
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void firstPrefsPull.then(() => live && setPulled(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return pulled;
+}
+
+export function FirstRunGate() {
+  const { data: config } = useConfig();
+  const { data: instances } = useInstances();
+  // GET /api/setup only where a first run is possible: a veteran's page
+  // never asks (the server's onboarded flag says so first).
+  const maybe = config?.onboarded === false && !config?.guest;
+  const { data: status, isSuccess } = useSetup(maybe);
+  const welcomeSeen = useUi((s) => s.welcomeTourSeen);
+  const pulled = usePrefsPulled();
+  const due = firstRunDue({
+    welcomeSeen: pulled ? welcomeSeen : null,
+    sessions: instances ? instances.length : -1,
+    place: status?.first_run,
+    statusLoaded: isSuccess,
+    onboarded: config?.onboarded,
+    guest: !!config?.guest,
+  });
+  const [closed, setClosed] = useState<FirstRunExit | null>(null);
+  const open = due === true && closed === null;
+
+  // The card is the first run's one surface: no Setup modal over or under it.
+  const setupOpen = useUi((s) => s.openDialog === "setup");
+  useEffect(() => {
+    if (open && setupOpen) useUi.getState().closeDialog();
+  }, [open, setupOpen]);
+
+  // Closed: a newcomer has nothing new to read in What's new, recorded once
+  // the running version is known.
+  const version = useDoctor({ enabled: closed !== null }).data?.version;
+  useEffect(() => {
+    if (closed === null || version === undefined) return;
+    settleWhatsNewForNewcomer(version);
+  }, [closed, version]);
+
+  const onStep = useCallback((step: FirstRunStep) => {
+    void saveFirstRun({ step });
+  }, []);
+  const onClose = useCallback((how: FirstRunExit) => {
+    setClosed(how);
+    useUi.getState().markWelcomeTourSeen();
+    void saveFirstRun(how === "done" ? { done: true } : { skipped: true });
+  }, []);
+
+  if (!open || !status?.first_run) return null;
+  return (
+    <Suspense fallback={null}>
+      <FirstRun initialStep={status.first_run.step} onStep={onStep} onClose={onClose} />
+    </Suspense>
+  );
+}

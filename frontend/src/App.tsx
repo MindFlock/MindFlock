@@ -60,6 +60,7 @@ import { TodoReminder } from "./components/dialogs/TodoReminder";
 import { AssistantAgentDialog } from "./components/dialogs/AssistantAgentDialog";
 import { RedZonesDialog } from "./components/dialogs/RedZonesDialog";
 import { WelcomeTour } from "./components/onboarding/WelcomeTour";
+import { FirstRunGate } from "./components/firstrun/FirstRunGate";
 import { WhatsNew } from "./components/whatsNew/WhatsNew";
 import { CoachTourHost } from "./components/onboarding/CoachTour";
 import { Breaks } from "./components/breaks/Breaks";
@@ -429,6 +430,8 @@ export default function App() {
       <CommandPalette host={host} />
       <ShortcutsSheet />
       <WelcomeTour />
+      {/* The first run: one card, three steps (components/firstrun; a lazy chunk). */}
+      <FirstRunGate />
       <WhatsNew />
       {/* The coach-mark tour on screen, if any (lib/tours): last, so its card
           and ring sit above whichever dialog it walks. */}
