@@ -773,6 +773,66 @@ ticket's; the card is in `GET /api/decisions` already.
 
 The placement default for moving stays **ask** (`auto_move`).
 
+### Pause new turns
+
+Step 4 of the ladder (SPEC §13.1), `core/turn_pause.py`. When memory stays
+critically short and moving a session did not end it, working sessions
+finish the turn they are in and then **wait**: MindFlock starts no next turn
+by itself. A person typing into a session is never held.
+
+- **When.** The agents' own machine (the guest inside WSL, as for step 3)
+  has read *critical* without a break for 2 minutes, counted from the later
+  of when it turned critical and when step 3 last started a move. Never at
+  *low*, and never for a level on the Windows host's side alone.
+- **What waits**, each asking right before it would start a turn:
+  - the prompt queue: a session whose turn is over keeps its queued prompts
+    where they are; an asleep or closed agent is not relaunched to take one;
+  - messages from other agents (the mailbox lane and `delivery: "now"`),
+    which include autopilot's fix notes;
+  - the "continue" after a usage limit resets;
+  - a route's next step (an agent turn, a command, a reviewer or checker it
+    would start): its stop says "Waits for memory: …" (`detail.waits:
+    "memory"` once the stop has started). Stops that start no work (a
+    timer, a person, a note) go on;
+  - autopilot's next action (commit, push, PR, merge); its step clock stops
+    meanwhile, as for a usage limit.
+- **What never waits:** whatever a person sends. `/send` types into the
+  agent as always, and a `/send` that had to be queued (the agent was
+  asleep, in a dialog or held) is marked `person` in the queue and goes in
+  at the next idle even while the rest of the queue waits. **Send now** on
+  any queued prompt sends it.
+- **A session at its usage limit as well.** It keeps waiting at its limit
+  (the row's countdown). No account switch starts or goes on while turns are
+  paused: a switch relaunches the agent and types a continue line, which is
+  a new turn. Once memory eases the switch is considered again, on the next
+  pass. (A switch already relaunched whose continue line waits past 10
+  minutes gives the line up, as it always does after 10 minutes: the
+  session then sits on the new account, and its queue goes on.)
+- **What you see.** A session that waits shows "Waits for memory": the
+  row's `queue.waiting` ("Waits for memory") and `queue.waits` ("memory"),
+  one `session.queue_changed` when it starts waiting and one when it stops.
+  `GET /api/system/memory` → `gate.turns` (and `GET /api/launch-gate` →
+  `turns`) has `{paused, since, critical_since, level, waiting}`. The
+  screen for it is another ticket's.
+- **When it ends.** At the first reading that is not critical. Everything
+  that waited goes on by itself, in order: the queue sends one prompt per
+  settled turn as always, a message is typed once (it was never claimed
+  while it waited), a route's stop starts once (its start is decided again
+  each pass), and nothing waits on a person. One `system.turns_resumed`
+  goes on the bus; the log says `pause new turns: …` once each way.
+- **The episode.** Each session's first wait in a pause is one
+  `system.turns_paused`; the memory episode counts them ("paused new turns
+  in 2 sessions").
+- **Restarts.** `turn_pause.json` under the MindFlock home keeps when the
+  standing pause began. A server that starts while it stands and still reads
+  critical keeps the pause at once, so no queue drains into a critical
+  machine during a new 2-minute count; any other first reading ends it.
+  The queues, mailboxes, routes and autopilot records are the stores they
+  always were, so a restart loses nothing, and what waited is sent once.
+- **Not yet:** a setting to turn step 4 off (SPEC's "4 Pause new turns
+  [on]"; it is always on), and the same step for a busy CPU ("Waits for
+  CPU").
+
 ### One notice per memory episode
 
 A computer that runs short takes several steps in a row: idle sessions go
@@ -792,12 +852,13 @@ until it eases:
   (`placement.moved`); such moves that did not happen (`placement.decision`
   `move.rolled_back` / `move.refused` / `move.failed`; a later success for
   the same session takes it off); starts the launch gate held for memory
-  while the episode was open.
+  while the episode was open; sessions whose next turn waited because new
+  turns were paused (`system.turns_paused`, step 4).
 - **At the end**, one `system.memory_eased` event with what happened and one
   sentence for the bell (no toast): "Memory was tight: moved search-index to
   mac-mini and put 2 idle sessions to sleep". The parts come in that order:
-  moved, put to sleep, kept waiting ("kept 1 new start waiting"), couldn't
-  move. More than three names become a count ("moved 4 sessions to
+  moved, put to sleep, kept waiting ("kept 1 new start waiting"), paused
+  ("paused new turns in 2 sessions"), couldn't move. More than three names become a count ("moved 4 sessions to
   mac-mini"). An episode where nothing was done says "Memory was tight and
   eased by itself" with `bell: false` (no entry). The event also carries the
   pane line of each moved session ("Moved to mac-mini to free memory on
@@ -974,4 +1035,5 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
 Events: `placement.decision` (every log row), `placement.moved`,
 `placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`;
-`system.memory_eased` once per memory episode (core.memory_episode).
+`system.memory_eased` once per memory episode (core.memory_episode);
+`system.turns_paused` / `system.turns_resumed` for step 4 (core.turn_pause).
