@@ -169,8 +169,27 @@ def test_pane_hide_is_a_minus_not_a_cross():
         special,
         re.S,
     )
-    # ...and a session pane's hide is never that cross.
-    assert '<Icon name="x"' not in _code(pane)
+    # ...and a session pane's hide is never that cross. The one x left in
+    # Pane.tsx is the Map tab's own dismiss ("Hide the Map for this"), not a
+    # window control; the tile head and its ⋯ button draw none.
+    code = _code(pane)
+    assert code.count('<Icon name="x"') == 1
+    mx = code.index('className="map-arrived-x"')
+    assert code.index('<Icon name="x"', mx) < code.index("</button>", mx)
+    assert (
+        'aria-label="Hide the Map for this"' in code[mx : code.index("</button>", mx)]
+    )
+    for rel in ("components/grid/PaneHead.tsx", "components/grid/PaneMoreMenu.tsx"):
+        assert '<Icon name="x"' not in _code(_read(rel)), rel
+    # In the tile ⋯ the x marks only the red "Close session…" row; Hide's row
+    # has no glyph of its own.
+    header = _code(_read("lib/paneHeader.ts"))
+    assert header.count('icon: "x"') == 1
+    close = header[header.index('const close = take("close");') :]
+    assert close.index('label: "Close session…"') < close.index('icon: "x"')
+    icons = header[header.index("const ICON_OF") :]
+    icons = icons[: icons.index("};")]
+    assert "hide" not in icons
 
 
 def test_pane_title_is_the_rail_label():
@@ -178,7 +197,13 @@ def test_pane_title_is_the_rail_label():
     assert 'import { sessionLabel } from "../../lib/sessionLabel";' in pane
     assert "const label = sessionLabel(" in pane
     assert "const displayName = alias || label.text;" in pane
-    assert pane.count('<span className="title" title={nameTip}>') == 3
+    # The missing and loading heads draw it here; a live session's tile head
+    # (grid/PaneHead) draws the same name with the same tooltip.
+    assert pane.count('<span className="title" title={nameTip}>') == 2
+    assert "nameTip={nameTip}" in pane
+    assert '<span className="title" title={p.nameTip}>' in _read(
+        "components/grid/PaneHead.tsx"
+    )
     # A narrow head drops the "(tix) " kind tag, never the name.
     assert '<span className="title-kind">{kindTag}</span>' in pane
     css = _read("components/grid/Pane.css")

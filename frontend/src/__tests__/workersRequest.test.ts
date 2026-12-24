@@ -31,11 +31,11 @@ const { sessionMenu, workersModes } = await import("../lib/sessionMenu");
 const { useUi } = await import("../state/store");
 
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
-import PANE_CSS from "../components/grid/Pane.css?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
 import GENERAL_SRC from "../components/settings/screens/General.tsx?raw";
 import ORCH_SRC from "../components/settings/screens/AgentOrchestration.tsx?raw";
 import WK_MENU_SRC from "../components/grid/WorkersMenu.tsx?raw";
+import KEYMAP_SRC from "../lib/keymap.ts?raw";
 import TYPES_SRC from "../api/types.ts?raw";
 
 const row = (o: Partial<Instance> = {}) => ({ title: "s", status: "ready", ...o }) as Instance;
@@ -253,12 +253,15 @@ describe("the row menu and the palette", () => {
     expect(workersModes(inst, actionCtx("s", { inst, caps: noSplit as never }))[0].why).not.toBe("");
   });
 
-  it("the picker is body-mounted, keyboard-first and guarded like ⏩'s", () => {
+  it("the picker is a ui/Menu: body-mounted, keyboard-first, and guarded from Delete / Ctrl+W", () => {
+    // T-024: ui/Menu portals and drives the keys; the keymap counts every
+    // open ui/Menu (.mf-menu) as an overlay, as data-modal did.
     expect(WK_MENU_SRC).toContain('id="workers-menu"');
-    expect(WK_MENU_SRC).toContain("data-modal");
-    expect(WK_MENU_SRC).toContain("createPortal(");
+    expect(WK_MENU_SRC).toContain("<Menu");
+    expect(KEYMAP_SRC).toMatch(/OVERLAY_SELECTOR = '[^']*\.mf-menu/);
     expect(WK_MENU_SRC).toContain("workersModes(inst, actionCtx(title, { inst }))");
-    expect(WK_MENU_SRC).toContain("Settings → Agent orchestration");
+    // Where the words and the workers' model are set: one row away.
+    expect(WK_MENU_SRC).toContain('label: "Agent orchestration settings…", icon: "gear", onSelect: () => openSettings("orchestration")');
   });
 
   it("the table labels each mode with the word, and Ask for workers needs a running agent", () => {
@@ -279,20 +282,17 @@ describe("the row menu and the palette", () => {
 });
 
 describe("the pane control and the settings", () => {
-  it("the pane draws a button, not a .stagechip, styled next to ⏩", () => {
-    const at = PANE_SRC.indexOf("nextstep nextstep-flock");
-    expect(at).toBeGreaterThan(0);
-    const start = PANE_SRC.lastIndexOf("<", at);
-    const el = PANE_SRC.slice(start, PANE_SRC.indexOf("</button>", at));
-    expect(el).toMatch(/^<button\b/);
-    expect(el).not.toContain("stagechip");
+  it("the tile's ⋯ holds Workers ▸ with the picker's modes (SPEC §5.4), and the picker hangs from ⋯", () => {
+    // The head says who and where; the Workers control is ⋯ → Workers ▸ (a
+    // lead's is "Team · 3 workers ▸"), the same three modes as the picker.
+    expect(PANE_SRC).not.toContain("nextstep nextstep-flock");
     expect(PANE_SRC).toMatch(/flockShown = flockAvailable\(inst, config\)/);
-    // A click opens the Workers… picker (the one entry), never a bare toggle.
-    expect(PANE_SRC.slice(at, at + 900)).toContain("openWorkersMenu(title, true)");
-    expect(PANE_SRC.slice(at, at + 900)).toContain("{flockChipLabel(flockOn)}");
-    expect(PANE_SRC.slice(at, at + 900)).not.toContain("toggleFlock(");
+    expect(PANE_SRC).toContain("workers: flockShown ? workersModes(inst, menuCtx) : [],");
+    // Opened from anywhere else (Alt+G, the palette, the row), the Workers…
+    // picker hangs from the tile's ⋯, never a bare toggle.
+    expect(PANE_SRC).toContain("setWkEl(el);");
     expect(PANE_SRC).toContain("<WorkersMenu");
-    expect(PANE_CSS).toContain(".pane-head .actions .nextstep.nextstep-flock.is-on");
+    expect(PANE_SRC).not.toContain("toggleFlock(");
   });
 
   it("Agent orchestration has the request and the model beside Spawn limits, saved under general", () => {

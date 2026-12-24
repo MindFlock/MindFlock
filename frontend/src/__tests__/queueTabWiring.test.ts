@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_CODE } from "./sourceText";
 import PANE from "../components/grid/Pane.tsx?raw";
+import HEAD from "../components/grid/PaneHead.tsx?raw";
 import QUEUE from "../components/grid/QueueTab.tsx?raw";
 import QUEUE_CSS from "../components/grid/QueueTab.css?raw";
 import TABLE from "../lib/sessionActionTable.ts?raw";
@@ -18,7 +19,8 @@ import PLAYBOOKS from "../lib/playbooks.ts?raw";
 
 describe("the Queue tab", () => {
   it("is a first-class pane tab (beside Agent/Terminal/Diff), with a badge", () => {
-    expect(PANE).toContain('data-tab="queue"');
+    expect(PANE).toMatch(/queue: \{\s*id: "queue",/);
+    expect(HEAD).toContain("data-tab={t.id}");
     expect(PANE).toContain('<span className="queue-tab-badge">');
     expect(PANE).toContain('"pane-queue" + (tab !== "queue" ? " hidden" : "")');
     // Selecting the tab loads the inline console.

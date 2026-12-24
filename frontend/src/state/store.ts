@@ -40,10 +40,12 @@ import { dropOldDeckMode } from "../lib/deckMode";
 
 export type ViewMode = "auto" | "2" | "4" | "9";
 
-/** The main area's two views of the same sessions (lib/viewMode.ts): the grid
- * of panes, or the sky — every session a line on one pannable plane
- * (components/flights/SkyView.tsx). Per device, `mf_view`. */
-export type MainView = "grid" | "sky" | "decisions";
+/** The main area's views (lib/viewMode.ts): the grid of panes; the Routes
+ * page (components/routes/RoutesPage.tsx), whose Saved and Running tabs are
+ * `routes` and whose Canvas is the sky — every session a line on one
+ * pannable plane (components/flights/SkyView.tsx); the deck. Per device,
+ * `mf_view`. */
+export type MainView = "grid" | "routes" | "sky" | "decisions";
 
 /** Your list's views by the dialog target each had (lib/couldntDo,
  * tidy/tidyModel — the strings, so the store imports neither). */
@@ -57,7 +59,7 @@ export function tabForTarget(target: string | null | undefined): "todo" | "could
 /** The saved view, read back: anything this build doesn't know (a view a
  * later build cut — lib/decisions is one seam) is the grid. */
 function loadView(v: string): MainView {
-  return v === "sky" || v === "decisions" ? v : "grid";
+  return v === "routes" || v === "sky" || v === "decisions" ? v : "grid";
 }
 /** Which lines the sky draws (lib/skyLayout SKY_MODES); "one" — This
  * session, the focused session's route alone — is the default, and the pick

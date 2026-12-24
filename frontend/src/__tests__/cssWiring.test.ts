@@ -58,9 +58,11 @@ describe("the account chip and its swap menu are styled", () => {
   });
 
   it("makes the swap rows answer the pointer", () => {
+    // The swap list is a ui/Menu (T-024): its rows are the menu's own, and
+    // the old table-row rules are gone from usage.css.
+    expect(normCode("components/grid/AccountChip.tsx")).toContain("<Menu");
     const usage = normCode("components/usage/usage.css");
-    // The swap rows are buttons wearing a <tr>.
-    expect(usage).toContain(".acct-pop-row {");
-    expect(usage).toContain(".acct-pop-model select {");
+    expect(usage).not.toContain(".acct-pop-row");
+    expect(usage).not.toContain(".acct-pop-model");
   });
 });

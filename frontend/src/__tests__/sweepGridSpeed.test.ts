@@ -79,7 +79,7 @@ describe("#1 subscriptions: field selectors, not the whole store", () => {
 });
 
 describe("#5 the header re-measures only when what it holds changes", async () => {
-  const { headMeasureSig } = await import("../components/grid/Pane");
+  const { headMeasureSig } = await import("../components/grid/PaneHead");
   const head = (fitKey: string, icons: boolean, text: string, n = 3) => ({
     dataset: { fitKey },
     classList: { contains: (c: string) => icons && c === "head-icons" },
@@ -215,7 +215,8 @@ describe("#32 Ctrl+K G opens Diff, Ctrl+K Q opens Queue", () => {
     setChordKey("g", "x");
     expect(chordLabel("g")).toBe("Ctrl+K X");
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain('title={"Diff — what this session changed" + chordTip("g")}');
+    // The Diff tab's tooltip is "3 files changed" (lib/paneHeader diffTab), plus the chord.
+    expect(pane).toContain('tip: diffWords.tip + chordTip("g"),');
     expect(pane).toMatch(/which folders an agent may touch"\s*\+\s*chordTip\("m"\)/);
     expect(pane).toContain('keeps the session going across usage limits" + chordTip("q")');
     expect(pane).toContain('write to any of them as you" + chordTip("t")');

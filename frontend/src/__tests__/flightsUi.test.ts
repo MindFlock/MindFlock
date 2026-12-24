@@ -14,6 +14,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { code, css } from "./sourceText";
 import type { Flight, FlightPlan, FlightStep, StepKindDef } from "../lib/flights";
 
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -634,7 +640,8 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
 describe("the wiring outside Flights", () => {
   it("the pane has a Flight tab that draws the session diagram", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain('data-tab="flight"');
+    expect(pane).toMatch(/flight: \{\s*id: "flight",/);
+    expect(code("components/grid/PaneHead.tsx")).toContain("data-tab={t.id}");
     expect(pane).toContain("<SessionFlight inst={inst} />");
     // Every session's pane has the tab (the owner wants it on all of them).
     expect(pane).toContain("flight: true,");

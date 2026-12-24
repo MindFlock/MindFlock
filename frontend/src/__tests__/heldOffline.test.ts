@@ -254,7 +254,8 @@ describe("Pane", () => {
   it("renders HeldBody instead of mounting the agent terminal while held", () => {
     expect(src).toContain("const heldRow = !paused && isHeldOffline(inst);");
     expect(src).toContain('const heldOff = !paused && ((heldRow && !started) || wsState === "held");');
-    expect(src).toContain('if (kind === "agent" && heldOff) return;');
+    // An asleep or moving tile (restBody, grid/PaneStatusBody) opens no agent socket either.
+    expect(src).toContain('if (kind === "agent" && (heldOff || restBody)) return;');
     expect(src).toContain("<HeldBody");
   });
 

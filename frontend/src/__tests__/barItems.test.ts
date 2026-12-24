@@ -405,8 +405,9 @@ describe("polling stops while the window is hidden", () => {
 describe("the bottom bar's look, and what it is not", () => {
   const bars = css("components/bars/bars.css");
 
-  it("26 px on --bg, a hairline above, quiet 11 px muted text", () => {
-    expect(bars).toMatch(/--bottom-bar-h:\s*26px/);
+  it("30 px on --bg, a hairline above, quiet 11 px muted text", () => {
+    // SPEC §5.5, docs/vocabulary.md and the prototype's measured bar all say 30.
+    expect(bars).toMatch(/--bottom-bar-h:\s*30px/);
     const bottom = cssRule(bars, ".mf-bar--bottom");
     expect(bottom).toContain("height: var(--bottom-bar-h)");
     expect(bottom).toContain("background: var(--bg)");

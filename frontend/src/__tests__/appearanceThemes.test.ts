@@ -146,9 +146,10 @@ describe("top-bar glyphs are monochrome, never emoji", () => {
     expect(theme).not.toContain("☀");
     expect(theme).toContain('"currentColor"');
     const bell = buttonGlyphMarkup("components/NotificationsBell.tsx", "notif-btn");
-    expect(bell).toContain("BellGlyph");
+    // The icon set's bell (T-024), drawn in currentColor like every <Icon>.
+    expect(bell).toContain('<Icon name="bell"');
+    expect(code("icons/Icon.tsx")).toContain('stroke="currentColor"');
     expect(bell).not.toContain("🔔");
-    expect(bell).toContain('"currentColor"');
   });
 });
 

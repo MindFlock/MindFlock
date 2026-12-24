@@ -1,8 +1,84 @@
 /** The first-run flows' small decisions — pure, so vitest covers them:
+ * the first-run card's words and rules (components/firstrun),
  * the picture in one breath every first-run surface says (the welcome card,
  * How MindFlock works, the empty Sky and Grid, the Sky guide), Connect GitHub (the device flow, gh, or a token), each device's own
  * readiness on the Devices screen, and the toast a failed push raises.
  * The Setup checklist's own model lives in components/setup/setupModel.ts. */
+
+// --- The first-run card (components/firstrun/FirstRun, SPEC §10.1) --------
+// One full-window card, three steps, one question each. The step bodies are
+// their own components (StepAgent, StepProject, StepTask); the card owns the
+// frame, the stepper, the keys and where the person is.
+
+export type FirstRunStep = 1 | 2 | 3;
+
+/** The stepper's words, in order. */
+export const FIRST_RUN_STEPS: readonly string[] = ["Agent", "Project", "First task"];
+
+/** Above the agent step only. */
+export const FIRST_RUN_WELCOME = "Welcome to your flock";
+export const FIRST_RUN_WELCOME_LINE =
+  "MindFlock runs coding agents for you, several at once, each on its own branch.";
+
+/** Each step's one question and the line under it (exact copy, SPEC §10.1). */
+export const FIRST_RUN_QUESTIONS: Readonly<Record<FirstRunStep, { title: string; lead: string }>> = {
+  1: {
+    title: "Who does the work?",
+    lead: "Pick the coding agent you have an account for. You can add more later.",
+  },
+  2: {
+    title: "Which project?",
+    lead: "The agent works on its own branch, in its own copy. Your folder stays as it is.",
+  },
+  3: {
+    title: "What should it do first?",
+    lead: "Say it the way you'd say it to a colleague.",
+  },
+};
+
+/** The first-run card's place, as GET /api/setup carries it (`first_run`). */
+export interface FirstRunPlace {
+  step: number;
+  done: boolean;
+  skipped: boolean;
+}
+
+/** A step from anything stored: 1, 2 or 3. */
+export function clampStep(n: unknown): FirstRunStep {
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v) || v <= 1) return 1;
+  return v >= 3 ? 3 : (v as FirstRunStep);
+}
+
+/** Whether the first-run card opens. Only on a real first run: an owner (a
+ * guest never sets up someone else's computer), no session yet, nothing ever
+ * started (`onboarded`), the card neither finished nor skipped, and no
+ * welcome seen on this account before (someone updating from 0.x saw it on
+ * their first launch, and an updater never sees the card, SPEC §10.6).
+ * `null` while something it needs is still loading: draw nothing yet, so a
+ * person who skipped never sees it flash. */
+export function firstRunDue(opts: {
+  /** null while the settings pull has not answered. */
+  welcomeSeen: boolean | null;
+  /** -1 while the session list is loading. */
+  sessions: number;
+  place: FirstRunPlace | null | undefined;
+  /** undefined while GET /api/setup is in flight. */
+  statusLoaded: boolean;
+  onboarded: boolean | undefined;
+  guest: boolean | undefined;
+}): boolean | null {
+  if (opts.guest) return false;
+  if (opts.onboarded === true) return false;
+  if (opts.sessions > 0) return false;
+  if (opts.welcomeSeen === true) return false;
+  if (opts.place?.done) return false;
+  if (opts.welcomeSeen === null || opts.sessions < 0 || !opts.statusLoaded || opts.onboarded === undefined) return null;
+  // A server from before the card (no `first_run` in GET /api/setup) cannot
+  // keep its place: leave the first run to the checklist it does have.
+  if (!opts.place) return false;
+  return true;
+}
 
 // --- The picture in one breath (docs/vocabulary.md — binding) ---------------
 // One copy of the vision, so the welcome card, Settings → Help → How MindFlock

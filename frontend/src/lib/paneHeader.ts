@@ -1,27 +1,28 @@
-/** What a session pane's header shows, and in what order — Customize → Pane
- * header (components/customize/PaneHeaderPicker.tsx), read by grid/Pane.tsx.
+/** What a session tile's head shows, and in what order — Customize → Tile
+ * head (components/customize/PaneHeaderPicker.tsx), read by grid/PaneHead.tsx
+ * (SPEC §5.4).
  *
- * Two kinds of item, each ordered among its own kind: TABS (Agent, Terminal,
- * Diff, Queue, Map, Flight) sit after the session's name, BUTTONS (⏩
- * Fast-track, Copy entire history, History, the Commit…/next-step button,
- * the cost chip, the diff-stat, the memory number, Hide −) after them. ⋯ is not an item: it is
- * always the far-right element, and everything hidden here stays reachable
- * from it, so hiding never loses a feature. The Team run tab (id "thread")
- * is not an item either: it shows by itself on a session that leads a team
- * run (the Thread tab left Customize on 2026-12-15 — the owner saw no value
- * in it; a saved choice that lists "thread" drops it silently).
+ * The head is 32 px and says who and where: title · branch · the chips that
+ * show only when something is not the default (another device, a switched
+ * account) · the tabs · ⋯. Everything else is in ⋯ (PaneMoreMenu, built by
+ * `tileMenuEntries` below).
  *
- * The default (the owner's list): Agent · Terminal · Diff · Queue, then ⏩
- * and Copy entire history — and the memory number, once the server sends one
- * (lib/sessionMemory). Everything else starts off and can be switched on.
- * Map left the default on 2026-12-15 (the owner: "I like map a lot … but i
- * never see myself ever really using it"): it ARRIVES by itself when a
- * situation calls for it (lib/mapSituation: merge trouble, a rule hit, a plan
- * waiting) and leaves when it is over; ⋯ → Map, the palette and the M chord
- * still open it any time. A saved choice that lists Map keeps it.
- * Agent can't be hidden. A hidden tab you are ON still shows while you are on
- * it (opened from ⋯, a shortcut or a link), so the active tab always has a
- * place in its own header.
+ * Two kinds of item, each ordered among its own kind: TABS ([agent logo]
+ * Claude · Shell · Diff n, then the contextual Queue, Map, Route and Team)
+ * and BUTTONS (Goes as far as, Copy entire history, History, the next step,
+ * the cost, the diff-stat, the memory number, Hide). Every button starts in ⋯
+ * and Customize › Tile head pins it back to the head (the stored keys are
+ * unchanged). ⋯ is not an item: it is always the far-right element, and
+ * everything hidden here stays reachable from it, so hiding never loses a
+ * feature. The Team tab (id "thread") is not an item either: it shows by
+ * itself on a session that leads a team run.
+ *
+ * Map is off by default: it ARRIVES by itself when a situation calls for it
+ * (lib/mapSituation: merge trouble, a rule hit, a plan waiting) and leaves
+ * when it is over; ⋯ → More → Code map, the palette and the M chord still
+ * open it any time. A saved choice that lists Map keeps it. Agent can't be
+ * hidden. A hidden tab you are ON still shows while you are on it (opened
+ * from ⋯, a shortcut or a link), so the active tab always has a place.
  *
  * Stored as the synced pref `pane_header` (lib/prefs.ts, localStorage
  * `mf_paneheader`): `{order, hidden}`, both lists of item ids, `null` = never
@@ -30,16 +31,16 @@
  * neither vanishes for nor ambushes someone with an older choice.
  *
  * The calm first hour (lib/calm.ts) folds Queue and ⏩ while the header is
- * still the default — a newcomer's header is name · Agent · Terminal · Diff ·
- * Copy — until each has state worth seeing. Map state alone (changed files,
- * zones) no longer brings the Map back: that is what made it a permanent tab
- * on a busy repo; a situation (lib/mapSituation) does the pointing. Once the
- * person has customized it, calm leaves their choice alone: what they
- * switched on is what they see.
+ * still the default, until each has state worth seeing. Once the person has
+ * customized it, calm leaves their choice alone.
  *
- * Also here: `fitDecision`, the text → icons switch (see there). Pure. */
+ * Also here: `fitDecision`, the words → icons switch (inactive tabs drop
+ * their word first), and the tile ⋯ menu's shape. Pure. */
 
 import type { IconName } from "../icons";
+import type { MenuEntry, MenuItem as UiMenuItem } from "../components/ui/Menu";
+import type { MenuItem as SessionItem, SessionMenuModel } from "./sessionMenu";
+import { AGENT_NAMES } from "./agentNames";
 
 export type PaneTabId = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
 
@@ -71,8 +72,8 @@ export interface PaneItemDef {
 }
 
 export const PANE_TABS: PaneItemDef[] = [
-  { id: "agent", kind: "tab", label: "Agent", note: "The session's agent — always shown", on: true, locked: true },
-  { id: "shell", kind: "tab", label: "Terminal", note: "A shell in the session's folder (not for a shared folder)", on: true },
+  { id: "agent", kind: "tab", label: "Agent", note: "The session's agent, named after it — always shown", on: true, locked: true },
+  { id: "shell", kind: "tab", label: "Shell", note: "A shell in the session's folder (not for a shared folder)", on: true },
   { id: "diff", kind: "tab", label: "Diff", note: "What the session changed (git sessions)", on: true },
   { id: "queue", kind: "tab", label: "Queue", note: "Send a message now or queue prompts to run when idle", on: true },
   {
@@ -92,21 +93,20 @@ export const PANE_TABS: PaneItemDef[] = [
 ];
 
 export const PANE_BUTTONS: PaneItemDef[] = [
-  { id: "fasttrack", kind: "button", label: "Goes as far as", note: "Where the session goes when its turn ends: commit, push, PR…", on: true },
-  { id: "copy", kind: "button", label: "Copy entire history", note: "The open terminal tab's whole scrollback to the clipboard", on: true },
+  { id: "fasttrack", kind: "button", label: "Goes as far as", note: "Where the session goes when its turn ends: commit, push, PR…", on: false },
+  { id: "copy", kind: "button", label: "Copy entire history", note: "The open terminal tab's whole scrollback to the clipboard", on: false },
   { id: "next", kind: "button", label: "Next step (Commit…)", note: "The guided button: Commit…, then Push, then Open PR", on: false },
   { id: "history", kind: "button", label: "History", note: "Scroll and select the full history like a page", on: false },
   { id: "cost", kind: "button", label: "Cost", note: "What the session has cost, click for its tokens", on: false },
   { id: "diffstat", kind: "button", label: "Diff stats", note: "+added −removed · files, against the base branch", on: false },
-  // On by default (the owner, 2026-11-05: "an optional number we can see at
-  // the pane header like diff number"), drawn only once the server sends a
-  // reading — so it is state, and calm never folds it.
+  // In ⋯ by default (SPEC §5.4: the head says who and where); pinned back,
+  // it is drawn only once the server sends a reading.
   {
     id: "memory",
     kind: "button",
     label: "Memory",
     note: "What the session's processes hold — agent, MCP servers, tests, servers it runs",
-    on: true,
+    on: false,
   },
   { id: "hide", kind: "button", label: "Hide −", note: "Hide the window — the session keeps running", on: false },
 ];
@@ -274,6 +274,10 @@ export function headerItems(pref: PaneHeaderPref | null, ctx: PaneHeaderCtx): { 
  * first. A shorter name needs only its own width. */
 export const TITLE_ROOM_PX = 110;
 
+/** The branch's share of the head before the tabs give up their words: it
+ * ellipsizes past this (its full name is in the title's tooltip). */
+export const BRANCH_ROOM_PX = 72;
+
 /** Extra room needed before the words come BACK: without it a header right
  * at the edge would flip between words and icons on every pixel of a drag. */
 export const FIT_HYSTERESIS_PX = 24;
@@ -300,19 +304,15 @@ export function fitDecision(cur: FitState, avail: number, need: number, hyst = F
   return { icons: avail < cur.textNeed + hyst, textNeed: cur.textNeed };
 }
 
-/** The header's steps, roomiest first (workspace sweep, 2026-12-14):
- *  0 every tab names itself (`.head-words`) — in a roomy tile the tabs read
- *    "Agent · Terminal · Diff · Map", not five icons — and ⏩ off says
- *    "⏩ Goes as far as…";
- *  1 the Workers button's word and the memory number give way first
- *    (`.head-lean`): every tab still named, ⏩ still in words;
- *  2 the tab you are on and Diff keep their words, the others are icons,
- *    and ⏩ is its bare glyph (`.head-tight`);
- *  3 icons only (`.head-icons`).
- * In the usability lab's first-click tests (simulated personas, ux-lab
- * orla-ab sweep/workspace) non-programmers found Diff 6/9 with icons and 9/9
- * with every tab named, and a bare ⏩ was found by 3 of 20 people asked to
- * make a session commit and push by itself, "⏩ Goes as far as…" by 19.
+/** The head's steps, roomiest first (SPEC §5.4: "on narrow tiles inactive
+ * tabs drop their word first"):
+ *  0 every tab names itself and a pinned button keeps its words
+ *    (`.head-words`);
+ *  1 a pinned button's words give way (`.head-lean`): every tab still named;
+ *  2 the tabs you are NOT on drop their words, the tab you are on keeps its
+ *    word (`.head-tight`);
+ *  3 icons only, and the branch gives way (`.head-icons`).
+ * An icon-only tab is still named by its tooltip and its aria-label.
  *
  * A row of words↔icons switches, each a `fitDecision` with its own
  * remembered need: switch i is step i against the steps after it. */
@@ -352,4 +352,316 @@ export function fitStep(s: FitSteps, avail: number, need: number, hyst = FIT_HYS
   }
   if (level < s.length) next[level] = fitDecision(s[level], avail, need, hyst);
   return next;
+}
+
+// --- The agent tab, the Diff tab, the chips -------------------------------------
+
+/** Short names for the agent tab where dropping the product's last word
+ * would read wrong. */
+const TAB_NAME: Record<string, string> = {
+  copilot: "Copilot",
+  droid: "Droid",
+  "command-code": "Command Code",
+  "mimo-code": "MiMo",
+  "minimax-code": "MiniMax",
+};
+
+/** The agent tab is named after its agent ("Claude", "Codex", SPEC §4.6):
+ * the product name without a trailing "Code" / "CLI" / "Build" / "Agent" /
+ * "Dev" / "Harness"; a custom agent reads as its id, capitalised. */
+export function agentTabName(provider: string): string {
+  if (TAB_NAME[provider]) return TAB_NAME[provider];
+  const full = AGENT_NAMES[provider] || (provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : "Agent");
+  const short = full.replace(/\s+(Code|CLI|Build|Agent|Dev|Harness)$/, "");
+  return short || full;
+}
+
+/** "Diff" and "Diff 3", with the tooltip "3 files changed". */
+export function diffTab(files: number | null | undefined): { label: string; tip: string } {
+  const n = Math.max(0, files || 0);
+  if (!n) return { label: "Diff", tip: "What this session changed" };
+  return { label: "Diff " + n, tip: n + (n === 1 ? " file changed" : " files changed") };
+}
+
+/** The `@Work` chip shows only when the session runs on an account other
+ * than the one it would by default. The pin is a tri-state (lib/accountRows):
+ * "" follows the app default, "default" is the CLI's own login, anything else
+ * a profile id. */
+export function accountSwitched(pin: string | null | undefined, appDefault: string | null | undefined): boolean {
+  const p = pin || "";
+  const d = appDefault || "";
+  if (!p) return false;
+  if (p === "default") return !!d;
+  return p !== d;
+}
+
+// --- The tile's ⋯ ----------------------------------------------------------------
+
+/** What only the tile knows, beside the session's one menu model. */
+export interface TileMenuExtras {
+  /** The session's route, when it has one. Until the route switch lands
+   * (T-041) Switch and Edit open the Route tab. */
+  route?: {
+    name: string;
+    paused: boolean;
+    onSwitch(): void;
+    onPause(): void;
+    onResume(): void;
+    onStop(): void;
+    onEdit(): void;
+  } | null;
+  /** No route: put it on one (opens the Route tab). */
+  onPutOnRoute?: (() => void) | null;
+  /** The cost, as read ("$1.20"); and what a click on it does. */
+  cost?: { detail: string; run?: () => void } | null;
+  /** The memory number ("412 MB"). */
+  memory?: string | null;
+  /** Account ▸: the rows to run it as (lib/accountRows), or none. */
+  accounts?: Array<{ id: string; label: string; current: boolean }>;
+  onAccount?: (id: string) => void;
+  onAccountSettings?: () => void;
+  /** Back to idle (lib/stage resetStep), when it applies. */
+  reset?: { title?: string; run(): void } | null;
+  /** Commits on the remote branch this session doesn't have (Push offers to
+   * rebase): said beside Push. */
+  behind?: number;
+  /** Workers ▸ — the Workers… picker's modes; "Team · 3 workers ▸" on a lead. */
+  workers?: Array<{ key: string; label: string; checked?: boolean; why: string; keys?: string; run(): unknown }>;
+  team?: { count: number; open(): void } | null;
+  /** Close session…: asks first (ui/Confirm). */
+  onClose(): void;
+  /** An item that asks before it acts (Delete…): the caller shows a Confirm. */
+  onConfirm(item: { label: string; question: string; title?: string; verb?: string; run(): unknown }): void;
+}
+
+/** Keys of the session menu the tile places by name; anything else goes in
+ * More ▸, so a new item in lib/sessionMenu is never lost from the tile. */
+const PLACED = new Set([
+  "resume",
+  "wake",
+  "rename",
+  "popout",
+  "dock",
+  "showWindow",
+  "history",
+  "copy-history",
+  "move",
+  "moveToRepo",
+  "moveToDevice",
+  "keep-open",
+  "hide",
+  "workers",
+  "thread",
+  "close",
+  // Route ▸ covers these two.
+  "flyway",
+]);
+
+/** A detail short enough to sit at a row's right; a longer note is the
+ * row's tooltip only. */
+const DETAIL_MAX = 26;
+
+const ICON_OF: Record<string, IconName> = {
+  resume: "play",
+  wake: "play",
+  rename: "edit",
+  popout: "popout",
+  dock: "popout",
+  showWindow: "popout",
+  history: "restart",
+  "copy-history": "copy",
+  "keep-open": "pin",
+  favorite: "pin",
+  commit: "commit",
+  push: "push",
+  pr: "pr",
+  merge: "merge",
+  viewPr: "external",
+  message: "send",
+  queue: "queue",
+  pause: "pause",
+  delete: "trash",
+};
+
+/** One session-menu item as a ui/Menu row. A disabled one carries its reason
+ * as the detail (ui/Menu needs one); an item that asks first goes through
+ * `onConfirm`. */
+function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: string, detail?: string): UiMenuItem {
+  const note = detail ?? item.note;
+  const out: UiMenuItem = {
+    id: item.key,
+    label: label ?? item.label,
+    // An item that leaves the app (Merge or Open PR without GitHub access
+    // opens the browser) wears the "opens elsewhere" mark, as in the row menu.
+    icon: item.checked === undefined ? (item.icon ?? (item.external ? "external" : ICON_OF[item.key])) : undefined,
+    shortcut: item.keys,
+    detail: note && note.length <= DETAIL_MAX ? note : undefined,
+    danger: item.danger,
+    checked: item.checked,
+  };
+  if (item.disabled) {
+    out.disabled = (item.note || item.title || "not now").slice(0, 60);
+    out.detail = undefined;
+    return out;
+  }
+  out.onSelect = item.confirm
+    ? () => x.onConfirm({ label: item.label, question: item.confirm!, run: () => item.run() })
+    : () => void item.run();
+  return out;
+}
+
+/** The tile's ⋯, in SPEC §5.4's order:
+ *
+ *   Resume / Wake (only when it is paused or asleep)
+ *   Rename… · Open in its own window
+ *   Route ▸ (Switch route… · Pause the route · Stop the route… · Edit "…"…)
+ *   Git ▸ (Commit… · Push · Open pull request… · Merge · …)
+ *   ─ History · Copy history · Cost · Memory
+ *   ─ Account ▸ · Move to ▸ · Keep open · Hide · Reset
+ *   ─ Team · 3 workers ▸ on a lead, else Workers ▸ · More ▸ (everything else)
+ *   ─ Close session…  (red, behind a hairline)
+ *
+ * "Keep on screen" in the spec is the existing Keep open switch (SPEC M18).
+ * Empty submenus and groups are left out. */
+export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): MenuEntry[] {
+  const all = new Map<string, SessionItem>();
+  for (const g of model.groups) for (const it of g.items) all.set(it.key, it);
+  for (const it of model.more) all.set(it.key, it);
+  const take = (key: string) => all.get(key);
+  const out: MenuEntry[] = [];
+  const push = (e: UiMenuItem | null | undefined | false) => {
+    if (e) out.push(e);
+  };
+  const group = () => out.push({ kind: "group" });
+
+  // A session whose folder is gone: only its Delete is left.
+  if (model.groups.length === 1 && model.groups[0].id === "danger" && !take("close")) {
+    return model.groups[0].items.map((it) => row(it, x));
+  }
+
+  const resume = take("resume");
+  const wake = take("wake");
+  if (resume) push(row(resume, x, "Resume"));
+  if (wake) push(row(wake, x));
+  const rename = take("rename");
+  if (rename) push(row(rename, x));
+  const win = take("popout") || take("dock") || take("showWindow");
+  if (win) push(row(win, x, win.key === "popout" ? "Open in its own window" : undefined, ""));
+
+  const r = x.route;
+  if (r) {
+    push({
+      id: "route",
+      label: "Route",
+      icon: "route",
+      detail: r.name,
+      submenu: [
+        { id: "route-switch", label: "Switch route…", onSelect: r.onSwitch },
+        r.paused
+          ? { id: "route-resume", label: "Carry on with the route", icon: "play", onSelect: r.onResume }
+          : { id: "route-pause", label: "Pause the route", icon: "pause", onSelect: r.onPause },
+        { id: "route-stop", label: "Stop the route…", icon: "stop", onSelect: r.onStop },
+        { id: "route-edit", label: "Edit \u201c" + r.name + "\u201d…", icon: "edit", onSelect: r.onEdit },
+      ],
+    });
+  } else if (x.onPutOnRoute && take("flyway")) {
+    push({ id: "route", label: "Route", icon: "route", submenu: [{ id: "route-put", label: "Put on a route…", onSelect: x.onPutOnRoute }] });
+  }
+
+  const ship = model.groups.find((g) => g.id === "ship")?.items || [];
+  if (ship.length) {
+    push({
+      id: "git",
+      label: "Git",
+      icon: "branch",
+      submenu: ship.map((it) => {
+        if (it.key === "pr") return row(it, x, "Open pull request…");
+        if (it.key === "push" && (x.behind || 0) > 0) return row(it, x, undefined, x.behind + " behind");
+        return row(it, x);
+      }),
+    });
+  }
+  for (const it of ship) all.delete(it.key);
+
+  group();
+  const hist = take("history");
+  if (hist) push(row(hist, x, "History", ""));
+  const copy = take("copy-history");
+  if (copy) push(row(copy, x, "Copy history", ""));
+  if (x.cost) push({ id: "cost", label: "Cost", detail: x.cost.detail, onSelect: x.cost.run });
+  if (x.memory) push({ id: "memory", label: "Memory", icon: "memory", detail: x.memory });
+
+  group();
+  const accounts = x.accounts || [];
+  if (accounts.length && x.onAccount) {
+    const pick = x.onAccount;
+    push({
+      id: "account",
+      label: "Account",
+      icon: "account",
+      detail: accounts.find((a) => a.current)?.label,
+      submenu: [
+        ...accounts.map((a) => ({ id: "acct-" + (a.id || "inherit"), label: a.label, checked: a.current, onSelect: () => pick(a.id) })),
+        ...(x.onAccountSettings ? [{ kind: "group" as const }, { id: "acct-settings", label: "Accounts & limits…", onSelect: x.onAccountSettings }] : []),
+      ],
+    });
+  } else if (x.onAccountSettings) {
+    push({ id: "account", label: "Account", icon: "account", submenu: [{ id: "acct-settings", label: "Accounts & limits…", onSelect: x.onAccountSettings }] });
+  }
+  const moves = (["move", "moveToRepo", "moveToDevice"] as const)
+    .map((k) => take(k))
+    .filter((it): it is SessionItem => !!it)
+    .map((it) => row(it, x, { move: "A folder…", moveToRepo: "Another repo…", moveToDevice: "Another device…" }[it.key]));
+  if (moves.length) push({ id: "move-to", label: "Move to", icon: "k-move", submenu: moves });
+  const keep = take("keep-open");
+  if (keep) push(row(keep, x, undefined, ""));
+  const hide = take("hide");
+  if (hide) push(row(hide, x, hide.label.replace(/ window$/, ""), ""));
+  if (x.reset) {
+    const reset = x.reset;
+    push({ id: "reset", label: "Reset", icon: "undo", detail: "back to idle", onSelect: () => reset.run() });
+  }
+
+  group();
+  const modes = x.workers || [];
+  const workerRows: UiMenuItem[] = modes.map((m) => ({
+    id: "workers-" + m.key,
+    label: m.label,
+    shortcut: m.keys,
+    checked: m.checked,
+    disabled: m.why || undefined,
+    onSelect: m.why ? undefined : () => void m.run(),
+  }));
+  if (x.team) {
+    const team = x.team;
+    push({
+      id: "team",
+      label: "Team \u00b7 " + team.count + (team.count === 1 ? " worker" : " workers"),
+      icon: "flock",
+      submenu: [{ id: "team-open", label: "Open the Team tab", onSelect: team.open }, ...(workerRows.length ? [{ kind: "group" as const }, ...workerRows] : [])],
+    });
+  } else if (workerRows.length && take("workers")) {
+    push({ id: "workers", label: "Workers", icon: "flock", submenu: workerRows });
+  }
+
+  // Everything the tile does not place by name: More ▸.
+  const rest: UiMenuItem[] = [];
+  for (const [key, it] of all) {
+    if (PLACED.has(key)) continue;
+    rest.push(row(it, x, key === "customize-header" ? "Customize tile head…" : undefined));
+  }
+  if (rest.length) push({ id: "more", label: "More", icon: "more", submenu: rest });
+
+  const close = take("close");
+  if (close) {
+    push({
+      id: "close",
+      label: "Close session…",
+      icon: "x",
+      shortcut: close.keys,
+      danger: true,
+      onSelect: x.onClose,
+    });
+  }
+  return out;
 }

@@ -1,16 +1,10 @@
-// A rail row's marks beside its state chip (workspace sweep, 2026-12-14):
-// one shows, the rest fold into "+N" whose menu says each in words, and the
-// name keeps its first 12 characters — marks fold, then the state chip
-// ellipsizes, before the name goes below that.
+// A rail row's marks. The 1.0 row (SPEC §5.2) draws them in its hover card,
+// where nothing folds; lib/rowMarks's measuring helpers stay pinned here for
+// the window rows that still read them (WindowList actionsMode).
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { actionsMode, chipsUnder, foldOrder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR, railNarrow, ROW_ACTIONS_W } from "../lib/rowMarks";
+import { actionsMode, chipsUnder, foldOrder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR, railNarrow } from "../lib/rowMarks";
 import WINDOWS_SRC from "../components/sidebar/WindowList.tsx?raw";
-import { MoreMarksMenu } from "../components/sidebar/SidebarRow";
 import ROW_SRC from "../components/sidebar/SidebarRow.tsx?raw";
-import ROW_CSS from "../components/sidebar/SidebarRow.css?raw";
-import TASK_SRC from "../components/sidebar/TaskLine.tsx?raw";
 
 describe("which marks fold", () => {
   it("the least urgent first, as they stop fitting", () => {
@@ -51,36 +45,14 @@ describe("a folded failure still reads red", () => {
     expect(markIsBad("shared-branch-mark")).toBe(false);
     expect(markIsBad("stagechip checkchip s-provisioning")).toBe(false);
   });
-  it("the +N takes the red when it holds one", () => {
-    expect(ROW_SRC).toContain('(foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : "")');
-    expect(ROW_CSS).toMatch(/\.inst \.stagechip\.row-more\.row-more-bad \{[^}]*background: var\(--red\);/);
-  });
 });
 
-describe("the +N menu", () => {
-  const html = renderToStaticMarkup(
-    createElement(MoreMarksMenu, {
-      marks: [
-        { words: "Checks failed", acts: false, bad: true },
-        { words: "A command has run 71 min", acts: true, bad: false },
-      ],
-      onPick: () => {},
-    }),
-  );
-  it("heads itself and says each mark, in the row's order", () => {
-    expect(html).toContain("Also on this session");
-    expect(html.indexOf("Checks failed")).toBeLessThan(html.indexOf("A command has run 71 min"));
-  });
-  it("makes a mark that does something a menu item, the rest plain lines", () => {
-    expect(html).toMatch(/role="menuitem"[^>]*>.*A command has run 71 min/);
-    expect(html).toMatch(/class="more-marks-line more-marks-bad">Checks failed</);
-  });
-});
-
-describe("the row draws its marks in the order a person acts on them", () => {
-  const marks = ROW_SRC.slice(ROW_SRC.indexOf('<span className="row-marks" ref={marksRef}>'), ROW_SRC.indexOf('className="stagechip row-more"'));
-  it("inside one wrapper, before the +N", () => {
+describe("the row's card draws its marks in the order a person acts on them", () => {
+  const marks = ROW_SRC.slice(ROW_SRC.indexOf('<div className="rc-marks row-marks">'), ROW_SRC.indexOf("{/* end rc-marks */}"));
+  it("inside one wrapper in the hover card, nothing folded", () => {
     expect(marks.length).toBeGreaterThan(0);
+    expect(ROW_SRC).not.toContain("row-more");
+    expect(ROW_SRC).not.toContain("measureMarks");
   });
   it("stuck job, checks, Verify, red zone, long command, slowed, peer, ports, own window, presence, shared branch, guests", () => {
     const order = [
@@ -101,64 +73,8 @@ describe("the row draws its marks in the order a person acts on them", () => {
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
-  it("the +N names what it holds and opens a menu", () => {
-    expect(ROW_SRC).toContain('aria-label={foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; ")}');
-    expect(ROW_SRC).toContain("+{foldedMarksShown.length}");
-    expect(ROW_SRC).toContain('label={"More about " + shown}');
-  });
-  it("a chip's own menu opened from the +N hangs under the +N", () => {
+  it("a chip's own menu opens from the chip in the card", () => {
     for (const r of ["jobChipRef", "longChipRef", "slowChipRef"]) expect(ROW_SRC).toContain(`const b = anchorOf(${r}.current);`);
-  });
-  it("measures on every render and on resize, and floors the name's box", () => {
-    expect(ROW_SRC).toContain("const r = measureMarks(box, titleRef.current, wordsRef.current);");
-    expect(ROW_SRC).toContain("new ResizeObserver(run)");
-    expect(ROW_SRC).toContain('m.style.minWidth = floor ? Math.ceil(floor + Math.max(0, lead)) + "px" : "";');
-    // Marks fold by lib/rowMarks' decision against the sub-line's room, after
-    // its words (and a chip that leads it).
-    expect(ROW_SRC).toContain("const folded = marksToFold({");
-    expect(ROW_SRC).toContain("room: sub.clientWidth,");
-    expect(ROW_SRC).toContain("words: head + wordsW,");
-    expect(ROW_SRC).not.toContain("data-squeezed");
-    // The chip moves under the name, never the name below its floor; the
-    // answer is the same wherever the chip is drawn (sums, not positions).
-    expect(ROW_SRC).toContain("chipUnder = chipsUnder({");
-    expect(ROW_SRC).toContain("setChipUnder(r.chipUnder);");
-    // Hovering never changes the row's lines: the decisions use the chip as
-    // it is drawn on hover (an offline chip's "↻ Restart" joins it then).
-    expect(ROW_SRC).toContain('for (const el of remedies) el.style.display = "inline";');
-    expect(ROW_SRC).toContain("chips: hovered,");
-    expect(ROW_SRC).toContain('textWidth(title, title.textContent || "") - chipGrows;');
-    expect(ROW_SRC).not.toContain("chipWraps");
-  });
-});
-
-// Rail-row layout (2026-12-15): the marks used to be the row's own flex items
-// on the name's line, so a tight line wrapped them onto a line of their own
-// that started at the ROW's left edge, under the number and over the guide
-// line. They now end the sub-line, at the name's edge.
-describe("the sub-line holds the marks", () => {
-  const sub = ROW_SRC.slice(ROW_SRC.indexOf('<div className="row-sub"'), ROW_SRC.indexOf("{wideRoll && rollEl}"));
-  it("one line under the name: a chip that can't fit beside the name, the words, then the marks", () => {
-    expect(sub.length).toBeGreaterThan(0);
-    const at = ["{chipUnder && chipEl}", '<span className="row-sub-words" ref={wordsRef}>', '<span className="row-marks" ref={marksRef}>'].map((t) => sub.indexOf(t));
-    expect(at.every((i) => i >= 0)).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
-    // The status lines live there, not in the name's column any more.
-    expect(sub).toContain('className={"lineage ship-line "');
-    expect(sub).toContain("{wlineText}");
-    const meta = ROW_SRC.slice(ROW_SRC.indexOf('<span className={"meta"'), ROW_SRC.indexOf("{!chipUnder && chipEl}"));
-    expect(meta).not.toContain("ship-line");
-    expect(meta).not.toContain("row-marks");
-  });
-  it("the +N ends the marks, so it wraps with them", () => {
-    const marks = sub.slice(sub.indexOf('<span className="row-marks"'));
-    expect(marks.indexOf('className={"stagechip row-more"')).toBeGreaterThan(marks.indexOf("<GuestPills title={inst.title} />"));
-    expect(marks.indexOf('className={"stagechip row-more"')).toBeLessThan(marks.indexOf("</span>\n          </div>"));
-  });
-  it("starts at the name's measured edge, like the purpose under it", () => {
-    expect(ROW_SRC).toContain('row.style.setProperty("--name-x", Math.round(x) + "px");');
-    expect(ROW_CSS).toMatch(/\.inst-row > \.row-sub \{[^}]*margin-left: var\(--name-x, var\(--name-indent, 16px\)\);/);
-    expect(TASK_SRC).toContain('marginLeft: "var(--name-x, " + indent + "px)"');
   });
 });
 
@@ -216,25 +132,8 @@ describe("where the ⋮ ✕ go: their room kept, or drawn over the name's line",
     expect(actionsMode(false, true)).toBe("reserve");
     expect(actionsMode(true, false)).toBe("over");
     expect(actionsMode(true, true)).toBe("reserve");
-  });
-  it("is measured, not a breakpoint: each row says whether the kept room drops its chip", () => {
-    expect(ROW_ACTIONS_W).toBe(56);
-    expect(ROW_SRC).toContain("drops = chipsUnder({ ...fit, line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0) });");
-    expect(ROW_SRC).toContain("noteRowFit(inst.title, r.drops);");
-    expect(ROW_SRC).toContain('(actionsMode(railNarrow, isFocused) === "over" ? " acts-over" : "")');
-    // Window rows follow the same rail, so the chips keep one column.
+    // Window rows read it (the session row no longer measures its fit).
     expect(WINDOWS_SRC).toContain('actionsMode(railNarrow, onScreen) === "over" ? " acts-over" : ""');
-  });
-  it("over: no room kept, drawn on a backing that hides the chip's end, nothing moves", () => {
-    // Only where a pointer hovers: touch keeps its own rule (the selected
-    // row shows them in its line; a long press opens the menu).
-    const hover = ROW_CSS.match(/@media \(hover: hover\) \{([\s\S]*?)\n\}/)![1];
-    expect(hover).toMatch(/\.inst-row\.acts-over \{\s*--row-act-w: 0px;\s*\}/);
-    expect(hover).toMatch(/\.inst-row\.acts-over > \.row-kebab:not\(:hover\):not\(\.open\),\s*\.inst-row\.acts-over > \.kill:not\(\.cleanup\):not\(:hover\) \{\s*background: var\(--panel-2\);/);
-    expect(hover).toMatch(/\.inst-row\.acts-over > \.row-kebab::before \{[^}]*right: 100%;[^}]*linear-gradient\(to right, transparent, var\(--panel-2\)\);/);
-    // Still inside the row's box: the same absolute slots as when kept.
-    expect(hover).toMatch(/\.inst-row > \.kill \{\s*right: 4px;/);
-    expect(ROW_CSS.replace(hover, "")).not.toContain(".inst-row.acts-over");
   });
 });
 
@@ -247,37 +146,4 @@ describe("chipsUnder: the name keeps its floor, the chip moves", () => {
     expect(chipsUnder({ line: 300, lead: 22, name: 80, gap: 6, chips: [94, 80] })).toBe(false);
     expect(chipsUnder({ line: 180, lead: 22, name: 80, gap: 6, chips: [] })).toBe(false);
   });
-});
-
-describe("the CSS", () => {
-  it("the marks sit on the sub-line, a folded one is not drawn, and an empty sub-line is no line", () => {
-    expect(ROW_CSS).toMatch(/\.inst-row > \.row-sub \{[^}]*flex: 1 0 100%;[^}]*order: 1;[^}]*flex-wrap: wrap;/);
-    expect(ROW_CSS).toMatch(/\.inst-row > \.row-sub > \.row-marks > \[data-folded\] \{\s*display: none !important;/);
-    expect(ROW_CSS).toMatch(/\.inst-row > \.row-sub:not\(:has\(> \.row-sub-words\)\):not\(:has\(> \.stagechip\)\)[^{]*\{\s*display: none;/);
-    // No marks wrapper is a direct item of the row's lines any more.
-    expect(ROW_CSS).not.toMatch(/\.inst-row > \.row-marks/);
-  });
-  it("marks with no words beside them go on the name's line, before the chip", () => {
-    expect(ROW_CSS).toMatch(/\.inst-row > \.row-sub\[data-inline\] \{\s*display: contents;/);
-    expect(ROW_CSS).toMatch(/\.inst-row:has\(> \.row-sub\[data-inline\]\) > \.stagechip \{\s*order: 1;/);
-  });
-  // The owner (2026-12-15), on a selected lead row at 520 px: "overhang here
-  // is bad" — the ✕ hung past the row's right edge into the rail's gutter.
-  it("the ⋮ ✕ stay inside the row: nothing can widen it past the list", () => {
-    expect(ROW_CSS).toMatch(/#sidebar #instance-list > \.inst \{[^}]*min-width: 0;[^}]*max-width: 100%;/);
-    expect(ROW_CSS).toMatch(/\n\.inst-row \{\s*min-width: 0;\s*box-sizing: border-box;/);
-    // Inside the row's right padding, which always holds their room.
-    expect(ROW_CSS).toMatch(/\.inst-row > \.kill \{\s*right: 4px;/);
-    expect(ROW_CSS).toMatch(/\.inst-row \{\s*--row-act-w: 56px;[\s\S]*?padding-right: calc\(4px \+ var\(--row-act-w\)\);/);
-    // The lines under the name never overflow it: each is as wide as the
-    // row less its indent (the roll-up's plain 16px margin on a 100% basis
-    // overflowed by its margin).
-    expect(ROW_CSS).toMatch(/\.inst-row > \.roll-line \{[^}]*margin-left: var\(--name-x, 16px\);\s*max-width: calc\(100% - var\(--name-x, 16px\)\);/);
-    expect(ROW_CSS).toMatch(/\.inst \.inst-row > \.roll-line \{[^}]*max-width: calc\(100% - var\(--name-x, 16px\) \+ var\(--row-act-w\)\);/);
-    expect(ROW_CSS).not.toMatch(/\.inst-row > \.roll-line \{[^}]*margin-left: 16px;/);
-  });
-  it("never cuts the state chip", () => {
-    expect(ROW_CSS).not.toContain("data-squeezed");
-  });
-
 });

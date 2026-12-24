@@ -13,6 +13,12 @@ import { describe, expect, it, vi } from "vitest";
 import { code, css as cssOf } from "./sourceText";
 import type { FlightPlan, FlightStep, StepKindDef } from "../lib/flights";
 
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
@@ -92,7 +98,7 @@ describe("SkyPalette", () => {
     expect(head).toContain('<summary aria-label="The stops palette — more"');
     expect(head).toContain(">Dock at the bottom</button>");
     expect(head).toContain('<button type="button" class="fl-icon-btn sky-palette-close" aria-label="Close the stops palette" title="Close — back to the shelf">×</button>');
-    expect(head.indexOf("vf-menu")).toBeLessThan(head.indexOf("sky-palette-close"));
+    expect(head.indexOf("ofm")).toBeLessThan(head.indexOf("sky-palette-close"));
     // All blocks… is gone from the palette: it IS all the blocks.
     expect(html).not.toContain("sky-palette-all");
     // No onDock: no ⋯; no onClose: no ×; no onHeadDown (or click mode): no move hint.
@@ -144,7 +150,7 @@ describe("SkyPalette", () => {
   it("a saved route's ⋯: Rename, What starts it…, On the shelf, Reset / Delete", () => {
     const mine = html.slice(html.indexOf('data-plan="p_mine"'));
     expect(mine).toContain('<summary aria-label="“Mine” — rename, delete, shelf"');
-    expect(mine).toMatch(/>Rename<\/button><button type="button" class="vf-menu-item">What starts it…<\/button><button type="button" class="vf-menu-item">Put on the shelf<\/button><button type="button" class="vf-menu-item">Export to a file<\/button><button type="button" class="vf-menu-item vf-menu-danger">Delete<\/button>/);
+    expect(mine).toMatch(/>Rename<\/button><button type="button" class="ofm-item">What starts it…<\/button><button type="button" class="ofm-item">Put on the shelf<\/button><button type="button" class="ofm-item">Export to a file<\/button><button type="button" class="ofm-item ofm-danger">Delete<\/button>/);
   });
 
   it("every card drags with its chip's MIME; a click or a double-click places it, once", () => {

@@ -59,7 +59,6 @@ const OWN_LOOK = new Set([
   "dc-row", // a choice card's answer: a whole row with its key
   "dc-fold", // a card's fold title: opens that fold
   "dc-q-btn", // a row of the queue: shows that card
-  "dc-more-item", // an item of the card's ⋯ menu
   "linklike", // a link in a sentence ("Show all", "Turn it on in Settings")
   "cd-row", // a Couldn't do row: the whole row picks it
   "rv-row", // a Ready to check row: the whole row picks it

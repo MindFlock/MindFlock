@@ -1,4 +1,4 @@
-/* The top bar's "⧉ n" (PoppedOutMenu.tsx): what is in windows of its own. */
+/* The top bar's popped-out count (PoppedOutMenu.tsx): what is in windows of its own; its list is a ui/Menu. */
 .tb-popped {
   position: relative;
   display: inline-flex;
@@ -8,91 +8,6 @@
   font-size: 14px;
   line-height: 1;
   margin-right: 4px;
-}
-
-.tb-popped-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 70;
-  min-width: 240px;
-  max-width: 360px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  -webkit-app-region: no-drag;
-}
-
-.tb-popped-head {
-  padding: 4px 8px 6px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.tb-popped-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.tb-popped-menu button {
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  border-radius: var(--radius);
-}
-
-.tb-popped-name {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tb-popped-kind {
-  color: var(--accent);
-  flex: none;
-}
-
-.tb-popped-back {
-  flex: none;
-  padding: 5px 9px;
-  color: var(--muted) !important;
-}
-
-.tb-popped-menu button:hover,
-.tb-popped-menu button:focus-visible {
-  background: var(--panel-2);
-}
-
-.tb-popped-back:hover {
-  color: var(--text) !important;
-}
-
-.tb-popped-all {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  padding: 6px 8px;
-  border-top: 1px solid var(--border) !important;
-  border-radius: 0 0 var(--radius) var(--radius) !important;
-  text-align: left;
-  color: var(--muted) !important;
 }
 
 /* Its count is not a call to act: an outline in the bar's muted ink (To-do's

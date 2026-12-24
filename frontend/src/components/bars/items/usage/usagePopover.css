@@ -1,0 +1,119 @@
+/* The bottom bar's Usage popover (SPEC §5.5.1; components/usage/UsagePopover
+ * UsagePopoverBody). Inside ui/Popover's body: per agent its logo and name,
+ * per account a line and its two bars. Colour only where a bar is at 80% or
+ * more (the amber the bar's dot uses). */
+
+.mf-usage-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+}
+
+.mf-usage-agent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.mf-usage-agent-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.mf-usage-agent-line {
+  margin-left: auto;
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}
+
+.mf-usage-acct {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.mf-usage-acct-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  color: var(--text);
+}
+.mf-usage-acct-pos {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mf-usage-acct-tag,
+.mf-usage-acct-note {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-usage-acct-tag {
+  margin-left: auto;
+}
+
+.mf-usage-bar {
+  display: grid;
+  grid-template-columns: 4.5em 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-usage-bar-text {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.mf-usage-meter {
+  height: var(--s1);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mf-usage-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.mf-usage-bar[data-hot] .mf-usage-meter > span {
+  background: var(--attn);
+}
+
+.mf-usage-ideas,
+.mf-usage-empty {
+  color: var(--muted);
+}
+.mf-usage-ideas {
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s2);
+}
+
+.mf-usage-sec {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+/* ---- the item in the bar ---------------------------------------------------- */
+
+.mf-usage-item .mf-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-usage-one {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+/* The hairline between two agents ("[C] 42% │ [Codex] 18%"). */
+.mf-usage-sep {
+  width: 1px;
+  height: var(--s3);
+  background: var(--hair);
+}

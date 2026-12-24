@@ -23,6 +23,7 @@ import { Popover, usePopoverTrigger } from "./Popover";
 import { btnClass } from "./Button";
 import { Tooltip } from "./Tooltip";
 import { FormKit } from "./sheet/formKit";
+import { RoutePickerSection } from "../routes/routePickerSheet";
 import "../../styles/tokens.css";
 import "../../styles/base.css";
 import "../../styles/system.css";
@@ -210,6 +211,7 @@ function UiSheet() {
           </div>
         </section>
         <FormKit open={OPEN} query={params.get("q") ?? ""} />
+        <RoutePickerSection open={OPEN} />
       </main>
 
       <button id="corner-trigger" className={btnClass("secondary") + " corner"} {...corner.triggerProps}>

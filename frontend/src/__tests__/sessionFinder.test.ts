@@ -132,12 +132,12 @@ describe("opening it", () => {
   });
 });
 
-describe("the rail no longer filters", () => {
-  it("mounts the Find row, not a filter box", () => {
+describe("the rail has no text filter box", () => {
+  it("mounts the 1.0 head (Sessions N · sort · filter by state, agent, computer, route), not a filter box", () => {
     const src = sidebarSrc as string;
-    // On the Tools row when there are tools above the list, else on its own.
-    expect(src).toContain("side={findVisible ? <RailFind /> : undefined}");
-    expect(src).toContain("{findVisible && !toolsAbove.length && <RailFind />}");
+    // SPEC §5.2: finding by name is Find a session… (the palette, above).
+    expect(src).toContain("<SidebarHead sessions={allListed} shown={listed.length} />");
+    expect(src).toContain("allListed.filter((i) => railFilterPass(i, railFilter))");
     expect(src).not.toContain("SessionFilter");
     expect(src).not.toContain("matchesFilter");
     expect(src).not.toContain("ui.filter");

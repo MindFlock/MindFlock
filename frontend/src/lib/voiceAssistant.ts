@@ -73,7 +73,7 @@ export interface SnapshotPref {
 
 /** What is on screen, sent with every turn (every field optional). */
 export interface Snapshot {
-  view?: "grid" | "sky" | "decisions";
+  view?: "grid" | "routes" | "sky" | "decisions";
   dialog?: string | null;
   settings_screen?: string | null;
   focused?: string | null;

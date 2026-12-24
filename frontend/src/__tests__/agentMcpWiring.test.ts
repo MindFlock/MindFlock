@@ -51,13 +51,14 @@ describe("the rail row renders the lineage sub-line", () => {
     expect(has(row, "const closing = closingLine(inst);")).toBe(true);
     expect(has(row, "void setKeepOpen(title, true);")).toBe(true);
     expect(has(row, 'className={"lineage" + (lineage.spawned ? " spawned" : "")}')).toBe(true);
-    // Rail-row layout (2026-12-15): the status lines left the name's column
-    // for the sub-line under it (at the name's edge, with the marks after
-    // them); the column holds only a refused rename's reason now.
-    expect(has(row, '{!editing && subline && ( <span className="row-sub-words" ref={wordsRef}>')).toBe(true);
-    expect(has(row, '<span className={"meta" + (editing && renameTaken ? " has-lineage" : "")}>')).toBe(true);
+    // The 1.0 row (SPEC §5.2): two lines only, name and ask/task; the status
+    // lines (lineage among them) moved to the row's hover card, and a refused
+    // rename's reason to line 2.
+    expect(has(row, '{!editing && cardWords && ( <div className="rc-lines row-sub-words">')).toBe(true);
+    expect(has(row, '<span className="meta">')).toBe(true);
+    expect(has(row, '<span className="lineage rename-taken"')).toBe(true);
     const css = normCode("components/sidebar/SidebarRow.css");
-    expect(has(css, ".inst .meta.has-lineage { flex-direction: column;")).toBe(true);
+    expect(css).not.toContain(".meta.has-lineage");
     expect(css).toContain(".inst .lineage.spawned");
   });
 });

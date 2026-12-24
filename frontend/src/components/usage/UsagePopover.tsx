@@ -6,9 +6,39 @@
  * above; clamped to the viewport. Closes on outside click, Escape, scroll
  * (capture) and resize — same as the vanilla document/window listeners. */
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { UsageRowData } from "./usageModel";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { useUsage } from "../../state/queries";
+import { useNow } from "../../lib/useNow";
+import { fmtTokens, fmtUsd } from "../../lib/format";
+import { openSettings } from "../../lib/openSettings";
+import { fetchJobUsage, scheduledJobRows } from "../../lib/jobUsage";
+import { AgentLogo } from "../ui/AgentLogo";
+import type { BarPopoverFrame } from "../bars/registry";
+import {
+  ideasLine,
+  shortAgent,
+  updatedWords,
+  usagePopoverModel,
+  usageUpdatedAt,
+  type IdeasStatus,
+  type UsageAgentView,
+  type UsageAnswer,
+  type UsageBar,
+} from "../bars/items/usage/usageItemModel";
+import { ScheduledJobsTable } from "./ScheduledJobs";
+import {
+  USAGE_NOTE,
+  USAGE_NOTE_PLAN,
+  USAGE_PERIODS,
+  isPlanMode,
+  usageProviders,
+  yearEstimateNote,
+  type UsageRowData,
+} from "./usageModel";
+import "../bars/items/usage/usagePopover.css";
 
 // The vanilla pop is a shared singleton — opening one usage dropdown closes
 // any other. Triggers stopPropagation on their click (as vanilla does), so
@@ -163,4 +193,178 @@ export function UsagePopTable({ rows }: { rows: UsageRowData[] }) {
 /** Fine-print footer note (port of _usageNoteEl). */
 export function UsagePopNote({ text }: { text: string }) {
   return <div className="usage-pop-note">{text}</div>;
+}
+
+// ---- the bottom bar's Usage popover (SPEC §5.5.1) ----------------------------
+//
+// Opens upward from the bottom bar's usage item (bars/items/usage). Head
+// "Usage · updated 2 min ago" + Refresh; per agent its logo and name, then per
+// account (the answer's `pools`, when the server sends them) or the agent's
+// own reading as its one account: a 5-hour bar and a week bar, each ending in
+// its reset time. Then one line from Ideas. Footer rows: What scheduled runs
+// cost › and Usage history › open in place (Back returns), Accounts and
+// switching… › opens Settings › Accounts.
+//
+// Opening asks `GET /api/usage?refresh=1`: only that reads each account's own
+// meter (the plain 30 s poll never does). Until it answers, and when the
+// answer has no per-account part, the plain poll's numbers are drawn.
+
+export const USAGE_REFRESH_PATH = "/api/usage?refresh=1";
+export const USAGE_REFRESH_KEY = ["usage", "refresh"] as const;
+
+type UsageView = "main" | "history" | "scheduled";
+
+/** The popover's own reading: `?refresh=1`, asked anew every time it opens
+ * (that is when someone looks), never polled. */
+export function usageRefreshQuery() {
+  return {
+    queryKey: USAGE_REFRESH_KEY,
+    queryFn: () => api<UsageAnswer>(USAGE_REFRESH_PATH),
+    staleTime: 0,
+    gcTime: 60_000,
+    refetchOnMount: "always" as const,
+    refetchOnWindowFocus: false,
+    retry: false,
+  };
+}
+
+function UsageMeter({ bar }: { bar: UsageBar }) {
+  const pct = bar.pct == null ? 0 : Math.max(0, Math.min(100, bar.pct));
+  return (
+    <div className="mf-usage-bar" data-hot={bar.hot || undefined}>
+      <span className="mf-usage-bar-label">{bar.label}</span>
+      <span
+        className="mf-usage-meter"
+        role="meter"
+        aria-label={bar.label + " used"}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={bar.pct ?? undefined}
+      >
+        <span style={{ width: pct + "%" }} />
+      </span>
+      <span className="mf-usage-bar-text">{bar.text}</span>
+    </div>
+  );
+}
+
+/** The popover's main body: the agents, their accounts and bars, and the
+ * Ideas line. Pure, so a test renders it. */
+export function UsagePopoverBody({ agents, ideas }: { agents: UsageAgentView[]; ideas: string }) {
+  if (!agents.length) {
+    return <div className="mf-usage-empty">No agent has reported usage yet. It shows here after a session's first turn.</div>;
+  }
+  return (
+    <div className="mf-usage-pop">
+      {agents.map((a) => (
+        <section key={a.agent} className="mf-usage-agent" aria-label={a.name}>
+          <div className="mf-usage-agent-head">
+            <AgentLogo agent={a.agent} size={22} decorative />
+            <span className="mf-usage-agent-name">{a.name}</span>
+            {a.line && <span className="mf-usage-agent-line">{a.line}</span>}
+          </div>
+          {a.accounts.map((acct) => (
+            <div key={acct.key} className="mf-usage-acct">
+              {(acct.name || acct.tag) && (
+                <div className="mf-usage-acct-head">
+                  {acct.position && <span className="mf-usage-acct-pos">{acct.position}</span>}
+                  <span className="mf-usage-acct-name">{acct.name}</span>
+                  {acct.tag && <span className="mf-usage-acct-tag">{acct.tag}</span>}
+                </div>
+              )}
+              {acct.bars.map((b) => (
+                <UsageMeter key={b.label} bar={b} />
+              ))}
+              {acct.note && <div className="mf-usage-acct-note">{acct.note}</div>}
+            </div>
+          ))}
+        </section>
+      ))}
+      {ideas && <div className="mf-usage-ideas">{ideas}</div>}
+    </div>
+  );
+}
+
+/** Usage history: what each span cost, all agents together, then the last
+ * 24 hours by agent (the old top-bar popover's tables, short). */
+export function UsageHistoryBody({ usage }: { usage: UsageAnswer | null | undefined }) {
+  const plan = isPlanMode(usage);
+  const spans = USAGE_PERIODS.filter(([k]) => k !== "session") as ReadonlyArray<readonly ["day" | "week" | "month" | "year", string]>;
+  const rows: UsageRowData[] = spans.map(([k, label]) => {
+    const t = usage?.[k];
+    return [label, t ? "~" + fmtUsd(t.cost || 0) + " · " + fmtTokens((t.in || 0) + (t.out || 0)) + " tokens" : "nothing yet"];
+  });
+  const byAgent: UsageRowData[] = usageProviders(usage).map((p) => [shortAgent(p.name, p.label), "~" + fmtUsd(p.periods?.day?.cost || 0)]);
+  const note = yearEstimateNote("year", usage?.year_estimated_before);
+  return (
+    <div className="mf-usage-pop">
+      <UsagePopTable rows={rows} />
+      {byAgent.length > 1 && (
+        <>
+          <div className="mf-usage-sec">Last 24 hours by agent</div>
+          <UsagePopTable rows={byAgent} />
+        </>
+      )}
+      <UsagePopNote text={plan ? USAGE_NOTE_PLAN : USAGE_NOTE} />
+      {note && <UsagePopNote text={note} />}
+    </div>
+  );
+}
+
+function ScheduledCostBody() {
+  const q = useQuery({ queryKey: ["job-usage"], queryFn: fetchJobUsage, staleTime: 30_000, retry: false });
+  if (q.isLoading) return <div className="mf-usage-empty">Reading…</div>;
+  if (!scheduledJobRows(q.data).length) {
+    return <div className="mf-usage-empty">Nothing runs on a schedule yet. A route or template with a schedule shows here with what each run costs.</div>;
+  }
+  return (
+    <div className="mf-usage-pop">
+      <ScheduledJobsTable list={q.data} />
+    </div>
+  );
+}
+
+/** The Usage popover's frame (registry `useFrame`): its head, footer and
+ * body, sharing one view and one fresh reading. */
+export function useUsagePopoverFrame({ close }: { close: () => void }): BarPopoverFrame {
+  const [view, setView] = useState<UsageView>("main");
+  const plain = useUsage().data as UsageAnswer | undefined;
+  const fresh = useQuery(usageRefreshQuery());
+  const ideasQ = useQuery({
+    queryKey: ["ideas", "usage-line"],
+    queryFn: () => api<IdeasStatus>("/api/ideas"),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const now = useNow(30_000) / 1000;
+  // The fresh answer when it came and is sound; else the plain poll's.
+  const usage = (fresh.data && Array.isArray(fresh.data.providers) ? fresh.data : null) ?? plain ?? null;
+  const at = usageUpdatedAt(usage) ?? (fresh.dataUpdatedAt ? fresh.dataUpdatedAt / 1000 : null);
+  const agents = usagePopoverModel(usage, now);
+  const status = fresh.isFetching ? "updating…" : updatedWords(at, now);
+
+  if (view !== "main") {
+    return {
+      title: view === "history" ? "Usage history" : "What scheduled runs cost",
+      action: { icon: "chev-l", label: "Back to Usage", onClick: () => setView("main") },
+      children: view === "history" ? <UsageHistoryBody usage={usage} /> : <ScheduledCostBody />,
+    };
+  }
+  return {
+    status,
+    action: { icon: "restart", label: "Refresh", onClick: () => void fresh.refetch() },
+    footer: [
+      { id: "scheduled", label: "What scheduled runs cost", keepOpen: true, onSelect: () => setView("scheduled") },
+      { id: "history", label: "Usage history", keepOpen: true, onSelect: () => setView("history") },
+      {
+        id: "accounts",
+        label: "Accounts and switching…",
+        onSelect: () => {
+          close();
+          openSettings("accounts");
+        },
+      },
+    ],
+    children: <UsagePopoverBody agents={agents} ideas={ideasLine(ideasQ.data)} />,
+  };
 }

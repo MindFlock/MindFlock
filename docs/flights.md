@@ -618,6 +618,8 @@ accessor (the pattern of `core/autopilot.py`).
     "in_place": false
   },
   "steps": [ Step, ... ],         // 1..40
+  "starred": false,               // in the route picker (SPEC §7.3): a chip of its own, numbered by `order`
+  "order": 0,                     // its place among the starred routes, 1..9 (0 when not starred); a save that leaves both keys out keeps them
   "updated": 1793286000.0
 }
 ```
@@ -757,7 +759,8 @@ No model installed → 409 `no_model`.
 | Method and path | Body / query | Returns |
 |---|---|---|
 | `GET /api/flights/kinds` | | `{"kinds": [{kind, label, actor: "robot"|"you", summary, fields: [{name, type: "text"|"textarea"|"int"|"bool"|"select", label, options?, option_labels?, default?, placeholder?}], default_title, risk, family, default_on_fail, parallel_safe, can_fail, needs_session}]}` (`option_labels`: `{option: words}`, e.g. a Verify stop's `who` → "Agent, then me"; `can_fail`: false for a kind whose `on_fail` means nothing — a Wait for me, a Wait, a plug-in with `spec["can_fail"] = False`; `needs_session`: the kind waits for the route's session, so with that session closed Retry only waits — Run again reopens it) |
-| `GET /api/flights/plans` | | `{"plans": [Plan]}` (built-ins first) |
+| `GET /api/flights/plans` | | `{"plans": [Plan]}` (built-ins first); each carries `needs_you`, when the route will need you in one sentence ("asks you once, at green CI", "pauses before Push, as you asked", "never asks you unless it fails"; `flights.needs_you_sentence`) |
+| `POST /api/flights/plans/starred` | `{"ids": [id, ...]}` | The route picker's routes, in this order: each is starred at its place (`order` 1, 2, 3…), every other route is unstarred → `{"plans": [Plan]}` (the starred ones in order); 400 `{"error", "detail", "field"}` for more than 9 or a depth cut; 404 unknown id |
 | `POST /api/flights/plans` | Plan (no `id` = create; `id` = replace) | `{"plan": Plan}`; 400 with `{"error", "detail", "field"}` on a bad step (strict: see [Flow polish](#flow-polish-2026-11-10-as-built)) |
 | `DELETE /api/flights/plans/{id}` | | 204; a built-in is reset to its default instead of removed |
 | `POST /api/flights/plans/{id}/reset` | | `{"plan": Plan}` (built-ins only) |

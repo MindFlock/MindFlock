@@ -14,6 +14,12 @@ import { code, css } from "./sourceText";
 import type { Instance } from "../api/types";
 import type { Flight, FlightPlan, FlightStep, StepKindDef } from "../lib/flights";
 
+// OverflowMenu is a ui/Menu (T-024), empty until opened: the double prints
+// the items each ⋯ is handed (overflowMenuStub.ts).
+vi.mock("../components/OverflowMenu", async (orig) => ({
+  ...(await orig<typeof import("../components/OverflowMenu")>()),
+  OverflowMenu: (await import("./overflowMenuStub")).OverflowMenuStub,
+}));
 vi.mock("../api/client", () => ({ api: vi.fn(() => new Promise(() => {})), instApi: vi.fn(() => new Promise(() => {})), ApiError: class extends Error {} }));
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -202,7 +208,7 @@ describe("round 18: a route line is never scaled", () => {
 });
 
 describe("flown stops and the ⋯'s words", () => {
-  const menu = (html: string) => [...html.matchAll(/<button type="button" class="vf-menu-item[^"]*"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+  const menu = (html: string) => [...html.matchAll(/<button type="button" class="ofm-item[^"]*"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
 
   it("flown stops stay boxes; the ⋯ offers to fold them", () => {
     const html = line();

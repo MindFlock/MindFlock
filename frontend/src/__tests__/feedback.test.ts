@@ -3,6 +3,7 @@ import { destinationLine, pickDraft, sentLine, type FeedbackDraft } from "../lib
 import TOPBAR from "../components/TopBar.tsx?raw";
 import HELP from "../components/sidebar/HelpMenu.tsx?raw";
 import SIDEBAR from "../components/sidebar/Sidebar.tsx?raw";
+import FOOTER from "../components/sidebar/SidebarFooter.tsx?raw";
 import SIDEBAR_CSS from "../components/sidebar/Sidebar.css?raw";
 import PALETTE from "../components/palette/CommandPalette.tsx?raw";
 import LIBFEEDBACK from "../lib/feedback.ts?raw";
@@ -61,9 +62,10 @@ describe("? Help", () => {
     expect(TOPBAR).toMatch(/className="tb-version" title=\{aboutLine\}[^>]*onClick=\{openWhatsNew\}/);
   });
   it("sits in the foot's tools row, in place of the Shortcuts link", () => {
-    expect(SIDEBAR).toContain("<HelpMenu />");
-    expect(SIDEBAR).not.toContain('id="shortcuts-btn"');
-    expect(SIDEBAR.indexOf("<FooterCustomize />")).toBeLessThan(SIDEBAR.indexOf("<HelpMenu />"));
+    // The 1.0 footer lives in SidebarFooter (SPEC §5.3): … Customize · Help.
+    expect(FOOTER).toContain("<HelpMenu />");
+    expect(SIDEBAR + FOOTER).not.toContain('id="shortcuts-btn"');
+    expect(FOOTER.indexOf("<FooterCustomize />")).toBeLessThan(FOOTER.indexOf("<HelpMenu />"));
   });
   it("holds Send feedback…, Keyboard shortcuts and What's new, in that order — and no made-up Docs link", () => {
     const at = (label: string) => HELP.indexOf('label: "' + label + '"');
@@ -90,14 +92,16 @@ describe("? Help", () => {
     expect(LIBFEEDBACK).not.toContain("refetchInterval");
   });
   it("behaves like the app's menus: keyboard, Esc, upward and unclipped, no window.prompt", () => {
-    expect(HELP).toContain('aria-haspopup="menu"');
-    expect(HELP).toContain('role="menuitem"');
-    expect(HELP).toContain('if (e.key === "Escape") {');
-    expect(HELP).toContain('e.key === "ArrowDown"');
-    expect(HELP).toContain("createPortal(");
-    expect(HELP).toContain("r.top - 6 - h");
+    // A ui/Menu (T-024): its trigger hook gives the button aria-haspopup and
+    // the arrow keys; the Menu brings roles, Esc, Tab, type-ahead, a portal
+    // and collision-aware placement — upward from the foot.
+    expect(HELP).toContain("{...m.triggerProps}");
+    expect(HELP).toContain("<Menu");
+    expect(HELP).toContain('id="help-menu"');
+    expect(HELP).toContain('side="top"');
     expect(HELP).not.toMatch(/window\.(prompt|confirm|alert)\(/);
-    expect(SIDEBAR_CSS).toMatch(/#help-menu \{[^}]*position: fixed;/);
+    // Its old bespoke look is gone from the sidebar's sheet.
+    expect(SIDEBAR_CSS).not.toMatch(/#help-menu \{/);
     // A Delete or Ctrl+W pressed in it is about the menu, never the session.
     expect(KEYMAP).toMatch(/POPOVER_IDS = \[[^\]]*"help-menu"/);
   });

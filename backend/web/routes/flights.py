@@ -105,10 +105,33 @@ def flights_when(expr: str = "") -> JSONResponse:
 @router.get("/api/flights/plans")
 def flights_plans() -> JSONResponse:
     """``{"plans": [Plan]}``, built-ins first; a scheduled plan carries
-    ``runs`` (``template_schedule.flight_plans_status``)."""
+    ``runs`` (``template_schedule.flight_plans_status``), every plan
+    ``needs_you``: when it will need you, in one sentence (the picker's
+    preview)."""
     from backend.web.core import template_schedule as _schedule
 
-    return JSONResponse({"plans": _schedule.flight_plans_status(_flights.list_plans())})
+    plans = _schedule.flight_plans_status(_flights.list_plans())
+    for plan in plans:
+        plan["needs_you"] = _flights.needs_you_sentence(plan)
+    return JSONResponse({"plans": plans})
+
+
+@router.post("/api/flights/plans/starred")
+def flights_plans_starred(payload: Optional[dict] = None) -> JSONResponse:
+    """The route picker's routes (SPEC §7.3): ``{"ids": [...]}`` in their
+    order; every other route leaves the picker → ``{"plans": [Plan]}``, the
+    starred ones in order. 400 ``{"error", "field"}`` for more than nine, 404
+    for an unknown id."""
+    try:
+        plans = _flights.star_plans((payload or {}).get("ids"))
+    except _flights.PlanError as err:
+        return JSONResponse(
+            {"error": err.message, "detail": err.message, "field": err.field},
+            status_code=400,
+        )
+    except _flights.FlightError as err:
+        return _err(err)
+    return JSONResponse({"plans": plans})
 
 
 @router.post("/api/flights/plans")

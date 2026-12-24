@@ -182,7 +182,7 @@ describe("each action goes out the way its own surface sends it", () => {
 });
 
 describe("Decisions is one of the main area's views", () => {
-  it("is listed with Grid and Sky, has its own address, and Ctrl+Y leaves it for the grid", () => {
+  it("is listed with Grid and Sky, has its own address, and Ctrl+Y leaves it for the grid, then Routes", () => {
     expect(VIEWS).toEqual(["grid", "sky", "decisions"]);
     expect(viewLabel("decisions")).toBe("Decisions");
     expect(viewHash({ view: "decisions", skyMode: "all", focused: "x" })).toBe("#decisions");
@@ -191,7 +191,7 @@ describe("Decisions is one of the main area's views", () => {
     toggleView();
     expect(useUi.getState().view).toBe("grid");
     toggleView();
-    expect(useUi.getState().view).toBe("sky");
+    expect(useUi.getState().view).toBe("routes");
   });
 
   it("has its own shortcut, Alt+J, which goes back to the grid when pressed again", () => {

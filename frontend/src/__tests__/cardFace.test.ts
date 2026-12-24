@@ -83,11 +83,12 @@ describe("a permission prompt", () => {
     expect(f.tone).toBe("attention");
   });
 
-  it("every further answer is in the ⋯ menu by its own words: don't ask again, and a No with no note", () => {
+  it("every further answer is in the ⋯ menu by its own words; there is no No without a note (SPEC §6.3)", () => {
     const f = cardFace(permission());
-    expect(f.extras.map((b) => b.label)).toEqual(["Yes, and don't ask again for uv add commands", "No, with no note", "Open the diff", "Open the session"]);
+    expect(f.extras.map((b) => b.label)).toEqual(["Yes, and don't ask again for uv add commands", "Open the diff", "Open the session"]);
     expect(f.extras[0]).toMatchObject({ effect: "It won't ask for this again", run: { do: "pick", key: "2" } });
-    expect(f.extras[1].run).toEqual({ do: "reject" });
+    // Nothing on the card answers No to the agent without opening the note.
+    expect([f.no, ...f.extras, ...f.quiet].filter((b) => b && b.run.do === "reject" && !b.note)).toEqual([]);
     // No digit answers a permission prompt: its keys are Y and N.
     expect(faceKey(f, "2")).toBeNull();
     expect(faceKey(f, "y")).toBe(f.yes);
@@ -230,12 +231,18 @@ describe("the small words", () => {
 
 describe("the deck carries it out", () => {
   const view = squash(code("components/decisions/DecisionsView.tsx"));
+  // The card lives in DecisionCard.tsx since T-031; its note form in
+  // NoteForm.tsx since T-032.
+  const card = squash(code("components/decisions/DecisionCard.tsx"));
+  const note = squash(code("components/decisions/NoteForm.tsx"));
   it("a No with a note opens the form and sends nothing; a merge waits for its second press", () => {
     expect(view).toContain("if (btn.note) { setConfirming(null); setNoteBtn(btn); return setSteering(true); }");
     expect(view).toContain("if (btn.confirm && !confirmed) return setConfirming(btn);");
     // The form's Send stays off until there are words.
-    expect(view).toContain('<button type="submit" className={btnClass("primary")} disabled={!p.steerText.trim()}');
-    expect(view).toContain('} else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {');
+    expect(card).toContain("<NoteForm");
+    expect(note).toContain("const ready = !!p.text.trim();");
+    expect(note).toContain('<button type="submit" className={btnClass("primary", size)} disabled={!ready}');
+    expect(note).toContain('if (e.key === "Enter" && !e.shiftKey && !e.isComposing) return "send";');
   });
   it("Y and N press the face's own two buttons; a digit answers a choice card only", () => {
     expect(view).toContain("return face?.yes ? press(face.yes) : undefined;");

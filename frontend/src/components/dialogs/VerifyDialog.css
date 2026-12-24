@@ -25,7 +25,6 @@
  *                  the three can disagree. Before it, triaging eight checklists
  *                  meant expanding all eight
  *   .vf-step       a sentence with three answers in fixed columns after it
- *   .vf-menu       the overflow popover, built on a native <details>
  *
  * Colour arrives as a TONE on an element that already exists, never as a new
  * element beside it — that is the rule that keeps a row from growing a fifth
@@ -455,117 +454,6 @@
 .vf-acts > .vf-fix:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-/* The ⋯ overflow -------------------------------------------------------------
-   A native <details>, so the summary is focusable and announced without a
-   portal. `position: relative` on the fold is what the absolutely-positioned
-   list hangs off; `.vf-menu-up` is added by the row when there is not enough
-   room below, so the menu never opens into a clipped strip at the bottom of the
-   scroll container. */
-/* Only `position: relative` is universal — the same component renders on a plan
-   row AND inside a step's answer row, and those are two different grids. The
-   placement below is therefore scoped to the plan head; an unscoped
-   `grid-column: 3` here put the step's own ⋯ into the Blocked button's track
-   and stretched Blocked across the flexible one. */
-.vf-menu {
-  position: relative;
-}
-
-.vf-plan-head > .vf-menu {
-  grid-column: 4;
-  grid-row: 1 / span 3;
-  align-self: center;
-}
-
-.vf-menu > summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 1px 7px 4px;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1;
-  user-select: none;
-}
-
-/* Both spellings: WebKit still ships the pseudo-element, everyone else uses
-   ::marker, and either one left showing puts a stray triangle beside the ⋯. */
-.vf-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.vf-menu > summary::marker {
-  content: "";
-}
-
-.vf-menu > summary:hover,
-.vf-menu[open] > summary {
-  color: var(--text);
-  border-color: var(--border);
-  background: var(--panel-2);
-}
-
-.vf-menu > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.vf-menu-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 3;
-  min-width: 196px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
-}
-
-.vf-menu.vf-menu-up .vf-menu-list {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
-/* Two classes, on purpose: "Cancel run" also carries `.test-btn` (a test pins
-   that class reaching the built bundle), and a bordered panel-filled button
-   inside a menu of plain rows would read as a different kind of thing. At
-   (0,2,0) this wins that tie outright rather than relying on import order. */
-.vf-menu-list .vf-menu-item {
-  width: 100%;
-  text-align: left;
-  padding: 5px 9px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.vf-menu-list .vf-menu-item:hover {
-  background: var(--panel-2);
-}
-
-/* Destructive, and quiet about it: red only under the pointer, so a menu of
-   five items does not read as one warning. The confirm() is the real guard. */
-.vf-menu-list .vf-menu-danger:hover {
-  color: var(--red);
-}
-
-/* Stopping a run is interruptive but not destructive — the session is closed,
-   not deleted — so it warms amber rather than red. */
-.vf-menu-list .vf-cancel:hover {
-  color: var(--gold);
 }
 
 .vf-plan-body {
@@ -1224,18 +1112,6 @@
     grid-column: 3;
     grid-row: 1;
   }
-
-  /* SCOPED TO THE PLAN HEAD, like every other rule that places this component:
-     the same `.vf-menu` renders inside a step's answer row, whose grid is a
-     different five-track shape, so a bare rule here put every step's ⋯ into the
-     Fail button's column and grew an extra row on every step of every expanded
-     checklist. Exactly the hazard the note beside the unscoped `grid-column: 3`
-     further up records. */
-  .vf-plan-head > .vf-menu {
-    grid-column: 3;
-    grid-row: 2 / span 2;
-    justify-self: end;
-  }
 }
 
 /* ===========================================================================
@@ -1725,11 +1601,6 @@
     grid-row: 2;
   }
 
-  .vf-step-actions > .vf-menu {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
   .vf-acts {
     flex-wrap: wrap;
   }
@@ -1743,10 +1614,6 @@
     grid-row: 4;
     justify-self: start;
     margin-top: 6px;
-  }
-
-  .vf-plan-head > .vf-menu {
-    grid-row: 1 / span 3;
   }
 }
 
