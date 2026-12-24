@@ -1,0 +1,1983 @@
+"""``GET /api/decisions``: every card that waits on the person, built once.
+
+The stack, the tile's compact card, the route line and the phone all draw the
+same cards from here (SPEC §6.1–6.2). Nothing is detected twice: the cards are
+built on top of the server's ONE "needs the person" list — the ``waiting``
+group of ``GET /api/outbox`` (:mod:`backend.web.core.outbox`: a dialog, a
+question asked in prose, a ship you asked to see first, a team run's asks, a
+route stop parked on you, a run that started by itself and failed, a to-do
+that waits for Approve, MindFlock's own memory ask) — plus the per-session
+facts the outbox leaves to its readers: a route halted on a failed stop or
+paused at a halt point, a "Ready to check" card (``addons/todo/review.py``),
+a Verify waiting on a person, a follow-up that came back, an agent that
+closed, pushed work ready for a PR.
+
+A card (the contract, docs/web-api.md "Decisions")::
+
+    {id, kind, glyph, band, session{title, lineage_id, agent, agent_logo,
+     device, lead?} | null, subject, age_text, since, headline,
+     look_at{text, open_url?} | null, folds[{id, title, counts?, body}],
+     review? {...}, yes{label, effect, op, outward, careful} | null,
+     no{label, effect, op, note_required} | null, extras[{label, op, key?}],
+     choice? {options[{key, label, op}], more}}
+
+* ``id`` is stable for the life of the ask (a hash of what the ask IS: the
+  dialog's ask number, the route stop, the review card and its finish time…),
+  so an answer can never land on a newer question.
+* ``headline`` is what happened, never a generic word: the agent's report
+  summary, the dialog's purpose, the stop's "what to do", the failure's
+  reason — in that order (:func:`_first`).
+* ``age_text`` is only "6 min ago": no agent product, no verb.
+* Button ``label`` comes from :data:`BUTTON_WORDS` in the person's word set
+  (Plain · Friendly · Casual; Friendly by default, ``ui.button_words`` once
+  the switch ships); ``effect`` is plain in every set and computed from what
+  the op will really do.
+* ``op`` names the action; ``POST /api/decisions/{id}/{op}`` carries it out
+  through the endpoint every other surface already uses (the plan is
+  :func:`_acts`' calls, run by ``routes/decisions.py``).
+
+PURE: :func:`build` turns the inputs into the cards; :func:`decisions` is the
+impure adapter that gathers them from the live server. :func:`watch` taps the
+event bus and emits ``decisions.changed`` when the list really changed — no
+polling loop of its own.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import quote
+
+__all__ = [
+    "BANDS",
+    "BUTTON_WORDS",
+    "WORD_SETS",
+    "age_text",
+    "build",
+    "button_words",
+    "decisions",
+    "dismiss",
+    "find",
+    "public",
+    "summary",
+    "watch",
+]
+
+# --------------------------------------------------------------------------- #
+# Words
+# --------------------------------------------------------------------------- #
+#: The three word sets (SPEC §6.2), Friendly the default (OD-44).
+WORD_SETS = ("plain", "friendly", "casual")
+DEFAULT_WORDS = "friendly"
+
+#: The kinds whose two buttons change with the word set: kind → set →
+#: (Yes, No). A No that opens the note form ends in "…" in every set.
+BUTTON_WORDS: Dict[str, Dict[str, Tuple[str, str]]] = {
+    "review": {
+        "plain": ("Looks good", "Send back…"),
+        "friendly": ("Looks great", "Not quite…"),
+        "casual": ("Ship it", "Nah, fix it…"),
+    },
+    "permission": {
+        "plain": ("Allow once", "Don't allow…"),
+        "friendly": ("Sure, just this once", "No thanks…"),
+        "casual": ("Sure, once", "Nah…"),
+    },
+    "failed_stop": {
+        "plain": ("Let the agent fix it", "Stop the route…"),
+        "friendly": ("Please fix it", "Stop here…"),
+        "casual": ("Intern, please fix", "Stop, I'll look…"),
+    },
+    "paused": {
+        "plain": ("Carry on", "Hold it…"),
+        "friendly": ("Carry on", "Wait a bit…"),
+        "casual": ("Carry on", "Hold up…"),
+    },
+    "stop": {
+        "plain": ("Done", "Not right…"),
+        "friendly": ("All good", "Not quite…"),
+        "casual": ("Nice", "Nah, redo it…"),
+    },
+    "plan": {
+        "plain": ("Go", "Change the plan…"),
+        "friendly": ("Sounds good", "Let's change it…"),
+        "casual": ("Go for it", "Nah, re-plan…"),
+    },
+    "scheduled_failure": {
+        "plain": ("Run it again", "Leave it"),
+        "friendly": ("Try again", "Leave it"),
+        "casual": ("Run it again", "Leave it"),
+    },
+}
+#: The review Yes when nothing ships (OD-52: no "ship it" when nothing ships).
+REVIEW_NOTHING_SHIPS = {
+    "plain": "Looks good",
+    "friendly": "Looks great",
+    "casual": "Nice",
+}
+
+#: The groups, in the order the list shows them (SPEC §6.4).
+BANDS = ("blocked", "trouble", "to_check", "yours")
+
+#: Glyph per kind (SPEC §6.2's icon names).
+GLYPHS = {
+    "permission": "k-permission",
+    "choice": "k-question",
+    "question": "k-question",
+    "review": "k-review",
+    "stop": "k-stop",
+    "verify_stop": "k-review",
+    "paused": "k-paused",
+    "failed_stop": "k-failed",
+    "plan": "k-plan",
+    "ship": "k-ship",
+    "ready_for_pr": "k-ship",
+    "team_step": "k-plan",
+    "scheduled_failure": "k-failed",
+    "agent_closed": "st-offline",
+    "approval": "check",
+    "followup": "k-followup",
+    "verify": "k-review",
+    "memory": "k-move",
+}
+
+#: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
+FAR_WORDS = {
+    "": "mark it reviewed",
+    "commit": "commit",
+    "push": "commit, push",
+    "pr": "commit, push, open PR",
+    "merge": "commit, push, open PR, merge when green",
+}
+FAR_OPTIONS = [
+    {"id": k, "label": v} for k, v in FAR_WORDS.items()
+]  # the five built-in ends
+#: Lanes / depths whose work leaves this computer.
+OUTWARD = frozenset({"push", "pr", "merge"})
+
+#: The ids the note form puts into an act's JSON.
+NOTE = "{note}"
+
+
+def button_words() -> str:
+    """The word set the person chose (``ui.button_words``), else Friendly."""
+    try:
+        from backend.config import settings as settings_store
+
+        ui = settings_store.load_settings().ui
+        value = str(getattr(ui, "button_words", "") or "").strip().lower()
+    except Exception:  # noqa: BLE001 — unreadable settings read as the default
+        value = ""
+    return value if value in WORD_SETS else DEFAULT_WORDS
+
+
+def _words(kind: str, words: str) -> Tuple[str, str]:
+    table = BUTTON_WORDS[kind]
+    return table.get(words) or table[DEFAULT_WORDS]
+
+
+# --------------------------------------------------------------------------- #
+# Small helpers
+# --------------------------------------------------------------------------- #
+def age_text(since: float, now: float) -> str:
+    """ "6 min ago" — when it asked or finished; nothing else."""
+    if not since or since <= 0:
+        return ""
+    s = max(0.0, now - since)
+    if s < 60:
+        return "just now"
+    if s < 3600:
+        return "%d min ago" % int(s // 60)
+    if s < 86400:
+        return "%d h ago" % int(s // 3600)
+    d = int(s // 86400)
+    return "1 day ago" if d == 1 else "%d days ago" % d
+
+
+def _one_line(text, limit: int = 240) -> str:
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(s) <= limit:
+        return s
+    return s[: limit - 1].rstrip() + "…"
+
+
+def _first(*cands, limit: int = 240) -> str:
+    """The first non-empty candidate, as one line."""
+    for c in cands:
+        line = _one_line(c, limit)
+        if line:
+            return line
+    return ""
+
+
+def _enc(part: str) -> str:
+    return quote(str(part or ""), safe="")
+
+
+def _num(value) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _card_id(kind: str, key: str) -> str:
+    """Stable, URL-safe: the kind and a hash of what the ask is."""
+    return "%s-%s" % (kind, hashlib.sha1(key.encode("utf-8")).hexdigest()[:12])
+
+
+def _diff(row: Optional[dict]) -> dict:
+    ds = (row or {}).get("diff_stat")
+    if not isinstance(ds, dict):
+        return {}
+    return {
+        "files": int(ds.get("files") or 0),
+        "added": int(ds.get("additions") or 0),
+        "removed": int(ds.get("deletions") or 0),
+    }
+
+
+def _diff_words(d: dict) -> str:
+    if not d or not (d.get("files") or d.get("added") or d.get("removed")):
+        return ""
+    n = int(d.get("files") or 0)
+    return "%d %s · +%d −%d" % (
+        n,
+        "file" if n == 1 else "files",
+        int(d.get("added") or 0),
+        int(d.get("removed") or 0),
+    )
+
+
+def _report(row: Optional[dict]) -> str:
+    rep = (row or {}).get("last_report")
+    return str(rep.get("summary") or "") if isinstance(rep, dict) else ""
+
+
+def _send(title: str, text: str, *, if_note: bool = False) -> dict:
+    """Words to the agent through its prompt queue (POST /revive-send: brought
+    back first when it is down, typed once it is idle at its prompt)."""
+    return {
+        "method": "POST",
+        "path": "/api/instances/%s/revive-send" % _enc(title),
+        "json": {"text": text},
+        "if_note": if_note,
+    }
+
+
+def _post(path: str, body: Optional[dict] = None, *, if_note: bool = False) -> dict:
+    return {"method": "POST", "path": path, "json": body or {}, "if_note": if_note}
+
+
+def _local(what: str) -> dict:
+    """Handled by the decisions route itself (``dismiss``: off the list)."""
+    return {"method": "LOCAL", "path": what, "json": {}, "if_note": False}
+
+
+def _open(title: str) -> dict:
+    """Nothing on the server: the client opens the session."""
+    return {"method": "OPEN", "path": title, "json": {}, "if_note": False}
+
+
+def _btn(label: str, effect: str, op: str, **extra) -> dict:
+    out = {"label": label, "effect": effect, "op": op}
+    out.update(extra)
+    return out
+
+
+def _yes(label: str, effect: str, op: str = "yes", *, outward=False, careful=False):
+    return _btn(label, effect, op, outward=bool(outward), careful=bool(careful))
+
+
+def _no(label: str, effect: str, op: str = "no", *, note=False):
+    return _btn(label, effect, op, note_required=bool(note))
+
+
+def _details(
+    row: Optional[dict], extra: Iterable[Tuple[str, str]] = ()
+) -> Optional[dict]:
+    """The Details fold: repo, branch, route, device, ticket."""
+    lines: List[str] = []
+    if row:
+        repo = str(row.get("repo") or "").rstrip("/\\")
+        if repo and not row.get("general"):
+            lines.append("Repo: " + (os.path.basename(repo) or repo))
+        if row.get("branch") and not row.get("general"):
+            lines.append("Branch: " + str(row["branch"]))
+        fl = row.get("flight") if isinstance(row.get("flight"), dict) else None
+        if fl and fl.get("plan_name"):
+            lines.append("Route: " + str(fl["plan_name"]))
+        if row.get("device"):
+            lines.append("Device: " + str(row["device"]))
+        run = row.get("run") if isinstance(row.get("run"), dict) else None
+        if run and run.get("name"):
+            lines.append("Team run: " + str(run["name"]))
+    for label, value in extra:
+        if value:
+            lines.append("%s: %s" % (label, value))
+    if not lines:
+        return None
+    return {"id": "details", "title": "Details", "body": "\n".join(lines)}
+
+
+# --------------------------------------------------------------------------- #
+# The session block
+# --------------------------------------------------------------------------- #
+_LOGO_DIRS = (
+    Path(__file__).resolve().parents[1] / "static" / "agents",
+    Path(__file__).resolve().parents[3] / "frontend" / "public" / "agents",
+)
+_LOGO_CACHE: Dict[str, Optional[str]] = {}
+
+
+def agent_logo(agent: str) -> Optional[str]:
+    """The served URL of ``agent``'s own logo (SPEC §4.6): the provider's
+    ``logo`` key, else ``<id>.svg`` / ``<id>.png`` in the agents folder; None
+    = no file (the client draws the grey monogram)."""
+    agent = str(agent or "").strip()
+    if not agent:
+        return None
+    if agent in _LOGO_CACHE:
+        return _LOGO_CACHE[agent]
+    names: List[str] = []
+    try:
+        from backend import providers as _providers
+
+        prov = _providers.get(agent)
+        cfg = getattr(prov, "config", None)
+        named = str(getattr(prov, "logo", "") or getattr(cfg, "logo", "") or "")
+        if named:
+            names.append(os.path.basename(named))
+    except Exception:  # noqa: BLE001
+        pass
+    names += [agent + ".svg", agent + ".png"]
+    url = None
+    for name in names:
+        if any((d / name).is_file() for d in _LOGO_DIRS):
+            url = "/agents/" + quote(name)
+            break
+    if len(_LOGO_CACHE) < 256:
+        _LOGO_CACHE[agent] = url
+    return url
+
+
+def _agent_of(row: dict) -> str:
+    name = str(row.get("provider") or "").strip()
+    if name:
+        return name
+    prog = str(row.get("program") or "").strip()
+    if not prog:
+        return ""
+    try:
+        from backend import providers as _providers
+
+        return str(_providers.resolve(prog).name)
+    except Exception:  # noqa: BLE001
+        return prog.split()[0]
+
+
+def _lineage(title: str, by_title: Dict[str, dict]) -> str:
+    """The root of ``title``'s family: the session at the top of its parents."""
+    seen = set()
+    cur = title
+    while cur and cur not in seen:
+        seen.add(cur)
+        parent = str((by_title.get(cur) or {}).get("parent") or "")
+        if not parent or parent not in by_title:
+            return cur
+        cur = parent
+    return title
+
+
+def _session(title: str, by_title: Dict[str, dict]) -> Optional[dict]:
+    if not title:
+        return None
+    row = by_title.get(title) or {}
+    agent = _agent_of(row) if row else ""
+    out = {
+        "title": title,
+        "lineage_id": _lineage(title, by_title),
+        "agent": agent,
+        "agent_logo": agent_logo(agent),
+        "device": str(row.get("device") or ""),
+    }
+    parent = str(row.get("parent") or "")
+    if parent:
+        out["lead"] = parent
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# What a dialog asks, in words anyone reads
+# --------------------------------------------------------------------------- #
+def dialog_want(dialog: Optional[dict]) -> str:
+    """ "Wants to run a command", "Wants to change a file"…"""
+    if not dialog:
+        return "Wants your permission"
+    q = ("%s %s" % (dialog.get("heading") or "", dialog.get("question") or "")).lower()
+    if re.search(r"\btrust\b", q):
+        return "Wants your OK to work in this folder"
+    if re.search(
+        r"\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))",
+        q,
+    ):
+        return "Wants to change a file"
+    if re.search(r"\bcreate\b", q):
+        return "Wants to create a file"
+    if re.search(r"\b(fetch|web ?search|url|website|browse)\b", q):
+        return "Wants to look something up on the web"
+    if re.search(r"\b(delete|remove)\b", q):
+        return "Wants to delete something"
+    if dialog.get("command"):
+        return "Wants to run a command"
+    return "Wants your permission"
+
+
+# --------------------------------------------------------------------------- #
+# One card per source
+# --------------------------------------------------------------------------- #
+class _Ctx:
+    """What every card builder reads."""
+
+    def __init__(
+        self,
+        by_title: Dict[str, dict],
+        flights: Dict[str, dict],
+        autopilot: Dict[str, dict],
+        words: str,
+        now: float,
+    ) -> None:
+        self.by_title = by_title
+        self.flights = flights
+        self.autopilot = autopilot
+        self.words = words if words in WORD_SETS else DEFAULT_WORDS
+        self.now = now
+
+
+def _card(
+    ctx: _Ctx,
+    kind: str,
+    key: str,
+    title: str,
+    since: float,
+    headline: str,
+    band: str,
+    *,
+    yes: Optional[dict],
+    no: Optional[dict],
+    acts: Dict[str, List[dict]],
+    look_at: Optional[dict] = None,
+    folds: Iterable[Optional[dict]] = (),
+    extras: Iterable[dict] = (),
+    subject: str = "",
+    **more,
+) -> dict:
+    out = {
+        "id": _card_id(kind, key),
+        "kind": kind,
+        "glyph": GLYPHS.get(kind, "k-question"),
+        "band": band,
+        "session": _session(title, ctx.by_title),
+        "subject": subject or title,
+        "since": float(since or 0.0),
+        "age_text": age_text(since, ctx.now),
+        "headline": headline,
+        "look_at": look_at if look_at and look_at.get("text") else None,
+        "folds": [f for f in folds if f],
+        "yes": yes,
+        "no": no,
+        "extras": list(extras),
+        "_acts": acts,
+    }
+    out.update(more)
+    return out
+
+
+def _prompt_card(ctx: _Ctx, w: dict) -> dict:
+    """A dialog: a permission, a choice, or one MindFlock could not read."""
+    title = str(w.get("title") or "")
+    row = ctx.by_title.get(title) or {}
+    asking = row.get("asking") if isinstance(row.get("asking"), dict) else {}
+    dialog = asking.get("dialog") if isinstance(asking.get("dialog"), dict) else None
+    seq = asking.get("seq")
+    since = _num(asking.get("ts")) or _num(w.get("since"))
+    ident = (
+        "#%s" % seq
+        if seq is not None
+        else "@%s" % (asking.get("dialog_id") or (dialog or {}).get("id") or since)
+    )
+    key = "ask:%s%s" % (title, ident)
+    open_x = {"label": "Open session", "op": "open"}
+    acts: Dict[str, List[dict]] = {"open": [_open(title)]}
+    question = str((dialog or {}).get("question") or asking.get("text") or "")
+    details = _details(row)
+    pin = {"by": "user"}
+    if (dialog or {}).get("id") or asking.get("dialog_id"):
+        pin["dialog_id"] = (dialog or {}).get("id") or asking.get("dialog_id")
+    if seq is not None:
+        pin["seq"] = seq
+    answer = "/api/instances/%s/answer" % _enc(title)
+
+    def press(opt: dict) -> dict:
+        keys = opt.get("keys") or [opt.get("key")]
+        return _post(answer, dict(pin, keys=[str(k) for k in keys]))
+
+    options = list((dialog or {}).get("options") or [])
+    if asking.get("select") or (dialog and dialog.get("kind") == "select"):
+        # A choice: its answers as rows. The question-tool prompt's options
+        # come from GET /dialog (its keys are read from colours), so they are
+        # listed only when the row carried them.
+        rows = [o for o in options if o.get("kind") not in ("text", "chat")]
+        choice_opts = []
+        for i, o in enumerate(rows[:9]):
+            op = "pick_%d" % (i + 1)
+            acts[op] = [press(o)]
+            choice_opts.append({"key": str(i + 1), "label": str(o["label"]), "op": op})
+        return _card(
+            ctx,
+            "choice",
+            key,
+            title,
+            since,
+            _first(question, "It asks you to choose"),
+            "blocked",
+            yes=None,
+            no=None,
+            acts=acts,
+            folds=[details],
+            extras=[open_x],
+            choice={"options": choice_opts, "more": len(rows) > 5 or not rows},
+        )
+    want = dialog_want(dialog or {"question": question})
+    command = str((dialog or {}).get("command") or "")
+    headline = want + (": " + _one_line(command, 160) if command else "")
+    if not command and question:
+        headline = _first(question)
+    yes_w, no_w = _words("permission", ctx.words)
+    yes_opt = next((o for o in options if o.get("kind") == "yes"), None)
+    no_opt = next((o for o in options if o.get("kind") == "no"), None)
+    always = next((o for o in options if o.get("kind") == "always"), None)
+    extras = []
+    if always:
+        acts["allow_always"] = [press(always)]
+        extras.append({"label": "Allow always", "op": "allow_always"})
+    extras.append(open_x)
+    look = {"text": command} if command else ({"text": question} if question else None)
+    if not (dialog and dialog.get("parsed") and yes_opt and no_opt):
+        # Unread (or no plain Yes / No): the answer is in the session.
+        return _card(
+            ctx,
+            "permission",
+            key,
+            title,
+            since,
+            headline,
+            "blocked",
+            yes=None,
+            no=None,
+            acts=acts,
+            look_at=look,
+            folds=[details],
+            extras=extras,
+            unreadable=True,
+        )
+    acts["yes"] = [press(yes_opt)]
+    acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
+    return _card(
+        ctx,
+        "permission",
+        key,
+        title,
+        since,
+        headline,
+        "blocked",
+        yes=_yes(
+            yes_w, "Runs this one command" if command else "Allows this one action"
+        ),
+        no=_no(no_w, "Answers No and tells it why", note=True),
+        acts=acts,
+        look_at=look,
+        folds=[details],
+        extras=extras,
+    )
+
+
+def _question_card(ctx: _Ctx, w: dict) -> dict:
+    title = str(w.get("title") or "")
+    row = ctx.by_title.get(title) or {}
+    text = str(w.get("text") or "")
+    since = _num(w.get("since"))
+    send = "/api/instances/%s/send" % _enc(title)
+    acts = {
+        "yes": [_post(send, {"text": "Yes", "dialog_safe": True})],
+        "no": [_post(send, {"text": "No. " + NOTE, "dialog_safe": True})],
+        "dismiss": [_post("/api/instances/%s/asking/dismiss" % _enc(title))],
+        "open": [_open(title)],
+    }
+    return _card(
+        ctx,
+        "question",
+        "q:%s@%s" % (title, since),
+        title,
+        since,
+        _first(text, "It asked you a question in its reply"),
+        "blocked",
+        yes=_yes("Yes", "Sends “Yes”"),
+        no=_no("No…", "Sends No and your why", note=True),
+        acts=acts,
+        folds=[_details(row)],
+        extras=[
+            {"label": "Not now", "op": "dismiss"},
+            {"label": "Open session", "op": "open"},
+        ],
+    )
+
+
+_LANE_YES = {"commit": "Commit", "push": "Push", "pr": "Open the PR", "merge": "Merge"}
+
+
+def _lane_effect(lane: str, base: str, branch: str) -> str:
+    into = base or "its base branch"
+    if lane == "commit":
+        return "Commits the work" + (" on %s" % branch if branch else "")
+    if lane == "push":
+        return "Commits and pushes it to origin"
+    if lane == "pr":
+        return "Commits, pushes and opens a PR into %s" % into
+    if lane == "merge":
+        return "Commits, pushes, opens a PR into %s and merges it when checks pass" % (
+            into
+        )
+    return "Marks it reviewed — nothing ships"
+
+
+def _ship_card(ctx: _Ctx, w: dict) -> dict:
+    """A ship you asked to see first: Yes takes it through the lane."""
+    title = str(w.get("title") or "")
+    row = ctx.by_title.get(title) or {}
+    lane = str(w.get("lane") or "") or (
+        "commit" if w.get("step") == "commit" else "push"
+    )
+    p = w.get("preview") if isinstance(w.get("preview"), dict) else {}
+    msg = str(p.get("commit_message") or p.get("pr_title") or "")
+    base = str((ctx.autopilot.get(title) or {}).get("base") or "")
+    d = {
+        "files": int(p.get("files") or 0),
+        "added": int(p.get("add") or 0),
+        "removed": int(p.get("del") or 0),
+    }
+    folds = []
+    if _diff_words(d):
+        folds.append(
+            {"id": "files", "title": "Files", "counts": _diff_words(d), "body": ""}
+        )
+    folds.append(_details(row))
+    acts = {
+        "yes": [_post("/api/instances/%s/ship-now" % _enc(title), {"lane": lane})],
+        "no": [_send(title, "Hold off on shipping this. " + NOTE)],
+        "open": [_open(title)],
+    }
+    verb = {"commit": "commit", "push": "push", "pr": "open a PR", "merge": "merge"}
+    return _card(
+        ctx,
+        "ship",
+        "ship:%s@%s" % (title, w.get("armed_at") or w.get("since") or ""),
+        title,
+        _num(w.get("since")),
+        _first(
+            _report(row),
+            (
+                ("Ready to %s: %s" % (verb.get(lane, "ship"), msg.splitlines()[0]))
+                if msg
+                else ""
+            ),
+            "Its work is ready to %s and waits for your go" % verb.get(lane, "ship"),
+        ),
+        "blocked",
+        yes=_yes(
+            _LANE_YES.get(lane, "Ship it"),
+            _lane_effect(lane, base, str(row.get("branch") or "")),
+            outward=lane in OUTWARD,
+        ),
+        no=_no("Not yet…", "Holds; the agent gets your why", note=True),
+        acts=acts,
+        look_at={"text": "Commit message: " + msg.splitlines()[0]} if msg else None,
+        folds=folds,
+        extras=[{"label": "Open session", "op": "open"}],
+    )
+
+
+#: A team run's waiting kinds → (Yes label, its effect, the waiting action).
+_TEAM_YES = {
+    "stuck": ("Retry", "Starts this piece again on its branch", "retry"),
+    "blocked": ("Retry", "Starts this piece again on its branch", "retry"),
+    "ship_halted": ("Retry", "Tries shipping this piece again", "retry"),
+    "restart": ("Retry", "Starts this piece again on its branch", "retry"),
+    "failed": ("Retry", "Starts this piece again on its branch", "retry"),
+    "conflict": ("Retry", "Tries the merge again", "retry"),
+    "check_failed": (
+        "Run the check again",
+        "Runs the check on the merged branch",
+        "retry_check",
+    ),
+    "lead_gone": (
+        "Cancel the team run",
+        "Nothing new starts or ships; sessions and branches stay",
+        "cancel_group",
+    ),
+}
+_TROUBLE_TEAM = frozenset(
+    {"failed", "restart", "ship_halted", "check_failed", "conflict", "lead_gone"}
+)
+
+
+def _team_card(ctx: _Ctx, w: dict) -> dict:
+    """A team run's own ask: its plan, its one PR, a budget, a stuck piece."""
+    title = str(w.get("title") or "")
+    row = ctx.by_title.get(title) or {}
+    run = w.get("run") if isinstance(w.get("run"), dict) else {}
+    rid, task = str(run.get("id") or ""), str(run.get("task") or "")
+    name = str(run.get("name") or "")
+    kind = str(w.get("kind") or "")
+    rpath = "/api/runs/%s" % _enc(rid)
+    tpath = "%s/tasks/%s" % (rpath, _enc(task))
+    p = w.get("preview") if isinstance(w.get("preview"), dict) else {}
+    acts: Dict[str, List[dict]] = {}
+    extras: List[dict] = []
+    folds: List[Optional[dict]] = []
+    band = "trouble" if kind in _TROUBLE_TEAM else "blocked"
+    reason = str(w.get("reason") or "")
+    lead = title
+    if kind == "plan":
+        pieces = list(p.get("pieces") or [])
+        yes_w, no_w = _words("plan", ctx.words)
+        acts["yes"] = [_post(rpath + "/plan/approve")]
+        acts["no"] = [_send(lead, "Change the plan: " + NOTE)] if lead else []
+        folds.append(
+            {
+                "id": "plan",
+                "title": "The plan",
+                "counts": "%d %s"
+                % (len(pieces), "piece" if len(pieces) == 1 else "pieces"),
+                "body": "\n".join(
+                    "%s — %s" % (x.get("title"), ", ".join(x.get("paths") or []))
+                    for x in pieces
+                ),
+            }
+        )
+        paths = sorted({q for x in pieces for q in (x.get("paths") or [])})
+        yes = _yes(
+            yes_w,
+            "Starts %d %s; each one changes only its own files"
+            % (len(pieces), "worker" if len(pieces) == 1 else "workers")
+            + (" (%d paths)" % len(paths) if paths else ""),
+        )
+        no = (
+            _no(no_w, "The lead gets your note and plans again", note=True)
+            if lead
+            else None
+        )
+        headline = _first(reason, "Wants to start workers on a plan")
+        cardkind = "plan"
+    elif kind == "release":
+        lane = str(p.get("lane") or "pr")
+        merge = lane == "merge"
+        local = bool(p.get("local_origin"))
+        acts["yes"] = [_post(rpath + "/release", {"merge_when_green": merge})]
+        acts["no"] = [_send(lead, "Not yet: " + NOTE)] if lead else []
+        label = "Push" if (local or lane == "push") else "Open the PR"
+        effect = (
+            "Pushes the team run's branch; no PR is opened"
+            if (local or lane == "push")
+            else "Opens one PR into %s, title from the commits"
+            % (p.get("base") or "its base")
+            + ("; it merges once checks pass" if merge else "")
+        )
+        yes = _yes(label, effect, outward=True)
+        no = _no("Not yet…", "The lead gets your why", note=True) if lead else None
+        headline = _first(reason, "One pull request is ready to open for the team run")
+        cardkind = "ready_for_pr"
+    elif kind == "budget":
+        # The row says "<run> hit $5.00": the budget it hit.
+        hit = re.search(r"\$([0-9]+(?:\.[0-9]+)?)", reason)
+        budget = _num(p.get("budget_usd")) or (_num(hit.group(1)) if hit else 0.0)
+        acts["yes"] = (
+            [_post(rpath + "/resume", {"budget_usd": round(budget * 2, 2)})]
+            if budget
+            else [_post(rpath + "/resume")]
+        )
+        acts["no"] = [_post(rpath + "/cancel")]
+        yes = _yes(
+            "Raise the budget",
+            (
+                "Resumes the run with a $%.2f budget" % (budget * 2)
+                if budget
+                else "Resumes the run"
+            ),
+        )
+        no = _no("Stop the run", "Cancels the team run; sessions and branches stay")
+        headline = _first(reason, "The team run's budget is used up")
+        cardkind = "team_step"
+        band = "trouble"
+    else:
+        label, effect, action = _TEAM_YES.get(kind, ("", "", ""))
+        if action == "retry" and rid and task:
+            acts["yes"] = [_post(tpath + "/retry", {"fresh": False})]
+            acts["retry_fresh"] = [_post(tpath + "/retry", {"fresh": True})]
+            extras.append({"label": "Retry on a fresh branch", "op": "retry_fresh"})
+        elif action == "retry_check" and rid:
+            acts["yes"] = [_post(rpath + "/check")]
+        elif action == "cancel_group" and rid:
+            acts["yes"] = [_post(rpath + "/cancel")]
+        yes = _yes(label, effect) if acts.get("yes") else None
+        if rid and task and kind != "lead_gone":
+            acts["no"] = [_post(tpath + "/skip")]
+            no = _no("Skip it", "Skips this piece; the rest of the run goes on")
+        else:
+            no = None
+        headline = _first(reason, w.get("text"), "A team run needs your call")
+        cardkind = "team_step"
+    if title:
+        acts["open"] = [_open(title)]
+        extras.append({"label": "Open session", "op": "open"})
+    folds.append(_details(row, [("Team run", name)] if not row else []))
+    return _card(
+        ctx,
+        cardkind,
+        "run:%s@%s" % (w.get("key") or kind, w.get("since") or ""),
+        title,
+        _num(w.get("since")),
+        headline,
+        band,
+        yes=yes,
+        no=no,
+        acts=acts,
+        folds=folds,
+        extras=extras,
+        subject=title or (name and "“%s”" % name) or "the team run",
+    )
+
+
+def _ship_step_lane(step: dict) -> str:
+    cfg = step.get("config") if isinstance(step.get("config"), dict) else {}
+    return str(cfg.get("lane") or "") if step.get("kind") == "ship" else ""
+
+
+def _next_step(flight: dict) -> Optional[dict]:
+    steps = flight.get("steps") or []
+    i = int(flight.get("cursor") or 0) + 1
+    return steps[i] if 0 <= i < len(steps) else None
+
+
+def _cur_step(flight: dict) -> Optional[dict]:
+    steps = flight.get("steps") or []
+    i = int(flight.get("cursor") or 0)
+    return steps[i] if 0 <= i < len(steps) else None
+
+
+def _goes_on(flight: Optional[dict]) -> str:
+    nxt = _next_step(flight or {}) if flight else None
+    if nxt and nxt.get("title"):
+        return "Goes on to “%s”" % nxt["title"]
+    return "The route moves on" if flight else "The route moves on"
+
+
+def _stop_card(ctx: _Ctx, w: dict) -> dict:
+    """A route stop parked on you (look it over, or a Verify stop)."""
+    fw = w.get("flight") if isinstance(w.get("flight"), dict) else {}
+    fid, sid = str(fw.get("id") or ""), str(fw.get("step") or "")
+    flight = ctx.flights.get(fid)
+    title = str(w.get("title") or "")
+    row = ctx.by_title.get(title) or {}
+    spath = "/api/flights/%s/steps/%s" % (_enc(fid), _enc(sid))
+    items = [str(i) for i in fw.get("items") or [] if i]
+    verify = fw.get("kind") == "verify"
+    text = str(w.get("text") or w.get("reason") or "")
+    acts: Dict[str, List[dict]] = {
+        "skip": [_post(spath + "/skip")],
+        "open": [_open(title)] if title else [],
+    }
+    acts["yes"] = [_post(spath + "/done")]
+    folds = []
+    if items:
+        folds.append(
+            {
+                "id": "how",
+                "title": "How to check",
+                "counts": str(len(items)),
+                "body": "\n".join(items),
+            }
+        )
+    folds.append(
+        _details(row, [("Route", fw.get("plan_name") or "")] if not row else [])
+    )
+    if verify:
+        plan = str(
+            (
+                (row.get("verify") or {}) if isinstance(row.get("verify"), dict) else {}
+            ).get("plan")
+            or ""
+        )
+        if plan:
+            acts["no"] = [
+                _post(
+                    "/api/test-plans/%s/confirm" % _enc(plan),
+                    {"verified": False, "note": NOTE},
+                )
+            ]
+            no = _no(
+                "Not verified…", "The agent fixes it; Verify runs again", note=True
+            )
+        else:
+            acts["no"] = [_send(title, "Not verified: " + NOTE)] if title else []
+            no = (
+                _no("Not verified…", "The agent gets your why and fixes it", note=True)
+                if title
+                else None
+            )
+        yes = _yes("Verified", _goes_on(flight))
+        kind = "verify_stop"
+    else:
+        yes_w, no_w = _words("stop", ctx.words)
+        yes = _yes(yes_w, _goes_on(flight))
+        if title:
+            acts["no"] = [_send(title, "Not quite: " + NOTE)]
+            no = _no(no_w, "The agent gets your why and fixes it", note=True)
+        else:
+            no = None
+        kind = "stop"
+    extras = [{"label": "Skip this stop", "op": "skip"}]
+    if title:
+        extras.append({"label": "Open session", "op": "open"})
+    return _card(
+        ctx,
+        kind,
+        "stop:%s:%s" % (fid, sid),
+        title,
+        _num(w.get("since")),
+        _first(text, fw.get("step_title"), "A stop waits for you"),
+        "blocked",
+        yes=yes,
+        no=no,
+        acts=acts,
+        look_at={"text": items[0]} if items else None,
+        folds=folds,
+        extras=extras,
+        subject=title or str(fw.get("plan_name") or ""),
+    )
+
+
+def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
+    """A route paused at your halt point, before a stop."""
+    step = _cur_step(flight)
+    if not step:
+        return None
+    fid, sid = str(flight.get("id") or ""), str(step.get("id") or "")
+    title = str(flight.get("session") or "")
+    row = ctx.by_title.get(title) or {}
+    lane = _ship_step_lane(step)
+    stitle = str(step.get("title") or "the next stop")
+    yes_w, no_w = _words("paused", ctx.words)
+    if lane:
+        effect = _lane_effect(lane, "", str(row.get("branch") or ""))
+    else:
+        effect = "Runs “%s”" % stitle
+    acts: Dict[str, List[dict]] = {
+        "yes": [_post("/api/flights/%s/resume" % _enc(fid))],
+        "skip": [
+            _post("/api/flights/%s/steps/%s/skip" % (_enc(fid), _enc(sid))),
+            _post("/api/flights/%s/resume" % _enc(fid)),
+        ],
+    }
+    if title:
+        acts["no"] = [_send(title, "Wait before “%s”: %s" % (stitle, NOTE))]
+        acts["open"] = [_open(title)]
+    ss = (flight.get("step_states") or {}).get(sid) or {}
+    return _card(
+        ctx,
+        "paused",
+        "pause:%s:%s" % (fid, sid),
+        title,
+        _num(ss.get("since")) or _num(flight.get("updated")),
+        "Paused before “%s”, your halt point" % stitle,
+        "blocked",
+        yes=_yes(yes_w, effect, outward=lane in OUTWARD),
+        no=(
+            _no(no_w, "Stays paused; the agent gets your why", note=True)
+            if title
+            else None
+        ),
+        acts=acts,
+        folds=[_details(row, [("Route", flight.get("plan_name") or "")])],
+        extras=[{"label": "Skip this stop", "op": "skip"}]
+        + ([{"label": "Open session", "op": "open"}] if title else []),
+        subject=title or str(flight.get("plan_name") or ""),
+    )
+
+
+def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
+    """A route that stopped on a failed stop."""
+    step = _cur_step(flight)
+    if not step:
+        return None
+    fid, sid = str(flight.get("id") or ""), str(step.get("id") or "")
+    title = str(flight.get("session") or "")
+    row = ctx.by_title.get(title) or {}
+    stitle = str(step.get("title") or "the stop")
+    ss = (flight.get("step_states") or {}).get(sid) or {}
+    detail = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
+    reason = _first(detail.get("failed_reason"), flight.get("reason"), ss.get("note"))
+    spath = "/api/flights/%s/steps/%s" % (_enc(fid), _enc(sid))
+    yes_w, no_w = _words("failed_stop", ctx.words)
+    acts: Dict[str, List[dict]] = {
+        "yes": [_post(spath + "/op/fix")],
+        "no": [_post("/api/flights/%s/cancel" % _enc(fid))]
+        + (
+            [_send(title, "I stopped the route at “%s”: %s" % (stitle, NOTE))]
+            if title
+            else []
+        ),
+        "run_again": [_post(spath + "/retry")],
+        "skip": [_post(spath + "/skip")],
+    }
+    output = str(ss.get("note") or "")
+    folds = []
+    if output and output != reason:
+        folds.append({"id": "output", "title": "Output", "body": output[:4000]})
+    folds.append(_details(row, [("Route", flight.get("plan_name") or "")]))
+    if title:
+        acts["open"] = [_open(title)]
+    return _card(
+        ctx,
+        "failed_stop",
+        "halt:%s:%s@%s" % (fid, sid, ss.get("since") or flight.get("updated") or ""),
+        title,
+        _num(ss.get("since")) or _num(flight.get("updated")),
+        ("“%s” failed: %s" % (stitle, reason)) if reason else "“%s” failed" % stitle,
+        "trouble",
+        yes=(
+            _yes(yes_w, "The agent fixes it, then “%s” runs again" % stitle)
+            if title
+            else None
+        ),
+        no=_no(
+            no_w,
+            "Ends the route here; the work and branch stay"
+            + ("; the agent gets your why" if title else ""),
+            note=bool(title),
+        ),
+        acts=acts,
+        look_at={"text": reason} if reason else None,
+        folds=folds,
+        extras=[
+            {"label": "Run it again", "op": "run_again", "key": "R"},
+            {"label": "Skip this stop", "op": "skip"},
+        ]
+        + ([{"label": "Open session", "op": "open"}] if title else []),
+        subject=title or str(flight.get("plan_name") or ""),
+    )
+
+
+def _unattended_card(ctx: _Ctx, w: dict) -> dict:
+    """A run that started by itself and failed, or never started."""
+    u = w.get("unattended") if isinstance(w.get("unattended"), dict) else {}
+    ukey = str(u.get("key") or "")
+    title = str(w.get("title") or "")
+    reason = u.get("reason") if isinstance(u.get("reason"), dict) else {}
+    upath = "/api/unattended/%s" % _enc(ukey)
+    acts: Dict[str, List[dict]] = {"no": [_post(upath + "/dismiss")]}
+    yes_w, no_w = _words("scheduled_failure", ctx.words)
+    actions = list(w.get("actions") or [])
+    yes = None
+    if "run_now" in actions:
+        acts["yes"] = [_post(upath + "/run")]
+        yes = _yes(yes_w, "Starts it now in a new session")
+    extras = []
+    if title:
+        acts["open"] = [_open(title)]
+        extras.append({"label": "Open session", "op": "open"})
+    fix = str(reason.get("fix") or "")
+    return _card(
+        ctx,
+        "scheduled_failure",
+        "unattended:%s" % ukey,
+        title,
+        _num(reason.get("at")) or _num(w.get("since")),
+        _first(reason.get("text"), w.get("text"), "A scheduled run did not start"),
+        "trouble",
+        yes=yes,
+        no=_no(no_w, "Off the list"),
+        acts=acts,
+        look_at={"text": fix} if fix else None,
+        folds=[
+            _details(
+                ctx.by_title.get(title),
+                [("Run", u.get("name") or ""), ("Device", u.get("device") or "")],
+            )
+        ],
+        extras=extras,
+        subject=title or ("“%s”" % u.get("name") if u.get("name") else "this run"),
+    )
+
+
+def _todo_card(ctx: _Ctx, w: dict) -> dict:
+    """A to-do of Your list that waits on you: an approval, or one whose
+    check came back."""
+    t = w.get("todo") if isinstance(w.get("todo"), dict) else {}
+    tid = str(t.get("id") or "")
+    what = str(t.get("what") or "")
+    text = str(w.get("text") or "a to-do")
+    ipath = "/api/todo/items/%s" % _enc(tid)
+    acts: Dict[str, List[dict]] = {}
+    if t.get("why") == "approval":
+        acts["yes"] = [
+            {"method": "APPROVE", "path": tid, "json": {"what": what}, "if_note": False}
+        ]
+        acts["no"] = [_post(ipath + "/decline")]
+        yes = _yes(
+            "Approve: %s" % _one_line(what or text, 80),
+            "An agent does it once and reports back",
+            outward=True,
+            careful=True,
+        )
+        no = _no("Not needed", "Turns it down; it stays on Your list as yours")
+        headline = _first(text)
+    else:
+        acts["yes"] = [_post(ipath + "/check")]
+        yes = _yes("Check again", "An agent checks it again and reports back")
+        no = None
+        headline = _first(w.get("reason"), text)
+    return _card(
+        ctx,
+        "approval",
+        "todo:%s@%s" % (tid, w.get("since") or ""),
+        "",
+        _num(w.get("since")),
+        headline,
+        "yours",
+        yes=yes,
+        no=no,
+        acts=acts,
+        look_at={"text": what} if what and what != text else None,
+        subject="Your list",
+    )
+
+
+def _helper_card(ctx: _Ctx, w: dict) -> dict:
+    """One of MindFlock's own processes holds too much memory."""
+    h = w.get("helper") if isinstance(w.get("helper"), dict) else {}
+    hid = str(h.get("id") or "")
+    actions = list(w.get("actions") or [])
+    acts: Dict[str, List[dict]] = {}
+    yes = no = None
+    if "restart_helper" in actions:
+        acts["yes"] = [_post("/api/self/restart/%s" % _enc(hid))]
+        yes = _yes(
+            "Restart it",
+            "Restarts %s; its work starts again" % (h.get("label") or "it"),
+        )
+    if "leave_helper" in actions:
+        acts["no"] = [_post("/api/self/leave/%s" % _enc(hid))]
+        no = _no(
+            "Leave it", "No restart; it is not raised again until it grows by half"
+        )
+    return _card(
+        ctx,
+        "memory",
+        "helper:%s" % (w.get("key") or hid),
+        "",
+        _num(w.get("since")),
+        _first(
+            w.get("reason"),
+            "%s holds too much memory" % (h.get("label") or "A MindFlock helper"),
+        ),
+        "blocked",
+        yes=yes,
+        no=no,
+        acts=acts,
+        subject=str(h.get("label") or "MindFlock"),
+    )
+
+
+def _review_card(ctx: _Ctx, c: dict) -> dict:
+    """A "Ready to check" card: the whole review (SPEC §6.1.1)."""
+    title = str(c.get("session") or "")
+    row = ctx.by_title.get(title) or {}
+    live = bool(c.get("live", bool(row)))
+    rec = ctx.autopilot.get(title) or {}
+    depth = str(rec.get("depth") or "") if live else ""
+    far = depth if depth in FAR_WORDS else ""
+    claims = [x for x in c.get("claims") or [] if isinstance(x, dict) and x.get("text")]
+    steps = [x for x in c.get("steps") or [] if isinstance(x, dict) and x.get("text")]
+    checks = []
+    for x in claims:
+        ev = x.get("evidence") if isinstance(x.get("evidence"), dict) else {}
+        res = str(ev.get("result") or "none")
+        checks.append(
+            {
+                "name": str(x["text"]),
+                "detail": _one_line(ev.get("how") or ev.get("output") or "", 160)
+                or ("claim only" if res == "none" else ""),
+                "passed": True if res == "pass" else False if res == "fail" else None,
+            }
+        )
+    failed = [k for k in checks if k["passed"] is False]
+    ok = sum(1 for k in checks if k["passed"] is True)
+    d = c.get("diff") if isinstance(c.get("diff"), dict) else {}
+    d = {
+        "files": int(d.get("files") or 0),
+        "added": int(d.get("added") or 0),
+        "removed": int(d.get("removed") or 0),
+    }
+    yes_w, no_w = _words("review", ctx.words)
+    if not far:
+        yes_w = REVIEW_NOTHING_SHIPS.get(ctx.words, yes_w)
+    careful = bool(failed) and bool(far)
+    label = "%s: %s" % ("Do it anyway" if careful else yes_w, FAR_WORDS[far])
+    base = str(c.get("base") or rec.get("base") or "")
+    effect = _lane_effect(far, base, str(c.get("branch") or ""))
+    cid = str(c.get("id") or "")
+    vpath = "/api/todo/review/%s/verdict" % _enc(cid)
+    acts: Dict[str, List[dict]] = {
+        "yes": [_post(vpath, {"verdict": "looks_good"})],
+        "agent_check": [_post("/api/todo/review/%s/check" % _enc(cid))],
+    }
+    no = None
+    if live:
+        acts["no"] = [_post(vpath, {"verdict": "send_back", "note": NOTE})]
+        no = _no(no_w, "You say why and the agent fixes it", note=True)
+    folds: List[Optional[dict]] = []
+    if claims:
+        folds.append(
+            {
+                "id": "did",
+                "title": "What it did",
+                "counts": "%d✓ %d✗" % (ok, len(failed)),
+                "body": "\n".join(
+                    ("✓ " if k["passed"] else "✗ " if k["passed"] is False else "· ")
+                    + k["name"]
+                    for k in checks
+                ),
+            }
+        )
+    if _diff_words(d):
+        folds.append(
+            {"id": "files", "title": "Files", "counts": _diff_words(d), "body": ""}
+        )
+    if steps:
+        folds.append(
+            {
+                "id": "how",
+                "title": "How to check",
+                "counts": str(len(steps)),
+                "body": "\n".join(
+                    s["text"] + (" — expect: " + s["expect"] if s.get("expect") else "")
+                    for s in steps
+                ),
+            }
+        )
+    folds.append(_details(row, [("Branch", c.get("branch") or "")] if not row else []))
+    look = None
+    if failed:
+        look = {"text": "%s — its own check of this failed" % failed[0]["name"]}
+    elif steps:
+        s = steps[0]
+        look = {"text": s["text"] + (" " + s["expect"] if s.get("expect") else "")}
+    extras = [{"label": "Have an agent review it", "op": "agent_check"}]
+    if title and live:
+        acts["open"] = [_open(title)]
+        extras.append({"label": "Open diff", "op": "open", "key": "D"})
+        extras.append({"label": "Open session", "op": "open"})
+    return _card(
+        ctx,
+        "review",
+        "check:%s@%s" % (cid, c.get("finished_at") or ""),
+        title,
+        _num(c.get("finished_at")),
+        _first(
+            c.get("summary"),
+            _report(row),
+            c.get("title") and "Finished: %s" % c.get("title"),
+            "Finished work on %s" % (c.get("branch") or "its branch"),
+        ),
+        "to_check",
+        yes=_yes(label, effect, outward=far in OUTWARD, careful=careful),
+        no=no,
+        acts=acts,
+        look_at=look,
+        folds=folds,
+        extras=extras,
+        review={
+            "files": [],
+            "diff": d,
+            "checks": checks,
+            "far": far,
+            "far_rule": "the session's Fast-track",
+            "far_options": FAR_OPTIONS,
+        },
+    )
+
+
+def _verify_card(ctx: _Ctx, row: dict) -> Optional[dict]:
+    """The session's own Verify waiting on a person, or failed."""
+    v = row.get("verify") if isinstance(row.get("verify"), dict) else None
+    if not v or not v.get("plan"):
+        return None
+    state = str(v.get("state") or "")
+    if state not in ("needs_you", "failed", "blocked"):
+        return None
+    title = str(row.get("title") or "")
+    plan = str(v["plan"])
+    ppath = "/api/test-plans/%s" % _enc(plan)
+    acts: Dict[str, List[dict]] = {"open": [_open(title)]}
+    since = _num(v.get("at")) or _num(row.get("activity_since"))
+    if state == "needs_you":
+        steps = [s for s in v.get("human_steps") or [] if isinstance(s, dict)]
+        acts["yes"] = [_post(ppath + "/confirm", {"verified": True})]
+        acts["no"] = [_post(ppath + "/confirm", {"verified": False, "note": NOTE})]
+        first = steps[0] if steps else {}
+        n = len(steps)
+        return _card(
+            ctx,
+            "verify",
+            "verify:%s@%s:%s" % (plan, v.get("at") or "", state),
+            title,
+            since,
+            _first(
+                v.get("detail"),
+                (
+                    (
+                        "Verify left %d %s only a person can try"
+                        % (n, "step" if n == 1 else "steps")
+                    )
+                    if n
+                    else ""
+                ),
+                "Verify waits for you to confirm it works",
+            ),
+            "to_check",
+            yes=_yes("Verified", "Marks it verified: you tried it and it works"),
+            no=_no(
+                "Not verified…", "The agent gets what you saw and fixes it", note=True
+            ),
+            acts=acts,
+            look_at=(
+                {
+                    "text": str(first.get("text") or "")
+                    + (" " + str(first["expect"]) if first.get("expect") else "")
+                }
+                if first
+                else None
+            ),
+            folds=[
+                (
+                    {
+                        "id": "how",
+                        "title": "How to check",
+                        "counts": str(n),
+                        "body": "\n".join(str(s.get("text") or "") for s in steps),
+                    }
+                    if steps
+                    else None
+                ),
+                _details(row),
+            ],
+            extras=[{"label": "Open session", "op": "open"}],
+        )
+    failed = [s for s in v.get("failed_steps") or [] if isinstance(s, dict)]
+    f0 = failed[0] if failed else {}
+    acts["yes"] = [_post(ppath + "/fix", {"in_session": True})]
+    acts["no"] = [_post(ppath + "/dismiss")]
+    reason = _first(
+        (
+            (
+                str(f0.get("text") or "")
+                + (": " + str(f0["note"]) if f0.get("note") else "")
+            )
+            if f0
+            else ""
+        ),
+        v.get("detail"),
+    )
+    return _card(
+        ctx,
+        "verify",
+        "verify:%s@%s:%s" % (plan, v.get("at") or "", state),
+        title,
+        since,
+        (
+            (
+                "Verify could not finish: %s"
+                if state == "blocked"
+                else "Verify failed: %s"
+            )
+            % reason
+            if reason
+            else ("Verify could not finish" if state == "blocked" else "Verify failed")
+        ),
+        "trouble",
+        yes=_yes(
+            "Please fix it",
+            "Its agent gets what failed, fixes it, then Verify runs again",
+        ),
+        no=_no("Leave it", "Off the list"),
+        acts=acts,
+        look_at={"text": reason} if reason else None,
+        folds=[_details(row)],
+        extras=[{"label": "Open session", "op": "open"}],
+    )
+
+
+def _followup_card(ctx: _Ctx, f: dict) -> dict:
+    fid = str(f.get("id") or "")
+    title = str(f.get("session") or "")
+    live = title in ctx.by_title
+    checks = [c for c in f.get("checks") or [] if isinstance(c, dict)]
+    last = checks[-1] if checks else {}
+    fpath = "/api/followups/%s" % _enc(fid)
+    acts: Dict[str, List[dict]] = {
+        "yes": [_post(fpath + "/close", {"outcome": "worked"})],
+        "no": [_post(fpath + "/close", {"outcome": "didnt_work", "note": NOTE})]
+        + (
+            [
+                _send(
+                    title,
+                    "The follow-up “%s” did not work: %s"
+                    % (f.get("title") or "", NOTE),
+                )
+            ]
+            if live
+            else []
+        ),
+        "later": [_post(fpath + "/snooze", {"when": "tomorrow"})],
+        "drop": [_post(fpath + "/close", {"outcome": "dropped"})],
+    }
+    extras = [
+        {"label": "Check again later", "op": "later"},
+        {"label": "Drop", "op": "drop"},
+    ]
+    if live:
+        acts["open"] = [_open(title)]
+        extras.append({"label": "Open session", "op": "open"})
+    question = str(f.get("question") or "")
+    return _card(
+        ctx,
+        "followup",
+        "followup:%s@%s" % (fid, last.get("at") or f.get("updated_at") or ""),
+        title if live else "",
+        _num(last.get("at")) or _num(f.get("updated_at")),
+        _first(
+            last.get("summary"),
+            question and "Did it work? %s" % question,
+            f.get("title"),
+        ),
+        "to_check",
+        yes=_yes("It worked", "Closes the follow-up"),
+        no=_no(
+            "Didn't work…",
+            "Closes it as not working"
+            + ("; its session gets your why" if live else ", with your why"),
+            note=True,
+        ),
+        acts=acts,
+        look_at={"text": question} if question else None,
+        folds=[
+            {
+                "id": "details",
+                "title": "Details",
+                "body": "Follow-up: %s" % (f.get("title") or fid),
+            }
+        ],
+        extras=extras,
+        subject=title if live else "“%s”" % (f.get("title") or "a follow-up"),
+    )
+
+
+def _agent_closed(row: dict) -> bool:
+    """Its agent stopped and stays down until a person acts."""
+    if str(row.get("activity") or "") != "offline":
+        return False
+    if row.get("status") == "paused" or row.get("pending") or row.get("device"):
+        return False
+    if row.get("workspace_missing") or row.get("sleeping") or row.get("hidden_by"):
+        return False
+    if row.get("quiet") or row.get("started") is False:
+        return False
+    rev = row.get("auto_revive") if isinstance(row.get("auto_revive"), dict) else {}
+    return rev.get("state") != "pending"
+
+
+def _closed_card(ctx: _Ctx, row: dict) -> dict:
+    title = str(row.get("title") or "")
+    since = _num(row.get("held_since")) or _num(row.get("activity_since"))
+    acts = {
+        "yes": [_send(title, "")],
+        "no": [_local("dismiss")],
+        "open": [_open(title)],
+    }
+    failure = (
+        row.get("turn_failure") if isinstance(row.get("turn_failure"), dict) else {}
+    )
+    return _card(
+        ctx,
+        "agent_closed",
+        "closed:%s@%s" % (title, since),
+        title,
+        since,
+        _first(
+            failure.get("message") and "Its agent stopped: %s" % failure.get("message"),
+            row.get("held_reason")
+            and "Its agent stayed closed: %s" % row.get("held_reason"),
+            "Its agent closed. Nothing runs until it starts again",
+        ),
+        "trouble",
+        yes=_yes(
+            "Restart it", "Starts the agent again in the same session, with its history"
+        ),
+        no=_no("Leave it closed", "Stays closed; the work and the branch stay"),
+        acts=acts,
+        folds=[_details(row)],
+        extras=[{"label": "Open session", "op": "open"}],
+    )
+
+
+def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
+    """Pushed, ready for a PR (and nobody said to stop at push)."""
+    if row.get("stage") != "pushed" or row.get("pr_merged") or row.get("pr_url"):
+        return None
+    if str(row.get("activity") or "") != "idle" or row.get("device"):
+        return None
+    lane = row.get("lane") if isinstance(row.get("lane"), dict) else {}
+    if lane.get("target") == "push":
+        return None
+    title = str(row.get("title") or "")
+    base = str((ctx.autopilot.get(title) or {}).get("base") or "")
+    acts = {
+        "yes": [_post("/api/instances/%s/make-pr" % _enc(title))],
+        "no": [_send(title, "Not yet: " + NOTE)],
+        "open": [_open(title)],
+    }
+    d = _diff(row)
+    return _card(
+        ctx,
+        "ready_for_pr",
+        "pr:%s@%s" % (title, row.get("branch") or ""),
+        title,
+        _num(row.get("activity_since")),
+        _first(
+            _report(row),
+            row.get("purpose") and "Pushed: %s" % row.get("purpose"),
+            "Its work is pushed and ready for a PR",
+        ),
+        "to_check",
+        yes=_yes(
+            "Open the PR",
+            "Into %s, title from the commits" % (base or "its base branch"),
+            outward=True,
+        ),
+        no=_no("Not yet…", "The agent gets your why", note=True),
+        acts=acts,
+        folds=[
+            (
+                {"id": "files", "title": "Files", "counts": _diff_words(d), "body": ""}
+                if _diff_words(d)
+                else None
+            ),
+            _details(row),
+        ],
+        extras=[
+            {"label": "Pick the base…", "op": "open"},
+            {"label": "Open session", "op": "open"},
+        ],
+    )
+
+
+# --------------------------------------------------------------------------- #
+# The list
+# --------------------------------------------------------------------------- #
+_WAITING_BUILDERS: Dict[str, Callable[[_Ctx, dict], Optional[dict]]] = {
+    "prompt": _prompt_card,
+    "question": _question_card,
+    "approve": _ship_card,
+    "flight_you": _stop_card,
+    "unattended": _unattended_card,
+    "todo": _todo_card,
+    "helper_memory": _helper_card,
+}
+
+
+def build(
+    rows: Iterable[dict],
+    waiting: Iterable[dict],
+    *,
+    now: float,
+    words: str = DEFAULT_WORDS,
+    flights: Iterable[dict] = (),
+    reviews: Iterable[dict] = (),
+    followups: Iterable[dict] = (),
+    autopilot: Optional[Dict[str, dict]] = None,
+    dismissed: Iterable[str] = (),
+    session: str = "",
+) -> List[dict]:
+    """The cards, in the list's order: by band (:data:`BANDS`), oldest first
+    inside each. One card per session at a time — its most urgent, then its
+    oldest; the next takes its place once that one is answered.
+
+    ``rows``: the instance rows (``GET /api/instances``). ``waiting``: the
+    outbox's ``waiting`` group (the one list). ``flights``: the unfinished
+    flights (a halted or paused one is a card here; one parked on you is
+    already a ``flight_you`` waiting row). ``reviews``: the open Ready to
+    check cards. ``followups``: the follow-ups in ``needs_you``.
+    ``autopilot``: the Fast-track records (how far a Yes carries the work).
+    ``dismissed``: card ids the person left ("Leave it closed")."""
+    rows = [r for r in rows if isinstance(r, dict)]
+    by_title: Dict[str, dict] = {}
+    for r in rows:
+        by_title.setdefault(str(r.get("title") or ""), r)
+    fl_by_id = {
+        str(f.get("id")): f
+        for f in flights or ()
+        if isinstance(f, dict) and f.get("id")
+    }
+    ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now)
+    cards: List[dict] = []
+
+    def add(card: Optional[dict]) -> None:
+        if card is not None:
+            cards.append(card)
+
+    for w in waiting or ():
+        if not isinstance(w, dict):
+            continue
+        kind = str(w.get("kind") or "")
+        fn = _WAITING_BUILDERS.get(kind)
+        try:
+            add(fn(ctx, w) if fn else _team_card(ctx, w))
+        except Exception:  # noqa: BLE001 — one odd row never empties the list
+            continue
+    for f in fl_by_id.values():
+        try:
+            if f.get("state") == "halted":
+                add(_halted_card(ctx, f))
+            elif f.get("state") == "paused" and _halt_point(f):
+                add(_paused_card(ctx, f))
+        except Exception:  # noqa: BLE001
+            continue
+    for c in reviews or ():
+        if isinstance(c, dict) and _review_open(c):
+            try:
+                add(_review_card(ctx, c))
+            except Exception:  # noqa: BLE001
+                continue
+    for f in followups or ():
+        if isinstance(f, dict) and f.get("status") == "needs_you":
+            try:
+                add(_followup_card(ctx, f))
+            except Exception:  # noqa: BLE001
+                continue
+    for r in rows:
+        if r.get("device") or r.get("pending"):
+            continue
+        try:
+            add(_verify_card(ctx, r))
+            if _agent_closed(r):
+                add(_closed_card(ctx, r))
+            add(_ready_for_pr(ctx, r))
+        except Exception:  # noqa: BLE001
+            continue
+
+    gone = set(dismissed or ())
+    seen_ids = set()
+    order = {b: i for i, b in enumerate(BANDS)}
+    cards.sort(key=lambda c: (order.get(c["band"], 9), c["since"] or now))
+    out: List[dict] = []
+    held = set()
+    for c in cards:
+        if c["id"] in gone or c["id"] in seen_ids:
+            continue
+        title = (c.get("session") or {}).get("title") or ""
+        if title:
+            if title in held:
+                continue
+            held.add(title)
+        seen_ids.add(c["id"])
+        out.append(c)
+    if session:
+        out = [
+            c for c in out if ((c.get("session") or {}).get("title") or "") == session
+        ]
+    return out
+
+
+def _halt_point(flight: dict) -> bool:
+    try:
+        from backend.web.core import flights as _flights
+
+        return flight.get("reason") == _flights.HALT_POINT
+    except Exception:  # noqa: BLE001
+        return flight.get("reason") == "halt point"
+
+
+def _review_open(card: dict) -> bool:
+    verdict = card.get("verdict") if isinstance(card.get("verdict"), dict) else {}
+    return (verdict.get("state") or "open") == "open" and not card.get("closed")
+
+
+def public(card: dict) -> dict:
+    """The card as the API serves it (the internal plan left out)."""
+    return {k: v for k, v in card.items() if not k.startswith("_")}
+
+
+def summary(cards: List[dict]) -> dict:
+    """``{count, counts: {band: n}}`` — the one count and its parts."""
+    counts = {b: 0 for b in BANDS}
+    for c in cards:
+        counts[c["band"]] = counts.get(c["band"], 0) + 1
+    return {"count": len(cards), "counts": counts}
+
+
+def find(cards: List[dict], card_id: str) -> Optional[dict]:
+    return next((c for c in cards if c["id"] == card_id), None)
+
+
+def acts(card: dict, op: str) -> Optional[List[dict]]:
+    """The calls ``op`` makes on ``card`` (None: not an op of this card)."""
+    named = {(card.get("yes") or {}).get("op"), (card.get("no") or {}).get("op")}
+    named |= {x.get("op") for x in card.get("extras") or []}
+    named |= {x.get("op") for x in ((card.get("choice") or {}).get("options") or [])}
+    if op not in named:
+        return None
+    return list((card.get("_acts") or {}).get(op) or [])
+
+
+def fill_note(call: dict, note: str) -> dict:
+    """``call`` with the note put where it goes."""
+
+    def sub(v):
+        if isinstance(v, str):
+            return v.replace(NOTE, note).strip() if NOTE in v else v
+        if isinstance(v, dict):
+            return {k: sub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [sub(x) for x in v]
+        return v
+
+    return dict(call, json=sub(call.get("json") or {}))
+
+
+# --------------------------------------------------------------------------- #
+# Left on purpose ("Leave it closed")
+# --------------------------------------------------------------------------- #
+_LOCK = threading.Lock()
+_DISMISSED: Dict[str, float] = {}
+_LOADED = [False]
+#: A dismissal is forgotten after this long (the ask it named is long gone).
+DISMISS_KEEP_S = 14 * 86400.0
+
+
+def _store_path() -> Optional[Path]:
+    home = os.environ.get("MINDFLOCK_HOME", "").strip()
+    if home:
+        return Path(os.path.expanduser(home)) / "decisions.json"
+    try:
+        from backend.config.config import GetConfigDir
+
+        return Path(GetConfigDir()) / "decisions.json"
+    except Exception:  # noqa: BLE001 — the home guard refused the real home
+        return None
+
+
+def _load_locked() -> None:
+    if _LOADED[0]:
+        return
+    _LOADED[0] = True
+    path = _store_path()
+    if path is None:
+        return
+    try:
+        data = json.loads(path.read_text("utf-8"))
+        for k, v in (data.get("dismissed") or {}).items():
+            _DISMISSED[str(k)] = float(v)
+    except Exception:  # noqa: BLE001 — missing or unreadable: none dismissed
+        pass
+
+
+def _save_locked() -> None:
+    path = _store_path()
+    if path is None:
+        return
+    try:
+        from backend.fsutil import atomic_write_text
+
+        atomic_write_text(path, json.dumps({"dismissed": _DISMISSED}, indent=1))
+    except Exception:  # noqa: BLE001 — memory still holds it
+        pass
+
+
+def dismiss(card_id: str, now: Optional[float] = None) -> None:
+    now = time.time() if now is None else now
+    with _LOCK:
+        _load_locked()
+        for k in [k for k, ts in _DISMISSED.items() if now - ts > DISMISS_KEEP_S]:
+            _DISMISSED.pop(k, None)
+        _DISMISSED[card_id] = now
+        _save_locked()
+    poke()
+
+
+def dismissed() -> List[str]:
+    with _LOCK:
+        _load_locked()
+        return list(_DISMISSED)
+
+
+# --------------------------------------------------------------------------- #
+# The live list
+# --------------------------------------------------------------------------- #
+def decisions(session: str = "") -> List[dict]:
+    """:func:`build` over the live server's state (internal plan included;
+    :func:`public` strips it)."""
+    from backend.web.core import autopilot as _autopilot
+    from backend.web.core import events as _events
+    from backend.web.core import outbox as _outbox
+
+    rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
+    try:
+        waiting = _outbox.outbox("all")["groups"]["waiting"]
+    except Exception:  # noqa: BLE001 — the list never fails on one source
+        waiting = []
+    try:
+        from backend.web.core import flights as _flights
+
+        flights = _flights.list_flights(include_finished=False)
+    except Exception:  # noqa: BLE001
+        flights = []
+    try:
+        from backend.web.addons.todo import review as _review
+
+        reviews = _review.list_cards()
+    except Exception:  # noqa: BLE001
+        reviews = []
+    try:
+        from backend.web.addons.followup import store as _fstore
+
+        followups = [r for r in _fstore.list_rows() if r.get("status") == "needs_you"]
+    except Exception:  # noqa: BLE001
+        followups = []
+    try:
+        autopilot = _autopilot.snapshot()
+    except Exception:  # noqa: BLE001
+        autopilot = {}
+    return build(
+        rows,
+        waiting,
+        now=time.time(),
+        words=button_words(),
+        flights=flights,
+        reviews=reviews,
+        followups=followups,
+        autopilot=autopilot,
+        dismissed=dismissed(),
+        session=session,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# "decisions changed": computed on change, never polled
+# --------------------------------------------------------------------------- #
+EVENT = "decisions.changed"
+#: Events come in bursts (a poll diff emits several): one look per burst.
+DEBOUNCE_S = 0.5
+_WATCH: Dict[str, object] = {"unsub": None, "timer": None, "last": None}
+_WATCH_LOCK = threading.Lock()
+
+
+def fingerprint(cards: List[dict]) -> str:
+    """What a reader would redraw for (the age line moves every minute and is
+    left out)."""
+    parts = [
+        [
+            c["id"],
+            c["band"],
+            c["headline"],
+            (c.get("yes") or {}).get("label"),
+            (c.get("no") or {}).get("label"),
+        ]
+        for c in cards
+    ]
+    return hashlib.sha1(json.dumps(parts).encode("utf-8")).hexdigest()
+
+
+def recheck() -> Optional[dict]:
+    """Rebuild the list; emit ``decisions.changed`` when it changed. → the
+    envelope's data, or None when nothing changed."""
+    with _WATCH_LOCK:
+        _WATCH["timer"] = None
+    try:
+        cards = decisions()
+    except Exception:  # noqa: BLE001
+        return None
+    fp = fingerprint(cards)
+    with _WATCH_LOCK:
+        if fp == _WATCH["last"]:
+            return None
+        _WATCH["last"] = fp
+    data = dict(summary(cards), ids=[c["id"] for c in cards])
+    try:
+        from backend.web.core import events as _events
+
+        _events.BUS.emit(EVENT, data=data)
+    except Exception:  # noqa: BLE001
+        pass
+    return data
+
+
+def poke() -> None:
+    """Look again soon (one timer per burst)."""
+    with _WATCH_LOCK:
+        if _WATCH["timer"] is not None:
+            return
+        t = threading.Timer(DEBOUNCE_S, recheck)
+        t.daemon = True
+        _WATCH["timer"] = t
+    t.start()
+
+
+def _on_event(env: dict) -> None:
+    try:
+        if env.get("event") != EVENT:
+            poke()
+    except Exception:  # noqa: BLE001 — a subscriber never breaks an emit
+        pass
+
+
+def watch() -> None:
+    """Tap the event bus (idempotent): every change to what the list is built
+    from comes through it, so the list is rebuilt then and only then."""
+    with _WATCH_LOCK:
+        if _WATCH["unsub"] is not None:
+            return
+    from backend.web.core import events as _events
+
+    unsub = _events.BUS.subscribe(_on_event)
+    with _WATCH_LOCK:
+        _WATCH["unsub"] = unsub
+
+
+def unwatch() -> None:
+    with _WATCH_LOCK:
+        unsub = _WATCH["unsub"]
+        _WATCH["unsub"] = None
+        t = _WATCH["timer"]
+        _WATCH["timer"] = None
+        _WATCH["last"] = None
+    if callable(unsub):
+        unsub()
+    if isinstance(t, threading.Timer):
+        t.cancel()

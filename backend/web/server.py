@@ -97,6 +97,8 @@ modules under
     revive           background revive: relaunch agents after a restart
     outbox           what is waiting on you / shipping / shipped / queued
                      (GET /api/outbox)
+    decisions        the decision cards built on the outbox's waiting list,
+                     one contract for every surface (GET /api/decisions)
     session_create   the create route's body (POST /api/instances)
     session_branch   Branch session (POST /api/instances/{title}/branch): a new
                      worktree on a new branch from a session's HEAD, carrying
@@ -156,6 +158,7 @@ and re-imports its helpers, so tests that patch ``server._x`` still reach it.
     flights          Flights /api/flights* (plans, flights, describe, kinds)
     review_notes     the Diff tab's review notes /api/instances/{t}/review-notes*
     ideas            the idea backlog /api/ideas* (its picker loop starts below)
+    decisions        decision cards GET /api/decisions, POST /api/decisions/{id}/{op}
 
 Convention: extracted modules call back through the server namespace for
 anything monkeypatched in tests (``_server()._foo(...)``), and this module
@@ -13457,6 +13460,10 @@ from backend.web.routes import ideas as _ideas_routes  # noqa: E402
 app.include_router(_ideas_routes.router)
 # --- Unattended runs that didn't succeed: routes/unattended.py ---------------
 app.include_router(_unattended_routes.router)
+# --- Decision cards, built once for every surface: routes/decisions.py -------
+from backend.web.routes import decisions as _decisions_routes  # noqa: E402
+
+app.include_router(_decisions_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
