@@ -10,6 +10,7 @@ providers.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import threading
 
@@ -535,7 +536,13 @@ class ClaudeProvider(BaseProvider):
             seed = seed_prompt_expr(ctx.session_name, ctx.prompt)
             resume = ctx.resume
             thread_id = ""
-            if resume and ctx.session_name:
+            moved_in = moved_conversation(ctx.session_name) if ctx.session_name else ""
+            if moved_in:
+                # A session moved here from another device whose transcript
+                # was placed for this folder (T-103): its FIRST launch here
+                # already continues that conversation.
+                resume, thread_id = True, moved_in
+            elif resume and ctx.session_name:
                 # Resume THIS window's own conversation (recorded by the
                 # activity hooks) — --continue alone grabs the directory's
                 # newest thread, wrong when siblings share the workdir.
@@ -911,9 +918,12 @@ class ClaudeProvider(BaseProvider):
         return True
 
     def carry_workdir(self, old: str, new: str) -> None:
-        # Transcripts live per folder (projects/<slug of cwd>/<id>.jsonl) and
-        # `--resume <id>` only looks in the current folder's: copy them over.
-        # Trust and hooks need no carrying — the relaunch re-pins both.
+        # Transcripts live per folder (projects/<slug of cwd>/<id>.jsonl).
+        # Claude Code 2.1.357 finds `--resume <id>` under another folder's
+        # slug too (docs/notes/spike-resume.md, A0a), but it appends to the
+        # file it found, and MindFlock's own readers look the transcript up
+        # by the CURRENT folder's slug: copy them over. Trust and hooks need
+        # no carrying — the relaunch re-pins both.
         carry_project_dirs(old, new)
 
     # --- red-zone guard --------------------------------------------------- #
@@ -1518,6 +1528,212 @@ def carry_project_dirs(old: str, new: str) -> None:
 
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("carry %s -> %s failed: %v", proj, dst, err)
+
+
+# --------------------------------------------------------------------------- #
+# Carrying a conversation to another device (T-103, docs/placement.md)
+# --------------------------------------------------------------------------- #
+# Where one conversation's files live under a config dir, and where they go
+# under the target's: the CLI-specific half of a move. The engine and the web
+# core (``core.session_handoff``) only move the files these name.
+#
+# - ``transcript/<id>.jsonl``  ↔  ``projects/<slug of the workdir>/<id>.jsonl``
+#   (the spike, A0: place it under the NEW folder's slug, then
+#   ``--resume <id>`` continues it there);
+# - ``todos/<id>-<…>.json``    ↔  ``todos/<id>-<…>.json``;
+# - ``file-history/<id>/<…>``  ↔  ``file-history/<id>/<…>`` (the rewind
+#   history; the conversation resumes without it, so it is optional).
+#
+# A login file is never one of them, whatever its folder: the names below
+# are refused on both sides.
+
+#: Login and account files of Claude Code: never part of a moved conversation.
+CONVERSATION_NEVER = frozenset(
+    {".credentials.json", ".claude.json", "claude.json", "auth.json"}
+)
+#: How deep the file-history folder of one conversation is walked.
+_FILE_HISTORY_DEPTH = 4
+#: A conversation id as Claude Code writes it (a UUID); anything else is
+#: refused, so an id can never be a path.
+_CONVERSATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+#: A plain file or folder name inside the carried folders.
+_CONVERSATION_NAME = re.compile(r"^[A-Za-z0-9_@+=-][A-Za-z0-9._@+=-]{0,199}$")
+
+
+def valid_conversation_id(session_id: str) -> bool:
+    return bool(isinstance(session_id, str) and _CONVERSATION_ID.match(session_id))
+
+
+def conversation_config_dir(profile_id: str = "") -> str:
+    """The config dir a Claude launch of a session with ``profile_id`` reads
+    (its account's dir, else ``$CLAUDE_CONFIG_DIR``, else ``~/.claude``): the
+    same answer the launch's auth overlay gives, read without provisioning
+    anything. ``""`` when it can't be told."""
+    env: dict = {}
+    try:
+        from . import auth_profiles
+
+        prof = auth_profiles.get_profile(
+            auth_profiles.effective_profile_id(profile_id or "")
+        )
+        env, _args = auth_profiles.overlay_for("claude", prof)
+    except Exception:  # noqa: BLE001 — no profile layer: the ambient home
+        env = {}
+    if env.get("CLAUDE_CONFIG_DIR"):
+        return os.path.expanduser(env["CLAUDE_CONFIG_DIR"])
+    cfg = (os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    return os.path.expanduser(cfg) if cfg else os.path.expanduser("~/.claude")
+
+
+def _plain_file(path: str) -> bool:
+    import stat as _stat
+
+    try:
+        return _stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def conversation_files(config_dir: str, workdir: str, session_id: str) -> list:
+    """``[(kind, wire path, absolute path)]`` of conversation ``session_id``
+    under ``config_dir``: its transcript first (``workdir``'s slug, else any
+    folder's), then its todos and file history. Regular files only (a link
+    is never followed), never a login file. ``[]`` without a transcript."""
+    if not config_dir or not valid_conversation_id(session_id):
+        return []
+    want = session_id + ".jsonl"
+    projects = os.path.join(config_dir, "projects")
+    transcript = ""
+    if workdir:
+        p = os.path.join(projects, _project_slug(workdir), want)
+        if _plain_file(p) and not os.path.islink(os.path.dirname(p)):
+            transcript = p
+    if not transcript:
+        try:
+            slugs = sorted(os.listdir(projects))
+        except OSError:
+            slugs = []
+        for s in slugs:
+            p = os.path.join(projects, s, want)
+            if _plain_file(p) and not os.path.islink(os.path.dirname(p)):
+                transcript = p
+                break
+    if not transcript:
+        return []
+    out = [("transcript", "transcript/" + want, transcript)]
+    todos = os.path.join(config_dir, "todos")
+    try:
+        names = sorted(os.listdir(todos)) if not os.path.islink(todos) else []
+    except OSError:
+        names = []
+    for n in names:
+        if (
+            n.startswith(session_id + "-")
+            and n.endswith(".json")
+            and _CONVERSATION_NAME.match(n)
+            and n.lower() not in CONVERSATION_NEVER
+            and _plain_file(os.path.join(todos, n))
+        ):
+            out.append(("todos", "todos/" + n, os.path.join(todos, n)))
+    hist = os.path.join(config_dir, "file-history", session_id)
+    if os.path.isdir(hist) and not os.path.islink(hist):
+        for d, dirs, files in os.walk(hist, followlinks=False):
+            rel_dir = os.path.relpath(d, hist)
+            depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
+            dirs[:] = sorted(
+                x
+                for x in dirs
+                if depth < _FILE_HISTORY_DEPTH
+                and _CONVERSATION_NAME.match(x)
+                and not os.path.islink(os.path.join(d, x))
+            )
+            for f in sorted(files):
+                full = os.path.join(d, f)
+                if (
+                    not _CONVERSATION_NAME.match(f)
+                    or f.lower() in CONVERSATION_NEVER
+                    or not _plain_file(full)
+                ):
+                    continue
+                rel = os.path.relpath(full, hist).replace(os.sep, "/")
+                out.append(
+                    ("file-history", "file-history/%s/%s" % (session_id, rel), full)
+                )
+    return out
+
+
+def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str):
+    """``(history folder, destination)`` for a carried file's wire path
+    under the TARGET's ``config_dir``, the transcript at ``workdir``'s slug —
+    or None when the name is not one :func:`conversation_files` makes (a
+    ``..``, an absolute path, another conversation's file, a login file,
+    an odd character): names come from another device."""
+    if (
+        not config_dir
+        or not workdir
+        or not valid_conversation_id(session_id)
+        or not isinstance(wire, str)
+        or "\\" in wire
+        or wire.startswith("/")
+    ):
+        return None
+    parts = wire.split("/")
+    if any(not p or p in (".", "..") for p in parts):
+        return None
+    if any(p.lower() in CONVERSATION_NEVER for p in parts):
+        return None
+    if parts[0] == "transcript":
+        if parts[1:] != [session_id + ".jsonl"]:
+            return None
+        root = os.path.join(config_dir, "projects")
+        return root, os.path.join(root, _project_slug(workdir), parts[1])
+    if parts[0] == "todos":
+        if (
+            len(parts) != 2
+            or not _CONVERSATION_NAME.match(parts[1])
+            or not parts[1].startswith(session_id + "-")
+            or not parts[1].endswith(".json")
+        ):
+            return None
+        root = os.path.join(config_dir, "todos")
+        return root, os.path.join(root, parts[1])
+    if parts[0] == "file-history":
+        rest = parts[2:]
+        if (
+            len(parts) < 3
+            or parts[1] != session_id
+            or len(rest) > _FILE_HISTORY_DEPTH + 1
+            or not all(_CONVERSATION_NAME.match(p) for p in rest)
+        ):
+            return None
+        root = os.path.join(config_dir, "file-history")
+        return root, os.path.join(root, session_id, *rest)
+    return None
+
+
+#: tmux session name → the conversation id a session MOVED here continues on
+#: its first launch here (``core.session_handoff.receive_conversation``
+#: placed its transcript). Process memory: after a restart the thread marker
+#: recorded with it makes the ordinary resume launch target the same id.
+_MOVED_IN: dict = {}
+_MOVED_IN_LOCK = threading.Lock()
+
+
+def expect_moved_conversation(session_name: str, thread_id: str) -> None:
+    """The next launch of ``session_name`` here resumes ``thread_id``."""
+    if session_name and valid_conversation_id(thread_id):
+        with _MOVED_IN_LOCK:
+            _MOVED_IN[session_name] = thread_id
+
+
+def forget_moved_conversation(session_name: str) -> None:
+    with _MOVED_IN_LOCK:
+        _MOVED_IN.pop(session_name or "", None)
+
+
+def moved_conversation(session_name: str) -> str:
+    with _MOVED_IN_LOCK:
+        return str(_MOVED_IN.get(session_name or "") or "")
 
 
 def _claude_project_dirs(workdir: str):
