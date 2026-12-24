@@ -6,8 +6,10 @@
  * carries it to your other devices. The store's `themeLight` is what the
  * controls render from, so the two can never show different answers.
  *
- * Until anyone chooses, `cs_theme` is absent and index.html follows the OS
- * colour scheme; the first choice made here is what sticks. */
+ * Until anyone chooses, `cs_theme` is absent and index.html goes by
+ * `cs_theme_default`: dark for a new install, the OS colour scheme for a
+ * browser that used MindFlock before 1.0. The first choice made here is what
+ * sticks. */
 
 import { useUi } from "../state/store";
 import { notePrefWrite, THEME_CHANGED } from "./prefs";
