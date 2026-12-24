@@ -1626,6 +1626,8 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   (commit charge low at 85 % / critical at 90 %, sustained hard paging,
   a 2 GB / 1 GB headroom floor, 256 MB of its own available;
   `MINDFLOCK_HOST_MEMORY`) are fixed and not affected by them.
+  `MINDFLOCK_MEMORY_PROC_ROOT=<dir>` reads a fake `/proc` (`meminfo`, and
+  optionally `pressure/memory`, `vmstat`) instead, on every OS, for previews.
 - **Launch gate** (`general.max_live_agents`, `general.agent_warmup_mb`; JSON /
   `PUT /api/settings`): the most live agents that automatic starts bring this
   machine to (unset = one per 1.2 GB of RAM, 16 on 20 GB; `0` = no cap), and

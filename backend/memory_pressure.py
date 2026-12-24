@@ -296,6 +296,15 @@ def _platform() -> str:
     return sys.platform
 
 
+def _proc_root() -> str:
+    """``MINDFLOCK_MEMORY_PROC_ROOT``: a fake ``/proc`` tree (``meminfo``,
+    and optionally ``pressure/memory`` and ``vmstat``) read on every OS in
+    place of the machine's own memory, so a preview can show a computer that
+    runs short (``scripts/mfpreview``, scenario ``memory-tight``). ``""``
+    (unset) reads the machine, as always."""
+    return os.environ.get("MINDFLOCK_MEMORY_PROC_ROOT", "").strip()
+
+
 # --------------------------------------------------------------------------- #
 # readers
 # --------------------------------------------------------------------------- #
@@ -1080,7 +1089,12 @@ def snapshot(*, fresh: bool = False) -> dict:
         if not _enabled():
             snap = {"level": "unknown", "at": now}
         else:
-            mem = _read_meminfo()
+            root = _proc_root()
+            mem = (
+                _read_meminfo(os.path.join(root, "meminfo"))
+                if root
+                else _read_meminfo()
+            )
             if mem is None:
                 snap = {"level": "unknown", "at": now}
             else:
@@ -1096,8 +1110,13 @@ def _measure(mem: dict, now: float) -> dict:
     mac = bool(mem.get("mac"))
     # macOS has no PSI and no Windows host behind it; its swap-in counter
     # comes from Mach (no OOM count).
-    psi = None if mac else _read_psi()
-    vm = _read_vmstat_mac() if mac else _read_vmstat()
+    root = _proc_root()
+    if root:
+        psi = _read_psi(os.path.join(root, "pressure", "memory"))
+        vm = _read_vmstat(os.path.join(root, "vmstat"))
+    else:
+        psi = None if mac else _read_psi()
+        vm = _read_vmstat_mac() if mac else _read_vmstat()
     swapin = _swapin_rate(vm, mono)
     steady = _swapin_steady() if mac and swapin is not None else None
     kills = _oom_recent(vm, mono)
