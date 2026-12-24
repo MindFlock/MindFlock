@@ -107,423 +107,6 @@
     animation: none;
   }
 }
-/* The Sky's birds: the ambient flock behind the plane (SkyFlock.tsx) and the
-   sprite bird every glyph and marker draws (Bird.tsx). */
-
-/* --- The ambient flock ---------------------------------------------------------- */
-
-/* Decoration only: behind the plane, never in the way of a click. */
-.sky-flock {
-  position: absolute;
-  inset: 0 auto auto 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.55;
-}
-
-:root.light .sky-flock {
-  opacity: 0.32;
-}
-
-/* --- The sprite bird ------------------------------------------------------------ */
-
-.fl-sprite-bird {
-  position: relative;
-}
-
-.fl-sprite-wings,
-.fl-sprite-body {
-  position: absolute;
-  left: 0;
-  width: 100%;
-}
-
-/* The wings beat about the hinge (the band's bottom edge), the way the flock
-   draws them: full spread down to a quarter, about once a second. */
-.fl-sprite-wings {
-  transform-origin: 50% 100%;
-}
-
-.fl-sprite-bird.fl-flapping .fl-sprite-wings {
-  animation: fl-sprite-flap 0.95s ease-in-out infinite;
-}
-
-@keyframes fl-sprite-flap {
-  0%,
-  100% {
-    transform: scaleY(1.05);
-  }
-  50% {
-    transform: scaleY(0.25);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fl-sprite-bird.fl-flapping .fl-sprite-wings {
-    animation: none;
-  }
-}
-
-/* --- The bird on a line, far out ----------------------------------------------- */
-
-/* Below ~60 % the Sky draws the bird bigger so it still reads (SkyLine.css's
-   far level of detail, `--sky-far-ui`). It must not do that with `zoom`: zoom
-   scales the marker's OWN left/top too, so a bird placed at plane x slid to
-   x × 1.4 at the 40 % floor — onto the next stop after zooming out or Tidy
-   (JUDGE-R21-1 #3). `scale` grows it about its layout origin instead, and
-   with transform-origin 0 0 the point its transform pins to left/top (the
-   disc's foot, translate(-50%, -78%); a branch bird's centre) stays on the
-   stop. `span` outranks SkyLine.css's `zoom` rule for the same marker. The
-   bird in hand keeps its own screen-sized transform. */
-.skl[data-lod="far"] span.fl-bird-marker {
-  zoom: 1;
-}
-
-.skl[data-lod="far"] span.fl-bird-marker:not(.fl-bird-dragging) {
-  transform-origin: 0 0;
-  scale: var(--sky-far-ui, 1);
-}
-
-/* --- The weather ---------------------------------------------------------------- */
-
-/* Quiet hours: the sky dims. Under the flock (it comes first), over the
-   plane's background, never in the way of a click. */
-.sky-night {
-  position: absolute;
-  inset: 0 auto auto 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 0%, rgba(8, 12, 40, 0.22), rgba(4, 6, 22, 0.4));
-  animation: sky-dusk 4s ease-out;
-}
-
-:root.light .sky-night {
-  background: radial-gradient(ellipse at 50% 0%, rgba(30, 40, 90, 0.08), rgba(20, 28, 70, 0.16));
-}
-
-@keyframes sky-dusk {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sky-night {
-    animation: none;
-  }
-}
-
-/* The title bar's word for it: "☁ usage 87 %", "☾ quiet hours". */
-.sky-weather-word {
-  font-size: 0.85em;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-/* Past 85 % the word asks for attention. */
-.sky-weather-word.is-storm {
-  color: var(--tone-attention);
-}
-/* The top bar's popped-out count (PoppedOutMenu.tsx): what is in windows of its own; its list is a ui/Menu. */
-.tb-popped {
-  position: relative;
-  display: inline-flex;
-}
-
-.tb-popped-glyph {
-  font-size: 14px;
-  line-height: 1;
-  margin-right: 4px;
-}
-
-/* Its count is not a call to act: an outline in the bar's muted ink (To-do's
-   quiet count), never the red fill of what needs you. */
-#topbar .tb-popped .tb-count {
-  background: transparent;
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-/* The floating surfaces (SPEC §4.7): Menu, ContextMenu, Popover, Tooltip.
- * One surface — --float, a 1 px --hair edge, radius 10, --shadow-float —
- * and one 28 px row. Tokens only (styles/tokens.css); colour only where the
- * spec puts it: a destructive row's red, and the accent focus ring. */
-
-/* --- The surface ---------------------------------------------------------- */
-.mf-float {
-  position: fixed;
-  z-index: 4500;
-  box-sizing: border-box;
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  font-weight: var(--fw-regular);
-  text-align: left;
-  outline: none;
-  animation: mf-float-in 120ms ease-out;
-}
-
-@keyframes mf-float-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--s1));
-  }
-}
-
-/* Opened upward: rise from above instead. */
-.mf-float[data-side="top"] {
-  animation-name: mf-float-in-up;
-}
-@keyframes mf-float-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--s1)));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mf-float {
-    animation: none;
-  }
-}
-.reduce-motion .mf-float {
-  animation: none;
-}
-
-/* --- Menu ----------------------------------------------------------------- */
-.mf-menu {
-  padding: var(--s1);
-  min-width: 220px;
-  max-width: 340px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.mf-mhead {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s1) var(--s2) var(--s2);
-  margin-bottom: var(--s1);
-  border-bottom: 1px solid var(--hair);
-  min-width: 0;
-}
-.mf-mhead-logo {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--s4);
-  height: var(--s4);
-}
-.mf-mhead-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.mf-mhead-title,
-.mf-mhead-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mf-mhead-title {
-  font-weight: var(--fw-semibold);
-}
-.mf-mhead-sub {
-  font-size: var(--fs-micro);
-  color: var(--muted);
-}
-
-/* The row: 16 px icon column · label · detail · key or chevron. */
-.mf-mrow {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  width: 100%;
-  height: var(--menu-item-h);
-  padding: 0 var(--s2);
-  margin: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
-  cursor: default;
-  outline: none;
-  user-select: none;
-}
-.mf-mrow.is-active,
-.mf-mrow:hover {
-  background: var(--hover);
-}
-.mf-mrow:active:not(.is-disabled) {
-  background: var(--press);
-}
-.mf-mrow:focus-visible {
-  background: var(--hover);
-  box-shadow: inset var(--focus-ring);
-}
-.mf-mrow-ic {
-  flex: none;
-  width: var(--s4);
-  display: inline-grid;
-  place-items: center;
-  color: var(--muted);
-}
-.mf-mrow.is-checked .mf-mrow-ic {
-  color: var(--text);
-}
-.mf-mrow-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mf-mrow-detail,
-.mf-mrow-key {
-  flex: none;
-  padding-left: var(--s3);
-  color: var(--muted);
-  font-size: var(--fs-micro);
-}
-.mf-mrow-key {
-  font-family: inherit;
-  font-weight: var(--fw-regular);
-}
-.mf-mrow-detail + .mf-mrow-key {
-  padding-left: var(--s2);
-}
-.mf-mrow-sub {
-  color: var(--muted);
-  margin-left: var(--s1);
-}
-.mf-mrow.is-disabled {
-  opacity: 0.45;
-}
-.mf-mrow.is-disabled:hover,
-.mf-mrow.is-disabled.is-active {
-  background: var(--hover);
-}
-.mf-mrow.is-danger,
-.mf-mrow.is-danger .mf-mrow-ic {
-  color: var(--danger-text);
-}
-
-/* Groups: an 11 px muted label, or a hairline with 4 px margins. */
-.mf-mlabel {
-  padding: var(--s2) var(--s2) var(--s1);
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mf-msep {
-  height: 1px;
-  margin: var(--s1);
-  background: var(--hair);
-}
-
-/* --- Popover -------------------------------------------------------------- */
-.mf-pop {
-  display: flex;
-  flex-direction: column;
-  max-width: calc(100vw - 2 * var(--s2));
-  overflow: hidden;
-}
-.mf-pophead {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: calc(var(--s5) + var(--s4));
-  padding: var(--s1) var(--s2) var(--s1) var(--s3);
-  border-bottom: 1px solid var(--hair);
-}
-.mf-pophead-title {
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-.mf-pophead-status {
-  min-width: 0;
-  font-size: var(--fs-micro);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The head's one icon action: a ghost button (ui/Button), squared to 24. */
-.mf-pop .mf-pophead .mf-pophead-action {
-  flex: none;
-  margin-left: auto;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  min-height: 0;
-  padding: 0;
-  border-radius: var(--r6);
-}
-.mf-pop .mf-pophead .mf-pophead-action:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-/* No action: the head keeps its right padding even. */
-.mf-pophead:not(:has(.mf-pophead-action)) {
-  padding-right: var(--s3);
-}
-.mf-popbody {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--s3);
-}
-.mf-popfoot {
-  flex: none;
-  padding: var(--s1);
-  border-top: 1px solid var(--hair);
-}
-.mf-pophead + .mf-popfoot {
-  border-top: 0;
-}
-/* Footer rows line their words up with the body: no empty icon slot. */
-.mf-popfoot .mf-mrow-ic:empty {
-  display: none;
-}
-
-/* --- Tooltip -------------------------------------------------------------- */
-.mf-tip-host {
-  display: contents;
-}
-.mf-tip {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  max-width: 280px;
-  padding: var(--s1) var(--s2);
-  border-radius: var(--r6);
-  font-size: var(--fs-sm);
-  line-height: var(--lh);
-  pointer-events: none;
-  z-index: 5000;
-}
-.mf-tip-kbd {
-  flex: none;
-  padding: 0 var(--s1);
-  border: 1px solid var(--hair);
-  border-radius: var(--r4);
-  font-family: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 1.45;
-  color: var(--muted);
-  white-space: nowrap;
-}
 /* The form kit (SPEC §4.7): Button sizes, Segment, Switch, Chip, Field,
    Kbd, Empty, Card, Row, Picker and ChipPicker. Settings, New work and
    Routes draw their controls with these, so no screen keeps a form sheet of
@@ -2794,6 +2377,287 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
     animation: none;
   }
 }
+/* The floating surfaces (SPEC §4.7): Menu, ContextMenu, Popover, Tooltip.
+ * One surface — --float, a 1 px --hair edge, radius 10, --shadow-float —
+ * and one 28 px row. Tokens only (styles/tokens.css); colour only where the
+ * spec puts it: a destructive row's red, and the accent focus ring. */
+
+/* --- The surface ---------------------------------------------------------- */
+.mf-float {
+  position: fixed;
+  z-index: 4500;
+  box-sizing: border-box;
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  font-weight: var(--fw-regular);
+  text-align: left;
+  outline: none;
+  animation: mf-float-in 120ms ease-out;
+}
+
+@keyframes mf-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s1));
+  }
+}
+
+/* Opened upward: rise from above instead. */
+.mf-float[data-side="top"] {
+  animation-name: mf-float-in-up;
+}
+@keyframes mf-float-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--s1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-float {
+    animation: none;
+  }
+}
+.reduce-motion .mf-float {
+  animation: none;
+}
+
+/* --- Menu ----------------------------------------------------------------- */
+.mf-menu {
+  padding: var(--s1);
+  min-width: 220px;
+  max-width: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mf-mhead {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2) var(--s2);
+  margin-bottom: var(--s1);
+  border-bottom: 1px solid var(--hair);
+  min-width: 0;
+}
+.mf-mhead-logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--s4);
+  height: var(--s4);
+}
+.mf-mhead-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mf-mhead-title,
+.mf-mhead-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-mhead-title {
+  font-weight: var(--fw-semibold);
+}
+.mf-mhead-sub {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+/* The row: 16 px icon column · label · detail · key or chevron. */
+.mf-mrow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: var(--menu-item-h);
+  padding: 0 var(--s2);
+  margin: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+.mf-mrow.is-active,
+.mf-mrow:hover {
+  background: var(--hover);
+}
+.mf-mrow:active:not(.is-disabled) {
+  background: var(--press);
+}
+.mf-mrow:focus-visible {
+  background: var(--hover);
+  box-shadow: inset var(--focus-ring);
+}
+.mf-mrow-ic {
+  flex: none;
+  width: var(--s4);
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.mf-mrow.is-checked .mf-mrow-ic {
+  color: var(--text);
+}
+.mf-mrow-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-mrow-detail,
+.mf-mrow-key {
+  flex: none;
+  padding-left: var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+.mf-mrow-key {
+  font-family: inherit;
+  font-weight: var(--fw-regular);
+}
+.mf-mrow-detail + .mf-mrow-key {
+  padding-left: var(--s2);
+}
+.mf-mrow-sub {
+  color: var(--muted);
+  margin-left: var(--s1);
+}
+.mf-mrow.is-disabled {
+  opacity: 0.45;
+}
+.mf-mrow.is-disabled:hover,
+.mf-mrow.is-disabled.is-active {
+  background: var(--hover);
+}
+.mf-mrow.is-danger,
+.mf-mrow.is-danger .mf-mrow-ic {
+  color: var(--danger-text);
+}
+
+/* Groups: an 11 px muted label, or a hairline with 4 px margins. */
+.mf-mlabel {
+  padding: var(--s2) var(--s2) var(--s1);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mf-msep {
+  height: 1px;
+  margin: var(--s1);
+  background: var(--hair);
+}
+
+/* --- Popover -------------------------------------------------------------- */
+.mf-pop {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 2 * var(--s2));
+  overflow: hidden;
+}
+.mf-pophead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: calc(var(--s5) + var(--s4));
+  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  border-bottom: 1px solid var(--hair);
+}
+.mf-pophead-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.mf-pophead-status {
+  min-width: 0;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The head's one icon action: a ghost button (ui/Button), squared to 24. */
+.mf-pop .mf-pophead .mf-pophead-action {
+  flex: none;
+  margin-left: auto;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--r6);
+}
+.mf-pop .mf-pophead .mf-pophead-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* No action: the head keeps its right padding even. */
+.mf-pophead:not(:has(.mf-pophead-action)) {
+  padding-right: var(--s3);
+}
+.mf-popbody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s3);
+}
+.mf-popfoot {
+  flex: none;
+  padding: var(--s1);
+  border-top: 1px solid var(--hair);
+}
+.mf-pophead + .mf-popfoot {
+  border-top: 0;
+}
+/* Footer rows line their words up with the body: no empty icon slot. */
+.mf-popfoot .mf-mrow-ic:empty {
+  display: none;
+}
+
+/* --- Tooltip -------------------------------------------------------------- */
+.mf-tip-host {
+  display: contents;
+}
+.mf-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 280px;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r6);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+  pointer-events: none;
+  z-index: 5000;
+}
+.mf-tip-kbd {
+  flex: none;
+  padding: 0 var(--s1);
+  border: 1px solid var(--hair);
+  border-radius: var(--r4);
+  font-family: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: nowrap;
+}
 /* The voice cheat sheet (VoiceCommands.tsx): under the top bar's mic, the
    same surface as the mic's options (.mic-pop in TopBarMic.css). */
 .voice-cmds {
@@ -3877,6 +3741,396 @@ button.assist-chip:hover {
   margin: 0;
   font-size: 12px;
 }
+/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
+   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
+   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
+
+   Stacking: the dialog and sheet layers (800) draw over every older .modal
+   (60–70) and under the folder picker window (900) a dialog can open, and the
+   toasts (1000) draw over all of them. */
+
+/* ---- Dialog ------------------------------------------------------------ */
+
+/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
+   the 4 px grid. */
+.ui-dlg-layer,
+.ui-toasts {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  --toast-pad: calc(var(--s2) + var(--s1) / 2);
+}
+
+.ui-dlg-layer,
+.ui-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+}
+
+.ui-dlg-layer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+  box-sizing: border-box;
+}
+
+.ui-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(var(--scrim-blur));
+  animation: ui-dlg-fade 120ms ease-out;
+}
+
+.ui-dlg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - var(--s6));
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  animation: ui-rise 120ms ease-out;
+  outline: none;
+}
+
+.ui-dlg-s {
+  width: 400px;
+}
+.ui-dlg-m {
+  width: 560px;
+}
+.ui-dlg-l {
+  width: 800px;
+}
+
+.ui-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
+}
+
+.ui-dlg-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-dlg-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: pretty;
+}
+
+.ui-dlg-purpose {
+  margin: calc(var(--s1) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+/* The × — the one close (SPEC §4.5), an icon button the size of a small
+   button. */
+.ui-dlg-x,
+.ui-toast-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-dlg-x:hover,
+.ui-toast-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-dlg-x:active,
+.ui-toast-x:active {
+  background: var(--press);
+}
+.ui-dlg-x:focus-visible,
+.ui-toast-x:focus-visible,
+.ui-sheet-grab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ui-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
+}
+
+.ui-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+
+/* A head with no body: the footer's hairline sits under the purpose line. */
+.ui-dlg-head + .ui-dlg-foot {
+  margin-top: var(--s1);
+}
+
+.ui-dlg-spacer {
+  flex: 1;
+}
+
+.ui-dlg-quiet {
+  color: var(--muted);
+}
+
+/* The verb's Enter hint: a key cap in the button's own ink. */
+.ui-dlg-kbd {
+  display: inline-block;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r4);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+/* No keyboard, no key hint. */
+@media (hover: none) and (pointer: coarse) {
+  .ui-dlg-kbd {
+    display: none;
+  }
+}
+
+/* Full screen on a narrow window, whatever the size. */
+@media (max-width: 600px) {
+  .ui-dlg-layer {
+    padding: 0;
+  }
+  .ui-dlg,
+  .ui-dlg-s,
+  .ui-dlg-m,
+  .ui-dlg-l {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.ui-toasts {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) 10px;
+  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  pointer-events: auto;
+  animation: ui-rise 120ms ease-out;
+}
+
+/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
+   colour with an mf-icon-<tone> class, which this must not override). */
+.ui-toast-icon:not([class*="mf-icon-"]) {
+  color: var(--muted);
+}
+
+.ui-toast-title {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-toast-msg {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The time left to press the action: a hairline along the foot that runs
+   out. Held while the pointer or focus is on the toast. */
+.ui-toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform-origin: left center;
+  animation-name: ui-toast-run;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ui-toast:hover .ui-toast-timer,
+.ui-toast:focus-within .ui-toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes ui-toast-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-toasts {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  .ui-toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ---- Sheet (the phone) --------------------------------------------------- */
+
+.ui-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  box-sizing: border-box;
+  --sheet-safe: env(safe-area-inset-bottom, 0px);
+  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
+  background: var(--dialog);
+  color: var(--text);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: ui-sheet-up 180ms ease-out;
+  transition: transform 180ms ease-out;
+}
+.ui-sheet.is-dragging {
+  transition: none;
+}
+
+.ui-sheet-top {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The grab handle: a full-width strip, so the thumb finds it. */
+.ui-sheet-grab {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  cursor: inherit;
+}
+
+.ui-sheet-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- Motion ------------------------------------------------------------ */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ui-dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlg,
+  .ui-dlg-scrim,
+  .ui-toast,
+  .ui-sheet {
+    animation: none;
+    transition: none;
+  }
+  /* No running line either: the toast still waits its time. */
+  .ui-toast-timer {
+    display: none;
+  }
+}
 /* The session pane's "waiting for your approval" card (SetupApproval.tsx). */
 .setup-approval {
   border-bottom: 1px solid var(--border, #444);
@@ -4233,6 +4487,275 @@ body:has(.mf-bottom-bar) {
 body:has(.mf-bottom-bar) #machine-notices {
   bottom: calc(var(--bottom-bar-h) + var(--s4));
 }
+/* The top bar's popped-out count (PoppedOutMenu.tsx): what is in windows of its own; its list is a ui/Menu. */
+.tb-popped {
+  position: relative;
+  display: inline-flex;
+}
+
+.tb-popped-glyph {
+  font-size: 14px;
+  line-height: 1;
+  margin-right: 4px;
+}
+
+/* Its count is not a call to act: an outline in the bar's muted ink (To-do's
+   quiet count), never the red fill of what needs you. */
+#topbar .tb-popped .tb-count {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+/* The upper bar (TopBar.tsx; SPEC §5.1, §5.1.1): 38 px on --panel, the
+   window's title bar in the desktop app.
+
+     [mac 76 px] logo MindFlock │ sidebar │ + New ░drag░ [ top box ] ░drag░ bell ⋯ ? ⚙ [– □ ✕]
+
+   Three grid columns: the two side groups share the free space equally
+   (1fr each), so the top box sits on the window's centre, and each keeps
+   its full width (minmax(max-content, …)), so a narrow window shrinks the
+   box (down to 180 px) and never the buttons. Each side ends (or starts)
+   with a drag gutter of at least 16 px. */
+
+/* Defensively neutralize the LEGACY Electron title-strip injection. Older app
+   builds inject `#grid { margin-top:32px !important; height:calc(100vh-32px) }`
+   which, now that #grid lives below a real top bar, pushes it off the bottom of
+   the window (content cut off). The current shell no longer injects it, but a
+   running Electron process keeps the old main.js until it's fully quit — a
+   window reload won't drop it. Higher specificity + !important wins. */
+body #grid {
+  margin-top: 0 !important;
+  height: auto !important;
+  align-self: auto !important;
+}
+
+/* Same legacy-injection defense for the window-controls strip. The old main.js
+   stretched #mf-winctl across the whole top as a drag region at max z-index,
+   so it sat ON TOP of the bar's buttons and swallowed their clicks. Force it
+   back to a right-anchored, content-width cluster. */
+body #mf-winctl {
+  left: auto !important;
+  width: auto !important;
+}
+
+/* What sits under the bars keeps their strip: the upper bar alone, or the
+   upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
+   the panels that hang from the top read --topbar-h. */
+body:has(#topbar) {
+  --topbar-h: var(--upper-bar-h);
+}
+
+/* Kept OUT of the body grid on purpose: collapsing the sidebar (Ctrl+B) must
+   not re-lay-out the bar, or Electron leaves its -webkit-app-region drag map
+   stale and the window buttons stop responding until the next toggle. */
+#topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: var(--upper-bar-h);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(180px, 540px) minmax(max-content, 1fr);
+  align-items: center;
+  /* --panel / --hair / --text are REBOUND for this region in
+     styles/regions.css, so the bar carries a theme set's own hue. */
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  /* Native window drag in the Electron shell; ignored in a browser. Every
+     control opts back out below. */
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+#topbar button,
+#topbar input,
+#topbar [role="button"],
+#topbar .tb-box-slot {
+  -webkit-app-region: no-drag;
+}
+
+/* ---- the side groups --------------------------------------------------------- */
+
+#topbar .tb-side {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: max-content;
+  height: 100%;
+}
+
+#topbar .tb-side-l {
+  padding-left: var(--s3);
+}
+
+#topbar .tb-side-r {
+  justify-content: flex-end;
+  /* Browser and macOS: 8 px to the edge. Windows/Linux: the group ends
+     10 px before the window buttons the shell draws (--winctl-w). */
+  padding-right: calc(var(--winctl-w, 0px) + var(--s2));
+}
+
+/* The drag region: the free space beside the box, never under 16 px. */
+#topbar .tb-drag {
+  flex: 1 1 16px;
+  min-width: 16px;
+  align-self: stretch;
+}
+
+/* macOS: the first 76 px are the traffic lights' (x 13, y 13). Keyed on
+   data-mac-lights, not data-mac: full screen hides the lights and the slot
+   closes. A browser tab on a Mac gets neither attribute. */
+#topbar[data-mac-lights] .tb-side-l {
+  padding-left: 76px;
+}
+
+/* ---- the items ---------------------------------------------------------------- */
+
+/* Logo + wordmark: one button (What's new in 1.0). The flock mark is the
+   PNG as a pure-alpha mask painted in the bar's text colour, so it follows
+   light/dark and every theme set. */
+#topbar .tb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#topbar .tb-brand:hover {
+  background: var(--hover);
+}
+
+#topbar .tb-brand:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+#topbar #brand-logo {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  background-color: var(--text);
+  -webkit-mask: url(/logo.png) center / contain no-repeat;
+  mask: url(/logo.png) center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* DEV builds only: the one red the bar may wear (SPEC §5.1 row 1). */
+#topbar .tb-dev {
+  padding: 0 var(--s1);
+  border-radius: var(--r4);
+  background: var(--danger);
+  color: var(--bg);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  line-height: 16px;
+}
+
+#topbar .tb-icon {
+  position: relative;
+  width: var(--button-h-sm);
+  padding: 0;
+  justify-content: center;
+}
+
+/* The hairline before + New, 12 px of air after it. */
+#topbar .tb-hair {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--s2) 0 var(--s1);
+  background: var(--hair);
+}
+
+/* + New is the bar's one accent (SPEC §4.3): the primary button as ui
+   draws it. */
+#topbar .tb-new {
+  flex: none;
+  gap: var(--s1);
+}
+
+/* An unread / update-ready mark: a dot in --text, never a colour. */
+#topbar .tb-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+  pointer-events: none;
+}
+
+/* ---- the top box's slot (T-020 fills it) -------------------------------------- */
+
+#topbar .tb-box-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  width: 100%;
+}
+
+#topbar .tb-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 26px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+#topbar .tb-box:hover {
+  border-color: var(--border);
+}
+
+#topbar .tb-box:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+#topbar .tb-box-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A narrow box drops its key hint first (SPEC §5.1 fold order). */
+@media (max-width: 1100px) {
+  #topbar .tb-box .ui-kbd {
+    display: none;
+  }
+}
+
+/* A phone-narrow window: the wordmark steps aside (the logo stays). */
+@media (max-width: 700px) {
+  #topbar .tb-word {
+    display: none;
+  }
+}
 /* A box's right-click menu on the flyway canvas (StopMenu.tsx). It lives in
  * the line's stage, so the Sky's zoom scales it: `--sky-z` (set on `.skl`)
  * scales it back, about its top-left corner — the pointer. */
@@ -4396,6 +4919,123 @@ body:has(.mf-bottom-bar) #machine-notices {
  * Fly again under it. */
 .fl-strip-again {
   margin-top: 6px;
+}
+/* The Sky's birds: the ambient flock behind the plane (SkyFlock.tsx) and the
+   sprite bird every glyph and marker draws (Bird.tsx). */
+
+/* --- The ambient flock ---------------------------------------------------------- */
+
+/* Decoration only: behind the plane, never in the way of a click. */
+.sky-flock {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+:root.light .sky-flock {
+  opacity: 0.32;
+}
+
+/* --- The sprite bird ------------------------------------------------------------ */
+
+.fl-sprite-bird {
+  position: relative;
+}
+
+.fl-sprite-wings,
+.fl-sprite-body {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
+/* The wings beat about the hinge (the band's bottom edge), the way the flock
+   draws them: full spread down to a quarter, about once a second. */
+.fl-sprite-wings {
+  transform-origin: 50% 100%;
+}
+
+.fl-sprite-bird.fl-flapping .fl-sprite-wings {
+  animation: fl-sprite-flap 0.95s ease-in-out infinite;
+}
+
+@keyframes fl-sprite-flap {
+  0%,
+  100% {
+    transform: scaleY(1.05);
+  }
+  50% {
+    transform: scaleY(0.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-sprite-bird.fl-flapping .fl-sprite-wings {
+    animation: none;
+  }
+}
+
+/* --- The bird on a line, far out ----------------------------------------------- */
+
+/* Below ~60 % the Sky draws the bird bigger so it still reads (SkyLine.css's
+   far level of detail, `--sky-far-ui`). It must not do that with `zoom`: zoom
+   scales the marker's OWN left/top too, so a bird placed at plane x slid to
+   x × 1.4 at the 40 % floor — onto the next stop after zooming out or Tidy
+   (JUDGE-R21-1 #3). `scale` grows it about its layout origin instead, and
+   with transform-origin 0 0 the point its transform pins to left/top (the
+   disc's foot, translate(-50%, -78%); a branch bird's centre) stays on the
+   stop. `span` outranks SkyLine.css's `zoom` rule for the same marker. The
+   bird in hand keeps its own screen-sized transform. */
+.skl[data-lod="far"] span.fl-bird-marker {
+  zoom: 1;
+}
+
+.skl[data-lod="far"] span.fl-bird-marker:not(.fl-bird-dragging) {
+  transform-origin: 0 0;
+  scale: var(--sky-far-ui, 1);
+}
+
+/* --- The weather ---------------------------------------------------------------- */
+
+/* Quiet hours: the sky dims. Under the flock (it comes first), over the
+   plane's background, never in the way of a click. */
+.sky-night {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 0%, rgba(8, 12, 40, 0.22), rgba(4, 6, 22, 0.4));
+  animation: sky-dusk 4s ease-out;
+}
+
+:root.light .sky-night {
+  background: radial-gradient(ellipse at 50% 0%, rgba(30, 40, 90, 0.08), rgba(20, 28, 70, 0.16));
+}
+
+@keyframes sky-dusk {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-night {
+    animation: none;
+  }
+}
+
+/* The title bar's word for it: "☁ usage 87 %", "☾ quiet hours". */
+.sky-weather-word {
+  font-size: 0.85em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Past 85 % the word asks for attention. */
+.sky-weather-word.is-storm {
+  color: var(--tone-attention);
 }
 /* The flyway canvas (FlywayCanvas.tsx) and Flights' form controls
  * (controls.tsx) — prefix fl-.
@@ -6281,6 +6921,165 @@ body:has(.mf-bottom-bar) #machine-notices {
   height: var(--s3);
   background: var(--hair);
 }
+/* The lower bar (LowerBar.tsx; SPEC §5.1): 34 px on --bg, a hairline under
+   it, fixed under the upper bar. The bar itself (height, colours, zones) is
+   components/bars/bars.css's .mf-bar--lower; this sheet places it and draws
+   the view tabs. It never drags the window: its tabs are buttons. */
+
+.mf-lower-bar {
+  position: fixed;
+  top: var(--upper-bar-h);
+  left: 0;
+  right: 0;
+  z-index: 59;
+  box-sizing: border-box;
+}
+
+/* What sits under the bars keeps both strips. */
+body:has(#topbar):has(.mf-lower-bar) {
+  --topbar-h: calc(var(--upper-bar-h) + var(--lower-bar-h));
+}
+
+/* The zones take the bar's full height, so a tab's underline sits on the
+   bar's bottom edge (the view tabs here, the Routes tabs in the middle). */
+.mf-lower-bar .mf-bar-zone {
+  align-self: stretch;
+}
+.mf-lower-bar .rp-tabs > .mf-bar-btn.rp-tab {
+  height: 100%;
+}
+
+.mf-lower-bar .mf-bar-zone[data-zone="middle"]:not(:empty) {
+  padding-left: var(--s2);
+  border-left: 1px solid var(--hair);
+}
+
+/* ---- the views ---------------------------------------------------------------- */
+
+.lb-views,
+.lb-tabs {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.lb-views {
+  gap: 0;
+}
+
+.lb-tabs {
+  gap: var(--s1);
+}
+
+/* A tab: 13 px, weight 500, the text colour. The open one wears the accent
+   underline, the bar's only accent (SPEC §4.3). */
+.lb-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 var(--s2);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lb-tab:hover {
+  background: var(--hover);
+}
+
+.lb-tab:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.lb-tab.is-on::after {
+  content: "";
+  position: absolute;
+  left: var(--s1);
+  right: var(--s1);
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+/* Counts are neutral: never a colour (SPEC §4.3). */
+.lb-n {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--r4);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Needs you's st-asks icon, amber while its count is above 0. */
+.lb-tab .lb-attn {
+  color: var(--attn);
+}
+
+/* The loop's › between the tabs: muted, not buttons. */
+.lb-arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+}
+
+/* The hairline between the loop and Terminals. */
+.lb-hair {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--s2);
+  background: var(--hair);
+}
+
+/* Terminals ▾: Panes on screen. */
+.lb-chev {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: var(--button-h-sm);
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r4);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lb-chev:hover,
+.lb-chev[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.lb-chev:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---- the middle ------------------------------------------------------------------ */
+
+.lb-seg {
+  flex: none;
+}
 /* Connect GitHub (ConnectGitHub.tsx) and the login terminals it shares a look
    with: the GitHub CLI sign-in, an agent's sign-in (AgentSignIn.tsx) and the
    installer (InstallTerminal.tsx) — all import this sheet. */
@@ -6558,396 +7357,6 @@ a.conn-docs {
 /* Settings → Agents: the extra flags let the agent act without asking. */
 .flags-danger {
   color: var(--red);
-}
-/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
-   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
-   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
-
-   Stacking: the dialog and sheet layers (800) draw over every older .modal
-   (60–70) and under the folder picker window (900) a dialog can open, and the
-   toasts (1000) draw over all of them. */
-
-/* ---- Dialog ------------------------------------------------------------ */
-
-/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
-   the 4 px grid. */
-.ui-dlg-layer,
-.ui-toasts {
-  --dlg-pad: calc(var(--s4) + var(--s1));
-  --toast-pad: calc(var(--s2) + var(--s1) / 2);
-}
-
-.ui-dlg-layer,
-.ui-sheet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-}
-
-.ui-dlg-layer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh var(--s4) var(--s4);
-  box-sizing: border-box;
-}
-
-.ui-dlg-scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  backdrop-filter: blur(var(--scrim-blur));
-  animation: ui-dlg-fade 120ms ease-out;
-}
-
-.ui-dlg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-width: 100%;
-  max-height: calc(100vh - 12vh - var(--s6));
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  animation: ui-rise 120ms ease-out;
-  outline: none;
-}
-
-.ui-dlg-s {
-  width: 400px;
-}
-.ui-dlg-m {
-  width: 560px;
-}
-.ui-dlg-l {
-  width: 800px;
-}
-
-.ui-dlg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
-}
-
-.ui-dlg-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-dlg-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: pretty;
-}
-
-.ui-dlg-purpose {
-  margin: calc(var(--s1) / 2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-wrap: pretty;
-}
-
-/* The × — the one close (SPEC §4.5), an icon button the size of a small
-   button. */
-.ui-dlg-x,
-.ui-toast-x {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ui-dlg-x:hover,
-.ui-toast-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ui-dlg-x:active,
-.ui-toast-x:active {
-  background: var(--press);
-}
-.ui-dlg-x:focus-visible,
-.ui-toast-x:focus-visible,
-.ui-sheet-grab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.ui-dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
-}
-
-.ui-dlg-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--hair);
-}
-
-/* A head with no body: the footer's hairline sits under the purpose line. */
-.ui-dlg-head + .ui-dlg-foot {
-  margin-top: var(--s1);
-}
-
-.ui-dlg-spacer {
-  flex: 1;
-}
-
-.ui-dlg-quiet {
-  color: var(--muted);
-}
-
-/* The verb's Enter hint: a key cap in the button's own ink. */
-.ui-dlg-kbd {
-  display: inline-block;
-  margin-left: var(--s1);
-  padding: 0 var(--s1);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--r4);
-  font: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 16px;
-  opacity: 0.8;
-}
-
-/* No keyboard, no key hint. */
-@media (hover: none) and (pointer: coarse) {
-  .ui-dlg-kbd {
-    display: none;
-  }
-}
-
-/* Full screen on a narrow window, whatever the size. */
-@media (max-width: 600px) {
-  .ui-dlg-layer {
-    padding: 0;
-  }
-  .ui-dlg,
-  .ui-dlg-s,
-  .ui-dlg-m,
-  .ui-dlg-l {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-/* ---- Toast ------------------------------------------------------------- */
-
-.ui-toasts {
-  position: fixed;
-  right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  pointer-events: none;
-}
-
-.ui-toast {
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - var(--s5));
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s1) 10px;
-  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  pointer-events: auto;
-  animation: ui-rise 120ms ease-out;
-}
-
-/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
-   colour with an mf-icon-<tone> class, which this must not override). */
-.ui-toast-icon:not([class*="mf-icon-"]) {
-  color: var(--muted);
-}
-
-.ui-toast-title {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-toast-msg {
-  grid-column: 2 / 4;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* The time left to press the action: a hairline along the foot that runs
-   out. Held while the pointer or focus is on the toast. */
-.ui-toast-timer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--muted);
-  opacity: 0.5;
-  transform-origin: left center;
-  animation-name: ui-toast-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-.ui-toast:hover .ui-toast-timer,
-.ui-toast:focus-within .ui-toast-timer {
-  animation-play-state: paused;
-}
-
-@keyframes ui-toast-run {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 600px) {
-  .ui-toasts {
-    left: var(--s3);
-    align-items: stretch;
-  }
-  .ui-toast {
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* ---- Sheet (the phone) --------------------------------------------------- */
-
-.ui-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  box-sizing: border-box;
-  --sheet-safe: env(safe-area-inset-bottom, 0px);
-  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
-  background: var(--dialog);
-  color: var(--text);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: ui-sheet-up 180ms ease-out;
-  transition: transform 180ms ease-out;
-}
-.ui-sheet.is-dragging {
-  transition: none;
-}
-
-.ui-sheet-top {
-  flex: none;
-  touch-action: none;
-  cursor: grab;
-}
-
-/* The grab handle: a full-width strip, so the thumb finds it. */
-.ui-sheet-grab {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  cursor: inherit;
-}
-
-.ui-sheet-bar {
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--press);
-}
-
-.ui-sheet-title {
-  margin: 0;
-  padding: var(--s1) var(--s2) var(--s2);
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-}
-
-.ui-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* ---- Motion ------------------------------------------------------------ */
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes ui-dlg-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ui-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-dlg,
-  .ui-dlg-scrim,
-  .ui-toast,
-  .ui-sheet {
-    animation: none;
-    transition: none;
-  }
-  /* No running line either: the toast still waits its time. */
-  .ui-toast-timer {
-    display: none;
-  }
 }
 /* The joint checklist on an active joint card (JointCheck.tsx). The verdict
    pill reuses Verify's `.vchip` (dialogs/VerifyDialog.css); everything here
@@ -8801,6 +9210,26 @@ a.conn-docs {
    only its actions, until the compact card holds them (T-038). */
 .pane > .tile-status-block:has(> .tile-full-line) ~ .fl-strip .fl-strip-line {
   display: none;
+}
+/* The route picker's preview line (RoutePicker.tsx, SPEC §7.3): the stops'
+ * glyphs in a row, then when the route will need you. The glyphs are muted:
+ * colour lives only in status icons and route dots (SPEC §4.3). */
+.rpick .ui-cpick-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rpick-glyphs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+}
+.rpick-when {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The stop palette, the stop inspector, Describe a stop…, and a flyway's
  * trigger (FlywayInspector.tsx) — prefix fl-. Shared by the flyway card on
@@ -15114,268 +15543,64 @@ details.fl-group-waiting > summary {
 .sky-empty.sky-empty-plain .sky-empty-new {
   pointer-events: auto;
 }
-/* The picture in one breath (VisionPicture), How MindFlock works, and the
-   empty Sky / Grid (SkyEmpty, GridEmpty). Theme tokens only, so light and dark
-   both work; the sketches draw in currentColor. */
-
-/* --- The picture: session → route → Needs you ------------------------------ */
-
-.vision-picture {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 4px 0;
-  color: var(--muted);
-}
-
-.vp-part {
-  display: flex;
-  align-items: flex-start;
-}
-
-.vp-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 112px;
-  text-align: center;
-}
-
-.vp-arrow {
-  align-self: center;
-  margin-top: -26px;
-  padding: 0 2px;
-  color: var(--muted);
-  font-size: 16px;
-}
-
-.vp-sketch {
-  height: 52px;
-  width: auto;
-  max-width: 108px;
-  overflow: visible;
-}
-
-.vp-title {
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.vp-line {
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: var(--muted);
-}
-
-.vision-picture.is-compact .vp-sketch {
-  height: 40px;
-}
-
-.vision-picture.is-compact .vp-cell {
-  width: 96px;
-}
-
-/* A phone-width window: three narrower cells still fit on one line (at
-   112px the third wrapped under the first two, its arrow left dangling at
-   the start of the new line). */
-@media (max-width: 480px) {
-  .vp-cell,
-  .vision-picture.is-compact .vp-cell {
-    width: 88px;
-  }
-  .vp-sketch,
-  .vision-picture.is-compact .vp-sketch {
-    height: 40px;
-    max-width: 84px;
-  }
-}
-
-.vp-ink {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.vp-thin {
-  stroke-width: 1.5;
-}
-
-.vp-pane,
-.vp-stop,
-.vp-bell {
-  fill: var(--panel-2);
-  stroke: currentColor;
-  stroke-width: 1.5;
-}
-
-.vp-bar {
-  fill: var(--border);
-}
-
-.vp-dot-accent {
-  fill: var(--accent);
-}
-
-.vp-stop-agent {
-  stroke: var(--accent);
-}
-
-.vp-stop-here {
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-
-.vp-bird {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-.vp-badge {
-  fill: var(--gold);
-  stroke: var(--panel);
-  stroke-width: 2;
-}
-
-/* --- How MindFlock works (Settings → Help) --------------------------------- */
-
-#how-it-works {
-  z-index: 200;
-}
-
-.hiw-card {
-  position: relative;
-  width: min(500px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px 24px 18px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  color: var(--text);
-}
-
-.hiw-card h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-  text-align: center;
-}
-
-.hiw-breath {
-  margin: 16px 0 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.hiw-breath b {
-  color: var(--text);
-}
-
-.hiw-views {
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
+/* ui/Loading: one bird circling, in flight (SPEC §3.1, OD-48). The bird
+   keeps level while it goes round; with reduced motion it only glides. */
+.ui-loading {
   display: grid;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.5;
+  justify-items: center;
+  gap: var(--s2);
   color: var(--muted);
 }
 
-.hiw-views b {
-  color: var(--text);
+.ui-loading-sky {
+  position: relative;
+  width: calc(var(--s6) * 2);
+  height: calc(var(--s6) + var(--s4));
 }
 
-.hiw-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 18px;
-}
-
-/* --- The empty Sky and the empty Grid --------------------------------------- */
-
-.sky-empty-card,
-.grid-empty-card {
-  max-width: 460px;
-  margin: 0 auto;
-  padding: 0 16px;
-  text-align: center;
-  color: var(--muted);
-}
-
-.sky-empty-card {
+.ui-loading-bird {
   position: absolute;
   left: 50%;
-  top: 44%;
-  transform: translate(-50%, -50%);
-  width: min(460px, calc(100% - 32px));
-  box-sizing: border-box;
-  padding: 22px 22px 18px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  /* The sky's own pointer handlers stay off it (SkyView skips [data-no-drag]). */
-  cursor: default;
-}
-
-.sky-narrow .sky-empty-card {
-  position: static;
-  transform: none;
-  margin: 24px auto;
-}
-
-.sky-empty-card h2,
-.grid-empty-card h2 {
-  margin: 0 0 8px;
-  font-size: 16px;
+  top: 50%;
+  width: var(--s5);
+  height: var(--s5);
+  margin: calc(var(--s5) / -2) 0 0 calc(var(--s5) / -2);
   color: var(--text);
+  animation: ui-loading-circle 2.4s linear infinite;
 }
 
-.sky-empty-card p,
-.grid-empty-card p {
-  margin: 0 auto 8px;
-  max-width: 44ch;
-  font-size: 13px;
-  line-height: 1.55;
+.ui-loading-bird .mf-icon {
+  display: block;
 }
 
-/* Two layers (SkyEmpty): the plain line reads first, in the text colour; the
-   one precise sentence sits last, a step smaller. */
-.sky-empty-card .sky-empty-lead {
-  color: var(--text);
+.ui-loading-line {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
 }
 
-.sky-empty-card .sky-empty-detail {
-  font-size: 12px;
+@keyframes ui-loading-circle {
+  from {
+    transform: rotate(0deg) translateX(var(--s4)) rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg) translateX(var(--s4)) rotate(-360deg);
+  }
 }
 
-.sky-empty-card .vision-picture {
-  margin: 10px 0 6px;
+@keyframes ui-loading-glide {
+  from {
+    transform: translateY(calc(var(--s1) / -2));
+  }
+  to {
+    transform: translateY(calc(var(--s1) / 2));
+  }
 }
 
-.empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.empty-keys {
-  margin-top: 10px;
-  font-size: 11.5px;
-  color: var(--muted);
+@media (prefers-reduced-motion: reduce) {
+  .ui-loading-bird {
+    animation: ui-loading-glide 1.6s ease-in-out infinite alternate;
+  }
 }
 /* The Sky's intake lane (IntakeLane.tsx): a column of source blocks pinned to
  * the sky's left edge; the Sky positions it (INTAKE_W, 240 plane px), this
@@ -16058,6 +16283,269 @@ details.fl-group-waiting > summary {
 .set-search-sub {
   font-size: 11px;
   line-height: 1.3;
+  color: var(--muted);
+}
+/* The picture in one breath (VisionPicture), How MindFlock works, and the
+   empty Sky / Grid (SkyEmpty, GridEmpty). Theme tokens only, so light and dark
+   both work; the sketches draw in currentColor. */
+
+/* --- The picture: session → route → Needs you ------------------------------ */
+
+.vision-picture {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 4px 0;
+  color: var(--muted);
+}
+
+.vp-part {
+  display: flex;
+  align-items: flex-start;
+}
+
+.vp-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 112px;
+  text-align: center;
+}
+
+.vp-arrow {
+  align-self: center;
+  margin-top: -26px;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.vp-sketch {
+  height: 52px;
+  width: auto;
+  max-width: 108px;
+  overflow: visible;
+}
+
+.vp-title {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vp-line {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.vision-picture.is-compact .vp-sketch {
+  height: 40px;
+}
+
+.vision-picture.is-compact .vp-cell {
+  width: 96px;
+}
+
+/* A phone-width window: three narrower cells still fit on one line (at
+   112px the third wrapped under the first two, its arrow left dangling at
+   the start of the new line). */
+@media (max-width: 480px) {
+  .vp-cell,
+  .vision-picture.is-compact .vp-cell {
+    width: 88px;
+  }
+  .vp-sketch,
+  .vision-picture.is-compact .vp-sketch {
+    height: 40px;
+    max-width: 84px;
+  }
+}
+
+.vp-ink {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.vp-thin {
+  stroke-width: 1.5;
+}
+
+.vp-pane,
+.vp-stop,
+.vp-bell {
+  fill: var(--panel-2);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.vp-bar {
+  fill: var(--border);
+}
+
+.vp-dot-accent {
+  fill: var(--accent);
+}
+
+.vp-stop-agent {
+  stroke: var(--accent);
+}
+
+.vp-stop-here {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.vp-bird {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.vp-badge {
+  fill: var(--gold);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+/* --- How MindFlock works (Settings → Help) --------------------------------- */
+
+#how-it-works {
+  z-index: 200;
+}
+
+.hiw-card {
+  position: relative;
+  width: min(500px, calc(100vw - 32px));
+  box-sizing: border-box;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px 24px 18px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+}
+
+.hiw-card h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.hiw-breath {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.hiw-breath b {
+  color: var(--text);
+}
+
+.hiw-views {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.hiw-views b {
+  color: var(--text);
+}
+
+.hiw-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 18px;
+}
+
+/* --- The empty Sky and the empty Grid --------------------------------------- */
+
+.sky-empty-card,
+.grid-empty-card {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 0 16px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.sky-empty-card {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 22px 22px 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* The sky's own pointer handlers stay off it (SkyView skips [data-no-drag]). */
+  cursor: default;
+}
+
+.sky-narrow .sky-empty-card {
+  position: static;
+  transform: none;
+  margin: 24px auto;
+}
+
+.sky-empty-card h2,
+.grid-empty-card h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.sky-empty-card p,
+.grid-empty-card p {
+  margin: 0 auto 8px;
+  max-width: 44ch;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Two layers (SkyEmpty): the plain line reads first, in the text colour; the
+   one precise sentence sits last, a step smaller. */
+.sky-empty-card .sky-empty-lead {
+  color: var(--text);
+}
+
+.sky-empty-card .sky-empty-detail {
+  font-size: 12px;
+}
+
+.sky-empty-card .vision-picture {
+  margin: 10px 0 6px;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.empty-keys {
+  margin-top: 10px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 /* Help (the tours and the hints switch) sits LAST on General, after the
@@ -19494,11 +19982,6 @@ details.fl-group-waiting > summary {
   margin-left: var(--s1);
   color: var(--muted);
   font-weight: 400;
-}
-
-/* Until the shell has a lower bar of its own (T-019), the page draws one. */
-.mf-bar--lower.rp-standin {
-  flex: none;
 }
 
 /* ---- the list tabs ----------------------------------------------------------- */
@@ -25394,10 +25877,14 @@ body.popout-window {
   --s6: 32px;
 
   /* --- Fixed heights ------------------------------------------------------
-     The two bars of the 1.0 shell (there is no bottom status bar any more),
+     The two bars at the top of the 1.0 shell (the bottom bar has its own,
+     components/bars/bars.css),
      then the rows and controls inside them. */
   --upper-bar-h: 38px;
   --lower-bar-h: 34px;
+  /* One content column (SPEC §5.1): every reading view's main content, at
+     most this wide, centred after its rail. Terminals and Canvas run full. */
+  --col: 800px;
   --tile-head-h: 32px;
   --tile-status-h: 28px;
   --route-strip-h: 22px;
@@ -25710,6 +26197,18 @@ body {
 }
 
 @layer components{
+
+/* The upper bar (TopBar.tsx; SPEC §5.1, §5.1.1): 38 px on --panel, the
+   window's title bar in the desktop app.
+
+     [mac 76 px] logo MindFlock │ sidebar │ + New ░drag░ [ top box ] ░drag░ bell ⋯ ? ⚙ [– □ ✕]
+
+   Three grid columns: the two side groups share the free space equally
+   (1fr each), so the top box sits on the window's centre, and each keeps
+   its full width (minmax(max-content, …)), so a narrow window shrinks the
+   box (down to 180 px) and never the buttons. Each side ends (or starts)
+   with a drag gutter of at least 16 px. */
+
 /* Defensively neutralize the LEGACY Electron title-strip injection. Older app
    builds inject `#grid { margin-top:32px !important; height:calc(100vh-32px) }`
    which, now that #grid lives below a real top bar, pushes it off the bottom of
@@ -25723,438 +26222,119 @@ body #grid {
 }
 
 /* Same legacy-injection defense for the window-controls strip. The old main.js
-   stretched #mf-winctl across the whole top (left:0 / left:260px) as a drag
-   region at max z-index, so it sat ON TOP of the top-bar buttons and swallowed
-   their clicks. Force it back to a right-anchored, content-width cluster (the
-   new shell already does this) so New / Intake / Settings and the rest are
-   clickable even before Electron is fully restarted. */
+   stretched #mf-winctl across the whole top as a drag region at max z-index,
+   so it sat ON TOP of the bar's buttons and swallowed their clicks. Force it
+   back to a right-anchored, content-width cluster. */
 body #mf-winctl {
   left: auto !important;
   width: auto !important;
 }
 
-/* Top bar (VSCode/Cursor-style): a fixed full-width strip. Kept OUT of the body
-   grid on purpose — collapsing the sidebar (Ctrl+B) must not re-lay-out the top
-   bar, or Electron leaves its -webkit-app-region drag map stale and the window
-   buttons stop responding until the next toggle. */
+/* What sits under the bars keeps their strip: the upper bar alone, or the
+   upper and the lower bar together (LowerBar.css). Dialogs, the drawer and
+   the panels that hang from the top read --topbar-h. */
+body:has(#topbar) {
+  --topbar-h: var(--upper-bar-h);
+}
+
+/* Kept OUT of the body grid on purpose: collapsing the sidebar (Ctrl+B) must
+   not re-lay-out the bar, or Electron leaves its -webkit-app-region drag map
+   stale and the window buttons stop responding until the next toggle. */
 #topbar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 60;
-  height: var(--topbar-h, 40px);
-  display: flex;
+  height: var(--upper-bar-h);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(180px, 540px) minmax(max-content, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 8px;
-  /* --panel / --border / --text are REBOUND for this whole region in
-     styles/regions.css, so every var() below already carries the top bar's own
-     hue under a multi-color theme set (Macaw &c.). Nothing to do per rule. */
+  /* --panel / --hair / --text are REBOUND for this region in
+     styles/regions.css, so the bar carries a theme set's own hue. */
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  /* Native window drag in the Electron shell; ignored in a browser. Interactive
-     controls below opt back out with -webkit-app-region: no-drag. */
+  border-bottom: 1px solid var(--hair);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  /* Native window drag in the Electron shell; ignored in a browser. Every
+     control opts back out below. */
   -webkit-app-region: drag;
   user-select: none;
 }
 
-#topbar .tb-left {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* --- macOS layout ---------------------------------------------------------- */
-/* The desktop shell keeps the NATIVE traffic lights top-left there
-   (electron/main.js `titleBarStyle: 'hidden'`), because a Mac user reads
-   red/yellow/green in that corner as "the window controls" — ours on the right
-   was the Windows arrangement on the wrong OS. Two consequences here:
-
-     1. leave room for them, so the menu doesn't start underneath;
-     2. mirror our own cluster (logo / theme / bell) to the right, which on a Mac
-        is otherwise empty — the shell draws no – □ ✕ there.
-
-   The gap is keyed on `data-mac-lights`, not `data-mac`: macOS hides the lights
-   in fullscreen, and the shell tells the UI so (electron `fullscreen-changed`)
-   rather than leaving a hole no window button occupies. Browser tabs on macOS
-   get NEITHER attribute — they have their own chrome and no lights to dodge. */
-#topbar[data-mac-lights] {
-  /* 13px light origin + 3 x 12px buttons + 2 x 8px gaps + breathing room. */
-  padding-left: 78px;
-}
-
-#topbar[data-mac] .tb-end {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  /* Sits after the drag handle, so it hugs the right edge; the handle keeps all
-     the flexible width and the brand stays centred between the two zones. */
-  flex: 0 0 auto;
-}
-
-/* Wordmark in normal flow between two equal flex:1 zones (the left cluster+menu
-   on one side, the drag region on the other). Equal zones => the brand sits at
-   true window center whenever there's room. When the left zone's content is
-   wider than its share it grows past it (default min-width:auto), pushing the
-   brand toward the right while the drag zone shrinks — so it shifts instead of
-   ever overlapping the menu. pointer-events:none so it never steals a click or
-   the window-drag. */
-#topbar .tb-brand {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--topbar-h, 40px);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: .02em;
-  color: var(--text);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-/* The logo, as the version's door (pass-2 m13): its tooltip names the
-   running release and a click opens What's new. A bare icon button, the
-   logo's own size; the mask stays on #brand-logo inside it. */
-#topbar .tb-version {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-#topbar .tb-version:hover #brand-logo {
-  background-color: var(--accent);
-}
-
-#topbar .tb-version:focus-visible {
-  outline: 1px dashed var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-/* The logo is 18px: a 24px hit area, layout unchanged. */
-/* The running version beside the wordmark: small and muted, a button
-   (What's new) that takes the pointer back from the drag-through brand. */
-#topbar .tb-version-word {
-  pointer-events: auto;
-  margin-left: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-#topbar .tb-version-word:hover {
-  color: var(--text);
-}
-
-#topbar .tb-version::after {
-  content: "";
-  position: absolute;
-  inset: -3px;
-}
-
-/* Left zone holds the sidebar/theme cluster + the menu; flex:1 balances the
-   drag zone so the brand lands dead-center when the window is wide enough. */
-#topbar .tb-start {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: flex-start;
-}
-
-/* The menu carries New, Intake, Verify and Schedule (once the calm first hour
-   lets them on), Settings, a ⋯ when a narrow window folds some of those (see
-   .tb-folded at the end), and the palette's icon. The type and the spacing stay tighter than
-   the rest of the app — here, on #topbar button, on .tb-item and on #new-btn,
-   which must all move together or the row goes ragged.
-   The bar stays ONE line at any width: it is fixed and full-width, so an item
-   that wraps does not push anything down, it disappears under the edge of the
-   window — which is why a narrow bar folds instead. 11px is the floor — these are the
-   app's primary navigation and the next notch down stops reading as a label. */
-#topbar .tb-menu {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-/* The flexible tail is the drag handle; Electron window buttons overlay it.
-   The gauges (usage/TopGauges) sit at its right end, so the tail and the
-   start zone stay equal and the wordmark centred. */
-#topbar .tb-drag {
-  flex: 1;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-/* --- The gauges: usage, CPU, memory (usage/Gauge) ---------------------------
-   "Claude 42%  CPU 31%  Mem 3.3/25 GB": a muted label, a small meter, the
-   number in the text colour; amber (--gold) when busy or low, red when
-   overloaded or critical — the colours the rail's rows used. They end where
-   the desktop shell's – □ ✕ begin (--winctl-w, set by TopBar's measure).
-   The gaps between them still drag the window; the gauges do not. */
-#topbar .tb-gauges {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 8px;
-  margin-right: var(--winctl-w, 0px);
-}
-
-#topbar .tb-gauge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 5px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+#topbar button,
+#topbar input,
+#topbar [role="button"],
+#topbar .tb-box-slot {
   -webkit-app-region: no-drag;
 }
 
-#topbar button.tb-gauge {
-  cursor: pointer;
-}
+/* ---- the side groups --------------------------------------------------------- */
 
-#topbar button.tb-gauge:hover,
-#topbar .tb-gauge.pop-open {
-  background: var(--panel-2);
-}
-
-#topbar .tb-gauge .tg-num {
-  color: var(--text);
-}
-
-#topbar .tb-gauge .tg-meter {
-  width: 32px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--panel-2);
-  overflow: hidden;
-}
-
-#topbar button.tb-gauge:hover .tg-meter,
-#topbar .tb-gauge.pop-open .tg-meter {
-  background: var(--border);
-}
-
-#topbar .tb-gauge .tg-meter > span {
-  display: block;
+#topbar .tb-side {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: max-content;
   height: 100%;
-  background: var(--muted);
-  opacity: 0.7;
 }
 
-/* The narrowest step's whole gauge: a dot in the gauge's colour. */
-#topbar .tb-gauge .tg-dot {
-  display: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-  opacity: 0.6;
+#topbar .tb-side-l {
+  padding-left: var(--s3);
 }
 
-/* A gauge under strain. The top bar can be any colour (a theme's blue, a
-   dark bar, a pale one), so the WORDS never take the warning hue: gold on
-   blue read as nothing (owner, 2026-12-15). The label and number keep the
-   bar's own text colour, which every theme already guarantees is readable
-   there, and get heavier; the hue lives in the meter's fill and the dot,
-   mixed toward the bar's text colour so it stands out from the bar whatever
-   the bar is, on a track that is itself a tint of that text colour. */
-#topbar .tb-gauge.tg-warn .tg-label,
-#topbar .tb-gauge.tg-warn .tg-num {
-  color: var(--text);
-  font-weight: 600;
+#topbar .tb-side-r {
+  justify-content: flex-end;
+  /* Browser and macOS: 8 px to the edge. Windows/Linux: the group ends
+     10 px before the window buttons the shell draws (--winctl-w). */
+  padding-right: calc(var(--winctl-w, 0px) + var(--s2));
 }
 
-#topbar .tb-gauge.tg-crit .tg-label,
-#topbar .tb-gauge.tg-crit .tg-num {
-  color: var(--text);
-  font-weight: 700;
+/* The drag region: the free space beside the box, never under 16 px. */
+#topbar .tb-drag {
+  flex: 1 1 16px;
+  min-width: 16px;
+  align-self: stretch;
 }
 
-#topbar .tb-gauge.tg-warn .tg-meter,
-#topbar .tb-gauge.tg-crit .tg-meter {
-  background: color-mix(in srgb, var(--text) 22%, transparent);
+/* macOS: the first 76 px are the traffic lights' (x 13, y 13). Keyed on
+   data-mac-lights, not data-mac: full screen hides the lights and the slot
+   closes. A browser tab on a Mac gets neither attribute. */
+#topbar[data-mac-lights] .tb-side-l {
+  padding-left: 76px;
 }
 
-#topbar .tb-gauge.tg-warn .tg-meter > span,
-#topbar .tb-gauge.tg-warn .tg-dot {
-  background: color-mix(in srgb, var(--gold) 55%, var(--text));
-  opacity: 1;
-}
+/* ---- the items ---------------------------------------------------------------- */
 
-#topbar .tb-gauge.tg-crit .tg-meter > span,
-#topbar .tb-gauge.tg-crit .tg-dot {
-  background: color-mix(in srgb, var(--red) 55%, var(--text));
-  opacity: 1;
-}
-
-/* Critical is said by more than a hue: a ring round the whole gauge. */
-#topbar .tb-gauge.tg-crit {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent);
-}
-
-/* Another device that can't answer (lib/deviceGauges): a state, not a
-   reading. */
-#topbar .tb-gauge.device-cant-read {
-  font-style: italic;
-}
-
-/* Narrower: the labels go (the order and the tooltips still say which is
-   which), then each gauge is its coloured dot. The bar's fit (fitTopBar)
-   counts the cluster at every step, so the wordmark folds before the
-   gauges could reach it. */
-@media (max-width: 1180px) {
-  #topbar .tb-gauge .tg-label {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  #topbar .tb-gauges {
-    gap: 0;
-  }
-
-  #topbar .tb-gauge .tg-meter,
-  #topbar .tb-gauge .tg-num {
-    display: none;
-  }
-
-  #topbar .tb-gauge .tg-dot {
-    display: block;
-  }
-}
-
-/* Everything clickable opts out of the drag region. */
-#topbar button {
-  -webkit-app-region: no-drag;
-}
-
-/* One consistent font for every top-bar control. Native <button> does NOT
-   inherit the page font-family by default, so without this some buttons render
-   in the UA button font while the wordmark uses the app font. */
-#topbar button {
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-}
-
-/* Icon/label buttons in the top bar. */
-#topbar .tb-item {
+/* Logo + wordmark: one button (What's new in 1.0). The flock mark is the
+   PNG as a pure-alpha mask painted in the bar's text colour, so it follows
+   light/dark and every theme set. */
+#topbar .tb-brand {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  height: 24px;
-  min-width: 24px;
-  padding: 0 6px;
-  background: transparent;
+  gap: var(--s2);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
   color: var(--text);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  line-height: 1;
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
-  /* A label and its count stay on one line at their own width: in a narrow
-     window the bar squeezed "To-do" onto two lines beside its count. */
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
-#topbar .tb-item:hover {
-  background: var(--panel-2);
-  border-color: var(--border);
+#topbar .tb-brand:hover {
+  background: var(--hover);
 }
 
-/* The calm first hour (lib/calm.ts topBarQuiet): an EMPTY Verify / Schedule
-   stays on the bar, labelled and clickable, just a step back in weight so
-   "③ Start your first session" leads. Hover / focus bring the full colour. */
-#topbar .tb-item.tb-quiet {
-  color: var(--muted);
+#topbar .tb-brand:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
-#topbar .tb-item.tb-quiet:hover,
-#topbar .tb-item.tb-quiet:focus-visible {
-  color: var(--text);
-}
-
-/* Count riding inside a bar item (Verify's due plans). Same accent-tinted pill as
-   .ik-tab-count on the Intake tabs — on both surfaces a non-zero count is the
-   call to action, not decoration — one size down because it sits inside a 24px
-   control rather than a tab strip. It borrows .notif-badge's COLOURS (see below)
-   but not its box: that one is an absolutely-positioned overlay on the bell's
-   icon, whereas this rides in the flow after a word and is allowed to widen its
-   button. */
-#topbar .tb-count {
-  margin-left: 4px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 4px;
-  border-radius: var(--radius);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  /* The SOLID fill of .notif-badge, not the accent-tinted outline .ik-tab-count
-     wears. The tinted pill is legible on a panel inside an open dialog; up here,
-     against a top bar that is itself accent-tinted in several of the surface
-     themes, it washed out to the point of being missable — which for the one
-     control whose job is to say "something shipped and nobody checked it" is the
-     whole failure. Same red-and-white as the bell so the two read as one idea
-     ("this wants you") rather than two vocabularies of urgency. */
-  background: var(--red);
-  color: var(--red-ink);
-}
-
-/* A checklist FAILED: the count is red, not the usual accent. */
-#topbar .tb-count.is-failing {
-  background: var(--red);
-  color: var(--red-ink);
-}
-
-/* A need-you count (the Sky toggle's, To-do's while something needs you):
-   the attention fill (styles/tones.css .mf-count-need-you), restated at this
-   rule's specificity — one tone for every "need you" count on every surface,
-   a halted route included. */
-#topbar .tb-count.mf-count-need-you {
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
-}
-
-/* To-do's one count when nothing needs you but work waits to be checked: an
-   outline in the bar's own muted ink, not a fill — it is there to find, not
-   to act on now. (What needs you is the red .is-failing fill above.) */
-#topbar .tb-count.tb-count-todo.is-quiet {
-  background: transparent;
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-
-/* Flock mark before the sidebar toggle. The PNG is used as a pure-alpha mask
-   painted with the theme's text color, so it flips automatically between
-   light/dark mode and recolors with every surface theme. */
 #topbar #brand-logo {
   width: 18px;
   height: 18px;
@@ -26165,223 +26345,108 @@ body #mf-winctl {
   pointer-events: none;
 }
 
-/* The icon cluster tracks the menu's height, not its own. They sit on one row
-   and the hover fill is what shows a size mismatch — a 28px chip beside a 24px
-   one reads as a rendering fault rather than as two kinds of control. */
-#topbar #sidebar-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
-  width: 28px;
+/* DEV builds only: the one red the bar may wear (SPEC §5.1 row 1). */
+#topbar .tb-dev {
+  padding: 0 var(--s1);
+  border-radius: var(--r4);
+  background: var(--danger);
+  color: var(--bg);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  line-height: 16px;
+}
+
+#topbar .tb-icon {
+  position: relative;
+  width: var(--button-h-sm);
   padding: 0;
-  line-height: 0;
-  background: transparent;
-  color: var(--text);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
+  justify-content: center;
 }
 
-#topbar #sidebar-toggle:hover {
-  background: var(--panel-2);
-  color: var(--accent);
+/* The hairline before + New, 12 px of air after it. */
+#topbar .tb-hair {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--s2) 0 var(--s1);
+  background: var(--hair);
 }
 
-#topbar #sidebar-toggle svg {
-  display: block;
+/* + New is the bar's one accent (SPEC §4.3): the primary button as ui
+   draws it. */
+#topbar .tb-new {
+  flex: none;
+  gap: var(--s1);
 }
 
-#topbar #theme-btn {
-  height: 24px;
-  padding: 0 6px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  line-height: 1;
-  color: var(--text);
-  cursor: pointer;
-}
-
-#topbar #theme-btn:hover {
-  background: var(--panel-2);
-}
-
-/* Kills the inline-SVG baseline gap (same as #sidebar-toggle svg). */
-#topbar #theme-btn svg {
-  display: block;
-}
-
-/* Matches the neutral .tb-item look (same as Intake and Settings) — which is why
-   it follows .tb-item down to the smaller type and tighter padding above rather
-   than staying 13px/8px and reading as a different kind of button. */
-#topbar #new-btn.tb-new {
-  background: transparent;
-  color: var(--text);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  height: 24px;
-  padding: 0 6px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-/* The worded actions read at the wordmark's size; 11px (the icon-button
-   default above) made them look like fine print. By id so the palette icon,
-   which shares .tb-item, keeps its box. */
-#topbar #new-btn.tb-new,
-#topbar #intake-btn,
-#topbar #todo-btn,
-#topbar #verify-btn,
-#topbar #router-btn,
-#topbar #schedule-btn,
-#topbar #ideas-btn,
-#topbar #settings-btn {
-  font-size: 13px;
-  height: 28px;
-  padding: 0 8px;
-}
-
-#topbar #new-btn.tb-new:hover {
-  background: var(--panel-2);
-  border-color: var(--border);
-}
-
-#topbar #notif-btn {
-  position: relative;
-}
-
-/* A narrow window: the bar measures itself and folds (fitTopBar in TopBar.tsx)
-   — the wordmark steps aside first, then Settings, Schedule and Verify move,
-   right to left, into one ⋯ before the palette icon. Measured rather than a
-   list of breakpoints: the words' widths move with the font, a badge, the mac
-   lights' gap. display:none (not visibility) so a folded button has no box —
-   the tours' target lookup skips it, and nothing can be tabbed to under ⋯. */
-#topbar .tb-menu .tb-folded,
-#topbar .tb-brand.tb-folded {
-  display: none;
-}
-
-/* A phone-narrow window (barTight in TopBar.tsx): with every foldable item
-   already in ⋯ the bar was still wider than the window, and ⋯, the finder
-   and the Needs you count sat under its right edge. What has another home
-   steps aside: the gauges (the sidebar's foot), the logo, the microphone,
-   the theme toggle and the finder icon (Find a session and the theme are
-   rows of ⋯ there) and the ⋯'s own count. The words that stay stand a
-   little closer. Needs you and its count are never hidden. */
-#topbar.tb-tight .tb-gauges,
-#topbar.tb-tight #theme-btn,
-#topbar.tb-tight .mic-wrap,
-#topbar.tb-tight #brand-logo-btn,
-#topbar.tb-tight #palette-btn,
-#topbar.tb-tight #more-btn .tb-count {
-  display: none;
-}
-
-#topbar.tb-tight #new-btn.tb-new,
-#topbar.tb-tight #intake-btn,
-#topbar.tb-tight #todo-btn {
-  padding: 0 5px;
-}
-
-/* ⋯ is the palette icon's twin (.tb-item, a 15px monochrome glyph); the count
-   it carries for the items folded into it rides after the glyph the way
-   Verify's rides after its word. */
-#topbar .tb-more {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-#topbar #more-btn[aria-expanded="true"] {
-  background: var(--panel-2);
-  border-color: var(--border);
-}
-
-/* The folded items as rows. App furniture, not bar chrome: the --app-* tokens
-   opt out of the bar's region hue (styles/tokens.css), the way the bell's
-   panel does, and no-drag so a click in it is a click in the Electron shell. */
-#topbar .tb-more-menu {
+/* An unread / update-ready mark: a dot in --text, never a colour. */
+#topbar .tb-dot {
   position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 70;
-  min-width: 150px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 4px;
-  background: var(--app-panel, var(--panel));
-  border: 1px solid var(--app-border, var(--border));
-  border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
-  -webkit-app-region: no-drag;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+  pointer-events: none;
 }
 
-#topbar .tb-more-menu .tb-more-item {
+/* ---- the top box's slot (T-020 fills it) -------------------------------------- */
+
+#topbar .tb-box-slot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: var(--s1);
+  min-width: 0;
   width: 100%;
-  padding: 6px 9px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--app-text, var(--text));
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
-#topbar .tb-more-menu .tb-more-item:hover,
-#topbar .tb-more-menu .tb-more-item:focus-visible {
-  background: var(--app-panel-2, var(--panel-2));
-  outline: none;
-}
-
-/* Grid · Sky: the main area's two views (lib/viewMode), a segmented pair of
-   .tb-items beside New. The active one is filled, like a pressed key; on
-   a phone-narrow window the words go and the glyphs stay. */
-#topbar .tb-views {
+#topbar .tb-box {
+  flex: 1 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  margin: 0 2px;
-  padding: 1px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  gap: 1px;
-}
-
-#topbar .tb-views .tb-view {
-  height: 20px;
-  gap: 4px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
+  gap: var(--s2);
+  height: 26px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
   color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: text;
 }
 
-#topbar .tb-views .tb-view.active {
-  background: var(--panel-2);
+#topbar .tb-box:hover {
   border-color: var(--border);
-  color: var(--text);
 }
 
-#topbar .tb-view-icon {
-  flex: none;
+#topbar .tb-box:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
-/* The Sky half's count of flights perched on you: the bar's badge, sized
-   for the pair's shorter keys. */
-#topbar .tb-views .tb-view .tb-count {
-  margin-left: 2px;
+#topbar .tb-box-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-body.narrow #topbar .tb-view-word {
-  display: none;
+/* A narrow box drops its key hint first (SPEC §5.1 fold order). */
+@media (max-width: 1100px) {
+  #topbar .tb-box .ui-kbd {
+    display: none;
+  }
+}
+
+/* A phone-narrow window: the wordmark steps aside (the logo stays). */
+@media (max-width: 700px) {
+  #topbar .tb-word {
+    display: none;
+  }
 }
 }
 
@@ -26833,123 +26898,6 @@ body.narrow .sidebar-resizer {
 .device-group.peer-offline .dev-name {
   color: var(--muted);
   font-style: italic;
-}
-
-/* The View row (ViewRow in Sidebar.tsx): one line, calm. At its start
-   either "View" or — only while Terminals is the view — Terminals' pane
-   counts (Auto 1 2 4 9, the .vm chips of SidebarRow.css); at its end the
-   three views as ONE segmented control of icons (Terminals, Overview,
-   Decisions), named by their tooltips and aria-labels. No words on the view
-   buttons, so the row fits the default rail width beside nothing else. */
-#view-modes {
-  justify-content: space-between;
-  gap: 6px;
-}
-
-/* "Panes on screen" over Auto 1 2 4 9 (only while they show). */
-#sidebar .vm-caption {
-  margin: 0 0 -2px 2px;
-  color: var(--muted);
-  font-size: 10.5px;
-  line-height: 1.3;
-}
-
-#view-modes .vm-nums {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  max-width: 150px;
-  gap: 3px;
-}
-
-/* A little side padding, so a squeezed chip ("Auto" is a word among digits)
-   never runs its label into its border; Auto takes a bigger share. */
-#view-modes .vm-nums .vm {
-  padding: 3px;
-}
-
-#view-modes .vm-nums .vm[data-view="auto"] {
-  flex: 1.6;
-}
-
-/* The segmented control: one bordered group, a hairline between segments,
-   the active one filled with the accent. */
-#view-modes .vt-seg {
-  display: inline-flex;
-  flex: none;
-  margin-left: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  overflow: hidden;
-}
-
-#view-modes .vt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-  font-size: 11px;
-  min-width: 26px;
-  padding: 3px 7px;
-  min-height: var(--ctl-h-sm);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-
-#view-modes .vt + .vt {
-  border-left: 1px solid var(--border);
-}
-
-#view-modes .vt:hover {
-  color: var(--text);
-  background: var(--panel);
-}
-
-#view-modes .vt:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-#view-modes .vt.active {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-#view-modes .vt-icon {
-  flex: none;
-}
-
-/* What needs you (lib/needsYou): the top bar's count (TopBar.css .tb-count),
-   a hair shorter so the segment keeps the row's height. The attention tone
-   (styles/tones.css .mf-count-need-you, restated here for the id's weight),
-   a halted route included: the count is one idea. */
-#view-modes .vt-count {
-  min-width: 12px;
-  height: 12px;
-  padding: 0 3px;
-  border-radius: var(--radius);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
-}
-
-/* The Overview in a window of its own (lib/popout): the rail row's ⧉, here. */
-#view-modes .vt-out {
-  font-size: 11px;
-  line-height: 1;
-  color: var(--accent);
-}
-
-#view-modes .vt.active .vt-out {
-  color: inherit;
 }
 
 /* A favorite's star before its name (lib/favorites). */
@@ -29423,7 +29371,7 @@ p.set-hint {
 }
 
 /* Prompts bar: ONE short row, label · "Paste ▾". The prompts live in the
-   button's menu (PromptsMenu, styled with the ⏩ picker's .pb-menu), and a
+   button's menu (PromptsMenu, one of the shared ui/ menus), and a
    pick always goes to the focused session, so there is no target picker. */
 #prompts-bar {
   display: flex;
@@ -30485,41 +30433,6 @@ p.set-hint {
   font-weight: var(--fw-regular);
   color: var(--muted);
 }
-
-#view-modes {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#view-modes .vm-label {
-  font-size: 11px;
-  color: var(--muted);
-  margin-right: 2px;
-}
-
-#view-modes .vm {
-  flex: 1;
-  cursor: pointer;
-  font-size: 11px;
-  padding: 3px 0;
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#view-modes .vm:hover {
-  border-color: var(--accent);
-}
-
-#view-modes .vm.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
 
 /* A finished group's lead: its PR, or the compare page when the release had
    to hand the PR over to the browser. */
@@ -32257,10 +32170,12 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* Badge = unread rows that NEED you (lib/notifClass); news is listed, never
    counted. The accent, never the red or the amber of To-do's "act now"; the
    hairline in the region's text colour keeps it legible on a tinted bar. */
+/* Unread alerts: neutral, never the accent (SPEC §4.3: counts carry no
+   colour; the accent is + New, the focus ring and the open view's line). */
 .notif-badge.unread {
-  background: rgba(var(--accent-rgb), 0.92);
-  color: #fff;
-  box-shadow: 0 0 0 1px var(--text);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 0 0 1px var(--panel);
 }
 
 .notif-badge.hidden {
@@ -39839,211 +39754,6 @@ button.ct-chip:hover {
 }
 
 /* 160 */
-
-@layer components{
-
-/* Fast-track: the ⏩ picker the pane head's ⏩ button opens
-   (FastTrackMenu.tsx) and the button's own marks. Written against the theme tokens only,
-   so light mode and every surface set need nothing of their own beyond the
-   shadow (theme-light.css). The ⏩ button's base look (outline / filled while
-   a run works / red on a halt) is Pane.css's .nextstep-fast. */
-
-/* Open: the accent fill, so the picker below reads as hanging from it. */
-.pane-head .actions .nextstep.nextstep-fast.open {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
-
-/* "Ask me before it ships" is on: a small circled ? after the target. A MARK
-   on a control, not a status chip. */
-.pane-head .actions .nextstep-fast .ft-ask {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 11px;
-  height: 11px;
-  margin-left: 4px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1;
-  vertical-align: 1px;
-}
-
-/* ---- The menu -------------------------------------------------------------- */
-
-.pb-menu {
-  position: fixed;
-  z-index: 3000;
-  box-sizing: border-box;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
-  padding: 6px;
-  font-size: 12.5px;
-  color: var(--text);
-  width: 340px;
-  max-width: calc(100vw - 16px);
-  overflow-y: auto;
-  outline: none;
-}
-
-.pb-menu .pb-head {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 6px 8px 8px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.pb-menu .pb-head b {
-  font-size: 12.5px;
-  flex: none;
-}
-
-.pb-menu .pb-head .muted {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* "When the agent is done, go as far as" */
-.pb-menu .pb-sec {
-  padding: 8px 8px 3px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pb-menu .pb-sep {
-  height: 1px;
-  margin: 4px 8px;
-  background: var(--border);
-}
-
-/* One item: name + key on the first line, the plain-language description
-   under it. */
-.pb-menu .pb-item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1px 10px;
-  padding: 6px 8px;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.pb-menu .pb-item.sel {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.pb-menu .pb-name {
-  font-weight: 600;
-  min-width: 0;
-}
-
-/* The ✓ column of the ⏩ picker: every rung lines up, ticked or not. */
-.pb-menu .ft-check {
-  display: inline-block;
-  width: 14px;
-  color: var(--accent);
-}
-
-.pb-menu .pb-item.sel .ft-check {
-  color: #fff;
-}
-
-.pb-menu.ft-menu .pb-desc {
-  padding-left: 14px;
-}
-
-.pb-menu .pb-key {
-  grid-row: 1 / 2;
-  grid-column: 2;
-  align-self: center;
-  font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.pb-menu .pb-desc {
-  grid-column: 1 / 2;
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: var(--muted);
-}
-
-.pb-menu .pb-item.sel .pb-desc,
-.pb-menu .pb-item.sel .pb-key {
-  color: rgba(255, 255, 255, 0.82);
-}
-
-/* Not available for this session right now: the reason replaces the
-   description, so it is read where the description would have been. */
-.pb-menu .pb-item.off {
-  cursor: default;
-}
-
-.pb-menu .pb-item.off .pb-name {
-  opacity: 0.55;
-}
-
-.pb-menu .pb-item.off .pb-why {
-  font-style: italic;
-}
-
-.pb-menu .pb-foot {
-  margin-top: 4px;
-  padding: 8px 8px 4px;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-
-.pb-menu .pb-foot b {
-  color: var(--text);
-}
-
-/* While the session's stops decide: how far they go, said in place of the
-   rungs ("This session's stops go as far as Push"). */
-.pb-menu .ft-flight {
-  margin: 6px 4px 4px;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  border-radius: var(--radius-md);
-  background: rgba(var(--accent-rgb), 0.08);
-}
-
-.pb-menu .ft-flight-head {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.pb-menu .ft-flight-desc {
-  margin-top: 2px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-}
-
-/* 165 — after
-   Pane.css, whose .nextstep-fast the ⏩ button's marks extend, and after
-   SidebarRow.css, whose .row-menu the row's session items extend */
 
 @layer components{
 /* The session menu itself is a ui/Menu now (SessionMenu.tsx, float.css).
@@ -55691,11 +55401,6 @@ body:has(#topbar) #mf-winctl .mf-wbtn.mf-close:hover {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
 }
 
-/* The ⏩ fast-track picker (FastTrackMenu.css). */
-.light .pb-menu {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
-}
-
 /* Doctor warning chip (failures while sessions exist). */
 .light #doctor-warn {
   color: #9a6b00;
@@ -55821,6 +55526,213 @@ body:has(#topbar) #mf-winctl .mf-wbtn.mf-close:hover {
 }
 
 /* 190 */
+/* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
+   Tokens only. Colour lives in the status icons on the tiles; the chosen
+   tile carries the selection (the accent edge, as the focus ring does);
+   Continue, in the card's footer, stays the screen's one filled button. */
+
+.fr-agent-step {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.fr-agent-note,
+.fr-agent-line,
+.fr-agent-aside,
+.fr-agent-consent,
+.fr-agent-title {
+  margin: 0;
+}
+
+.fr-agent-note,
+.fr-agent-aside,
+.fr-agent-consent {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---- The tiles: the agent's logo at 40 px, its name, its state ---------- */
+
+.fr-agents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.fr-agent {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fr-agent:hover {
+  background: color-mix(in srgb, var(--bg), var(--text) 4%);
+}
+.fr-agent:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fr-agent.is-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.fr-agent-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fr-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh);
+}
+
+/* Show all: every agent, smaller, so 40-odd fit without a long scroll. */
+.fr-agents-all {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 320px;
+  overflow: auto;
+  padding: 2px;
+}
+.fr-agents-all .fr-agent {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s2);
+  row-gap: 0;
+  padding: var(--s2);
+}
+.fr-agents-all .fr-agent > .mf-agent-logo {
+  grid-row: span 2;
+}
+
+.fr-card .fr-agent-more {
+  justify-self: start;
+  margin-left: calc(-1 * var(--s3));
+}
+
+/* ---- The sign-in panel, in place under the tiles ------------------------ */
+
+.fr-agent-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r8);
+  background: var(--hover);
+}
+
+.fr-agent-title {
+  font-weight: var(--fw-semibold);
+}
+
+.fr-agent-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  font-size: var(--fs-md);
+}
+
+.fr-agent-steps {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding-left: var(--s5);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.fr-agent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.fr-agent-aside {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.fr-agent-signin {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* The agent's own login screen: a real terminal, sized for its prompts. */
+.fr-agent-term {
+  height: 220px;
+  padding: var(--s2);
+  border-radius: var(--r6);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.fr-agent-keyform {
+  display: grid;
+  gap: var(--s1);
+}
+.fr-agent-keyfield {
+  flex: 1 1 220px;
+}
+
+/* ---- Taking a while: the commands to run by hand ------------------------ */
+
+.fr-agent-slow {
+  display: grid;
+  gap: var(--s2);
+}
+.fr-agent-cmds {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.fr-agent-pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r6);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A narrow window: two tiles a row. */
+@media (max-width: 600px) {
+  .fr-agents,
+  .fr-agents-all {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A link inside a sentence is text, underlined: the accent stays on
+   Continue, the focus ring and the chosen tile. */
+.fr-agent-step .linklike {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 /* The first-run card (components/firstrun/FirstRun.tsx, SPEC §10.1). Tokens
    only. The card hangs from a fixed line: its top edge and stepper sit
    max(32px, 50vh − 372px) from the top on every step; only its height
