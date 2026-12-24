@@ -101,7 +101,8 @@ pool share conversation history" below), every account's conversations live
 in your own login's history, so `claude --resume` under any of them lists
 them all and a resumed conversation continues on the plan of whichever
 account resumed it. The hot-swap still restores each identity's
-own last thread; carrying the open conversation across a swap is not built.
+own last thread. A switch at a usage limit (below, "Switching at a limit")
+is the one swap that carries the open conversation across.
 
 ## A second account feels like the first
 
@@ -351,7 +352,7 @@ and neither do the pools that name them.
 | `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
 | `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
 | `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window | `90` |
-| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset | `switch`, or what you set in the old hidden limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
+| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch`, or what you set in the old machine-wide limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`). This holds for a new install and for an updating one alike |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
 | `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json`. Reads `true` only while sharing is really on; `share_history_state` says `on`, `off` or `pending` (an account's own history waits for your yes). Setting it `true` is that yes | `true` |
@@ -394,10 +395,89 @@ that says why, for example:
 - *Couldn't check the other accounts, so this session waits on Personal.*
 
 With more than one cause it says one sentence per cause. The chooser only
-answers: it never signs in or out, renews a login or moves a session. The
-usage-limit hold in `backend/web/core` does not call it yet, so the
-Accounts screen still hides the old limit-swap option
-(`limit_swap_wired: false`).
+answers: it never signs in or out, renews a login or moves a session.
+
+### Switching at a limit
+
+`backend/web/core/limit_switch.py` acts on the chooser's answer, from the
+prompt queue's drain pass (every 5 seconds, right after the usage-limit hold
+has read each limited session). By the pool's `on_limit`:
+
+- **`switch`**: the session's agent is relaunched on the account the
+  chooser names, through the account chip's own path
+  (`POST /api/instances/{title}/profile` with `keep_thread: true`), and the
+  conversation resumes there. Once the agent is back at its prompt one line
+  is typed, starting with the terminal line *⟳ Continued on Work (Personal
+  hit its limit)*, then the usual continuation (check whether the last
+  action completed; do not repeat it; carry on). The spent account is marked
+  cooling until its reset (`mark_cooling`), and `session.account_switched`
+  is emitted: the app shows the line as a flash in the terminal and one bell
+  entry per batch, never a toast. At most 2 switches start per 10 seconds
+  across all sessions.
+- **`ask`**: one card on the needs-you list for the sessions that hit that
+  account's limit together: *Personal hit its limit. Continue api-auth and
+  flaky-ci on Work?* with **Continue on Work** and **Wait for Personal**.
+  The answer covers only the sessions the card showed; a session that hits
+  the limit later makes it a new question. If the account the card named is
+  no longer free when you answer Yes, nothing moves and the session says why.
+- **`wait`**: nothing moves. The session's queue shows when the account
+  resets: *Waits for Personal's limit to reset at 3:40 pm.*
+
+When the chooser names no account, the session waits and shows the
+chooser's sentence (*Every Claude account is at its limit: Personal and
+Work. It carries on by itself at 3:40 pm.*).
+
+**The conversation.** While the pool shares history (`share_history_state`
+`on`) the next account reads the same transcript. When it is `off` or
+`pending`, the one transcript is copied first (`carry_transcript`). A
+transcript that cannot be carried is never resumed half there: the session
+starts a new conversation on the next account from a summary of the old one
+(the hand-off prompt, `session_handoff.for_session`), and the typed line
+says so (*Couldn't make the conversation readable on Work; it starts fresh
+with a summary.*). With no summary either, the session waits. A continued
+conversation whose first turn fails with an error that is neither a limit
+nor a login (the vendor may refuse a conversation from another
+organization, spike T-008) starts again, once, from the summary on the same
+account. **Codex** sessions do not switch yet: a raw Codex conversation is
+expected to be refused under another organization's account, and starting a
+Codex session fresh on another account needs its relaunch to stop resuming
+the folder's newest conversation. A Codex session at its limit waits with
+*Codex can't carry this conversation to another account yet, so this
+session waits on Personal.*
+
+**When it acts at all.** Only when every one of these holds:
+
+- the agent has a pool of two or more accounts on this computer (with one
+  account, or none, nothing changes at all: no switch, no sentence, no
+  cooling mark);
+- the session was launched on one of that pool's accounts (a session on an
+  API key or OpenRouter account is left alone);
+- the session runs on this computer, is started and not paused, asleep,
+  moving or a shared-folder session, and sits on MindFlock's own usage-limit
+  hold with its activity at `limit`, read fresh right before acting, so
+  never under a turn in progress;
+- MindFlock drives it: its queue is on with something in it, or
+  `general.resume_on_usage_reset` is on (MindFlock would carry it on by
+  itself at the reset anyway);
+- nobody typed into its terminal in the last 45 seconds (the same hold the
+  mail lane keeps);
+- it is a fresh limit: the session did a turn since its last switch, so a
+  limit reading left over from before the relaunch is not a second limit.
+
+The account it was launched on (the tmux note `@mindflock-profile`) is the
+one that hit the limit, not whatever its setting names today. The automatic
+switch treats an agent-spawned session as automatic work (it never takes the
+account kept for sessions you start); a session you started may.
+
+Every step is written to `~/.mindflock/limit_switch.json` (per session:
+decided, relaunched, typing, done), so a server restart in the middle
+finishes the switch it was doing and never starts the same one again. While
+a switch is under way the queue, the limit watch and the mail lane leave
+that session alone, so the continue line goes in first.
+`profile_home.LIMIT_SWAP_WIRED = False` turns all of it off; with it on the
+Accounts screen shows the old machine-wide option (*When a session hits its
+limit*), which pools without an `on_limit` of their own follow. It reads
+`auto` when unset, because that is what such pools do.
 
 ## Where the credentials go
 
