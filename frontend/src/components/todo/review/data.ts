@@ -7,7 +7,8 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
 import { queryClient } from "../../../state/queries";
-import { listedCards } from "./model";
+import { toast } from "../../../lib/toast";
+import { listedCards, OUTCOME_HOLD_MS, outcomeOf } from "./model";
 import type { ReviewCard, ReviewStep, ReviewVerdict } from "./types";
 
 export const REVIEW_KEY = ["todo-review"] as const;
@@ -94,8 +95,46 @@ export async function postStep(id: string, index: number, result: ReviewStep["re
   }
 }
 
+/** How long a ship's outcome is listened for after the Looks good. */
+const FOLLOW_MS = 30 * 60_000;
+
+/** Tell `show` each step a ship card `id`'s Looks good started really
+ * lands ("Pushed feat/x to origin" → "PR #412 opened into main"), from the
+ * server's `todo.review` outcome events. A line that comes sooner than
+ * OUTCOME_HOLD_MS after the answer waits that long, so the answer's own
+ * toast is read first (SPEC §6.3). Stops at the last line, or after
+ * FOLLOW_MS. Returns the way to stop listening. */
+export function followOutcome(id: string, show: (line: string) => void, now = Date.now()): () => void {
+  const ev = typeof window === "undefined" ? undefined : window.mindflock?.events;
+  if (!ev) return () => undefined;
+  const from = now + OUTCOME_HOLD_MS;
+  let last = "";
+  let held: ReturnType<typeof setTimeout> | undefined;
+  let cap: ReturnType<typeof setTimeout> | undefined;
+  let off: () => void = () => undefined;
+  const stop = () => {
+    off();
+    clearTimeout(cap);
+  };
+  off = ev.subscribe("todo.review", (env) => {
+    const o = outcomeOf(id, (env as { data?: unknown }).data);
+    if (!o || o.line === last) return;
+    last = o.line;
+    if (o.final) stop();
+    const wait = from - Date.now();
+    // Still in the hold: only the newest line is shown when it ends.
+    clearTimeout(held);
+    if (wait > 0) held = setTimeout(() => show(o.line), wait);
+    else show(o.line);
+  });
+  cap = setTimeout(stop, FOLLOW_MS);
+  return stop;
+}
+
 /** A verdict. The card leaves the list at once (undone on an error);
- * resolves to the server's reply for the toast. */
+ * resolves to the server's reply for the toast. A Looks good that started a
+ * ship goes on saying what it really did, step by step, in the toast
+ * (followOutcome), wherever it was answered. */
 export async function postVerdict(id: string, verdict: ReviewVerdict, note?: string): Promise<unknown> {
   const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
   const at = Date.now() / 1000;
@@ -103,7 +142,9 @@ export async function postVerdict(id: string, verdict: ReviewVerdict, note?: str
   try {
     const json: Record<string, unknown> = { verdict };
     if (note) json.note = note;
-    return await api(cardPath(id, "verdict"), { method: "POST", json, keepalive: true });
+    const r = await api<{ shipping?: string | null } | null>(cardPath(id, "verdict"), { method: "POST", json, keepalive: true });
+    if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => toast(line));
+    return r;
   } catch (e) {
     undo();
     throw e;

@@ -54,6 +54,7 @@
 
 import type { Dialog, DialogOption, Instance, OutboxWaiting, TestPlan } from "../api/types";
 import type { ReviewCard } from "../components/todo/review/types";
+import { laneEffect } from "../components/todo/review/model";
 import { attentionRows, deviceOfTitle, waitingStepId, type FlightWaiting, type NeedsYouRow } from "./needsYou";
 import { askingOf } from "./ask";
 import { isSelect, selectStage } from "./askSelect";
@@ -1029,13 +1030,11 @@ export function shipsOf(inst: Instance | undefined): string {
   return d === "commit" || d === "push" || d === "pr" || d === "merge" ? d : "";
 }
 
-/** What a Looks good does, as one plain sentence. */
+/** What a Looks good does, as one plain sentence: the server's words
+ * (components/todo/review/model `laneEffect`, decisions.py `_lane_effect`),
+ * "Marks it reviewed — nothing ships" when it has no rung. */
 export function reviewEffect(ships: string): string {
-  if (ships === "commit") return "Marks it checked, then commits the work";
-  if (ships === "push") return "Marks it checked, then commits and pushes it";
-  if (ships === "pr") return "Marks it checked, then pushes it and opens a pull request";
-  if (ships === "merge") return "Marks it checked, then opens a pull request and merges it";
-  return "Marks it checked. Nothing is committed or pushed";
+  return laneEffect(ships);
 }
 
 // --- Whether the session can take words: Steer never dead-ends -------------------
