@@ -482,13 +482,10 @@ def _float(v: Any) -> Optional[float]:
 
 
 def _clock(at: float) -> str:
-    """``3:40 pm`` in this computer's time."""
-    t = time.localtime(at)
-    return "%d:%02d %s" % (
-        (t.tm_hour % 12) or 12,
-        t.tm_min,
-        "am" if t.tm_hour < 12 else "pm",
-    )
+    """``3:40 pm`` in this computer's time (``usage_api.clock``)."""
+    from backend.web.core import usage_api
+
+    return usage_api.clock(at)
 
 
 #: Why an account is not one automatic work may use, in words.
