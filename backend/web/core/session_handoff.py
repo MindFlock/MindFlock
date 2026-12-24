@@ -460,12 +460,18 @@ def for_indexed(row: dict, form: str = "focused", max_chars=None) -> dict:
 # --------------------------------------------------------------------------- #
 # A session moved to another of the person's devices (core.placement_handoff)
 # continues the SAME conversation there when its agent's transcript can
-# travel: the files the provider names (backend.providers.claude:
-# ``conversation_files`` / ``conversation_dest``) go over the device link
-# with the move's other files (``send_files.transfer``, SHA-256 per file),
-# are placed under the account the copy runs as, at the new folder's slug,
-# and the copy's first launch there is ``--resume <id>``. Its queued line
-# then starts with "Conversation continued."
+# travel: the files the provider names (backend.providers.claude and
+# backend.providers.codex: ``conversation_files`` / ``conversation_dest``)
+# go over the device link with the move's other files
+# (``send_files.transfer``, SHA-256 per file), are placed under the account
+# the copy runs as (Claude: at the new folder's slug; Codex: in its
+# ``sessions/`` date folder), and the copy's first launch there resumes that
+# id (``claude --resume <id>``; ``codex -C <new folder> resume <id>``). Its
+# queued line then starts with "Conversation continued." A provider may
+# send a changed copy (``carried_bytes``: Codex leaves out the earlier
+# turns' encrypted reasoning, which another organization refuses); the
+# SHA-256 checks are of the bytes that travel, the "changed while it moved"
+# check of the original.
 #
 # Anything less certain falls back to the summary brief (``for_session``),
 # whose first line says "Continued from a summary": an agent that does not
@@ -477,11 +483,10 @@ def for_indexed(row: dict, form: str = "focused", max_chars=None) -> dict:
 #: The first words of the copy's queued line, one per outcome.
 CONTINUED = "Conversation continued."
 FROM_SUMMARY = "Continued from a summary"
-#: The agents whose conversation travels. Codex is left out: its spike
-#: (docs/notes/spike-resume.md, B0b) passed on the CLI only, and its resume
-#: launch there stops on a "Working directory" question until it passes
-#: ``-C <folder>`` (backend/providers/config.py, not done yet).
-CARRIES = ("claude",)
+#: The agents whose conversation travels (docs/notes/spike-resume.md: A0
+#: for Claude; B0b for Codex, proven with the CLI against a stub, launched
+#: with ``-C <folder>`` and without the reasoning records).
+CARRIES = ("claude", "codex")
 #: Biggest conversation a move carries (transcript, todos and file history
 #: together), in MB; ``MINDFLOCK_CONVERSATION_MAX_MB`` changes it. Above it
 #: the session moves with the summary brief.
@@ -499,9 +504,7 @@ _WHY = {
     "cpu": " to free processor time",
     "short": " because it was short of room",
 }
-_NOT_CARRIED = {
-    "codex": "Codex conversations don't move between devices yet",
-}
+_NOT_CARRIED: Dict[str, str] = {}
 
 
 def max_bytes() -> int:
@@ -531,11 +534,26 @@ def is_login_file(wire: str) -> bool:
 
 
 def _provider(agent: str):
+    """The provider module that carries ``agent``'s conversation (its
+    ``conversation_*`` functions), or None."""
     if agent == "claude":
         from backend.providers import claude as _claude
 
         return _claude
+    if agent == "codex":
+        from backend.providers import codex as _codex
+
+        return _codex
     return None
+
+
+def _runs(prov, program: str) -> bool:
+    """Whether ``program`` really runs the agent ``prov`` carries (not a
+    wrapper that only looks like it)."""
+    try:
+        return bool(prov.conversation_matches(program))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _guard_refusal(config_dir: str) -> str:
@@ -587,7 +605,7 @@ def collect_conversation(inst) -> Dict[str, Any]:
     agent = tb.provider_kind(program)
     out["agent"] = agent
     prov = _provider(agent) if agent in CARRIES else None
-    if prov is None or not prov.ClaudeProvider().matches(program):
+    if prov is None or not _runs(prov, program):
         out["reason"] = _NOT_CARRIED.get(
             agent, "this agent's conversation can't move between devices"
         )
@@ -652,25 +670,39 @@ def collect_conversation(inst) -> Dict[str, Any]:
     return out
 
 
-def _snapshot(col: Dict[str, Any], tmp: str) -> Tuple[List[dict], List[str]]:
-    """Copy each file into ``tmp`` (what was there at this moment) and hash
-    the copy → (wire entries, copies). Raises OSError."""
+def _snapshot(
+    col: Dict[str, Any], tmp: str
+) -> Tuple[List[dict], List[str], List[dict]]:
+    """Copy each file into ``tmp`` (what was there at this moment), let the
+    provider shape the copy that travels (``carried_bytes``) and hash it →
+    (wire entries, copies, the originals' ``{sha256, size}``). Raises
+    OSError."""
     wire: List[dict] = []
     copies: List[str] = []
+    origin: List[dict] = []
+    prov = _provider(str(col.get("agent") or ""))
+    shape = getattr(prov, "carried_bytes", None)
     for i, f in enumerate(col["files"]):
+        raw = os.path.join(tmp, "%05d.read" % i)
         dst = os.path.join(tmp, "%05d" % i)
         fd = os.open(f["src"], os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | _O_BINARY)
-        with os.fdopen(fd, "rb") as r, open(dst, "wb") as w:
+        with os.fdopen(fd, "rb") as r, open(raw, "wb") as w:
             shutil.copyfileobj(r, w, 1 << 20)
+        src_sha, src_size = _sha256(raw)
+        if shape is not None and shape(f["kind"], raw, dst):
+            os.unlink(raw)
+        else:
+            os.rename(raw, dst)
         sha, size = _sha256(dst)
         wire.append({"path": f["path"], "size": size, "sha256": sha, "exec": False})
         copies.append(dst)
+        origin.append({"sha256": src_sha, "size": src_size})
     total = sum(w["size"] for w in wire)
     if total > max_bytes():  # it grew while it was copied
         raise OSError(
             "the conversation grew past %s while it was read" % _human(max_bytes())
         )
-    return wire, copies
+    return wire, copies, origin
 
 
 def assert_no_login(paths: Iterable[str]) -> None:
@@ -706,7 +738,7 @@ async def send_conversation(dev: dict, inst, title: str, run) -> Dict[str, Any]:
         return res
     tmp = tempfile.mkdtemp(prefix="mf-conversation-")
     try:
-        wire, copies = await run(_snapshot, col, tmp)
+        wire, copies, origin = await run(_snapshot, col, tmp)
         assert_no_login(w["path"] for w in wire)
         manifest = {
             "v": 1,
@@ -744,9 +776,10 @@ async def send_conversation(dev: dict, inst, title: str, run) -> Dict[str, Any]:
                     for w in wire
                 ],
             },
+            # The ORIGINALS' hashes: what conversation_changed re-reads.
             sent=[
-                {"src": f["src"], "sha256": w["sha256"], "size": w["size"]}
-                for f, w in zip(col["files"], wire)
+                {"src": f["src"], "sha256": o["sha256"], "size": o["size"]}
+                for f, o in zip(col["files"], origin)
             ],
         )
         return res
@@ -945,10 +978,11 @@ def unplace_conversation(rec: Any) -> None:
     name = str(rec.get("name") or "")
     if name and rec.get("state") == "continued":
         try:
-            from backend.providers import claude as _claude
             from backend.providers import thread_markers
 
-            _claude.forget_moved_conversation(name)
+            prov = _provider(str(rec.get("agent") or "claude"))
+            if prov is not None:
+                prov.forget_moved_conversation(name)
             if thread_markers.read(name) == rec.get("id"):
                 thread_markers.clear(name)
         except Exception:  # noqa: BLE001
@@ -958,11 +992,12 @@ def unplace_conversation(rec: Any) -> None:
 def receive_conversation(inst, title: str, wt: str, conv: Any) -> Dict[str, Any]:
     """On the TARGET, once the move's work is verified in ``wt`` and before
     the copy's agent launches: place the conversation that came with it
-    (``handoff.conversation``) under the account the copy runs as, at
-    ``wt``'s slug, and arrange the first launch to be ``--resume <id>``.
+    (``handoff.conversation``) under the account the copy runs as (the
+    provider's ``conversation_dest``), and arrange the first launch to
+    resume that id.
 
     → the record kept with the move: ``{state: "continued"|"summary",
-    reason, id, name, path, placed, kept, made, prompt}``. All or nothing:
+    reason, agent, id, name, path, placed, kept, made, prompt}``. All or nothing:
     on any doubt (a name that leaves the history folder, a checksum, a link,
     a file the transfer does not hold) everything placed is undone and the
     copy carries the summary. The inbox copy goes either way. Never
@@ -972,6 +1007,7 @@ def receive_conversation(inst, title: str, wt: str, conv: Any) -> Dict[str, Any]
     out: Dict[str, Any] = {
         "state": "summary",
         "reason": "",
+        "agent": "",
         "id": "",
         "name": tmux.to_mindflock_tmux_name(title) if title else "",
         "path": "",
@@ -1009,8 +1045,9 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     if prov is None:
         raise _Refused("this device does not continue that agent's conversations")
     program = str(getattr(inst, "Program", "") or "")
-    if tb.provider_kind(program) != agent or not prov.ClaudeProvider().matches(program):
+    if tb.provider_kind(program) != agent or not _runs(prov, program):
         raise _Refused("the copy here runs another agent")
+    out["agent"] = agent
     if getattr(inst, "Provisioned", False) or getattr(inst, "PeerShare", ""):
         raise _Refused("the copy here launches through its own script")
     sid = str(conv.get("id") or "")
@@ -1081,7 +1118,7 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any]) -> None:
     thread_markers.record(name, sid)
     if thread_markers.read(name) != sid:
         raise _Refused("its conversation could not be recorded for this session")
-    prov.expect_moved_conversation(name, sid)
+    prov.expect_moved_conversation(name, sid, wt)
     out["state"] = "continued"
 
 

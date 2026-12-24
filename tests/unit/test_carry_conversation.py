@@ -567,7 +567,6 @@ class TestCarry:
         "program,why",
         [
             ("aider", "this agent's conversation can't move"),
-            ("codex", "Codex conversations don't move between devices yet"),
             ("/opt/bin/my-wrapper", "this agent's conversation can't move"),
         ],
     )
