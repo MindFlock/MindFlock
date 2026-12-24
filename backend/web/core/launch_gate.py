@@ -2546,7 +2546,8 @@ def rename(old: str, new: str) -> None:
 def status() -> dict:
     """For the UI (``GET /api/system/memory`` → ``gate``): ``{"holding",
     "queued": [...], "reason", "why", "starting", "live", "cap", "warming",
-    "projected_available", "projected_level", "room", "session_mb"}``.
+    "projected_available", "projected_level", "room", "session_mb",
+    "turns"}`` (``turns``: core.turn_pause.status, ladder step 4).
     ``holding`` is true while anything waits; ``reason`` / ``why`` are the
     head's; ``starting`` the titles admitted and still launching. Never
     raises."""
@@ -2571,7 +2572,19 @@ def status() -> dict:
         # Starts the queue refused in the last hour (core.spawn_intent):
         # nothing an automatic start was for is dropped without a trace.
         "refused": refused(time.time() - 3600.0),
+        # Ladder step 4 (core.turn_pause): whether new turns are paused for
+        # memory, since when, and which sessions wait.
+        "turns": _turns_status(),
     }
+
+
+def _turns_status() -> dict:
+    try:
+        from backend.web.core import turn_pause as _turn_pause
+
+        return _turn_pause.status()
+    except Exception:  # noqa: BLE001 — a status read never raises
+        return {"paused": False, "since": None, "waiting": []}
 
 
 def _reset_for_tests() -> None:

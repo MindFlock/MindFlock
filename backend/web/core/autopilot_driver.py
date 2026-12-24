@@ -491,6 +491,19 @@ async def _autopilot_step(title: str) -> None:
             or rec
         )
 
+    # Ladder step 4 (core.turn_pause): while memory stays critical the run's
+    # next action (commit, push, PR, merge) waits, and a wait on the agent's
+    # held queue says why. The step clock stops as for a usage limit.
+    from backend.web.core import turn_pause as _turn_pause
+
+    if action not in ("wait", "done", "stop") and _turn_pause.hold(
+        title, "autopilot", now
+    ):
+        action, detail = "wait", {"reason": _MEMORY_WAIT}
+    elif action == "wait" and _turn_pause.waiting(title, now) is not None:
+        detail = {**detail, "reason": _MEMORY_WAIT}
+    if action == "wait" and detail.get("reason") == _MEMORY_WAIT:
+        snap = {**snap, "limited": True}
     if action == "wait":
         await asyncio.to_thread(_autopilot_wait, title, rec, snap, detail, now)
         return
@@ -540,6 +553,10 @@ async def _autopilot_step(title: str) -> None:
     if now - float(rec.get("acted_at") or 0.0) < _AUTOPILOT_ACTION_COOLDOWN:
         return
     await _autopilot_act(title, wt, rec, snap, action, detail)
+
+
+#: An autopilot run's note while ladder step 4 holds it (core.turn_pause).
+_MEMORY_WAIT = "Waits for memory: new turns wait until memory eases"
 
 
 def _check_trust_says(action: str, detail: dict, snap: dict):

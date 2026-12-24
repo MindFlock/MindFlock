@@ -132,6 +132,9 @@ def _normalize(entry) -> dict:
                     if it.get("nohub") is True:
                         # Typed by a guest: its hub references stay as typed.
                         item["nohub"] = True
+                    if it.get("person") is True:
+                        # A person's queued /send (core.turn_pause).
+                        item["person"] = True
                     items.append(item)
             e["items"] = items[:_MAX_ITEMS]
         e["loop"] = bool(entry.get("loop", False))
@@ -182,11 +185,16 @@ def enqueue(
     index: Optional[int] = None,
     say: bool = False,
     nohub: bool = False,
+    person: bool = False,
 ) -> dict:
     """Add a prompt to ``title``'s queue. Returns the new entry.
 
     ``say`` marks the item as wanting a spoken reply (``/send``'s ``say``):
     the drain arms it as it delivers the item, never earlier.
+
+    ``person`` marks a person's own ``/send`` that was queued (the agent was
+    asleep, in a dialog or held): ladder step 4 (core.turn_pause) never holds
+    it, since a person typing is never held.
 
     Appends by default; with ``index`` the prompt is inserted at that 0-based
     position (clamped), which is how "add above/below this item" lands in the
@@ -206,6 +214,8 @@ def enqueue(
                 item["say"] = True
             if nohub:
                 item["nohub"] = True
+            if person:
+                item["person"] = True
             if index is None:
                 entry["items"].append(item)
             else:

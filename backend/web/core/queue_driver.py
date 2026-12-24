@@ -16,6 +16,10 @@ wrapped so a single bad session cannot stop the pass.
   the limit watch and the mail lane leave that session alone.
 * :func:`_drain_one_mailbox` — the inter-agent mail lane: one typed message
   per settled idle turn, held while a person is at the keys.
+* :func:`_memory_waits` — ladder step 4 (core.turn_pause): while memory
+  stays critical, every turn the drain, the mail lane or the usage-reset
+  nudge would start by itself waits ("Waits for memory"); a person's own
+  queued ``/send`` does not.
 
 Anything server-owned (``ENGINE``, the agent-session and activity probes, the
 emitters, the turn/human-input state) is reached lazily through
@@ -57,6 +61,7 @@ from backend.web.core import send_outcome as _send_outcome
 from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import sleep as _sleep
 from backend.web.core import start_guard as _start_guard
+from backend.web.core import turn_pause as _turn_pause
 from backend.web.core import worktree_setup as _wt_setup
 
 
@@ -893,14 +898,63 @@ def _announce_hold(title: str, reason: Optional[dict]) -> None:
 
 
 def gate_full_reason(title: str) -> str:
-    """Why ``title``'s queued prompt can't relaunch its agent because the
-    launch gate's queue is full, else why a session at its account's limit
-    waits (core.limit_switch: "Waits for Personal's limit to reset at
-    3:40 pm.") — "" when nothing holds it. A dict read."""
+    """Why ``title``'s queue waits: "Waits for memory" while ladder step 4
+    holds it (core.turn_pause), else why its queued prompt can't relaunch
+    its agent because the launch gate's queue is full, else why a session at
+    its account's limit waits (core.limit_switch: "Waits for Personal's
+    limit to reset at 3:40 pm.") — "" when nothing holds it. A dict read."""
+    if _turn_pause.waiting(title) is not None:
+        return _turn_pause.LABEL
     rec = _GATE_FULL.get(title)
     if rec:
         return str(rec.get("reason") or "")
     return _limit_switch.waiting_line(title)
+
+
+def wait_why(title: str) -> str:
+    """The queue's wait reason as a word for clients: ``"memory"`` while
+    ladder step 4 holds it (core.turn_pause), else "". A dict read."""
+    if _turn_pause.waiting(title) is not None:
+        return _turn_pause.REASON
+    return ""
+
+
+#: title -> when ladder step 4 (core.turn_pause) began holding its queue;
+#: the drain announces the start and the end once each.
+_MEM_HOLD: Dict[str, float] = {}
+
+
+def _memory_waits(title: str, now: float) -> bool:
+    """Ladder step 4 (core.turn_pause): whether ``title``'s queue must wait
+    for memory instead of starting the next turn by itself. A person's own
+    queued ``/send`` at the head (``person``) never waits: a person typing is
+    never held. The hold's start and end are announced once each
+    (``session.queue_changed`` ``data.waiting`` "Waits for memory")."""
+    nxt = _prompt_queue.peek_next(title)
+    if nxt and nxt.get("person"):
+        _clear_memory_hold(title)
+        return False
+    if not _turn_pause.hold(title, "queue", now):
+        _clear_memory_hold(title)
+        return False
+    if title not in _MEM_HOLD:
+        _MEM_HOLD[title] = now
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf(
+                "[MONITORING] queue for %s holds: %s (memory is critical)",
+                title,
+                _turn_pause.LABEL,
+            )
+        _announce_waiting(title, _turn_pause.LABEL)
+    return True
+
+
+def _clear_memory_hold(title: str) -> None:
+    if _MEM_HOLD.pop(title, None) is not None:
+        _turn_pause.forget(title, "queue")
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf("[MONITORING] queue for %s released (memory)", title)
+        _announce_waiting(title, gate_full_reason(title))
 
 
 def _note_gate_full(title: str, err: Exception) -> None:
@@ -990,6 +1044,7 @@ def _drain_one_queue(title: str) -> None:
     # (after its fence lands), even when someone switched the queue on.
     if not st["enabled"] or not st["items"] or st.get("held"):
         _clear_gate_full(title)
+        _clear_memory_hold(title)
         return
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
@@ -1046,6 +1101,10 @@ def _drain_one_queue(title: str) -> None:
                 _prompt_queue.set_flags(title, enabled=False)
                 srv._emit_queue_changed(title)
             return  # still limited — hold; the UI shows the reset countdown
+        # The window reopened, but memory stays critical (core.turn_pause):
+        # the next turn waits; the menu stays up until it goes in.
+        if _memory_waits(title, now):
+            return
         # Window reopened (parsed reset passed / live meter shows headroom) but
         # activity=='limit' means the menu is still on the pane this very tick.
         # Gate the escape+send on ``armed`` exactly like the idle path: send at
@@ -1093,6 +1152,10 @@ def _drain_one_queue(title: str) -> None:
             # REASON_SHUTDOWN): only a person wakes it. Its prompts stay
             # parked until then — a boot starting agents off their queues
             # would be revive-on-start by the back door.
+            return
+        # Memory stays critical (core.turn_pause): relaunching the agent
+        # only to type into it is a new turn — it waits, nothing launched.
+        if _memory_waits(title, now):
             return
         # Nobody asked for this launch, so it asks the launch gate first
         # (memory, agents still warming up, the live cap). On wait it joins
@@ -1198,6 +1261,10 @@ def _drain_one_queue(title: str) -> None:
         if not st.get("wait_for_limit", True) and st["enabled"]:
             _prompt_queue.set_flags(title, enabled=False)
             srv._emit_queue_changed(title)
+        return
+    # Ladder step 4 (core.turn_pause): its turn is over and memory stays
+    # critical — the next prompt waits, in place, until memory eases.
+    if _memory_waits(title, now):
         return
     _send_queued_item(title, name, nxt, rec, now)
 
@@ -1385,6 +1452,10 @@ def _watch_one_limited(title: str) -> None:
     ):
         return
     resume = _resume_on_usage_reset()
+    if resume and _turn_pause.hold(title, "resume", now):
+        # Memory stays critical (core.turn_pause): the "continue" is a new
+        # turn — it waits, and "usage is back" is said once it goes in.
+        return
     if resume:
         srv._send_escape_to_agent(name)  # drop the lingering limit menu
         time.sleep(0.15)  # let the CLI redraw its prompt before we type
@@ -1473,7 +1544,13 @@ def _mail_type(inst, title: str, name: str, msg: dict, now: float):
     guard, which outranks the activity reading the caller gated on), or None
     when nothing was typed (an inbox fetch consumed it first, or tmux refused
     — the claim is then released so a later pass retries). Shared by the
-    lane and ``delivery: "now"``."""
+    lane and ``delivery: "now"``.
+
+    While ladder step 4 holds (core.turn_pause) nothing is claimed or typed
+    (None): a message typed into an idle agent starts a turn MindFlock did
+    not get from a person, so it waits in the mailbox until memory eases."""
+    if _turn_pause.hold(title, "mail", now):
+        return None
     if _dialog_on_screen(inst, name):
         rec = _MAIL_STATE.setdefault(title, {"idle_since": None, "sent_at": 0.0})
         rec["idle_since"] = None
@@ -1751,8 +1828,13 @@ def _drain_prompt_queues() -> None:
         except Exception:  # noqa: BLE001 — one bad session can't stop the drain
             pass
     _watch_limited_sessions()
-    # After the limit hold has read every limited session this pass.
-    _limit_switch.tick(srv)
+    # After the limit hold has read every limited session this pass. While
+    # ladder step 4 pauses new turns (core.turn_pause) no switch starts or
+    # goes on: a switch relaunches the agent and types a continue line, a
+    # new turn. A session at its limit keeps waiting at it; the switch is
+    # considered again once memory eases.
+    if not _turn_pause.engaged():
+        _limit_switch.tick(srv)
     _drain_mailboxes()
     # Forget in-memory drain state for sessions that vanished.
     for gone in [t for t in _QUEUE_STATE if t not in srv.ENGINE.instances]:
@@ -1765,6 +1847,9 @@ def _drain_prompt_queues() -> None:
         _WORKER_HOLD.pop(gone, None)
     for gone in [t for t in _GATE_FULL if t not in srv.ENGINE.instances]:
         _GATE_FULL.pop(gone, None)
+    for gone in [t for t in _MEM_HOLD if t not in srv.ENGINE.instances]:
+        _MEM_HOLD.pop(gone, None)
+        _turn_pause.forget(gone)
     # Drop budget overrides for sessions that no longer exist (so a reused title
     # doesn't inherit an old raise).
     for gone in [t for t in srv._budget_overrides() if t not in srv.ENGINE.instances]:

@@ -553,12 +553,22 @@ EVENT_NAMES = (
     # eased again; ONE per episode, after the fact, instead of a notice per
     # step. ``session`` is "", ``new`` the episode id (data: {"id",
     # "started", "ended", "peak", "slept": [title], "moved": [{"title",
-    # "device", "label", "id", "line"}], "held": [title], "failed":
-    # [{"title", "device", "label", "why"}], "detail", "bell", "lines",
-    # "undo"} — ``detail`` is "Memory was tight: moved search-index to
-    # mac-mini and put 2 idle sessions to sleep"; ``bell`` false when
+    # "device", "label", "id", "line"}], "held": [title], "paused": [title],
+    # "failed": [{"title", "device", "label", "why"}], "detail", "bell",
+    # "lines", "undo"} — ``detail`` is "Memory was tight: moved search-index
+    # to mac-mini and put 2 idle sessions to sleep"; ``bell`` false when
     # nothing was done). One bell entry, no toast.
     "system.memory_eased",
+    # Ladder step 4 (core.turn_pause): a session's next automatic turn waits
+    # because memory stays critical; ONCE per session per pause. ``session``
+    # is the session (data: {"reason": "memory", "titles": [title], "what":
+    # "queue"|"mail"|"resume"|"route"|"autopilot"}). Counted by the memory
+    # episode; no notice of its own.
+    "system.turns_paused",
+    # The pause ended (memory no longer reads critical): everything that
+    # waited goes on by itself. ``session`` is "" (data: {"reason":
+    # "memory", "titles": [title], "since"}).
+    "system.turns_resumed",
     # MindFlock restarted one of its own helpers (a shared MCP server) that
     # held far more memory than its kind needs with nothing running
     # (core.self_watch): said once, after the fact. ``session`` is "",
