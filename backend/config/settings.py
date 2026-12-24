@@ -41,7 +41,11 @@ __all__ = [
     "SETTINGS_SCHEMA_VERSION",
     "GIT_TRANSPORTS",
     "AUTH_PROFILE_KINDS",
+    "POOL_POLICIES",
+    "POOL_ON_LIMIT",
+    "POOL_ALL_OUT",
     "AuthProfile",
+    "AccountPool",
     "AuthProfilesSettings",
     "CodingCliSettings",
     "TicketingSource",
@@ -583,17 +587,95 @@ class AuthProfile:
         )
 
 
+#: How a pool picks among its accounts: ``in_order`` (the next one down the
+#: list) or ``spread`` (the one with the most room).
+POOL_POLICIES = ("in_order", "spread")
+#: When an account hits its limit: switch and continue, ask, or wait for reset.
+#: Blank in the store = not chosen (see ``auth_profiles.pool``).
+POOL_ON_LIMIT = ("switch", "ask", "wait")
+#: When every account in the pool is out: wait, or offer another agent.
+POOL_ALL_OUT = ("wait", "offer")
+
+
+@dataclass
+class AccountPool:
+    """One agent's accounts on this computer, in order (SPEC §13.2).
+
+    Ids are auth-profile ids; ``"default"`` is the agent's own login. Account
+    ids not named in ``order`` follow it in the order they were added. Values
+    are kept as stored; :mod:`backend.providers.auth_profiles` validates on
+    write and resolves defaults on read.
+    """
+
+    order: list = field(default_factory=list)
+    policy: str = "in_order"
+    #: The account kept for sessions you start. None = the default (the last
+    #: account of a pool of 3 or more); "" = none.
+    reserve_id: Optional[str] = None
+    #: New sessions start on the next account at this % of the 5-hour window.
+    early_pct: int = 90
+    on_limit: str = ""
+    all_out: str = "wait"
+    #: Accounts left out of rotation.
+    left_out: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        d: dict = {}
+        if self.order:
+            d["order"] = list(self.order)
+        if self.policy and self.policy != "in_order":
+            d["policy"] = self.policy
+        if self.reserve_id is not None:
+            d["reserve_id"] = self.reserve_id
+        if self.early_pct != 90:
+            d["early_pct"] = self.early_pct
+        if self.on_limit:
+            d["on_limit"] = self.on_limit
+        if self.all_out and self.all_out != "wait":
+            d["all_out"] = self.all_out
+        if self.left_out:
+            d["left_out"] = list(self.left_out)
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "AccountPool":
+        def _ids(v) -> list:
+            return (
+                [str(x) for x in v if isinstance(x, str) and x]
+                if isinstance(v, list)
+                else []
+            )
+
+        try:
+            pct = int(d.get("early_pct", 90))
+        except (TypeError, ValueError):
+            pct = 90
+        reserve = d.get("reserve_id")
+        return cls(
+            order=_ids(d.get("order")),
+            policy=str(d.get("policy", "") or "in_order"),
+            reserve_id=str(reserve) if isinstance(reserve, str) else None,
+            early_pct=pct,
+            on_limit=str(d.get("on_limit", "") or ""),
+            all_out=str(d.get("all_out", "") or "wait"),
+            left_out=_ids(d.get("left_out")),
+        )
+
+
 @dataclass
 class AuthProfilesSettings:
     """All configured auth profiles, plus which one new sessions default to.
 
     ``default_profile`` names the profile every session with no per-session pin
     runs under; blank = no overlay (each CLI's own ambient login — the
-    pre-feature behaviour). Stored as ``{"profiles": […], "default_profile": …}``.
+    pre-feature behaviour). ``pools`` maps an agent ("claude", "codex") to its
+    :class:`AccountPool`. Stored as ``{"profiles": […], "default_profile": …,
+    "pools": {…}}``.
     """
 
     profiles: list = field(default_factory=list)  # list[AuthProfile]
     default_profile: str = ""
+    pools: dict = field(default_factory=dict)  # dict[str, AccountPool]
 
     def get(self, profile_id: str) -> Optional[AuthProfile]:
         """The profile with ``profile_id``, or None."""
@@ -609,6 +691,11 @@ class AuthProfilesSettings:
             d["profiles"] = arr
         if self.default_profile:
             d["default_profile"] = self.default_profile
+        pools = {
+            a: p.to_dict() for a, p in (self.pools or {}).items() if a and p.to_dict()
+        }
+        if pools:
+            d["pools"] = pools
         return d
 
     @classmethod
@@ -618,9 +705,20 @@ class AuthProfilesSettings:
             profiles = [AuthProfile.from_dict(p) for p in raw if isinstance(p, dict)]
         else:
             profiles = []
+        raw_pools = d.get("pools")
+        pools = (
+            {
+                str(a): AccountPool.from_dict(p)
+                for a, p in raw_pools.items()
+                if isinstance(a, str) and a and isinstance(p, dict)
+            }
+            if isinstance(raw_pools, dict)
+            else {}
+        )
         return cls(
             profiles=profiles,
             default_profile=str(d.get("default_profile", "") or ""),
+            pools=pools,
         )
 
 

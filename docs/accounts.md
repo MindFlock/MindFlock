@@ -181,17 +181,70 @@ only when it appears. Otherwise the terminal says the old login is untouched.
 This is POSIX only. Claude's sign-in is not staged: that its login removes the
 current one first could not be verified.
 
-### Moving a limited session to another account (not wired yet)
+## Account pools
 
-`profile_home.limit_swap_target(program, profile_id)` picks an account a
-session stopped by its usage limit could move to. It looks at the same CLI's
-other CLI accounts and your own login. It skips the current one, any that
-shares its login (same quota), any not signed in, and any whose fresh
-statusline reading (under 30 min old) says it is spent. A known reading with
-room wins over no reading. The setting (`off` default, `ask`, `auto`) is
-stored with the history option in `~/.mindflock/profile_home.json`.
-The usage-limit hold in `backend/web/core` does not call it yet. Until it
-does, the screen hides the option (`limit_swap_wired: false`).
+Each agent with more than one account (Claude Code, Codex) has a **pool**:
+its accounts on this computer, in order. Your own login (`~/.claude`,
+`~/.codex`) is part of it when it is signed in, or when you placed it in the
+order yourself; its id is `default`. Rotation is for one person or team that
+pays for several plans. Do not use it to share one plan between people.
+
+A pool is stored per agent under `auth_profiles.pools` in
+`~/.mindflock/settings.json`. It stays on this computer: logins never sync,
+and neither do the pools that name them.
+
+| Field | What it means | Default |
+|---|---|---|
+| `order` | Account ids, first to last. An account you add later joins at the end; a removed one drops out | the order the accounts were added, your own login first |
+| `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
+| `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
+| `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window | `90` |
+| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset | `switch`, or what you set in the old hidden limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
+| `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
+| `left_out` | Accounts **left out of rotation** | none |
+
+`GET /api/settings/auth-profiles/pools` returns every pool with the defaults
+filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields
+you send and keeps the rest; a value that is not allowed is a 400 with a
+sentence, and nothing is saved. The general settings save does not write
+pools.
+
+### Which account a limited session continues on
+
+`profile_home.limit_swap_target(program, profile_id, automatic=False)` picks
+it. It walks the pool from the account after the current one, wrapping round,
+and skips, in this order:
+
+1. an account left out of rotation;
+2. one that is not signed in (no login file; Claude on macOS keeps its login in
+   the Keychain, so there a missing file proves nothing);
+3. one with the same login as the current account (the same quota);
+4. one cooling down: it hit its limit and its reset time has not come
+   (`profile_home.mark_cooling`); with no reset time known, for 5 hours;
+5. one whose usage reading, less than 30 minutes old, says it is spent;
+6. the kept account, when the work is automatic.
+
+An account with no reading is eligible. *In order* takes the first eligible
+account; *Spread evenly* the one with the most known room, and one with no
+reading last.
+
+When no account is eligible, the answer has no account and one plain sentence
+that says why, for example:
+
+- *Only one Claude account here, so there's nothing to switch to. Add one in Accounts & limits.*
+- *Your other accounts are left out of rotation.*
+- *Work needs signing in again.*
+- *Work is the same login as Personal, so it adds no room.*
+- *Every Claude account is at its limit: Personal, Work and Spare.* (with
+  `resets_at`, the soonest known time one comes back)
+- *Spare is kept for sessions you start, so automatic work does not use it.*
+- *Couldn't check the other accounts, so this session waits on Personal.*
+
+With more than one cause it says one sentence per cause. The chooser only
+answers: it never signs in or out, renews a login or moves a session. The
+usage-limit hold in `backend/web/core` does not call it yet, so the
+Accounts screen still hides the old limit-swap option
+(`limit_swap_wired: false`).
 
 ## Where the credentials go
 
