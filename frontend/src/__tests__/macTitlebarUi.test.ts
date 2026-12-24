@@ -50,7 +50,7 @@ describe("TopBar.tsx and lib/shell.ts carry the mac title bar", () => {
     // Left (Windows / Linux / a browser): bell, then mic. The Mac mirror reads
     // from the far corner inward — logo, theme, bell — so the mic comes first.
     const left = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-left">'), TOPBAR.indexOf('<nav className="tb-menu"'));
-    expect(left.indexOf("{!mac && <TopBarMic />}")).toBeGreaterThan(left.indexOf("{!mac && <NotificationsBell />}"));
+    expect(left.indexOf("{!mac && showMic && <TopBarMic />}")).toBeGreaterThan(left.indexOf("{!mac && <NotificationsBell />}"));
     const end = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-end">'));
     expect(end.indexOf("<TopBarMic />")).toBeGreaterThan(-1);
     expect(end.indexOf("<TopBarMic />")).toBeLessThan(end.indexOf("<NotificationsBell />"));

@@ -583,6 +583,37 @@
       "storage_format": ""
     },
     {
+      "id": "ui.bars",
+      "section": "appearance",
+      "card": "Layout",
+      "label": "Bars",
+      "help": "Which optional items the upper bar, the lower bar and the bottom bar show",
+      "control": "editor",
+      "default": null,
+      "scope": "synced",
+      "aliases": [
+        "show in the bar",
+        "hide from the bar",
+        "upper bar",
+        "lower bar",
+        "bottom bar",
+        "customize"
+      ],
+      "fold": false,
+      "editor_surface": "layout",
+      "env_override": null,
+      "options": null,
+      "min": null,
+      "max": null,
+      "unit": "",
+      "secret": false,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
       "id": "general.shell_history_lines",
       "section": "appearance",
       "card": "Terminal",

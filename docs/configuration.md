@@ -1264,6 +1264,11 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   desktop app (the grid's panes and the terminal windows), whole px 9–24
   (clamped); unset = 13. A change resizes every open terminal at once, no
   reload. Synced, labelled *Terminal font size*.
+- **Items in the bars** (`ui.bars`, right-click the upper bar, the lower bar or
+  the bottom bar → *Show in the bar*) — `{"items": {"<item id>": true|false}}`,
+  the optional items you turned on or off. An id you never ticked takes its
+  item's default; the bars themselves cannot be hidden. Only string ids and
+  real booleans are kept. Synced, labelled *Items shown in the bars*.
 - **Default provider** (`coding_cli.default_provider`, Settings → Agent CLI) —
   the provider new sessions launch by default. It **must reference an installed
   CLI**: the Settings picker lists only installed providers and a `POST

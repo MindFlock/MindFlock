@@ -1805,7 +1805,7 @@ describe("wiring", () => {
 
   it("sits right after the bell in .tb-left and right before it in the mac .tb-end", () => {
     const left = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-left">'), TOPBAR.indexOf('<nav className="tb-menu"'));
-    expect(left.indexOf("{!mac && <TopBarMic />}")).toBeGreaterThan(left.indexOf("{!mac && <NotificationsBell />}"));
+    expect(left.indexOf("{!mac && showMic && <TopBarMic />}")).toBeGreaterThan(left.indexOf("{!mac && <NotificationsBell />}"));
     expect(left.indexOf("{!mac && <NotificationsBell />}")).toBeGreaterThan(-1);
     const end = TOPBAR.slice(TOPBAR.indexOf('<div className="tb-end">'));
     expect(end.indexOf("<TopBarMic />")).toBeGreaterThan(-1);
