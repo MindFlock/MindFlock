@@ -499,10 +499,10 @@ def test_limit_swap_target_skips_spent_unsigned_and_same_login(
     }
     monkeypatch.setattr(ph, "_reading", lambda prov, pid: readings.get(pid))
     t = ph.limit_swap_target("claude", "work", now=now)
-    assert t["profile_id"] == "room" and t["known_room"] and t["mode"] == "off"
+    assert t["profile_id"] == "room" and t["known_room"] and t["on_limit"] == "switch"
 
     readings["room"] = {"percent_used": 100, "fetched_at": now - 60}
-    assert ph.limit_swap_target("claude", "work", now=now) is None
+    assert ph.limit_swap_target("claude", "work", now=now)["profile_id"] is None
 
     # A stale reading says nothing: "room" is a candidate again, unknown room.
     readings["room"]["fetched_at"] = now - 3 * 3600
@@ -514,8 +514,10 @@ def test_limit_swap_target_with_a_keychain_login_keeps_a_dir_without_a_file(
     tmp_path, _home, monkeypatch
 ):
     """Claude on macOS keeps its login in the Keychain: a missing login file
-    proves nothing, so that account stays a candidate (room unknown). A
-    spent reading and a copied login still rule accounts out."""
+    proves nothing, so that account stays a candidate (room unknown), and an
+    unknown account is eligible in its place in the order (SPEC §13.2: it
+    comes before ``room``). A spent reading and a copied login still rule
+    accounts out."""
     monkeypatch.setattr(ph, "_keychain_login", lambda spec: spec.provider == "claude")
     _swap_accounts(tmp_path, _home)
     now = 1_000_000.0
@@ -526,16 +528,12 @@ def test_limit_swap_target_with_a_keychain_login_keeps_a_dir_without_a_file(
     }
     monkeypatch.setattr(ph, "_reading", lambda prov, pid: readings.get(pid))
     t = ph.limit_swap_target("claude", "work", now=now)
-    assert t["profile_id"] == "room" and t["known_room"]
+    assert t["profile_id"] == "nolog" and not t["known_room"]
+    assert t["skipped"] == {"spent": "limit", "copy": "same_login"}
 
-    readings["room"] = {"percent_used": 100, "fetched_at": now - 60}
+    ap.set_pool("claude", {"left_out": ["nolog"]})
     t = ph.limit_swap_target("claude", "work", now=now)
-    assert t == {
-        "profile_id": "nolog",
-        "label": "nolog",
-        "known_room": False,
-        "mode": "off",
-    }
+    assert t["profile_id"] == "room" and t["known_room"]
 
 
 # --------------------------------------------------------------------------- #

@@ -98,6 +98,9 @@ __all__ = [
     "copied_logins",
     "has_login",
     "staged_login_command",
+    "mark_cooling",
+    "clear_cooling",
+    "cooling_until",
     "limit_swap_target",
 ]
 
@@ -125,6 +128,10 @@ LIMIT_SWAP_WIRED = False
 
 #: A reading older than this says nothing about whether an account is spent.
 _READING_FRESH_S = 30 * 60
+
+#: How long an account that hit its limit cools down when its reset time is
+#: not known: one 5-hour usage window.
+_COOLING_DEFAULT_S = 5 * 3600
 
 
 @dataclass(frozen=True)
@@ -984,63 +991,316 @@ def _reading(provider: str, profile_id: str) -> Optional[dict]:
         return None
 
 
-def limit_swap_target(
-    program: str, profile_id: str, now: Optional[float] = None
-) -> Optional[dict]:
-    """The account a session limited on ``profile_id`` (its stored pin; ""
-    = the default) could move to, or None. Candidates: every ``account``
-    profile of the same CLI plus the CLI's own login, minus the current one,
-    any that shares the current one's login (same quota), any not signed in,
-    and any whose fresh usage reading says it is spent. One with a reading
-    showing room beats one with no reading.
+def _cooling_key(profile_id: str) -> str:
+    from . import auth_profiles as ap
 
-    Returns ``{"profile_id", "label", "known_room": bool, "mode"}``. The
-    caller (the limit hold in ``backend/web/core``) offers or performs the
-    move through ``POST /api/instances/{title}/profile`` per :func:`limit_swap_mode`.
+    return profile_id or ap.AMBIENT_ID
+
+
+def _entry_until(entry) -> float:
+    """A cooling entry's end time, or 0 for anything unreadable."""
+    try:
+        return float(entry.get("until") or 0) if isinstance(entry, dict) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def mark_cooling(
+    provider: str,
+    profile_id: str,
+    resets_at: Optional[float] = None,
+    now: Optional[float] = None,
+) -> float:
+    """Note that ``profile_id`` ("" or ``"default"`` = the CLI's own login)
+    hit its usage limit: the chooser skips it until ``resets_at``, or for
+    5 hours when the reset time is not known. Returns the time it cools
+    until. Kept in ``profile_home.json`` (no secrets); expired entries are
+    dropped on each write."""
+    now = time.time() if now is None else float(now)
+    until = (
+        float(resets_at) if resets_at and resets_at > now else now + _COOLING_DEFAULT_S
+    )
+    doc = _load_options()
+    cooling = doc.get("cooling") if isinstance(doc.get("cooling"), dict) else {}
+    cooling = {
+        prov: {pid: e for pid, e in (entries or {}).items() if _entry_until(e) > now}
+        for prov, entries in cooling.items()
+        if isinstance(entries, dict)
+    }
+    cooling.setdefault(provider, {})[_cooling_key(profile_id)] = {
+        "at": now,
+        "until": until,
+    }
+    doc["cooling"] = {k: v for k, v in cooling.items() if v}
+    _save_options(doc)
+    return until
+
+
+def clear_cooling(provider: str, profile_id: str) -> None:
+    """Forget a cooling mark (the account has room again)."""
+    doc = _load_options()
+    cooling = doc.get("cooling")
+    if not isinstance(cooling, dict) or not isinstance(cooling.get(provider), dict):
+        return
+    if cooling[provider].pop(_cooling_key(profile_id), None) is None:
+        return
+    if not cooling[provider]:
+        cooling.pop(provider)
+    _save_options(doc)
+
+
+def cooling_until(
+    provider: str, profile_id: str, now: Optional[float] = None
+) -> Optional[float]:
+    """When ``profile_id`` stops cooling down, or None when it is not."""
+    now = time.time() if now is None else float(now)
+    cooling = _load_options().get("cooling")
+    if not isinstance(cooling, dict):
+        return None
+    entry = (cooling.get(provider) or {}).get(_cooling_key(profile_id))
+    until = _entry_until(entry)
+    return until if until > now else None
+
+
+#: How the reason sentences name an agent.
+_AGENT_WORD = {"claude": "Claude", "codex": "Codex"}
+
+
+def _names(labels: List[str]) -> str:
+    """``A``, ``A and B``, ``A, B and C``."""
+    if len(labels) <= 1:
+        return "".join(labels)
+    return "%s and %s" % (", ".join(labels[:-1]), labels[-1])
+
+
+def _sentence(text: str) -> str:
+    return text[:1].upper() + text[1:] if text else text
+
+
+def _no_target_reason(
+    agent: str,
+    current_label: str,
+    others: List[str],
+    causes: Dict[str, str],
+    labels: Dict[str, str],
+) -> str:
+    """The plain-English reason no other account can take the session, built
+    from what ruled each one out (SPEC §13.2's fixed sentences where one cause
+    covers every account; one sentence per cause otherwise)."""
+    word = _AGENT_WORD.get(agent, agent.capitalize() or "This agent")
+    if not others:
+        return (
+            "Only one %s account here, so there's nothing to switch to. "
+            "Add one in Accounts & limits." % word
+        )
+
+    def of(cause: str) -> List[str]:
+        return [labels[i] for i in others if causes.get(i) == cause]
+
+    left = of("left_out")
+    if len(left) == len(others):
+        return "Your other accounts are left out of rotation."
+    parts: List[str] = []
+    limit = of("limit")
+    if limit:
+        group = [current_label] + limit  # the current account hit its limit
+        if len(group) == len(others) + 1:
+            parts.append(
+                "Every %s account is at its limit: %s." % (word, _names(group))
+            )
+        elif len(group) == 1:
+            parts.append("%s is at its limit." % group[0])
+        else:
+            parts.append("%s are at their limit." % _names(group))
+    signed_out = of("signed_out")
+    if signed_out:
+        parts.append(
+            "%s %s signing in again."
+            % (_names(signed_out), "needs" if len(signed_out) == 1 else "need")
+        )
+    same = of("same_login")
+    if same:
+        parts.append(
+            "%s %s the same login as %s, so %s no room."
+            % (
+                _names(same),
+                "is" if len(same) == 1 else "are",
+                current_label,
+                "it adds" if len(same) == 1 else "they add",
+            )
+        )
+    kept = of("kept")
+    if kept:
+        parts.append(
+            "%s is kept for sessions you start, so automatic work does not use it."
+            % kept[0]
+        )
+    if left:
+        parts.append(
+            "%s %s left out of rotation."
+            % (_names(left), "is" if len(left) == 1 else "are")
+        )
+    return " ".join(_sentence(p) for p in parts)
+
+
+def limit_swap_target(
+    program: str,
+    profile_id: str,
+    now: Optional[float] = None,
+    automatic: bool = False,
+) -> dict:
+    """The account a session limited on ``profile_id`` (its stored pin; ""
+    = the default) continues on, from its agent's pool (SPEC §13.2).
+
+    Walks the pool's order starting after the current account and skips, in
+    this order: an account left out of rotation, one not signed in, one with
+    the current account's login (same quota), one cooling down
+    (:func:`mark_cooling`: until its reset, else 5 hours), one a reading less
+    than 30 minutes old says is spent, and, when the work is ``automatic``,
+    the account kept for sessions you start. An account with no reading is
+    eligible. *In order* takes the first eligible account; *Spread evenly*
+    the one with the most known room (no reading ranks last).
+
+    Returns ``{"profile_id", "label", "known_room", "on_limit", "reason",
+    "resets_at", "skipped"}``. With no eligible account ``profile_id`` is None
+    and ``reason`` is a sentence for the person; ``resets_at`` is then the
+    soonest known time an account at its limit comes back, else None.
+    ``skipped`` is ``{id: cause}``. The caller (the limit hold in
+    ``backend/web/core``) acts on it per ``on_limit``; this function changes
+    nothing.
     """
     from . import auth_profiles as ap
 
     now = time.time() if now is None else float(now)
     name = ap._cli_name(program).lower()
+    current = ap.effective_profile_id(profile_id) or ap.AMBIENT_ID
+    out: dict = {
+        "profile_id": None,
+        "label": "",
+        "known_room": False,
+        "on_limit": "wait",
+        "reason": "",
+        "resets_at": None,
+        "skipped": {},
+    }
     spec = spec_for(name)
-    if spec is None:
-        return None
-    current = ap.effective_profile_id(profile_id)
-    profiles = ap.load_profiles()
+    pool = ap.pool(name) if spec is not None else None
+    if spec is None or pool is None:
+        out["reason"] = "%s has one account here, so there's nothing to switch to." % (
+            _AGENT_WORD.get(name, name or "This agent")
+        )
+        return out
+    labels = {ap.AMBIENT_ID: ap.AMBIENT_LABEL, **pool["labels"]}
+    cur_label = labels.get(current) or current
+    out["on_limit"] = pool["on_limit"]
+    try:
+        return _walk_pool(
+            spec, name, pool, current, cur_label, labels, now, automatic, out
+        )
+    except Exception:  # noqa: BLE001 — a broken store must not take the hold down
+        out.update(profile_id=None, label="", known_room=False, skipped={})
+        out["reason"] = (
+            "Couldn't check the other accounts, so this session waits on %s."
+            % cur_label
+        )
+        return out
+
+
+def _walk_pool(spec, name, pool, current, cur_label, labels, now, automatic, out):
+    from . import auth_profiles as ap
+
+    def _dir(pid: str) -> str:
+        if pid == ap.AMBIENT_ID:
+            return real_home(spec)
+        prof = ap.get_profile(pid)
+        return ap.account_dir(prof) if prof is not None else ""
+
+    order = pool["order"]
+    if current in order:
+        i = order.index(current)
+        walk = order[i + 1 :] + order[:i]
+    else:
+        walk = list(order)
+    cur_prof = ap.get_profile(current) if current != ap.AMBIENT_ID else None
     cur_fp = ""
-    cur_prof = ap.get_profile(current) if current else None
-    if cur_prof is not None and cur_prof.kind == "account":
-        cur_fp = login_fingerprint(spec, ap.account_dir(cur_prof))
-    elif not current:
+    if current == ap.AMBIENT_ID:
         cur_fp = login_fingerprint(spec, real_home(spec))
+    elif cur_prof is not None and cur_prof.kind == "account":
+        cur_fp = login_fingerprint(spec, ap.account_dir(cur_prof))
 
-    cands: List[Tuple[str, str, Optional[str]]] = []
-    if current:
-        cands.append((ap.AMBIENT_ID, "your own login", real_home(spec)))
-    for p in profiles:
-        if p.id == current or p.kind != "account" or p.resolved_provider() != name:
+    def _reset(r: Optional[dict]) -> Optional[float]:
+        end = r.get("end") if isinstance(r, dict) else None
+        return float(end) if isinstance(end, (int, float)) and end > now else None
+
+    skipped: Dict[str, str] = {}
+    resets: List[float] = []
+    eligible: List[Tuple[str, bool, Optional[float]]] = []
+    for pid in walk:
+        d = _dir(pid)
+        reading_id = "" if pid == ap.AMBIENT_ID else pid
+        if pid in pool["left_out"]:
+            skipped[pid] = "left_out"
             continue
-        cands.append((p.id, p.display_label(), ap.account_dir(p)))
-
-    best = None
-    for pid, label, d in cands:
-        if d and cur_fp and login_fingerprint(spec, d) == cur_fp:
-            continue  # the same login: the same spent quota
         if spec.credential_file and d and not _keychain_login(spec):
             if not os.path.isfile(os.path.join(d, spec.credential_file)):
-                continue  # not signed in
-        r = _reading(name, "" if pid == ap.AMBIENT_ID else pid)
-        known_room = False
-        if isinstance(r, dict):
-            fresh = now - float(r.get("fetched_at") or 0) < _READING_FRESH_S
-            pct = r.get("percent_used")
-            if fresh and isinstance(pct, (int, float)):
-                if pct >= 100:
-                    continue
-                known_room = True
-        cand = {"profile_id": pid, "label": label, "known_room": known_room}
-        if best is None or (known_room and not best["known_room"]):
-            best = cand
-    if best is not None:
-        best["mode"] = limit_swap_mode()
-    return best
+                skipped[pid] = "signed_out"
+                continue
+        if d and cur_fp and login_fingerprint(spec, d) == cur_fp:
+            skipped[pid] = "same_login"
+            continue
+        until = cooling_until(name, reading_id, now)
+        if until is not None:
+            skipped[pid] = "limit"
+            resets.append(until)
+            continue
+        r = _reading(name, reading_id)
+        pct = None
+        if (
+            isinstance(r, dict)
+            and now - float(r.get("fetched_at") or 0) < _READING_FRESH_S
+        ):
+            v = r.get("percent_used")
+            pct = float(v) if isinstance(v, (int, float)) else None
+        if pct is not None and pct >= 100:
+            skipped[pid] = "limit"
+            at = _reset(r)
+            if at:
+                resets.append(at)
+            continue
+        if automatic and pid == pool["reserve_id"]:
+            skipped[pid] = "kept"
+            continue
+        eligible.append((pid, pct is not None, pct))
+        if pool["policy"] == "in_order":
+            break
+
+    out["skipped"] = skipped
+    if eligible:
+        if pool["policy"] == "spread":
+            # Most known room first; no reading last; the order breaks ties.
+            pick = min(
+                enumerate(eligible),
+                key=lambda e: (
+                    not e[1][1],
+                    e[1][2] if e[1][2] is not None else 0,
+                    e[0],
+                ),
+            )[1]
+        else:
+            pick = eligible[0]
+        out.update(
+            profile_id=pick[0], label=labels.get(pick[0], pick[0]), known_room=pick[1]
+        )
+        return out
+    cur_until = cooling_until(name, "" if current == ap.AMBIENT_ID else current, now)
+    if cur_until:
+        resets.append(cur_until)
+    out["resets_at"] = min(resets) if resets else None
+    out["reason"] = _no_target_reason(
+        name,
+        cur_label,
+        walk,
+        skipped,
+        labels,
+    )
+    return out
