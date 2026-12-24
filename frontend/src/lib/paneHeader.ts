@@ -491,7 +491,9 @@ function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: st
   const out: UiMenuItem = {
     id: item.key,
     label: label ?? item.label,
-    icon: item.checked === undefined ? (item.icon ?? ICON_OF[item.key]) : undefined,
+    // An item that leaves the app (Merge or Open PR without GitHub access
+    // opens the browser) wears the "opens elsewhere" mark, as in the row menu.
+    icon: item.checked === undefined ? (item.icon ?? (item.external ? "external" : ICON_OF[item.key])) : undefined,
     shortcut: item.keys,
     detail: note && note.length <= DETAIL_MAX ? note : undefined,
     danger: item.danger,

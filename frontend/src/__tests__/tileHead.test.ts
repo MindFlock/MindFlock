@@ -147,6 +147,17 @@ describe("the tile ⋯ (tileMenuEntries)", () => {
     expect(more.at(-1)!.danger).toBe(true);
   });
 
+  it("marks a Git row that opens the browser with the external icon", () => {
+    const m = model();
+    const ship = m.groups.find((g) => g.id === "ship")!;
+    ship.items = ship.items.map((it) => (it.key === "merge" || it.key === "pr" ? { ...it, external: true } : it));
+    const git = sub(tileMenuEntries(m, base), "git") as UiItem[];
+    expect(git.map((g) => g.icon)).toEqual(["commit", "push", "external", "external"]);
+    // With GitHub access they keep their own glyphs.
+    const plain = sub(tileMenuEntries(model(), base), "git") as UiItem[];
+    expect(plain.map((g) => g.icon)).toEqual(["commit", "push", "pr", "merge"]);
+  });
+
   it("draws Close session… red, last, behind a hairline, and asks first", () => {
     const onClose = vi.fn();
     const es = tileMenuEntries(model(), { ...base, onClose });
