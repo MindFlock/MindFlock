@@ -742,10 +742,13 @@ asks "Couldn't check … Move anyway?" when you press Move it.
 
 A small watch of placement's own (`placement_offload.tick`, every 30 s)
 covers the rest, memory first. **CPU**, on every OS: the ladder's CPU level
-has read busy for 3 min (see "CPU: the same ladder"); the candidates are the
-same as memory's, plus fair-share's heavy sessions where it runs, ranked by
-the CPU each one used. A session fair-share already offered is not offered
-again within the 30 min cooldown, so it is never offered twice. **Memory**,
+has read busy for 3 min and MindFlock's own sessions are a meaningful part
+of the load (see "CPU: the same ladder"); the candidates are the same as
+memory's, plus fair-share's heavy sessions where it runs, each measured at
+half a core or more, ranked by the CPU each one used. A session fair-share
+already offered is not offered again within the 30 min cooldown, so it is
+never offered twice. Once you say no to a CPU proposal, no other is made
+for CPU until the episode ends. **Memory**,
 on every OS (fair-share never moves for memory): this is step 3 of the
 ladder. It acts when the agents' own machine
 has read *low* for 2 min and putting idle sessions to sleep cannot free what
@@ -849,10 +852,17 @@ by itself. A person typing into a session is never held.
   has read *critical* without a break for 2 minutes, counted from the later
   of when it turned critical and when step 3 last started a move. Never at
   *low*, and never for a level on the Windows host's side alone. **For
-  CPU:** the CPU has read *busy* without a break for 5 minutes and step 3
-  last started a move at least 2 minutes ago. The two causes engage and end
-  on their own rules; the pause stands while either holds, and its cause is
-  memory whenever memory holds it.
+  CPU:** the CPU has read *busy* without a break for 5 minutes, step 3
+  last started a move at least 2 minutes ago, and MindFlock's own sessions
+  are a meaningful part of the load (at least 1 core and a quarter of the
+  cores in use; see "CPU: the same ladder"). Load MindFlock did not make,
+  such as a build in your own terminal, pauses nothing and says nothing:
+  pausing MindFlock's turns would not ease it. A CPU pause lasts at most
+  10 minutes; then turns go on, and the CPU does not pause them again until
+  it has read not busy. Every turn that was running when the pause began
+  has finished by then, so a CPU still busy is busy with other work. The
+  two causes engage and end on their own rules; the pause stands while
+  either holds, and its cause is memory whenever memory holds it.
 - **What waits**, each asking right before it would start a turn:
   - the prompt queue: a session whose turn is over keeps its queued prompts
     where they are; an asleep or closed agent is not relaunched to take one;
@@ -885,8 +895,9 @@ by itself. A person typing into a session is never held.
   /api/launch-gate` → `turns`) has `{paused, since, critical_since, level,
   cpu, cause, causes, label, waiting}`. The screen for it is another
   ticket's.
-- **When it ends.** At the first reading that is not critical (and, for a
-  CPU pause, not busy). Everything
+- **When it ends.** A memory pause at the first reading that is not
+  critical; a CPU pause at the first reading that is not busy, or after
+  its 10 minutes. Everything
   that waited goes on by itself, in order: the queue sends one prompt per
   settled turn as always, a message is typed once (it was never claimed
   while it waited), a route's stop starts once (its start is decided again
@@ -937,15 +948,27 @@ the first reading that is not busy:
 |---|---|
 | 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits |
 | 2 Idle sessions sleep | **never for CPU**: an idle session uses no CPU, and sleeping it frees memory, not CPU. The shield sheds only on memory, and the sleep sweep's shorter wait is for low memory only |
-| 3 Move a session | busy for 3 min (`placement_offload.SUSTAIN`): one proposal (or one move, when moving is on) for the movable session that used the most CPU, measured over its whole process tree since the last look (`cpu_level.sample`; fair-share's rate where it has one). The never-move rules and the target rules hold as for memory, so a person with one device, or no device that takes sessions, never gets a proposal |
-| 4 Pause new turns | busy for 5 min and 2 min after step 3 last started a move: see "Pause new turns". A person typing is never held |
+| 3 Move a session | busy for 3 min (`placement_offload.SUSTAIN`) **and** MindFlock's sessions are a meaningful part of the load (below): one proposal (or one move, when moving is on) for the movable session that used the most CPU, measured over its whole process tree since the last look (`cpu_level.sample`; fair-share's rate where it has one). A session is a candidate only when measured at half a core or more (`CANDIDATE_MIN_CORES`); one not measured never is. Once you say no to a CPU proposal, no other is made for CPU until the episode ends. The never-move rules and the target rules hold as for memory, so a person with one device, or no device that takes sessions, never gets a proposal |
+| 4 Pause new turns | busy for 5 min, 2 min after step 3 last started a move, **and** MindFlock's sessions are a meaningful part of the load; at most 10 min (`PAUSE_MAX`), then not again until the CPU has read not busy: see "Pause new turns". A person typing is never held |
+
+**MindFlock's share of the load** (`cpu_level.ours`, in `gate.cpu.ours`).
+A laptop runs builds and test suites on purpose, and a full-core build keeps
+the CPU busy for many minutes. Moving or pausing MindFlock's sessions cannot
+ease load MindFlock did not make, so steps 3 and 4 act for CPU only while
+MindFlock's sessions together use **at least 1 core and at least a quarter
+of the cores in use** (`OURS_MIN_CORES`, `OURS_MIN_SHARE`; the cores in use
+are the machine's use percentage times its cores, or all its cores when the
+use can't be read). Under a quarter, stopping every one of MindFlock's
+sessions still leaves three quarters of the load. Nothing measured means
+nothing acts.
 
 When memory and CPU are both short, memory's step goes first in each look
 (step 3 proposes for memory before CPU; a start waits for memory; a pause
 says "Waits for memory"), and the episode names both. The thresholds are
 constants in `cpu_level.py` (`PSI_BUSY`, `PSI_CLEAR`, `LOAD_SUSTAIN`,
-`STARTS_WAIT_AFTER`, `PAUSE_AFTER`) and `placement_offload.SUSTAIN`; none is
-a setting yet. A restart counts busy again from its first reading (only a
+`STARTS_WAIT_AFTER`, `PAUSE_AFTER`, `PAUSE_MAX`, `CANDIDATE_MIN_CORES`,
+`OURS_MIN_CORES`, `OURS_MIN_SHARE`) and `placement_offload.SUSTAIN`; none
+is a setting yet. A restart counts busy again from its first reading (only a
 standing pause is kept, in `turn_pause.json`).
 
 ### One notice per memory episode
@@ -968,7 +991,9 @@ until it eases:
   start waiting", "Memory was tight and CPU was busy: …"; a move for CPU's
   pane line says "to ease the CPU". A CPU-only episode never puts a session
   to sleep. The Ask-me card and the episode's end cover a CPU proposal the
-  same way.
+  same way. When memory eases while the CPU stays busy, the proposals made
+  to free memory go once memory has read fine for a minute; the episode,
+  and any CPU proposal, stay.
 - **What counts**, read off the event bus: sessions put to sleep for memory
   (`system.sessions_slept`, `reason: memory`); moves that were automatic,
   were for memory or were this episode's proposal accepted

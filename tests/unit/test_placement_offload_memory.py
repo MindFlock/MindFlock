@@ -224,6 +224,9 @@ def test_the_cpu_step_follows_the_busy_level_whether_or_not_fair_share_runs(
             [{"title": "big", "background": True, "turn_idle": True}]
         )
         C._force("busy", since=5000.0)
+        # Both measured over half a core, MindFlock's share meaningful (a
+        # CPU candidate must be measured: cpu_level.CANDIDATE_MIN_CORES).
+        C.set_session_cpu_source(lambda: {"small": 1.0, "big": 2.0})
         made = O.tick(now=5000.0 + O.SUSTAIN + 1, snap=ok)
         assert made and made[0]["title"] == "small"  # not "big" again
         assert [p["title"] for p in O.proposals()].count("big") == 1

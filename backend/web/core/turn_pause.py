@@ -19,8 +19,15 @@ memory back).
 **CPU, the same step** (SPEC §13.1 "CPU uses the same ladder"; T-146): the
 CPU has read ``busy`` (core.cpu_level) without a break for
 :data:`cpu_level.PAUSE_AFTER` s (5 min) AND step 3 last started a move at
-least :data:`PAUSE_AFTER` s ago. The two causes engage and release on their
-own rules; the pause stands while either does. Its **cause** is ``memory``
+least :data:`PAUSE_AFTER` s ago AND MindFlock's own sessions are a
+meaningful part of the load (:func:`cpu_level.ours`: at least one core and a
+quarter of the cores in use). Load MindFlock did not create (a build in the
+person's own terminal) is not eased by pausing its turns, so it pauses
+nothing and says nothing. A CPU pause lasts at most
+:data:`cpu_level.PAUSE_MAX` s (10 min): by then every turn that was running
+has finished, so a CPU still busy is busy with other work; turns go on, and
+the CPU does not pause them again until it has read not busy. The two
+causes engage and release on their own rules; the pause stands while either does. Its **cause** is ``memory``
 whenever memory holds it (memory wins), else ``cpu``: a waiting session
 shows "Waits for memory" or "Waits for CPU" (``why`` ``memory`` / ``cpu``).
 
@@ -109,6 +116,11 @@ _ST: Dict[str, Any] = {
     "checked": None,
     "level": "",
     "cpu": "",
+    #: When the CPU cause engaged (its PAUSE_MAX counts from here).
+    "cpu_at": None,
+    #: The busy stretch (cpu_level's ``since``) whose CPU pause ran out: no
+    #: CPU pause again until the CPU reads not busy.
+    "cpu_spent": None,
     "loaded": False,
 }
 #: title -> {"since", "seen", "what": [kinds]} while a pause stands.
@@ -177,6 +189,7 @@ def _write() -> None:
         "version": 1,
         "engaged_at": _ST["engaged_at"],
         "causes": list(_ST["causes"]),
+        "cpu_at": _ST["cpu_at"],
     }
     try:
         os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
@@ -204,6 +217,12 @@ def _load_locked() -> None:
     _ST["engaged_at"] = at or None
     _ST["causes"] = (causes or ["memory"]) if at else []
     _ST["restored"] = bool(at)
+    try:
+        cpu_at = float(doc.get("cpu_at") or 0.0)
+    except (TypeError, ValueError):
+        cpu_at = 0.0
+    # A CPU pause's maximum counts from when it engaged, across a restart.
+    _ST["cpu_at"] = (cpu_at or at or None) if "cpu" in _ST["causes"] else None
 
 
 # --------------------------------------------------------------------------- #
@@ -249,6 +268,26 @@ def _cpu_pause_after() -> float:
         return float(_cpu.PAUSE_AFTER)
     except Exception:  # noqa: BLE001
         return 300.0
+
+
+def _cpu_pause_max() -> float:
+    try:
+        from backend.web.core import cpu_level as _cpu
+
+        return float(_cpu.PAUSE_MAX)
+    except Exception:  # noqa: BLE001
+        return 600.0
+
+
+def _cpu_ours(now: float) -> Dict[str, Any]:
+    """core.cpu_level.ours: whether MindFlock's sessions are a meaningful
+    part of the load (not meaningful when it can't be read)."""
+    try:
+        from backend.web.core import cpu_level as _cpu
+
+        return dict(_cpu.ours(now))
+    except Exception:  # noqa: BLE001
+        return {"meaningful": False, "words": ""}
 
 
 def cause() -> str:
@@ -300,6 +339,16 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
         level = "unknown"
     cpu = _cpu_reading(now)
     cpu_busy = cpu.get("level") == "busy"
+    cpu_since = cpu.get("since")
+    try:
+        busy_s = now - (now if cpu_since is None else float(cpu_since))
+    except (TypeError, ValueError):
+        busy_s = 0.0
+    # MindFlock's share of the load, read outside the lock (it may take a
+    # per-session sample) and only once the CPU pause could be due.
+    share: Dict[str, Any] = {"meaningful": False, "words": ""}
+    if cpu_busy and busy_s >= _cpu_pause_after():
+        share = _cpu_ours(now)
     released: List[str] = []
     with _LOCK:
         _load_locked()
@@ -313,12 +362,25 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
         elif _ST["critical_since"] is None:
             _ST["critical_since"] = now
         before = list(_ST["causes"])
+        if not cpu_busy:
+            _ST["cpu_spent"] = None
         # A cause ends at its first reading that no longer holds.
         causes = [
             c
             for c in before
             if (c == "memory" and critical) or (c == "cpu" and cpu_busy)
         ]
+        ran_out = ""
+        if "cpu" in causes:
+            cpu_at = _ST["cpu_at"] if _ST["cpu_at"] is not None else _ST["engaged_at"]
+            if cpu_at is not None and now - float(cpu_at) >= _cpu_pause_max():
+                causes.remove("cpu")
+                _ST["cpu_spent"] = cpu_since
+                ran_out = (
+                    "the CPU pause has stood for %d min and the CPU is still "
+                    "busy with work that is not MindFlock's"
+                    % int((now - float(cpu_at)) // 60)
+                )
         last = _last_move()
         why = ""
         if critical and "memory" not in causes:
@@ -329,19 +391,27 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
                     "memory has been critical for %ds and moving sessions did "
                     "not end it" % int(now - start)
                 )
-        if cpu_busy and "cpu" not in causes:
-            try:
-                since = now if cpu.get("since") is None else float(cpu["since"])
-            except (TypeError, ValueError):
-                since = now
-            if now - since >= _cpu_pause_after() and now - last >= PAUSE_AFTER:
+        spent = _ST["cpu_spent"] is not None and _ST["cpu_spent"] == cpu_since
+        if cpu_busy and "cpu" not in causes and not ran_out and not spent:
+            # Only load MindFlock made is eased by pausing its turns:
+            # otherwise nothing pauses and nothing is said.
+            if (
+                busy_s >= _cpu_pause_after()
+                and now - last >= PAUSE_AFTER
+                and share.get("meaningful")
+            ):
                 causes.append("cpu")
+                _ST["cpu_at"] = now
                 why = why or (
-                    "the CPU has been busy for %ds and moving sessions did not "
-                    "end it" % int(now - since)
+                    "the CPU has been busy for %ds and moving sessions did "
+                    "not end it (%s)" % (int(busy_s), share.get("words"))
                 )
         causes = [c for c in REASONS if c in causes]
+        if "cpu" not in causes:
+            _ST["cpu_at"] = None
         _ST["causes"] = causes
+        if ran_out and causes:
+            _info("%s: it no longer holds new turns", ran_out)
         if not causes:
             if _ST["engaged_at"] is not None:
                 since = float(_ST["engaged_at"])
@@ -351,9 +421,8 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
                 _write()
                 gone = [c for c in before if c in REASONS] or ["memory"]
                 _info(
-                    "%s no more: new turns go on (paused since %s, %d "
-                    "session(s) waited)",
-                    _words(gone),
+                    "%s: new turns go on (paused since %s, %d session(s) waited)",
+                    ran_out or "%s no more" % _words(gone),
                     time.strftime("%H:%M:%S", time.localtime(since)),
                     len(released),
                 )
@@ -513,6 +582,8 @@ def _reset_for_tests() -> None:
             checked=None,
             level="",
             cpu="",
+            cpu_at=None,
+            cpu_spent=None,
             loaded=False,
         )
         _ST.pop("restored", None)

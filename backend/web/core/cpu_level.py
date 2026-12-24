@@ -35,12 +35,24 @@ compiling or running tests for minutes on purpose would raise):
 * step 2, idle sessions sleep: NEVER for CPU (sleeping an idle session frees
   memory, not CPU);
 * step 3, propose moving one session to an opted-in device: busy for
-  :data:`placement_offload.SUSTAIN` s (180 s);
-* step 4, pause new turns: busy for :data:`PAUSE_AFTER` s (300 s) and 2 min
-  after step 3 last started a move (core.turn_pause). A person typing is
-  never held.
+  :data:`placement_offload.SUSTAIN` s (180 s), and only while MindFlock's
+  own sessions are a meaningful part of the load (:func:`ours`), and only
+  for a session measured at :data:`CANDIDATE_MIN_CORES` or more;
+* step 4, pause new turns: busy for :data:`PAUSE_AFTER` s (300 s), 2 min
+  after step 3 last started a move, and only while MindFlock's own
+  sessions are a meaningful part of the load (core.turn_pause). It lasts at
+  most :data:`PAUSE_MAX` s per busy stretch. A person typing is never held.
 
 Every step releases at the first reading that is not busy.
+
+**MindFlock's share** (:func:`ours`). A laptop that runs a build or a test
+suite in a person's own terminal reads busy for minutes, and moving or
+pausing MindFlock's sessions cannot ease load MindFlock did not create. So
+steps 3 and 4 act for CPU only when the cores MindFlock's sessions used
+(the last per-session sample, summed) are at least :data:`OURS_MIN_CORES`
+(1 core) AND at least :data:`OURS_MIN_SHARE` (a quarter) of the cores in use
+on the machine (cpu_pressure's ``util`` × cores; the core count when the use
+can't be read). Nothing measured means not meaningful: no step acts.
 
 **Per-session CPU** (:func:`session_cpu`): cores each session's process tree
 used since the last sample (``/proc/<pid>/stat`` utime + stime, children
@@ -69,6 +81,7 @@ __all__ = [
     "STARTS_WAIT_AFTER",
     "busy_for",
     "classify",
+    "ours",
     "level",
     "observe",
     "read",
@@ -93,6 +106,26 @@ STARTS_WAIT_AFTER = 30.0
 #: Step 4: busy this long (s) before new turns pause (and 2 min after step
 #: 3's last move: core.turn_pause.PAUSE_AFTER).
 PAUSE_AFTER = 300.0
+#: Step 4: a CPU pause lasts at most this long (s); then turns go on and the
+#: CPU does not pause them again until it has read not busy. Every turn
+#: running when it began has finished well within it, so a CPU still busy
+#: after it, with MindFlock starting nothing, is busy with work that is not
+#: MindFlock's.
+PAUSE_MAX = 600.0
+#: Step 3: a session is a CPU candidate only with a measured use of at
+#: least this many cores. An agent between turns (a CLI waiting on the
+#: network) uses a few hundredths of a core; anything compiling or testing
+#: uses one or more. Half a core is clear of the first and under the second,
+#: and moving less could not ease a busy machine.
+CANDIDATE_MIN_CORES = 0.5
+#: Steps 3 and 4 act for CPU only while MindFlock's sessions together use at
+#: least this many cores and this share of the cores in use (:func:`ours`):
+#: under a quarter, stopping every one of them still leaves three quarters
+#: of the load, which is not MindFlock's to ease.
+OURS_MIN_CORES = 1.0
+OURS_MIN_SHARE = 0.25
+#: :func:`ours` takes a new per-session sample when the last is this old (s).
+SAMPLE_EVERY = 25.0
 #: The level is read at most this often (s) by :func:`read`.
 OBSERVE_EVERY = 5.0
 
@@ -112,14 +145,18 @@ _ST: Dict[str, Any] = {
     "psi_some_avg60": None,
     "load1": None,
     "cores": None,
+    "util": None,
     "checked": None,
     "changed": None,
 }
-#: Tests: {"level": forced level or None, "since": when it turned busy}.
-_FORCED: Dict[str, Any] = {"level": None, "since": None}
+#: Tests: {"level": forced level or None, "since": when it turned busy,
+#: "cores", "util": the machine a forced reading describes}.
+_FORCED: Dict[str, Any] = {"level": None, "since": None, "cores": 8, "util": None}
 #: title -> (cpu seconds of its tree, when read); title -> cores.
 _SAMPLES: Dict[str, tuple] = {}
 _USE: Dict[str, float] = {}
+#: When :func:`sample` last ran (None: never).
+_SAMPLED: Dict[str, Optional[float]] = {"at": None}
 _SOURCE: Dict[str, Optional[Callable[[], Dict[str, float]]]] = {"fn": None}
 
 
@@ -230,6 +267,7 @@ def _public_locked() -> Dict[str, Any]:
         "psi_some_avg60": _ST["psi_some_avg60"],
         "load1": _ST["load1"],
         "cores": _ST["cores"],
+        "util": _ST["util"],
         "at": _ST["checked"],
     }
 
@@ -256,6 +294,8 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> dict:
             else:
                 _ST["since"] = None
                 _ST["why"] = ""
+            _ST["cores"] = _FORCED.get("cores")
+            _ST["util"] = _FORCED.get("util")
             _ST["checked"] = now
             out = _public_locked()
         _changed(prev, forced, out)
@@ -275,6 +315,7 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> dict:
         _ST["psi_some_avg60"] = psi.get("some_avg60") if isinstance(psi, dict) else None
         _ST["load1"] = load[0] if load else None
         _ST["cores"] = (snap or {}).get("cores") if isinstance(snap, dict) else None
+        _ST["util"] = (snap or {}).get("util") if isinstance(snap, dict) else None
         _ST["checked"] = now
         out = _public_locked()
     _changed(prev, level, out)
@@ -301,7 +342,7 @@ def _changed(prev: str, level: str, out: dict) -> None:
 
 def read(now: Optional[float] = None) -> dict:
     """``{"level", "since", "source", "why", "psi_some_avg60", "load1",
-    "cores", "at"}``, read at most every :data:`OBSERVE_EVERY` s. A fake
+    "cores", "util", "at"}``, read at most every :data:`OBSERVE_EVERY` s. A fake
     clock (``now``) older than the last reading reads again."""
     now = time.time() if now is None else float(now)
     with _LOCK:
@@ -368,7 +409,10 @@ def status(now: Optional[float] = None) -> dict:
             "starts_wait_after": STARTS_WAIT_AFTER,
             "move_after": _move_after(),
             "pause_after": PAUSE_AFTER,
+            "pause_max": PAUSE_MAX,
+            "candidate_min_cores": CANDIDATE_MIN_CORES,
         }
+        out["ours"] = ours(now, fresh=False)
         with _LOCK:
             use = sorted(_USE.items(), key=lambda kv: -kv[1])[:5]
         out["sessions"] = [{"title": t, "cores": round(c, 2)} for t, c in use]
@@ -464,6 +508,8 @@ def sample(now: Optional[float] = None, srv: Any = None) -> Dict[str, float]:
     previous one (a session's first sample only primes). Never raises."""
     now = time.time() if now is None else float(now)
     fn = _SOURCE.get("fn")
+    with _LOCK:
+        _SAMPLED["at"] = now
     try:
         if fn is not None:
             got = {str(k): max(0.0, float(v)) for k, v in (fn() or {}).items()}
@@ -496,21 +542,102 @@ def session_cpu() -> Dict[str, float]:
         return dict(_USE)
 
 
+def ours(
+    now: Optional[float] = None,
+    *,
+    fresh: bool = True,
+    extra: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """How much of the load is MindFlock's own: ``{"cores"`` (its sessions'
+    measured cores, summed), ``"in_use"`` (cores in use on the machine),
+    ``"share"`` (cores / in_use, at most 1; None when nothing is measured),
+    ``"measured"`` (sessions measured), ``"meaningful"`` (at least
+    :data:`OURS_MIN_CORES` and :data:`OURS_MIN_SHARE`), ``"words"}``.
+
+    ``fresh``: take a new per-session sample first when the last one is
+    older than :data:`SAMPLE_EVERY` s (a first sample only primes, so it
+    measures nothing yet). ``extra``: ``{title: cores}`` measured elsewhere
+    (fair-share's rates) for sessions this sample has not measured. Never
+    raises: anything unreadable is "not
+    meaningful", and no step acts on it."""
+    now = time.time() if now is None else float(now)
+    try:
+        if fresh:
+            with _LOCK:
+                at = _SAMPLED["at"]
+            if at is None or not 0 <= now - float(at) < SAMPLE_EVERY:
+                sample(now)
+        r = read(now)
+        with _LOCK:
+            use = dict(_USE)
+        for t, c in (extra or {}).items():
+            use.setdefault(str(t), max(0.0, float(c)))
+        total = round(sum(use.values()), 2)
+        try:
+            cores = float(r.get("cores") or 0) or None
+        except (TypeError, ValueError):
+            cores = None
+        util = r.get("util")
+        in_use = None
+        if cores:
+            in_use = (
+                cores * max(0.0, min(100.0, float(util))) / 100.0
+                if isinstance(util, (int, float))
+                else cores
+            )
+        share = None
+        if use and in_use:
+            share = round(min(1.0, total / in_use), 2)
+        ok = bool(
+            share is not None and total >= OURS_MIN_CORES and share >= OURS_MIN_SHARE
+        )
+        if not use:
+            words = "MindFlock's sessions are not measured yet"
+        else:
+            words = "MindFlock's sessions use %.1f of %s cores in use" % (
+                total,
+                "%.1f" % in_use if in_use else "?",
+            )
+        return {
+            "cores": total,
+            "in_use": None if in_use is None else round(in_use, 2),
+            "share": share,
+            "measured": len(use),
+            "meaningful": ok,
+            "words": words,
+        }
+    except Exception as err:  # noqa: BLE001
+        return {
+            "cores": 0.0,
+            "in_use": None,
+            "share": None,
+            "measured": 0,
+            "meaningful": False,
+            "words": "MindFlock's share can't be read (%s)" % err,
+        }
+
+
 # --------------------------------------------------------------------------- #
 # Tests
 # --------------------------------------------------------------------------- #
-def _force(level: Optional[str], since: Optional[float] = None) -> None:
+def _force(
+    level: Optional[str],
+    since: Optional[float] = None,
+    *,
+    cores: Optional[int] = 8,
+    util: Optional[float] = None,
+) -> None:
     """Tests: read ``level`` from now on (None: back to the real reading);
-    ``since``: when it turned busy (default: the next reading)."""
+    ``since``: when it turned busy (default: the next reading); ``cores`` /
+    ``util``: the machine the reading describes (8 cores, use unread)."""
     with _LOCK:
-        _FORCED["level"] = level
-        _FORCED["since"] = since
+        _FORCED.update(level=level, since=since, cores=cores, util=util)
         _ST["checked"] = None
 
 
 def _reset_for_tests() -> None:
     with _LOCK:
-        _FORCED.update(level=None, since=None)
+        _FORCED.update(level=None, since=None, cores=8, util=None)
         _ST.update(
             level="unknown",
             since=None,
@@ -520,9 +647,11 @@ def _reset_for_tests() -> None:
             psi_some_avg60=None,
             load1=None,
             cores=None,
+            util=None,
             checked=None,
             changed=None,
         )
         _SAMPLES.clear()
         _USE.clear()
+        _SAMPLED["at"] = None
     _SOURCE["fn"] = None
