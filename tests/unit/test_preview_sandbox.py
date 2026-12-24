@@ -447,7 +447,14 @@ def test_scenarios_are_self_consistent():
             assert sess is None or sess in sc["sessions"], (name, key)
     for spec in scenarios.SESSIONS.values():
         assert spec["repo"] in scenarios.REPOS
-        assert spec["role"]["screen"] in ("working", "idle", "ask", "crash")
+        assert spec["role"]["screen"] in (
+            "working",
+            "idle",
+            "ask",
+            "choose",
+            "plan",
+            "crash",
+        )
     with pytest.raises(PreviewError, match="unknown scenario"):
         scenarios.get("nope")
 
