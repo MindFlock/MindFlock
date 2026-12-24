@@ -1760,14 +1760,46 @@ def cancel(title: str) -> bool:
     it = _take(title)
     if it is None:
         with _LOCK:
-            flying = _in_flight(title) is not None
-        if flying:
+            flying = _in_flight(title)
+            if flying is not None:
+                # Its outcome still lands; it is just never put back
+                # (:func:`_finish` on ``MOVING_REFUSED``).
+                flying["cancelled"] = True
+        if flying is not None:
             _log("%s: not cancelled, it is already starting", title)
         return False
     _log("%s no longer waits (cancelled)", it["title"])
     _record(it["title"], False, "cancelled")
     _changed()
     return True
+
+
+def _moved_out(title: str) -> bool:
+    """Whether ``title`` is being moved to another device right now (its
+    input is held, core.input_hold, and it is not a copy arriving here,
+    which may launch held): its launch would be refused with
+    ``MOVING_REFUSED``, so it keeps its place in the queue instead (T-102).
+    A move that is done takes it off (``placement_handoff._consume_carried``
+    cancels it); one that rolls back finds it still waiting. False when
+    that can't be read: :func:`_finish` puts such a start back anyway."""
+    try:
+        from backend.web.core import input_hold as _input_hold
+
+        if not _input_hold.reason(title):
+            return False
+        from backend.web.core import placement_handoff as _handoff
+
+        return not _handoff.receiving(title)
+    except Exception:  # noqa: BLE001 — fail open; _finish re-queues
+        return False
+
+
+def _moving_refused(err: Optional[str]) -> bool:
+    try:
+        from backend.web.core.agent_sessions import MOVING_REFUSED
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(err) and MOVING_REFUSED in str(err)
 
 
 def _record(title: str, started: bool, error: str) -> None:
@@ -1799,25 +1831,42 @@ def _fly(it: dict, *, auto: bool) -> None:
 def _finish(it: dict) -> Optional[str]:
     """Run an in-flight launch and settle it → its error, or None. A failed
     launch takes its admission back (:func:`unnote_start`), then the item
-    leaves the in-flight list and the disk."""
+    leaves the in-flight list and the disk — or, refused only because its
+    session is being moved out, goes back to the head of the queue."""
     try:
         err = it["launch"]() or None
     except Exception as exc:  # noqa: BLE001 — one bad launch never stops the queue
         err = str(exc) or exc.__class__.__name__
     if err:
         unnote_start(it["title"])
-    _record(it["title"], err is None, err or "")
-    if err:
-        _log("%s could not start: %s", it["title"], err)
-    else:
-        _log("%s started (waited %ds)", it["title"], int(time.time() - it["since"]))
+    moving = _moving_refused(err)
+    done = it.get("done")
     with _LOCK:
+        # Refused because a move began between its admission and its launch
+        # (core.input_hold): it goes back to the head of the queue, not away
+        # — unless it was cancelled meanwhile (the move is done; it lives
+        # there). Read under the lock :func:`cancel` sets it under, so a
+        # cancel lands either before this (not put back) or after it (finds
+        # it queued and takes it off).
+        back = moving and not it.get("cancelled")
+        if not back:
+            _record(it["title"], err is None, err or "")
         for i, x in enumerate(_INFLIGHT):
             if x is it:
                 _INFLIGHT.pop(i)
                 break
         it["error"] = err
-    done = it.get("done")
+        if back and not any(x["title"] == it["title"] for x in _QUEUE):
+            # A copy: whoever waits on this in-flight one still reads its
+            # outcome (``done``, ``error``).
+            skip = ("inflight", "tmux", "done", "error", "cancelled")
+            _QUEUE.insert(0, {k: v for k, v in it.items() if k not in skip})
+    if back:
+        _log("%s waits: %s", it["title"], err)
+    elif err:
+        _log("%s could not start: %s", it["title"], err)
+    else:
+        _log("%s started (waited %ds)", it["title"], int(time.time() - it["since"]))
     if done is not None:
         done.set()
     _save()
@@ -1881,8 +1930,14 @@ def drain_once(now: Optional[float] = None, *, wait: bool = True) -> Optional[st
         if not _QUEUE:
             return None
         last = _LAST_AUTO["at"]
+        titles = [x["title"] for x in _QUEUE]
     verdict = decide("auto", now=now, fresh=True)
+    # Read outside _LOCK (it asks core.input_hold and the handoff module).
+    away = (
+        {t for t in titles if _moved_out(t)} if verdict["decision"] == "go" else set()
+    )
     line = ""
+    changed = False
     it: Optional[dict] = None
     with _LOCK:
         if not _QUEUE:
@@ -1898,8 +1953,13 @@ def drain_once(now: Optional[float] = None, *, wait: bool = True) -> Optional[st
                 line = _wait_line(head["title"], head["kind"], why, verdict["reason"])
             changed = _rejudge(why, verdict["reason"])
         else:
-            it = _QUEUE.pop(0)
-            _fly(it, auto=True)
+            # The first one not being moved out (:func:`_moved_out`); one
+            # that is keeps its place until its move is done or rolled back.
+            for i, x in enumerate(_QUEUE):
+                if x["title"] not in away:
+                    it = _QUEUE.pop(i)
+                    _fly(it, auto=True)
+                    break
     if it is None:
         if line:
             _log("%s", line)

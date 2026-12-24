@@ -558,3 +558,190 @@ def test_a_renamed_session_stays_in_its_open_run():
     assert ju.rename_session("old-name", "new-name") == 1
     assert ju.load()["open"][0]["sessions"] == ["new-name"]
     assert ju.rename_session("old-name", "other") == 0
+
+
+# --------------------------------------------------------------------------- #
+# The account a run ran on (SPEC §13.2 pools, T-127)
+# --------------------------------------------------------------------------- #
+class PInst(Inst):
+    def __init__(self, title, profile="", program="claude"):
+        super().__init__(title, program)
+        self.ProfileId = profile
+
+
+def _acct_tick(now, insts, acts, toks, meters, own=None, cached=None):
+    """A tick where each session's account is its ProfileId ("" = own)."""
+
+    def own_meter():
+        if own is None:
+            raise AssertionError("read the own login's meter for a pooled run")
+        return own
+
+    return ju.tick(
+        now,
+        instances=insts,
+        activities=acts,
+        turn_ended=lambda t: 0.0,
+        flight_of=lambda fid: None,
+        live_meter=own_meter,
+        tokens_of=lambda inst: toks.get(inst.Title, {}),
+        is_claude=lambda inst: inst.Program == "claude",
+        account_of=lambda inst: inst.ProfileId or ju.OWN_LOGIN,
+        account_meter=lambda acc: meters.get(acc),
+        cached_meter=lambda: cached,
+    )
+
+
+def _live(five, week):
+    return {
+        "session": {"percent_used": five, "end": 9e9},
+        "weekly": {"percent_used": week, "end": 9e9},
+    }
+
+
+def test_a_run_records_its_account_and_reads_that_accounts_meter(monkeypatch):
+    monkeypatch.setattr(ju, "_account_label", lambda acc: acc.capitalize())
+    # Started with no account known: the start reading is the own login's.
+    ju.open_run("template", "Nightly", "Nightly", "schedule", ["n-1"], now=1000.0)
+    run = ju.load()["open"][0]
+    assert run["meter_account"] == ju.OWN_LOGIN and run["account"] == ""
+    insts = {
+        "n-1": PInst("n-1", "work"),
+        "mine": PInst("mine", ""),  # on the own login: another meter
+        "pal": PInst("pal", "work"),  # on Work too: shares the meter
+    }
+    toks = {
+        "mine": {"in": 900, "cost": 9.0},
+        "pal": {"in": 100, "cost": 1.0},
+        "n-1": {"in": 0, "cost": 0.0},
+    }
+    meters = {"work": _live(10.0, 30.0)}
+    acts = {"n-1": "working", "mine": "working", "pal": "working"}
+    assert _acct_tick(1030.0, insts, acts, toks, meters) == []
+    run = ju.load()["open"][0]
+    # First look: the account is Work, and "before" was taken again from it.
+    assert run["account"] == "work" and run["accounts"] == ["work"]
+    assert run["meter_account"] == "work"
+    assert run["meter_before"]["session"] == 10.0
+    # The fleet baseline holds only Work's other sessions.
+    assert run["fleet_before"] == {"pal": {"cost": 1.0, "tokens": 100.0}}
+    toks = {
+        "mine": {"in": 9000, "cost": 90.0},
+        "pal": {"in": 400, "cost": 4.0},
+        "n-1": {"in": 300, "cost": 1.0},
+    }
+    acts = {"n-1": "idle", "mine": "working", "pal": "working"}
+    _acct_tick(1600.0, insts, acts, toks, meters)
+    meters = {"work": _live(18.0, 32.0)}
+    closed = _acct_tick(1600.0 + ju.SETTLE_S, insts, acts, toks, meters)
+    rec = closed[0]
+    assert rec["account"] == "work" and rec["account_label"] == "Work"
+    # Share = 1.0 of (3.0 pal + 1.0 job) on Work; the own login's 81.0 of
+    # extra work does not dilute it.
+    assert rec["share"] == 0.25
+    assert rec["session_pct"] == 2.0 and rec["weekly_pct"] == 0.5
+    short = ju.summaries(scheduled=[])["jobs"][0]["last"]
+    assert short["account"] == "work" and short["account_label"] == "Work"
+
+
+def test_own_login_run_keeps_the_machine_meter():
+    ju.open_run(
+        "template",
+        "x",
+        "x",
+        "manual",
+        ["o-1"],
+        now=0.0,
+        meter=ju.meter_reading(_live(5.0, 5.0), 0.0),
+    )
+    insts = {"o-1": PInst("o-1", "")}
+    _acct_tick(10.0, insts, {"o-1": "working"}, {}, {})
+    run = ju.load()["open"][0]
+    assert run["account"] == ju.OWN_LOGIN
+    assert run["meter_before"]["session"] == 5.0  # not taken again
+    _acct_tick(20.0, insts, {"o-1": "idle"}, {}, {})
+    closed = _acct_tick(
+        20.0 + ju.SETTLE_S, insts, {"o-1": "idle"}, {}, {}, own=_live(7.0, 6.0)
+    )
+    assert closed[0]["account"] == ju.OWN_LOGIN
+    assert closed[0]["session_pct"] == 2.0 and closed[0]["weekly_pct"] == 1.0
+
+
+def test_a_run_that_switched_accounts_has_no_percents():
+    ju.open_run(
+        "template",
+        "x",
+        "x",
+        "manual",
+        ["s-1"],
+        now=0.0,
+        account="personal",
+        meter=ju.meter_reading(_live(90.0, 50.0), 0.0),
+    )
+    run = ju.load()["open"][0]
+    assert run["account"] == "personal" and run["meter_account"] == "personal"
+    inst = PInst("s-1", "personal")
+    insts = {"s-1": inst}
+    meters = {"personal": _live(99.0, 50.0), "work": _live(10.0, 20.0)}
+    _acct_tick(10.0, insts, {"s-1": "working"}, {}, meters)
+    inst.ProfileId = "work"  # it hit its limit and continued on Work
+    _acct_tick(20.0, insts, {"s-1": "working"}, {}, meters)
+    _acct_tick(30.0, insts, {"s-1": "idle"}, {}, meters)
+    closed = _acct_tick(30.0 + ju.SETTLE_S, insts, {"s-1": "idle"}, {}, meters)
+    rec = closed[0]
+    assert rec["switched"] is True and rec["accounts"] == ["personal", "work"]
+    assert rec["account"] == "personal"
+    assert rec["session_pct"] is None and rec["weekly_pct"] is None
+
+
+def test_account_meter_never_fetches(monkeypatch):
+    from backend.providers import claude_usage_api as api
+
+    calls = []
+
+    def reading(pid, config_dir=None, fetch=False):
+        calls.append((pid, fetch))
+        return {
+            "session": {"percent_used": 3.0},
+            "fetched_at": __import__("time").time(),
+        }
+
+    monkeypatch.setattr(api, "account_reading", reading)
+    assert ju._account_meter("work")["session"]["percent_used"] == 3.0
+    assert calls == [("work", False)]
+    # A reading older than the meter's age is not used.
+    monkeypatch.setattr(
+        api, "account_reading", lambda *a, **k: {"session": {}, "fetched_at": 1.0}
+    )
+    assert ju._account_meter("work") is None
+
+
+def test_account_of_and_label(monkeypatch):
+    from backend.config import settings as Sx
+
+    monkeypatch.delenv("MINDFLOCK_AUTH_PROFILE", raising=False)
+    Sx.invalidate()
+    Sx.set_auth_profiles(
+        [dict(id="work", label="Work", kind="account", provider="claude")]
+    )
+    try:
+        assert ju._account_of(PInst("a", "work")) == "work"
+        assert ju._account_of(PInst("b", "default")) == ju.OWN_LOGIN
+        assert ju._account_of(PInst("c", "")) == ju.OWN_LOGIN
+        assert ju._account_label("work") == "Work"
+        assert ju._account_label(ju.OWN_LOGIN) == "your own login"
+        assert ju._account_label("") == ""
+    finally:
+        Sx.invalidate()
+
+
+def test_open_run_on_a_known_account_reads_its_cached_meter(monkeypatch):
+    def own():
+        raise AssertionError("read the own login's meter for Work")
+
+    monkeypatch.setattr(ju, "_cached_meter", own)
+    monkeypatch.setattr(
+        ju, "_account_meter", lambda acc: _live(42.0, 7.0) if acc == "work" else None
+    )
+    run = ju.open_run("template", "x", "x", "manual", ["w"], now=0.0, account="work")
+    assert run["account"] == "work" and run["meter_before"]["session"] == 42.0

@@ -513,6 +513,11 @@
           "default": {},
           "description": "Fixed env inside the sandbox, `((name, value), …)`. Fills `ProviderConfig.sandbox_env`."
         },
+        "login_fix": {
+          "type": "string",
+          "default": "",
+          "description": "What the person can do when the sandbox has no login to give the CLI. Fills `ProviderConfig.sandbox_login_fix`."
+        },
         "mcp_args": {
           "type": "array",
           "items": {
@@ -529,6 +534,14 @@
           "default": {},
           "description": "Fills `ProviderConfig.peer_mcp_env`."
         },
+        "seed_expiry": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "`(seed file, key)`: refuse when that kept time is under 10 minutes away. Fills `ProviderConfig.sandbox_seed_expiry`."
+        },
         "seed_files": {
           "type": "array",
           "items": {
@@ -536,6 +549,32 @@
           },
           "default": [],
           "description": "Login files under that dir copied into the sandbox's home. Fills `ProviderConfig.sandbox_seed_files`."
+        },
+        "seed_keep": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "examples": [
+            {
+              "auth.json": [
+                "OPENAI_API_KEY",
+                "?version"
+              ]
+            }
+          ],
+          "default": {},
+          "description": "`((seed file, rule), …)`: the only parts of a login file the sandbox may hold — never a token that renews itself (`SandboxProfile.seed_keep`). Fills `ProviderConfig.sandbox_seed_keep`."
         },
         "tmpdir_env": {
           "type": "array",

@@ -67,6 +67,12 @@ __all__ = [
     "claude_account_roots",
     "claude_account_root_map",
     "codex_account_root_map",
+    "POOL_AGENTS",
+    "AMBIENT_LABEL",
+    "pool_members",
+    "pool",
+    "pools",
+    "set_pool",
     "probe_openrouter",
 ]
 
@@ -345,6 +351,28 @@ def overlay_for(
 #: are filed correctly; never set for a session on the ambient login.
 PROFILE_ID_ENV = "MINDFLOCK_PROFILE_ID"
 
+#: The tmux session option that records which account a session's agent
+#: process was LAUNCHED as: ``id:<profile id>``, ``id:`` for the ambient
+#: login. Every launch site sets it right after it creates the tmux session
+#: (:func:`launch_record`), and every relaunch makes a new tmux session, so
+#: the record lives and dies with that one agent process (it survives a
+#: server restart; it is never re-derived from today's settings). A session
+#: without it was started before it existed, or by something else: unknown.
+LAUNCH_RECORD_OPTION = "@mindflock-profile"
+
+
+def launch_record(env: Optional[Dict[str, str]]) -> Tuple[str, str]:
+    """``(option, value)`` to set on the tmux session of an agent launched
+    with ``env`` (the env its process really got)."""
+    return LAUNCH_RECORD_OPTION, "id:" + str((env or {}).get(PROFILE_ID_ENV) or "")
+
+
+def launched_as(value: str) -> Optional[str]:
+    """The profile id a :func:`launch_record` value names (``""`` = the
+    ambient login), or None when ``value`` is not one (no record)."""
+    value = (value or "").strip()
+    return value[3:] if value.startswith("id:") else None
+
 
 #: How each CLI takes a model when NO auth profile applies — the same routes
 #: the api-key profile uses below, so a model reads the same either way.
@@ -553,6 +581,243 @@ def codex_account_root_map() -> Dict[str, str]:
         if p.kind == "account" and p.resolved_provider() == "codex":
             out[account_dir(p)] = p.id
     return out
+
+
+# --------------------------------------------------------------------------
+# account pools (SPEC §13.2): each agent's accounts on this computer, in order
+# --------------------------------------------------------------------------
+
+#: Agents whose accounts form a pool: those with an ``account``-kind route (a
+#: second login in its own config dir). The others have "one account".
+POOL_AGENTS = tuple(_ACCOUNT_DIR_ENV)
+
+#: How the agent's own login (pool id :data:`AMBIENT_ID`) is named.
+AMBIENT_LABEL = "your own login"
+
+#: A pool this size or larger keeps its last account for sessions you start,
+#: unless the person picks another or none (OWNER-DECISIONS 30).
+_RESERVE_DEFAULT_MIN = 3
+
+
+def _pool_settings(agent: str):
+    group = _settings_profiles()
+    if group is None:
+        return None
+    return (getattr(group, "pools", None) or {}).get(agent)
+
+
+def pool_members(agent: str) -> List[Tuple[str, str]]:
+    """``[(id, label)]`` of every account ``agent``'s pool may hold, before
+    ordering: its own login (:data:`AMBIENT_ID`) first, then each ``account``
+    profile of that CLI in the order it was added. ``[]`` for an agent
+    without pools. :func:`pool` leaves the own login out while it is not
+    signed in and not placed by the person."""
+    name = (agent or "").strip().lower()
+    if name not in POOL_AGENTS:
+        return []
+    out = [(AMBIENT_ID, AMBIENT_LABEL)]
+    for p in load_profiles():
+        if p.kind == "account" and p.resolved_provider() == name:
+            out.append((p.id, p.display_label()))
+    return out
+
+
+def _own_login_present(agent: str) -> bool:
+    """Whether the agent's own home holds a login (or keeps it where it
+    cannot be seen: claude's macOS Keychain)."""
+    try:
+        from . import profile_home as ph
+
+        spec = ph.spec_for(agent)
+        if spec is None or not spec.credential_file or ph._keychain_login(spec):
+            return True
+        return os.path.isfile(os.path.join(ph.real_home(spec), spec.credential_file))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _legacy_on_limit() -> str:
+    """The pool's ``on_limit`` for a person who set the old hidden limit-swap
+    option (``off``/``ask``/``auto`` in ``profile_home.json``), else ""."""
+    try:
+        from . import profile_home
+
+        raw = profile_home._load_options().get("limit_swap")
+    except Exception:  # noqa: BLE001
+        return ""
+    return {"off": "wait", "ask": "ask", "auto": "switch"}.get(str(raw or ""), "")
+
+
+def pool(agent: str) -> Optional[dict]:
+    """``agent``'s pool with every default resolved, or None for an agent
+    without pools. Never raises.
+
+    ``order`` is the stored order with unknown ids dropped and new accounts
+    added at the end. ``reserve_id`` is the account kept for sessions you
+    start ("" = none; ``reserve_default`` says it was not chosen).
+    ``on_limit`` falls back to the old limit-swap option, then ``switch``.
+    """
+    members = pool_members(agent)
+    if not members:
+        return None
+    name = agent.strip().lower()
+    stored = _pool_settings(name)
+    placed = (
+        set(stored.order) | set(stored.left_out) | {stored.reserve_id}
+        if stored
+        else set()
+    )
+    if AMBIENT_ID not in placed and not _own_login_present(name):
+        # Never signed in on this computer and never placed by the person:
+        # not an account of theirs, so not one to name in every reason.
+        members = [m for m in members if m[0] != AMBIENT_ID]
+    ids = [m for m, _ in members]
+    order = [i for i in (stored.order if stored else []) if i in ids]
+    order = list(dict.fromkeys(order))
+    order += [i for i in ids if i not in order]
+    left_out = [i for i in ids if stored and i in stored.left_out]
+    raw_reserve = stored.reserve_id if stored else None
+    if raw_reserve is None:
+        reserve = order[-1] if len(order) >= _RESERVE_DEFAULT_MIN else ""
+    else:
+        reserve = raw_reserve if raw_reserve in ids else ""
+    from backend.config import settings as _s
+
+    policy = stored.policy if stored else ""
+    on_limit = stored.on_limit if stored else ""
+    all_out = stored.all_out if stored else ""
+    pct = stored.early_pct if stored else 90
+    return {
+        "agent": name,
+        "order": order,
+        "labels": dict(members),
+        "policy": policy if policy in _s.POOL_POLICIES else "in_order",
+        "reserve_id": reserve,
+        "reserve_default": raw_reserve is None,
+        "early_pct": pct if isinstance(pct, int) and 1 <= pct <= 100 else 90,
+        "on_limit": (on_limit if on_limit in _s.POOL_ON_LIMIT else "")
+        or _legacy_on_limit()
+        or "switch",
+        "all_out": all_out if all_out in _s.POOL_ALL_OUT else "wait",
+        "left_out": left_out,
+        **_pool_history(name),
+    }
+
+
+def _pool_history(agent: str) -> dict:
+    """The pool's history switch (per computer, in ``profile_home.json``)."""
+    try:
+        from . import profile_home as ph
+
+        state = ph.pool_share_state(agent)
+        line = ph.SHARE_HISTORY_LINE
+    except Exception:  # noqa: BLE001
+        state, line = "off", ""
+    return {
+        "share_history": state == "on",
+        "share_history_state": state,
+        "share_history_line": line,
+    }
+
+
+def pools() -> Dict[str, dict]:
+    """Every agent's resolved pool, by agent name."""
+    out: Dict[str, dict] = {}
+    for agent in POOL_AGENTS:
+        p = pool(agent)
+        if p is not None:
+            out[agent] = p
+    return out
+
+
+def set_pool(agent: str, changes: dict) -> dict:
+    """Change ``agent``'s pool: any of ``order``, ``policy``, ``reserve_id``
+    (None puts the default back, "" keeps none), ``early_pct``, ``on_limit``,
+    ``all_out``, ``left_out``, ``share_history``. Fields left out of
+    ``changes`` stay. Saves to settings.json (``share_history``: to this
+    computer's ``profile_home.json``, applied to every account at once) and
+    returns the resolved pool. Raises ValueError with a sentence for the
+    person when a value is not allowed."""
+    from backend.config import settings as _s
+
+    members = pool_members(agent)
+    if not members:
+        raise ValueError("%s has no account pool" % (agent or "this agent"))
+    if not isinstance(changes, dict):
+        raise ValueError("expected an object of pool fields")
+    name = agent.strip().lower()
+    ids = {m for m, _ in members}
+    known = {
+        "order",
+        "policy",
+        "reserve_id",
+        "early_pct",
+        "on_limit",
+        "all_out",
+        "left_out",
+        "share_history",
+    }
+    extra = sorted(set(changes) - known)
+    if extra:
+        raise ValueError("unknown pool field: %s" % ", ".join(extra))
+    if "share_history" in changes and not isinstance(changes["share_history"], bool):
+        raise ValueError("share_history must be true or false")
+
+    def _id_list(key: str) -> list:
+        v = changes[key]
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            raise ValueError("%s must be a list of account ids" % key)
+        bad = [x for x in v if x not in ids]
+        if bad:
+            raise ValueError("no %s account named %s" % (name, ", ".join(bad)))
+        if len(set(v)) != len(v):
+            raise ValueError("%s names an account twice" % key)
+        return list(v)
+
+    stored = _pool_settings(name)
+    cur = stored.to_dict() if stored is not None else {}
+    if "order" in changes:
+        cur["order"] = _id_list("order")
+    if "left_out" in changes:
+        cur["left_out"] = _id_list("left_out")
+    if "policy" in changes:
+        if changes["policy"] not in _s.POOL_POLICIES:
+            raise ValueError("policy must be one of %s" % ", ".join(_s.POOL_POLICIES))
+        cur["policy"] = changes["policy"]
+    if "on_limit" in changes:
+        if changes["on_limit"] not in _s.POOL_ON_LIMIT:
+            raise ValueError("on_limit must be one of %s" % ", ".join(_s.POOL_ON_LIMIT))
+        cur["on_limit"] = changes["on_limit"]
+    if "all_out" in changes:
+        if changes["all_out"] not in _s.POOL_ALL_OUT:
+            raise ValueError("all_out must be one of %s" % ", ".join(_s.POOL_ALL_OUT))
+        cur["all_out"] = changes["all_out"]
+    if "early_pct" in changes:
+        pct = changes["early_pct"]
+        if isinstance(pct, bool) or not isinstance(pct, int) or not 1 <= pct <= 100:
+            raise ValueError("early_pct must be a whole number from 1 to 100")
+        cur["early_pct"] = pct
+    if "reserve_id" in changes:
+        r = changes["reserve_id"]
+        if r is None:
+            cur.pop("reserve_id", None)
+        elif not isinstance(r, str) or (r and r not in ids):
+            raise ValueError("no %s account named %s" % (name, r))
+        else:
+            cur["reserve_id"] = r
+    group = _settings_profiles()
+    all_pools = {
+        a: p.to_dict() for a, p in ((getattr(group, "pools", None) or {}).items())
+    }
+    if set(changes) - {"share_history"}:
+        all_pools[name] = _s.AccountPool.from_dict(cur).to_dict()
+        all_pools = {a: d for a, d in all_pools.items() if d}
+        _s.update_settings(auth_profiles={"pools": all_pools})
+    if "share_history" in changes:
+        from . import profile_home as ph
+
+        ph.set_pool_share_history(name, changes["share_history"])
+    return pool(name)
 
 
 def probe_openrouter(api_key: str, base_url: str = "") -> dict:

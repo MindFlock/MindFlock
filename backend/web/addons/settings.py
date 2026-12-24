@@ -303,9 +303,10 @@ def _apply_post(payload: dict, scope=None) -> list:
             # (never a bearer caller: an agent or the CLI).
             fields = {k: v for k, v in fields.items() if k != "phone_pairing"}
         if group == "auth_profiles":
-            # The profiles LIST is managed via its dedicated CRUD endpoint;
+            # The profiles LIST and the pools are managed via their own
+            # endpoints (validated there);
             # the group's scalars (default_profile) stay settable here.
-            fields = {k: v for k, v in fields.items() if k != "profiles"}
+            fields = {k: v for k, v in fields.items() if k not in ("profiles", "pools")}
             dp = fields.get("default_profile")
             if isinstance(dp, str) and dp.strip():
                 known = {
@@ -1961,6 +1962,32 @@ class SettingsAddon(Addon):
         @router.get("/settings/auth-profiles")
         def get_auth_profiles() -> JSONResponse:
             return JSONResponse(_auth_profiles_view())
+
+        @router.get("/settings/auth-profiles/pools")
+        def get_auth_pools() -> JSONResponse:
+            from backend.providers import auth_profiles as _ap
+
+            return JSONResponse({"pools": _ap.pools()})
+
+        @router.put("/settings/auth-profiles/pools/{agent}")
+        def put_auth_pool(
+            agent: str,
+            body: dict,
+            allowed: bool = Depends(_web_auth.configure_allowed),
+        ) -> JSONResponse:
+            """Change one agent's account pool (``auth_profiles.set_pool``):
+            order, policy, kept account, left out, early %, on_limit,
+            all_out. Owner only, like the profiles list."""
+            if not allowed:
+                return _web_auth.configure_refused()
+            from backend.providers import auth_profiles as _ap
+
+            try:
+                return JSONResponse({"pool": _ap.set_pool(agent, body or {})})
+            except ValueError as err:
+                return JSONResponse({"error": str(err)}, status_code=400)
+            except settings_store.SettingsUnreadable as err:
+                return JSONResponse({"error": str(err)}, status_code=409)
 
         @router.put("/settings/auth-profiles")
         def put_auth_profiles(

@@ -3343,6 +3343,37 @@
       "storage_format": ""
     },
     {
+      "id": "auth_profiles.pools",
+      "section": "accounts",
+      "card": "Accounts",
+      "label": "Account pools",
+      "help": "Each agent's accounts in order, and what happens at a limit",
+      "control": "editor",
+      "default": {},
+      "scope": "computer",
+      "aliases": [
+        "pool",
+        "rotation",
+        "left out",
+        "kept for sessions you start",
+        "switch accounts",
+        "usage limit"
+      ],
+      "fold": false,
+      "editor_surface": "accounts",
+      "env_override": null,
+      "options": null,
+      "min": null,
+      "max": null,
+      "unit": "",
+      "secret": false,
+      "file_only": false,
+      "storage": "settings.json",
+      "storage_key": "",
+      "storage_field": "",
+      "storage_format": ""
+    },
+    {
       "id": "general.session_budget_usd",
       "section": "accounts",
       "card": "Spending",

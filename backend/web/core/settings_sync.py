@@ -239,7 +239,7 @@ SYNCED: Dict[str, Tuple[str, ...]] = {
 #: in SYNCED") so a new field has to be classified on purpose.
 LOCAL: Dict[str, Tuple[str, ...]] = {
     "coding_cli": ("binary_paths",),
-    "auth_profiles": ("profiles", "default_profile"),
+    "auth_profiles": ("profiles", "default_profile", "pools"),
     # worktree_setup: commands THIS machine runs in its worktrees, keyed by
     # slug or by a checkout path on this device — never another device's.
     "repository": ("workspace_dir", "worktree_setup"),

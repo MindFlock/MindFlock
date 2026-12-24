@@ -208,6 +208,9 @@ async def post_accept(pid: str, request: Request) -> JSONResponse:
     asked = _ask(res)
     if asked is not None:
         return asked  # the proposal stays: Move anyway accepts it again
+    if res.get("code") == "target_refused":
+        # The device it named no longer takes it (re-checked on accept).
+        return JSONResponse(res, status_code=409)
     return JSONResponse(res, status_code=202)
 
 

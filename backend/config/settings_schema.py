@@ -487,6 +487,21 @@ _PLACED: Dict[str, _Place] = {
         control="select",
         surface="accounts",
     ),
+    "auth_profiles.pools": _p(
+        "accounts",
+        "Accounts",
+        "Account pools",
+        "Each agent's accounts in order, and what happens at a limit",
+        "pool",
+        "rotation",
+        "left out",
+        "kept for sessions you start",
+        "switch accounts",
+        "usage limit",
+        control="editor",
+        default={},
+        surface="accounts",
+    ),
     # ---- repository ------------------------------------------------------
     "repository.url": _p(
         "projects-git",

@@ -643,3 +643,37 @@ def test_the_plan_meter_reads_only_the_ambient_root(_codex_home, tmp_path, monke
     _account_home(tmp_path, monkeypatch)
     assert api._sessions_dirs(ambient_only=True) == [api._sessions_dir()]
     assert len(api._sessions_dirs()) == 2  # ...while the per-session scan sees both
+
+
+# --------------------------------------------------------------------------- #
+# Second read of 580: with history shared each account's ``sessions`` is a
+# link to the own login's folder.
+# --------------------------------------------------------------------------- #
+def test_a_shared_sessions_folder_is_scanned_once(_codex_home, tmp_path, monkeypatch):
+    """Scanned once per account, every rollout counted once per account."""
+    import os
+
+    from backend.providers import auth_profiles
+
+    (_codex_home / "sessions").mkdir()
+    acct = tmp_path / "acct-home"
+    acct.mkdir()
+    os.symlink(_codex_home / "sessions", acct / "sessions")
+    monkeypatch.setattr(
+        auth_profiles, "codex_account_root_map", lambda: {str(acct): "work"}
+    )
+    _write_rollout(_codex_home, sid="one", cwd="/repo/s", turns=_one_turn(5, 1))
+    assert api._sessions_dirs() == [api._sessions_dir()]
+    assert api.session_usage("/repo/s")["in"] == 5
+    assert api.sessions_shared(acct) and api.sessions_shared(_codex_home)
+
+
+def test_a_sessions_folder_moved_to_another_disk_is_not_shared(_codex_home, tmp_path):
+    """The person's own link (no other Codex home uses that folder): the
+    newest rollout there is still this login's."""
+    import os
+
+    elsewhere = tmp_path / "big-disk" / "codex-sessions"
+    elsewhere.mkdir(parents=True)
+    os.symlink(elsewhere, _codex_home / "sessions")
+    assert not api.sessions_shared(_codex_home)

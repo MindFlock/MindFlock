@@ -16,6 +16,7 @@ nothing else::
      "agents": [{"name", "installed", "signed_in"}],
      "accounts": [{"id", "label", "provider"}],     # names only
      "usage": {"claude": {"percent_used", "window"}} ,
+     "pools": {"claude": {"room": bool | None, "why": "plain words"}},
      "repos": [{"key", "name"}],                    # keys, never URLs/paths
      "creds": {"aws_profiles": [...], "gh": bool, "docker": bool,
                "docker_running": bool, "gcloud": [...], "azure": bool,
@@ -454,6 +455,53 @@ def probe_usage() -> Dict[str, Any]:
     }
 
 
+#: An account id no pool holds: asking the pool's chooser for the account
+#: after THIS one walks the whole pool from the top, with no "same login".
+_ROOM_PROBE_ID = "placement-room-check"
+#: What ruled an account out (profile_home's causes), in words.
+_POOL_CAUSE = {
+    "limit": "at its limit",
+    "signed_out": "signed out",
+    "left_out": "left out of rotation",
+    "kept": "kept for sessions you start",
+    "same_login": "the same login",
+}
+
+
+def probe_pools() -> Dict[str, Any]:
+    """Per agent with an account pool here: could an AUTOMATIC session start
+    on one of its accounts now (``room``), and if not, why — what another
+    device reads before moving a session here (SPEC §13.1 "Where it goes":
+    the agent signed in with pool room). Read through the pool's own chooser
+    (profile_home.limit_swap_target, which changes nothing). ``room`` is
+    None when the pool couldn't be checked: unknown counts as room."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    out: Dict[str, Any] = {}
+    for agent in ap.POOL_AGENTS:
+        if ph.spec_for(agent) is None or ap.pool(agent) is None:
+            continue
+        got = ph.limit_swap_target(agent, _ROOM_PROBE_ID, automatic=True)
+        if got.get("profile_id"):
+            out[agent] = {"room": True, "why": ""}
+            continue
+        if str(got.get("reason") or "").startswith("Couldn't check"):
+            out[agent] = {"room": None, "why": ""}
+            continue
+        causes = sorted(
+            {_POOL_CAUSE.get(c, c) for c in (got.get("skipped") or {}).values()}
+        )
+        if not causes:
+            why = "no account is signed in"
+        elif len(causes) == 1:
+            why = "every account is " + causes[0]
+        else:
+            why = "each account is " + ", ".join(causes[:-1]) + " or " + causes[-1]
+        out[agent] = {"room": False, "why": why}
+    return out
+
+
 def probe_repos() -> List[Dict[str, str]]:
     """Repo KEYS of the checkouts this device knows (recent sessions' repos,
     the launch folder, the depth-1 sweep). Paths never leave the device."""
@@ -629,6 +677,7 @@ PROBES: Dict[str, Callable[..., Any]] = {
     "agents": probe_agents,
     "accounts": probe_accounts,
     "usage": probe_usage,
+    "pools": probe_pools,
     "repos": probe_repos,
     "creds": probe_creds,
     "tools": probe_tools,
@@ -639,7 +688,7 @@ PROBES: Dict[str, Callable[..., Any]] = {
 }
 
 _STATIC = ("os", "cores", "agents", "accounts", "repos", "creds", "tools", "power")
-_DYNAMIC = ("ram_mb", "gpu", "usage", "sessions", "headroom")
+_DYNAMIC = ("ram_mb", "gpu", "usage", "pools", "sessions", "headroom")
 
 
 def _safe(name: str, *args: Any) -> Any:
@@ -710,6 +759,7 @@ def collect(*, fresh: bool = False) -> Dict[str, Any]:
         "agents": static.get("agents") or [],
         "accounts": static.get("accounts") or [],
         "usage": dyn.get("usage") or {},
+        "pools": dyn.get("pools") or {},
         "repos": static.get("repos") or [],
         "creds": static.get("creds") or {},
         "tools": static.get("tools") or [],

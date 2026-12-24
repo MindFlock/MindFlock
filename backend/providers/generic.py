@@ -474,6 +474,9 @@ class GenericProvider(BaseProvider):
             seed_files=tuple(cfg.sandbox_seed_files),
             env=tuple(cfg.sandbox_env),
             tmpdir_env=tuple(cfg.sandbox_tmpdir_env),
+            seed_keep=tuple(cfg.sandbox_seed_keep),
+            seed_expiry=tuple(cfg.sandbox_seed_expiry),
+            login_fix=cfg.sandbox_login_fix,
         )
 
     def _peer_render(self, template: str, spec, config_file: str = "") -> str:

@@ -1242,6 +1242,11 @@ def spawn_process(argv: List[str], cwd: str):
     tests replace this."""
     if _under_pytest():
         raise AssistantError("no model processes under pytest")
+    from backend.providers.claude import helper_skip_reason
+
+    skipped = helper_skip_reason(argv)
+    if skipped:  # a helper must never renew a login (SPEC §13.2)
+        raise AssistantError(skipped)
     env = dict(os.environ)
     env.setdefault("NO_COLOR", "1")
     env.setdefault("TERM", "dumb")

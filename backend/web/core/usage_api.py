@@ -13,6 +13,7 @@ Split out of ``backend.web.server`` (which re-imports these names — the
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Optional
 
@@ -343,3 +344,172 @@ def _provider_usage_entry(p) -> dict:
     except Exception:  # noqa: BLE001 — the breakdown is enrichment only
         pass
     return entry
+
+
+# --------------------------------------------------------------------------- #
+# Per pool, per account (SPEC §13.2, §5.5.1): the Usage popover's numbers
+# --------------------------------------------------------------------------- #
+#: Agents whose accounts have their own meter here.
+_POOL_METER_AGENTS = ("claude", "codex")
+
+
+def _pool_account(agent: str, pool: dict, pid: str, position: int, refresh: bool):
+    """One account of a pool with its own reading. Reads files only, except
+    a Claude account with ``refresh``: then its usage is read with its own
+    token (``claude_usage_api.account_reading``), which never renews a login."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    reading_id = "" if pid == ap.AMBIENT_ID else pid
+    spec = ph.spec_for(agent)
+    if reading_id:
+        prof = ap.get_profile(pid)
+        home = ap.account_dir(prof) if prof is not None else ""
+    else:
+        home = ph.real_home(spec) if spec is not None else ""
+    entry = {
+        "id": pid,
+        "label": (pool.get("labels") or {}).get(pid, pid),
+        "position": position,
+        "kept": pid == pool.get("reserve_id"),
+        "left_out": pid in (pool.get("left_out") or []),
+        "signed_in": None,
+        "cooling_until": ph.cooling_until(agent, reading_id),
+        "reading": None,
+        "unread": "",
+    }
+    if agent == "claude":
+        from backend.providers import claude_usage_api as cu
+
+        _tok, state = cu.account_token(home)
+        entry["signed_in"] = {"signed_out": False, "keychain": None}.get(state, True)
+        entry["reading"] = cu.account_reading(reading_id, home, fetch=refresh)
+        if entry["reading"] is None:
+            entry["unread"] = state if state != "ok" else "no_reading"
+    elif agent == "codex":
+        from pathlib import Path
+
+        from backend.providers import codex_usage_api as cx
+
+        entry["signed_in"] = bool(home) and os.path.isfile(
+            os.path.join(home, "auth.json")
+        )
+        entry["reading"] = cx.account_usage(reading_id, Path(home)) if home else None
+        if entry["reading"] is None:
+            if not entry["signed_in"]:
+                entry["unread"] = "signed_out"
+            elif cx.sessions_shared(Path(home)):
+                # The pool's shared history holds every account's rollouts
+                # and none is known to be this account's: unknown.
+                entry["unread"] = "shared_history"
+            else:
+                entry["unread"] = "no_reading"
+    return entry
+
+
+def account_pools(refresh: bool = False) -> dict:
+    """``{agent: pool}`` for every agent whose accounts form a pool and have
+    their own meter (Claude, Codex) — the ``pools`` key of ``/api/usage``.
+
+    A pool: ``{agent, label, policy, reserve_id, early_pct, updated_at,
+    accounts}``; ``accounts`` in the pool's order, each ``{id, label,
+    position, kept, left_out, signed_in, cooling_until, reading, unread}``.
+    ``reading`` is that account's own ``{session, weekly, window_kind,
+    percent_used, end, fetched_at, stale, source}`` or null; ``unread`` says
+    why there is none (``signed_out``, ``expiring``, ``keychain``,
+    ``no_token``, ``unreadable``, ``no_reading``, ``shared_history``: a
+    Codex account whose rollouts cannot be told apart from the pool's
+    shared history). ``updated_at`` is the
+    newest reading's time. ``refresh`` reads Claude accounts with their own
+    tokens when due; without it nothing goes over the network."""
+    from backend.providers import auth_profiles as ap
+
+    out: dict = {}
+    for agent, pool in ap.pools().items():
+        if agent not in _POOL_METER_AGENTS:
+            continue
+        accounts = []
+        for i, pid in enumerate(pool.get("order") or [], 1):
+            try:
+                accounts.append(_pool_account(agent, pool, pid, i, refresh))
+            except Exception:  # noqa: BLE001 — one account never hides the rest
+                continue
+        stamps = [
+            float(a["reading"].get("fetched_at") or 0)
+            for a in accounts
+            if a.get("reading")
+        ]
+        out[agent] = {
+            "agent": agent,
+            "label": _provider_label(agent),
+            "policy": pool.get("policy"),
+            "reserve_id": pool.get("reserve_id"),
+            "early_pct": pool.get("early_pct"),
+            "updated_at": max(stamps) if stamps else None,
+            "accounts": accounts,
+        }
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# When a limited account comes back (SPEC §8.5: the work box's "waits until")
+# --------------------------------------------------------------------------- #
+def clock(at: float) -> str:
+    """``3:40 pm`` in this computer's time: how a reset time is written."""
+    t = time.localtime(at)
+    return "%d:%02d %s" % (
+        (t.tm_hour % 12) or 12,
+        t.tm_min,
+        "am" if t.tm_hour < 12 else "pm",
+    )
+
+
+def limit_reset_at(
+    agent: str, profile_id: str = "", now: Optional[float] = None
+) -> Optional[float]:
+    """When one pooled account (``profile_id`` "" or ``"default"`` = the
+    agent's own login) has room again, or None when that is not known: its
+    cooling mark (``profile_home.cooling_until``), else the end of a spent
+    window in its own kept reading (Claude: ``stored_account_reading``,
+    Codex: ``account_usage``; the later end when both windows are spent).
+    File reads only: never a fetch, never a login touched."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    now = time.time() if now is None else float(now)
+    agent = str(agent or "").strip().lower()
+    pid = "" if profile_id in ("", ap.AMBIENT_ID) else str(profile_id)
+    try:
+        until = ph.cooling_until(agent, pid, now)
+    except Exception:  # noqa: BLE001
+        until = None
+    if until:
+        return until
+    reading = None
+    try:
+        if agent == "claude":
+            from backend.providers import claude_usage_api as cu
+
+            reading = cu.stored_account_reading(pid, now)
+        elif agent == "codex":
+            from backend.providers import codex_usage_api as cx
+
+            reading = cx.account_usage(pid)
+    except Exception:  # noqa: BLE001
+        reading = None
+    if not isinstance(reading, dict):
+        return None
+    ends = []
+    for name in ("session", "weekly"):
+        w = reading.get(name)
+        if not isinstance(w, dict):
+            continue
+        pct, end = w.get("percent_used"), w.get("end")
+        if (
+            isinstance(pct, (int, float))
+            and pct >= 100
+            and isinstance(end, (int, float))
+            and end > now
+        ):
+            ends.append(float(end))
+    return max(ends) if ends else None
