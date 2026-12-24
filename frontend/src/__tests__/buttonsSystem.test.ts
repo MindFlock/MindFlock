@@ -92,6 +92,7 @@ const ALLOWED: Record<string, string> = {
   "fa-open": "icon ↗: opens the prompt",
   "tb-item": "a top-bar item (the top bar's own look)",
   "mf-bar-btn": "an item of the upper, lower or bottom bar: quiet text or an icon (components/bars/bars.css)",
+  "mf-agents-row": "a session waiting to start in the bottom bar's Your agents popover: the whole row opens it (bars/items/fleet)",
   "cm-linkbtn": "a link-style choice inside a code map sentence",
   "cm-chip": "a code map filter chip",
   "cm-row": "a code map list row: the whole row opens it",
