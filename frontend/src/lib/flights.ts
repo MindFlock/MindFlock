@@ -150,6 +150,13 @@ export interface FlightPlan {
   trigger: FlightTrigger;
   session: { repo_path: string; program: string; model: string; in_place: boolean };
   steps: FlightStep[];
+  /** In the route picker (SPEC §7.3), at its place `order` (1–9) among the
+   * starred routes. Absent from an older server. */
+  starred?: boolean;
+  order?: number;
+  /** GET /api/flights/plans: when it will need you, one sentence ("asks you
+   * once, at green CI"; backend flights.needs_you_sentence). */
+  needs_you?: string;
   updated: number;
 }
 
