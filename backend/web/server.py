@@ -725,6 +725,7 @@ from backend.web.core.queue_driver import (
     _drain_prompt_queues,
     _human_at_keys,
     gate_full_reason as _queue_gate_full_reason,
+    wait_why as _queue_wait_why,
     _idle_settled,
     _limited_titles,
     _live_limit_reset,
@@ -2332,6 +2333,9 @@ def _queue_summary(title: str, queues: dict) -> dict:
     waiting = _queue_gate_full_reason(title)
     if waiting:
         out["waiting"] = waiting
+        # "memory" while pausing new turns holds it (core.turn_pause).
+        if _queue_wait_why(title):
+            out["waits"] = _queue_wait_why(title)
     # The newest send MindFlock could not confirm (core.send_outcome).
     out.update(_send_outcome.row_fields(title))
     return out
@@ -9172,11 +9176,14 @@ _SEND_WAKING = "It was asleep — waking it now; send again in a few seconds"
 _HUB_NOHUB = contextvars.ContextVar("hub_nohub", default=False)
 
 
-def _say_kw(say: bool) -> dict:
+def _say_kw(say: bool, person: bool = False) -> dict:
     """``enqueue``'s ``say`` keyword, passed only when true: a queued text
     asks for a spoken reply only when its ``/send`` did. (And ``nohub`` when
-    :data:`_HUB_NOHUB` says the sender may not use the hub.)"""
+    :data:`_HUB_NOHUB` says the sender may not use the hub; ``person`` for a
+    person's own ``/send``, which pausing new turns never holds.)"""
     kw = {"say": True} if say else {}
+    if person:
+        kw["person"] = True
     if _HUB_NOHUB.get():
         kw["nohub"] = True
     return kw
@@ -9223,7 +9230,12 @@ def _deliver_to_sleeper(
     if not submit or _prompt_queue.get_state(title)["loop"]:
         return False, err if waiting else _SEND_WAKING
     try:
-        _prompt_queue.enqueue(title, text, index=0 if boot else None, **_say_kw(say))
+        _prompt_queue.enqueue(
+            title,
+            text,
+            index=0 if boot else None,
+            **_say_kw(say, person=boot and not auto),
+        )
     except ValueError as qerr:
         return False, str(qerr)
     _emit_queue_changed(title)
@@ -9291,7 +9303,7 @@ def _deliver_to_agent(
         if not submit or not str(text or "").strip():
             return False, HELD_REFUSED
         try:
-            _prompt_queue.enqueue(title, text, **_say_kw(say))
+            _prompt_queue.enqueue(title, text, **_say_kw(say, person=boot and not auto))
         except ValueError as err:
             return False, str(err)
         _emit_queue_changed(title)
@@ -9319,7 +9331,7 @@ def _deliver_to_agent(
                 if not submit:
                     return False, _SEND_IN_DIALOG
                 try:
-                    _prompt_queue.enqueue(title, text, **_say_kw(say))
+                    _prompt_queue.enqueue(title, text, **_say_kw(say, person=not auto))
                 except ValueError as err:
                     return False, str(err)
                 _emit_queue_changed(title)
@@ -10023,6 +10035,8 @@ def _queue_state_json(title: str) -> dict:
         # Why the queue can't relaunch its agent ("" = nothing holds it): the
         # launch gate's own queue is full (core.queue_driver).
         "waiting": _queue_gate_full_reason(title),
+        # "memory" while pausing new turns holds it (core.turn_pause), else "".
+        "waits": _queue_wait_why(title),
         # {"via", "at", "text"} of the newest send that was never seen in the
         # input box (core.send_outcome), or null.
         "unconfirmed": _send_outcome.row_fields(title).get("unconfirmed"),

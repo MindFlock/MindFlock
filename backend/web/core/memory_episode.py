@@ -13,7 +13,8 @@ says what happened once, at the end:
 
     {"id", "started", "ended", "peak": "low" | "critical",
      "slept": [title], "moved": [{"title", "device", "label", "id", "line"}],
-     "held": [title], "failed": [{"title", "device", "label", "why"}],
+     "held": [title], "paused": [title],
+     "failed": [{"title", "device", "label", "why"}],
      "detail": "Memory was tight: moved search-index to mac-mini and put 2
                 idle sessions to sleep",
      "bell": bool, "lines": {title: pane line}, "undo": [{"title", "id"}]}
@@ -50,6 +51,9 @@ flaps ok → low → ok inside that window is one episode, not three.
 * held — a start the launch gate queued for memory (``why`` "memory") while
   the episode was open (``system.memory_changed`` with ``cause``
   "launch_gate" carries the queue);
+* paused — a session whose next turn waited because ladder step 4 paused
+  new turns (``system.turns_paused`` with ``reason`` "memory",
+  core.turn_pause);
 * a proposal (``placement.move_proposed``) is remembered for the Ask-me
   card and for counting its move.
 
@@ -174,7 +178,7 @@ def _moves_phrase(verb: str, items: List[dict]) -> str:
 
 def _parts(ep: dict) -> List[str]:
     """What was done, in the order the sentence says it: moved, slept, held,
-    couldn't move."""
+    paused, couldn't move."""
     parts = []
     parts.append(_moves_phrase("moved", list(ep.get("moved") or [])))
     slept = len(ep.get("slept") or [])
@@ -183,6 +187,9 @@ def _parts(ep: dict) -> List[str]:
     held = len(ep.get("held") or [])
     if held:
         parts.append("kept %s waiting" % _sessions(held, "new start"))
+    paused = len(ep.get("paused") or [])
+    if paused:
+        parts.append("paused new turns in %s" % _sessions(paused))
     parts.append(_moves_phrase("couldn't move", list(ep.get("failed") or [])))
     return [p for p in parts if p]
 
@@ -268,6 +275,7 @@ def _new_episode(now: float, level: str) -> dict:
         "slept": [],
         "moved": [],
         "held": [],
+        "paused": [],
         "failed": [],
         "proposed": {},
         "announced": False,
@@ -352,7 +360,7 @@ class Episodes:
         for k in ("id", "started", "ended", "peak", "announced"):
             if k in ep:
                 out[k] = ep[k]
-        for k in ("slept", "held"):
+        for k in ("slept", "held", "paused"):
             out[k] = [str(t) for t in (ep.get(k) or []) if t]
         for k in ("moved", "failed"):
             out[k] = [dict(m) for m in (ep.get(k) or []) if isinstance(m, dict)]
@@ -483,6 +491,7 @@ class Episodes:
                 "slept",
                 "moved",
                 "held",
+                "paused",
                 "failed",
                 "detail",
                 "lines",
@@ -509,6 +518,7 @@ class Episodes:
         if name not in (
             "system.memory_changed",
             "system.sessions_slept",
+            "system.turns_paused",
             "placement.moved",
             "placement.move_proposed",
             "placement.decision",
@@ -534,6 +544,14 @@ class Episodes:
                 for t in data.get("titles") or []:
                     if t and t not in ep["slept"]:
                         ep["slept"].append(str(t))
+                        changed = True
+            elif name == "system.turns_paused":
+                if str(data.get("reason") or "") != "memory":
+                    return
+                ep = self._ensure_open(now)
+                for t in data.get("titles") or [env.get("session")]:
+                    if t and t not in ep["paused"]:
+                        ep["paused"].append(str(t))
                         changed = True
             elif name == "placement.move_proposed":
                 title = str(data.get("title") or env.get("session") or "")
@@ -683,7 +701,16 @@ class Episodes:
         if op is not None:
             out_open = {
                 k: op.get(k)
-                for k in ("id", "started", "peak", "slept", "moved", "held", "failed")
+                for k in (
+                    "id",
+                    "started",
+                    "peak",
+                    "slept",
+                    "moved",
+                    "held",
+                    "paused",
+                    "failed",
+                )
             }
             out_open["easing_since"] = ok_since
         return {
@@ -700,6 +727,7 @@ class Episodes:
                         "slept",
                         "moved",
                         "held",
+                        "paused",
                         "failed",
                         "detail",
                         "lines",
