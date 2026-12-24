@@ -650,9 +650,10 @@ def _legacy_on_limit() -> str:
 
 
 #: ``on_limit`` of a pool that a second account makes from now on (stamped
-#: on it by :func:`stamp_new_pools`), and of a pool with nothing stored: one
-#: that was already there before pools had this setting (an updater's), whose
-#: owner never chose automatic switching (SPEC §14.3).
+#: on it by :func:`stamp_new_pools`); and of a pool that was already there
+#: before pools had this setting (an updater's), whose owner never chose
+#: automatic switching (SPEC §14.3): stamped on the first profiles save by
+#: this version, read the same while nothing is stored.
 NEW_POOL_ON_LIMIT = "switch"
 OLDER_POOL_ON_LIMIT = "wait"
 
@@ -671,20 +672,44 @@ def _account_count(profiles: list, agent: str) -> int:
     return n
 
 
-def stamp_new_pools(before: list, after: list, group: dict) -> dict:
-    """Stamp :data:`NEW_POOL_ON_LIMIT` on each pool that this save of the
-    profiles list brings into being, in the settings group dict ``group``
-    (``auth_profiles`` as stored; changed in place and returned).
+def _own_home_seen(agent: str) -> bool:
+    """For stamping only: whether the agent's own login may be in use here.
+    True when :func:`_own_login_present` says so, and also when the agent's
+    own home folder exists at all (the CLI ran here once, with a login this
+    check may not see: kept outside the credential file, say). Erring toward
+    True keeps an updater's pool on "wait"; a new install still gets
+    "switch", only on its first account instead of its second."""
+    if _own_login_present(agent):
+        return True
+    try:
+        from . import profile_home as ph
 
-    A pool comes into being when an account is added and the agent's pool
-    grows from fewer than two accounts to two or more (its own login counts
-    when it is signed in or placed, as in :func:`pool`). Only then is the
-    default stamped, as ``new_pool_on_limit``, and only on a pool with neither
-    a choice (``on_limit``) nor a stamp. A pool that already had two accounts
-    when it was first saved by this version has nothing stored, so it reads
-    :data:`OLDER_POOL_ON_LIMIT`; adding a third account to it stamps nothing.
-    The stamp lives in settings.json, so it survives restarts. Never raises:
-    a profiles save must not fail over this."""
+        spec = ph.spec_for(agent)
+        return spec is not None and os.path.isdir(ph.real_home(spec))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def stamp_new_pools(before: list, after: list, group: dict) -> dict:
+    """Record each pool's default ``on_limit`` in the settings group dict
+    ``group`` (``auth_profiles`` as stored; changed in place and returned),
+    on a save of the profiles list from ``before`` to ``after``.
+
+    Only a pool with neither a choice (``on_limit``) nor a stamp
+    (``new_pool_on_limit``) is looked at, for every pool agent on every save:
+
+    * it already was a pool before this save (two or more accounts, its own
+      login counting when :func:`_own_home_seen`): an older version made it,
+      so :data:`OLDER_POOL_ON_LIMIT` is stamped. That records for good that it
+      existed: removing an account and adding it back, or a later save whose
+      own-login check reads differently, never turns it into a new pool;
+    * this save makes it a pool (fewer than two before, two or more after):
+      :data:`NEW_POOL_ON_LIMIT` is stamped.
+
+    The stamp lives in settings.json, so it survives restarts. A pool never
+    saved by this version has nothing stored and reads
+    :data:`OLDER_POOL_ON_LIMIT`. Never raises: a profiles save must not fail
+    over this."""
     try:
         pools = group.get("pools")
         pools = dict(pools) if isinstance(pools, dict) else {}
@@ -692,7 +717,7 @@ def stamp_new_pools(before: list, after: list, group: dict) -> dict:
         for agent in POOL_AGENTS:
             was = _account_count(before, agent)
             now = _account_count(after, agent)
-            if now <= was:
+            if not was and not now:
                 continue
             cur = pools.get(agent)
             cur = dict(cur) if isinstance(cur, dict) else {}
@@ -704,11 +729,16 @@ def stamp_new_pools(before: list, after: list, group: dict) -> dict:
                     placed |= {x for x in cur[key] if isinstance(x, str)}
             if isinstance(cur.get("reserve_id"), str):
                 placed.add(cur["reserve_id"])
-            own = 1 if AMBIENT_ID in placed or _own_login_present(agent) else 0
-            if was + own < 2 <= now + own:
-                cur["new_pool_on_limit"] = NEW_POOL_ON_LIMIT
-                pools[agent] = cur
-                changed = True
+            own = 1 if AMBIENT_ID in placed or _own_home_seen(agent) else 0
+            if was + own >= 2:
+                stamp = OLDER_POOL_ON_LIMIT
+            elif now + own >= 2:
+                stamp = NEW_POOL_ON_LIMIT
+            else:
+                continue
+            cur["new_pool_on_limit"] = stamp
+            pools[agent] = cur
+            changed = True
         if changed:
             group["pools"] = pools
     except Exception:  # noqa: BLE001
@@ -725,10 +755,10 @@ def pool(agent: str) -> Optional[dict]:
     start ("" = none; ``reserve_default`` says it was not chosen).
     ``on_limit`` is the person's choice; else the old limit-swap option
     (``off`` → ``wait``, ``ask`` → ``ask``, ``auto`` → ``switch``), which they
-    also chose; else the default: ``switch`` on a pool a second account made
-    from this version on (stamped by :func:`stamp_new_pools`), ``wait`` on a
-    pool with no stamp (one that was already there: nobody gets automatic
-    switching they did not choose). ``on_limit_default`` is true when the value
+    also chose; else the default stamped by :func:`stamp_new_pools`:
+    ``switch`` on a pool a second account made from this version on, ``wait``
+    on one that was already there (an updater's); ``wait`` too on a pool with
+    no stamp (nobody gets automatic switching they did not choose). ``on_limit_default`` is true when the value
     is that default rather than a choice. A choice is never rewritten.
     """
     members = pool_members(agent)
