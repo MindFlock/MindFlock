@@ -252,19 +252,37 @@ that sends only `count` reads as open to-dos. Like New and Incoming work it neve
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
-**The gauges** (`usage/TopGauges.tsx`, each one `usage/Gauge.tsx`) sit at the
-right end of that strip, always in sight: the agent's usage, the CPU and the
-memory, each a short label, a small meter and a number — *Claude 42%  CPU 31%
-Mem 3.3/25 GB*. Under strain a gauge's words stay in the bar's own text colour, heavier, and its meter and dot take the warning colour (a critical one also gets a ring), so it reads on a bar of any colour. Strained when busy or low, critical when overloaded (usage:
-amber from 80 % of the window used, red from 95 % or on credits). Each opens
-its popover, dropping down from the bar (CPU and Mem share the memory
-popover). They used to be lines at the rail's foot; there they took rows the
-session list could use. On a narrower window the labels go first (at 1180 px),
-then each gauge is a coloured dot with its tooltip (at 900 px); the bar's fit
-counts them, so the wordmark folds before anything overlaps. In the desktop
-shell they end where the window buttons begin, and they never drag the window.
-Each is still a switch in Customize → Sidebar (*Usage*, *Memory*), and the calm
-first hour keeps them hidden as it did in the rail.
+**The bottom bar** (`components/bars/BottomBar.tsx`, SPEC §5.5) is a quiet
+30 px bar at the window's foot, on the page background with a hairline above:
+what is true right now. Its text is small and muted, it has no pills and no
+fills, and its only colour is an amber dot. At the left, the focused session's
+facts, shown on Terminals (and anything drawn over it) and hidden where no
+session is in sight: its **branch** and, when it has one, **PR #318** with the
+PR's checks icon (`components/bars/items/session/`; a click opens the branch
+menu: Copy branch name · Open in your editor · Open on GitHub · Open the PR ·
+View checks · Copy link), its **route** as *Ship it 2/5* (opens the Route
+tab), and its **ports** as *:5173 :8000* (one port opens in the browser,
+several open a menu of them; read from `GET /api/ports`, asked only while the
+window is visible). At the right, the **memory item**
+(`components/bars/items/memory/`): *● Memory tight* while memory is low or
+critical, *● CPU busy* while the CPU is busy and memory is calm, *Eased* for
+10 minutes after, and nothing at all while the computer is calm; it opens the
+memory popover described under the Mem gauge below. At the far right, the
+**usage item** (`components/bars/items/usage/`): each agent in use with its
+own logo and its 5-hour share, the one with the least room first, at most two
+(*[C] 42% │ [Codex] 18%*); an amber dot in front at 80 % or more; every account
+out reads *all waiting · 3:40 pm*. It opens the **Usage** popover upward: per
+agent its accounts (the `pools` part of `GET /api/usage` when the server sends
+one, else the agent's own reading), each with a 5-hour bar and a week bar
+ending in their reset times (*72% · 3:40 pm*, *41% · Mon*), one line from
+Ideas, and the rows **What scheduled runs cost ›** and **Usage history ›**
+(both open in place; the arrow in the head goes back) and **Accounts and
+switching… ›** (Settings › Accounts). Opening it asks `GET
+/api/usage?refresh=1`, the only call that reads each account. On a narrow
+window the session facts fold to the branch alone and usage keeps one agent.
+Each optional item is a tick under the bar's right-click **Show in the bar**.
+Usage and memory used to be gauges at the top bar's right end
+(`usage/TopGauges.tsx`); they moved here so nothing lives in two bars.
 
 For a while (Overview rounds 4–7) Incoming work, Verify and Schedule were tabs of one
 **Flights** dialog behind one top-bar button. The owner didn't love menus
@@ -1092,8 +1110,8 @@ it is one line, and the tooltip names the bars in it; open, the bars are a
 popover anchored under the row, drawn over the list rather than pushing it
 down. It closes on `Esc`, a click outside, or once a plain button in it has
 done its job; it is not remembered, so every reload starts with it closed. The **Usage** and
-**Memory** gauges are not in it, nor anywhere in the rail: they are in the
-top bar ([Layout](#layout): the gauges), each still a switch in Customize → Sidebar. The bars:
+**Memory** items are not in it, nor anywhere in the rail: they are in the
+bottom bar ([Layout](#layout): the bottom bar). The bars:
 the **Assistant** bar
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
@@ -1197,7 +1215,8 @@ order (Prompts — `LATE_BARS`) appears just above the session list rather than
 below it, Memory (`FOLLOWS`) lands directly under Usage wherever Usage sits, and
 a hidden set saved before either existed leaves it visible.
 
-**CPU gauge** (in the top bar beside Mem, **CPU 31%** and a meter where the
+**CPU gauge** (no longer drawn in a bar: a busy CPU is the bottom bar's
+*● CPU busy*; the words below are still the memory popover's CPU line, **CPU 31%** and a meter where the
 CPU's use can be read; model in `usage/cpuModel.ts`, `cpuGauge`) — the
 machine's CPU; its tooltip says it in plain words from `cpu` of `GET /api/system/memory`
 (`backend/cpu_pressure.py`): **CPU 2.1 jobs on 8 cores**, small and muted
@@ -1235,8 +1254,8 @@ minutes. Linux only (the watch reads `/proc`): a Mac or native Windows
 server never lists a long command, so none shows for it.
 
 **Mem gauge** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`,
-`memoryGauge`) — in the top bar beside CPU, the Usage gauge's twin with the same
-popover shell: **Mem 9.8/19.5 GB** (in use = total − available, binary GB) with a
+`memoryGauge`) — no longer drawn in a bar (the bottom bar's memory item opens
+its popover); the Usage gauge's twin with the same popover shell: **Mem 9.8/19.5 GB** (in use = total − available, binary GB) with a
 small used/total meter; the tooltip has the full sentence. Neutral normally, **amber** while the machine's level is *low* and **red** at
 *critical* (the levels the memory notice and the launch gate act on). It reads
 `GET /api/memory` every 15 s (`useMemoryDetail`); the gauge is always on
@@ -10921,7 +10940,8 @@ being served from the shared cache through a rate-limit backoff, the popover's
 **Numbers from** row ("12 min ago") and the readout's tooltip ("as of 12 min
 ago") say how old it is.
 
-The popover (click the agent's gauge on the top bar) speaks plain words
+The tables (the bottom bar's Usage › **Usage history**, short; this full form
+was the top-bar gauge's popover) speak plain words
 (2026-12-15): tabs **All agents** and one per agent; spans **Open now** (the
 sessions open now), **24 hours**, **7 days**, **30 days**, **12 months**; rows
 **Cost at API prices** (a plan) or **Estimated cost**, **Tokens sent**, **Tokens
