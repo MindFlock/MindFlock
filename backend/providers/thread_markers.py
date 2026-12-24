@@ -259,20 +259,37 @@ def remembered(session_name: str, profile_id: str) -> str:
     return ""
 
 
-def switch_profile(session_name: str, old_profile_id: str, new_profile_id: str) -> str:
-    """Point the CURRENT marker at the thread ``new_profile_id`` last had here.
+def switch_profile(
+    session_name: str,
+    old_profile_id: str,
+    new_profile_id: str,
+    keep_thread: bool = False,
+    fresh: bool = False,
+) -> str:
+    """Point the CURRENT marker at the thread the incoming identity resumes.
 
     Called on an account swap, before the agent is relaunched. The outgoing
     identity's thread is filed under its own name first (the current marker may
-    have moved on since it was last recorded), then the incoming identity's
-    memory becomes current — or the marker is cleared when it has none, so the
-    relaunch starts a fresh conversation instead of asking the new account to
-    resume a thread that is not its own.
+    have moved on since it was last recorded). Then, by what the swap is for:
 
-    Returns the restored thread id, or ``""`` when the new identity starts
+    * by default (the account chip's swap) the incoming identity's memory
+      becomes current — or the marker is cleared when it has none, so the
+      relaunch starts a fresh conversation instead of asking the new account
+      to resume a thread that is not its own;
+    * ``keep_thread`` (a switch at a usage limit, SPEC §13.2): the current
+      thread STAYS current and is filed under the incoming identity too —
+      the conversation continues on the other account, whose history can
+      read it (the pool shares history, or the one transcript was carried
+      over: ``profile_home.carry_transcript``);
+    * ``fresh``: the marker is cleared, so the relaunch starts a new
+      conversation (the switch continues from a summary instead).
+
+    Returns the thread id the relaunch resumes, or ``""`` when it starts
     fresh. Never raises.
     """
-    if not session_name or old_profile_id == new_profile_id:
+    if not session_name:
+        return ""
+    if old_profile_id == new_profile_id and not fresh:
         return read(session_name)
     try:
         current = read(session_name)
@@ -280,6 +297,16 @@ def switch_profile(session_name: str, old_profile_id: str, new_profile_id: str) 
             old_acc = _account_path(session_name, old_profile_id)
             old_acc.parent.mkdir(parents=True, exist_ok=True)
             old_acc.write_text(current, encoding="utf-8")
+        if fresh:
+            _keep_previous(session_name, "")
+            _path(session_name).unlink(missing_ok=True)
+            return ""
+        if keep_thread:
+            if current:
+                _account_path(session_name, new_profile_id).write_text(
+                    current, encoding="utf-8"
+                )
+            return current
         restored = remembered(session_name, new_profile_id)
         _keep_previous(session_name, restored)
         if restored:
