@@ -1,0 +1,20 @@
+/* The route picker's preview line (RoutePicker.tsx, SPEC §7.3): the stops'
+ * glyphs in a row, then when the route will need you. The glyphs are muted:
+ * colour lives only in status icons and route dots (SPEC §4.3). */
+.rpick .ui-cpick-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+.rpick-glyphs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+}
+.rpick-when {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
