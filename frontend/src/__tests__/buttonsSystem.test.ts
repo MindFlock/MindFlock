@@ -61,6 +61,9 @@ const ALLOWED: Record<string, string> = {
   "ui-dlg-x": "icon ×: ui/Dialog's close, the one close of every dialog (SPEC §4.7)",
   "ui-toast-x": "icon ×: dismisses a ui/Toast",
   "ui-sheet-grab": "ui/Sheet's grab handle: tap or drag down to close the phone sheet",
+  "ui-chip-x": "icon × on a ui/Chip: takes it out",
+  "ui-picker": "the ui/Picker's 32 px field: shows the value, opens its list",
+  "ui-card-more": "a ui/Card's More options fold line: opens the fold",
   "pl-hit": "a stop on the full route line (routes/ProgressLine): opens its popover",
   "rzd-x": "icon ×: removes a zone",
   "dlg-filter-clear": "icon ×: clears a filter box",
@@ -271,7 +274,7 @@ const HOME_MADE = (c: string) => c === "primary" || c === "danger" || c === "gho
 /** Why a button's className is not the system's, or "" when it is. */
 export function verdict(value: string | undefined): string {
   if (value === undefined) return "no class at all";
-  if (/\b(btnClass|stateChipClass)\(/.test(value)) return "";
+  if (/\b(btnClass|stateChipClass|chipClass)\(/.test(value)) return "";
   const t = classesIn(value);
   if (t.has("btn-primary") || (t.has("btn") && (t.has("btn-secondary") || t.has("btn-ghost") || t.has("btn-danger")))) return "";
   if ([...t].some((c) => c in ALLOWED)) return "";
