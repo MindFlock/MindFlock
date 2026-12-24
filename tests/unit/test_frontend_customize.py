@@ -91,42 +91,49 @@ def test_the_top_bar_has_no_outbox_prompts_or_recent_and_its_magnifier_finds_ses
     src = _code("components/TopBar.tsx")
     for gone in ('id="outbox-btn"', 'id="prompts-btn"', 'id="recent-btn"'):
         assert gone not in src, gone
-    # The shortcut comes from the live keymap (rebinds included).
-    # The magnifier opens the session finder (the same as "/"); its tooltip
-    # still names the palette's live shortcut (rebinds included).
-    assert '" — every command: the palette" + keys("palette")' in src
+    # Prompts and Recently closed are rows of ⋯ More since 1.0 (SPEC §5.1).
+    assert 'row("prompts", "Prompts", "send", null, a.prompts),' in src
+    assert 'row("recent", "Recently closed", "restart", "reopen", a.recent),' in src
+    # The top box's stand-in opens the session finder (the same as "/"); its
+    # tooltip still names the palette's live shortcut (rebinds included).
+    assert '(pk ? " — every command: the palette · " + pk : "")' in src
     assert 'aria-label="Find a session"' in src
-    assert src.index('id="settings-btn"') < src.index('id="palette-btn"')
+    # The box is the bar's centre: before the right group, which ends at ⚙.
+    bar = src[src.index("export function TopBar(") :]
+    assert bar.index("<TopBoxSlot") < bar.index('id="settings-btn"')
 
 
 def test_verify_is_not_on_the_top_bar():
     """docs/behaviors.md §4: Verify stopped being a place — it is a stop on the
-    route, and its behaviors live in the Sky. The bar is Grid·Sky / Intake /
-    Schedule / Settings; Alt+V and the palette fly to the behaviors."""
+    route. 1.0's upper bar (SPEC §5.1) is + New, the top box, the bell, ⋯ More,
+    ? and ⚙; Incoming is the lower bar's first tab; Alt+V and the palette fly
+    to the behaviors."""
     src = _code("components/TopBar.tsx")
     assert 'id="verify-btn"' not in src
     assert 'openDialogFor("verify")' not in src
     assert 'id="flights-btn"' not in src
+    bar = src[src.index("export function TopBar(") :]
     assert (
-        src.index('id="intake-btn"')
-        < src.index('id="schedule-btn"')
-        < src.index('id="settings-btn"')
+        bar.index('id="new-btn"')
+        < bar.index("<TopBoxSlot")
+        < bar.index('id="settings-btn"')
     )
+    assert 'id: "intake-btn",' in _code("components/LowerBar.tsx")
 
 
-def test_schedule_is_on_the_top_bar_and_sized_like_its_neighbours():
-    """The owner couldn't find templates ("only through the command prompt"):
-    Schedule sits on the bar between Intake and Settings, opens on Alt+S, and
-    wears the worded items' type (by id in TopBar.css, or it reads as fine
-    print beside them)."""
+def test_schedule_is_found_without_the_command_prompt():
+    """The owner couldn't find templates ("only through the command prompt").
+    The upper bar lost its Schedule button in 1.0 (SPEC §5.1); until Incoming ›
+    Scheduled holds it (T-053), ⋯ More has a Schedule row that says how many
+    scheduled runs failed, and Alt+S opens it."""
     src = _code("components/TopBar.tsx")
-    assert 'ui.openDialogFor("schedule")' in src
-    assert 'keys("schedule")' in src
+    assert 'schedule: () => openDialogFor("schedule"),' in src
+    assert '...row("schedule", "Schedule", "schedule", "schedule", a.schedule),' in src
     assert 'run: () => useUi.getState().openDialogFor("schedule"),' in _code(
         "lib/keymap.ts"
     )
     css = (_SRC / "components" / "TopBar.css").read_text()
-    assert "#topbar #schedule-btn," in css
+    assert "#schedule-btn" not in css
     assert "#flights-btn" not in css
 
 

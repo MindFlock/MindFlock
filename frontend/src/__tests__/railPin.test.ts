@@ -234,8 +234,9 @@ describe("the rail's need-you kinds follow common.md", () => {
     expect(code("components/sidebar/railPin.ts")).not.toContain("RAIL_NEEDS_KINDS");
     // The team-run headers count from the same set.
     expect(sb).toMatch(/splitRail\(local\.rest, runs, \{[^}]*needs: needsSet/);
-    // Every need-you count wears the attention tone, never red.
-    expect(sb).toContain('"vt-count " + NEED_YOU_COUNT_CLASS');
+    // Never red; the View row and its count are gone (the lower bar's Needs
+    // you tab holds the one count, T-019).
+    expect(sb).not.toContain("vt-count");
     expect(sb).not.toContain("is-failing");
     // SPEC §5.2: a device group's label is its name and count, no needs-you pill.
     expect(sb).not.toContain('"dev-needs " + NEED_YOU_COUNT_CLASS');

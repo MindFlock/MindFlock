@@ -74,9 +74,11 @@ describe("the shape and control scale", () => {
     expect(seen).toBeGreaterThan(80);
   });
 
-  it("the sidebar's View row is one height: the number chips and Grid · Sky", () => {
-    const row = sheets.filter((s) => s.path.startsWith("components/sidebar/")).map((s) => s.text).join("\n");
-    expect(row).toMatch(/#view-modes \.vm \{[^}]*min-height: var\(--ctl-h-sm\)/);
-    expect(row).toMatch(/#view-modes \.vt \{[^}]*min-height: var\(--ctl-h-sm\)/);
+  it("the lower bar's view tabs are one height: the bar's own (the sidebar's View row is gone, T-019)", () => {
+    const lower = sheets.filter((s) => s.path === "components/LowerBar.css").map((s) => s.text).join("\n");
+    expect(lower).toMatch(/\.lb-tab \{[^}]*height: 100%;/);
+    expect(lower).toMatch(/\.lb-chev \{[^}]*height: var\(--button-h-sm\);/);
+    const side = sheets.filter((s) => s.path.startsWith("components/sidebar/")).map((s) => s.text).join("\n");
+    expect(side).not.toMatch(/#view-modes \.vt \{/);
   });
 });

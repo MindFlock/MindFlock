@@ -1,0 +1,159 @@
+/* The lower bar (LowerBar.tsx; SPEC §5.1): 34 px on --bg, a hairline under
+   it, fixed under the upper bar. The bar itself (height, colours, zones) is
+   components/bars/bars.css's .mf-bar--lower; this sheet places it and draws
+   the view tabs. It never drags the window: its tabs are buttons. */
+
+.mf-lower-bar {
+  position: fixed;
+  top: var(--upper-bar-h);
+  left: 0;
+  right: 0;
+  z-index: 59;
+  box-sizing: border-box;
+}
+
+/* What sits under the bars keeps both strips. */
+body:has(#topbar):has(.mf-lower-bar) {
+  --topbar-h: calc(var(--upper-bar-h) + var(--lower-bar-h));
+}
+
+/* The zones take the bar's full height, so a tab's underline sits on the
+   bar's bottom edge (the view tabs here, the Routes tabs in the middle). */
+.mf-lower-bar .mf-bar-zone {
+  align-self: stretch;
+}
+.mf-lower-bar .rp-tabs > .mf-bar-btn.rp-tab {
+  height: 100%;
+}
+
+.mf-lower-bar .mf-bar-zone[data-zone="middle"]:not(:empty) {
+  padding-left: var(--s2);
+  border-left: 1px solid var(--hair);
+}
+
+/* ---- the views ---------------------------------------------------------------- */
+
+.lb-views,
+.lb-tabs {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.lb-views {
+  gap: 0;
+}
+
+.lb-tabs {
+  gap: var(--s1);
+}
+
+/* A tab: 13 px, weight 500, the text colour. The open one wears the accent
+   underline, the bar's only accent (SPEC §4.3). */
+.lb-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 var(--s2);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lb-tab:hover {
+  background: var(--hover);
+}
+
+.lb-tab:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.lb-tab.is-on::after {
+  content: "";
+  position: absolute;
+  left: var(--s1);
+  right: var(--s1);
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+/* Counts are neutral: never a colour (SPEC §4.3). */
+.lb-n {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--r4);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Needs you's st-asks icon, amber while its count is above 0. */
+.lb-tab .lb-attn {
+  color: var(--attn);
+}
+
+/* The loop's › between the tabs: muted, not buttons. */
+.lb-arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--muted);
+}
+
+/* The hairline between the loop and Terminals. */
+.lb-hair {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--s2);
+  background: var(--hair);
+}
+
+/* Terminals ▾: Panes on screen. */
+.lb-chev {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: var(--button-h-sm);
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r4);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.lb-chev:hover,
+.lb-chev[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.lb-chev:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---- the middle ------------------------------------------------------------------ */
+
+.lb-seg {
+  flex: none;
+}

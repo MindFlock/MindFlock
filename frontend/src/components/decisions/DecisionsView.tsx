@@ -73,7 +73,7 @@ import { openSession } from "../outbox/WaitingRow";
 import { DialogHead, DialogTabs } from "../Modal";
 import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, TodoBoard, useListTabs, type TodoView } from "../todo/TodoDialog";
-import { deckMode, markModeHintSeen, modeHintSeen, modeHintWords, setDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
+import { deckMode, markModeHintSeen, modeHintSeen, modeHintWords, setDeckMode, subscribeDeckMode, DECK_MODE_WORDS, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
 import { pinTodoAsPane } from "../../lib/todoHub";
 import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
@@ -974,6 +974,15 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   useEffect(() => {
     if (hint) markModeHintSeen();
   }, [hint]);
+  // The lower bar's One at a time · List (LowerBar.tsx) chooses too.
+  useEffect(
+    () =>
+      subscribeDeckMode((m) => {
+        setModeState(m);
+        setHint(false);
+      }),
+    []
+  );
   const chooseMode = (m: DeckMode) => {
     setDeckMode(m);
     setModeState(m);

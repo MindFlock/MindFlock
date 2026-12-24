@@ -90,6 +90,10 @@ const ALLOWED: Record<string, string> = {
   "fa-open": "icon ↗: opens the prompt",
   "tb-item": "a top-bar item (the top bar's own look)",
   "mf-bar-btn": "an item of the upper, lower or bottom bar: quiet text or an icon (components/bars/bars.css)",
+  "lb-tab": "a view tab of the lower bar's loop (role=tab; LowerBar.css)",
+  "lb-chev": "the lower bar's ▾ beside Terminals: Panes on screen (LowerBar.css)",
+  "tb-brand": "the upper bar's logo and wordmark: What's new (TopBar.css)",
+  "tb-box": "the upper bar's top box slot: a field-like box, not a push button (TopBar.css)",
   "cm-linkbtn": "a link-style choice inside a code map sentence",
   "cm-chip": "a code map filter chip",
   "cm-row": "a code map list row: the whole row opens it",
@@ -204,7 +208,6 @@ const ROLES = /\brole=["{]+"?(menuitem|menuitemradio|menuitemcheckbox|tab|option
  */
 const SKIPPED: Record<string, string> = {
   "components/feedback/FeedbackDialog.tsx": "its footer was fixed on another branch and is being edited there (already compliant)",
-  "components/TopBar.tsx": "outside this change's reach: another session is changing it",
   "components/sidebar/": "outside this change's reach: another session is changing it",
   "components/grid/ThreadTab.tsx": "being changed by another session",
   "components/grid/RunLeadPanel.tsx": "being changed by another session",

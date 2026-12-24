@@ -9,7 +9,7 @@
 
 import { useHubUi } from "../../lib/hub";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { newSession, setView } from "../../lib/viewMode";
+import { newSession, openRoutesView, setView } from "../../lib/viewMode";
 import { useConfig, useExtensions } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
@@ -273,20 +273,20 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     keywords: "templates template cron recurring nightly timer daily weekly scheduled routes chains stops",
     run: () => ui.openDialogFor("schedule"),
   });
-  // The main area's other view (lib/viewMode): the same sessions as panes
-  // or as lines on the sky — and the sky's flyway shelf, where flyways are
-  // made, edited and flown.
-  acts.push(
-    ui.view === "sky"
-      ? { label: "Switch to Terminals", hint: "Ctrl+Y", keywords: "view panes terminals grid tabs talk", run: () => setView("grid") }
-      : { label: "Switch to the Overview", hint: "Ctrl+Y", keywords: "view overview sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") }
-  );
+  // The lower bar's views (lib/viewMode; Ctrl+Y cycles Terminals → Routes
+  // → Needs you): the ones you are not on, each on its own key.
+  if (ui.view !== "grid")
+    acts.push({ label: "Go to Terminals", keywords: "view panes terminals grid tabs talk", run: () => setView("grid") });
+  if (ui.view !== "routes" && ui.view !== "sky")
+    acts.push({ label: "Go to Routes", hint: "Alt+R", keywords: "view routes saved running by itself flights chains stops", run: () => openRoutesView() });
+  if (ui.view !== "sky")
+    acts.push({ label: "Go to the Canvas (Routes)", keywords: "view overview sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") });
   // Decisions (lib/decisions): everything waiting on you, one card at a time.
   acts.push(
     ui.view === "decisions"
-      ? { label: "Leave Decisions (back to Terminals)", hint: "Alt+J", keywords: "view decisions cards deck terminals grid", run: () => setView("grid") }
+      ? { label: "Leave Needs you (back to Terminals)", hint: "Alt+J", keywords: "view decisions cards deck terminals grid", run: () => setView("grid") }
       : {
-          label: "Decisions — everything waiting on you",
+          label: "Needs you — everything waiting on you",
           hint: "Alt+J",
           keywords: "view decisions cards deck list approve reject steer swipe tinder needs you waiting inbox triage todo to do blocked answer check review ready",
           run: () => setView("decisions"),

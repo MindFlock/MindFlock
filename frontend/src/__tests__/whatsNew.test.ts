@@ -190,7 +190,7 @@ describe("wiring", () => {
   it("the palette, Settings → Help and the top bar's logo reopen it", () => {
     expect(code("components/palette/CommandPalette.tsx")).toContain(`label: "What's new"`);
     expect(code("components/settings/screens/General.tsx")).toContain("onClick={openWhatsNew}");
-    expect(code("components/TopBar.tsx")).toMatch(/className="tb-version"[^>]*onClick=\{openWhatsNew\}/);
+    expect(code("components/TopBar.tsx")).toMatch(/id="brand-logo-btn" className="tb-brand" onClick=\{openWhatsNew\}/);
   });
 
   it("closing by any way records seen; the seen version rides the synced prefs with a localStorage fallback", () => {
@@ -211,10 +211,11 @@ describe("wiring", () => {
   });
 });
 
-describe("the top bar shows the running version (owner, 2026-12-14)", () => {
-  it("draws v<version> beside the wordmark, opening What's new", () => {
+describe("the running version is Help's, not the bar's (SPEC §5.1, T-019)", () => {
+  it("the wordmark carries no v<version> (it was the owner's ask of 2026-12-14; 1.0's bar drops it): Help → What's new shows it", () => {
     const src = code("components/TopBar.tsx");
-    expect(src).toMatch(/className="tb-version-word"[\s\S]{0,120}onClick=\{openWhatsNew\}[\s\S]{0,40}v\{version\}/);
-    expect(src.indexOf("tb-version-word")).toBeGreaterThan(src.indexOf('className={"tb-brand"'));
+    expect(src).not.toContain("tb-version");
+    expect(src).not.toContain("v{version}");
+    expect(code("components/sidebar/HelpMenu.tsx")).toContain('aside: version ? { text: "v" + version');
   });
 });

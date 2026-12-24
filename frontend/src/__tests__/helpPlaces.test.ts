@@ -53,6 +53,8 @@ function hookExists(h: { kind: "id" | "class" | "attr"; name: string; value?: st
     return ALL_SRC.some(
       (s) =>
         new RegExp(`id=["{]*"${esc(h.name)}"`).test(s) ||
+        // a spec's id field (the lower bar's tabs: id: "intake-btn")
+        s.includes(`id: "${h.name}"`) ||
         built.some(
           ([pre, rest]) =>
             (s.includes(`id={"${pre}" +`) || s.includes(`id: "${pre}" +`)) && new RegExp(`["']${esc(rest)}["']`).test(s)

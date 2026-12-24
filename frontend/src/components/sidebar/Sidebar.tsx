@@ -7,22 +7,18 @@
  * + ? Help — feedback, keyboard shortcuts, what's new). */
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { VIEWS, VIEW_BLURB, setView, viewLabel, viewTitleName } from "../../lib/viewMode";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import type { Instance, RunTask } from "../../api/types";
 import { api } from "../../api/client";
 import { FAVORITES_KEY } from "../../lib/favorites";
 import { refreshInstances, useConfig, useDevices, useInstances } from "../../state/queries";
-import { countsAsNeedsYou, needsYouBadge, useNeedsYou } from "../../lib/needsYou";
-import { chipOf, NEED_YOU_COUNT_CLASS, type StateTone } from "../../lib/stateWords";
+import { countsAsNeedsYou, useNeedsYou } from "../../lib/needsYou";
+import { chipOf, type StateTone } from "../../lib/stateWords";
 import { deriveSessionState } from "../../lib/sessionState";
-import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
-import { usableShortcuts } from "../palette/ShortcutsSheet";
-import { Bird } from "../flights/Bird";
 import { Icon } from "../../icons";
-import { effectiveViewMode, useUi, windowKey, type ViewMode } from "../../state/store";
+import { effectiveViewMode, useUi, windowKey } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { canDisconnect } from "../../lib/devices";
 import { SidebarRow } from "./SidebarRow";
@@ -81,8 +77,7 @@ import { needsCount, showDeviceHeaders } from "../../lib/railDevices";
 import { useRuns } from "../../state/runs";
 import { OwnHeader, QueuedRow, RunGroupHeader } from "./RunGroupHeader";
 import { computeVisible } from "../grid/layout";
-import { usePoppedOut, usePoppedViews } from "../../lib/popout";
-import { viewTearProps } from "../grid/viewTear";
+import { usePoppedOut } from "../../lib/popout";
 import { useDoctorWarn } from "../dialogs/SetupDialog";
 import { isVerifySession } from "../dialogs/verify";
 import { isQuiet } from "../../lib/quietSession";
@@ -101,125 +96,6 @@ import { useRailFollow, type RailFold } from "./railFollow";
 interface Props {
   onOpenChat(): void;
 }
-
-/** The grid's pane counts on the footer's View row. */
-const VIEW_MODES: ViewMode[] = ["auto", "1" as ViewMode, "2", "4", "9"];
-
-/** The footer's View row, calm: the three views as ONE segmented control of
- * icons at the row's end — ⊞ Terminals, the bird the Overview, the card
- * stack Decisions — each named in its tooltip and aria-label, so the row
- * holds one line at the default rail width with no words on the buttons.
- * The bird wears the count of what needs you (nothing at zero, the attention
- * tone, as the top bar's counts).
- *
- * The pane counts (Auto 1 2 4 9) are Terminals' own layout, so they show
- * only while Terminals is the view, at the row's start right beside ⊞ (the
- * owner: "next to 9"); in the other views the start of the row just says
- * "View". The calm first hour hides the numbers too — a set-once preference
- * that means nothing with one or two panes — unless one was already picked.
- * The segmented control always shows, so every view is one click away.
- *
- * Before the usability round (2026-12) the row read "View Auto 1 2 4 9 │
- * [⊞ Grid] [Sky] [Decisions]", a word on each view button, and at the
- * default rail width the 9 fell off the end. */
-export function ViewRow({ calm }: { calm: boolean }) {
-  // Only the fields it reads: a bare useUi() re-rendered on every store write.
-  const ui = useUi(
-    useShallow((s) => ({ view: s.view, viewMode: s.viewMode, setViewMode: s.setViewMode }))
-  );
-  // The one Needs you list (lib/needsYou): the bell, the Overview strip and
-  // the top bar count the same rows.
-  const perch = needsYouBadge(useNeedsYou());
-  // The Overview in a window of its own (lib/popout): its button raises that window.
-  const skyOut = usePoppedViews().has("sky");
-  // The tooltip's shortcut off the live keymap, rebinds included.
-  useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
-  const k = usableShortcuts("view");
-  const keys = k.length ? " (" + k.join(" / ") + ")" : "";
-  const dk = usableShortcuts("decisions");
-  const keysOf = (v: string) => (v === "decisions" ? (dk.length ? " (" + dk.join(" / ") + ")" : "") : keys);
-  const perchLine =
-    perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
-  const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
-  return (
-    <>
-    {/* What the numbers count, in words over them (workspace sweep, pass
-        2): "Auto 1 2 4 9" alone read as page numbers. A simulated preference
-        test chose this caption 20–0 over the bare row, and the bare row 19–0
-        over mini grid glyphs. The group keeps its aria-label. */}
-    {showNums && (
-      <div className="vm-caption" id="vm-caption" aria-hidden="true">
-        Panes on screen
-      </div>
-    )}
-    <div id="view-modes">
-      {showNums ? (
-        <span className="vm-nums" role="group" aria-label="Terminals layout" title={LAYOUT_TITLE}>
-          {VIEW_MODES.map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={"vm" + (ui.viewMode === v ? " active" : "")}
-              aria-pressed={ui.viewMode === v}
-              data-view={v}
-              onClick={() => ui.setViewMode(v)}
-            >
-              {v === "auto" ? "Auto" : v}
-            </button>
-          ))}
-        </span>
-      ) : (
-        <span className="vm-label">View</span>
-      )}
-      <span className="vt-seg" role="group" aria-label="View">
-        {VIEWS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            className={"vt" + (ui.view === v ? " active" : "")}
-            aria-pressed={ui.view === v}
-            // Icons only: the name is the aria-label and the tooltip's head,
-            // and carries the count the badge shows.
-            aria-label={viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : "")}
-            data-view={v}
-            data-tour={v === "sky" ? "view-sky" : undefined}
-            title={
-              viewTitleName(v) +
-              (v === "sky" && skyOut
-                ? " — in its own window: click to show it"
-                : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
-              keysOf(v) +
-              (v === "sky" || v === "decisions" ? perchLine : "")
-            }
-            onClick={() => setView(v)}
-            {...(v === "sky" ? viewTearProps("sky") : {})}
-          >
-            {v === "sky" ? (
-              <Bird size={12} className="vt-icon" />
-            ) : v === "decisions" ? (
-              <Icon name="st-asks" size={12} className="vt-icon" />
-            ) : (
-              <Icon name="v-terminals" size={12} className="vt-icon" />
-            )}
-            {v === "sky" && skyOut && (
-              <span className="vt-out" aria-label="in its own window">
-                <Icon name="popout" size={12} />
-              </span>
-            )}
-            {v === "sky" && perch.count > 0 && (
-              <span className={"vt-count " + NEED_YOU_COUNT_CLASS}>{perch.count}</span>
-            )}
-          </button>
-        ))}
-      </span>
-    </div>
-    </>
-  );
-}
-
-/** The pane counts' tooltip: what each choice does to Terminals. */
-export const LAYOUT_TITLE =
-  "Terminals layout — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.";
 
 /** A dialog opened while the sidebar is a narrow window's drawer closes the
  * drawer: the drawer is drawn over the page (Sidebar.css, z-index 60), so a
@@ -1168,8 +1044,8 @@ export function Sidebar({ onOpenChat }: Props) {
             </div>
           )}
         </div>
-        {/* The views' segmented control, and Terminals' pane counts (ViewRow). */}
-        <ViewRow calm={calm} />
+        {/* The views and Terminals' Panes on screen are in the lower bar
+            (components/LowerBar.tsx, SPEC §5.1). */}
         {/* "Add more bars" is the opposite of what a first hour needs. */}
         {!calm && (
           <Hint id="customize" className="hint-footer">

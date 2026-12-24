@@ -269,44 +269,23 @@ def test_recently_closed_is_a_link_under_the_list_never_a_rail_row():
 
 
 def test_the_view_buttons_and_footer_icons_are_back():
-    """The owner missed them: Auto / 1 / 2 / 4 / 9 as buttons, and the ⚙ / ⌨
-    glyphs on Customize and Shortcuts. Then: "I wish the grid/sky icon was at
-    the bottom next to 9" — the Grid · Sky toggle lives at the row's end."""
+    """The owner missed them: Auto / 1 / 2 / 4 / 9, and the views beside them.
+    Since 1.0 (T-019) they are the lower bar's: Terminals ▾ holds Panes on
+    screen, and the views are its tabs, each with its own glyph. The rail's
+    View row is gone."""
     side = _code("components/sidebar/Sidebar.tsx")
-    assert 'id="view-modes"' in side
-    assert "<ViewRow calm={calm} />" in side
-    # A number is Terminals' layout: it shows (and lights) only in Terminals
-    # (the usability round's calm View row, 2026-12).
-    assert 'className={"vm" + (ui.viewMode === v ? " active" : "")}' in side
-    assert (
-        'const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");'
-        in side
-    )
-    assert "onClick={() => ui.setViewMode(v)}" in side
-    # After the numbers, the views' segmented control: ⊞ Terminals right
-    # after 9, the bird the Overview (the tour's target), the perch count on it.
-    assert side.index('className="vm-nums"') < side.index('className="vt-seg"')
-    assert 'className={"vt" + (ui.view === v ? " active" : "")}' in side
-    assert 'data-tour={v === "sky" ? "view-sky" : undefined}' in side
-    assert "onClick={() => setView(v)}" in side
-    # Grid · Sky · Decisions: each view's own glyph (the icon set since T-026:
-    # Decisions is the "Asks you" mark, Terminals the v-terminals tile), the
-    # same three the top bar's view switch draws.
-    for glyph in (
-        '<Bird size={12} className="vt-icon" />',
-        '<Icon name="st-asks" size={12} className="vt-icon" />',
-        '<Icon name="v-terminals" size={12} className="vt-icon" />',
-    ):
-        assert glyph in side
-    top = _code("components/TopBar.tsx")
-    for glyph in (
-        '<Bird size={12} className="tb-view-icon" />',
-        '<Icon name="st-asks" size={12} className="tb-view-icon" />',
-        '<Icon name="v-terminals" size={12} className="tb-view-icon" />',
-    ):
-        assert glyph in top
-    # The Sky badge counts the one Needs-you list (lib/needsYou, round 21).
-    assert "const perch = needsYouBadge(useNeedsYou());" in side
+    assert 'id="view-modes"' not in side
+    assert "<ViewRow" not in side
+    lower = _code("components/LowerBar.tsx")
+    assert 'id="panes-btn"' in lower
+    assert 'head={{ title: "Panes on screen" }}' in lower
+    assert "setViewMode(v);" in lower
+    # Each view's own glyph (the icon set since T-026: Needs you is the
+    # "Asks you" mark, Terminals the v-terminals tile, Routes the route).
+    for glyph in ('icon: "st-asks",', 'icon: "v-terminals",', 'icon: "route",'):
+        assert glyph in lower
+    # The Needs you count reads the one list (lib/needsYou, round 21).
+    assert "todoTally(needsYouCount(useNeedsYou()), useTodoBadge())" in lower
     assert "vm-sky" not in side
     assert 'id="view-mode-select"' not in side
     # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx),
@@ -327,30 +306,21 @@ def test_the_view_buttons_and_footer_icons_are_back():
     assert "⌨ Shortcuts" not in side
     assert "⌨ Shortcuts" not in foot
     css = _src("components/sidebar/SidebarRow.css")
-    assert "#view-modes .vm.active {" in css
-    assert "#view-modes select" not in css
+    assert "#view-modes" not in css
     side_css = _src("components/sidebar/Sidebar.css")
-    assert "#view-modes .vt.active {" in side_css
+    assert "#view-modes" not in side_css
     assert "#foot-customize-menu" not in side_css
     assert ".fc-item" not in side_css
 
 
-def test_the_view_row_always_shows_and_calm_hides_only_the_numbers():
-    """The row is always reachable: the calm first hour hides the pane counts
-    (a set-once preference that means nothing with one or two panes) unless one
-    was already picked — never the views' segmented control."""
-    side = _code("components/sidebar/Sidebar.tsx")
-    row = side[side.index("export function ViewRow") :]
+def test_the_views_always_show_and_calm_hides_nothing_of_them():
+    """The views are always reachable: the lower bar's tabs draw in every
+    hour (no calm gate), and Panes on screen is one ▾ away (T-019)."""
+    lower = _code("components/LowerBar.tsx")
+    row = lower[lower.index("export function LoopTabs") :]
     row = row[: row.index("\n}\n")]
-    nums = row.index("{showNums ? (")
-    pair = row.index('className="vt-seg"')
-    # The views' control is outside that condition: it closes before the
-    # control opens.
-    assert nums < row.rindex(")}", nums, pair) < pair
-    # The footer renders the row unconditionally (no calm gate around it).
-    at = side.index("<ViewRow calm={calm} />")
-    assert "&&" not in side[side.rindex("\n", 0, at) : at]
-    assert '(!calm || ui.viewMode !== "auto" || ui.view === "sky")' not in side
+    assert "calm" not in row.lower()
+    assert "<PanesMenu />" in row
 
 
 # --- Rail rows ------------------------------------------------------------------------
@@ -547,14 +517,17 @@ def test_the_assistant_bar_no_longer_takes_a_dialog_opener():
 
 
 def test_the_view_buttons_offer_the_five_modes():
-    side = _code("components/sidebar/Sidebar.tsx")
-    assert (
-        'const VIEW_MODES: ViewMode[] = ["auto", "1" as ViewMode, "2", "4", "9"];'
-        in side
-    )
-    assert '{v === "auto" ? "Auto" : v}' in side
-    # Five numbers, then the two views — not a sixth "Sky" chip among them.
-    assert "{VIEWS.map((v) => (" in side
-    # Icons only; the name is the aria-label (and the tooltip's head).
-    assert 'className="vt-word"' not in side
-    assert "aria-label={viewLabel(v) +" in side
+    lower = _code("components/LowerBar.tsx")
+    # Five pane counts behind Terminals ▾, nothing else in that menu.
+    for choice in (
+        '{ value: "auto", label: "Auto" },',
+        '{ value: "1" as ViewMode, label: "1" },',
+        '{ value: "2", label: "2" },',
+        '{ value: "4", label: "4" },',
+        '{ value: "9", label: "9", detail: "small panes" },',
+    ):
+        assert choice in lower
+    # The views are tabs with words (SPEC §5.1); folded short, icons only,
+    # with the name as the aria-label.
+    assert 'role="tab"' in lower
+    assert '{!iconOnly && <span className="lb-label">{t.label}</span>}' in lower
