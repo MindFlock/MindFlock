@@ -18340,7 +18340,13 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     # same way: the pane shows its Start placeholder and never retries.
     # An ordered worker still WAITING ITS TURN closes with 4410 ("waiting its
     # turn"), which the pane reads as waiting rather than gone.
-    name, err = await asyncio.to_thread(ensure_terminal_session, inst, title)
+    # An answer-only phone watches: no wake, no relaunch, no keyboard, a
+    # read-only attach (core.mobile_pair.watch_only).
+    watch = _mobile_pair.watch_only(ws)
+    if watch:
+        name, err = await asyncio.to_thread(_mobile_pair.watch_terminal_name, title)
+    else:
+        name, err = await asyncio.to_thread(ensure_terminal_session, inst, title)
     if err is not None:
         paused = err == PAUSED_REFUSED
         held = err == HELD_REFUSED
@@ -18394,7 +18400,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         _pane_scroll_find.cancel_background(name)
     except Exception:  # noqa: BLE001 — an attach never fails on find
         pass
-    proc = await _attach_pty(ws, name, guest)
+    proc = await _attach_pty(ws, name, guest or watch)
     if proc is None:
         return
     # Keystrokes reach the client on their own thread: a blocking PTY write
@@ -18458,8 +18464,14 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         except RuntimeError:
             pass  # loop closing
 
-    conn = _ownership.attach(title, person, device, notify=_tell)
-    out_q.put_nowait(json.dumps(_ownership.mode(title, person)))
+    conn = None if watch else _ownership.attach(title, person, device, notify=_tell)
+    out_q.put_nowait(
+        json.dumps(
+            {"type": "readonly", "message": _mobile_pair.ANSWER_ONLY_REFUSAL}
+            if watch
+            else _ownership.mode(title, person)
+        )
+    )
     # Typed into an agent that memory pressure keeps from running: say so
     # over the pane instead of leaving a prompt that looks dead
     # (core.agent_cgroups.StallWatch).
@@ -18481,6 +18493,8 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
             # and the person is told why.
             out_q.put_nowait(json.dumps({"type": "readonly", "message": moving}))
             return False
+        if conn is None:
+            return False  # watching only
         ok, notice = _ownership.may_type(conn)
         if not ok and notice:
             out_q.put_nowait(json.dumps({"type": "readonly", "message": notice}))
@@ -18528,7 +18542,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                     # NOT presence: resizes fire on layout changes with nobody
                     # at the keyboard.
                     try:
-                        proc.setwinsize(int(j["rows"]), int(j["cols"]))
+                        proc.setwinsize(*_terminal_ws.bounded_dims(j))
                     except Exception:  # noqa: BLE001
                         pass
                 else:
@@ -18556,7 +18570,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         _terminal_ws.reap(proc, writer)
         for step in (
             stall.close,
-            lambda: _ownership.detach(conn),
+            (lambda: _ownership.detach(conn)) if conn is not None else None,
             typist.close if typist is not None else None,
         ):
             try:
@@ -18850,15 +18864,14 @@ def mobile_phones(request: Request) -> JSONResponse:
 def _phone_manager(request: Request, pid: str = "", revoke: bool = False) -> bool:
     """Who may rename or revoke a phone: a person's browser (never a bearer
     call or a relay) holding this computer's own sign-in. A paired phone may
-    only sign ITSELF out (``revoke`` of its own ``pid``), never rename or sign
-    out another phone."""
+    only sign ITSELF out (``revoke`` of its own ``pid``, by its cookie or its
+    Bearer: core.mobile_pair.signs_itself_out), never rename or sign out
+    another phone."""
+    if revoke and _mobile_pair.signs_itself_out(request.scope, pid):
+        return True
     if not _phone_link_person(request.scope):
         return False
-    if _auth.may_see_own_token(request.scope, open_gate=True):
-        return True
-    return revoke and pid in _mobile_access.phones_from_cookies(
-        request.scope.get("headers") or []
-    )
+    return _auth.may_see_own_token(request.scope, open_gate=True)
 
 
 @app.post("/api/mobile/phones/{pid}/rename")

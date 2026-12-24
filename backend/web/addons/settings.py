@@ -1060,8 +1060,17 @@ class SettingsAddon(Addon):
         router = APIRouter(prefix="/api")
 
         @router.get("/settings")
-        def get_settings() -> JSONResponse:
-            return JSONResponse({"settings": _masked_view()})
+        def get_settings(request: Request) -> JSONResponse:
+            from backend.web.core import mobile_pair as _mobile_pair
+
+            view = _masked_view()
+            if _mobile_pair.is_phone(request.scope):
+                # The ntfy topic is the credential on a public server, and a
+                # server URL can carry typed userinfo: never to a phone.
+                notes = view.setdefault("notifications", {})
+                for fld in ("ntfy_topic", "ntfy_server"):
+                    notes[fld] = _MASK if notes.get(fld) else ""
+            return JSONResponse({"settings": view})
 
         @router.get("/settings/schema")
         def get_settings_schema(

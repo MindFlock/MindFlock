@@ -16,7 +16,9 @@
   ``open`` ops do nothing on the server: ``{ok, open: title}``.
 
 A guest link gets 403; so does a note from a paired phone that may only
-answer (``code: "answer_only"``). ``decisions.changed`` (``data: {count, counts, ids}``)
+answer (``code: "answer_only"``). Such a phone's No on a card that needs a
+note goes with a fixed one instead: "Declined from an answer-only iPhone, no
+note." (:func:`declined_note`). ``decisions.changed`` (``data: {count, counts, ids}``)
 is emitted on the event bus whenever the list really changes.
 """
 
@@ -42,6 +44,23 @@ def _answer_only_phone(request: Request) -> bool:
     text to the agent, which such a phone may not send)."""
     state = request.scope.get("state") or {}
     return isinstance(state, dict) and state.get("phone_answer_only") is True
+
+
+def declined_note(request: Request) -> str:
+    """The note a No from an answer-only phone carries in place of the
+    person's words: fixed, written here, never the phone's text. It names the
+    kind of device, not the phone's name (a phone picks its own name at
+    pairing, so the name would be a way to send the agent words)."""
+    from backend.web.core import mobile_access as _ma
+
+    state = request.scope.get("state") or {}
+    rec = (
+        _ma.phone_by_id(str(state.get("phone") or ""))
+        if isinstance(state, dict)
+        else None
+    )
+    word = _ma._word_for(rec) if rec else "phone"
+    return "Declined from an answer-only %s, no note." % word
 
 
 #: The longest note a card takes (the review store keeps this much).
@@ -202,6 +221,11 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             status_code=400,
         )
     no = card.get("no") or {}
+    if op == no.get("op") and no.get("note_required") and not note:
+        if _answer_only_phone(request):
+            # Such a phone may decline but not write: the No goes with a fixed
+            # note so the agent knows it was turned down without a reason.
+            note = declined_note(request)
     if op == no.get("op") and no.get("note_required") and not note:
         return JSONResponse(
             {

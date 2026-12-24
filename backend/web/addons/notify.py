@@ -31,7 +31,7 @@ import threading
 import time
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from backend.config import settings as settings_store
@@ -1784,15 +1784,24 @@ class NotifyAddon(Addon):
             return JSONResponse({"rules": _rules_with_state()})
 
         @router.get("/ntfy")
-        def get_ntfy() -> JSONResponse:
+        def get_ntfy(request: Request) -> JSONResponse:
             """The ntfy channel's state for Settings → Notifications.
 
             Never returns the token — only ``has_token``. Includes a scannable
             QR of the subscribe URL (the fastest path from "configured here" to
             "subscribed on the phone") and, when no topic is set yet, a random
-            one to offer.
+            one to offer. A paired phone gets the switches without the topic,
+            the server, the subscribe URL or its QR (the topic is the
+            credential on a public server).
             """
-            return JSONResponse(_ntfy_view())
+            from backend.web.core import mobile_pair as _mobile_pair
+
+            view = _ntfy_view()
+            if _mobile_pair.is_phone(request.scope):
+                for k in ("topic", "subscribe_url", "qr_svg", "suggested_topic"):
+                    view[k] = None
+                view["server"] = str(ntfy.load().host or "").rsplit("@", 1)[-1]
+            return JSONResponse(view)
 
         @router.post("/ntfy")
         def set_ntfy(

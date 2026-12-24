@@ -22,9 +22,11 @@ computer beyond the paired-phone store in :mod:`backend.web.core.mobile_access`
   its Keychain; a browser (``mode: "cookie"``) gets it only as an
   ``HttpOnly`` cookie, never in the body. ``Cache-Control: no-store``.
 * **``GET /api/mobile/hello?nonce=…``** (:func:`hello`): the identity
-  challenge. The identity key signs ``"mfphone-hello-v1\\n" + host + "\\n" +
-  nonce``, so before the app sends its credential to a new address it can
-  check the signature against the fingerprint it stored at pairing.
+  challenge. The identity key signs ``"mfphone-hello-v2\\n" + host + "\\n" +
+  nonce + "\\n" + N`` and each of the N https origins with its length
+  (:func:`hello_message`), so before the app sends its credential to a new
+  address it can check the signature against the fingerprint it stored at
+  pairing. An empty https list: the app sends the credential nowhere.
 * **The phone's TLS key** (:func:`tls_key`): iOS's TLS client does not
   offer Ed25519 (spike 3), so a pinned connection needs a second key, P-256,
   kept beside the identity (``identity/phone-p256.key``, 0600). The identity
@@ -33,10 +35,14 @@ computer beyond the paired-phone store in :mod:`backend.web.core.mobile_access`
   signature. Nothing serves TLS with it yet (the no-Tailscale path is the
   release after 1.0); the app can store the pin now.
 * **Answer only** (:func:`answer_only_verdict`): a phone the person set to
-  "answer and send" may not type in terminals. The gate refuses its shell
-  and login-terminal sockets, drops everything it sends on a session's
-  terminal socket except resize frames, and does not
+  "answer and send" may not type in terminals. The gate refuses its shell,
+  login-terminal, peer and other-device sockets, lets a session's own
+  terminal socket attach read-only (no wake, no relaunch, no keyboard) and
+  take only resize frames, refuses a GET that changes state, and does not
   count it as a credential for routes that change settings.
+* **What any phone may read** (:func:`phone_verdict`, :data:`PHONE_GET_RULES`):
+  a secret-bearing GET is refused to every paired phone; the few the phone
+  page needs (:data:`PHONE_REDACTED_GETS`) drop their secret instead.
 * **HTTPS for the phone** (:func:`phone_https_on`): *Make reachable* also
   runs ``tailscale serve --https=443`` for this port, which gives the phone a
   normal certificate on the ``ts.net`` name: the only way the app needs no
@@ -57,6 +63,7 @@ as a peer-link one. No credential is logged anywhere here.
 from __future__ import annotations
 
 import base64
+import collections
 import contextlib
 import hashlib
 import html
@@ -77,7 +84,7 @@ from backend.web.core import auth as _auth
 from backend.web.core import mobile_access as _ma
 
 #: Context strings of the two things the identity key signs for phones.
-HELLO_CONTEXT = b"mfphone-hello-v1\n"
+HELLO_CONTEXT = b"mfphone-hello-v2\n"
 TLS_KEY_CONTEXT = b"mfphone-tlskey-v1\n"
 #: The phone TLS key's file, in the peer identity directory.
 PHONE_KEY_NAME = "phone-p256.key"
@@ -277,13 +284,21 @@ def fingerprint_hex() -> str:
 
 def hello_message(host: str, nonce: str, https: tuple = ()) -> bytes:
     """The bytes the identity signs for a hello (also what the app rebuilds
-    to verify it): the context, the ``Host`` the request was sent to, the
-    nonce, then each https origin of this computer, one per line. Signing the
-    https origins lets the app tell a plain-http path from the https one even
-    through a relay that forwards the hello to the real computer."""
+    to verify it)::
+
+        "mfphone-hello-v2\n" + host + "\n" + nonce + "\n" + str(len(https))
+        then, for each https origin: "\n" + str(len(origin bytes)) + ":" + origin
+
+    The context names the version, so no v2 signature is ever a v1 one; the
+    count and the length prefixes make the origin list unambiguous (dropping,
+    adding or splitting an origin changes the bytes). Signing the origins lets
+    the app tell a plain-http path from the https one even through a relay
+    that forwards the hello to the real computer."""
     out = HELLO_CONTEXT + host.encode("utf-8") + b"\n" + nonce.encode("ascii")
+    out += b"\n" + str(len(https)).encode("ascii")
     for origin in https:
-        out += b"\n" + str(origin).encode("utf-8")
+        raw = str(origin).encode("utf-8")
+        out += b"\n" + str(len(raw)).encode("ascii") + b":" + raw
     return out
 
 
@@ -329,19 +344,23 @@ CREDENTIAL_RULE = (
 )
 
 
-def addresses() -> tuple:
-    """``(https, plain_http)``: the origins a paired phone can reach THIS
-    computer at. ``https`` is the ``tailscale serve`` name (a certificate the
-    phone checks); ``plain_http`` the tailnet name and address over http
-    (only when the server listens beyond 127.0.0.1), where the credential
-    must not be sent. Never the shared link: another computer may answer it,
-    and the credential is this computer's alone. Never raises."""
+#: How long the address answer is reused (it shells out to ``tailscale``).
+ADDRESSES_TTL_S = 5.0
+_ADDR_CACHE: dict = {"at": None, "value": None}
+
+
+def _addresses_uncached() -> tuple:
     https: list = []
     plain: list = []
     try:
         srv = _ma._server()
         port = srv._server_port()
         name, ip = srv._tailscale_info()
+        # https://<name> only when port 443 on this node's own name is
+        # MindFlock's (one root handler proxying to this port: the same test
+        # as https_owner's "ours", from ``serve status --json``). Another app
+        # on 443, MindFlock on another port or path, or the shared link's
+        # Tailscale Service never make it an https origin.
         if name and srv._tailscale_serves_port(port):
             https.append("https://%s" % name)
         if not srv._local_only_mode():
@@ -352,6 +371,26 @@ def addresses() -> tuple:
     except Exception:  # noqa: BLE001
         pass
     return list(dict.fromkeys(https)), list(dict.fromkeys(plain))
+
+
+def addresses() -> tuple:
+    """``(https, plain_http)``: the origins a paired phone can reach THIS
+    computer at. ``https`` is the ``tailscale serve`` name when its 443 entry
+    is MindFlock's own (a certificate the phone checks); ``plain_http`` the
+    tailnet name and address over http (only when the server listens beyond
+    127.0.0.1), where the credential must not be sent. Never the shared link:
+    another computer may answer it, and the credential is this computer's
+    alone. Reused for :data:`ADDRESSES_TTL_S` (it runs ``tailscale``).
+    Blocking. Never raises."""
+    now = time.monotonic()
+    with _LOCK:
+        at, value = _ADDR_CACHE["at"], _ADDR_CACHE["value"]
+        if at is not None and value is not None and now - at < ADDRESSES_TTL_S:
+            return list(value[0]), list(value[1])
+    value = _addresses_uncached()
+    with _LOCK:
+        _ADDR_CACHE.update(at=now, value=value)
+    return list(value[0]), list(value[1])
 
 
 def _addresses_doc() -> dict:
@@ -388,7 +427,14 @@ def public_route(scope) -> bool:
     return hit and _auth.phone_pairing_on()
 
 
+#: A session's own terminal on THIS computer. Another device's session
+#: (``<device>::<title>``) or a peer's never matches: those are refused.
 _TERMINAL_WS = re.compile(r"/api/instances/[^/]+/terminal")
+
+
+def _local_terminal(path: str) -> bool:
+    return bool(_TERMINAL_WS.fullmatch(path)) and "::" not in path
+
 
 #: Methods that only read: every one of them is open to an answer-only phone.
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -415,12 +461,241 @@ ANSWER_ONLY_ALLOWED = (
 CARD_STEP_SCOPE_KEY = "mf_card_step"
 
 
-def answer_only_http_allowed(method: str, path: str) -> bool:
-    """Whether an answer-only phone may make this HTTP request."""
+#: Every GET (and HEAD) route that is NOT a plain read, by path template:
+#: ``"secret"`` (its answer can carry a credential or secret: refused to every
+#: paired phone, which may never see the token), ``"state"`` (it changes state
+#: or starts work: refused to an answer-only phone) or ``"data"`` (files,
+#: databases, command lines beyond the sessions' own view: refused to an
+#: answer-only phone). A dict maps query parameters to the class the request
+#: takes when that parameter is set ("" = with none of them). Every route not
+#: here is a plain read; a literal route listed as ``"read"`` is one a
+#: template beside it (``/api/flights/{flight_id}``) would otherwise catch.
+#: ``tests/unit/phone_get_routes.txt`` lists every GET route and websocket
+#: with its class, from reading each handler; a test fails when one is
+#: missing or differs from this table.
+PHONE_GET_RULES: dict = {
+    # --- secret-bearing: refused to every paired phone -------------------- #
+    # The settings registry with values: only SECRET_IDS masked, the ntfy
+    # topic (the credential on a public server) in clear.
+    "/api/settings/schema": "secret",
+    # This computer's access token (a phone gets null; refused all the same).
+    "/api/settings/auth-token": "secret",
+    # A remote MCP server's URL tail can carry an API key in its query.
+    "/api/settings/mcp-shared": "secret",
+    # The shareable settings export: the GitHub and ticket tokens in it.
+    "/api/settings/sync/export": "secret",
+    # Guard hooks' full shell commands (tokens, webhook URLs).
+    "/api/user-guards": "secret",
+    # A pending GitHub device-flow code and the raw origin URL (userinfo).
+    "/api/github/status": "secret",
+    # A pending tailnet sign-in URL and QR: whoever opens it adds this
+    # computer to their tailnet.
+    "/api/tailscale/health": "secret",
+    # This device's own join code; the request poll with its secret hands
+    # out the devices' key.
+    "/api/fleet/request": "secret",
+    "/api/fleet/requests/{rid}": {"": "read", "secret": "secret"},
+    # A live new-device code and QR (it hands out the devices' key).
+    "/api/devices/anywhere/invite": "secret",
+    # Routes and flights: hook trigger tokens, someone-stop and listen
+    # tokens/URLs, a call stop's headers.
+    "/api/flights": "secret",
+    "/api/flights/{flight_id}": "secret",
+    "/api/flights/plans": "secret",
+    "/api/flights/plans/export": "secret",
+    "/api/flights/intake-default": {"": "read", "kind": "secret"},
+    "/api/flights/intake-default/for-flight/{flight_id}": "secret",
+    "/api/flights/kinds": "read",
+    "/api/flights/when": "read",
+    "/api/flights/default-place": "read",
+    # A device link's read of an item, secret-flagged ones too.
+    "/api/hub/offer/{iid}/raw": "secret",
+    # The relay address (it holds the ingress token's path); its reconcile
+    # also starts and stops the peer service.
+    "/api/peer": "secret",
+    # --- state-changing: refused to an answer-only phone ------------------ #
+    # Settles a finished install and re-executes the server.
+    "/api/update/state": "state",
+    # git fetch on an editable checkout; refresh=1 arms an automatic update.
+    "/api/update/check": "state",
+    # A background scan that git-fetches base branches and writes the ledger.
+    "/api/cleanup": "state",
+    # Turns stale device joins into alarms (writes the store, raises one).
+    "/api/devices/anywhere/pair-alerts": "state",
+    # Starts the indexer, or drops a leftover index.
+    "/api/session-search": "state",
+    "/api/session-search/settings": "state",
+    # A background pip reinstall of database drivers.
+    "/api/dbclient/drivers": "state",
+    # Every peer link read runs the peer reconcile first.
+    "/api/peer/links/{link_id}/messages": "state",
+    "/api/peer/links/{link_id}/diff": "state",
+    "/api/peer/links/{link_id}/their-screen": "state",
+    "/api/peer/links/{link_id}/their-files": "state",
+    "/api/peer/links/{link_id}/their-file": "state",
+    "/api/peer/links/{link_id}/joint": "state",
+    "/api/peer/links/{link_id}/sessions": "state",
+    # Sweeps received handoffs: parks briefs, frees input holds, adds to-dos.
+    "/api/placement/handoff/{hid}": "state",
+    # Starts a pip repair of the speech packages and warms the voice.
+    "/api/voice": "state",
+    # mark_read cancels the agent's pending typing; wait holds its lane.
+    "/api/instances/{title}/messages": {
+        "": "read",
+        "mark_read": "state",
+        "wait": "state",
+    },
+    # --- beyond the sessions: refused to an answer-only phone ------------- #
+    "/api/logs": "data",
+    "/api/browse": "data",
+    "/api/repos/suggest": "data",
+    "/api/repos/search": "data",
+    "/api/repos/check": "data",
+    "/api/repos/find": "data",
+    "/api/repos/branches": "data",
+    "/api/settings/workspace-paths": {"": "read", "dir": "data"},
+    "/api/cleanup/inspect": "data",
+    "/api/dbclient/connections/{cid}/tree": "data",
+    "/api/dbclient/connections/{cid}/table": "data",
+    "/api/dbclient/connections/{cid}/export": "data",
+    "/api/hub/offer/{iid}/thumb": "data",
+    # Other processes' full command lines.
+    "/api/memory": "data",
+    "/api/memory/history": "data",
+    # Reads ~/.aws, gcloud and gh sign-in state; any path's realpath.
+    "/api/placement/capabilities": "data",
+    "/api/placement/devices": "data",
+    "/api/placement/repo-key": "data",
+}
+
+#: GETs the phone page needs whose answers hold a secret: they stay open to a
+#: phone and their handlers drop the secret when a phone asks (is_phone):
+#: the device invites and this device's join code (/api/fleet; the requests
+#: waiting for approval stay, the phone approves them), the ntfy topic and
+#: server (/api/settings, /api/notify/ntfy) and a secret-looking shared file
+#: (/api/hub...: its preview blanked, its text and bytes refused).
+PHONE_REDACTED_GETS = (
+    "/api/fleet",
+    "/api/settings",
+    "/api/notify/ntfy",
+    "/api/hub",
+    "/api/hub/items/{iid}",
+    "/api/hub/items/{iid}/text",
+    "/api/hub/items/{iid}/raw",
+)
+
+#: What a phone is told when a secret-looking shared file is asked for.
+PHONE_HUB_SECRET_REFUSAL = (
+    "This shared file looks like it holds a secret, so it opens only on your "
+    "computer, not on a paired phone."
+)
+
+
+def is_phone(scope) -> bool:
+    """Whether a request came in on a paired phone's credential (the gate
+    sets ``state.phone``)."""
+    state = (scope or {}).get("state") or {}
+    return isinstance(state, dict) and bool(state.get("phone"))
+
+
+#: Most restrictive first.
+_CLASS_RANK = {"secret": 3, "state": 2, "data": 2, "read": 0}
+
+#: What a phone is told when a secret-bearing read is refused.
+PHONE_SECRET_REFUSAL = (
+    "This answer holds a secret, so it is shown only on your computer, not on "
+    "a paired phone."
+)
+
+
+def _template_rx(template: str):
+    out, i = "", 0
+    for m in re.finditer(r"\{([^}:]+)(?::([^}]+))?\}", template):
+        out += re.escape(template[i : m.start()])
+        out += ".+" if m.group(2) == "path" else "[^/]+"
+        i = m.end()
+    return re.compile(out + re.escape(template[i:]))
+
+
+_RULES_RX: list = []
+
+
+def _compiled_rules() -> list:
+    """The rules compiled, in PHONE_GET_RULES' order (recompiled when a test
+    changes the table)."""
+    if [t for t, _, _ in _RULES_RX] != list(PHONE_GET_RULES):
+        _RULES_RX[:] = [(t, _template_rx(t), r) for t, r in PHONE_GET_RULES.items()]
+    return [(rx, PHONE_GET_RULES[t]) for t, rx, _ in _RULES_RX]
+
+
+def _truthy_param(value: str) -> bool:
+    return (value or "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
+def get_class(path: str, query: dict) -> str:
+    """The class of a GET to ``path`` with ``query``: a literal entry for the
+    path itself when there is one (as the router, which tries the literal
+    route first), else the most restrictive of every template it matches,
+    ``"read"`` when none does."""
+    best = "read"
+    literal = path in PHONE_GET_RULES
+    for (rx, rule), template in zip(_compiled_rules(), PHONE_GET_RULES):
+        if literal and template != path:
+            continue
+        if not rx.fullmatch(path):
+            continue
+        if isinstance(rule, dict):
+            cls = rule.get("", "read")
+            for param, worse in rule.items():
+                if param and _truthy_param(query.get(param, "")):
+                    if _CLASS_RANK[worse] > _CLASS_RANK[cls]:
+                        cls = worse
+        else:
+            cls = rule
+        if _CLASS_RANK[cls] > _CLASS_RANK[best]:
+            best = cls
+    return best
+
+
+def _query_of(scope) -> dict:
+    from urllib.parse import parse_qsl
+
+    raw = scope.get("query_string") or b""
+    try:
+        return dict(parse_qsl(raw.decode("latin-1"), keep_blank_values=True))
+    except Exception:  # noqa: BLE001 — unreadable: as if every param were set
+        return {
+            k: "1"
+            for rule in PHONE_GET_RULES.values()
+            if isinstance(rule, dict)
+            for k in rule
+        }
+
+
+def answer_only_http_allowed(
+    method: str, path: str, query: Optional[dict] = None
+) -> bool:
+    """Whether an answer-only phone may make this HTTP request: a plain read
+    (:func:`get_class`), or one of :data:`ANSWER_ONLY_ALLOWED`."""
     method = (method or "GET").upper()
     if method in READ_METHODS:
-        return True
+        return get_class(path, query or {}) == "read"
     return any(m == method and rx.fullmatch(path) for m, rx in ANSWER_ONLY_ALLOWED)
+
+
+def phone_verdict(scope, answer_only: bool) -> str:
+    """What the gate refuses a paired phone: ``""`` (let it by), or the words
+    of the refusal. Every phone: a secret-bearing read. An answer-only phone
+    also: every request :func:`answer_only_verdict` refuses."""
+    if (
+        scope.get("type") == "http"
+        and (scope.get("method") or "GET").upper() in READ_METHODS
+    ):
+        if get_class(scope.get("path", ""), _query_of(scope)) == "secret":
+            return PHONE_SECRET_REFUSAL
+    if answer_only and answer_only_verdict(scope) == "refuse":
+        return ANSWER_ONLY_REFUSAL
+    return ""
 
 
 def answer_only_verdict(scope) -> str:
@@ -434,10 +709,11 @@ def answer_only_verdict(scope) -> str:
     if scope.get("type") == "http":
         if scope.get(CARD_STEP_SCOPE_KEY) is True:
             return "ok"
-        return "ok" if answer_only_http_allowed(scope.get("method"), path) else "refuse"
+        allowed = answer_only_http_allowed(scope.get("method"), path, _query_of(scope))
+        return "ok" if allowed else "refuse"
     if path == "/api/events":
         return "ok"
-    if _TERMINAL_WS.fullmatch(path):
+    if _local_terminal(path):
         return "filter"
     return "refuse"
 
@@ -456,103 +732,164 @@ def _is_resize(msg: dict) -> bool:
 
 
 #: How often an open phone socket re-reads the phone store even when this
-#: process saw no change (another process may have written it).
+#: process saw no change (another process may have written it), and how
+#: often an idle one is checked without waiting for a frame.
 _SOCKET_RECHECK_S = 2.0
 
 
-def phone_socket_guard(phone: dict, path: str, receive, send):
-    """Wrap a phone's websocket so the phone's CURRENT record decides every
-    frame, both ways (as ``auth._guest_socket_guard`` does for guest links):
-    signed out → closed at once (4401, "This iPhone was signed out"); the
-    pairing switch (or the gate) turned off → closed within a couple of
-    seconds (4401);
-    switched to answer only → a socket it may not hold is closed (4403) and
-    a terminal socket stops taking input (only resize frames pass), and back
-    again when typing is turned on. Returns ``(receive, send)``."""
-    from starlette.websockets import WebSocketDisconnect
+class PhoneSocketGuard:
+    """Wraps a phone's websocket so the phone's CURRENT record decides every
+    frame, both ways (as ``auth._guest_socket_guard`` does for guest links),
+    and a watcher closes an idle socket within :data:`_SOCKET_RECHECK_S`:
 
-    pid = str(phone.get("id") or "")
-    word = _ma._word_for(phone)
-    st = {
-        "rev": _ma.revision(),
-        "at": time.monotonic(),
-        "phone": dict(phone),
-        "cut": 0,
-        "closed": False,
-        "off": False,
-    }
+    * signed out → closed (4401, "This iPhone was signed out");
+    * phone sign-ins turned off, or the sign-in gate (``pairing_live``) →
+      closed (4401, "Phone sign-ins are off on this computer");
+    * switched to answer only → a socket it may not hold is closed (4403); a
+      terminal socket stops taking input (only resize frames pass), and takes
+      it again when typing is turned back on.
+    """
 
-    def _current() -> Optional[dict]:
-        if st["cut"]:
+    def __init__(self, phone: dict, path: str, receive, send) -> None:
+        self.pid = str(phone.get("id") or "")
+        self.word = _ma._word_for(phone)
+        self.path = path
+        self._receive = receive
+        self._send = send
+        self._send_lock = None  # made on first use (needs the running loop)
+        self.rev = _ma.revision()
+        self.at = time.monotonic()
+        self.phone: Optional[dict] = dict(phone)
+        self.cut = 0
+        self.off = False
+        self.closed = False
+
+    # -- the decision ------------------------------------------------------ #
+    def _current(self, force: bool = False) -> Optional[dict]:
+        if self.cut:
             return None
         rev = _ma.revision()
         now = time.monotonic()
-        if rev != st["rev"] or now - st["at"] >= _SOCKET_RECHECK_S:
-            st["phone"] = _ma.phone_by_id(pid)
-            st["rev"] = _ma.revision()
-            st["at"] = now
-            if st["phone"] is not None and not _auth.phone_pairing_on():
-                st["phone"], st["off"] = None, True  # the switch went off
-        return st["phone"]
+        if force or rev != self.rev or now - self.at >= _SOCKET_RECHECK_S:
+            self.phone = _ma.phone_by_id(self.pid)
+            self.rev = _ma.revision()
+            self.at = now
+            if self.phone is not None and not _ma.pairing_live():
+                self.phone, self.off = None, True
+        return self.phone
 
-    def _verdict() -> str:
-        rec = _current()
+    def verdict(self, force: bool = False) -> str:
+        """``"ok"``, ``"filter"`` or ``"cut"`` for the next frame."""
+        rec = self._current(force)
         if rec is None:
-            st["cut"] = st["cut"] or 4401
+            self.cut = self.cut or 4401
             return "cut"
         if rec.get("can_type") is False:
-            v = answer_only_verdict({"type": "websocket", "path": path})
+            v = answer_only_verdict({"type": "websocket", "path": self.path})
             if v == "refuse":
-                st["cut"] = 4403
+                self.cut = 4403
                 return "cut"
             return v
         return "ok"
 
-    async def _cut() -> None:
-        code = st["cut"] or 4401
-        if not st["closed"]:
-            st["closed"] = True
-            if code == 4403:
-                reason = ANSWER_ONLY_REFUSAL
-            elif st["off"]:
-                reason = "Phone sign-ins are off on this computer"
-            else:
-                reason = signed_out_line(word)
+    # -- closing -------------------------------------------------------------- #
+    def _reason(self) -> str:
+        if self.cut == 4403:
+            return ANSWER_ONLY_REFUSAL
+        if self.off:
+            return "Phone sign-ins are off on this computer"
+        return signed_out_line(self.word)
+
+    async def _lock(self):
+        import asyncio
+
+        if self._send_lock is None:
+            self._send_lock = asyncio.Lock()
+        return self._send_lock
+
+    async def _close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        lock = await self._lock()
+        async with lock:
             try:
-                await send({"type": "websocket.close", "code": code, "reason": reason})
+                await self._send(
+                    {
+                        "type": "websocket.close",
+                        "code": self.cut or 4401,
+                        "reason": self._reason(),
+                    }
+                )
             except Exception:  # noqa: BLE001 — already gone
                 pass
-        raise WebSocketDisconnect(code)
 
-    async def guarded_receive():
+    async def _cut(self) -> None:
+        from starlette.websockets import WebSocketDisconnect
+
+        await self._close()
+        raise WebSocketDisconnect(self.cut or 4401)
+
+    # -- the ASGI side --------------------------------------------------------- #
+    async def receive(self):
         while True:
-            if _verdict() == "cut":
-                await _cut()
-            msg = await receive()
+            if self.verdict() == "cut":
+                await self._cut()
+            msg = await self._receive()
+            if msg.get("type") == "websocket.disconnect":
+                self.closed = True
+                return msg
             if msg.get("type") != "websocket.receive":
                 return msg
-            v = _verdict()
+            v = self.verdict()
             if v == "cut":
-                await _cut()
+                await self._cut()
             if v == "filter" and not _is_resize(msg):
                 continue  # a keystroke, a paste, a terminal reply: dropped
             return msg
 
-    async def guarded_send(message):
-        if message.get("type") == "websocket.close":
-            st["closed"] = True
-        elif message.get("type") != "websocket.accept" and _verdict() == "cut":
-            await _cut()
-        await send(message)
+    async def send(self, message) -> None:
+        kind = message.get("type")
+        if kind == "websocket.close":
+            if self.closed:
+                return
+            self.closed = True
+        elif kind != "websocket.accept" and self.verdict() == "cut":
+            await self._cut()
+        lock = await self._lock()
+        async with lock:
+            await self._send(message)
 
-    return guarded_receive, guarded_send
+    async def watch(self) -> None:
+        """Run beside the app: close the socket within a recheck interval of
+        the phone losing it, even when no frame moves (an idle terminal, a
+        quiet event stream). The app's next receive then sees the close."""
+        import asyncio
+
+        while not self.closed:
+            await asyncio.sleep(_SOCKET_RECHECK_S)
+            if self.closed:
+                return
+            if self.verdict(force=True) == "cut":
+                await self._close()
+                return
+
+
+def phone_socket_guard(phone: dict, path: str, receive, send):
+    """``(receive, send)`` guarded by a :class:`PhoneSocketGuard` (without its
+    idle watcher: :func:`serve_phone` runs that)."""
+    g = PhoneSocketGuard(phone, path, receive, send)
+    return g.receive, g.send
 
 
 async def serve_phone(app, phone: dict, scope, receive, send) -> None:
     """The gate's phone branch: the request comes from paired phone
     ``phone`` (its public record). Notes who it is on the scope, refuses
-    what an answer-only phone may not do, and guards a socket for the life
-    of the connection (:func:`phone_socket_guard`)."""
+    what this phone may not do (:func:`phone_verdict`), and guards a socket
+    for the life of the connection (:class:`PhoneSocketGuard` and its
+    watcher)."""
+    import asyncio
+
     from backend.web.core import auth as _a
 
     state = scope.setdefault("state", {})
@@ -560,19 +897,57 @@ async def serve_phone(app, phone: dict, scope, receive, send) -> None:
     if isinstance(state, dict):
         state["phone"] = phone.get("id")
         state["phone_answer_only"] = answer_only
-    if answer_only and answer_only_verdict(scope) == "refuse":
+    refusal = phone_verdict(scope, answer_only)
+    if refusal:
         await _a._deny(
             scope,
             receive,
             send,
             status=403,
-            message=ANSWER_ONLY_REFUSAL,
+            message=refusal,
             ws_code=_a._WS_CLOSE_FORBIDDEN,
         )
         return
-    if scope.get("type") == "websocket":
-        receive, send = phone_socket_guard(phone, scope.get("path", ""), receive, send)
-    await app(scope, receive, send)
+    if scope.get("type") != "websocket":
+        await app(scope, receive, send)
+        return
+    guard = PhoneSocketGuard(phone, scope.get("path", ""), receive, send)
+    watcher = asyncio.ensure_future(guard.watch())
+    try:
+        await app(scope, guard.receive, guard.send)
+    finally:
+        guard.closed = True
+        watcher.cancel()
+
+
+def watch_only(ws) -> bool:
+    """Whether this websocket is an answer-only phone's: it watches a
+    session's terminal and never wakes, relaunches or drives it."""
+    state = getattr(ws, "scope", ws).get("state") or {}
+    return isinstance(state, dict) and state.get("phone_answer_only") is True
+
+
+#: Why a watch-only terminal did not attach.
+NOT_RUNNING_LINE = (
+    "This session isn't running. Start it from your computer, or from a phone "
+    "that may type."
+)
+
+
+def watch_terminal_name(title: str):
+    """The tmux session a watch-only terminal may attach to: the session's own,
+    only while it is already running (never woken, never relaunched, never one
+    being closed). → ``(name, None)`` or ``(None, why)``. Blocking."""
+    from backend.session import tmux
+    from backend.web.core import session_teardown as _teardown
+
+    name = tmux.to_mindflock_tmux_name(title)
+    if _teardown.is_ending(name):
+        return None, NOT_RUNNING_LINE
+    live = _ma._server()._live_session_name(name)
+    if live is None:
+        return None, NOT_RUNNING_LINE
+    return live, None
 
 
 def signed_out_line(word: str) -> str:
@@ -920,29 +1295,74 @@ def phone_https_on(port: int) -> dict:
     if rc != 0:
         kind, error = _explain(out)
         return _set_https(kind=kind, error=error)
+    # Only an entry this call made is ever taken away again (phone_https_off).
+    _ma.set_pairing_meta(**{HTTPS_CREATED_KEY: _created_mark(name, port)})
     return _set_https(on=True, url="https://%s" % name)
 
 
+#: ``phones.json`` meta key: ``"<name>:<port>"`` of the serve entry MindFlock
+#: made (absent: it made none, or took it away again).
+HTTPS_CREATED_KEY = "https_created"
+
+
+def _created_mark(name: str, port: int) -> str:
+    return "%s:%d" % (name, int(port))
+
+
+def https_created() -> str:
+    """The serve entry MindFlock recorded making (``"<name>:<port>"``), or ``""``."""
+    try:
+        return str(_ma.pairing_meta().get(HTTPS_CREATED_KEY) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def phone_https_off(port: int) -> dict:
-    """Remove the https serve entry for this computer's name, only if it is
-    ours (it proxies ``/`` to this server's port and nothing else). Anything
-    else on port 443 is left as it is. Blocking. Returns :func:`https_state`."""
+    """Remove the https serve entry for this computer's name, only when
+    MindFlock recorded making it (``phones.json`` meta, :func:`phone_https_on`)
+    AND it is still that entry (one root handler proxying to this server's
+    port). A hand-made entry that looks the same, or one changed since, is
+    left as it is (and the record is dropped). Blocking. Returns
+    :func:`https_state`."""
+    created = https_created()
+    if not created:
+        return _set_https()
     name, _ip = _ma._server()._tailscale_info()
     if not name:
         return _set_https()
-    if https_owner(_serve_status(), name, port) != "ours":
+    serve = _serve_status()
+    if serve is None:
+        return _set_https()  # unreadable: try again another time
+    if created != _created_mark(name, port) or https_owner(serve, name, port) != "ours":
+        _ma.set_pairing_meta(**{HTTPS_CREATED_KEY: None})
         return _set_https()
     rc, out = _run(["tailscale", "serve", "--https=%d" % HTTPS_PORT, "off"])
     if rc != 0:
         kind, error = _explain(out)
         return _set_https(kind=kind, error=error)
+    _ma.set_pairing_meta(**{HTTPS_CREATED_KEY: None})
     return _set_https()
+
+
+def reconcile_https() -> Optional[dict]:
+    """At boot: when MindFlock recorded making the phone's https entry but
+    tailscale mode or the sign-in gate is off now (changed while the server
+    was down), take it away (:func:`phone_https_off`). None when there was
+    nothing to do. Never under the test suite (``_run``'s guard). Never raises."""
+    try:
+        if not _https_allowed() or not https_created():
+            return None
+        if _auth.auth_enabled() and _ma._serve_mode_setting() == "tailscale":
+            return None
+        return phone_https_off(_ma._server()._server_port())
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def on_reachability_off(port: int) -> Optional[dict]:
     """The settings save calls this when tailscale mode is turned off, and the
     gate switch when the sign-in gate is turned off: the phone's https entry
-    goes with it (only if it is ours). None when it did not try."""
+    goes with it (only if MindFlock made it). None when it did not try."""
     if not _https_allowed():
         return None
     try:
@@ -1071,18 +1491,21 @@ def _signed_out_html(word: str) -> str:
 # --------------------------------------------------------------------------- #
 # Routes
 # --------------------------------------------------------------------------- #
-@contextlib.asynccontextmanager
 def _boot() -> None:
     """Make the one-time "on by default" choice, then, with pairing on, the
-    identity and phone TLS keys (so no anonymous request ever creates them)."""
+    identity and phone TLS keys (so no anonymous request ever creates them),
+    and take away a phone https entry MindFlock made if tailscale mode or the
+    sign-in gate went off while the server was down (:func:`reconcile_https`)."""
     decide_default(_BOOT_PRIOR_USE)
     if _auth.phone_pairing_on():
         ensure_keys()
+    reconcile_https()
 
 
+@contextlib.asynccontextmanager
 async def _lifespan(_app):
     """Boot: :func:`_boot` (not under pytest: it writes the settings store
-    and the key files)."""
+    and the key files, and may run ``tailscale``)."""
     if not _under_pytest():
         try:
             import asyncio
@@ -1098,44 +1521,47 @@ async def _lifespan(_app):
 # --------------------------------------------------------------------------- #
 #: route -> (most calls, per seconds) for one caller address.
 RATE_LIMITS = {"pair": (10, 60.0), "hello": (30, 60.0)}
-_RATE: dict = {}  # (route, address) -> [window start, count]
+#: route -> most calls per window from ALL callers together: what holds when
+#: many addresses (or one that can pick its own) call.
+RATE_TOTALS = {"pair": 30, "hello": 120}
+_RATE: "collections.OrderedDict" = collections.OrderedDict()  # key -> [start, n]
 _RATE_MAX_KEYS = 4096
 
 
 def _caller_address(request: Request) -> str:
-    """The address a throttle counts against: the tailnet peer when it can be
-    believed (``tailscale serve`` hands requests on from 127.0.0.1), else the
-    socket's own peer."""
-    try:
-        from backend.web.core import tailnet_trust as _tt
-
-        ip = _tt.peer_ip(request.scope)
-        if ip:
-            return ip
-    except Exception:  # noqa: BLE001
-        pass
+    """The address a throttle counts against: the socket's own peer, never a
+    forwarding header (a local process may set any ``X-Forwarded-For``).
+    Behind ``tailscale serve`` every phone is ``127.0.0.1`` and shares one
+    count, which the per-route total caps anyway. No lookup, no blocking."""
     client = request.scope.get("client") or ("", 0)
     return str(client[0] or "")
 
 
+def _count(key, per: float, now: float) -> int:
+    """One more call in ``key``'s fixed window → the window's count. Call
+    under the lock. The oldest windows are dropped past the key limit (never
+    every window at once)."""
+    win = _RATE.get(key)
+    if win is None or now - win[0] >= per:
+        win = [now, 0]
+        _RATE.pop(key, None)
+        _RATE[key] = win
+    win[1] += 1
+    while len(_RATE) > _RATE_MAX_KEYS:
+        _RATE.popitem(last=False)
+    return win[1]
+
+
 def rate_limited(route: str, request: Request, now: Optional[float] = None) -> bool:
-    """Count one call to ``route`` from this caller; True when it is over the
-    limit (the call is then refused with 429). Fixed windows, in memory."""
+    """Count one call to ``route`` from this caller; True when it is over its
+    own limit or over the route's total (the call is then refused with 429).
+    Fixed windows, in memory."""
     most, per = RATE_LIMITS[route]
     now = time.monotonic() if now is None else now
-    key = (route, _caller_address(request))
     with _LOCK:
-        if len(_RATE) > _RATE_MAX_KEYS:
-            for k in [k for k, v in _RATE.items() if now - v[0] >= per]:
-                _RATE.pop(k, None)
-            if len(_RATE) > _RATE_MAX_KEYS:
-                _RATE.clear()
-        win = _RATE.get(key)
-        if win is None or now - win[0] >= per:
-            _RATE[key] = [now, 1]
-            return False
-        win[1] += 1
-        return win[1] > most
+        total = _count((route, "*"), per, now)
+        mine = _count((route, _caller_address(request)), per, now)
+    return mine > most or total > RATE_TOTALS[route]
 
 
 def _too_many(per: float) -> JSONResponse:
@@ -1251,6 +1677,16 @@ async def pair(request: Request) -> JSONResponse:
         resp = JSONResponse({"ok": True, "phone": public, "next": "/m"})
         _auth.set_guest_cookie(resp, credential, secure=request.url.scheme == "https")
         return _no_store(resp)
+    import asyncio
+
+    def facts() -> dict:  # tailscale and key files: off the event loop
+        return {
+            "computer": {"name": _computer_name()},
+            **_addresses_doc(),
+            "identity": identity_doc(),
+        }
+
+    about = await asyncio.to_thread(facts)
     return _no_store(
         JSONResponse(
             {
@@ -1259,9 +1695,7 @@ async def pair(request: Request) -> JSONResponse:
                 "phone": public,
                 "credential": credential,
                 "cookie": {"name": _auth.cookie_name_for(credential)},
-                "computer": {"name": _computer_name()},
-                **_addresses_doc(),
-                "identity": identity_doc(),
+                **about,
                 "can_type": phone["can_type"],
             }
         )
@@ -1286,15 +1720,15 @@ def hello(request: Request, nonce: str = "") -> JSONResponse:
             {"error": "nonce: 16 to 128 letters, digits, - or _"}, status_code=400
         )
     host = (request.headers.get("host") or "").strip().lower()[:255]
-    doc = _addresses_doc()
     try:
-        ident = _identity()
-        sig = ident.sign(hello_message(host, nonce, tuple(doc["addresses"])))
+        ident = _identity()  # never created here (503 before any pairing code)
         identity = identity_doc()
         if identity is None:
             raise ValueError("no identity")
     except Exception:  # noqa: BLE001
         return JSONResponse({"error": "identity unavailable"}, status_code=503)
+    doc = _addresses_doc()  # only now: it may run tailscale (cached a few seconds)
+    sig = ident.sign(hello_message(host, nonce, tuple(doc["addresses"])))
     return _no_store(
         JSONResponse(
             {
@@ -1308,6 +1742,29 @@ def hello(request: Request, nonce: str = "") -> JSONResponse:
             }
         )
     )
+
+
+def signs_itself_out(scope, pid: str) -> bool:
+    """Whether this request is phone ``pid`` itself, so it may sign itself
+    out (and nothing else): its Bearer is that phone's own credential (the
+    iPhone app), or one of its cookies is and it is a browser's own
+    same-origin fetch (the page; a cookie alone could be a cross-site post).
+    Never relayed by another MindFlock. Never raises."""
+    try:
+        headers = scope.get("headers") or []
+        if not pid or any(k == _auth._REMOTE_HEADER for k, _ in headers):
+            return False
+        bearer = _auth._bearer_from(headers)
+        if bearer:
+            rec = _ma.phone_for(bearer)
+            return bool(rec) and secrets.compare_digest(str(rec.get("id")), str(pid))
+        from backend.web import server as _server
+
+        return _server._phone_link_person(scope) and pid in _ma.phones_from_cookies(
+            headers
+        )
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _person_at_computer(request: Request) -> bool:

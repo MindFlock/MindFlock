@@ -1285,7 +1285,23 @@ class AuthMiddleware:
         if not auth_enabled() and not tunneled(scope):
             await self.app(scope, receive, send)
             return
-        if public or member_route:
+        if public:
+            await self.app(scope, receive, send)
+            return
+        if member_route:
+            # A member route's handler checks the fleet key or the owner's
+            # token itself. A paired phone calling one (no fleet key: a phone
+            # never holds it) still goes through the phone branch, so what a
+            # phone is refused (mobile_pair.phone_verdict) holds here too.
+            mbearer = _bearer_from(headers)
+            phone = None
+            if not token_valid(mbearer):  # the owner's token or the fleet key
+                phone = phone_signed_in(list(_cookies_from(headers)) + [mbearer])
+            if phone is not None:
+                from backend.web.core import mobile_pair as _mobile_pair
+
+                await _mobile_pair.serve_phone(self.app, phone, scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
 
