@@ -1618,6 +1618,7 @@ def build(
     autopilot: Optional[Dict[str, dict]] = None,
     dismissed: Iterable[str] = (),
     session: str = "",
+    cards_in: Iterable[dict] = (),
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -1629,7 +1630,9 @@ def build(
     already a ``flight_you`` waiting row). ``reviews``: the open Ready to
     check cards. ``followups``: the follow-ups in ``needs_you``.
     ``autopilot``: the Fast-track records (how far a Yes carries the work).
-    ``dismissed``: card ids the person left ("Leave it closed")."""
+    ``dismissed``: card ids the person left ("Leave it closed").
+    ``cards_in``: cards built elsewhere in this contract (core.placement's
+    "Can <device> take sessions…?")."""
     rows = [r for r in rows if isinstance(r, dict)]
     by_title: Dict[str, dict] = {}
     for r in rows:
@@ -1675,6 +1678,9 @@ def build(
                 add(_followup_card(ctx, f))
             except Exception:  # noqa: BLE001
                 continue
+    for c in cards_in or ():
+        if isinstance(c, dict) and c.get("id") and c.get("band") in BANDS:
+            add(c)
     for r in rows:
         if r.get("device") or r.get("pending"):
             continue
@@ -1868,6 +1874,12 @@ def decisions(session: str = "") -> List[dict]:
         autopilot = _autopilot.snapshot()
     except Exception:  # noqa: BLE001
         autopilot = {}
+    try:
+        from backend.web.core import placement as _placement
+
+        device_asks = _placement.takes_cards()
+    except Exception:  # noqa: BLE001
+        device_asks = []
     return build(
         rows,
         waiting,
@@ -1879,6 +1891,7 @@ def decisions(session: str = "") -> List[dict]:
         autopilot=autopilot,
         dismissed=dismissed(),
         session=session,
+        cards_in=device_asks,
     )
 
 

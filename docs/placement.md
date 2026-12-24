@@ -103,6 +103,7 @@ dynamic parts for 20 s. It reports:
 | `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
 | `agents`, `accounts` | installed and signed in; auth profile labels | `setup_steps`, settings (labels only) |
 | `usage` | Claude usage percent | the cached usage file |
+| `pools` | per agent with an account pool: could an automatic session start on one of its accounts now (`room`: true, false, or null when it couldn't be checked), and why not | the pool's own chooser (`profile_home.limit_swap_target`, automatic, the whole pool); it changes nothing |
 | `repos` | repo **keys** (`github.com/owner/repo`), never paths | the repo picker |
 | `creds` | **names only**: AWS profile headers, `gh` signed in (exit code), docker, gcloud config names, azure, kube | config file headers and CLI presence; never a value |
 | `rules` | this device's "stays here" repos and hints | `placement.json` |
@@ -164,7 +165,7 @@ plain and explainable:
 | New dialog | "Runs on" defaults to **Auto** while more than one device answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
 | Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
 | Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked device in that device's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
-| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is never offered again. It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
+| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is not offered again for an hour (written to `placement_gate.json` next to `placement.json`, so a restart keeps it; a rename carries it). It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
 | Routes and Intake | **Not yet.** A route is flown by THIS device's flight driver, so its session must be local. See the gaps. |
 
 A forwarded create (`placement_apply.forward`):
@@ -546,6 +547,55 @@ the Windows host's side only (inside WSL): moving a session would not give
 Windows its memory back. Each change of decision is one `offload ladder: …`
 line in the server log.
 
+### Which devices may receive a move
+
+An automatic move goes only to a device you said yes to. Step 3 of the
+ladder (`placement_offload`, both **ask** and **on**) marks its question to
+placement (`automatic_move`), and placement then holds every other device to
+these rules, in this order (`placement.auto_target_refusal`; the first one
+that fails is the device's reason in the candidates list):
+
+1. **Can take sessions** is on for it: "is not switched on to take sessions
+   (Can take sessions is off)". Off for every device until you turn it on.
+2. Its memory reads **ok**: "its memory is low", "its memory is critically
+   low", "its memory can't be read".
+3. It has **room** for another session: "has no room for another session".
+4. It is **not on battery**: "is on battery".
+5. The session's agent has an account with **room in its pool** there (the
+   report's `pools`): "has no Claude account with room: every account is at
+   its limit". A pool that couldn't be checked counts as room.
+
+It must also be **connected**: a report older than 120 s reads "is offline or
+not answering", for every decision. Among the devices left, one switched on
+as **Always on** gets a bonus (8 points, "mac-mini is always on").
+
+A move you ask for (Move to, or Move to › Auto) is not held to these rules: a
+device with low memory or Can take sessions off can still be offered, and its
+score says what it has.
+
+The two switches live in `placement.json` (`targets: {device key: {takes,
+always_on}}`): THIS device's wish about where its own sessions go, set in
+Settings (`PUT /api/placement/settings {targets: {...}}`, a key set to `null`
+is removed). They never sync.
+
+**Asked once.** When a device is linked, MindFlock asks once: "Can mac-mini
+take sessions when this computer runs low on memory?", with the device's
+real name (its label, else its host name). `placement.takes_asks` raises the
+question the first time it sees a linked device that has never been asked
+about and whose switches you have not set in Settings. It writes the question
+down at once (`placement.json` `asked: {device key: {at, answer,
+answered_at, label}}`), so it is raised exactly once, across restarts, with
+one `placement.takes_asked` event and one `takes.asked` log line. It is a
+decision card (kind `device_takes`, group `yours`, about no session) with
+**Yes, it can** and **Not now**. Each posts `POST /api/placement/takes/{device}
+{answer}`, which stores the answer and sets Can take sessions to it (Always
+on stays as it is). An answered question never comes back, even when the
+device is unlinked and linked again. Setting the switches in Settings first
+closes an open question. The screen that shows the question is another
+ticket's; the card is in `GET /api/decisions` already.
+
+The placement default for moving stays **ask** (`auto_move`).
+
 ### Failure and trust
 
 - **Offline device**: the stale report rules it out ("not answering since …").
@@ -687,7 +737,9 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/devices` | this device plus the peers' reports; `active` = Auto is on and more than one device answers |
 | `POST /api/placement/refresh` | re-pull every peer's report now |
 | `POST /api/placement/decide` | `{prompt, repo_path, general, program, spawned?, resolve?}` → the decision (`resolve` adds `target_repo_path`) |
-| `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}}`; PUT is configure-gated |
+| `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}, targets:{device: {takes, always_on}}, asked}`; PUT is configure-gated; `targets` merges per device (`null` removes one); `asked` is read-only here |
+| `GET /api/placement/takes` | `{asks: [{device, label, question, since}], targets}`: the open "Can <device> take sessions…?" questions (raising any new one first) and every device's switches |
+| `POST /api/placement/takes/{device}` | `{answer: "yes" \| "no"}` → `{device, asked, target}`; configure-gated; 400 for another answer, 404 `{code: "unknown"}` for a device never asked about |
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
@@ -700,4 +752,4 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
 
 Events: `placement.decision` (every log row), `placement.moved`,
-`placement.move_proposed`.
+`placement.move_proposed`, `placement.takes_asked`, `placement.takes_answered`.

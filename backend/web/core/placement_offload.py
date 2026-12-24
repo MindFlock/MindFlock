@@ -95,6 +95,9 @@ def _task_for_row(row: Dict[str, Any]) -> Dict[str, Any]:
         "spawned": True,
         "background": True,
         "placement_hints": {"heavy": True},
+        # Step 3 picks the target itself: held to the target rules
+        # (placement.auto_target_refusal: opted in, memory ok, room, pool).
+        "automatic_move": True,
     }
 
 

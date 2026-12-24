@@ -121,6 +121,7 @@ def sanitize(raw: Any) -> Dict[str, Any]:
     sess = r.get("sessions") if isinstance(r.get("sessions"), dict) else {}
     osd = r.get("os") if isinstance(r.get("os"), dict) else {}
     usage = r.get("usage") if isinstance(r.get("usage"), dict) else {}
+    pools = r.get("pools") if isinstance(r.get("pools"), dict) else {}
     hints: Dict[str, Any] = {}
     raw_hints = rules.get("hints") if isinstance(rules.get("hints"), dict) else {}
     for k, h in list(raw_hints.items())[:200]:
@@ -210,6 +211,11 @@ def sanitize(raw: Any) -> Dict[str, Any]:
             if claude
             else {}
         ),
+        "pools": {
+            _s(k, 32): {"room": _b(v.get("room")), "why": _s(v.get("why"), 160)}
+            for k, v in list(pools.items())[:20]
+            if isinstance(k, str) and k and isinstance(v, dict)
+        },
         "repos": [
             {"key": _s(x.get("key"), 200), "name": _s(x.get("name"), 80)}
             for x in (r.get("repos") or [])[:200]
