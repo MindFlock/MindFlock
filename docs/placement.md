@@ -542,13 +542,72 @@ close this copy or resume its queue. A copy whose create failed after the hold
 began, or that was replaced by another session of that name, has its record
 dropped on the next read.
 
-The conversation does not travel. Transcripts are agent-private and logins
-never move. The agent there gets a **brief**: the task, the last reply, what
-changed, and which files were left here.
-
 "Move it back" (Undo) is the same protocol in the other direction. The
 target accepts it over the link only to send the session back to the device
 that placed it there.
+
+### The conversation
+
+A moved Claude Code session **continues the same conversation** there
+(`core/session_handoff.py`; the CLI-specific half, where the files live and
+go, is `backend/providers/claude.py`: `conversation_files`,
+`conversation_dest`). Proven offline in `docs/notes/spike-resume.md` (A0).
+
+- **What travels.** The session's current conversation (its thread marker's
+  id): the transcript `projects/<slug>/<id>.jsonl`, its todos
+  `todos/<id>-*.json` and its rewind history `file-history/<id>/…`, read from
+  the config dir the session's account launches with. They are copied to a
+  temp folder (what was there at that moment), hashed, and sent with
+  `send_files.transfer` over the device link, SHA-256 per file; the
+  receiver's finish checks each one. Never a login: `.credentials.json`,
+  `.claude.json`, `auth.json` and anything `send_files.classify` refuses are
+  left out by name in any folder, and checked once more right before the
+  send. Nothing of it goes into a log line.
+- **Size.** At most 64 MB together (`MINDFLOCK_CONVERSATION_MAX_MB`) and
+  2,000 files. Above that the session moves with the summary.
+- **On the target**, once the work matched and before the copy's agent
+  launches, the files are looked up in the inbox **by transfer id**, hashed
+  again, and placed under the config dir of the account the copy runs as:
+  the transcript at the **target worktree's** slug (the CLI tells the agent
+  its new folder by itself). Names come from another device, so anything
+  that is not one of those shapes (`..`, an absolute path, another
+  conversation's files, a login file) is refused, and so is a link on the
+  way below a history folder (the history folder itself may be a link: a
+  shared history). A file of the same name already there is never
+  overwritten: an identical one is left as it is, a different one is kept
+  beside it as `<name>.kept-N`. All or nothing: any doubt undoes what was
+  placed. The inbox copy is removed either way. Then the session's thread
+  marker names the id, and its first launch there is `claude --resume
+  <id>`.
+- **What the copy is told.** The sender writes both lines; the target
+  queues the one that applies. "Conversation continued. You were moved from
+  ethan-laptop to mac-mini to free memory. Your files and branch are
+  unchanged. Continue." (plus the files left behind as secrets and what
+  waited for an asleep session), with the transcript's place named in case
+  the CLI could not resume it. Otherwise the brief starts "Continued from a
+  summary (why)." and carries, after the move's brief, the conversation's
+  focused summary (`session_handoff.for_session`). The move's result says
+  which: `conversation` (`continued` / `summary`), `conversation_label`,
+  and `conversation_reason`; `move.done` in the log too.
+- **Falls back to the summary** when: the agent is not Claude Code (Codex
+  waits: its spike passed on the CLI only, and its resume launch must pass
+  `-C <folder>` first), no conversation is recorded, its transcript is not
+  found, it is too big, the send fails or a checksum differs, a name is
+  refused, or the copy there runs another agent or a provisioned launcher.
+  An older target ignores the conversation and queues the summary.
+- **Nothing lost.** The original transcript is only read: it stays as it
+  was. Right before the close here (step 8) every file sent must still be
+  exactly what was sent, or the move stays here ("its conversation changed
+  while it moved"). A rollback (the target's abort, or a copy closed as an
+  orphan) removes what was placed there, puts a kept-aside copy back, and
+  clears the copy's thread marker.
+- **Not proven yet:** a real CLI resuming on a real second device (owner
+  experiment E2), and a target signed in to a different Claude account than
+  the source (E1; the vendor warns that can answer 403).
+
+Logins never move. Without its conversation, the agent there gets a
+**brief**: the task, the last reply, what changed, and which files were left
+here, then the summary.
 
 ### What never moves by itself
 
@@ -835,9 +894,8 @@ Left, honestly:
 - **Routes and Intake** don't place across devices yet: their sessions are
   flown by this device's flight driver. That needs a forwarded flight start
   (the target's driver flies it).
-- **The conversation** doesn't move. The agent continues from a brief. Copying
-  Claude's transcript (a jsonl file) so `--resume` works there is possible
-  but is an owner decision.
+- **The conversation** moves for Claude Code only (see "The conversation"
+  above). Codex and the other agents continue from a summary.
 - **Rules don't sync** between devices. Each device's report carries its
   own, but a device's choices follow only its own rules. Set a "stays" or a
   pin on the device where the work starts.
@@ -906,7 +964,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
-| `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
+| `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; with `conversation` (`continued` / `summary`, and `conversation_reason`) when a conversation came with it; this device or the sending device only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
 | `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |

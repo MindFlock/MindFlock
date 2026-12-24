@@ -29,11 +29,15 @@ other device has proved it holds exactly the same work:
    agent it applies the patch (``git apply --binary``: edits unstaged, new
    files untracked — as they were) and hashes its own working tree the same
    way. Equal tree hashes = nothing lost.
-6. **The conversation does not travel.** A transcript is the agent CLI's
-   private state and a login is never copied (a Claude refresh token rotates:
-   a copied one logs the real install out). The new session's first prompt
-   is a handoff brief: what the session was for, its commits, its last reply,
-   and that its uncommitted work was restored.
+6. **The conversation travels when it can** (T-103,
+   :mod:`backend.web.core.session_handoff`): a Claude Code transcript, its
+   todos and file history go through the same verified transfer, are placed
+   under the copy's account at the new folder's slug, and the copy launches
+   with ``--resume <id>`` ("Conversation continued."). Otherwise its first
+   prompt is a handoff brief ("Continued from a summary"): what the session
+   was for, its commits, its last reply, that its uncommitted work was
+   restored, and a summary of the conversation. A login is never copied (a
+   Claude refresh token rotates: a copied one logs the real install out).
 7. **Then, and only then, the session here is closed** — agent stopped,
    worktree KEPT (Recently closed can reopen it) — after checking that
    nothing changed here while the move ran (same HEAD, same tree). Changed =
@@ -487,6 +491,13 @@ def _drop_received(hid: str) -> Optional[Dict[str, Any]]:
     if title:
         _rehold(title)
         _close_parked_todo(title)
+    conv = (rec or {}).get("conversation")
+    if isinstance(conv, dict) and conv.get("name"):
+        # Its first launch is over (or never comes): later launches resume by
+        # the thread marker, like any session's.
+        from backend.providers import claude as _claude
+
+        _claude.forget_moved_conversation(str(conv["name"]))
     return rec
 
 
@@ -1022,6 +1033,10 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
             _srv()._prompt_queue.remove_item(title, str(item_id))
         except Exception:  # noqa: BLE001
             pass
+    # T-103: the conversation placed for this copy goes with it.
+    from backend.web.core import session_handoff as _handoff_conv
+
+    _handoff_conv.unplace_conversation(rec.get("conversation"))
     _drop_received(hid)
     try:
         from backend.web.core import placement_log as _log
@@ -1061,6 +1076,22 @@ def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
         _received(hid, state="failed", error=str(err)[:300], want=want, tree="")
         return dict(_RECEIVED.get(hid) or {"state": "failed", "error": str(err)})
     ok = bool(want) and got == want
+    conv = handoff.get("conversation")
+    if conv is not None:
+        # T-103: the conversation that came with it, placed before the agent
+        # launches (core.session_handoff) — or only its inbox copy dropped.
+        from backend.web.core import session_handoff as _handoff_conv
+
+        if ok:
+            with _LOCK:
+                inst = _RECEIVED_INST.get(hid)
+                title = str((_RECEIVED.get(hid) or {}).get("title") or "")
+            _received(
+                hid,
+                conversation=_handoff_conv.receive_conversation(inst, title, wt, conv),
+            )
+        else:
+            _handoff_conv.discard_inbox_copy(conv)
     _received(
         hid,
         wt=wt,
@@ -1189,6 +1220,11 @@ def status_of(hid: str) -> Optional[Dict[str, Any]]:
     if rec is None:
         return None
     out = {k: rec.get(k) for k in ("state", "tree", "want", "error", "title")}
+    conv = rec.get("conversation")
+    if isinstance(conv, dict):
+        out["conversation"] = conv.get("state") or "summary"
+        if conv.get("reason"):
+            out["conversation_reason"] = str(conv["reason"])[:300]
     if rec.get("state") == "applied":
         out["state"] = (
             "ok" if _agent_launched(str(rec.get("title") or "")) else "pending"
@@ -1215,6 +1251,7 @@ def release(hid: str) -> Dict[str, Any]:
     if rec is None or rec.get("state") not in ok_states or not rec.get("verified"):
         return {"ok": False, "error": "no verified handoff %s to release" % hid}
     title = str(rec.get("title") or "")
+    _use_continued_line(title, rec)
     if not rec.get("order_held"):
         try:
             _unpark(title)
@@ -1222,6 +1259,23 @@ def release(hid: str) -> Dict[str, Any]:
             return {"ok": False, "error": "could not start its queue: %s" % err}
     _drop_received(hid)
     return {"ok": True, "title": title}
+
+
+def _use_continued_line(title: str, rec: Dict[str, Any]) -> None:
+    """T-103: the copy's conversation continued here, so its parked brief
+    (the summary the sender wrote for the case it couldn't) becomes the
+    short "Conversation continued." line. Never raises: a failure leaves the
+    summary, which is still right to read."""
+    from backend.web.core import session_handoff as _handoff_conv
+
+    text = _handoff_conv.continued_text(rec.get("conversation"))
+    ids = [str(b) for b in rec.get("brief_ids") or []]
+    if not text or not ids:
+        return
+    try:
+        _srv()._prompt_queue.update_item(title, ids[0], text)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _in_use(rec: Dict[str, Any]) -> str:
@@ -1382,6 +1436,10 @@ def abort(hid: str) -> Dict[str, Any]:
             "why": why,
             "error": "%s here was taken over (%s): it was not closed" % (title, why),
         }
+    # T-103: the conversation placed for the copy goes with it.
+    from backend.web.core import session_handoff as _handoff_conv
+
+    _handoff_conv.unplace_conversation(rec.get("conversation"))
     brief = set(rec.get("brief_ids") or [])
     queued: List[str] = []
     try:
@@ -2903,6 +2961,7 @@ async def move(
     from backend.web.core import remote as _remote
     from backend.web.core import send_files as _send_files
     from backend.web.core import send_session as _send
+    from backend.web.core import session_handoff as _handoff_conv
 
     run = run or asyncio.to_thread
     mid = uuid.uuid4().hex[:12]
@@ -3022,6 +3081,17 @@ async def move(
         # 3 + 5. the branch, and the session started on it.
         via, body = await _ship_branch(inst, title, dev, facts, run)
         _set(title, step="branch sent as %s" % via)
+        # T-103: the conversation itself, when it can travel (else the copy
+        # continues from a summary; core.session_handoff).
+        conv = await _handoff_conv.send_conversation(dev, inst, title, run)
+        _set(
+            title,
+            step=(
+                "conversation sent"
+                if conv["ok"]
+                else "conversation stays here: %s" % conv["reason"]
+            ),
+        )
         work = await run(_send.work_summary, facts)
         brief = await _send._brief(
             inst,
@@ -3033,15 +3103,41 @@ async def move(
             run,
             bundle=body.pop("_bundle", None),
         )
+        here = str(
+            _remote.self_identity().get("host")
+            or _remote.self_identity().get("key")
+            or "the other device"
+        )
         brief += _brief_tail(snap) + carried_text(carried, dorm)
+        brief = await run(
+            _handoff_conv.summary_brief,
+            inst,
+            brief,
+            here,
+            "" if conv["ok"] else conv["reason"],
+        )
+        handoff = {
+            "id": mid,
+            "transfer": transfer_id,
+            "file": PATCH_NAME,
+            "tree": snap["tree"],
+        }
+        if conv["ok"]:
+            handoff["conversation"] = dict(
+                conv["handoff"],
+                prompt=_handoff_conv.continued_prompt(
+                    here,
+                    str(dev.get("host") or dev["key"]),
+                    _remote.move_kind(reason, auto),
+                )
+                + _secrets_note(snap)
+                + carried_text(carried, dorm),
+            )
+        elif conv.get("handoff"):
+            handoff["conversation"] = conv["handoff"]  # landed damaged: dropped there
         body.update(
             prompt=brief,
-            handoff={
-                "id": mid,
-                "transfer": transfer_id,
-                "file": PATCH_NAME,
-                "tree": snap["tree"],
-            },
+            handoff=handoff,
             spawned=bool(getattr(inst, "Spawned", False)),
             placed_by={
                 "from": str(_remote.self_identity().get("key") or ""),
@@ -3091,6 +3187,19 @@ async def move(
                 % (dev["key"], str(got.get("tree") or "")[:10], snap["tree"][:10]),
             )
         _set(title, step="verified there: tree %s" % str(got.get("tree") or "")[:10])
+        continued = conv["ok"] and got.get("conversation") == "continued"
+        conversation = {
+            "conversation": "continued" if continued else "summary",
+            "conversation_label": (
+                _handoff_conv.CONTINUED if continued else _handoff_conv.FROM_SUMMARY
+            ),
+        }
+        if not continued:
+            conversation["conversation_reason"] = (
+                conv["reason"]
+                or str(got.get("conversation_reason") or "")
+                or "the other device could not continue it"
+            )[:300]
         # 7. nothing reached it meanwhile? Read live, right before the close
         # (after a settle, when set: input already on its way lands first).
         settle = _settle_s()
@@ -3105,6 +3214,9 @@ async def move(
             unchecked_ok and not auto,
             carried,
         )
+        if not why and conv["ok"]:
+            # The conversation that went is still the whole of it.
+            why = await run(_handoff_conv.conversation_changed, conv["sent"])
         if why:
             raise Refusal(409, "changed", why + " — it stays here")
         gone = await _still_wanted_there(dev, mid)
@@ -3146,16 +3258,19 @@ async def move(
             left_out=snap["left_out"],
             tree=snap["tree"],
             finished=time.time(),
+            **conversation,
         )
         _log.record(
             "move.done",
             title,
             dev["key"],
-            (reason or "moved by hand") + " — now %s there" % name,
+            (reason or "moved by hand")
+            + " — now %s there; %s" % (name, conversation["conversation_label"]),
             auto=auto,
             id=mid,
             via=via,
             left_out=snap["left_out"],
+            conversation=conversation["conversation"],
         )
         try:
             from backend.web.core import events as _events
@@ -3238,6 +3353,18 @@ async def move(
             if res is not None:
                 _remember_done(res)
     return res
+
+
+def _secrets_note(snap: Dict[str, Any]) -> str:
+    """The continued line's word on the files left behind as secrets."""
+    from backend.web.core.send_session import name_list
+
+    if not snap["left_out"]:
+        return ""
+    return (
+        " Left on the other device because they look like secrets: %s — ask "
+        "your user if you need them." % name_list(snap["left_out"], 10)
+    )
 
 
 def _brief_tail(snap: Dict[str, Any]) -> str:

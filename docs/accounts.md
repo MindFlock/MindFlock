@@ -253,6 +253,11 @@ when the switch changes.
   of the history. If the other account already has a longer copy, nothing is
   copied; if both copies went on separately, the other account's is kept
   beside it as `<id>.jsonl.kept-1`. With sharing on it does nothing.
+- **To another device**, a moved Claude session's transcript (with its
+  todos and file history) is placed under the config dir of the account its
+  copy runs as there, the same keep-both rule applying (docs/placement.md,
+  "The conversation"). If that device signs in to a different Claude
+  account, it is the unproven case below.
 - **Windows:** a symlink there needs Developer Mode or an elevated shell, so
   a history folder is linked with a directory junction instead, which needs
   neither. The prompt-history file cannot be a junction; without symlinks it
