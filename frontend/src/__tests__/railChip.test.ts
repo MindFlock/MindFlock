@@ -74,12 +74,13 @@ describe("desktop and phone say the same words", () => {
 });
 
 describe("the row uses it", () => {
-  it("shortens the chip; the second line is the purpose, never the status again", () => {
+  it("shortens the card's chip; the second line is the ask or the task, never a state word", () => {
     const row = rowSrc as string;
     expect(row).toContain("const chipWords = railChipWords(chipFull.label);");
-    // Pass-1 M5: the yellow status subtitle that repeated the chip is gone —
-    // the full words stay in the chip's tooltip.
+    // Pass-1 M5: the yellow status subtitle that repeated the chip is gone;
+    // the 1.0 row's line 2 is the card's short line or the task (SPEC §5.2).
     expect(row).not.toContain("chip-line");
-    expect(row).toContain("const taskLine = !!task;");
+    expect(row).toContain("<TaskLine inst={inst} />");
+    expect(row).toContain('className="lineage row-ask"');
   });
 });

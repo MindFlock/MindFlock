@@ -108,8 +108,7 @@ describe("TaskLine", () => {
   it("is what the rail row draws", () => {
     const row = normCode("components/sidebar/SidebarRow.tsx");
     expect(row).toContain("<TaskLine inst={inst} />");
-    expect(row).toContain("const task = taskLineOf(inst).text;");
     // The old inline span (prompt text, no headline) is gone.
-    expect(row).not.toContain('title={String(inst.last_prompt_full || task)}');
+    expect(row).not.toContain("title={String(inst.last_prompt_full");
   });
 });

@@ -63,7 +63,9 @@ describe("the calm first hour", () => {
     expect(defaultHiddenBars()).toEqual(expect.arrayContaining(["usage", "assistant", "ext:dbclient"]));
     setCalmBarDefaults([]);
     expect(defaultHiddenBars()).not.toContain("usage");
-    expect(defaultHiddenBars()).not.toContain("assistant");
+    // The Assistant is a Tools bar: off for every new install since 1.0
+    // (SPEC §5.2, OD-22), calm or not.
+    expect(defaultHiddenBars()).toContain("assistant");
   });
 
   it("opens the welcome tour once, on a genuinely first launch", () => {

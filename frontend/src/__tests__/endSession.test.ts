@@ -350,7 +350,8 @@ describe("the row menu ends a session in exactly two ways", () => {
   });
 
   it("the ✕ button is Close, and no 'End' / 'Delete + wipe' wording survives anywhere in the frontend", () => {
-    expect(row).toMatch(/title=\{[\s\S]{0,200}"Close session — stops the agent and moves it to Recently closed/);
+    // The ✕'s words ride in its Tooltip (1.0 row: ui/Tooltip, not a title).
+    expect(row).toMatch(/label=\{[\s\S]{0,200}"Close session — stops the agent and moves it to Recently closed/);
     const offenders: string[] = [];
     for (const rel of codeFiles()) {
       const s = read(rel);

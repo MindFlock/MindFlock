@@ -97,26 +97,23 @@ describe("the sidebar column is user-sized", () => {
 });
 
 describe("row density: more of the name fits on the line", () => {
-  it("sets the row title (and its rename input) smaller than body text", () => {
-    // --fs-sm, the type scale's 12px step (styles/tokens.css).
-    expect(rule(ROW_CSS, ".inst .title")).toContain("font-size: var(--fs-sm)");
+  // The 1.0 row (SPEC §5.2): the name is 13/500 (--fs-md), the grip is gone
+  // (drag starts anywhere on the row), and nesting moves the row by --nest.
+  it("sets the row title (and its rename input) at 13/500", () => {
+    expect(rule(ROW_CSS, ".inst .title")).toContain("font-size: var(--fs-md)");
+    expect(rule(ROW_CSS, ".inst .title")).toContain("font-weight: var(--fw-medium)");
     // The inline rename input must match, or the row height jumps mid-edit.
-    expect(rule(ROW_CSS, ".inst input.title-edit")).toContain("font-size: var(--fs-sm)");
+    expect(rule(ROW_CSS, ".inst input.title-edit")).toContain("font-size: var(--fs-md)");
   });
 
-  it("keeps the row grip hover-only and out of flow", () => {
-    const grip = rule(ROW_CSS, ".inst .grip");
-    expect(grip).toContain("position: absolute");
-    expect(grip).toContain("left: 1px");
-    expect(grip).toContain("opacity: 0;"); // not 0.35 — fully hidden at rest
-    expect(rule(ROW_CSS, ".inst-row:hover .grip")).toContain("opacity: 0.85");
-    expect(src("components/sidebar/SidebarRow.tsx")).toContain('className="grip"');
+  it("has no grip on a session row (a window row keeps its own)", () => {
+    expect(src("components/sidebar/SidebarRow.tsx")).not.toContain('className="grip"');
   });
 
-  it("reserves a lane for the grip in the row's left padding", () => {
+  it("pads the row on the spacing scale, one nest step per level", () => {
     const row = rule(ROW_CSS, ".inst-row");
-    // The spacing scale: 8px round, 12px (--sp-5) on the grip's side.
-    expect(row).toContain("padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5)");
+    expect(row).toContain("padding: 4px var(--s2) 4px calc(var(--s2) + 14px * var(--nest))");
+    expect(row).toContain("min-height: var(--row-h)");
     expect(row).toContain("position: relative");
   });
 

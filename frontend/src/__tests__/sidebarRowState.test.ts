@@ -48,6 +48,7 @@ vi.mock("react", async (orig) => {
 const { queryClient } = await import("../state/queries");
 const { SidebarRow, UncommittedMenu } = await import("../components/sidebar/SidebarRow");
 const { deriveSessionState } = await import("../lib/sessionState");
+const { rowStatus } = await import("../components/sidebar/rowStatus");
 
 const row = (o: Partial<Instance>): Instance =>
   ({
@@ -86,28 +87,36 @@ function render(inst: Instance): string {
   );
 }
 
-const dotClass = (html: string) => /class="dot ([^"]*)"/.exec(html)?.[1] || "";
-const chip = (html: string) => /<(span|button)[^>]*class="stagechip ([^"]*)"[^>]*>(.*?)<\/\1>/.exec(html);
+// The 1.0 row (SPEC §5.2): no state word, no dot, no chip on the row. The
+// status icon on the left says the state; its tooltip (and the row's aria
+// label) carry the word and one detail. A chip that carries a remedy
+// (Restart, Wake, Commit…) is in the row's hover card, in the same markup.
+const icon = (html: string) => /class="row-status[^"]*"[^>]*>\s*<svg[^>]*data-icon="([^"]+)"/.exec(html)?.[1] || "";
+const tip = (html: string) => /class="row-status[^"]*" aria-label="([^"]*)"/.exec(html)?.[1] || "";
+const line2 = (html: string) => /<div class="row-l2">([\s\S]*?)<\/div>/.exec(html)?.[1].replace(/<[^>]+>/g, "") || "";
+const card = (html: string) => /<div class="row-card"[\s\S]*$/.exec(html)?.[0] || "";
+const chip = (html: string) => /<(span|button)[^>]*class="stagechip ([^"]*)"[^>]*>(.*?)<\/\1>/.exec(card(html));
 
-describe("SidebarRow — dot and chip from the same state", () => {
+describe("SidebarRow — the status icon and its words come from the one state", () => {
   it.each(["working", "clarify", "limit", "offline", "idle"])("activity %s", (activity) => {
     const inst = row({ title: "same-" + activity, activity });
     const ss = deriveSessionState(inst);
+    const want = rowStatus(inst, ss);
     const html = render(inst);
-    // The dot carries the state's tone and key…
-    expect(dotClass(html)).toContain("tone-" + ss.tone);
-    expect(dotClass(html)).toContain("st-" + ss.state);
-    // …and the chip carries the SAME tone and the state's own word.
-    const c = chip(html);
-    expect(c, html).toBeTruthy();
-    expect(c![2]).toContain("tone-" + ss.tone);
-    expect(c![3]).toContain(ss.label);
+    expect(icon(html)).toBe(want.icon);
+    expect(tip(html)).toBe(want.tip.replace(/&/g, "&amp;"));
+    // The row's own markup before the card never prints the state word.
+    const rowOnly = html.slice(0, html.indexOf('<div class="row-card"'));
+    expect(rowOnly).not.toMatch(/class="stagechip/);
+    expect(rowOnly).not.toMatch(/class="dot /);
+    // The row's aria label carries the word.
+    expect(html).toMatch(new RegExp('<li [^>]*aria-label="same-' + activity + ", " + want.word.toLowerCase()));
   });
 
-  it("a crashed agent is red on BOTH: no green dot beside an Offline chip", () => {
+  it("a crashed agent is the red icon, and its card keeps Restart", () => {
     const html = render(row({ title: "dead", status: "running", activity: "offline" }));
-    expect(dotClass(html)).toContain("tone-broken");
-    expect(dotClass(html)).not.toContain("tone-working");
+    expect(icon(html)).toBe("st-offline");
+    expect(tip(html)).toBe("Agent closed");
     const c = chip(html)!;
     expect(c[1]).toBe("button"); // the chip IS the Restart action
     expect(c[2]).toContain("chip-restart");
@@ -115,36 +124,37 @@ describe("SidebarRow — dot and chip from the same state", () => {
     expect(c[3]).toContain("Restart");
   });
 
-  it("a limited agent is blue (waiting), not red, and offers no Restart", () => {
+  it("a limited agent waits, muted, and offers no Restart", () => {
     const html = render(row({ title: "lim", activity: "limit" }));
-    expect(dotClass(html)).toContain("tone-waiting");
-    const c = chip(html)!;
-    expect(c[1]).toBe("span");
-    expect(c[3]).toContain("Waiting on limit");
+    expect(icon(html)).toBe("st-waiting");
+    expect(tip(html)).toMatch(/^Waits/);
+    expect(html).not.toContain("chip-restart");
   });
 
-  it("an idle committed branch reads the table's word beside a neutral dot — never \"Committed\"", () => {
-    // pass-2 judge M2: "Committed" retired as a chip word (lib/stage chipState).
+  it("an idle committed branch is Idle, never \"Committed\"; with an open check card it is Review it", () => {
     const html = render(row({ title: "done", activity: "idle", stage: "committed" }));
-    expect(dotClass(html)).toContain("tone-neutral");
-    expect(chip(html)![3]).toBe("Awaiting task");
-    // With an open check card it is Ready to check.
+    expect(icon(html)).toBe("st-idle");
+    expect(tip(html)).toBe("Idle · your turn");
+    expect(html).not.toContain("Committed");
     const ready = render(row({ title: "ready", activity: "idle", stage: "committed", ready_to_check: { card: "rv_x", since: 1 } } as never));
-    expect(chip(ready)![3]).toBe("Ready to check");
+    expect(icon(ready)).toBe("st-review");
+    expect(line2(ready)).toBe("Ready to review");
   });
 
-  it("a needs-you chip is a door: a button that says where it goes", () => {
-    const pc = chip(render(row({ title: "pc", activity: "idle", stage: "interrupt" })))!;
-    expect(pc[1]).toBe("button");
-    expect(pc[2]).toContain("chip-needs");
-    expect(pc[3]).toBe("Pre-commit failed");
-    const html = render(row({ title: "q", activity: "clarify" }));
-    expect(html).toContain('aria-label="Question — answer it in the bell"');
-    // An idle row's chip is still just a word.
-    expect(chip(render(row({ title: "calm", activity: "idle" })))![1]).toBe("span");
+  it("a session that needs you: its icon is the door to Needs you, line 2 is the ask", () => {
+    const pc = render(row({ title: "pc", activity: "idle", stage: "interrupt" }));
+    expect(icon(pc)).toBe("st-failed");
+    expect(tip(pc)).toBe("Failed · pre-commit");
+    expect(line2(pc)).toBe("Pre-commit failed");
+    expect(pc).toContain('class="inst-row needs-you"');
+    const q = render(row({ title: "q", activity: "clarify" }));
+    expect(icon(q)).toBe("st-asks");
+    expect(q).toContain('class="inst-row needs-you"');
+    // An idle row is calm: its icon opens nothing.
+    expect(render(row({ title: "calm", activity: "idle" }))).toContain('class="inst-row"');
   });
 
-  it("a row idle on uncommitted changes says what it is, calmly, and offers Commit / Carry on", () => {
+  it("a row idle on uncommitted changes says so in its tooltip; its card offers Commit / Carry on", () => {
     const now = Date.now() / 1000;
     const dirty = {
       activity: "idle",
@@ -152,14 +162,14 @@ describe("SidebarRow — dot and chip from the same state", () => {
       diff_stat: { files: 3, additions: 120, deletions: 4, uncommitted: { files: 3, additions: 120, deletions: 4 } } as never,
     };
     const html = render(row({ title: "left", ...dirty }));
+    expect(icon(html)).toBe("st-idle");
+    expect(tip(html)).toBe("Idle · 3 uncommitted files");
     const c = chip(html)!;
     expect(c[1]).toBe("button");
     expect(c[3]).toBe("3 files uncommitted");
     expect(c[2]).toContain("chip-uncommitted");
-    expect(c[2]).toContain("tone-neutral");
     expect(c[2]).not.toContain("tone-attention");
     expect(c[2]).not.toContain("chip-needs");
-    expect(dotClass(html)).toContain("tone-neutral");
     expect(html).toContain('aria-label="3 files uncommitted · idle 25m — Commit or tell the agent to carry on"');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).not.toMatch(/unfinished work|possibly stuck/);
@@ -178,15 +188,14 @@ describe("SidebarRow — dot and chip from the same state", () => {
     expect(html).toContain("Carry on");
   });
 
-  it("a starting row pulses grey", () => {
+  it("a starting row waits, muted", () => {
     const html = render(row({ title: "new", status: "loading" }));
-    expect(dotClass(html)).toContain("tone-muted");
-    expect(dotClass(html)).toContain("st-starting");
-    expect(chip(html)![3]).toBe("Starting");
+    expect(icon(html)).toBe("st-waiting");
+    expect(tip(html)).toBe("Starting");
   });
 });
 
-describe("SidebarRow — the chip says the state, the sub-line doesn't repeat it", () => {
+describe("SidebarRow — the card's lines don't repeat the state", () => {
   const now = Date.now() / 1000;
   const subLines = (html: string) => [...html.matchAll(/<span class="lineage[^"]*"[^>]*>(.*?)<\/span>/g)].map((m) => m[1]);
   const worker = (inst: Instance, nested: boolean) =>
@@ -210,7 +219,7 @@ describe("SidebarRow — the chip says the state, the sub-line doesn't repeat it
 
   it("same state → the age only: a Working lane reads → PR · 32m", () => {
     const html = render(row({ title: "lane-work", activity: "working", activity_since: now - 32 * 60, lane: { target: "pr", ask_first: false } } as never));
-    expect(chip(html)![3]).toBe("Working");
+    expect(tip(html)).toBe("Working");
     expect(html).toContain('<span class="sl-lead">→ PR</span>');
     expect(html).toContain('<span class="sl-rest"> · 32m</span>');
     // The line's tooltip keeps the full words.
@@ -219,7 +228,7 @@ describe("SidebarRow — the chip says the state, the sub-line doesn't repeat it
 
   it("same state → the age only: a working worker reads 6m, not working · 6m", () => {
     const html = worker(row({ title: "w-nest", parent: "lead", activity: "working", activity_since: now - 6 * 60 } as never), true);
-    expect(chip(html)![3]).toBe("Working");
+    expect(tip(html)).toBe("Working");
     expect(subLines(html)).toEqual(["6m"]);
     expect(html).toMatch(/title="working · 6m\n/);
   });
@@ -234,10 +243,8 @@ describe("SidebarRow — the chip says the state, the sub-line doesn't repeat it
     expect(idle).toContain('<span class="sl-lead">→ PR</span>');
     expect(idle).not.toContain("sl-rest");
     const lim = worker(row({ title: "w-lim", parent: "lead", activity: "limit" } as never), true);
-    expect(chip(lim)![3]).toContain("Waiting on limit");
+    expect(tip(lim)).toMatch(/^Waits/);
     expect(subLines(lim)).toEqual([]);
     expect(lim).not.toContain("has-lineage");
-    // Its words ride in the chip's tooltip.
-    expect(lim).toMatch(/class="stagechip[^"]*"[^>]*title="[^"]*\nusage limit — waiting"/);
   });
 });
