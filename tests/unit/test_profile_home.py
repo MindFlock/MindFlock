@@ -463,8 +463,11 @@ def test_provider_login_uses_the_staged_command(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 # limit swap
 # --------------------------------------------------------------------------- #
-def test_limit_swap_mode_defaults_off_and_validates():
-    assert ph.limit_swap_mode() == "off"
+def test_limit_swap_mode_reads_the_pool_default_and_validates():
+    # Unset reads "auto": a pool with no on_limit of its own switches
+    # (auth_profiles.pool), and with the switch wired (T-113) the screen must
+    # not show "off" over that.
+    assert ph.limit_swap_mode() == "auto"
     ph.set_limit_swap_mode("ask")
     assert ph.limit_swap_mode() == "ask"
     with pytest.raises(ValueError):
@@ -572,7 +575,7 @@ def test_accounts_api_reports_and_saves(tmp_path, _home, monkeypatch):
     assert set(r["profiles"]) == {"work"}
     w = r["profiles"]["work"]
     assert w["copied_login_with"] == ["your own login (~/.claude)"]
-    assert w["share_history"] is True and r["limit_swap"] == "off"
+    assert w["share_history"] is True and r["limit_swap"] == "auto"
     states = {e["name"]: e["state"] for e in w["entries"]}
     assert states["skills"] == "pending" and states["projects"] == "pending"
     assert "rt-real" not in json.dumps(r)

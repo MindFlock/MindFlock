@@ -183,9 +183,10 @@ _OFF_ENV = "MINDFLOCK_PROFILE_HOME"
 LIMIT_SWAP_MODES = ("off", "ask", "auto")
 
 #: Whether the usage-limit hold in ``backend/web/core`` asks
-#: :func:`limit_swap_target` yet. Until it does the Accounts screen hides the
-#: option rather than show a setting that changes nothing.
-LIMIT_SWAP_WIRED = False
+#: :func:`limit_swap_target`: it does (``core.limit_switch``, T-113), by each
+#: pool's ``on_limit``, so the Accounts screen shows the option. False turns
+#: the switching off entirely (and hides the option again).
+LIMIT_SWAP_WIRED = True
 
 #: A reading older than this says nothing about whether an account is spent.
 _READING_FRESH_S = 30 * 60
@@ -790,8 +791,12 @@ def set_share_history(profile_id: str, on: bool) -> None:
 
 
 def limit_swap_mode() -> str:
-    mode = str(_load_options().get("limit_swap") or "off")
-    return mode if mode in LIMIT_SWAP_MODES else "off"
+    """The old machine-wide limit-swap option as the Accounts screen shows it.
+    Unset reads ``auto``: what a pool with no ``on_limit`` of its own does
+    then (``auth_profiles.pool``: ``switch``), so the screen never shows
+    "off" over a pool that switches."""
+    mode = str(_load_options().get("limit_swap") or "auto")
+    return mode if mode in LIMIT_SWAP_MODES else "auto"
 
 
 def set_limit_swap_mode(mode: str) -> None:

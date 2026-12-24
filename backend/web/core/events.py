@@ -174,6 +174,16 @@ EVENT_NAMES = (
     # profile id). Emitted by the hot-swap route, which restarts the agent, so
     # a hook can re-key whatever it tracks per identity.
     "session.profile_changed",
+    # A session at its account's usage limit was switched to the pool's next
+    # account and continues (core.limit_switch, SPEC §13.2): ``old``/``new``
+    # are the account ids ("default" = the CLI's own login), data: {"from",
+    # "from_label", "to", "to_label", "line" — the terminal's flash line
+    # "⟳ Continued on Work (Personal hit its limit)", "how": "resume" | "summary",
+    # "reason" (why a summary took the conversation's place, else ""),
+    # "batch" — one id per group switched off one account together (one bell
+    # entry per batch; no toast), "reset_at"}. Once per switch, never repeated
+    # by a restart.
+    "session.account_switched",
     # Inter-agent mailbox (core.mailbox): a message was left for this session
     # (data: {"id", "from" — the sending session's title, "" for the CLI or an
     # external client, "kind": "message"|"result", "text" — its first 200

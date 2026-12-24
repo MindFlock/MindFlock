@@ -11704,6 +11704,11 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     first swap to an identity has nothing to restore and starts fresh
     (``resumed`` in the response says which). The worktree, shell pane and diff
     state are untouched.
+
+    ``"keep_thread": true`` keeps the current conversation instead (the
+    switch at a usage limit, core.limit_switch: the next account can read
+    it); ``"fresh_thread": true`` starts a new one, and restarts the agent
+    even when the account is unchanged.
     """
     moving = _moving_refusal(title)  # moving between devices: wait for it
     if moving is not None:
@@ -11716,6 +11721,13 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     perr = _profile_id_error(profile_id)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
+    keep_thread = payload.get("keep_thread") is True
+    fresh_thread = payload.get("fresh_thread") is True
+    if keep_thread and fresh_thread:
+        return JSONResponse(
+            {"error": "keep_thread and fresh_thread can't both be set"},
+            status_code=400,
+        )
     prev_profile_id = getattr(inst, "ProfileId", "") or ""
     prev_profile_model = getattr(inst, "ProfileModel", "") or ""
     # The model override rides along only when the caller sends the key — a
@@ -11742,7 +11754,11 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     # lists the ACTIVE identity as a clickable row like every other, so the
     # cheapest possible misclick would otherwise hard-kill a working agent and
     # spend its resume position to arrive back where it started.
-    if profile_id == prev_profile_id and profile_model == prev_profile_model:
+    if (
+        profile_id == prev_profile_id
+        and profile_model == prev_profile_model
+        and not fresh_thread
+    ):
         return JSONResponse(
             {"ok": True, "profile_id": profile_id, "note": "", "unchanged": True}
         )
@@ -11766,6 +11782,8 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
             tmux.to_mindflock_tmux_name(title),
             _ap.effective_profile_id(prev_profile_id),
             _ap.effective_profile_id(profile_id),
+            keep_thread=keep_thread,
+            fresh=fresh_thread,
         )
     except Exception:  # noqa: BLE001 — markers are enrichment only
         pass
@@ -13473,6 +13491,10 @@ app.include_router(_unattended_routes.router)
 from backend.web.routes import decisions as _decisions_routes  # noqa: E402
 
 app.include_router(_decisions_routes.router)
+# The Ask-me answer for a switch at a usage limit (core.limit_switch).
+from backend.web.routes import limit_switch as _limit_switch_routes  # noqa: E402
+
+app.include_router(_limit_switch_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402

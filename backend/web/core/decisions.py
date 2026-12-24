@@ -1373,7 +1373,8 @@ def build(
     ``dismissed``: card ids the person left ("Leave it closed").
     ``cards_in``: cards built elsewhere in this contract (core.placement's
     "Can <device> take sessions…?", core.memory_episode's Ask-me move,
-    providers.profile_home's "Share conversation history…?").
+    providers.profile_home's "Share conversation history…?",
+    core.limit_switch's "Continue … on Work?").
     ``plans``: the Verify checklists (a standalone Verify is a card,
     :func:`decisions_extra.standalone_verify_cards`). The follow-ups, to-dos,
     Verify, plans, scheduled failures and failing checks are built in
@@ -1644,6 +1645,12 @@ def decisions(session: str = "") -> List[dict]:
         from backend.providers import profile_home as _profile_home
 
         device_asks = list(device_asks) + _profile_home.history_cards()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import limit_switch as _limit_switch
+
+        device_asks = list(device_asks) + _limit_switch.cards()
     except Exception:  # noqa: BLE001
         pass
     try:
