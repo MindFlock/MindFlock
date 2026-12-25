@@ -32,7 +32,7 @@ update code, N-1 must be the first release that contains it.
 3. First launch installs the engine (about 3 minutes, with a progress log),
    then the setup checklist. Do enough to start **one session**, and type
    something into it so it has output. Remember its name.
-4. **Settings → Show all settings → Updates & restart.** Set **Install
+4. **Settings → Updates.** Set **Install
    updates** to **Ask me**. The line under it should say *This is N-1* and
    that *N is available*. (If it says it couldn’t check, click **Check
    now**.)
@@ -49,7 +49,7 @@ update code, N-1 must be the first release that contains it.
    MindFlock opens again by itself.
 7. **Check it worked:**
    - A card says **Updated to MindFlock N.** once.
-   - Updates & restart says *This is N* and *It's the newest version*.
+   - Updates says *This is N* and *It's the newest version*.
    - Windows Settings → Apps → Installed apps → MindFlock shows version N.
    - The session from step 3 is still listed, and its earlier output is
      still there.
@@ -69,7 +69,7 @@ update code, N-1 must be the first release that contains it.
    window closes and reopens within a minute or two (macOS checks the
    new build’s signature first).
 4. **Check it worked:** the **Updated to MindFlock N.** card;
-   **MindFlock → About MindFlock** shows N; Updates & restart says *This is
+   **MindFlock → About MindFlock** shows N; Updates says *This is
    N*; in Terminal `~/.local/bin/mindflock --version` prints N and
    `tmux ls` still lists the session from step 3.
 

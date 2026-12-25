@@ -43,7 +43,7 @@ models it can reach, turning the model field into a picker). An
 `account`-kind profile's card has a **Sign in** button: the CLI's own
 interactive login, in an in-app terminal, scoped to that account's config dir
 (`WS /api/providers/{name}/login-terminal?profile=<id>`, the same window
-Setup's and the Custom agents screen's sign-in use). The login command stays
+Setup's and the Installed agents card's sign-in use). The login command stays
 next to it as a copyable fallback for a terminal of your own.
 
 **CLI** — the same store, scriptable:

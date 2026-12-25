@@ -1332,7 +1332,7 @@ retried after that, never in a loop). An account-wide limit names no model:
 that is the prompt queue's limit hold, untouched. A TOML provider opts in
 with `[usage] model_ladder = ["big", "small"]` and `model_switch = "/model
 {model}"`. Off with `general.model_downshift: false` (Settings → Agent
-orchestration) or `MINDFLOCK_MODEL_DOWNSHIFT=0`.
+teams) or `MINDFLOCK_MODEL_DOWNSHIFT=0`.
 
 **Every launch remembers.** A limit notice the sweep reads is recorded in
 `~/.mindflock/model-spent.json` (`backend/providers/model_spent.py`): that

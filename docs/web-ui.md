@@ -2862,7 +2862,7 @@ terminal with `mindflock msg TITLE "…"`, and use the same tools from your own
 Claude Code outside MindFlock: `mindflock mcp --print-config` prints the line
 to register it.
 
-**Settings → Agent orchestration** (under Agents) has the on/off switch and
+**Settings → Agent teams** (under Agents) has the on/off switch and
 the scope, which apply from each session's next launch, and the **spawn
 limits**: sub-sessions per orchestrator (default 8, also the most pieces a
 split can make), agent-spawned sessions in total (24) and nesting depth (3).
@@ -4722,7 +4722,7 @@ Asking a session to hand its task to MindFlock workers takes no typing
   you type nothing extra. By default the words ask the agent to place each
   prompt: do a small follow-up in the session, split a large one across
   workers, or start a separate idea as its own session on its own branch
-  (Settings → Agent orchestration → **Let the agent decide where each prompt
+  (Settings → Agent teams → **Let the agent decide where each prompt
   goes**; off, every prompt asks for workers). The picker's line under the
   switch says which. The pane header's **Flock** control (the MindFlock raven, filled (filled when
   on), the row's ⋯ menu (**Workers on every prompt**, ✓ when on, under
@@ -4732,7 +4732,7 @@ Asking a session to hand its task to MindFlock workers takes no typing
   device that runs it, which writes its own flag, and the row shows that
   device's answer on the very next poll) — not on a peer's session, a shared
   folder, or to a guest. There is no device-wide "workers on" default: the
-  switch is per session everywhere, and Settings → Agent orchestration's
+  switch is per session everywhere, and Settings → Agent teams's
   words are each device's own.
 - **Settings → General → Workers request / Workers model.** The request is a
   template: `{model}` becomes the model (default `claude-opus-5-5`); empty uses
@@ -4848,7 +4848,7 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   unknown answer never blocks; the chosen agent always shows). The default never starts on a missing agent
   when another is installed. Picking a missing one shows *<Agent> isn't
   installed on this device. Install it in one click from Setup (step ①;
-  a custom agent: Settings → Custom agents), or pick another agent.* under
+  a custom agent: Settings → Agents → Installed agents), or pick another agent.* under
   the field, with an **Open Setup** button, and **Start** (on either page)
   refuses — a session would otherwise sit "Idle" on *command not found*. An
   installed agent `GET /api/setup` knows is NOT signed in gets *<Agent> isn't
@@ -6370,9 +6370,8 @@ and its next-runs line, **▶ Run now**; hooks `schedule-new`, `schedule-name`,
 **Settings** (seven steps across four screens: Connections' status header,
 GitHub's **Connect** — the whole GitHub card once connected — and the search
 box; Agents' default-agent picker; Workspace's *Where sessions keep their code*;
-**Show all settings · N more: …** at the nav's foot; General's Help
-block. Hooks `settings-status`, `settings-github`, `settings-default-agent`,
-`settings-worktrees`, `settings-advanced`, `settings-tours`. Its first step's
+the nav's section list; General's Help card. Hooks `settings-status`, `settings-github`, `settings-default-agent`,
+`settings-worktrees`, `settings-sections`, `settings-tours`. Its first step's
 screen is Connections, so the **?** always restarts it there) and **People**
 (five steps on Settings → People: **Invite someone**, **Join someone**, the
 safety number, the share-a-folder row, the joint task — hooks
@@ -9571,49 +9570,31 @@ in Modal.css, which lists the whole heading scale); the tour's **?** sits
 beside the title and **Close** at the far right (`.dlg-close`) in New,
 Incoming work and Settings.
 
-**Basic first, the rest on request.** Out of the box the nav lists the ten
-screens most people need: **General**, **Appearance** and **Notifications**
-first, then **Agents** (Agents, Accounts), **Projects** (Connections,
-Workspace, Disk cleanup) and **Devices and people** (Voice, Your phone),
-under the same non-clickable group headings (`.set-nav-group`) as the full
-list. **Show all settings** at the foot of the nav
-(`#settings-advanced-toggle`) reveals every other screen; the line under it
-names the first few (`.set-mode-more`, *11 more: Custom agents, Local model,
-Agent orchestration, Editor, …*), so a person can tell whether what they want
-is behind it. **Show fewer settings** puts them away again. The choice is the
-synced pref `prefs.settings_advanced` (cached in localStorage
-`mf_settings_advanced`), so it follows the person to all their devices, like
-the theme. A screen's power-user controls sit in an **Advanced** section
-(`AdvancedFold`): a CLOSED fold in basic mode and an open one in advanced
-mode, so a rare setting is one click away on the screen it belongs to rather
-than missing until the person finds the nav's switch — General's *Cost,
-restarts, memory and sleep* (budgets, resume after a usage reset, revive
-after a restart, keep awake, CPU fair share, the long-command warning, idle
-sleep), Agents' keep-usage-windows-warm schedule, Workspace's live branch,
-fast-track depth and retryable pre-commit hooks, Notifications' **Phone
-alerts (ntfy)** and **More alerts**, and Connections' rows beyond what you use
-under **More connections** (devices and people, orchestration, databases,
-phone push, extensions, system — so basic mode never calls a merely enabled
-extension "Connected"; folded even in advanced mode, `defaultOpen={false}`).
-A control's long explanation sits behind a small circled-i at the end
-of its one-line hint (`InfoTip`, components/InfoTip.tsx): hovering or
-focusing it shows the text in a bubble in the app's popover style (a 100 ms
-grace lets the pointer cross onto it), Escape or leaving closes it, and on a
-phone a tap toggles it and a tap elsewhere closes it. The bubble is drawn on
-`<body>` with fixed positioning — flipping above the icon near the bottom of
-the window and shifting sideways near an edge, so a scrolling screen never
-clips it — and the text also stays in place, visually hidden, as the
-button's description. A deep link to a screen basic mode leaves out — the
-palette, a Connections card, an in-screen link, `openSettings(...)`, a legacy
-key — still opens it in basic mode: the open screen is added at the END of
-the nav under an **Advanced** heading (so the heading never sits over a basic
-screen), and the saved mode does not change. The rules live in
-`components/settings/settingsMode.tsx`.
+**Every section, one row grammar** (SPEC §9.1–9.3, T-061). The nav lists
+all 20 sections under **You**, **Agents**, **Work**, **Devices & people**
+and **MindFlock**, always: there is no basic mode and no "Show all
+settings" switch (the old synced pref `prefs.settings_advanced` is no
+longer read). Every screen is built from `ui/Card` and `ui/Row`: a label
+and one line of help on the left, the control on the right, and at most
+**6 rows** open per card. The rest of a card sits in its **More options**
+fold, closed until opened; Settings search, *Changed from default* and a
+deep link open the fold their row is in (`revealRow`, the `mf-reveal-row`
+event). The few rows other screens still fold outside a card use
+`AdvancedFold` (`components/settings/settingsMode.tsx`), the same closed
+**More options** fold. A section whose controls live on another surface
+(Keyboard, New work, Routes & checks) opens with a door to it, then its
+registry rows (`SectionRows.tsx`): a live control where Settings owns the
+value, else the value in words and a button to where it is changed. The
+row kit (`components/settings/rows.tsx`) saves on change and marks the row
+**✓ Saved**.
 
 Labels follow the shared glossary; keys never change: **Agents** is key
-`coding` (was "Agent CLI"), **Custom agents** is `providers` (was "Agent
-providers"), **Editor** is `ide` (was "IDE"), **Updates & restart** is
-`advanced` (was "Engine & updates", before that "Advanced"). A renamed
+`coding` (was "Agent CLI"), **Installed agents** is `providers` (was "Custom
+agents", before that "Agent providers"), **Editor** is `ide` (was "IDE"),
+**Updates** is `advanced` (was "Updates & restart", "Engine & updates",
+before that "Advanced"), **Agent teams** is `orchestration` (was "Agent
+orchestration"), **Access & security** is `security` (`#settings/access`
+lands there too). A renamed
 screen's old name stays in its nav tooltip and in Settings search's terms.
 
 The full nav (2026-12 settings sweep; the usability lab's simulated

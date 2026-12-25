@@ -19,9 +19,8 @@ appear on their rail at once. Then either of you can share more sessions, or
 > [people.md](people.md#guest-links--someone-else-in-a-few-of-your-sessions).
 
 1. **Invite — with the sessions you want them in.** Settings → People
-   (People is an advanced screen: **Show all settings** at the foot of
-   the Settings nav reveals it; or the command palette's *People…*, which
-   always works) → **Invite someone**. It works like
+   (under Devices & people in the Settings nav, or the command palette's
+   *People…*) → **Invite someone**. It works like
    a guest link: a red warning says what an invite gives away; tick **I
    understand** and a picker opens with this device's root sessions. Tick the
    ones they should get and, per session, how — **Gated to its folder** (a

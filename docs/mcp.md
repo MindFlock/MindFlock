@@ -183,9 +183,9 @@ upgraded, or when you flipped the toggle, gets the change on its next
 
 | Knob | Where | Effect |
 |---|---|---|
-| `general.agent_mcp` | Settings → Agent orchestration → **Give agents the MindFlock MCP**, or `settings.json` (`POST /api/settings` → `{"general": {"agent_mcp": false}}`) | `false` stops attaching it to new launches. Unset means **on**. |
+| `general.agent_mcp` | Settings → Agent teams → **Give agents the MindFlock MCP**, or `settings.json` (`POST /api/settings` → `{"general": {"agent_mcp": false}}`) | `false` stops attaching it to new launches. Unset means **on**. |
 | `MINDFLOCK_AGENT_MCP=0` | the server's environment | Kill switch (`0`/`false`/`no`/`off`). Wins over settings; the Settings switch then says it is overridden. A truthy value does **not** force attaching on. |
-| `general.agent_mcp_scope` | Settings → Agent orchestration → **Agent MCP scope**, or `settings.json` | `readonly`, `children` (default; `""` means this too) or `all`. Handed to every attached server as `MINDFLOCK_MCP_SCOPE`. Unknown values read as the default. |
+| `general.agent_mcp_scope` | Settings → Agent teams → **Agent MCP scope**, or `settings.json` | `readonly`, `children` (default; `""` means this too) or `all`. Handed to every attached server as `MINDFLOCK_MCP_SCOPE`. Unknown values read as the default. |
 
 Both settings are read fresh from the settings file at each launch. A save
 reaches the next launch without a restart, including launches from the ticket
@@ -215,7 +215,7 @@ a missing `--mcp-config` file, so the file is emptied rather than deleted).
 - **The bell.** The notifications feed lists worker **reports** only
   (`kind: "result"`), filed under the parent, as `worker <name> reported done
   — …`. Plain messages between agents stay out of the feed.
-- **Settings → Agent orchestration** holds the on/off switch and the scope
+- **Settings → Agent teams** holds the on/off switch and the scope
   select above (both apply from each session's next launch) and the spawn
   limits (from the next spawn); see
   [configuration.md](configuration.md#environment-variables).
@@ -3272,7 +3272,7 @@ review or close* (`auto_close.orphan_of`); once its work is merged (or it has
 none), it closes like any other. A pushed or PR'd orphan stays flagged too
 (*pushed, but its parent is gone*): its PR still waits on someone, and with
 no parent to carry it the row is the only place that keeps it in view. The person can opt one worker out (its ⋯ → **Keep
-open**) or all of them (Settings → Agent orchestration → *Close finished
+open**) or all of them (Settings → Agent teams → *Close finished
 sub-sessions automatically*, `general.auto_close_children`). Each close is
 logged with its reason, and one `system.subsessions_closed` event per parent
 per pass drives the app's toast: *Closed 2 finished workers of “api” —
@@ -3415,7 +3415,7 @@ Every Claude Code window starts its own copy of every stdio MCP server in your
 Claude config. On a busy machine that adds up: measured 2026-10-14, about
 500 MB of identical servers per window (mcp-proxy-for-aws ~120 MB, context7
 via `npx` ~75 MB, aws-documentation ~75 MB, shortcut ~70 MB, and so on), so
-11 windows held about 5.5 GB of copies. **Settings → Agent orchestration →
+11 windows held about 5.5 GB of copies. **Settings → Agent teams →
 Shared MCP servers** lists your user-scope servers, each with a **Share
 across sessions** switch (`general.mcp_shared_servers`). A shared server runs
 once in MindFlock's bridge, and every window MindFlock launches connects to
