@@ -1,4 +1,4 @@
-"""Agent logos (SPEC §4.6, ticket T-004): the optional ``[provider] label`` and
+"""Agent logos (SPEC §4.6, tickets T-004 and T-013): the optional ``[provider] label`` and
 ``logo`` keys, their validation, the bundled agents' values against the files
 in ``frontend/public/agents/``, and ``GET /api/providers`` serving them."""
 
@@ -57,7 +57,7 @@ class TestBundledAgents:
     def test_every_logo_key_names_a_file_and_every_file_is_used(self):
         named = {c.logo for c in BUILTIN_CONFIGS if c.logo} | {"claude.svg"}
         assert named == _logo_files()
-        assert len(named) == 18
+        assert len(named) == 40
 
     def test_a_logo_file_is_named_by_its_provider_id(self):
         for p in providers.all_providers():
@@ -67,7 +67,9 @@ class TestBundledAgents:
 
     def test_the_rest_of_the_catalogue_has_no_logo(self):
         no_logo = [c.name for c in BUILTIN_CONFIGS if not c.logo]
-        assert "devin" in no_logo and len(no_logo) == len(BUILTIN_CONFIGS) - 17
+        # T-013 found no logo file of the vendor's own for these four.
+        assert sorted(no_logo) == ["mimo-code", "minimax-code", "muse", "rovo"]
+        assert len(no_logo) == len(BUILTIN_CONFIGS) - 39
 
     def test_the_provenance_file_has_a_row_per_logo(self):
         text = (AGENTS_DIR / "PROVENANCE.md").read_text(encoding="utf-8")
@@ -151,5 +153,6 @@ class TestApi:
             "Codex",
             "codex.svg",
         )
-        assert (rows["devin"]["label"], rows["devin"]["logo"]) == ("Devin", "")
+        assert (rows["devin"]["label"], rows["devin"]["logo"]) == ("Devin", "devin.png")
+        assert (rows["rovo"]["label"], rows["rovo"]["logo"]) == ("Rovo Dev", "")
         assert (rows["mycli"]["label"], rows["mycli"]["logo"]) == ("", "")
