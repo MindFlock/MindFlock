@@ -149,6 +149,7 @@ SETTINGS_SCREENS: Dict[str, str] = {
     "devices": "Your devices",
     "mobile": "Your phone",
     "voice": "Voice",
+    "keyboard": "Keyboard",
     "peer": "People",
     "extensions": "Extensions",
     "doctor": "Doctor",

@@ -75,7 +75,8 @@ function render(el: (p: never) => unknown): string {
 /** Rows each card shows before its More options fold, by card title. */
 function rowsPerCard(html: string): Array<[string, number]> {
   return html
-    .split('<section class="ui-card-wrap')
+    // A card with a deep-link id renders it before its class.
+    .split(/<section (?:id="[^"]*" )?class="ui-card-wrap/)
     .slice(1)
     .map((chunk) => {
       const title = chunk.match(/class="ui-card-title">([^<]*)</)?.[1] ?? "?";

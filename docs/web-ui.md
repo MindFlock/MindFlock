@@ -4682,16 +4682,19 @@ instead. `Ctrl` means `Cmd` on Mac throughout. Press `?` in the app for the
 live cheat-sheet — it is generated from the same table that drives the
 bindings.
 
-`Esc` closes the sheet. It is also the editor, once you ask for it: **Change
-keys** in its header turns the rows rebindable (they highlight on hover, and
-`Tab` reaches each one; the sheet takes focus when it opens) — click one, or
-press `Enter` / `Space` on it, press the new combo (`Esc` cancels the recording), and it takes
-effect immediately; **Done** leaves the mode. The
-row's `+` button adds an *extra* combo instead of replacing (starting from
-the defaults, so an action can answer to several combos). Chord rows rebind
-their second key (the `Ctrl+K` prefix is fixed). A `↺` next to a customized
-shortcut restores that one default and says which; **Restore defaults** in the sheet header
-clears every customization, with **Undo** on its toast. Overrides are saved per browser/device (in
+`Esc` closes the sheet. The sheet only reads (it takes focus when it opens);
+**Edit in Settings** in its header opens **Settings › Keyboard**
+(`components/settings/screens/Keyboard.tsx`), the editor. There each group of
+the sheet is a card of rows (six open, the rest in **More options**), every
+key written the platform's way (⌘ ⌥ ⇧ on a Mac). A row's keys are a button:
+click it, or press `Enter` / `Space` on it, press the new combo (`Esc`
+cancels the recording), and it takes effect immediately. The row's `+` adds
+an *extra* combo instead of replacing (starting from the defaults, so an
+action can answer to several combos). Chord rows rebind their second key (the
+`Ctrl+K` prefix is fixed). A `↺` on a changed row (it carries a *changed*
+chip) restores that one default and says which; **Reset all** in the *Your
+shortcuts* card clears every customization, with **Undo** on its toast.
+Zoom, reload and `Esc` rows are fixed. Overrides are saved per browser/device (in
 localStorage), since a Mac laptop and a Windows desktop usually want
 different combos. Combos already in use are refused, bare letter keys are
 refused (they'd fire while you type), and customizing a shortcut retires its
@@ -4788,7 +4791,7 @@ Asking a session to hand its task to MindFlock workers takes no typing
 `Alt+G` because `Alt+W` is the pane find bar's whole-word switch, `Ctrl+G` its
 next-match key, and `Alt+F` opens Chrome's menu on Windows; Alt+G is free in
 Chrome, the desktop app and the find bar on Windows, macOS and Linux. Both are
-rebindable in the `?` sheet (ids `workers` and `flock`).
+rebindable in Settings › Keyboard (ids `workers` and `flock`).
 
 ## New-session dialog
 
@@ -8710,14 +8713,19 @@ Two consequences worth knowing:
 
 ## Customize
 
-The sidebar footer's **⚙ Customize** button (title *Choose which bars the
-sidebar shows — Prompts, Assistant, Tickets…*) opens `#customize-dialog`
-(`components/customize/CustomizeDialog.tsx`): **two pages**, switched by the
-**Sidebar · Pane header** tabs at its top. It opens on the page you last
-looked at (this browser's `mf_customize_page` — a convenience, not a pref).
-Each page has one line saying what it changes and a **Reset to default** at
-the end of that line (greyed while the page is already the default). Every
-row on both pages is the same shape (`CustomizeRow.tsx`): a ⠿ grip to drag
+Customize is **Settings › Appearance › Layout** (T-070: one home each). Its
+cards are **Sidebar**, **Tile head** (the pane header page) and **Bars**
+(`components/settings/screens/Layout.tsx`), then *Optional items*. The sidebar
+footer's **⚙ Customize** button (title *Choose which bars the sidebar shows —
+Prompts, Assistant, Tickets…*), the palette's **Customize…**, a tile's
+**Customize header…** and Extensions' **Arrange bars…** still open
+`"customize"`: `components/customize/CustomizeDialog.tsx` draws nothing and
+hands off to the page, scrolled to the card asked for (this browser's
+`mf_customize_page`: Sidebar, or Tile head for `pane`). A bar's right-click
+**Customize…** lands on **Bars**. Each of Sidebar and Tile head has one line
+saying what it changes and a **Reset to default** at its head (greyed while
+it is already the default), with **Undo** on its toast. Every row on both
+pages is the same shape (`CustomizeRow.tsx`): a ⠿ grip to drag
 it, a switch, the item's name over one line saying what it is or when it
 shows, and **↑ ↓** to move it from the keyboard. Long explanations sit behind
 an ⓘ (InfoTip), not in the rows.
@@ -8745,8 +8753,8 @@ any other extension's bar. *Session list*
 → **Find a session**. Reset brings back the starter bars (Usage, Memory, Tickets,
 Assistant, Shared files), the default order and the Find row.
 
-**Pane header** — *Choose the tabs and buttons along the top of every session
-window. The rest stay in its ⋯ menu.* On top, a **live preview** (sticky, so
+**Tile head** (the old Pane header page) — *The tabs and buttons along the top
+of a session tile. The rest stay in its More menu.* On top, a **live preview** (sticky, so
 it stays in view as you switch rows below it): a header drawn with the real
 header's classes, twice — *Room to spare* (words) and *Too narrow for words*
 (icons) — that changes as you switch or move a row. Then **Tabs** (Agent,
@@ -8763,8 +8771,12 @@ follows you to your other devices; `null` (Reset) is the default set. An item
 a newer build adds, which an older saved choice never mentioned, takes its
 own default rather than vanishing or appearing uninvited.
 
-The palette's **Customize…** opens it too. `Esc` or a click on the backdrop
-closes it.
+**Bars** — a switch per optional item of the bars, the same list and the same
+tick as each bar's right-click *Show in the bar* (`ui.bars`): the mic and Help
+in the upper bar; branch, route, ports, working counts, computers and usage in
+the bottom bar. The items *Optional items* switches (version, Scheduled,
+Ideas, memory and CPU when calm) stay in that card only. The bars themselves
+cannot be hidden.
 
 Customize holds what is optional. Set-and-forget configuration stays in
 [Settings](#settings-), and anything that needs you is in the bell.

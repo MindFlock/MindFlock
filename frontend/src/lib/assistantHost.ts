@@ -92,6 +92,7 @@ export const ASSISTANT_SETTINGS_SCREENS: Record<Exclude<ScreenKey, "traffic">, s
   devices: "Your devices",
   mobile: "Your phone",
   voice: "Voice",
+  keyboard: "Keyboard",
   peer: "People",
   extensions: "Extensions",
   doctor: "Doctor",

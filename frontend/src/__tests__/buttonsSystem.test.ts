@@ -28,6 +28,7 @@ const ALLOWED: Record<string, string> = {
   "shortcuts-close": "icon ×: closes the shortcut sheet",
   "shortcut-add": "18px icon + on a shortcut row",
   "shortcut-reset": "18px icon ↺ on a shortcut row",
+  "kb-keys": "a Settings › Keyboard row's keys, drawn as key chips: click, then press new ones",
   "wn-x": "icon ×: closes What's new",
   "hint-dismiss": "icon ×: dismisses a hint",
   "tour-btn": "the round ? beside the Overview's toolbar that opens its guide",

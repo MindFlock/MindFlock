@@ -1,13 +1,15 @@
-/* Customize (Sidebar · Pane header) and the Prompts dialog share one
- * frame. It mirrors #intake-panel (the same family as Verify): the shared
- * `.ws-head` and `.ik-subtitle` kit, and only the inner list scrolls.
- * Imported right after Outbox.css, so it can shape the panels inside it. */
+/* The Prompts dialog's frame, and the Customize pages (Sidebar · Tile head)
+ * as Settings › Appearance › Layout draws them inside its cards
+ * (settings/screens/Layout.tsx `.lay-editor`). The frame mirrors
+ * #intake-panel (the same family as Verify): the shared `.ws-head` and
+ * `.ik-subtitle` kit, and only the inner list scrolls. Imported right after
+ * Outbox.css, so it can shape the panels inside it. */
 
-#customize-panel,
 #prompts-dialog-panel {
   width: 760px;
   max-width: 94vw;
   max-height: 86vh;
+  height: min(620px, 86vh);
   padding: 18px 22px 20px;
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -20,28 +22,15 @@
   box-sizing: border-box;
 }
 
-#prompts-dialog-panel {
-  height: min(620px, 86vh);
-}
-
-#customize-panel .ws-head,
 #prompts-dialog-panel .ws-head {
   display: flex;
   align-items: baseline;
   gap: 9px;
 }
 
-#customize-panel .ws-head h2,
 #prompts-dialog-panel .ws-head h2 {
   margin: 0;
   font-size: var(--dlg-title-size, 16px);
-}
-
-#customize-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 /* The Prompts dialog's first line (its target). */
@@ -52,74 +41,17 @@
   min-height: 18px;
 }
 
-/* --- The two pages -------------------------------------------------------- */
+/* --- The pages, inside a Settings card -------------------------------------- */
 
-/* One fixed height for both pages, so switching never makes the dialog jump. */
-#customize-panel {
-  height: min(700px, 86vh);
+/* The card is the frame: the page pads itself in and lets the Settings
+   column scroll it. */
+.lay-editor {
+  padding: var(--s3);
 }
 
-/* Sidebar · Pane header: a segmented switch in the head, after the title. */
-.customize-tabs {
-  display: inline-flex;
-  align-self: center;
-  margin-left: 6px;
-  padding: 2px;
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-}
-
-.customize-tabs button {
-  border: none;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.customize-tabs button:hover {
-  color: var(--text);
-}
-
-.customize-tabs button.active {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-#customize-close {
-  margin-left: auto;
-}
-
-/* The page's one line, and its Reset at the end of it. */
-.cz-intro {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.cz-intro p {
-  margin: 0;
-  flex: 1;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-#customize-reset {
-  flex: none;
-  font-size: 12px;
-  color: var(--accent);
-}
-
-#customize-reset:disabled {
-  color: var(--muted);
-  opacity: 0.6;
-  cursor: default;
-  text-decoration: none;
+.lay-editor .cz-page {
+  overflow: visible;
+  padding-right: 0;
 }
 
 .cz-page {
@@ -380,4 +312,10 @@
   flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The Tile head card lets its preview stick while its rows scroll by (a card
+   clips its children otherwise; this one holds a single padded block). */
+#appearance-layout-tile .ui-card {
+  overflow: visible;
 }

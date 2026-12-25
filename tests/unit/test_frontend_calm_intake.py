@@ -285,6 +285,7 @@ def test_settings_nav_order_and_groups():
         "ide",
         "cleanup",
         "voice",
+        "keyboard",
         "devices",
         "mobile",
         "peer",
