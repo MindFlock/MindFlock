@@ -218,7 +218,8 @@ def test_no_welcome_hint_and_the_customize_hint_points_at_prompts():
     assert "More sidebar bars" in side and "Prompts" in side
     assert "Outbox" not in side
     footer = _code("components/sidebar/FooterCustomize.tsx")
-    assert '<Icon name="gear" size={12} /> Customize' in footer
+    assert '<Icon name="gear" size={14} />' in footer
+    assert 'aria-label="Customize"' in footer
     assert "Choose which bars the sidebar shows" in footer
 
 
