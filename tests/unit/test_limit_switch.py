@@ -633,14 +633,36 @@ def test_sharing_pending_carries_too(srv, monkeypatch):
     assert len(seen) == 1
 
 
-def test_sharing_on_carries_nothing(srv, monkeypatch):
+def test_sharing_on_still_makes_the_transcript_readable_on_the_next_account(
+    srv, monkeypatch
+):
+    """The pool reads "on", but Work's own history still waits for a session
+    to let go (not linked yet): the one transcript is carried, so the resume
+    finds it. Where both read one folder carry_transcript says "shared"."""
     _accounts(srv.tmp, "personal", "work")
+    seen = []
     monkeypatch.setattr(
-        ph, "carry_transcript", lambda *a: pytest.fail("nothing to carry")
+        ph,
+        "carry_transcript",
+        lambda *a: seen.append(a) or {"ok": True, "how": "copied"},
     )
     srv.add("api-auth")
     srv.at_limit("api-auth")
     assert ls.tick(srv, NOW) == ["api-auth"]
+    assert len(seen) == 1
+    assert srv.calls == [("api-auth", {"profile_id": "work", "keep_thread": True})]
+
+
+def test_sharing_on_resumes_even_when_the_carry_finds_nothing_to_do(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(
+        ph, "carry_transcript", lambda *a: {"ok": False, "reason": "no transcript"}
+    )
+    srv.add("api-auth")
+    srv.at_limit("api-auth")
+    assert ls.tick(srv, NOW) == ["api-auth"]
+    assert srv.calls == [("api-auth", {"profile_id": "work", "keep_thread": True})]
+    assert srv.events[0]["data"]["how"] == "resume"
 
 
 def test_a_transcript_that_cannot_be_carried_continues_from_a_summary(srv, monkeypatch):

@@ -9,7 +9,10 @@ uses (:func:`backend.web.core.terminal.pump_pty`).
 Deliberately minimal: the session runs in the user's HOME (login is never
 repo-specific) and holds the pane open after the command returns so the result
 stays on screen. It is not tracked as an instance — it's a disposable helper that Setup, the
-doctor's agent-auth row and Settings open and close.
+doctor's agent-auth row and Settings open and close. It does carry the launch
+record agents carry (which account its CLI runs as), and an open sign-in of a
+pooled CLI counts as a holder of that account for the shared-history merge
+(:func:`live_logins`, ``profile_home._busy_reason``).
 
 A host without tmux runs the login under a plain PTY instead
 (:mod:`backend.web.core.pty_run`), so signing in never waits on installing tmux
@@ -21,7 +24,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from backend import log, providers
 from backend.session import mux
@@ -31,6 +34,10 @@ from backend.web.core import proc as _proc
 # tmux session name prefix — kept distinct from instance/shell/assistant names.
 _LOGIN_PREFIX = "mindflock_login_"
 _DN = subprocess.DEVNULL
+
+#: ``{session: profile id}`` of the sign-ins started here under a plain PTY
+#: (no tmux, so no session option to hold the launch record).
+_PTY_LOGINS: Dict[str, str] = {}
 
 
 def login_session_name(name: str, profile_id: str = "") -> str:
@@ -118,7 +125,106 @@ def ensure_login_session(name: str, profile_id: str = "") -> Tuple[str, Optional
                 cmd = "%s; %s" % (exports, cmd)
         except Exception as err:  # noqa: BLE001 — a profile quirk must not 500
             return session, str(err)
-    return session, ensure_command_session(session, cmd)
+    err = ensure_command_session(session, cmd)
+    if err is None:
+        _note_login(session, profile_id)
+    return session, err
+
+
+def _note_login(session: str, profile_id: str) -> None:
+    """Note on the sign-in's session which account its CLI runs as (the
+    launch record agents carry, ``auth_profiles.LAUNCH_RECORD_OPTION``:
+    ``id:<profile>``, ``id:`` for the CLI's own login), so the shared-history
+    merge counts an open sign-in as a holder of that account
+    (``profile_home._busy_reason``). Best effort: a sign-in without the
+    record counts as using every account."""
+    from backend.providers import auth_profiles as ap
+
+    opt, val = ap.launch_record({ap.PROFILE_ID_ENV: profile_id})
+    if not _have_tmux():
+        _PTY_LOGINS[session] = profile_id
+        return
+    try:
+        mux.run(
+            ["tmux", "set-option", "-t", exact_pane_target(session), opt, val],
+            stdout=_DN,
+            stderr=_DN,
+            timeout=10,
+        )
+    except Exception:  # noqa: BLE001 — no record: counted as every account
+        pass
+
+
+def _login_titles() -> Dict[str, str]:
+    """``{session name: title}`` of the sign-ins that write under a CLI home
+    an account pool shares (``profile_home.SPECS``): each CLI account's, and
+    each such CLI's own login's."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    out: Dict[str, str] = {}
+    for prov in ph.SPECS:
+        word = ph._AGENT_WORD.get(prov, prov)
+        out[login_session_name(prov)] = "the %s sign-in" % word
+    for p in ap.load_profiles():
+        if p.kind == "account" and ph.spec_for(p.resolved_provider()) is not None:
+            out[login_session_name(p.resolved_provider(), p.id)] = (
+                "the sign-in for %s" % p.display_label()
+            )
+    return out
+
+
+def live_logins() -> List[dict]:
+    """The open sign-in windows of pooled CLIs, as agents for the history
+    merge's busy check: ``{"title", "tmux"}`` for a tmux session (its record
+    says which account it runs as), ``{"title", "tmux": "", "ran_as"}`` for
+    a plain-PTY one. One ``tmux list-sessions``. When tmux does not answer
+    an entry with no tmux name stands for "unknown": it holds every
+    account."""
+    from backend.web.core import pty_run
+
+    titles = _login_titles()
+    out: List[dict] = []
+    for name, pid in list(_PTY_LOGINS.items()):
+        run = pty_run.get(name)
+        if run is not None and run.alive():
+            out.append(
+                {
+                    "title": titles.get(name, "a sign-in window"),
+                    "tmux": "",
+                    "ran_as": pid,
+                }
+            )
+        else:
+            _PTY_LOGINS.pop(name, None)
+    if not _have_tmux():
+        return out
+    unknown = {"title": "a sign-in window", "tmux": ""}
+    try:
+        cp = mux.run(
+            ["tmux", "list-sessions", "-F", "#{session_name}"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=5,
+        )
+    except Exception:  # noqa: BLE001 — cannot tell: holds every account
+        return out + [unknown]
+    text = cp.stdout or b""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "replace")
+    if cp.returncode != 0:
+        err = cp.stderr or b""
+        if isinstance(err, bytes):
+            err = err.decode("utf-8", "replace")
+        err = str(err).lower()
+        if any(w in err for w in ("no server running", "error connecting")):
+            return out  # no tmux server: no sign-in window either
+        return out + [unknown]
+    for line in str(text).splitlines():
+        name = line.strip()
+        if name in titles:
+            out.append({"title": titles[name], "tmux": name})
+    return out
 
 
 def ensure_command_session(session: str, cmd: str) -> Optional[str]:

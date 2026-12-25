@@ -35,6 +35,7 @@ from backend.providers import profile_home as ph
 #: The real probes, before the autouse fixture stands in for them.
 REAL_SESSION_LIVE = ph._session_live
 REAL_LAUNCH_PROFILE = ph._launch_profile
+REAL_ENGINE_AGENTS = ph._engine_agents
 
 OLD = 1_000_000_000  # an mtime long ago: no session is writing to the file
 SID = "11111111-2222-4333-8444-555555555555"
@@ -962,13 +963,16 @@ def test_across_filesystems_a_failed_copy_leaves_the_source(
 
 
 # --------------------------------------------------------------------------- #
-# review 580 item 3: a server started inside an account's session
+# review 580 item 3 (and its follow-up, item 2): a server started inside an
+# account's session inherits that account's folder in $CLAUDE_CONFIG_DIR.
+# real_home() passes over it: the person's own home is the default.
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("picked", [False, True])
 def test_history_never_merges_into_another_accounts_folder(
     tmp_path, _home, monkeypatch, picked
 ):
-    _real(_home)
+    real = _real(_home)
+    _w(real / "skills" / "mine" / "SKILL.md", "own skill\n")
     _yes()
     accts = _accounts(tmp_path, "work", "spare", own_folder=("work",) if picked else ())
     if picked:
@@ -977,28 +981,90 @@ def test_history_never_merges_into_another_accounts_folder(
     # The server inherited the session's CLAUDE_CONFIG_DIR: work's folder.
     accts["work"].mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(accts["work"]))
-    before = _files(accts["spare"])
+    assert ph.real_home(ph.CLAUDE) == str(real)
     _ensure("spare")
-    assert _files(accts["spare"]) == before
-    assert not os.path.islink(accts["spare"] / "projects")
+    # Spare joins the person's own home, never Work's folder.
+    assert os.path.realpath(accts["spare"] / "projects") == str(real / "projects")
+    assert (real / "projects" / "-repo" / "s.jsonl").read_text() == "s\n"
+    assert os.path.realpath(accts["spare"] / "skills") == str(real / "skills")
     assert not os.path.lexists(accts["work"] / "projects")
+    assert not os.path.lexists(accts["work"] / "skills")
     st = ph.home_status(ap.get_profile("spare"))
-    assert "CLAUDE_CONFIG_DIR" in st["history_refusal"]
-    assert _states("spare")["projects"] == "refused"
-    assert ph.history_cards() == []
+    assert st["history_refusal"] == "" and st["real_home"] == str(real)
+    assert _states("spare")["projects"] == "linked"
 
 
-def test_a_home_under_the_accounts_folder_is_refused(tmp_path, _home, monkeypatch):
-    _real(_home)
+def test_a_home_under_the_accounts_folder_is_not_the_own_home(
+    tmp_path, _home, monkeypatch
+):
+    real = _real(_home)
     _yes()
     acct = _accounts(tmp_path, "spare")["spare"]
     _w(acct / "projects" / "-repo" / "s.jsonl", "s\n")
     gone = _home / ".mindflock" / "accounts" / "removed-one"
     gone.mkdir(parents=True)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(gone))
+    assert ph.real_home(ph.CLAUDE) == str(real)
     _ensure("spare")
-    assert not os.path.islink(acct / "projects")
+    assert os.path.realpath(acct / "projects") == str(real / "projects")
     assert not os.path.lexists(gone / "projects")
+
+
+def test_a_home_nested_in_an_accounts_picked_folder_is_not_the_own_home(
+    tmp_path, _home, monkeypatch
+):
+    """Follow-up item 2: not only the exact folder, anything inside an
+    account's explicit ``config_dir`` too."""
+    real = _real(_home)
+    accts = _accounts(tmp_path, "work", own_folder=("work",))
+    inner = accts["work"] / "nested" / "deeper"
+    inner.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(inner))
+    assert ph.real_home(ph.CLAUDE) == str(real)
+    # The own login's side of a carry, and the MCP servers' source, follow.
+    assert ph._account_home(ph.CLAUDE, "") == str(real)
+    monkeypatch.delenv("MINDFLOCK_CLAUDE_JSON")
+    assert ph._claude_state_source() == str(_home / ".claude.json")
+    # Codex alike.
+    cx = _accounts(tmp_path, "cx", provider="codex", own_folder=("cx",))["cx"]
+    cx.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("CODEX_HOME", str(cx))
+    assert ph.real_home(ph.CODEX) == str(_home / ".codex")
+
+
+def test_a_custom_home_that_is_no_accounts_folder_is_kept(tmp_path, _home, monkeypatch):
+    _accounts(tmp_path, "work", own_folder=("work",))
+    custom = tmp_path / "my-claude"
+    custom.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(custom))
+    assert ph.real_home(ph.CLAUDE) == str(custom)
+    monkeypatch.delenv("MINDFLOCK_CLAUDE_JSON")
+    assert ph._claude_state_source() == str(custom / ".claude.json")
+    # A home that HOLDS an account's folder is still the person's own.
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    assert ph.real_home(ph.CLAUDE) == str(tmp_path)
+
+
+def test_a_default_home_that_is_an_accounts_folder_shares_nothing(
+    tmp_path, _home, monkeypatch
+):
+    """An account whose picked folder IS ~/.claude: the others are never
+    merged into it (``_history_home_refusal``)."""
+    real = _real(_home)
+    _yes()
+    accts = _accounts(tmp_path, "spare")
+    S.set_auth_profiles(
+        [
+            dict(id="own", kind="account", provider="claude", config_dir=str(real)),
+            dict(id="spare", kind="account", provider="claude"),
+        ]
+    )
+    _w(accts["spare"] / "projects" / "-repo" / "s.jsonl", "s\n")
+    _ensure("spare")
+    assert not os.path.islink(accts["spare"] / "projects")
+    assert (
+        "account's folder" in ph.home_status(ap.get_profile("spare"))["history_refusal"]
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1226,10 +1292,13 @@ def test_every_agent_is_asked_whatever_its_setting(monkeypatch):
         "backend.web.addons.assistant",
         types.SimpleNamespace(ASSIST_TMUX="mf_assistant"),
     )
+    login = {"title": "the sign-in for Work", "tmux": "mindflock_login_claude_work"}
+    monkeypatch.setattr(ph, "_login_source", lambda: [login])
     assert ph._engine_agents() == [
         {"title": "a", "tmux": "mf_a"},
         {"title": "b", "tmux": "mf_b"},
         {"title": "Assistant", "tmux": "mf_assistant"},
+        login,
     ]
     monkeypatch.setitem(sys.modules, "backend.web.server", types.SimpleNamespace())
     assert ph._engine_agents() is None
@@ -1444,3 +1513,214 @@ def test_folders_a_merge_creates_are_private(tmp_path, _home):
         real / "projects" / "-new" / "deep",
     ):
         assert (d.stat().st_mode & 0o777) == 0o700, d
+
+
+# --------------------------------------------------------------------------- #
+# Follow-up to 580, item 1: a Yes while sessions hold the account says who
+# holds it up, and a periodic sweep finishes the merge once they let go.
+# --------------------------------------------------------------------------- #
+def _holders(monkeypatch, sessions, live):
+    """Agents ``{title: launch record}`` (None = no record, as for every
+    session alive at an update); ``live`` says which processes are there."""
+    monkeypatch.setattr(
+        ph, "_agent_source", lambda: [{"title": t, "tmux": "mf_" + t} for t in sessions]
+    )
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: sessions.get(name[3:]))
+    monkeypatch.setattr(ph, "_session_live", lambda name: live.get(name[3:], False))
+
+
+def test_a_yes_held_up_by_old_sessions_says_who_and_the_sweep_finishes_it(
+    tmp_path, _home, monkeypatch
+):
+    from backend.web.addons import connections
+    from backend.web.core import history_sweep
+
+    real = _real(_home)
+    acct = _accounts(tmp_path, "work")["work"]
+    _w(acct / "projects" / "-repo" / "w.jsonl", "w\n")
+    assert ph.pool_share_state("claude") == "pending"
+    live = {"api-auth": True, "flaky-ci": True}
+    _holders(monkeypatch, {"api-auth": None, "flaky-ci": None}, live)
+
+    res = connections.save_account_homes({"agent": "claude", "share_history": True})
+    body = json.loads(res.body)
+    why = body["history_busy"]["work"]
+    assert why.startswith("Waits for api-auth and flaky-ci to close or restart")
+    assert "Work's history waits for api-auth and flaky-ci" in body["warning"]
+    assert "tries again every minute" in body["warning"]
+    st = body["profiles"]["work"]
+    assert st["history_busy"] == why
+    assert {e["state"] for e in st["entries"] if e["name"] == "projects"} == {"busy"}
+    assert not os.path.islink(acct / "projects")  # nothing moved under them
+
+    # The sweep while they still run: probes again, moves nothing.
+    assert history_sweep.pass_once()["work"]["history"] == "busy"
+    assert not os.path.islink(acct / "projects")
+    # api-auth restarted (its new launch is on the own login), flaky-ci closed.
+    _holders(monkeypatch, {"api-auth": ""}, {"api-auth": True})
+    out = history_sweep.pass_once()
+    assert out["work"]["ok"] and "projects" in out["work"]["changed"]
+    assert os.path.realpath(acct / "projects") == str(real / "projects")
+    assert (real / "projects" / "-repo" / "w.jsonl").read_text() == "w\n"
+    assert ph.home_status(ap.get_profile("work"))["history_busy"] == ""
+    assert history_sweep.pass_once() == {}  # nothing waits any more
+
+
+def test_the_sweep_asks_no_session_when_nothing_waits(tmp_path, _home, monkeypatch):
+    _real(_home)
+    _accounts(tmp_path, "work", "spare")
+    _ensure("work")
+    _ensure("spare")
+    monkeypatch.setattr(
+        ph, "_agent_source", lambda: pytest.fail("no probe when nothing waits")
+    )
+    assert ph.busy_accounts() == []
+    assert ph.retry_busy_histories() == {}
+
+
+def test_the_busy_reason_names_the_holders_in_plain_words(monkeypatch):
+    _holders(
+        monkeypatch,
+        {"a": "work", "b": "work", "c": None, "d": "work", "e": "spare"},
+        {"a": True, "b": True, "c": True, "d": True, "e": True},
+    )
+    why = ph._probe_busy("work")
+    assert why.startswith("Waits for a, b, d and 1 more to close or restart")
+    assert "cannot tell which account c was started on" in why
+    _holders(monkeypatch, {"e": "spare"}, {"e": True})
+    assert ph._probe_busy("work") == ""
+    monkeypatch.setattr(ph, "_agent_source", lambda: None)
+    assert ph._probe_busy("work").startswith("Waits for a start from the server")
+
+
+def test_the_history_sweep_is_registered_and_off_under_pytest():
+    import inspect
+
+    from backend.web import server
+    from backend.web.core import history_sweep
+
+    assert history_sweep.INTERVAL_S == 60.0
+    assert history_sweep.enabled() is False  # ENGINE is real under pytest
+    assert "_history_sweep.run_loop(" in inspect.getsource(server)
+
+
+# --------------------------------------------------------------------------- #
+# Follow-up to 580, item 4: a sign-in window runs a CLI in the account's
+# folder: it carries the launch record and holds that account.
+# --------------------------------------------------------------------------- #
+class _Mux:
+    """A fake tmux for provider_login: records argv, answers list-sessions."""
+
+    def __init__(self, sessions="", rc=0, err=b""):
+        self.calls = []
+        self.sessions, self.rc, self.err = sessions, rc, err
+
+    def __call__(self, argv, **kw):
+        self.calls.append(list(argv))
+        out = self.sessions.encode() if argv[1] == "list-sessions" else b""
+        return types.SimpleNamespace(
+            returncode=self.rc if argv[1] == "list-sessions" else 0,
+            stdout=out,
+            stderr=self.err,
+        )
+
+
+def test_a_sign_in_window_carries_the_launch_record(tmp_path, _home, monkeypatch):
+    from backend.web.core import provider_login as pl
+
+    _accounts(tmp_path, "work")
+    fake = _Mux()
+    monkeypatch.setattr(pl.mux, "run", fake)
+    monkeypatch.setattr(pl, "_have_tmux", lambda: True)
+    monkeypatch.setattr(pl, "ensure_command_session", lambda s, c: None)
+    session, err = pl.ensure_login_session("claude", "work")
+    assert err is None
+    assert [
+        "tmux",
+        "set-option",
+        "-t",
+        "=%s:" % session,
+        ap.LAUNCH_RECORD_OPTION,
+        "id:work",
+    ] in fake.calls
+    # The CLI's own login: the record says so (it holds no account).
+    fake.calls.clear()
+    session, err = pl.ensure_login_session("claude")
+    assert err is None
+    assert fake.calls[-1][-2:] == [ap.LAUNCH_RECORD_OPTION, "id:"]
+
+
+def test_open_sign_in_windows_are_listed_as_holders(tmp_path, _home, monkeypatch):
+    from backend.web.core import provider_login as pl
+
+    _accounts(tmp_path, "work")
+    monkeypatch.setattr(pl, "_have_tmux", lambda: True)
+    fake = _Mux("mindflock_login_claude_work\nmindflock_login_gh\nmf_other\n")
+    monkeypatch.setattr(pl.mux, "run", fake)
+    # gh's sign-in writes under no CLI home: not a holder.
+    assert pl.live_logins() == [
+        {"title": "the sign-in for Work", "tmux": "mindflock_login_claude_work"}
+    ]
+    monkeypatch.setattr(
+        pl.mux, "run", _Mux(rc=1, err=b"no server running on /tmp/tmux-1/default")
+    )
+    assert pl.live_logins() == []
+    # tmux answered something else: cannot tell, so it holds every account.
+    monkeypatch.setattr(pl.mux, "run", _Mux(rc=1, err=b"server exited unexpectedly"))
+    assert pl.live_logins() == [{"title": "a sign-in window", "tmux": ""}]
+
+
+def test_a_sign_in_window_holds_its_account_in_the_busy_check(
+    tmp_path, _home, monkeypatch
+):
+    real = _real(_home)
+    _yes()
+    accts = _accounts(tmp_path, "work", "spare")
+    for n, d in accts.items():
+        _w(d / "projects" / "-repo" / (n + ".jsonl"), n + "\n")
+    # A server with no sessions, and the sign-in for Work open.
+    monkeypatch.setattr(ph, "_agent_source", REAL_ENGINE_AGENTS)
+    monkeypatch.setitem(
+        sys.modules,
+        "backend.web.server",
+        types.SimpleNamespace(ENGINE=types.SimpleNamespace(instances={})),
+    )
+    monkeypatch.setitem(
+        sys.modules, "backend.web.addons.assistant", types.ModuleType("a")
+    )
+    login = "mindflock_login_claude_work"
+    monkeypatch.setattr(
+        ph,
+        "_login_source",
+        lambda: [{"title": "the sign-in for Work", "tmux": login}],
+    )
+    monkeypatch.setattr(ph, "_session_live", lambda name: name == login)
+    monkeypatch.setattr(ph, "_launch_profile", lambda name: "work")
+    assert ph.ensure(ap.get_profile("work"))["reason"] == (
+        "Waits for the sign-in for Work to close or restart"
+    )
+    assert not os.path.islink(accts["work"] / "projects")
+    _ensure("spare")  # the sign-in holds Work only
+    assert os.path.realpath(accts["spare"] / "projects") == str(real / "projects")
+
+
+def test_a_sign_in_without_tmux_holds_its_account(tmp_path, _home, monkeypatch):
+    from backend.web.core import provider_login as pl
+    from backend.web.core import pty_run
+
+    _accounts(tmp_path, "work")
+    monkeypatch.setattr(pl, "_have_tmux", lambda: False)
+    monkeypatch.setattr(pl, "ensure_command_session", lambda s, c: None)
+    monkeypatch.setattr(pl, "_PTY_LOGINS", {})
+    session, _err = pl.ensure_login_session("claude", "work")
+    alive = types.SimpleNamespace(alive=lambda: True)
+    monkeypatch.setattr(pty_run, "get", lambda name: alive if name == session else None)
+    assert pl.live_logins() == [
+        {"title": "the sign-in for Work", "tmux": "", "ran_as": "work"}
+    ]
+    monkeypatch.setattr(ph, "_agent_source", pl.live_logins)
+    monkeypatch.setattr(ph, "_session_live", lambda name: pytest.fail("no tmux to ask"))
+    assert ph._probe_busy("work").startswith("Waits for the sign-in for Work")
+    assert ph._probe_busy("spare") == ""
+    monkeypatch.setattr(pty_run, "get", lambda name: None)  # it closed
+    assert pl.live_logins() == []

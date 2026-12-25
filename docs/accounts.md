@@ -96,20 +96,28 @@ relaunch. Swapping back reopens the conversation you left; a first swap to an
 identity has nothing to restore and starts fresh. The chip's toast says which
 of the two happened. Copies of a session inherit its profile.
 
-While a pool shares conversation history (the default, see "Accounts in a
-pool share conversation history" below), every account's conversations live
-in your own login's history, so `claude --resume` under any of them lists
-them all and a resumed conversation continues on the plan of whichever
-account resumed it. The hot-swap still restores each identity's
-own last thread. A switch at a usage limit (below, "Switching at a limit")
-is the one swap that carries the open conversation across.
+Which conversation comes along depends on who swaps:
+
+- **The account chip** (your own swap) never carries the open
+  conversation. It reopens the incoming account's own last thread in this
+  session, or starts a new conversation when it has none, and copies
+  nothing. While a pool shares conversation history (the default, see
+  "Accounts in a pool share conversation history" below), every account's
+  conversations live in your own login's history, so `claude --resume`
+  under any of them lists them all and a resumed conversation continues on
+  the plan of whichever account resumed it.
+- **A switch at a usage limit** (below, "Switching at a limit") carries the
+  open conversation to the next account. Where both accounts read one
+  history folder there is nothing to copy; otherwise the one transcript is
+  copied first (`carry_transcript`, below).
 
 ## A second account feels like the first
 
 A CLI account's config dir used to start empty: no skills, agents, commands,
 plugins, settings, `CLAUDE.md` or MCP servers. Now every account dir is set up
 as a view of your own CLI home (`~/.claude`, `~/.codex`, or the server's
-`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`). This happens each time a session starts
+`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME` unless that names an account's folder:
+see "Your own home" below). This happens each time a session starts
 on the account and before its sign-in. An account made before this existed is
 set up the first time it is used. When nothing has changed the check costs a
 few file stats.
@@ -196,22 +204,34 @@ when the switch changes.
   kept in its `.mindflock-history-own/` folder for turning sharing off.
 - **Not while an agent writes under the account.** While any agent this
   server runs was **launched** on that account and its process is still
-  there (running, or asleep with its process still there) the move waits
-  for a later start, so a line written mid-move cannot start a second file.
+  there (running, or asleep with its process still there) the move waits,
+  so a line written mid-move cannot start a second file.
   What counts is the account the live process was started on, not the one
   its session's setting names today: changing the default account or a
   session's pin takes effect only at its next launch. Every launch notes
   the account on its tmux session (the session option `@mindflock-profile`,
   `id:<account>`, or `id:` for your own login; the agent sessions, their
-  relaunches and the Assistant). An agent whose tmux session has no such
-  note (started before MindFlock noted it) counts as using **every**
-  account until it is relaunched, and so does one whose tmux does not
-  answer. A process that cannot see the engine (not the server) does not
-  move anything either. A `claude` or `codex` you run by hand against an
-  account's folder is not seen: close it before you say yes. A "busy"
-  answer is reused for 30 seconds (`profile_home.BUSY_KEEP`), so launches
-  while an account is busy do not ask tmux about every session each time;
-  your own yes or switch always asks again.
+  relaunches, the Assistant, and the **Sign in** window, which runs the CLI
+  in the account's folder too). An agent whose tmux session has no such
+  note (every session that was alive when you updated MindFlock) counts as
+  using **every** account until it is closed or relaunched, and so does one
+  whose tmux does not answer. A process that cannot see the engine (not
+  the server) does not move anything either. A `claude` or `codex` you run
+  by hand against an account's folder is not seen: close it before you say
+  yes. A "busy" answer is reused for 30 seconds (`profile_home.BUSY_KEEP`),
+  so launches while an account is busy do not ask tmux about every session
+  each time; your own yes or switch always asks again.
+- **A wait says who.** Your yes is saved at once, even while the move
+  waits. The answer to it names the sessions holding the account up, in
+  the save's `warning` (*Work's history waits for api-auth and flaky-ci to
+  close or restart; MindFlock tries again every minute.*) and per account
+  in `history_busy`; the Accounts view (`GET /api/connections/accounts`)
+  keeps the same sentence in each account's `history_busy` while an entry
+  reads `busy`. The server tries the waiting move again every 60 seconds
+  (`core/history_sweep.py`), as well as at each start on the account, and
+  moves nothing while any holder is still there. When nothing waits, a
+  pass reads only the account list and one small state file per account:
+  no tmux call, no write.
 - **Across filesystems** (your home and the MindFlock folder on different
   disks) each file is copied to a temporary name next to its place, synced
   to disk, renamed into place, and only then removed from the account. A
@@ -224,11 +244,18 @@ when the switch changes.
   tries again. Your own yes or switch waits as long as it takes. If a step
   fails part way, what the earlier steps did is still written to the
   account's `.mindflock-home.json`.
-- **Your own home is the one MindFlock was started with** (`$CLAUDE_CONFIG_DIR`
-  / `$CODEX_HOME`, else `~/.claude` / `~/.codex`). If that is an account's
-  folder, or anything under `~/.mindflock/accounts/` (a server started from
-  inside an account's session), nothing is shared or moved and the entries
-  read `refused`, with `history_refusal` saying why.
+- **Your own home** is the one MindFlock was started with
+  (`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`), else `~/.claude` / `~/.codex`.
+  A variable that names an account's folder, or anything inside one (under
+  `~/.mindflock/accounts/`, or inside an account's own `config_dir`), is
+  what a server started from inside an account's session inherits: it is
+  not your own home, and `~/.claude` / `~/.codex` is used instead
+  (`profile_home.real_home`), for every account's links, settings, MCP
+  servers and history, and for your own login's side of a carried
+  transcript. A custom home that is not an account's folder is kept. If
+  `~/.claude` itself is an account's folder (its `config_dir`), nothing is
+  shared or moved: the entries read `refused`, with `history_refusal`
+  saying why.
 - **A link you made yourself is yours**: a history entry that is already a
   link somewhere else is left alone.
 - **Turning sharing off** gives each account a folder of its own again, with
@@ -247,13 +274,17 @@ when the switch changes.
   joined before MindFlock kept that copy starts afresh. History that a
   merge set aside and never linked (MindFlock stopped part way) is put back
   in place.
-- **With sharing off**, a switch copies the one transcript it needs:
-  `profile_home.carry_transcript(agent, from_id, to_id, session_id,
-  workdir)`. Claude: `projects/<folder>/<id>.jsonl`; Codex: the rollout under
-  `sessions/`. Only that file is copied, never a login and never the rest
-  of the history. If the other account already has a longer copy, nothing is
-  copied; if both copies went on separately, the other account's is kept
-  beside it as `<id>.jsonl.kept-1`. With sharing on it does nothing.
+- **When two accounts do not read one folder** (sharing off or pending,
+  an account whose move still waits for a session, a folder this computer
+  could not link), a switch at a usage limit copies the one transcript it
+  needs before it resumes: `profile_home.carry_transcript(agent, from_id,
+  to_id, session_id, workdir)`. Claude: `projects/<folder>/<id>.jsonl`;
+  Codex: the rollout under `sessions/`. Only that file is copied, never a
+  login and never the rest of the history. If the other account already
+  has a longer copy, nothing is copied; if both copies went on separately,
+  the other account's is kept beside it as `<id>.jsonl.kept-1`. Where both
+  accounts read one folder it copies nothing. The account chip never calls
+  it (see "Which profile a session runs under").
 - **To another device**, a moved Claude session's transcript (with its
   todos and file history) is placed under the config dir of the account its
   copy runs as there, the same keep-both rule applying (docs/placement.md,
@@ -264,14 +295,16 @@ when the switch changes.
   neither. The prompt-history file cannot be a junction; without symlinks it
   stays the account's own. Where neither link can be made, nothing is moved:
   the account keeps its own history, the Accounts screen shows the entry as
-  `unlinkable`, and switches copy the one transcript as with sharing off.
+  `unlinkable`, and a switch at a usage limit copies the one transcript as
+  with sharing off.
 - `GET /api/connections/accounts` shows each history entry as `linked`,
   `merging`, `busy`, `waiting` (for your yes), `stuck` (a merge stopped with
   the account's folder and its set-aside `<entry>.mf-merging` copy both
   there: look at both, nothing finishes it by itself), `refused`,
   `unlinkable`, `own` or `pending`; per account `share_history_state`
-  (`on`, `off`, `pending`), `history_waiting` (`pool`, `folder` or `""`) and
-  `history_refusal`; and `history_kept` counts the kept files. Transcripts in the shared folder count under your
+  (`on`, `off`, `pending`), `history_waiting` (`pool`, `folder` or `""`),
+  `history_refusal` and `history_busy` (who holds a `busy` entry up, or
+  `""`); and `history_kept` counts the kept files. Transcripts in the shared folder count under your
   own login in the "By account" usage split.
 
 Whether the vendor accepts a conversation started on one account and
@@ -465,10 +498,13 @@ When the chooser names no account, the session waits and shows the
 chooser's sentence (*Every Claude account is at its limit: Personal and
 Work. It carries on by itself at 3:40 pm.*).
 
-**The conversation.** While the pool shares history (`share_history_state`
-`on`) the next account reads the same transcript. When it is `off` or
-`pending`, the one transcript is copied first (`carry_transcript`). A
-transcript that cannot be carried is never resumed half there: the session
+**The conversation.** Before it resumes, the switch makes the transcript
+readable on the next account (`carry_transcript`): where both accounts read
+one history folder nothing is copied; otherwise (sharing `off` or
+`pending`, or `on` with an account whose move still waits for a session or
+whose folder could not be linked) the one transcript is copied first. With
+sharing `on`, a copy that fails does not stop the resume. With sharing
+`off` or `pending`, a transcript that cannot be carried is never resumed half there: the session
 starts a new conversation on the next account from a summary of the old one
 (the hand-off prompt, `session_handoff.for_session`), and the typed line
 says so (*Couldn't make the conversation readable on Work; it starts fresh
