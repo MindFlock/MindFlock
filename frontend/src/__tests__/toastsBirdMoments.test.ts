@@ -191,12 +191,14 @@ describe("bird moments", () => {
     expect(GRID_SRC).not.toContain('<div className="spinner" />');
   });
 
-  it("the empty grid is the resting flock, one line and one button", () => {
+  it("the empty grid is the resting flock, one line, the loop's three cards and New session", () => {
     const html = renderToStaticMarkup(createElement(GridEmpty));
     expect(html).toContain("ui-empty-flock");
     expect(html).toContain('data-icon="flock"');
     expect(html.match(/<p[ >]/g)?.length).toBe(1);
-    expect(html.match(/<button/g)?.length).toBe(1);
+    // One button per loop card (SPEC §3.1), then New session; no bird on them.
+    expect(html.match(/<button/g)?.length).toBe(4);
+    expect(html.match(/data-icon="flock"/g)?.length).toBe(1);
   });
 
   it("no bird on the route strip, the Route tab's head or a saved route's card", () => {

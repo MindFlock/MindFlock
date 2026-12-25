@@ -14,8 +14,9 @@
  *   right   the focused session's items and About this page, as their own
  *           tickets register them.
  *
- * Incoming is still today's dialog (a view of its own with T-053); New and
- * Incoming open today's dialogs until the New work window lands (T-051).
+ * Incoming is a view of its own (components/work/IncomingTab, T-053), drawn
+ * as a page over the view under it while the store's `openDialog` is
+ * "intake"; its middle is Arrived · Scheduled.
  *
  * Keys: Ctrl+Y cycles Terminals → Routes → Needs you; Alt+R opens Routes;
  * Alt+J opens and closes Needs you; Alt+I opens Incoming (lib/keymap). */
@@ -66,7 +67,7 @@ export type TabSpec = {
 export type LoopState = {
   /** The main view, in the bars' words. */
   view: string;
-  /** Incoming's dialog is open. */
+  /** Incoming is open (a page over the view, components/work/IncomingTab). */
   incomingOpen: boolean;
   /** Sessions on a route now. */
   onRoute: number;
@@ -242,7 +243,8 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
   // while it is open, and a view tab leaves it.
   const settingsOpen = useUi((s) => s.openDialog === "settings");
   const leave = (go: () => void) => () => {
-    if (useUi.getState().openDialog === "settings") useUi.getState().closeDialog();
+    const over = useUi.getState().openDialog;
+    if (over === "settings" || over === "intake") useUi.getState().closeDialog();
     go();
   };
   const openDialogFor = useUi((s) => s.openDialogFor);
@@ -267,6 +269,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
       key: (id) => barKey(id),
     },
     {
+      // Over Settings or a view alike: Incoming's page, where it last was.
       incoming: () => openDialogFor("intake"),
       routes: () => openRoutesView(),
       // At the focused session's item, as the old top-bar button did.
@@ -422,7 +425,9 @@ registerBarItem({
 export function LowerBar() {
   const view = useUi((s) => s.view);
   const session = useUi((s) => s.focused);
-  const overlay = useUi((s) => s.openDialog !== null);
-  const ctx: BarContext = { view: barViewOf(view), session, overlay };
+  // Incoming is a view (a page over the one under it): its middle shows.
+  const incoming = useUi((s) => s.openDialog === "intake");
+  const overlay = useUi((s) => s.openDialog !== null && s.openDialog !== "intake");
+  const ctx: BarContext = { view: incoming ? "incoming" : barViewOf(view), session, overlay };
   return <Bar name="lower" ctx={ctx} className="mf-lower-bar" />;
 }

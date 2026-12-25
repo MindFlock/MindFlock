@@ -23,7 +23,8 @@
  * Old forms still land, and are said in the new form from then on:
  * `#sky[/<title>]` → `#routes/canvas[/<title>]`; `#decisions[/<title>]` →
  * `#needs-you[/<title>]`; `#intake/<tab>` → `#incoming/<tab>` (Incoming is
- * today's dialog until it is a view of its own); `#templates` → `#schedule`.
+ * a view of its own, drawn as a page: `#incoming`, `#incoming/scheduled`);
+ * `#new/incoming` → `#incoming`; `#templates` → `#schedule`.
  *
  * The Flights dialog is retired; its links still land (lib/flights
  * legacyFlightsRoute) and are rewritten in place to where they landed:
@@ -89,6 +90,8 @@ export function hashFor(name: DialogName | null, target: string | null): string 
 export function parseHash(hash: string): Surface | null {
   const m = /^#([a-z-]+)(?:\/(.*))?$/.exec(hash || "");
   if (!m || !BY_HASH[m[1]]) return null;
+  // New's Incoming tab before 1.0: Incoming is a view of its own (T-053).
+  if (m[1] === "new" && m[2] === "incoming") return { name: "intake", target: null };
   let target: string | null = null;
   if (m[2]) {
     try {
