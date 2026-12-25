@@ -35,11 +35,20 @@
   color: var(--muted);
   padding: var(--s2) var(--s2) 0;
 }
-.wb-dests {
+/* One grid for the options and what sits beside them: the listbox itself is
+   `display: contents`, so "Wrong one?" (on the send row's line) and the
+   selected row's chips or fields are siblings of the options, never inside
+   one (WorkBox.tsx sets each one's grid row). */
+.wb-grid {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+}
+.wb-dests {
+  display: contents;
 }
 .wb-dest {
+  grid-column: 1;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   gap: 0 var(--s2);
@@ -53,6 +62,14 @@
 }
 .wb-dest.is-on {
   background: var(--sel);
+}
+/* The selected row and its chips or fields read as one block. */
+.wb-dest.has-more {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.wb-dest.has-wrong .wb-d {
+  padding-right: 96px;
 }
 .wb-ic {
   display: inline-grid;
@@ -73,6 +90,14 @@
   font-size: var(--fs-sm);
   color: var(--muted);
   min-width: 0;
+}
+.wb-wrong-at {
+  grid-column: 1;
+  justify-self: end;
+  align-self: end;
+  z-index: 1;
+  padding: 0 var(--s2) var(--s2) 0;
+  font-size: var(--fs-sm);
 }
 .wb-wrong {
   display: inline-flex;
@@ -97,10 +122,15 @@
   box-shadow: var(--focus-ring);
 }
 .wb-more {
-  grid-column: 2 / 4;
+  grid-column: 1;
   display: grid;
   gap: var(--s2);
-  padding-top: var(--s2);
+  margin-top: -2px;
+  padding: var(--s1) var(--s2) var(--s2) calc(20px + var(--s2) * 2);
+  border-radius: 0 0 var(--r8) var(--r8);
+}
+.wb-more.is-on {
+  background: var(--sel);
 }
 .wb-chips {
   display: flex;
