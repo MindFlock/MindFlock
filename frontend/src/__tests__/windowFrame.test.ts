@@ -215,3 +215,16 @@ describe("the upper bar is the title bar", () => {
     expect(sheet).toMatch(/#popout-bar\[data-mac-lights\] \{\s*padding-left: 76px;/);
   });
 });
+
+describe("the first-run card's layer never takes the frame away", () => {
+  it("lifts the window buttons above the layer and leaves a strip that drags the window", () => {
+    const wc = css("components/WindowControls.css");
+    const fr = css("components/firstrun/firstRun.css");
+    // The layer covers the whole window, above the upper bar.
+    expect(fr).toMatch(/\.fr-layer \{\s*position: fixed;\s*inset: 0;\s*z-index: 790;/);
+    const lift = wc.slice(wc.indexOf("body:has(.fr-layer) .mf-winctl-app {"));
+    expect(lift).toMatch(/^body:has\(\.fr-layer\) \.mf-winctl-app \{\s*position: fixed;\s*top: 0;\s*right: 0;\s*height: 38px;\s*z-index: 800;/);
+    const strip = wc.slice(wc.indexOf(".fr-layer::before {"));
+    expect(strip).toMatch(/^\.fr-layer::before \{[^}]*height: 38px;\s*-webkit-app-region: drag;/);
+  });
+});

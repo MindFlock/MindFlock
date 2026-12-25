@@ -63,3 +63,25 @@
 body:has(.mf-winctl-app) #mf-winctl {
   display: none !important;
 }
+
+/* The first-run card's layer covers the whole window, the upper bar with it
+   (firstRun.css .fr-layer, z 790). A window with no frame must still close,
+   minimize and move then: the buttons lift above the layer at the same
+   place, and the top 38 px of the layer drags the window. */
+body:has(.fr-layer) .mf-winctl-app {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 38px;
+  z-index: 800;
+}
+
+.fr-layer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  -webkit-app-region: drag;
+}
