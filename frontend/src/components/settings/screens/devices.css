@@ -617,3 +617,68 @@
   border-radius: var(--radius-md);
   padding: 8px 12px;
 }
+
+/* Settings › Your computers on ui/Card (T-069): what sits in a card beside
+   its rows — a note, the invite with its code, someone asking to join, the
+   join box — takes the rows' own inset, so the card reads as one list. */
+.ui-card > .devices-card-note,
+.ui-card-fold > .devices-card-note,
+.ui-card > .devices-invite,
+.ui-card > .devices-warn,
+.ui-card > .devices-requests,
+.ui-card > .devices-join,
+.ui-card > .devices-list,
+.ui-card > .devices-paste-row,
+.ui-card > .set-confirm,
+.ui-card-fold > #devices-far,
+.ui-card > .mobile-ts-details,
+.ui-card > .sl-snippet,
+.ui-card > .mobile-app-qr,
+.ui-card > .phone-list > .devices-card-note {
+  margin: 0;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+/* A member: its readiness line sits under its row, at the row's inset. */
+.devices-member > :not(.ui-row) {
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--ui-row-pad-y);
+}
+
+.devices-member + .devices-member,
+.phone-list-row + .phone-list-row {
+  border-top: 1px solid var(--hair);
+}
+
+.ui-row .devices-name-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Your phone: the QR and its words side by side, the get-the-app row. */
+#mobile-pair .mobile-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s4);
+  padding: var(--s4) var(--ui-row-pad-x);
+}
+
+#mobile-pair .mobile-qr-text {
+  flex: 1;
+  min-width: calc(var(--s6) * 8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+#mobile-pair .mobile-qr-text p {
+  margin: 0;
+}
+
+.mobile-app-qr {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}

@@ -25,11 +25,19 @@ import {
   type PairingState,
 } from "../../../api/phones";
 import { toast } from "../../../lib/toast";
+import { Icon } from "../../../icons";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
 
 /** The switch's words (exported for tests). */
 export const PAIRING_LABEL = "Each phone signs in on its own";
 export const PAIRING_NOTE =
   "The QR signs in one phone, once, within 10 minutes. Each phone keeps its own sign-in, which you can sign out here without signing out the others. Off: the QR carries this computer's access token, so every phone shares one sign-in.";
+
+/** The switch's help line before the state is read. */
+export const PAIRING_HELP = "Each phone keeps its own sign-in, signed out here alone";
 
 /** How often the list refreshes while the screen is open and pairing is on. */
 export const PHONES_POLL_MS = 10_000;
@@ -121,39 +129,21 @@ export function PhonePairing({ active, onChange }: { active: boolean; onChange: 
   };
 
   return (
-    <section className="phone-pairing" id="mobile-pairing" aria-labelledby="mobile-pairing-title">
-      <div className="set-row set-switch-row">
-        <span className="notif-rule-text">
-          <span className="set-label" id="mobile-pairing-title">
-            {PAIRING_LABEL}
-          </span>
-          <span className="set-hint notif-rule-desc">{PAIRING_NOTE}</span>
-          {st && (
-            <span className="set-hint muted" id="mobile-pairing-status">
-              {pairingStatusText(st)}
-            </span>
-          )}
-        </span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            aria-label={PAIRING_LABEL}
-            checked={!!st?.enabled}
-            disabled={busy || st === null}
-            onChange={(e) => flip(e.target.checked)}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
+    <Card id="mobile-pairing" className="phone-pairing" title="Phones signed in">
+      <Row id="mobile-pairing-row" label={PAIRING_LABEL} help={st ? pairingStatusText(st) : PAIRING_HELP}>
+        <Switch checked={!!st?.enabled} disabled={busy || st === null} onChange={flip} />
+      </Row>
+      <p className="set-hint devices-card-note" id="mobile-pairing-note">
+        {PAIRING_NOTE}
+      </p>
       {err && (
-        <p className="set-hint" role="alert">
-          {err}{" "}
-          <button type="button" className="linklike" onClick={() => void load()}>
-            Retry
-          </button>
-        </p>
+        <Row id="mobile-pairing-error" label="Couldn't read the phones" help={err}>
+          <Button size="sm" variant="quiet" onClick={() => void load()}>
+            Read them again
+          </Button>
+        </Row>
       )}
-      {phones.length > 0 && (
+      {phones.length > 0 ? (
         <PhoneList
           phones={phones}
           now={nowS()}
@@ -163,8 +153,10 @@ export function PhonePairing({ active, onChange }: { active: boolean; onChange: 
             void load();
           }}
         />
+      ) : (
+        <Row id="mobile-phones-none" label="None yet" help="A phone shows up here once it has scanned the code" />
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -209,61 +201,58 @@ export function PhoneList({
 
   return (
     <div className="phone-list" id="mobile-phones">
-      <div className="set-label">Paired phones</div>
       {!inForce && (
-        <p className="set-hint muted" id="mobile-phones-paused">
+        <p className="set-hint devices-card-note" id="mobile-phones-paused">
           These phones can't sign in while the switch or sign-in is off.
         </p>
       )}
-      <ul className="phone-list-rows" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {phones.map((p) => (
-          <li className="phone-list-row set-row" key={p.id} data-phone={p.id}>
-            {editing === p.id ? (
-              <span className="phone-list-edit">
-                <input
-                  type="text"
-                  aria-label={"New name for " + p.name}
-                  maxLength={40}
-                  value={draft}
-                  autoFocus
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") save(p);
-                    if (e.key === "Escape") setEditing("");
-                  }}
-                />
-                <button type="button" className="test-btn" onClick={() => save(p)}>
-                  Save
-                </button>
-                <button type="button" className="test-btn" onClick={() => setEditing("")}>
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <span className="notif-rule-text">
-                <span className="phone-list-name">{p.name}</span>
-                <span className="set-hint muted">
-                  last seen {lastSeenText(p.last_seen, now)}
-                  {p.via === "old-link" ? " · moved from an old link" : ""}
+      {phones.map((p) => (
+        <div className="phone-list-row" key={p.id} data-phone={p.id}>
+          {editing === p.id ? (
+            <Row label={"Rename " + p.name}>
+              <input
+                type="text"
+                className="voice-chip-input"
+                aria-label={"New name for " + p.name}
+                maxLength={40}
+                value={draft}
+                autoFocus
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") save(p);
+                  if (e.key === "Escape") setEditing("");
+                }}
+              />
+              <Button size="sm" onClick={() => save(p)}>
+                Save
+              </Button>
+              <Button size="sm" variant="quiet" onClick={() => setEditing("")}>
+                Cancel
+              </Button>
+            </Row>
+          ) : (
+            <Row
+              label={
+                <span className="phone-list-name">
+                  <Icon name="phone" size={14} /> {p.name}
                 </span>
-              </span>
-            )}
-            {editing !== p.id &&
-              (asking === p.id ? (
+              }
+              help={asking === p.id ? "Sign out " + p.name + "?" : "Last seen " + lastSeenText(p.last_seen, now) + (p.via === "old-link" ? " · moved from an old link" : "")}
+            >
+              {asking === p.id ? (
                 <span className="phone-list-ask" role="group" aria-label={"Sign out " + p.name + "?"}>
-                  <span className="set-hint">Sign out {p.name}?</span>
-                  <button type="button" className="test-btn" onClick={() => signOut(p)}>
+                  <Button size="sm" variant="danger" onClick={() => signOut(p)}>
                     Sign out
-                  </button>
-                  <button type="button" className="test-btn" onClick={() => setAsking("")}>
+                  </Button>
+                  <Button size="sm" variant="quiet" onClick={() => setAsking("")}>
                     Keep
-                  </button>
+                  </Button>
                 </span>
               ) : (
                 <span className="phone-list-acts">
-                  <button
-                    type="button"
-                    className="test-btn"
+                  <Button
+                    size="sm"
+                    variant="quiet"
                     onClick={() => {
                       setAsking("");
                       setDraft(p.name);
@@ -271,22 +260,22 @@ export function PhoneList({
                     }}
                   >
                     Rename
-                  </button>
-                  <button
-                    type="button"
-                    className="test-btn"
+                  </Button>
+                  <Button
+                    size="sm"
                     onClick={() => {
                       setEditing("");
                       setAsking(p.id);
                     }}
                   >
                     Sign out…
-                  </button>
+                  </Button>
                 </span>
-              ))}
-          </li>
-        ))}
-      </ul>
+              )}
+            </Row>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

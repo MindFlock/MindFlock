@@ -25,6 +25,7 @@ import {
   type SshStatus,
 } from "../../../lib/sshDevice";
 import { toast } from "../../../lib/toast";
+import type { ScreenProps } from "../SettingsDialog";
 
 const PATH = "/api/devices/ssh";
 
@@ -332,4 +333,9 @@ function SshRow({
       )}
     </div>
   );
+}
+
+/** Settings › Your computers › Add over SSH (a drill-in, SPEC §9.3, T-069). */
+export function DevicesSshScreen(p: ScreenProps) {
+  return <DevicesSsh active={p.active} />;
 }

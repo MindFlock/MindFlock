@@ -42,7 +42,7 @@ const FOUR = { devices: "Devices.tsx", mobile: "Mobile.tsx", peer: "PeerLinks.ts
 
 /** The screen's source plus every sibling screens/ module it imports,
  * transitively (what the screen renders, wherever the JSX lives). */
-function closure(file: string): string {
+function closure(...files: string[]): string {
   const seen = new Set<string>();
   const out: string[] = [];
   const walk = (f: string) => {
@@ -52,11 +52,21 @@ function closure(file: string): string {
     out.push(src);
     for (const m of src.matchAll(/from "\.\/([A-Za-z0-9_]+)"/g)) walk(m[1] + ".tsx");
   };
-  walk(file);
+  for (const f of files) walk(f);
   return out.join("\n");
 }
 
-const SRC = Object.fromEntries(Object.entries(FOUR).map(([k, f]) => [k, closure(f)])) as Record<
+/** Your computers is its screen and its drill-ins (Settings sync and Update
+ * rollout live in Devices.tsx; Reach from anywhere and Add over SSH in their
+ * own modules, T-069): one section, so one owner for its trust controls. */
+const SECTION_FILES: Record<keyof typeof FOUR, string[]> = {
+  devices: ["Devices.tsx", "DevicesAnywhere.tsx", "DevicesSsh.tsx"],
+  mobile: ["Mobile.tsx"],
+  peer: ["PeerLinks.tsx"],
+  security: ["Security.tsx"],
+};
+
+const SRC = Object.fromEntries(Object.keys(FOUR).map((k) => [k, closure(...SECTION_FILES[k as keyof typeof FOUR])])) as Record<
   keyof typeof FOUR,
   string
 >;
@@ -114,7 +124,7 @@ describe("the nav and the palette use the new names", () => {
   it("the three sit in one group, and Access & security joins them (SPEC §9.3)", () => {
     // The sections' group, by the screen each section holds.
     const group = (screen: string) =>
-      NAV.match(new RegExp('\\{ id: "[a-z-]+", group: "([a-z]+)"[^\\n]*parts: \\[\\{ screen: "' + screen + '"'))?.[1];
+      NAV.match(new RegExp('group: "([a-z]+)",(?:(?!group: )[\\s\\S])*?parts: \\[\\s*\\{ screen: "' + screen + '"'))?.[1];
     expect(group("devices")).toBe("devices");
     expect(group("mobile")).toBe("devices");
     expect(group("peer")).toBe("devices");
@@ -123,7 +133,10 @@ describe("the nav and the palette use the new names", () => {
   });
 
   it("Voice is one of You's sections, and no screen carries a mode flag", () => {
-    expect(NAV).toMatch(/\{ id: "voice", group: "you", label: "Voice", [^\n]*parts: \[\{ screen: "voice" \}\] \}/);
+    // Voice words and Say it as are its drill-ins (SPEC §9.3, T-069).
+    expect(NAV).toMatch(
+      /id: "voice",\s*group: "you",\s*label: "Voice",[\s\S]{0,200}parts: \[\s*\{ screen: "voice", bare: true \},\s*\{ screen: "voicewords", title: "Voice words", drill: true \},\s*\{ screen: "pronounce", title: "Say it as", drill: true \},\s*\]/
+    );
     expect(NAV).toMatch(/\{ key: "voice", label: "Voice", (lede: "[^"]*", )?el: /);
     expect(NAV).not.toMatch(/advanced: true/);
     expect(resolveScreenKey("mobile-voice", LIVE_KEYS)).toBe("voice");
@@ -184,7 +197,7 @@ describe("each trust control is rendered by exactly one screen", () => {
 
   it("Security points at Your devices and Your phone points at Make reachable", () => {
     expect(SRC.security).toMatch(/id="security-devices-pointer"[\s\S]{0,300}gotoScreen\("devices"\)\}>\s*Open Your computers/);
-    expect(SRC.mobile).toMatch(/gotoScreen\("devices"\)\}>\s*Turn on Make reachable…/);
+    expect(SRC.mobile).toMatch(/gotoScreen\("devices"\)\}>\s*Make it reachable…/);
   });
 });
 
@@ -257,6 +270,6 @@ describe("each ticket setting Intake owns is drawn on exactly one screen", () =>
   it("the global live branch reads as the default; the device row says what it decides", () => {
     expect(SCREEN_SRC["Workspace.tsx"]).toMatch(/id="workspace-live-branch"[\s\S]{0,200}label=\{\s*<>\s*Default live branch/);
     expect(SCREEN_SRC["Workspace.tsx"]).not.toMatch(/label=\{?\s*(<>)?\s*"?Live branch/);
-    expect(SCREEN_SRC["Devices.tsx"]).toContain('<span className="set-label">Which computer auto-starts work</span>');
+    expect(SCREEN_SRC["Devices.tsx"]).toContain('<Row id="devices-run-here" label="Which computer auto-starts work" help={auto.text}');
   });
 });

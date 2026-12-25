@@ -45,6 +45,14 @@ const SCREENS = {
   ThisComputer: (await import("../components/settings/screens/ThisComputer")).ThisComputer,
   Cleanup: (await import("../components/settings/screens/Cleanup")).Cleanup,
   Experimental: (await import("../components/settings/screens/Experimental")).Experimental,
+  // T-069: Voice and its drill-ins, Your phone and People, rendered before
+  // anything loads (what each opens on). Your computers and its drill-ins
+  // draw nothing until the fleet answers: settingsComputers.test.ts pins them.
+  Voice: (await import("../components/settings/screens/Voice")).VoiceSection,
+  VoiceWords: (await import("../components/settings/screens/VoiceWords")).VoiceWordsScreen,
+  Pronounce: (await import("../components/settings/screens/Pronounce")).PronounceScreen,
+  Mobile: (await import("../components/settings/screens/Mobile")).Mobile,
+  People: (await import("../components/settings/screens/PeerLinks")).PeerLinks,
 };
 
 const MODEL = {
@@ -75,7 +83,8 @@ function render(el: (p: never) => unknown): string {
 /** Rows each card shows before its More options fold, by card title. */
 function rowsPerCard(html: string): Array<[string, number]> {
   return html
-    .split('<section class="ui-card-wrap')
+    // Every card, with an id or without (ui/Card puts the id first).
+    .split(/<section (?:id="[^"]*" )?class="ui-card-wrap/)
     .slice(1)
     .map((chunk) => {
       const title = chunk.match(/class="ui-card-title">([^<]*)</)?.[1] ?? "?";

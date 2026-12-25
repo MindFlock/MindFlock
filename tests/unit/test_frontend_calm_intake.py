@@ -285,7 +285,15 @@ def test_settings_nav_order_and_groups():
         "ide",
         "cleanup",
         "voice",
+        # Voice's and Your computers' drill-ins (SPEC §9.3, T-069): screens
+        # of their own, opened from rows at their section's foot.
+        "voicewords",
+        "pronounce",
         "devices",
+        "devicesync",
+        "devicereach",
+        "devicessh",
+        "devicerollout",
         "mobile",
         "peer",
         "security",

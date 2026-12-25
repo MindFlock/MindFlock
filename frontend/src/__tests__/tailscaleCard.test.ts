@@ -55,7 +55,7 @@ describe("TailscaleCardView", () => {
 
   it("shows signed-in-as, tailnet and this device when running", () => {
     const html = render(health());
-    expect(html).toContain("Tailscale on this device");
+    expect(html).toContain("Tailscale on this computer");
     expect(html).toContain("Connected");
     expect(html).toContain("Signed in as");
     expect(html).toContain("box.tail0000.ts.net");
