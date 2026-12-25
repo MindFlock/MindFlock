@@ -46,7 +46,7 @@ describe("settings search finds a setting by the job's words", () => {
     ["email", "Your devices → You"],
     ["pre-commit", "Projects & git → Retryable pre-commit hooks"],
     ["merge", "Routes & checks → Default route for batches"],
-    ["yolo", "Agents → Extra flags for new sessions"],
+    ["yolo", "Agents → Ask before it acts"],
     // The budgets are Accounts & limits' Spending card (SPEC §9.3).
     ["budget", "Accounts & limits → Per-session budget"],
     ["money", "Accounts & limits → Spending"],
@@ -118,9 +118,10 @@ describe("Custom agents folds the agents that aren't installed", () => {
 
   it("the screen draws the folded ones in one closed fold with their count", () => {
     const providers = src("components/settings/screens/Providers.tsx");
-    expect(providers).toContain('<details className="pr-advanced set-adv-fold" id="prov-not-installed">');
-    expect(providers).toContain("{`Not installed on this computer (${folded.length})`}");
-    expect(providers).toContain("{folded.map(renderRow)}");
+    // The Installed agents card's More options (ui/Card: closed, opened by search).
+    expect(providers).toContain("summary: `Not installed on this computer (${folded.length})`,");
+    expect(providers).toContain("count: folded.length,");
+    expect(providers).toMatch(/<div id="prov-not-installed" className="set-agents-list">\s*\{folded\.map\(renderRow\)\}/);
   });
 });
 
@@ -289,9 +290,12 @@ describe("first run: the welcome picture at phone width", () => {
 });
 
 describe("pointers where people looked first (the first-click test)", () => {
-  it("Agents points at General's fair-share switch, opening its fold", () => {
+  it("Agents points at the fair-share switch on Health › This computer, opening its fold", () => {
+    // T-061 moved the switch from General to Health › This computer; the
+    // pointer went to General, where it no longer is (fixed in T-066).
     const c = src("components/settings/screens/CodingCli.tsx");
-    expect(c).toMatch(/id="coding-fair-share-pointer"[\s\S]*gotoScreen\("general"\);\s*revealInSettings\("#general-fair-share"\);/);
+    expect(c).toMatch(/id="coding-fair-share-pointer"[\s\S]*gotoScreen\("thiscomputer"\);\s*revealInSettings\("#general-fair-share"\);/);
+    expect(src("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows />");
     expect(src("components/settings/screens/General.tsx")).toContain('id="general-fair-share"');
   });
 

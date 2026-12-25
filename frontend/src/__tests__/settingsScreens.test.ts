@@ -215,10 +215,13 @@ describe("each ticket setting Intake owns is drawn on exactly one screen", () =>
     });
   }
 
-  const LINKED: Array<[string, string, string]> = [
-    ["CodingCli.tsx", "coding-ticket-sessions-at-once", "Ticket sessions at once"],
-    ["Ide.tsx", "ide-ticket-row", "Open IDE when a ticket starts"],
-  ];
+  const LINKED: Array<[string, string, string]> = [["Ide.tsx", "ide-ticket-row", "Open IDE when a ticket starts"]];
+
+  it("Agents keeps its Ticket sessions at once row on ui/Row, opening Incoming at the limit (T-066)", () => {
+    expect(SCREEN_SRC["CodingCli.tsx"]).toMatch(
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[^>]*>\s*<Button[^>]*onClick=\{\(\) => openIntakeAt\("autostart", "#ik-max-sessions-row"\)\}>\s*Edit in Incoming ›/
+    );
+  });
   it.each(LINKED)("%s keeps a Set in Intake › row for %s", (file, id, label) => {
     expect(SCREEN_SRC[file]).toMatch(
       new RegExp('<SetInIntake\\s+id="' + id + '"\\s+label="' + label + '"')

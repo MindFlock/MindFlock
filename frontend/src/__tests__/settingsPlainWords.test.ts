@@ -33,9 +33,9 @@ describe("Workspace and Agents say it without git jargon", () => {
     expect(code("components/settings/SettingsDialog.tsx")).toContain('lede: "Folders, branches and shipping."');
   });
 
-  it("the other-agents disclosure under a connected agent is an offer, not 'Not installed'", () => {
+  it("an agent that isn't installed is an offer on its tile, not 'Not installed'", () => {
     const cc = code("components/settings/screens/CodingCli.tsx");
-    expect(cc).toContain('"Other agents you can install"');
+    expect(cc).toContain('tile.state === "missing" ? { text: "Install…", icon: undefined }');
     expect(cc).not.toContain("Not installed — how to install");
   });
 });

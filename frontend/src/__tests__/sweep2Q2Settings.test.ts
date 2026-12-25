@@ -36,12 +36,13 @@ function expectRetryLine(path: string, sentence: string, retry: string) {
 describe("#5 deleting a custom agent asks first", () => {
   const src = () => flat(SCREENS + "Providers.tsx");
 
-  it("Delete opens an inline confirm instead of deleting", () => {
-    expect(src()).toContain("onClick={() => setConfirmDel(row.name)}");
+  it("Delete (the row's ⋯) opens a ui/Confirm instead of deleting", () => {
+    expect(src()).toContain("onDelete={() => setConfirmDel(row.name)}");
+    expect(src()).toContain('label: "Delete", icon: "trash" as const, danger: true, onSelect: onDelete');
     expect(src()).not.toContain("onClick={() => del(row.name)}");
-    expect(src()).toContain('title={"Delete custom agent " + agentName(row.name) + "?"}');
+    expect(src()).toContain('<Confirm title={"Delete custom agent " + agentName(row.name) + "?"}');
     expect(src()).toContain('body="Its file is removed."');
-    expect(src()).toContain('confirmLabel={delBusy ? "Deleting…" : "Delete"}');
+    expect(src()).toContain('verb={delBusy ? "Deleting…" : "Delete"} destructive');
     expect(src()).toContain("onConfirm={() => void del(row.name)} onCancel={() => setConfirmDel(null)}");
   });
 
@@ -86,7 +87,7 @@ describe("#18 revoking a guest link asks first", () => {
 describe("#19 a save reports once, by the control", () => {
   it("Agent MCP and failure notes no longer toast before the save answers", () => {
     const orch = flat(SCREENS + "AgentOrchestration.tsx");
-    expect(orch).toContain('onChange={(e) => void s.saveField("general", "agent_mcp", e.target.checked)}');
+    expect(orch).toContain('<Switch checked={on} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />');
     expect(orch).not.toContain("Agent MCP on —");
     // The failure-notes switch is the row kit's: it saves on change and the
     // save itself cues by the row (settings/rows.tsx SettingSwitchRow).
