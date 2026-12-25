@@ -10,7 +10,7 @@
  * page as a list, one session per line or ticket.
  *
  * Page 2 is the full form, with ← Back to the sentence: the Templates strip
- * (one server-side list, managed in TemplatesDialog), Name pre-filled with the
+ * (one server-side list, managed in Incoming › Scheduled), Name pre-filled with the
  * template, agent and account the last session in that folder used (lib/store's
  * last-used memory) so Name → Enter creates with no model turn, then the folder
  * browser, Runs on, Fast-track, prompt presets, the Git & workspace fold with
@@ -91,7 +91,6 @@ import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { toast } from "../../lib/toast";
 import { openSettings } from "../../lib/openSettings";
 import { errMsg } from "../../lib/format";
-import { TemplatesDialog } from "./TemplatesDialog";
 import { useFileDropTextarea } from "../../lib/fileDropTextarea";
 import { SplitCheck } from "./SplitCheck";
 import { useRunDraft } from "./NewList";
@@ -186,6 +185,9 @@ export * from "./newSession";
 
 export function NewSessionDialog() {
   const open = useUi((s) => s.openDialog === "new-session");
+  // Incoming › Scheduled's "+ Schedule a task": New with "Schedule it
+  // instead…" already chosen.
+  const scheduleFirst = useUi((s) => s.openDialog === "new-session" && s.dialogTarget === "schedule");
   const closeDialog = useUi((s) => s.closeDialog);
 
   // The route the session starts on (SPEC §8.4.1): a saved route's id,
@@ -1338,11 +1340,7 @@ export function NewSessionDialog() {
     };
   }, [open]);
 
-  // The Templates dialog is this dialog's manager (New → Manage… hands over
-  // to it and it hands back), so it rides here, in the one component that is
-  // always mounted — the two never show at once, and nothing else has to
-  // know it exists.
-  if (!open) return <TemplatesDialog />;
+  if (!open) return null;
 
   const folderPath = repoPath.trim();
   const offerProvision = provisioningAvailable || !!folderPath;
@@ -2165,6 +2163,7 @@ export function NewSessionDialog() {
             onClose={closeDialog}
             onIdea={() => void keepAsIdea()}
             onSchedule={(sc) => void keepScheduled(sc)}
+            scheduleFirst={scheduleFirst}
           />
         ) : (
         <>

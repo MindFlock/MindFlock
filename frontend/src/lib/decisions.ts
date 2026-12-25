@@ -65,7 +65,7 @@ import { STATE_WORDS, type StateTone } from "./stateWords";
 import type { Flight } from "./flights";
 import { UNREAD_RETRY, UNREAD_RETRY_TITLE } from "./stopAsks";
 import { checkKey, startAt, startIndex, waitingList } from "./waiting";
-import { failureLine, rowFailure, runHeadline, type RunFailure } from "./unattended";
+import { failureLine, isScheduledRun, rowFailure, runHeadline, type RunFailure } from "./unattended";
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
 import { buttonWords, EXTRA_WORDS, ONE_WORDING } from "./buttonWords";
 import {
@@ -269,6 +269,9 @@ export interface DecisionCard {
   failure?: RunFailure;
   /** A run with no session: its schedule's or route's name, for its toast. */
   runName?: string;
+  /** unattended: the run's key when a schedule started it — its card opens
+   * Incoming › Scheduled on its row (lib/unattended isScheduledRun). */
+  scheduledKey?: string;
   /** One card for several sessions (agents that stopped together): their
    * titles. `title` is "" then. */
   group?: { titles: string[] };
@@ -578,6 +581,7 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
     since: failure?.at || w.since || 0,
     failure,
     runName: u?.name || "",
+    scheduledKey: u?.key && isScheduledRun(u) ? u.key : undefined,
   };
 }
 

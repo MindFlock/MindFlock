@@ -60,6 +60,7 @@ import {
 } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { openBehaviors } from "../../lib/behaviorsFocus";
+import { openScheduledRun } from "../work/ScheduledTab";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
@@ -718,6 +719,8 @@ function Deck({
         return card.title ? openAskFromStack(card.title, card.key) : undefined;
       case "verify_open":
         return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : undefined;
+      case "scheduled":
+        return openScheduledRun(r.key);
       case "end_route":
         return decide(card, "reject", text, "left", { op: "flight", verb: "cancel" }, word);
       case "route":
@@ -740,7 +743,7 @@ function Deck({
       setShake((n) => n + 1);
       return void toast(btn.off);
     }
-    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas";
+    const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas" || btn.run.do === "scheduled";
     if (!opens && !btn.note && tooSoon(topChange.current.at)) return;
     if (btn.note) {
       setConfirming(null);

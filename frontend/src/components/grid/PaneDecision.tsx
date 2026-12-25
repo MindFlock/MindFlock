@@ -32,6 +32,7 @@ import { answerLog, logAnswer, markUndone, subscribeAnswers, type Answered } fro
 import { askingOf, openAsk } from "../../lib/ask";
 import { pushedDialog } from "../../lib/askPush";
 import { openBehaviors } from "../../lib/behaviorsFocus";
+import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
 import { useCardWordSet } from "../../lib/cardWords";
 import { tooSoon } from "../../lib/deckHold";
@@ -185,6 +186,8 @@ export function runOnTile(card: Card, r: FaceRun, text: string, word: string, x:
       return card.title ? openAsk(card.title) : undefined;
     case "verify_open":
       return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : undefined;
+    case "scheduled":
+      return openScheduledRun(r.key);
     case "end_route":
       return decide(card, "reject", text, x, { op: "flight", verb: "cancel" }, word);
     case "route":
@@ -200,7 +203,7 @@ export function runOnTile(card: Card, r: FaceRun, text: string, word: string, x:
 export function pressOnTile(card: Card, b: FaceButton | FaceRow, words: string | undefined, x: TileCtx, shownAt = 0): void {
   const btn = b as FaceButton;
   if (btn.off) return void toast(btn.off);
-  const opens = b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas";
+  const opens = b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas" || b.run.do === "scheduled";
   // The card changed a moment ago: this press was aimed at the one before.
   if (!opens && !words && tooSoon(shownAt)) return;
   const word = b.label.replace(/…$/, "");

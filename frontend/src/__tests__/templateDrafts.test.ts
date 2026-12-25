@@ -10,8 +10,9 @@ import { code, squash } from "./sourceText";
 vi.mock("../api/client", () => ({ api: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { TEMPLATES_UI_INIT, TemplatesDialogView, formDirty, formFromTemplate, needsDiscard, templateBody, templatesReducer } =
+const { TEMPLATES_UI_INIT, formDirty, formFromTemplate, needsDiscard, templateBody, templatesReducer } =
   await import("../components/dialogs/TemplatesDialog");
+const { ScheduledTabView } = await import("../components/work/ScheduledTab");
 const { templateNameTaken } = await import("../components/dialogs/newSession");
 
 const T = [{ name: "Nightly", prompt: "x", repo_path: "/r" }, { name: "docs" }];
@@ -71,9 +72,9 @@ describe("leaving an edited template asks first", () => {
     expect(templatesReducer(asked, { t: "keep-editing" }).discarding).toBeUndefined();
   });
 
-  it("the row renders inside the editing card, and a dirty editor ignores the backdrop", () => {
+  it("the row renders inside the editing card, and the page asks the tab before Escape drops edits", () => {
     const html = renderToStaticMarkup(
-      createElement(TemplatesDialogView, {
+      createElement(ScheduledTabView, {
         templates: T,
         ui: { ...editing, discarding: { then: "close" } },
         form: seed,
@@ -83,13 +84,13 @@ describe("leaving an edited template asks first", () => {
         dispatch: () => {},
         onSave: () => {},
         onDelete: () => {},
-        onClose: () => {},
         dirty: true,
       })
     );
     expect(html).toContain('class="tpl-confirm tpl-discard" role="alert"');
     expect(html).toContain("Discard changes to “Nightly”?");
     expect(html).toContain("Keep editing");
-    expect(code("components/dialogs/TemplatesDialog.tsx")).toContain("closeOnBackdrop={!p.dirty}");
+    expect(code("components/work/ScheduledTab.tsx")).toContain("embeddedGuard.current = { escape: onEscape, dirty: () => !!p.dirty };");
+    expect(code("components/work/IncomingTab.tsx")).toContain("closeOnBackdrop={false}");
   });
 });
