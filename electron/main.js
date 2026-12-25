@@ -3979,6 +3979,12 @@ function startPresence() {
       const r = await fetchLocalJSON('/api/instances', 8000, token, { status: true, maxBytes: 16_000_000 })
       return { status: r.status, rows: r.json }
     },
+    // THE Needs you count for the dock / taskbar badge (T-173): the server's
+    // one list, the same number as every badge in the page and the phone.
+    fetchCount: async (token) => {
+      const r = await fetchLocalJSON('/api/decisions', 8000, token, { status: true, maxBytes: 16_000_000 })
+      return r.status === 200 && r.json && typeof r.json.count === 'number' ? r.json.count : null
+    },
     // Only after a refused read, at most every few minutes (tray.js): drop the
     // cached token first, it is the one just refused.
     readToken: () => { tokenCache = { value: '', at: 0 }; return engineToken() },

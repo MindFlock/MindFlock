@@ -161,7 +161,9 @@ def test_the_bell_is_a_feed_and_its_waiting_rows_live_in_todo():
     # waiting rows are one line.
     assert "needCount > 99" in src and "needCount === 0" in src
     assert "bellCount(notifs, seenTs)" in src
-    assert "{waitingLine(attn.length)}" in src
+    # Its one line prints THE count, the server's (lib/oneList, T-173).
+    assert "const needN = oneCount ? oneCount.count : attn.length;" in src
+    assert "{waitingLine(needN)}" in src
     # A run toast that needs you opens the bell; a finished one shows its
     # group where it lives (its rail header, else its lead's Thread).
     toasts = _src("components/EventToasts.tsx")

@@ -220,7 +220,9 @@ describe("every surface reads it", () => {
     expect(has(fn("components/todo/TodoDialog.tsx", "TodoBoard"), "const all = useWaiting();")).toBe(true);
     const bell = fn("components/NotificationsBell.tsx", "NotificationsBell");
     expect(has(bell, "const needs = useNeedsYou();")).toBe(true);
-    expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);
+    // Its one line prints THE count: the server's (lib/oneList, T-173).
+    expect(has(bell, "const needN = oneCount ? oneCount.count : attn.length;")).toBe(true);
+    expect(has(bell, "{waitingLine(needN)}")).toBe(true);
   });
 
   it("the Sky's drawer keeps no second Needs you list or count (T-046: Needs you is its own view)", () => {
@@ -231,7 +233,9 @@ describe("every surface reads it", () => {
   });
 
   it("the lower bar's Needs you tab", () => {
-    expect(code("components/LowerBar.tsx")).toContain("const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());");
+    const bar = code("components/LowerBar.tsx");
+    expect(bar).toContain("const tally = todoTally(oneCount ? oneCount.count : ownNeeds, useTodoBadge());");
+    expect(bar).toContain("const ownNeeds = needsYouCount(useNeedsYou());");
   });
 
   it("a halted route has Retry / Skip in the bell", () => {

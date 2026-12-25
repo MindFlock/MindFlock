@@ -57,12 +57,15 @@ describe("the upper bar is what you do; the lower bar is where you are (SPEC §5
     expect(lower).toContain('const incomingOpen = useUi((s) => s.openDialog === "intake");');
   });
 
-  it("the Needs you tab counts what needs you — the one count (lib/needsYou), else the work to check", () => {
+  it("the Needs you tab counts what needs you — the server's one count (lib/oneList), else lib/needsYou, else the work to check", () => {
     const lower = code("components/LowerBar.tsx");
-    expect(lower).toContain("const tally = todoTally(needsYouCount(useNeedsYou()), useTodoBadge());");
-    expect(lower).toContain("const pill = placePill(tally);");
-    // While the stack is open it says the number itself (T-034).
-    expect(lower).toContain("const shown = live === undefined ? pill : live;");
+    expect(lower).toContain("const oneCount = useOneCount();");
+    expect(lower).toContain("const tally = todoTally(oneCount ? oneCount.count : ownNeeds, useTodoBadge());");
+    expect(lower).toContain("const ownNeeds = needsYouCount(useNeedsYou());");
+    expect(lower).toContain(': placePill(tally);');
+    // While the stack is open it says the number itself (T-034), unless the
+    // server's count is there: then that is the one number (T-173).
+    expect(lower).toContain("const shown = live === undefined || oneCount ? pill : live;");
     expect(lower).toContain("needs: shown ? shown.n : 0,");
     expect(TOPBAR).not.toContain("useNeedsYou");
   });

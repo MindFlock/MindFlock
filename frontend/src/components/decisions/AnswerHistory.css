@@ -63,3 +63,12 @@
   color: var(--muted);
   text-decoration: line-through;
 }
+
+/* Your answers (History.tsx, T-173): what came of an answer can be a
+   sentence; it is cut, and its whole line is the tooltip. */
+#your-answers .ans-said {
+  max-width: 44ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}

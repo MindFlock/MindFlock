@@ -1,0 +1,234 @@
+/** Needs you is one list (T-173): the server's count, its four groups, the
+ * list column drawn from the server's cards, the next card in the same
+ * group, and Your answers from the server. */
+
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { code } from "./sourceText";
+
+vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})), apiText: vi.fn(), instApi: vi.fn() }));
+
+import {
+  countOf,
+  groupOfBand,
+  groupsOf,
+  headOf,
+  nextInGroup,
+  ownCardFor,
+  parseList,
+  partsOf,
+  refsOf,
+  serverCardFor,
+  serverOrder,
+  withEventCounts,
+  type OneList,
+  type ServerCard,
+} from "../lib/oneList";
+import { GroupedList, listGroups, rowGlyph, rowName, rowTone } from "../components/decisions/GroupedList";
+import { cameOf, fromWords, parseAnswers } from "../components/decisions/History";
+
+const NOW = 1_000_000;
+
+function sc(i: number, band: ServerCard["band"], kind = "question", title: string | null = "s" + i, extra: Partial<ServerCard> = {}): ServerCard {
+  return {
+    id: "c" + i,
+    kind,
+    glyph: kind === "agent_closed" ? "st-offline" : "k-question",
+    band,
+    session: title === null ? null : { title },
+    subject: title || "Your list",
+    since: NOW - 1000 + i,
+    headline: "Card " + i + " waits on you",
+    short: "Card " + i,
+    ref: title === null ? "todo:t" + i : "session:" + title,
+    ...extra,
+  };
+}
+
+/** The acceptance's fixture mix: 5 waiting, 3 stopped, 3 to check, 1 from
+ * your list. */
+function twelve(): OneList {
+  const cards = [
+    ...[0, 1, 2, 3, 4].map((i) => sc(i, "blocked")),
+    ...[5, 6, 7].map((i) => sc(i, "trouble", "agent_closed")),
+    ...[8, 9, 10].map((i) => sc(i, "to_check", "review")),
+    sc(11, "yours", "approval", null),
+  ];
+  const list = parseList({
+    count: 12,
+    counts: { blocked: 5, trouble: 3, to_check: 3, yours: 1 },
+    groups: [],
+    head: "Needs you 12 · 5 waiting · 3 stopped · 3 to check · 1 from your list",
+    parts: "5 waiting · 3 stopped · 3 to check · 1 from your list",
+    cards,
+  });
+  if (!list) throw new Error("not a list");
+  return list;
+}
+
+describe("the one count and its four groups", () => {
+  it("twelve cards: one count, four groups that add up, the head's words", () => {
+    const l = twelve();
+    expect(l.count).toBe(12);
+    expect(l.groups.map((g) => [g.heading, g.count])).toEqual([
+      ["Waiting on you", 5],
+      ["Stopped or failing", 3],
+      ["To check", 3],
+      ["From your list", 1],
+    ]);
+    expect(l.groups.reduce((a, g) => a + g.count, 0)).toBe(l.count);
+    expect(headOf(l.counts)).toBe(l.head);
+    expect(partsOf(l.counts)).toBe(l.parts);
+  });
+
+  it("the stopped or failing cards are counted (the pill said 3 while 5 waited)", () => {
+    const c = countOf(parseList({ count: 5, counts: { blocked: 3, trouble: 2 }, groups: [], cards: [] })!, new Set());
+    expect(c.count).toBe(5);
+    expect(c.head).toBe("Needs you 5 · 3 waiting · 2 stopped");
+  });
+
+  it("an older server (no groups) is not read as a list", () => {
+    expect(parseList({ count: 3, counts: {}, cards: [] })).toBeNull();
+    expect(parseList(null)).toBeNull();
+  });
+
+  it("an answer given here drops the count, its group and the words by one", () => {
+    const l = twelve();
+    const c = countOf(l, new Set(["session:s0"]));
+    expect(c.count).toBe(11);
+    expect(c.groups[0].count).toBe(4);
+    expect(c.head).toBe("Needs you 11 · 4 waiting · 3 stopped · 3 to check · 1 from your list");
+    expect(countOf(l, new Set()).count).toBe(12);
+  });
+
+  it("the event's count moves the numbers before the refetch", () => {
+    const l = withEventCounts(twelve(), { count: 11, counts: { blocked: 5, trouble: 2, to_check: 3, yours: 1 } });
+    expect(l.count).toBe(11);
+    expect(l.head).toBe("Needs you 11 · 5 waiting · 2 stopped · 3 to check · 1 from your list");
+    expect(withEventCounts(twelve(), {}).count).toBe(12);
+  });
+
+  it("groups follow the words table, by band", () => {
+    expect(groupsOf({}).map((g) => g.band)).toEqual(["blocked", "trouble", "to_check", "yours"]);
+    expect(groupOfBand("trouble")).toBe("stopped");
+    expect(groupOfBand("nope")).toBeNull();
+  });
+});
+
+describe("the view's cards and the server's", () => {
+  const own = (key: string, title: string, extra: object = {}) => ({ key, title, ...extra });
+
+  it("a card is found by its session, its to-do, its scheduled run or a group's sessions", () => {
+    expect(refsOf(own("stopped-all:a|b", "", { group: { titles: ["a", "b"] } }))).toEqual(["session:a", "session:b"]);
+    expect(refsOf(own("wait:x@1", "", { todo: { id: "t11" } }))).toEqual(["todo:t11"]);
+    expect(refsOf(own("unattended:u1@5", ""))).toEqual(["unattended:u1"]);
+    const l = twelve();
+    expect(serverCardFor(own("k", "s6"), l.cards)?.band).toBe("trouble");
+    expect(ownCardFor(l.cards[11], [own("wait:x@1", "", { todo: { id: "t11" } })])?.key).toBe("wait:x@1");
+  });
+
+  it("the deck takes the server's order and groups; a card it does not list comes after its own group", () => {
+    const l = twelve();
+    const cards = [own("r", "s8"), own("x", "nobody"), own("p2", "s2"), own("p0", "s0"), own("w", "s5")];
+    const out = serverOrder(cards, l.cards, () => "waiting");
+    expect(out.map((x) => x.card.key)).toEqual(["p0", "p2", "x", "w", "r"]);
+    expect(out.map((x) => x.group)).toEqual(["waiting", "waiting", "waiting", "stopped", "check"]);
+  });
+
+  it("after an answer the next card is the next in the same group", () => {
+    const deck = [
+      { key: "p1", g: "waiting" },
+      { key: "p2", g: "waiting" },
+      { key: "p3", g: "waiting" },
+      { key: "r1", g: "check" },
+    ];
+    const g = (c: { g: string }) => c.g;
+    // Y, Y, Y on three permissions: no review comes between them.
+    expect(nextInGroup(deck, "p1", g)).toBe("p2");
+    expect(nextInGroup(deck, "p2", g, (k) => k === "p1")).toBe("p3");
+    expect(nextInGroup(deck, "p3", g, (k) => k === "p1" || k === "p2")).toBe("");
+    // A door opened on the middle one: the next in its group, then back.
+    expect(nextInGroup(deck, "p3", g)).toBe("p1");
+    expect(nextInGroup(deck, "r1", g)).toBe("");
+    expect(nextInGroup(deck, "zz", g)).toBe("");
+  });
+});
+
+describe("the list column (GroupedList)", () => {
+  const l = twelve();
+  const count = countOf(l, new Set());
+
+  it("draws the server's rows in four groups under the one count", () => {
+    const groups = listGroups(l, count, []);
+    expect(groups.map((g) => [g.id, g.count, g.rows.length])).toEqual([
+      ["waiting", 5, 5],
+      ["stopped", 3, 3],
+      ["check", 3, 3],
+      ["yours", 1, 1],
+    ]);
+    const html = renderToStaticMarkup(
+      createElement(GroupedList, { list: l, count, current: ["session:s1"], decided: [], now: NOW * 1000, onPick: () => {}, yourList: 4, onYourList: () => {}, onAnswers: () => {} })
+    );
+    expect(html).toContain("Everything that waits on you");
+    expect(html).toMatch(/id="dc-queue-count"> ?12</);
+    for (const h of ["Waiting on you", "Stopped or failing", "To check", "From your list"]) expect(html).toContain(h);
+    expect((html.match(/class="dc-q-btn"/g) || []).length).toBe(12);
+    expect(html).toContain('data-ref="session:s1"');
+    expect(html).toMatch(/class="dc-q dc-q-now"[^>]*data-ref="session:s1"/);
+    expect(html).toContain("Your answers");
+  });
+
+  it("a card answered here is struck through where it was, and its group says one fewer", () => {
+    const answered = new Set(["session:s0"]);
+    const c = countOf(l, answered);
+    const groups = listGroups(l, c, [], answered);
+    expect(groups[0].count).toBe(4);
+    expect(groups[0].rows.filter((r) => !r.live).length).toBe(1);
+    const decided = [{ key: "gone", title: "old", words: "All good", want: "x", family: "route" as const, group: "check" as const, since: NOW - 5000 }];
+    const g2 = listGroups(l, c, decided, answered);
+    expect(g2[2].rows[0]).toMatchObject({ live: false, done: { key: "gone" } });
+  });
+
+  it("a row's glyph, tone and name", () => {
+    expect(rowGlyph("st-offline")).toBe("st-offline");
+    expect(rowGlyph("not-an-icon")).toBe("k-question");
+    expect(rowTone("trouble")).toBe("failed");
+    expect(rowTone("to_check")).toBe("done");
+    expect(rowTone("blocked")).toBe("attention");
+    expect(rowName({ session: null, subject: "Your list" })).toBe("Your list");
+    expect(rowName({ session: { title: "a" }, subject: "a" }, (t) => t.toUpperCase())).toBe("A");
+  });
+});
+
+describe("Your answers (History)", () => {
+  it("reads the server's record; an older server keeps none", () => {
+    expect(parseAnswers({ answers: [{ id: "a", said: "All good" }, { id: "b" }] })?.map((a) => a.id)).toEqual(["a"]);
+    expect(parseAnswers({})).toBeNull();
+  });
+
+  it("says what came of an answer and where it was given", () => {
+    expect(cameOf({ outcome: "PR #412 opened", note: "", undone: false })).toBe("PR #412 opened");
+    expect(cameOf({ outcome: "x", note: "step 3 is wrong", undone: false })).toBe("“step 3 is wrong”");
+    expect(cameOf({ outcome: "x", note: "", undone: true })).toBe("Undone");
+    expect(fromWords("phone")).toBe("on your phone");
+    expect(fromWords("web")).toBe("");
+  });
+});
+
+describe("every number reads the one count", () => {
+  it("the tab, its tooltip, the bell, the page head and the list column", () => {
+    const bar = code("components/LowerBar.tsx");
+    expect(bar).toContain("const oneCount = useOneCount();");
+    expect(bar).toContain("needsHead: oneCount?.head,");
+    const bell = code("components/NotificationsBell.tsx");
+    expect(bell).toContain("const needN = oneCount ? oneCount.count : attn.length;");
+    expect(bell).toContain("label: needYouWords(needN)");
+    const view = code("components/decisions/DecisionsView.tsx");
+    expect(view).toContain("const parts = oneCount ? oneCount.parts : ownParts;");
+    expect(view).toContain("head({ pill: headPill, parts,");
+    expect(view).toContain("<GroupedList");
+    expect(view).toContain("nextInGroup(order, card.key, groupForRef.current");
+    expect(view).toContain("<YourAnswers");
+  });
+});
