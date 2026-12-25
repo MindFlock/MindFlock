@@ -27,6 +27,7 @@ import { AgentSignIn } from "../../dialogs/AgentSignIn";
 import { InlineConfirm, SECRET_MASK } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { Icon } from "../../../icons";
+import { AddAccount } from "./accounts/AddAccount";
 
 const KINDS: Array<{ id: string; label: string; hint: string }> = [
   {
@@ -90,8 +91,11 @@ export function Accounts(_: ScreenProps) {
   const [intent] = useState(takeAccountsIntent);
   const [addOpen, setAddOpen] = useState(!!intent);
   const [draft, setDraft] = useState<AuthProfile>(
-    intent ? { id: "", kind: "api_key", provider: intent.provider } : { id: "", kind: "account" }
+    intent ? { id: "", kind: "api_key", provider: intent.provider } : { id: "", kind: "api_key" }
   );
+  // A second sign-in of an agent goes through Add an account (three steps,
+  // the login never copied); this screen's own form is for keys.
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [probes, setProbes] = useState<Record<string, OrProbe>>({});
   const [testing, setTesting] = useState<string>("");
@@ -195,7 +199,7 @@ export function Accounts(_: ScreenProps) {
       return;
     }
     void save([...profiles, { ...draft, id }]);
-    setDraft({ id: "", kind: "account" });
+    setDraft({ id: "", kind: "api_key" });
     setAddOpen(false);
   };
 
@@ -450,7 +454,7 @@ export function Accounts(_: ScreenProps) {
                 setDraft((d) => ({ ...d, kind: e.target.value, provider: "" }))
               }
             >
-              {KINDS.map((k) => (
+              {KINDS.filter((k) => k.id !== "account").map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.label}
                 </option>
@@ -515,10 +519,22 @@ export function Accounts(_: ScreenProps) {
         </div>
       ) : (
         <div className="prov-conn-actions">
+          <button className="btn btn-primary" type="button" id="acct-add-signin" onClick={() => setAdding(true)}>
+            Add an account
+          </button>
           <button className="btn btn-secondary" type="button" id="acct-add" onClick={() => setAddOpen(true)}>
-            Add account
+            Add an API key
           </button>
         </div>
+      )}
+      {adding && (
+        <AddAccount
+          onClose={() => setAdding(false)}
+          onAdded={() => {
+            void refreshAuthProfiles();
+            void loadHomes();
+          }}
+        />
       )}
 
       {pendingForce && (

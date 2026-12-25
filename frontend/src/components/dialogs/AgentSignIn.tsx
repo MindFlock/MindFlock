@@ -87,13 +87,95 @@ export function termStateText(state: string): string {
 /** How often the window re-checks the login while it is open. */
 export const SIGNIN_POLL_MS = 3000;
 
-/** Whether `provider`'s ambient login has landed, re-checked every
- * SIGNIN_POLL_MS while `active` (`/api/setup` → `logins`). An account
- * profile's login lives in its own dir, which this probe doesn't read:
- * with a `profile` it never turns true. Shared by the sign-in window and the
- * first-run card's in-place sign-in. */
+/** Who an account's login is, as the CLI wrote it in the account's folder
+ * (`GET /api/connections/accounts` → `profiles[id]`). Never a token. */
+export interface AccountIdentity {
+  email: string;
+  plan: string;
+}
+
+/** What the server says about one account's login. */
+export interface AccountLogin {
+  signed_in?: boolean | null;
+  identity?: AccountIdentity | null;
+  /** The other logins of the same agent that are this same account. */
+  same_account_as?: string[];
+}
+
+/** "you@company.com · Team plan" (either part alone when the other is
+ * unknown; "" for no identity). */
+export function identityLine(id?: AccountIdentity | null): string {
+  if (!id) return "";
+  return [id.email, id.plan].filter(Boolean).join(" · ");
+}
+
+function isSignedIn(a: AccountLogin | null | undefined): boolean {
+  return !!a && (a.signed_in === true || !!a.identity);
+}
+
+/** Whether a sign-in has landed, from the account's login when the watch
+ * started (`before`) to now: signed in where it was not, or signed in as
+ * someone else (a "Sign in again" with another account). */
+export function loginLanded(before: AccountLogin | null, now: AccountLogin | null): boolean {
+  if (!isSignedIn(now)) return false;
+  if (!isSignedIn(before)) return true;
+  return (now?.identity?.email || "") !== (before?.identity?.email || "");
+}
+
+/** The refusal for a second sign-in of one account (SPEC §9.4). */
+export function sameAccountText(labels: string[]): string {
+  return "That's the same account as " + labels.join(" and ") + ", so it adds no room. Sign in with a different one.";
+}
+
+/** One read of an account's login; null when unknown. */
+export async function readAccountLogin(profile: string): Promise<AccountLogin | null> {
+  const d = await api<{ profiles?: Record<string, AccountLogin> }>("/api/connections/accounts");
+  return d?.profiles?.[profile] ?? null;
+}
+
+/** An account profile's login, re-checked every SIGNIN_POLL_MS while
+ * `active`: null until a sign-in lands (`loginLanded`), then what it landed
+ * as (with `same_account_as` when it is a second login of one account). */
+export function useAccountLoginWatch(profile: string | undefined, active = true): AccountLogin | null {
+  const [landed, setLanded] = useState<AccountLogin | null>(null);
+  useEffect(() => {
+    setLanded(null);
+    if (!profile || !active) return;
+    let live = true;
+    let before: AccountLogin | null | undefined;
+    const check = async () => {
+      try {
+        const now = await readAccountLogin(profile);
+        if (!live) return;
+        if (before === undefined) {
+          before = now;
+          return;
+        }
+        if (loginLanded(before, now)) {
+          setLanded(now);
+          window.clearInterval(t);
+        }
+      } catch {
+        /* the conn banner owns an unreachable server */
+      }
+    };
+    void check();
+    const t = window.setInterval(check, SIGNIN_POLL_MS);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+    };
+  }, [profile, active]);
+  return landed;
+}
+
+/** Whether `provider`'s login has landed, re-checked every SIGNIN_POLL_MS
+ * while `active`: the ambient login (`/api/setup` → `logins`), or with a
+ * `profile` that account's own login (`useAccountLoginWatch`). Shared by the
+ * sign-in window and the first-run card's in-place sign-in. */
 export function useLoginWatch(provider: string, profile?: string, active = true): boolean {
   const [signedIn, setSignedIn] = useState(false);
+  const account = useAccountLoginWatch(profile, active);
   useEffect(() => {
     if (profile || !active) return;
     let live = true;
@@ -114,7 +196,7 @@ export function useLoginWatch(provider: string, profile?: string, active = true)
       window.clearInterval(t);
     };
   }, [provider, profile, active]);
-  return signedIn;
+  return profile ? !!account : signedIn;
 }
 
 /** The login terminal's path (`?profile=` runs it in that account's dir). */
@@ -123,15 +205,43 @@ export function loginTerminalPath(provider: string, profile?: string): string {
   return "/api/providers/" + encodeURIComponent(provider) + "/login-terminal" + query;
 }
 
-/** Tear the login terminal down (`login-close`); never throws. */
-export async function closeLoginTerminal(provider: string, profile?: string): Promise<void> {
-  const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
+/** What `login-close?discard=1` answers: whether the new account went. */
+export interface DiscardResult {
+  discarded?: boolean;
+  reason?: string;
+}
+
+/** The `login-close` path (POST), `discard=1` with a profile. */
+export function loginClosePath(provider: string, profile?: string, discard = false): string {
+  const params = new URLSearchParams();
+  if (profile) params.set("profile", profile);
+  if (discard && profile) params.set("discard", "1");
+  const query = params.toString() ? "?" + params.toString() : "";
+  return "/api/providers/" + encodeURIComponent(provider) + "/login-close" + query;
+}
+
+/** Tear the login terminal down (`login-close`); never throws. `discard`
+ * (Add an account, left before it finished) also removes the new account
+ * and its folder, when the server agrees it holds no login of its own. */
+export async function closeLoginTerminal(provider: string, profile?: string, discard = false): Promise<DiscardResult | null> {
   try {
-    await api("/api/providers/" + encodeURIComponent(provider) + "/login-close" + query, {
-      method: "POST",
-    });
+    return await api<DiscardResult>(loginClosePath(provider, profile, discard), { method: "POST" });
   } catch {
     /* closing the window is what the user asked for either way */
+    return null;
+  }
+}
+
+/** The sign-in link the login terminal printed, or "" before it shows one
+ * (`login-link`): for "Copy sign-in link", to sign in from a private window
+ * with an account other than the browser's. */
+export async function signInLink(provider: string, profile?: string): Promise<string> {
+  const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
+  try {
+    const d = await api<{ url?: string }>("/api/providers/" + encodeURIComponent(provider) + "/login-link" + query);
+    return d?.url || "";
+  } catch {
+    return "";
   }
 }
 
@@ -150,15 +260,25 @@ export function SignInWindow({
   const state = useWsTerm(hostRef, loginTerminalPath(provider, profile), true);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const signedIn = useLoginWatch(provider, profile);
+  // An account's sign-in is watched in its own folder, and says who it
+  // landed as; the CLI's own login is watched through /api/setup.
+  const account = useAccountLoginWatch(profile);
+  const ambient = useLoginWatch(provider, undefined, !profile);
+  const signedIn = profile ? !!account : ambient;
+  const who = identityLine(account?.identity);
+  const same = account?.same_account_as || [];
 
   const close = async () => {
     await closeLoginTerminal(provider, profile);
     closeRef.current();
   };
 
-  const status = signedIn
-    ? "Signed in. You can close this window."
+  const status = same.length
+    ? sameAccountText(same)
+    : signedIn
+    ? who
+      ? "Signed in as " + who + ". You can close this window."
+      : "Signed in. You can close this window."
     : state === "disconnected"
       ? "The terminal closed. If you didn't finish, close this and try again."
       : termStateText(state);
@@ -180,8 +300,8 @@ export function SignInWindow({
         <DialogHead
           title={"Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : "")}
           meta={
-            <span className={signedIn ? "signin-ok" : "muted"} id="signin-status" role="status">
-              {signedIn && <><Icon name="check" size={12} />{" "}</>}{status}
+            <span className={signedIn && !same.length ? "signin-ok" : "muted"} id="signin-status" role="status">
+              {signedIn && !same.length && <><Icon name="check" size={12} />{" "}</>}{status}
             </span>
           }
           actions={
